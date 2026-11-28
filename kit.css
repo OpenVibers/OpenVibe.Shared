@@ -57,7 +57,9 @@
 /* A phone's navbar slides away while reading down (navbar.js, ovnav-hide): sticky things follow it to the very top
    instead of keeping its height as a see-through strip with the page showing through (the owner's /search screenshot,
    11-15). */
-html:has(.openvibe-navbar.ovnav-hide) { --ovk-top: 0px; }
+/* 4.347.0: html.ov-nav-hidden, which navbar.js keeps with ovnav-hide (a :has() rule on html re-read the page each time html was
+   restyled); the class twice keeps the old rule's weight. */
+html.ov-nav-hidden.ov-nav-hidden { --ovk-top: 0px; }
 
 /* Motion feels, as ov-fx.js sets them: the calm looks are slower and never overshoot, the loud ones quicker; the
  * person's Reduced motion, or a device that asks for less, stops every token-timed transition. */

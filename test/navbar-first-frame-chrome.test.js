@@ -78,6 +78,17 @@ const server = http.createServer((req, res) => {
         const rerender = JSON.parse(await p.evaluate(`(() => { OpenVibeNavbar.setUser(null); const now = document.querySelector('.openvibe-navbar').classList.contains('ovnav-top');
             return new Promise((ok) => requestAnimationFrame(() => ok(JSON.stringify({ now, frame: document.querySelector('.openvibe-navbar').classList.contains('ovnav-top') })))); })()`));
         assert.deepStrictEqual(rerender, { now: false, frame: false }, 'a bar re-rendered further down stays in its scrolled state');
-        console.log(`navbar-first-frame-chrome: init read no layout (${reads.length} style reads), the top state, the field mark and the bar height land in the first frame`);
+
+        // Page state as classes on html, not html:has() (4.347.0): a phone's bar going away down the page sets
+        // html.ov-nav-hidden, and coming back clears it.
+        await p.evaluate("window.scrollTo(0, 2500), new Promise((ok) => setTimeout(ok, 250))");
+        const away = JSON.parse(await p.evaluate("JSON.stringify([document.querySelector('.openvibe-navbar').classList.contains('ovnav-hide'), document.documentElement.classList.contains('ov-nav-hidden')])"));
+        assert.deepStrictEqual(away, [true, true], 'reading down: the bar away, html.ov-nav-hidden set');
+        await p.evaluate("window.scrollTo(0, 2000), new Promise((ok) => setTimeout(ok, 250))");
+        const back = JSON.parse(await p.evaluate("JSON.stringify([document.querySelector('.openvibe-navbar').classList.contains('ovnav-hide'), document.documentElement.classList.contains('ov-nav-hidden')])"));
+        assert.deepStrictEqual(back, [false, false], 'scrolling up: the bar back, the class cleared');
+        const css = fs.readFileSync(path.join(ROOT, 'kit.css'), 'utf8') + fs.readFileSync(path.join(ROOT, 'appbar.js'), 'utf8') + fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8');
+        assert.ok(!/html(\.[\w-]+)*:has\(/.test(css), 'no html:has() rule left in kit.css, appbar.js or navbar.js');
+        console.log(`navbar-first-frame-chrome: init read no layout (${reads.length} style reads), the top state, the field mark and the bar height land in the first frame; html.ov-nav-hidden follows the bar`);
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -8,6 +8,13 @@
   writes, ahead of its paint: a first bar starts at the top (a page being built has not scrolled), a re-rendered one
   carries the old one's state. A live channel on a phone at 4x CPU: the navbar's task 275 -> 166 ms of CPU, style over
   the load ~3.0 -> 2.7 s. Test: navbar-first-frame-chrome.
+- **Page state as classes on html, not `:has()` on html** (`appbar.js`, `navbar.js`, `kit.css`). The app bar stepping
+  aside for the keyboard was `html.ov-has-appbar:has(… :focus)` and the kit's sticky offset was
+  `html:has(.openvibe-navbar.ovnav-hide)`: each restyle of html re-read the whole page for them, the two costliest
+  selectors of a Live channel's load (~90 ms unthrottled, by Chrome's selector stats). Now `html.ov-typing` (focusin and
+  focusout; a field removed while focused is let go at the next press) and `html.ov-nav-hidden` (navbar.js keeps it with
+  the bar's ovnav-hide). A site's own rule on the old `:has()` keeps working; the classes are cheaper. Tests:
+  appbar-typing-chrome, navbar-first-frame-chrome, kit-top-navbar-chrome.
 
 ## 4.346.0 - 2026-11-28
 
