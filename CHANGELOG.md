@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.345.0 - 2026-11-28
+
+- **The trending line in a search box is drawn by the compositor** (`ov-trending.js`). A sweep of all 61 homes found
+  it on most of them repainting the whole page while it sat still: every 3.2 s a new line arrived with a text shine
+  (an animated background-position on clipped text, 1.6 s) and a blur, and a long line slid with a variable in its
+  keyframes, forever. The shine is now an accent copy of the words that fades (opacity), the swap moves and fades, and
+  a long line's slide is a Web Animation with its distance in pixels. Wiki's home, idle at 4x CPU with 4.344.0: 3.7 ->
+  1.6 s of every 10 s on the main thread, paint 0.8 s -> 35 ms. Test: trending-composited.
+- **A comparison table keeps its column names whole on a phone** (`showcase.js`). Five columns across 360 px broke the
+  names inside words ("OP / EN / VIB / E.A / CT / OR", Actor's home, found by a phone sweep of every site); under 560 px
+  they stand on their side and read upwards. Test: showcase-table-phone.
+
 ## 4.344.0 - 2026-11-28
 
 - **Typing stays cheap** (`ov-composer.js`, `surfaces.js`). On Live's channel page a phone's keystroke took ~100 ms
