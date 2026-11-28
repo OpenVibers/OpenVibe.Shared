@@ -394,7 +394,9 @@
             .ovmb.is-forming :is(.ovmb-bar, .ovmb-app) { animation: ovmb-form .5s cubic-bezier(.2,1.3,.3,1) both; }
             @keyframes ovmb-form { from { transform: none; } }
             /* At rest, every 9 s: the light walks across the places and comes home (Calm and Off leave it still). */
-            .ovnav-orb:not([aria-expanded="true"]):not(:hover) .ovmb:not(.is-x) .ovmb-lit { animation: ovmb-walk 9s cubic-bezier(.5,0,.3,1) 3s infinite; }
+            /* 4.344.0: three walks after the page opens, then the orb rests (hover still plays it). An endless loop inside an
+               SVG repaints and re-layers the whole page every frame (Live's channel page, idle at 4x CPU: most of 8.5 s per 10 s). */
+            .ovnav-orb:not([aria-expanded="true"]):not(:hover) .ovmb:not(.is-x) .ovmb-lit { animation: ovmb-walk 9s cubic-bezier(.5,0,.3,1) 3s 3; }
             @keyframes ovmb-walk { 0%, 62%, 100% { transform: none; } 70%, 74% { transform: translateX(6.4px); } 82%, 86% { transform: translateX(12.8px); } 94% { transform: translateX(0); } }
             @keyframes ovmb-wave { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(-2.4px * var(--ov-move, 1))); } }
             @keyframes ovmb-twinkle { 0% { transform: none; } 50% { transform: rotate(45deg) scale(1.45); } 100% { transform: rotate(90deg); } }
@@ -441,8 +443,9 @@
             .openvibe-navbar-login:hover, .openvibe-navbar-login:focus-visible { filter: brightness(1.12); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #3b82f6) 28%, transparent); }
             .openvibe-navbar-login:active { transform: scale(.9); }
             .ovsi { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
-            .ovsi-p { animation: ovsi-p 6s ease-in-out 2s infinite; }
-            .ovsi-a { opacity: 0; animation: ovsi-a 6s ease-in-out 2s infinite; }
+            /* 4.344.0: three turns, then the person rests (hover shows the arrow): see the orb's walk. */
+            .ovsi-p { animation: ovsi-p 6s ease-in-out 2s 3; }
+            .ovsi-a { opacity: 0; animation: ovsi-a 6s ease-in-out 2s 3; }
             :hover > .ovsi .ovsi-p { animation: none; opacity: 0; }
             :hover > .ovsi .ovsi-a { animation: none; opacity: 1; }
             html[data-ov-motion=off] .ovsi :is(.ovsi-p, .ovsi-a) { animation: none; }
@@ -702,7 +705,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': 'f490466f57df', 'ov-glyphs.js': '4418451da9f3', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a24d590a8e1d', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '2147e4a632a6', 'dock.js': '6effdcc80f3e', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '3e6f2784c85f', 'notification-ui.js': 'cef73e41ed63', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '704adec2ecb4', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'b8a20891ddb5', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': 'c1e7daded213', 'ov-wallet.css': 'd263eeaa2d0f', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '7a02bf5b3b71', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'd552844e5c24', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '98ab9b8080b1', 'ov-run.js': '5052b751b4e3', 'ov-composer.js': 'efdee0a23133', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'ddd378705a58', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-mark.js': '11d39727515b', 'ov-glyphs.js': '4418451da9f3', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a24d590a8e1d', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '2147e4a632a6', 'dock.js': '4ecc34526a5e', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'cef73e41ed63', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '704adec2ecb4', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'b8a20891ddb5', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': 'c1e7daded213', 'ov-wallet.css': 'd263eeaa2d0f', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '7a02bf5b3b71', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'd552844e5c24', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '98ab9b8080b1', 'ov-run.js': '5052b751b4e3', 'ov-composer.js': 'b910d72bb660', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'ddd378705a58', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     const siblingV = (name) => `${sibling(name)}${SIBLING_REV[name] ? `?v=${SIBLING_REV[name]}` : ''}`;
 
     // ov-tip.js loads at the first hover over a tooltip's owner.

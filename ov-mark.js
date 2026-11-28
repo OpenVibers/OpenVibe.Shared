@@ -175,7 +175,7 @@ html[data-ov-season-mark] .ov-mark[data-ovm-intro] .sl{animation:ovmLeaf .9s cub
 .ov-mark[data-state=sleep] .va,.ov-mark[data-state=sleep] .vb{opacity:.5}
 /* Per-site touches: one family, each site with its own light in the O and its own pace. */
 .ov-mark[data-variant=live] .cd,.ov-mark[data-variant=vip] .cd,.ov-mark[data-variant=tips] .cd,.ov-mark[data-variant=deals] .cd,.ov-mark[data-variant=coupons] .cd{display:inline}
-.ov-mark[data-variant=live][data-ovm-run]:not([data-state]) .cd{animation:ovmOnAir 1.4s ease-in-out infinite}
+.ov-mark[data-variant=live][data-ovm-run]:not([data-state]) .cd{animation:ovmOnAir 1.4s ease-in-out 4}
 .ov-mark[data-variant=vip]{--ovm-dot:#facc15}
 .ov-mark[data-variant=tips]{--ovm-dot:#22c55e}
 .ov-mark[data-variant=deals],.ov-mark[data-variant=coupons]{--ovm-dot:#f59e0b}

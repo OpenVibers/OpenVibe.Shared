@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.344.0 - 2026-11-28
+
+- **Typing stays cheap** (`ov-composer.js`, `surfaces.js`). On Live's channel page a phone's keystroke took ~100 ms
+  at 4x CPU (RUM: "keydown textarea#chat-input" among the slowest taps). The composer's box was measured on every key
+  by setting its height to auto, which lays the whole page out again; it now measures only when the words may no
+  longer fit or something was taken away. The dialog watcher read every dialog of the page after any change anywhere,
+  at once; it now reads them only when a change involves a dialog. Lab, Live's live channel at 390x844, 49 keys (with
+  Live #1074): p50 104 -> 64 ms, long tasks 5.1 -> 0.41 s; long text still grows the box and scrolls inside. Test:
+  typing-stays-cheap.
+- **A page that sits still costs nothing** (`footer.js`, `navbar.js`). Live's channel page, idle at 4x CPU, kept the
+  main thread busy 8.5 s of every 10 s: small endless loops repainted and re-layered the whole page every frame (a
+  box-shadow, or anything inside an SVG, cannot be drawn by the compositor). The footer's online dot now pulses as a
+  ring of its own that only grows and fades; the orb's walking light and the sign-in icon's turn play three times after
+  the page opens, then rest (hover still plays them). With Live's Discover ring (Live #1075): 8.5 -> 2.25 s per 10 s.
+  A sweep of all 61 homes found two more in Shared: the network showcase's dot (a dozen homes) now rings on the
+  compositor too, and Live's record light in the mark blinks four times, then stays lit. Test: idle-loops-rest (and
+  wallet-chrome waits only for the wallet's own animations: the page's finite ones now include these ~30 s turns).
+
 ## 4.343.0 - 2026-11-28
 
 - **The navbar's watchers read what changed, not the whole page** (`navbar.js`). The field rings, the trending box, the
