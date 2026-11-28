@@ -63,10 +63,10 @@ html.ov-nav-hidden.ov-nav-hidden { --ovk-top: 0px; }
 
 /* Motion feels, as ov-fx.js sets them: the calm looks are slower and never overshoot, the loud ones quicker; the
  * person's Reduced motion, or a device that asks for less, stops every token-timed transition. */
-:is([data-theme=paper], [data-theme=daylight], [data-theme=cloud], [data-theme=snow], [data-theme=sand], [data-theme=rose], [data-theme=meadow], [data-theme=peach], [data-theme=lavender], [data-theme=dawn], [data-theme=solarized-light], [data-theme=catppuccin-latte], [data-theme=nord], [data-theme=nord-light]) {
+:is([data-theme=paper]), :is([data-theme=daylight]), :is([data-theme=cloud]), :is([data-theme=snow]), :is([data-theme=sand]), :is([data-theme=rose]), :is([data-theme=meadow]), :is([data-theme=peach]), :is([data-theme=lavender]), :is([data-theme=dawn]), :is([data-theme=solarized-light]), :is([data-theme=catppuccin-latte]), :is([data-theme=nord]), :is([data-theme=nord-light]) {
     --ov-dur-1: .15s; --ov-dur-2: .25s; --ov-dur-3: .4s; --ov-dur-4: .62s; --ov-ease-spring: var(--ov-ease-out);
 }
-:is([data-theme=neon-tokyo], [data-theme=vapor], [data-theme=matrix], [data-theme=hacker], [data-theme=high-contrast], [data-theme=dracula], [data-theme=monokai], [data-theme=abyss]) {
+:is([data-theme=neon-tokyo]), :is([data-theme=vapor]), :is([data-theme=matrix]), :is([data-theme=hacker]), :is([data-theme=high-contrast]), :is([data-theme=dracula]), :is([data-theme=monokai]), :is([data-theme=abyss]) {
     --ov-dur-1: .09s; --ov-dur-2: .15s; --ov-dur-3: .24s; --ov-dur-4: .42s; --ov-ease-spring: cubic-bezier(.3, 1.8, .6, 1);
 }
 /* Motion (4.183.0; the owner, 2026-11-10: "it should still have full motion but actually just reduce it instead of
@@ -82,13 +82,13 @@ html[data-ov-motion=reduced] { --ov-move: .35; --ov-dur-1: .15s; --ov-dur-2: .25
 /* Shape personalities (plan L45: "Paper is quiet and square, Neon glows and bounces"). A quiet look has square corners
  * and lies flat, with a hairline where a shadow would be; a loud one is round and its raised things glow in its accent.
  * The ids are Network's theme catalog (as ov-fx.js's motion feels); any other look keeps the defaults above. */
-:is([data-theme=paper], [data-theme=solarized-light], [data-theme=nord], [data-theme=nord-light], [data-theme=matrix], [data-theme=hacker], [data-theme=high-contrast]) {
+:is([data-theme=paper]), :is([data-theme=solarized-light]), :is([data-theme=nord]), :is([data-theme=nord-light]), :is([data-theme=matrix]), :is([data-theme=hacker]), :is([data-theme=high-contrast]) {
     --ov-radius-1: 4px; --ov-radius-2: 6px; --ov-radius-3: 10px;
     --ov-elev-1: 0 0 0 1px var(--ovk-line);
     --ov-elev-2: 0 1px 0 var(--ovk-line);
     --ov-elev-3: 0 0 0 1px var(--ovk-line), 0 8px 18px -12px rgba(0, 0, 0, .35);
 }
-:is([data-theme=neon-tokyo], [data-theme=vapor]) {
+:is([data-theme=neon-tokyo]), :is([data-theme=vapor]) {
     --ov-radius-1: 14px; --ov-radius-2: 20px; --ov-radius-3: 28px;
     --ov-elev-1: 0 0 8px color-mix(in srgb, var(--ovk-accent) 40%, transparent);
     --ov-elev-2: 0 10px 28px -14px color-mix(in srgb, var(--ovk-accent) 55%, transparent);
@@ -306,7 +306,7 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 /* Words placed straight in a section keep its padding (4.219.0: a site's <p> and <a> sat flush against the box). */
 .ovk-section.ovk-section > p:not([class]) { margin: 4px 14px 12px; line-height: 1.5; }
 .ovk-section.ovk-section > a:not([class]) { display: inline-block; margin: 0 14px 14px; color: var(--ovk-accent); font-weight: 700; text-underline-offset: .18em; }
-.ovk-section.ovk-section > :is(details, ul, ol, blockquote, pre):not([class]) { margin: 4px 14px 14px; }
+.ovk-section.ovk-section > :is(details):not([class]), .ovk-section.ovk-section > :is(ul):not([class]), .ovk-section.ovk-section > :is(ol):not([class]), .ovk-section.ovk-section > :is(blockquote):not([class]), .ovk-section.ovk-section > :is(pre):not([class]) { margin: 4px 14px 14px; }
 .ovk-count { color: var(--ovk-text); font-weight: 800; letter-spacing: 0; }
 .ovk-note { margin: 0; padding: 0 14px 10px; color: var(--ovk-muted); font-size: .86rem; }
 .ovk-section > .ovk-form, .ovk-section > form:not(.ovk-find):not(.ovk-inline) { padding: 4px 14px 14px; }
@@ -573,7 +573,7 @@ html[data-ov-motion=off] .ovk-switch, html[data-ov-motion=off] .ovk-switch::afte
    row that scrolls sideways clips up and down too (CSS makes the other axis auto), so a lifted, ringed or glowing child
    lost its top. Every sideways row keeps 6 px of room above and below and takes it back with a negative margin, so
    the page does not move. :where() keeps it at no weight: a row with its own padding keeps it. */
-:where(.ov-scroll-x, .ov-rail) { padding-block: 6px; margin-block: -6px; }
+:where(.ov-scroll-x), :where(.ov-rail) { padding-block: 6px; margin-block: -6px; }
 .ov-scroll-x::-webkit-scrollbar { display: none; }
 @media (max-width: 900px), (hover: none) {
     .ovk-sidebar-secs { overscroll-behavior-y: auto; }
@@ -607,7 +607,7 @@ html[data-ov-motion=off] .ovk-switch, html[data-ov-motion=off] .ovk-switch::afte
    stay put (cross-document view transitions; a browser without them just loads the page). A cross-fade moves nothing,
    so Calm keeps it; with motion off the loader gives it no length. */
 @view-transition { navigation: auto; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+:where(:root)::view-transition-old(root), :where(:root)::view-transition-new(root) { animation-duration: .18s; }
 #navbar-mount, .openvibe-navbar { view-transition-name: ov-navbar; }
 /* One element carries a name: a navbar inside its mount would be a second ov-navbar, and the browser skips the whole
    transition on a duplicate name ("Unexpected duplicate view-transition-name: ov-navbar", every site's navigation, 11-15). */

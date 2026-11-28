@@ -232,12 +232,12 @@ details[open] > summary .ovas-chev { transform: rotate(90deg); }
 .ovas-sources li small { color: var(--ovas-mut, var(--text-secondary, #9fb0cf)); font-size: 12px; }
 .ovas--card { gap: 8px; }
 .ovas--card .ovas-head { position: static; padding: 10px 12px; }
-.ovas--card :is(.ovas-bar, .ovas-files) { display: none !important; }
+.ovas--card :is(.ovas-bar), .ovas--card :is(.ovas-files) { display: none !important; }
 .ovas--card .ovas-feed > li:not(:nth-last-child(-n+3)) { display: none; }
 .ovas--card .ovas-feed > li .ovas-out { max-height: 120px; }
 .ovas-open { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none;
     color: var(--accent-light, var(--accent, #60a5fa)); background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); }
-html[data-ov-motion="off"] :is(.ovas-phase-dot, .ovas-think-dots) { animation: none !important; }
+html[data-ov-motion="off"] :is(.ovas-phase-dot), html[data-ov-motion="off"] :is(.ovas-think-dots) { animation: none !important; }
 /* 3. A card keeps its groups folded: the head says what they did. */
 .ovas--card .ovas-group:not(.is-one) > :not(summary) { display: none; }
 .ovas--card .ovas-group:not(.is-one) > summary .ovas-chev { display: none; }

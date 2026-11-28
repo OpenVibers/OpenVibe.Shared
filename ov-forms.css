@@ -283,11 +283,10 @@ html[data-ov-motion="calm"] :where(input[type="checkbox"][role="switch"])::befor
 :where(html:not([data-ov-forms="off"])) :where(button, input[type="button"], input[type="submit"], input[type="reset"], a.btn, .btn, [role="button"]):where([data-ov-state="error"]):where(:not([data-ov-native], [data-ov-native] *)) { animation: ov-btn-shake .4s cubic-bezier(.36, .07, .19, .97); }
 @keyframes ov-btn-shake { 20%, 60% { translate: -3px 0; } 40%, 80% { translate: 3px 0; } }
 /* Motion follows the person: Calm takes its time, Off moves nothing (the state still changes). */
-html[data-ov-motion="calm"] :where(input[type="checkbox"], input[type="radio"], button, .btn)::before { transition-duration: .32s; }
-html[data-ov-motion="off"] :where(input[type="checkbox"], input[type="radio"], button, input[type="button"], input[type="submit"], .btn, [role="button"], input, textarea, select),
-html[data-ov-motion="off"] :where(input[type="checkbox"], input[type="radio"])::before { transition: none !important; animation: none !important; }
-html[data-ov-motion="off"] :where(input[type="checkbox"], input[type="radio"], button, .btn, [role="button"]):active { scale: none !important; }
-html[data-ov-motion="off"] :where(button, .btn, [role="button"]):where([aria-busy="true"], [data-ov-state]) { animation: none !important; }
+html[data-ov-motion="calm"] :where(input[type="checkbox"])::before, html[data-ov-motion="calm"] :where(input[type="radio"])::before, html[data-ov-motion="calm"] :where(button)::before, html[data-ov-motion="calm"] :where(.btn)::before { transition-duration: .32s; }
+html[data-ov-motion="off"] :where(input[type="checkbox"]), html[data-ov-motion="off"] :where(input[type="radio"]), html[data-ov-motion="off"] :where(button), html[data-ov-motion="off"] :where(input[type="button"]), html[data-ov-motion="off"] :where(input[type="submit"]), html[data-ov-motion="off"] :where(.btn), html[data-ov-motion="off"] :where([role="button"]), html[data-ov-motion="off"] :where(input), html[data-ov-motion="off"] :where(textarea), html[data-ov-motion="off"] :where(select), html[data-ov-motion="off"] :where(input[type="checkbox"])::before, html[data-ov-motion="off"] :where(input[type="radio"])::before { transition: none !important; animation: none !important; }
+html[data-ov-motion="off"] :where(input[type="checkbox"]):active, html[data-ov-motion="off"] :where(input[type="radio"]):active, html[data-ov-motion="off"] :where(button):active, html[data-ov-motion="off"] :where(.btn):active, html[data-ov-motion="off"] :where([role="button"]):active { scale: none !important; }
+html[data-ov-motion="off"] :where(button):where([aria-busy="true"], [data-ov-state]), html[data-ov-motion="off"] :where(.btn):where([aria-busy="true"], [data-ov-state]), html[data-ov-motion="off"] :where([role="button"]):where([aria-busy="true"], [data-ov-state]) { animation: none !important; }
 :where(html:not([data-ov-forms="off"])) :where(input[type="checkbox"][role="switch"]:disabled) { opacity: .5; cursor: not-allowed; }
 /* The slider (4.259.0; the owner, 11-15, circling the browser's own slider and file button on openvibe.design:
    "customize"): the switch's recessed track, filled with the accent up to the thumb, and the switch's raised thumb,
@@ -354,7 +353,8 @@ html[data-ov-motion="off"] :where(input[type="file"])::file-selector-button { tr
 .ov-field-hint { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-muted, color-mix(in srgb, CanvasText 58%, Canvas)); }
 .ov-field-error { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--danger-text, var(--danger, #dc2626)); }
 .ov-input,
-.ov-field :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), textarea) {
+.ov-field :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"])),
+.ov-field :where(textarea) {
     -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; margin: 0;
     padding: 10px 12px; font: inherit; line-height: 1.4; color: var(--text-primary, CanvasText);
     background: var(--bg-input, var(--bg-tertiary, Field));
@@ -363,16 +363,16 @@ html[data-ov-motion="off"] :where(input[type="file"])::file-selector-button { tr
 }
 .ov-field textarea, textarea.ov-input { min-height: 96px; resize: vertical; }
 .ov-field .ov-sel { min-height: 44px; padding-inline-start: 12px; }
-.ov-input::placeholder, .ov-field :is(input, textarea)::placeholder { color: var(--text-muted, color-mix(in srgb, CanvasText 45%, Canvas)); opacity: 1; }
-.ov-input:hover, .ov-field :is(input, textarea):hover { border-color: color-mix(in srgb, var(--accent, #3b82f6) 45%, var(--border, color-mix(in srgb, CanvasText 20%, transparent))); }
+.ov-input::placeholder, .ov-field :is(input)::placeholder, .ov-field :is(textarea)::placeholder { color: var(--text-muted, color-mix(in srgb, CanvasText 45%, Canvas)); opacity: 1; }
+.ov-input:hover, .ov-field :is(input):hover, .ov-field :is(textarea):hover { border-color: color-mix(in srgb, var(--accent, #3b82f6) 45%, var(--border, color-mix(in srgb, CanvasText 20%, transparent))); }
 /* The same ring as every text field (4.274.0): the accent border and a soft outline on it, never a box-shadow halo. */
-.ov-input:focus-visible, .ov-field :is(input, textarea):focus-visible, .ov-input:focus, .ov-field :is(input, textarea):focus {
+.ov-input:focus-visible, .ov-field :is(input):focus-visible, .ov-field :is(textarea):focus-visible, .ov-input:focus, .ov-field :is(input):focus, .ov-field :is(textarea):focus {
     border-color: var(--accent, #3b82f6); outline: 3px solid color-mix(in srgb, var(--accent, #3b82f6) 32%, transparent); outline-offset: 0; box-shadow: none;
 }
-.ov-input[aria-invalid="true"], .ov-field :is(input, textarea)[aria-invalid="true"], .ov-input:user-invalid, .ov-field :is(input, textarea):user-invalid {
+.ov-input[aria-invalid="true"], .ov-field :is(input, textarea)[aria-invalid="true"], .ov-input:user-invalid, .ov-field :is(input):user-invalid, .ov-field :is(textarea):user-invalid {
     border-color: var(--danger, #ef4444);
 }
-@media (pointer: coarse) { .ov-input, .ov-field :is(input, textarea), .ov-sel { font-size: max(16px, 1em); } }
+@media (pointer: coarse) { .ov-input, .ov-field :is(input), .ov-field :is(textarea), .ov-sel { font-size: max(16px, 1em); } }
 
 .ov-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; }
 .ov-choice {

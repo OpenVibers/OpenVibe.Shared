@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.349.0 - 2026-11-29
+
+- **Selectors Chrome can index** (`kit.css`, `kit-layout.css`, `ov-forms.css`, `room.css`, `thread.css`,
+  `thread-inline.css`, `agent-session.css`, and the styles `navbar.js`, `footer.js`, `ov-composer.js` and
+  `theme-loader.js` write). A selector whose last part is only a multi-argument `:is()`/`:where()` is tried on every
+  element of every restyle (Chrome 156: 3,006 tries on a 3,000-element page, 0 for `:is(.a), :is(.b)`); on a Live
+  channel's phone load those were 386 of 578 ms of selector matching. They are lists of one-argument `:is()`/`:where()`
+  now, the same weight and the same forgiving parsing, and `::view-transition-*(root)` reads
+  `:where(:root)::view-transition-*(root)` (tried on the root alone, the same weight). A channel load with Live #1081:
+  1.25M -> 1.09M selector match attempts. Test: css-indexed-selectors (the count left may fall, never rise).
+
 ## 4.348.0 - 2026-11-28
 
 - **The devblog look, for every site and bot** (`devblog.js`, `devblog.css`; `openvibe-shared/devblog`). The owner
