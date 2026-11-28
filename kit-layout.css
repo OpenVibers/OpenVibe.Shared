@@ -85,6 +85,8 @@
 :where(.ov-base) :where(hr) { border: 0; border-block-start: 1px solid var(--ovk-line); margin: var(--space-l) 0; }
 :where(.ov-base) :where(blockquote) { padding: .2em 0 .2em 1em; border-inline-start: 3px solid var(--ovk-accent); color: var(--ovk-muted); }
 :where(.ov-base) :where(code, kbd, samp, pre) { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; }
+/* 4.346.0: code in a code block keeps the block's size (.88em twice was 11.4 px under a 13 px pre, below the 12 px floor). */
+:where(.ov-base) :where(pre) :where(code, kbd, samp) { font-size: inherit; }
 :where(.ov-base) :where(:not(pre) > code, kbd) { padding: .1em .35em; border-radius: 6px; background: var(--ovk-panel-2); }
 :where(.ov-base) :where(pre) { padding: var(--space-xs) var(--space-s); overflow-x: auto; overflow-y: auto; border: 1px solid var(--ovk-line); border-radius: var(--ovk-radius-sm); background: var(--ovk-panel); line-height: 1.5; }
 :where(.ov-base) :where(img, video, svg, canvas, iframe) { max-inline-size: 100%; }

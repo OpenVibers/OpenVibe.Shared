@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.346.0 - 2026-11-28
+
+- **Code in a code block keeps the block's size** (`kit-layout.css`). `code, pre { font-size: .88em }` applied twice
+  inside a pre: 13 px x .88 x .88 = 11.4 px, under the 12 px floor (a scan of every home, 11-28). Test:
+  code-size-and-reveal.
+- **A view transition's promises are handled on arrival** (`theme-loader.js`). pagereveal fires at the first render,
+  before a deferred navbar.js runs, so aborted cross-document transitions were unhandled rejections (Live's RUM:
+  "Transition was skipped"); the loader, which loads first, now handles them. Test: code-size-and-reveal.
+
 ## 4.345.0 - 2026-11-28
 
 - **The trending line in a search box is drawn by the compositor** (`ov-trending.js`). A sweep of all 61 homes found

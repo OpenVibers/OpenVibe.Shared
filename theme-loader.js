@@ -3,6 +3,12 @@
 (function (root) {
     'use strict';
 
+    // 4.346.0: a view transition's promises, handled on arrival (pagereveal fires before a deferred navbar.js runs).
+    if (typeof document !== 'undefined' && root && typeof root.addEventListener === 'function' && !root.__ovQuietReveal) {
+        root.__ovQuietReveal = true;
+        root.addEventListener('pagereveal', (e) => { const t = e && e.viewTransition; if (t) [t.finished, t.ready, t.updateCallbackDone].forEach((p) => p && p.catch && p.catch(() => {})); });
+    }
+
     const COOKIE_NAME = 'ov_theme_id';
     const STORAGE_KEY = 'ov_theme';
     // The account's look lives on openvibe.network for every site (init({ apiBase }) overrides it).
