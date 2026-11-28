@@ -93,20 +93,18 @@
         st.id = 'ov-trending-css';
         st.textContent = '.ovt-ghost{position:absolute;z-index:1;pointer-events:none;overflow:hidden;display:flex;align-items:center;white-space:nowrap;box-sizing:border-box;contain:layout paint}'
             + '.ovt-ghost[hidden]{display:none}'
-            + '.ovt-line{position:absolute;left:0;right:0;top:0;height:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:transform var(--ovt-dur,.55s) cubic-bezier(.2,.8,.2,1),opacity var(--ovt-dur,.55s) ease,filter var(--ovt-dur,.55s) ease}'
-            + '.ovt-line.is-out{transform:translateY(calc(-110% * var(--ov-move,1)));opacity:0;filter:blur(2px)}'
-            + '.ovt-line.is-in{transform:translateY(calc(110% * var(--ov-move,1)));opacity:0;filter:blur(2px)}'
-            + '.ovt-ghost{opacity:.62}.ovt-pre{opacity:.8}.ovt-term{font-weight:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(90deg,currentColor 0 38%,var(--ovk-accent,var(--accent,#7aa2ff)) 50%,currentColor 62% 100%);background-size:300% 100%;background-position:0 0;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:ovt-shine 1.6s ease-out .15s 1 both}'
+            + '.ovt-line{position:absolute;left:0;right:0;top:0;height:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:transform var(--ovt-dur,.55s) cubic-bezier(.2,.8,.2,1),opacity var(--ovt-dur,.55s) ease}'
+            + '.ovt-line.is-out{transform:translateY(calc(-110% * var(--ov-move,1)));opacity:0}'
+            + '.ovt-line.is-in{transform:translateY(calc(110% * var(--ov-move,1)));opacity:0}'
+            + '.ovt-ghost{opacity:.62}.ovt-pre{opacity:.8}.ovt-term{position:relative;font-weight:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis}.ovt-term::after{content:attr(data-t);position:absolute;left:0;top:0;white-space:nowrap;color:var(--ovk-accent,var(--accent,#7aa2ff));pointer-events:none;opacity:0;animation:ovt-shine 1.6s ease-out .15s 1 both}'
             + '.ovt-tab{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:.72em;padding:1px 6px;border:1px solid currentColor;border-radius:6px;opacity:.55;font-weight:600}'
-            + '@keyframes ovt-shine{from{background-position:100% 0}to{background-position:0 0}}'
+            + '@keyframes ovt-shine{from{opacity:1}to{opacity:0}}'
             + '.ovt-tab{opacity:.8}'
-            + 'html[data-ov-motion="off"] .ovt-line{transition:none}html[data-ov-motion="off"] .ovt-term{animation:none;-webkit-text-fill-color:currentColor;background:none}'
+            + 'html[data-ov-motion="off"] .ovt-line{transition:none}html[data-ov-motion="off"] .ovt-term::after{animation:none;display:none}'
             // 4.317.0 (the owner's phone, 11-18: "Deep dive the be…", "animate to see full"): a line longer than its box rests,
             // slides to show its end, rests, and only then makes way for the next (fitLine); Off keeps the ellipsis.
             + '.ovt-run{display:inline-block;white-space:nowrap}'
             + '.ovt-line.is-long{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}'
-            + '.ovt-line.is-long .ovt-run{animation:ovt-slide var(--ovt-sd,4s) cubic-bezier(.45,0,.55,1) .35s infinite alternate both}'
-            + '@keyframes ovt-slide{0%,22%{transform:translateX(0)}78%,100%{transform:translateX(var(--ovt-x,0))}}'
             + 'html[data-ov-motion="off"] .ovt-line.is-long{text-overflow:ellipsis;-webkit-mask-image:none;mask-image:none}html[data-ov-motion="off"] .ovt-line.is-long .ovt-run{display:inline;animation:none}'
             + '.ovt-chips{position:fixed;z-index:9000;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px;box-sizing:border-box;border-radius:14px;'
             + 'background:var(--ovk-panel,var(--panel,Canvas));color:var(--ovk-text,var(--text,CanvasText));border:1px solid var(--ovk-line,var(--line,rgba(127,127,127,.3)));'
@@ -325,6 +323,7 @@
         const t = document.createElement('span');
         t.className = 'ovt-term';
         t.textContent = item.query;
+        t.setAttribute('data-t', item.query);   // 4.345.0: the shine is an accent copy of the words that fades (::after)
         run.append(pre, t);
         line.append(run);
         requestAnimationFrame(() => fitLine(line, b));
@@ -337,9 +336,15 @@
         const over = run ? Math.ceil(run.getBoundingClientRect().width - line.clientWidth) : 0;
         if (over <= 4 || motion() === 'off') { line.classList.remove('is-long'); b.hold = 0; return; }
         const pass = Math.min(14, Math.max(3.2, (over / 42) / 0.56)) * (motion() === 'calm' ? 1.4 : 1);
-        line.style.setProperty('--ovt-x', `${-(over + 6)}px`);
-        line.style.setProperty('--ovt-sd', `${pass.toFixed(2)}s`);
         line.classList.add('is-long');
+        // 4.345.0: the slide is a Web Animation with the distance in pixels. As CSS keyframes it read its distance from a variable, which the
+        // compositor cannot take: a long line repainted the whole page every frame for as long as it showed.
+        const x = `translateX(${-(over + 6)}px)`, e = 'cubic-bezier(.45,0,.55,1)';
+        if (run.animate) {
+            if (run._ovtSlide) run._ovtSlide.cancel();
+            run._ovtSlide = run.animate([{ offset: 0, transform: 'translateX(0)', easing: e }, { offset: 0.22, transform: 'translateX(0)', easing: e }, { offset: 0.78, transform: x, easing: e }, { offset: 1, transform: x }],
+                { duration: Math.round(pass * 1000), delay: 350, iterations: Infinity, direction: 'alternate', fill: 'both' });
+        }
         b.hold = Date.now() + Math.round((pass + 0.35) * 1000);
     }
 
