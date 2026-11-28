@@ -25,4 +25,11 @@ assert.ok(nav.includes('.ovsi-p { animation: ovsi-p 6s ease-in-out 2s 3; }') && 
 // Their last keyframe is the resting look: the orb's light home, the person shown and the arrow hidden.
 assert.ok(/@keyframes ovmb-walk \{ 0%, 62%, 100% \{ transform: none; \}/.test(nav), 'the walk ends at home');
 assert.ok(/@keyframes ovsi-p \{ 0%, 62%, 100% \{ opacity: 1; transform: none; \}/.test(nav) && /@keyframes ovsi-a \{ 0%, 62%, 100% \{ opacity: 0;/.test(nav), 'the turn ends on the person');
+// The network showcase's dot (on a dozen homes) pulses the same way; Live's record light blinks four times, then stays lit.
+const sc = read('showcase.js');
+assert.ok(!/\.sc-onenet-dot\{[^}]*animation/.test(sc), 'the showcase dot itself does not animate');
+const ping = /@keyframes scOnenetPing\{(.*?)\}\}/.exec(sc)[1];
+assert.ok(!/box-shadow/.test(ping) && /transform:scale/.test(ping), `its ring only grows and fades: ${ping}`);
+assert.ok(read('ov-mark.js').includes('.cd{animation:ovmOnAir 1.4s ease-in-out 4}'), 'the record light blinks four times');
+assert.ok(/@keyframes ovmOnAir\{0%,100%\{transform:scale\(1\);opacity:\.8\}/.test(read('ov-mark.js')), 'and rests lit');
 console.log('idle-loops-rest: the online dot rings on the compositor; the orb and the sign-in icon rest after three turns');

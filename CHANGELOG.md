@@ -13,8 +13,10 @@
   main thread busy 8.5 s of every 10 s: small endless loops repainted and re-layered the whole page every frame (a
   box-shadow, or anything inside an SVG, cannot be drawn by the compositor). The footer's online dot now pulses as a
   ring of its own that only grows and fades; the orb's walking light and the sign-in icon's turn play three times after
-  the page opens, then rest (hover still plays them). With Live's Discover ring (Live #1075): 8.5 -> 2.7 s per 10 s.
-  Test: idle-loops-rest.
+  the page opens, then rest (hover still plays them). With Live's Discover ring (Live #1075): 8.5 -> 2.25 s per 10 s.
+  A sweep of all 61 homes found two more in Shared: the network showcase's dot (a dozen homes) now rings on the
+  compositor too, and Live's record light in the mark blinks four times, then stays lit. Test: idle-loops-rest (and
+  wallet-chrome waits only for the wallet's own animations: the page's finite ones now include these ~30 s turns).
 
 ## 4.343.0 - 2026-11-28
 
