@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.344.0 - 2026-11-28
+
+- **Typing stays cheap** (`ov-composer.js`, `surfaces.js`). On Live's channel page a phone's keystroke took ~100 ms
+  at 4x CPU (RUM: "keydown textarea#chat-input" among the slowest taps). The composer's box was measured on every key
+  by setting its height to auto, which lays the whole page out again; it now measures only when the words may no
+  longer fit or something was taken away. The dialog watcher read every dialog of the page after any change anywhere,
+  at once; it now reads them only when a change involves a dialog. Lab, Live's live channel at 390x844, 49 keys (with
+  Live #1074): p50 104 -> 64 ms, long tasks 5.1 -> 0.41 s; long text still grows the box and scrolls inside. Test:
+  typing-stays-cheap.
+
 ## 4.343.0 - 2026-11-28
 
 - **The navbar's watchers read what changed, not the whole page** (`navbar.js`). The field rings, the trending box, the

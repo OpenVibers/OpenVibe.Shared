@@ -1089,7 +1089,17 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         text.addEventListener('input', syncSend);
         if (form.classList.contains('ovc-v2')) {
             // Empty, the box is its rows (4.260.0: a long placeholder wrapped in a one-line box made it four lines tall).
-            const grow = () => { text.style.height = 'auto'; if (!text.value) { text.style.height = ''; return; } text.style.height = `${Math.min(text.scrollHeight + 2, Math.round((root.innerHeight || 800) * 0.4))}px`; };
+            // 4.344.0: setting the height to auto lays the whole page out again, on every key (a phone's live channel page on
+            // Live: ~25 ms per key at 4x CPU). While the words still fit and nothing was taken away, nothing is measured.
+            let grown = 0;
+            const grow = () => {
+                const len = text.value.length, before = grown;
+                grown = len;
+                if (!text.value) { text.style.height = ''; return; }
+                if (len >= before && text.style.height && text.scrollHeight <= text.clientHeight) return;
+                text.style.height = 'auto';
+                text.style.height = `${Math.min(text.scrollHeight + 2, Math.round((root.innerHeight || 800) * 0.4))}px`;
+            };
             text.addEventListener('input', grow);
             requestAnimationFrame(grow);
         }

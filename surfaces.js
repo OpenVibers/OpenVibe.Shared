@@ -270,7 +270,13 @@ html[data-ov-motion="off"] [data-ov-anchored] { animation: none !important; }`;
         });
         for (const [el, api] of dialogs) if (!el.isConnected) { api.destroy(); dialogs.delete(el); }
     }
-    new MutationObserver(syncDialogs).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    // 4.344.0: only a change that involves a dialog is read (a dialog opened or closed, or added or taken away, alone or
+    // inside what was added or taken away). It read every dialog of the page after any change anywhere, at once, so a
+    // busy page paid for each chat message, counter and key (Live's channel page while typing: 76 ms at 4x CPU).
+    const isDialog = (n) => n && n.nodeType === 1 && (n.nodeName === 'DIALOG' || (!!n.firstElementChild && !!n.querySelector('dialog')));
+    const touchesDialog = (records) => records.some((r) => (r.type === 'attributes' ? r.target.nodeName === 'DIALOG'
+        : Array.prototype.some.call(r.addedNodes, isDialog) || Array.prototype.some.call(r.removedNodes, isDialog)));
+    new MutationObserver((records) => { if (touchesDialog(records)) syncDialogs(); }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     syncDialogs();
     root.OVSurfaces = { sheet, popover, anchor, closePopover() { if (pop) pop.close(); }, _test: { placeBox } };
     if (typeof module !== 'undefined' && module.exports) module.exports = root.OVSurfaces;
