@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.347.0 - 2026-11-28
+
+- **The navbar's first render reads no layout** (`navbar.js`). The bar's at-the-top check (scrollY, its computed
+  position, its height) and the first field-ring scan (every field's box) ran while a page was still being built, so
+  each forced a layout of the whole page that the next frame did again. They run in the next frame now, reads before
+  writes, ahead of its paint: a first bar starts at the top (a page being built has not scrolled), a re-rendered one
+  carries the old one's state. A live channel on a phone at 4x CPU: the navbar's task 275 -> 166 ms of CPU, style over
+  the load ~3.0 -> 2.7 s. Test: navbar-first-frame-chrome.
+
 ## 4.346.0 - 2026-11-28
 
 - **Code in a code block keeps the block's size** (`kit-layout.css`). `code, pre { font-size: .88em }` applied twice

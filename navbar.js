@@ -968,7 +968,10 @@
         if (!document.getElementById('ov-one-ring')) {
             try { const st = document.createElement('style'); st.id = 'ov-one-ring'; st.textContent = RING_CSS; document.head.appendChild(st); } catch { /* */ }
         }
-        markRings();
+        // The first scan measures every field: in the next frame, when the page is laid out for it anyway (4.347.0; read
+        // during the navbar's first render it forced a layout the frame did again). The marks land before that frame's paint.
+        const first = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(cb, 16);
+        first(() => markRings());
         let soon = 0;
         let changed = new Set();
         ringWatch = new MutationObserver((records) => {
@@ -3090,35 +3093,48 @@
 
     // The bar's at-the-top state (ovnav-top, see injectStyles), on every render and scroll. One window listener pair for
     // the page's life, a frame at most per update; --ovnav-real-h is the bar's height for overlay pages.
-    let _topHooked = false, _lastY = 0;
+    // 4.347.0: everything is read first and written after, in the frame. Read while a page was still being built (the
+    // navbar's first render), scrollY and the bar's style forced a layout of the whole page that the next frame did
+    // again: a live channel on a phone at 4x CPU spent ~150 ms of a 300 ms task there (11-28). A new bar carries the old
+    // one's classes, and a first one starts at the top (a page being built has not scrolled), so it is right before the
+    // frame that checks it.
+    let _topHooked = false, _lastY = 0, _topRaf = 0;
     function syncTop() {
         if (!_navEl) return;
         const y = root.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
-        _navEl.classList.toggle('ovnav-top', y <= 4);
+        const fixed = root.getComputedStyle && root.getComputedStyle(_navEl).position === 'fixed';
+        const h = fixed ? 0 : (_navEl.offsetHeight || 52);
         // Phones: away while reading down, back on the first scroll up; never with one of its menus open or focus in it.
+        let hide = null;
         if (_config.autoHide !== false) {
             const phone = !!(root.matchMedia && root.matchMedia('(max-width: 760px)').matches);
             const busy = !!(_navEl.querySelector('.open, [aria-expanded="true"]') || (document.body && document.body.classList.contains('ov-panel-open')) || menuOpen()
                 || (document.activeElement && document.activeElement !== document.body && _navEl.contains(document.activeElement)));
             const dy = y - _lastY;
-            if (!phone || y < 90 || busy) _navEl.classList.remove('ovnav-hide');
-            else if (dy > 10) _navEl.classList.add('ovnav-hide');
-            else if (dy < -6) _navEl.classList.remove('ovnav-hide');
+            if (!phone || y < 90 || busy) hide = false;
+            else if (dy > 10) hide = true;
+            else if (dy < -6) hide = false;
         }
         _lastY = y;
+        _navEl.classList.toggle('ovnav-top', y <= 4);
+        if (hide !== null) _navEl.classList.toggle('ovnav-hide', hide);
         // A fixed bar (a site that positions it itself, like Live) takes no room, so an overlay page needs no pull-up.
-        const fixed = root.getComputedStyle && root.getComputedStyle(_navEl).position === 'fixed';
         const de = document.documentElement;
-        if (de && de.style) de.style.setProperty('--ovnav-real-h', `${fixed ? 0 : (_navEl.offsetHeight || 52)}px`);
+        if (de && de.style && (typeof de.style.getPropertyValue !== 'function' || de.style.getPropertyValue('--ovnav-real-h') !== `${h}px`)) de.style.setProperty('--ovnav-real-h', `${h}px`);
+    }
+    function syncTopSoon() {
+        if (_topRaf) return;
+        const f = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : (cb) => setTimeout(cb, 16);
+        _topRaf = f(() => { _topRaf = 0; syncTop(); });
     }
     function hookTop() {
-        syncTop();
+        // The first bar starts at the top; a re-rendered one carried the old one's state (render's carried classes).
+        if (_navEl && !_topHooked && _navEl.classList) _navEl.classList.toggle('ovnav-top', _lastY <= 4);
+        syncTopSoon();
         if (_topHooked || typeof root.addEventListener !== 'function') return;
         _topHooked = true;
-        let raf = 0;
-        const later = () => { if (!raf) raf = (root.requestAnimationFrame || setTimeout)(() => { raf = 0; syncTop(); }); };
-        root.addEventListener('scroll', later, { passive: true });
-        root.addEventListener('resize', later, { passive: true });
+        root.addEventListener('scroll', syncTopSoon, { passive: true });
+        root.addEventListener('resize', syncTopSoon, { passive: true });
     }
 
     // The page a link leads to is this page, or this page sits under it (/tasks marks /tasks/42; / marks only /).
