@@ -394,7 +394,9 @@
             .ovmb.is-forming :is(.ovmb-bar, .ovmb-app) { animation: ovmb-form .5s cubic-bezier(.2,1.3,.3,1) both; }
             @keyframes ovmb-form { from { transform: none; } }
             /* At rest, every 9 s: the light walks across the places and comes home (Calm and Off leave it still). */
-            .ovnav-orb:not([aria-expanded="true"]):not(:hover) .ovmb:not(.is-x) .ovmb-lit { animation: ovmb-walk 9s cubic-bezier(.5,0,.3,1) 3s infinite; }
+            /* 4.344.0: three walks after the page opens, then the orb rests (hover still plays it). An endless loop inside an
+               SVG repaints and re-layers the whole page every frame (Live's channel page, idle at 4x CPU: most of 8.5 s per 10 s). */
+            .ovnav-orb:not([aria-expanded="true"]):not(:hover) .ovmb:not(.is-x) .ovmb-lit { animation: ovmb-walk 9s cubic-bezier(.5,0,.3,1) 3s 3; }
             @keyframes ovmb-walk { 0%, 62%, 100% { transform: none; } 70%, 74% { transform: translateX(6.4px); } 82%, 86% { transform: translateX(12.8px); } 94% { transform: translateX(0); } }
             @keyframes ovmb-wave { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(-2.4px * var(--ov-move, 1))); } }
             @keyframes ovmb-twinkle { 0% { transform: none; } 50% { transform: rotate(45deg) scale(1.45); } 100% { transform: rotate(90deg); } }
@@ -441,8 +443,9 @@
             .openvibe-navbar-login:hover, .openvibe-navbar-login:focus-visible { filter: brightness(1.12); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #3b82f6) 28%, transparent); }
             .openvibe-navbar-login:active { transform: scale(.9); }
             .ovsi { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
-            .ovsi-p { animation: ovsi-p 6s ease-in-out 2s infinite; }
-            .ovsi-a { opacity: 0; animation: ovsi-a 6s ease-in-out 2s infinite; }
+            /* 4.344.0: three turns, then the person rests (hover shows the arrow): see the orb's walk. */
+            .ovsi-p { animation: ovsi-p 6s ease-in-out 2s 3; }
+            .ovsi-a { opacity: 0; animation: ovsi-a 6s ease-in-out 2s 3; }
             :hover > .ovsi .ovsi-p { animation: none; opacity: 0; }
             :hover > .ovsi .ovsi-a { animation: none; opacity: 1; }
             html[data-ov-motion=off] .ovsi :is(.ovsi-p, .ovsi-a) { animation: none; }

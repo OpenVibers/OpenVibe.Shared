@@ -1,0 +1,28 @@
+'use strict';
+// 4.344.0: a page that sits still costs nothing. On Live's channel page, idle at 4x CPU, the main thread was busy 8.5 s of
+// every 10 s: five small loops (a box-shadow pulse, the footer's online dot, the orb's walking light, the sign-in icon's
+// turn) each repainted and re-layered the whole page every frame. A box-shadow, or anything inside an SVG, cannot be
+// drawn by the compositor; a transform or opacity on its own element can.
+// - The footer's online dot pulses as a ring of its own that only grows and fades (transform, opacity).
+// - The orb's walk and the sign-in icon's turn play three times after the page opens, then rest; hover still plays them.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+
+const footer = read('footer.js');
+const dot = /\.ovf-who-dot\{[^}]*\}/.exec(footer)[0];
+assert.ok(!/animation/.test(dot), 'the dot itself does not animate (its box-shadow would repaint the page)');
+assert.ok(/\.ovf-who-dot::after\{[^}]*animation:ovf-on [^;}]*infinite/.test(footer), 'its ring does, forever');
+const ring = /@keyframes ovf-on\{([^@]*?)\}\}/.exec(footer)[1];
+assert.ok(!/box-shadow|background|width|height|border/.test(ring), `the ring's keyframes change only transform and opacity: ${ring}`);
+assert.ok(/transform:scale\(/.test(ring) && /opacity:0/.test(ring), 'it grows and fades');
+assert.ok(footer.includes('html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}'), 'motion off: no ring');
+
+const nav = read('navbar.js');
+assert.ok(nav.includes('.ovmb:not(.is-x) .ovmb-lit { animation: ovmb-walk 9s cubic-bezier(.5,0,.3,1) 3s 3; }'), 'the orb walks three times');
+assert.ok(nav.includes('.ovsi-p { animation: ovsi-p 6s ease-in-out 2s 3; }') && nav.includes('.ovsi-a { opacity: 0; animation: ovsi-a 6s ease-in-out 2s 3; }'), 'the sign-in icon turns three times');
+// Their last keyframe is the resting look: the orb's light home, the person shown and the arrow hidden.
+assert.ok(/@keyframes ovmb-walk \{ 0%, 62%, 100% \{ transform: none; \}/.test(nav), 'the walk ends at home');
+assert.ok(/@keyframes ovsi-p \{ 0%, 62%, 100% \{ opacity: 1; transform: none; \}/.test(nav) && /@keyframes ovsi-a \{ 0%, 62%, 100% \{ opacity: 0;/.test(nav), 'the turn ends on the person');
+console.log('idle-loops-rest: the online dot rings on the compositor; the orb and the sign-in icon rest after three turns');

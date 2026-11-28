@@ -520,8 +520,10 @@
 .ovf-who>summary::after{content:"";width:.45em;height:.45em;margin:0 4px 3px auto;border:solid var(--text-muted,#8b93ad);border-width:0 1.8px 1.8px 0;transform:rotate(45deg);transition:transform .2s}
 .ovf-who[open]>summary::after{transform:translateY(3px) rotate(-135deg)}
 .ovf-who>summary:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:3px}
-.ovf-who-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--success-text,#34d399);box-shadow:0 0 0 3px color-mix(in srgb,var(--success-text,#34d399) 22%,transparent);animation:ovf-on 2.4s ease-in-out infinite}
-@keyframes ovf-on{50%{box-shadow:0 0 0 calc(3px + 3px*var(--ov-move,1)) color-mix(in srgb,var(--success-text,#34d399) 6%,transparent)}}
+.ovf-who-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:var(--success-text,#34d399);box-shadow:0 0 0 3px color-mix(in srgb,var(--success-text,#34d399) 22%,transparent)}
+.ovf-who-dot::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid color-mix(in srgb,var(--success-text,#34d399) 40%,transparent);pointer-events:none;animation:ovf-on 2.4s ease-out infinite}
+@keyframes ovf-on{0%{transform:scale(1);opacity:1}100%{transform:scale(calc(1 + .6*var(--ov-move,1)));opacity:0}}
+html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-who-n{font-weight:500}.ovf-who-n b{font-size:1.05em;font-weight:800;font-variant-numeric:tabular-nums}
 .ovf-who-when{margin:6px 2px 0;color:var(--text-muted,#8b93ad)}
 .ovf-who-faces{display:inline-flex;padding-left:7px}

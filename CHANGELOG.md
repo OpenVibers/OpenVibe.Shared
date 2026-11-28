@@ -9,6 +9,12 @@
   at once; it now reads them only when a change involves a dialog. Lab, Live's live channel at 390x844, 49 keys (with
   Live #1074): p50 104 -> 64 ms, long tasks 5.1 -> 0.41 s; long text still grows the box and scrolls inside. Test:
   typing-stays-cheap.
+- **A page that sits still costs nothing** (`footer.js`, `navbar.js`). Live's channel page, idle at 4x CPU, kept the
+  main thread busy 8.5 s of every 10 s: small endless loops repainted and re-layered the whole page every frame (a
+  box-shadow, or anything inside an SVG, cannot be drawn by the compositor). The footer's online dot now pulses as a
+  ring of its own that only grows and fades; the orb's walking light and the sign-in icon's turn play three times after
+  the page opens, then rest (hover still plays them). With Live's Discover ring (Live #1075): 8.5 -> 2.7 s per 10 s.
+  Test: idle-loops-rest.
 
 ## 4.343.0 - 2026-11-28
 
