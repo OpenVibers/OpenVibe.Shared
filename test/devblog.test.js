@@ -48,6 +48,9 @@ assert.ok(D.hero(post).includes('--ovdb-th:280'), 'a category keeps its colour (
 // A rendered body cut into parts.
 const parts = D.splitSections('<p>Intro</p><h2 id="a">One &amp; two</h2><p>x</p><img src="/m/1.png?a=1&amp;b=2"><h2>Three</h2><p>y</p>');
 assert.deepStrictEqual(parts.map((p) => [p.heading, p.id, p.image]), [['', '', null], ['One & two', 'a', '/m/1.png?a=1&b=2'], ['Three', '', null]]);
+const demoted = D.splitSections('<p>Intro</p><h3 id="x">X</h3><p>a</p><details><summary>All</summary><h3>Inside</h3><p>b</p></details><h3 id="y">Y</h3><p>c</p>');
+assert.deepStrictEqual(demoted.map((p) => [p.heading, p.id]), [['', ''], ['X', 'x'], ['Y', 'y']], 'h3 where a site demotes its headings; never inside a fold');
+assert.ok(demoted[1].html.includes('<details><summary>All</summary><h3>Inside</h3><p>b</p></details>'), 'the fold stays whole');
 
 // The served stylesheet is the module's.
 assert.ok(fs.readFileSync(path.join(__dirname, '..', 'devblog.css'), 'utf8').includes(D.CSS.trim()), 'devblog.css is current (node scripts/build-styles.js)');

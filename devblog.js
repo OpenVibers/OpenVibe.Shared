@@ -239,29 +239,41 @@ ${p.summary ? `<p class="ovdb-hero-sum">${esc(p.summary)}</p>` : ''}
 </section>`;
     }
     /**
-     * A rendered body cut at its h2s: [{ heading, id, html, image }] — the first picture in a part is its picture
-     * behind. Text before the first h2 is the intro ({ heading: '', ... }).
+     * A rendered body cut at its section headings: [{ heading, id, html, image }] — the first picture in a part is its
+     * picture behind. The level is the body's highest heading level outside folds (h2, or h3 where a site demotes its
+     * Markdown under the page's h1); a heading inside a <details> fold never cuts. Text before the first heading is the
+     * intro ({ heading: '', ... }).
      */
     function splitSections(html) {
         const src = String(html || '');
-        const re = /<h2\b([^>]*)>([\s\S]*?)<\/h2>/gi;
-        const out = [];
-        let m, last = 0, cur = { heading: '', id: '', start: 0 };
-        const push = (end) => {
-            const body = src.slice(cur.start, end).trim();
-            if (cur.heading || body) {
-                const img = /<img\b[^>]*\bsrc="([^"]+)"/i.exec(body);
-                out.push({ heading: cur.heading, id: cur.id, html: body, image: img ? img[1].replace(/&amp;/g, '&') : null });
-            }
-        };
-        while ((m = re.exec(src))) {
-            push(m.index);
-            const idm = /\bid="([^"]+)"/i.exec(m[1]);
-            cur = { heading: m[2].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim(), id: idm ? idm[1] : '', start: m.index + m[0].length };
-            last = cur.start;
+        // Where the folds are: a heading inside one stays in its part.
+        const folds = [];
+        const dre = /<\/?details\b[^>]*>/gi;
+        let dm, depth = 0, open = 0;
+        while ((dm = dre.exec(src))) {
+            if (dm[0][1] !== '/') { if (depth++ === 0) open = dm.index; }
+            else if (depth > 0 && --depth === 0) folds.push([open, dm.index + dm[0].length]);
         }
-        push(src.length);
-        void last;
+        if (depth > 0) folds.push([open, src.length]);
+        const inFold = (i) => folds.some(([a, b]) => i >= a && i < b);
+        const heads = (lvl) => [...src.matchAll(new RegExp(`<h${lvl}\\b([^>]*)>([\\s\\S]*?)<\\/h${lvl}>`, 'gi'))].filter((m) => !inFold(m.index));
+        let list = heads(2);
+        if (!list.length) list = heads(3);
+        const text = (s) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+        const out = [];
+        const push = (heading, id, from, to) => {
+            const body = src.slice(from, to).trim();
+            if (!heading && !body) return;
+            const img = /<img\b[^>]*\bsrc="([^"]+)"/i.exec(body);
+            out.push({ heading, id, html: body, image: img ? img[1].replace(/&amp;/g, '&') : null });
+        };
+        let cur = { heading: '', id: '', start: 0 };
+        for (const m of list) {
+            push(cur.heading, cur.id, cur.start, m.index);
+            const idm = /\bid="([^"]+)"/i.exec(m[1]);
+            cur = { heading: text(m[2]), id: idm ? idm[1] : '', start: m.index + m[0].length };
+        }
+        push(cur.heading, cur.id, cur.start, src.length);
         return out;
     }
 
