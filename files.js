@@ -110,12 +110,14 @@ const BROWSER = Object.freeze([
     'motion.js',            // reveal on scroll, number ticker, typed hints (4.28.0; the server writes the end state)
     'rooms.js',             // the rooms' accents, lines and motifs (OpenVibeRooms; 4.28.0)
     'openvibe-sw.js',       // Web Push service worker
+    'devblog.js',           // the devblog look: title art, the banner, cards, a post's sections (OVDevblog; 4.348.0)
 ]);
 
 // Stylesheets sites serve at /shared/<file> beside the scripts.
 const STYLES = Object.freeze([
     'showcase.css',         // openvibe-shared/showcase's sections + the ring icons (generated: scripts/build-styles.js)
     'ov-parts.css',         // a page's sections as tabs on a phone, alone (showcase.parts(); generated: scripts/build-styles.js; 4.228.0)
+    'devblog.css',          // devblog.js's look, for a page that links it (generated: scripts/build-styles.js; 4.348.0)
     'items.css',            // Live's name effects for items.js (live.name_effect.css@1)
     'profile-panel.css',    // the panel profile-panel.js draws
     'player.css',           // player.js's controls

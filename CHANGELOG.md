@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.348.0 - 2026-11-28
+
+- **The devblog look, for every site and bot** (`devblog.js`, `devblog.css`; `openvibe-shared/devblog`). The owner
+  (11-28): updates should be "beautiful and extravagant", in the devblog genre, shared across sites, and usable by
+  people's bots. One kit builds, as strings in Node or the browser: a post's **title art** (an SVG of the title in the
+  brand face, in one of five treatments: slab, neon, blueprint, stamp, chrome; lines balanced and fitted to their width,
+  never ending on a small word; ids of its own so many sit on a page), the **banner** (art, date, summary, Read more,
+  the post's picture blurred behind), **cards** and a **grid**, a **post's banner** and its **parts** (the heading as a
+  tag, the author, a dark panel over the part's picture). `splitSections(html)` cuts a rendered body at its h2s. Every
+  post has a hue of its own (its site's or bot's), every category one colour. No picture or image model is needed;
+  a screenshot or a made picture goes behind the art. Text is escaped, only http(s) and same-site addresses are
+  used, Calm shortens the motion and Off stops it. Test: devblog.
+- **Every site's "What's new" card leads with the kit's card** (`shipped.js`): the site's newest update, its title as
+  poster art over its picture, fetched beside shipped.js once a lead exists; the plain card stands until then and
+  without it.
+- **Off the network, a site is named for its service** (`navbar.js`): served from an address the navbar does not
+  know (localhost, a preview, a test), the blog read "OpenVibe.Network"; any one-word service is now its own
+  openvibe.<service> (Blog, Wiki, Chat …). Test: navbar-brand-offnetwork-chrome.
 ## 4.347.0 - 2026-11-28
 
 - **The navbar's first render reads no layout** (`navbar.js`). The bar's at-the-top check (scrollY, its computed

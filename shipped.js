@@ -101,6 +101,8 @@
         // 11-09 (Opus): the "What's new" card: a devblog lead with its picture, rows with a kind tag and area chips.
         `.ov-shipped-dev{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;margin:0 0 12px;padding:8px;border:1px solid ${BORDER};border-radius:14px;text-decoration:none;color:${TEXT}}`,
         '.ov-shipped-dev:not(:has(img)){grid-template-columns:minmax(0,1fr)}',
+        // 4.348.0: the lead drawn by the devblog kit, one card the box's width.
+        '.ov-shipped-dev-kit{margin:0 0 14px}.ov-shipped-dev-kit .ovdb-grid{grid-template-columns:minmax(0,1fr)}.ov-shipped-dev-kit .ovdb-card-t{font-size:20px}',
         `.ov-shipped-dev:hover{border-color:var(--accent,#3b82f6)}.ov-shipped-dev img{width:96px;height:64px;object-fit:cover;border-radius:10px;display:block;background:${BORDER}}`,
         `.ov-shipped-dev-text{display:grid;gap:2px;min-width:0}.ov-shipped-dev-text small{font-size:.75rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:${ACCENT}}`,
         '.ov-shipped-dev-text b{font-size:.95rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
@@ -278,6 +280,40 @@
         return box;
     }
     function words(e) { return typeof (e && e.plain) === 'string' && e.plain.trim() ? e.plain.trim() : plainSubject(e); }
+    // 4.348.0: the lead is drawn by the devblog kit (devblog.js, the same card as openvibe.blog's: the title as poster
+    // art over the post's picture), fetched beside this script once a lead exists; until then, and without it, the plain
+    // card below stands.
+    let kitLoad = null;
+    function sibling(name) {
+        if (typeof document === 'undefined') return null;
+        const s = document.querySelector('script[src*="/shipped.js"]');
+        if (!s) return null;
+        try { const u = new URL(s.getAttribute('src'), location.href); u.pathname = u.pathname.replace(/shipped\.js$/, name); u.search = ''; return u.href; } catch { return null; }
+    }
+    function loadKit() {
+        if (typeof window === 'undefined') return Promise.resolve(null);
+        if (window.OVDevblog) return Promise.resolve(window.OVDevblog);
+        if (kitLoad) return kitLoad;
+        const js = sibling('devblog.js'), css = sibling('devblog.css');
+        if (!js) return Promise.resolve(null);
+        kitLoad = new Promise((ok) => {
+            if (css && !document.querySelector('link[data-ov-devblog]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = css; l.setAttribute('data-ov-devblog', ''); document.head.appendChild(l); }
+            const sc = document.createElement('script'); sc.src = js; sc.async = true;
+            sc.onload = () => ok(window.OVDevblog || null); sc.onerror = () => ok(null);
+            document.head.appendChild(sc);
+        });
+        return kitLoad;
+    }
+    function upgradeLead(card, post) {
+        loadKit().then((D) => {
+            if (!D || !card.isConnected) return;
+            const box = el('div', { class: 'ov-shipped-dev-kit' });
+            // The kit escapes every text and keeps only https and same-site addresses (devblog.test.js).
+            box.innerHTML = D.grid([{ title: String(post.title), url: safeUrl(post.url), summary: post.summary ? String(post.summary) : '', date: post.date || null,
+                category: { name: 'Devblog' }, image: safeUrl(post.figure), art: post.art && typeof post.art === 'object' ? post.art : null, site: post.site ? String(post.site) : null }]);
+            card.replaceWith(box);
+        }).catch(() => {});
+    }
     function devblogCard(post) {
         const href = post && safeUrl(post.url);
         if (!href || !post.title) return null;
@@ -301,7 +337,7 @@
         if (!entries.length && !lead) { node.hidden = true; return node; }
         node.classList.add('ov-shipped');
         if (o.title !== '') node.appendChild(el('h3', {}, o.title || "What's new"));
-        if (lead) node.appendChild(lead);
+        if (lead) { node.appendChild(lead); if (typeof document !== 'undefined' && !o.plain) upgradeLead(lead, data.latest_devblog); }
         const ul = el('ul', { class: 'ov-shipped-rows' });
         const showSite = o.showSite != null ? o.showSite : !o.service;
         for (const e of entries) {
