@@ -1261,8 +1261,13 @@
         else if ((m = host.match(/^(?:(.+)\.)?openre\.stream$/))) { sub = m[1] && m[1] !== 'www' ? m[1] : null; core = 'OpenRe'; tld = 'stream'; joined = true; }
         // A site on its own open.<tld> domain (open.shoes) is named for it: Open.Shoes, not OpenVibe.Shoes.
         else if ((m = host.match(/^(?:(.+)\.)?open\.([a-z]+)$/))) { sub = m[1] && m[1] !== 'www' ? m[1] : null; core = 'Open'; tld = m[2]; }
-        // Off-network hosts (localhost, previews): fall back to the service id.
-        if (!tld) { tld = SERVICE_TLD[_config.service] || (SERVICE_SUB[_config.service] ? 'tools' : 'network'); sub = SERVICE_SUB[_config.service] || null; }
+        // Off-network hosts (localhost, previews): fall back to the service id. 4.348.0: any one-word service is its own
+        // openvibe.<service> (blog, wiki, chat, design …), not Network: a local preview of the blog read "OpenVibe.Network".
+        if (!tld) {
+            const svc = String(_config.service || '');
+            tld = SERVICE_TLD[svc] || (SERVICE_SUB[svc] ? 'tools' : (/^[a-z]{2,20}$/.test(svc) ? svc : 'network'));
+            sub = SERVICE_SUB[svc] || null;
+        }
         // Legacy brandName ("Paste.OpenVibe", "OpenVibe.Live") still steers the segments.
         if (_config.brandName && !b.sub && !b.tld) {
             const parts = String(_config.brandName).split('.');

@@ -15,6 +15,9 @@
 - **Every site's "What's new" card leads with the kit's card** (`shipped.js`): the site's newest update, its title as
   poster art over its picture, fetched beside shipped.js once a lead exists; the plain card stands until then and
   without it.
+- **Off the network, a site is named for its service** (`navbar.js`): served from an address the navbar does not
+  know (localhost, a preview, a test), the blog read "OpenVibe.Network"; any one-word service is now its own
+  openvibe.<service> (Blog, Wiki, Chat …). Test: navbar-brand-offnetwork-chrome.
 ## 4.347.0 - 2026-11-28
 
 - **The navbar's first render reads no layout** (`navbar.js`). The bar's at-the-top check (scrollY, its computed
