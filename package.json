@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.347.0",
+  "version": "4.348.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -118,6 +118,8 @@
     "./serve": "./serve.js",
     "./shell": "./shell.js",
     "./showcase": "./showcase.js",
+    "./devblog": "./devblog.js",
+    "./devblog.css": "./devblog.css",
     "./showcase-stage": "./showcase-stage.js",
     "./ai-marks": "./ai-marks.js",
     "./ai-marks-data": "./ai-marks-data.js",

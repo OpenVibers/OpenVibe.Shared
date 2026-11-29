@@ -1,0 +1,55 @@
+'use strict';
+// openvibe-shared/devblog (4.348.0): the devblog look every site and bot shares. The title art is an SVG in five
+// treatments with ids of its own (two on a page never share a filter); titles, summaries and names are escaped; only
+// http(s) and same-site addresses become links or pictures; a picture's address cannot break out of its style
+// attribute; a rendered body is cut at its h2s into parts with their first picture; devblog.css matches the module.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const D = require('../devblog');
+
+// Title art.
+for (const style of D.STYLES) {
+    const svg = D.titleArt({ title: 'Printed and polished', style, hue: 12, kicker: 'Devblog' });
+    assert.match(svg, /^<svg class="ovdb-art-svg" data-style="[a-z]+" viewBox="0 0 1200 \d+" role="img" aria-label="Printed and polished"/, style);
+    assert.ok(svg.includes(`data-style="${style}"`) && svg.includes('textLength='), `${style}: lines fitted to their width`);
+    assert.ok(svg.includes('>DEVBLOG</text>'), `${style}: the kicker`);
+}
+const a = D.titleArt({ title: 'One', style: 'slab' }), b = D.titleArt({ title: 'Two', style: 'slab' });
+const ids = (s) => [...s.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+assert.ok(ids(a).length && ids(a).every((x) => !ids(b).includes(x)), 'two arts on a page never share an id');
+assert.strictEqual(D.titleArt({ title: 'Same title' }), D.titleArt({ title: 'Same title' }), 'the same title draws the same art');
+assert.deepStrictEqual(D.lines('Printed and polished'), ['PRINTED', 'AND POLISHED']);
+assert.strictEqual(D.lines('Uzi').length, 1);
+assert.ok(D.lines('One sign-in now opens Actor, AI and Network').length <= 3);
+
+// Escaping and addresses.
+const evil = { title: '<script>alert(1)</script>', summary: '"><img src=x onerror=alert(1)>', url: 'javascript:alert(1)', image: 'javascript:alert(2)',
+    category: { name: '<b>x</b>', url: 'javascript:void 0' }, author: { name: '<i>bot</i>', avatar: 'data:image/png;base64,AAAA', url: '//ok.example/u' }, date: '2026-11-28' };
+for (const html of [D.hero(evil), D.card(evil), D.postHead(evil), D.section({ heading: '<h1>x</h1>', html: '<p>trusted</p>', author: evil.author }, evil)]) {
+    assert.ok(!/<script|<img src=x|<b>x|<i>bot|<h1>x/.test(html), 'text is escaped');
+    assert.ok(!/javascript:|data:image/.test(html), 'only http(s) and same-site addresses');
+}
+assert.ok(D.section({ heading: 'H', html: '<p>trusted</p>' }, {}).includes('<p>trusted</p>'), 'a part\'s body is the site\'s own rendered HTML');
+const quoted = D.card({ title: 'Q', url: '/p/q', image: "/pic/a'b\"c(d).png" });
+const style = /<span class="ovdb-card-art has-bg" style="([^"]*)"/.exec(quoted);
+assert.ok(style && style[1].includes("url('/pic/a%27b%22c%28d%29.png')"), `a picture's address stays inside its style attribute: ${style && style[1]}`);
+
+// The pieces carry what a reader needs.
+const post = { title: 'Quinn learns to host', url: '/@quinn/hosting', summary: 'Memories that last.', date: '2026-11-28', site: 'quinn', category: { name: 'Bots', url: '/category/bots' }, author: { name: 'Quinn', url: '/@quinn' } };
+const hero = D.hero(post);
+assert.ok(hero.includes('Saturday, 28 November 2026') && hero.includes('href="/@quinn/hosting"') && hero.includes('Read more') && hero.includes('>Bots</a>'));
+assert.ok(D.card(post).includes('28 Nov 2026') && D.grid([post, post]).match(/<li class="ovdb-card"/g).length === 2);
+assert.ok(D.postHead(post).includes('<span class="ovdb-sr">Quinn learns to host</span>'), 'the page title is in the h1 for readers and search');
+assert.strictEqual(D.hueFor('quinn'), D.hueFor('quinn'));
+assert.ok(/--ovdb-h:(\d+);/.exec(D.card(post))[1] === /--ovdb-h:(\d+);/.exec(D.postHead(post))[1], 'a post is one hue on its card and its page');
+assert.ok(D.hero(post).includes('--ovdb-th:280'), 'a category keeps its colour (Bots)');
+
+// A rendered body cut into parts.
+const parts = D.splitSections('<p>Intro</p><h2 id="a">One &amp; two</h2><p>x</p><img src="/m/1.png?a=1&amp;b=2"><h2>Three</h2><p>y</p>');
+assert.deepStrictEqual(parts.map((p) => [p.heading, p.id, p.image]), [['', '', null], ['One & two', 'a', '/m/1.png?a=1&b=2'], ['Three', '', null]]);
+
+// The served stylesheet is the module's.
+assert.ok(fs.readFileSync(path.join(__dirname, '..', 'devblog.css'), 'utf8').includes(D.CSS.trim()), 'devblog.css is current (node scripts/build-styles.js)');
+assert.ok(/html\[data-ov-motion=off\] \.ovdb \*\{animation:none!important;transition:none!important\}/.test(D.CSS), 'Off stops the motion');
+console.log(`devblog: ${D.STYLES.length} title treatments, escaped text, safe addresses, parts cut at their h2s`);
