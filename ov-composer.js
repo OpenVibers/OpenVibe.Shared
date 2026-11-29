@@ -170,6 +170,10 @@ html[data-ov-motion=off] .ovc-file, html[data-ov-motion=off] .ovc-pop, html[data
 .ovc-v2 .ovc-run .ovc-chip-v { max-width: 150px; }
 .ovc-v2 .ovt-c-row { display: flex; align-items: center; gap: 4px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--ovt-line, rgba(148, 163, 184, .18)) 70%, transparent); }
 .ovc-v2 .ovt-c-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+/* 4.350.0 (the owner, 11-29: "on hovering … cut off"): the row scrolls sideways, so it clips up and down too, and a
+   button's hover (a 1 px lift, its shadow, the + growing) and focus ring were cut flat. Room on every side, given back
+   by the same margin, so nothing moves. */
+.ovc-v2 .ovt-c-tools { padding: 8px 4px; margin: -8px -4px; }
 .ovc-v2 .ovt-c-tools::-webkit-scrollbar { display: none; }
 .ovc-v2 .ovt-btn { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; box-sizing: border-box; padding: 0; border-radius: 50%; border: 0; background: none; color: var(--ovt-accent, var(--accent-light, var(--accent, #60a5fa))); cursor: pointer; transition: background-color .15s, transform .12s; }
 .ovc-v2 .ovt-btn:hover, .ovc-v2 .ovt-btn:focus-visible { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 14%, transparent); }

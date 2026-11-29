@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.350.0 - 2026-11-29
+
+- **A composer button's hover is never cut off** (`ov-composer.js`; the owner: "on hovering … cut off"). The tool row
+  scrolls sideways, so it clipped up and down as well: the +'s hover (a 1 px lift, its shadow, the plus growing) and any
+  focus ring were cut flat. The row has 8 px of room up and down and 4 px at the sides, given back by the same negative
+  margin, so the layout does not move. Test: composer-hover-room.
+
 ## 4.349.0 - 2026-11-29
 
 - **Selectors Chrome can index** (`kit.css`, `kit-layout.css`, `ov-forms.css`, `room.css`, `thread.css`,
