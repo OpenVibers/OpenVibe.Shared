@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.352.0 - 2026-11-29
+
+- **The navbar's field rings read after layout** (`navbar.js`). The fields a page change adds are handed to the
+  IntersectionObserver (its callback runs once the page is laid out) instead of being measured in the watcher's
+  timer, where every read forced a layout of a page still being built; and the observer's callback reads every field
+  before it marks any (a mark changed the page's style, and the next read forced it again). A phone's channel load at
+  4x CPU had a 362 ms task of these reads (210 ms in ringPlan); ringPlan 132-234 -> 90-124 ms (lab, 11-29). The first
+  scan, in a frame, still reads at once. Tests: one-ring-every-field-chrome, ov-forms-chrome, forms-when-seen-chrome.
+
 ## 4.351.0 - 2026-11-29
 
 - **The navbar's form watchers read no layout** (`navbar.js`). Whether a form control is drawn (to load ov-forms.js) is

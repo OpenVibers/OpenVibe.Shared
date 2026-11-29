@@ -954,13 +954,17 @@
         if (!ringWaiting || typeof IntersectionObserver !== 'function') return;
         ringWaiting.add(el);
         ringSeen = ringSeen || new IntersectionObserver((es) => {
+            // 4.352.0: every field read before any is marked (a mark changes the page's style, and the next field's read
+            // forced it again, once a field). Here the page has just been laid out, so the reads cost nothing more.
+            const plans = [];
             for (const e of es) {
                 const r = e.boundingClientRect;
                 if (r.width < 8 || r.height < 8) continue;
                 ringSeen.unobserve(e.target);
                 ringWaiting.delete(e.target);
-                if (e.target.isConnected && !e.target.hasAttribute('data-ov-field')) markRing(e.target);
+                if (e.target.isConnected && !e.target.hasAttribute('data-ov-field')) { const p = ringPlan(e.target); if (p) plans.push(p); }
             }
+            for (const p of plans) ringMark(p);
         }, { rootMargin: '10000px' });
         ringSeen.observe(el);
     }
@@ -977,10 +981,19 @@
         if (p.box) p.box.setAttribute('data-ov-fieldbox', '');
     }
     function markRing(el) { const p = ringPlan(el); if (p) ringMark(p); }
-    function markRings(roots) {
+    // later (4.352.0): the fields a change added are handed to the observer (ringLater), which reads them after the next
+    // layout. Read in the watcher's timer, they forced a layout of a page still being built: a phone's channel load at 4x
+    // CPU had a 362 ms task of it, 210 ms in ringPlan (11-29). The first scan (in a frame) still reads at once.
+    function markRings(roots, later = false) {
         const plans = [];
         const seen = new Set();
-        const take = (el) => { if (plans.length < 300 && !seen.has(el) && !el.hasAttribute('data-ov-field')) { seen.add(el); const p = ringPlan(el); if (p) plans.push(p); } };
+        const observed = later && ringWaiting && typeof IntersectionObserver === 'function';
+        const take = (el) => {
+            if (plans.length >= 300 || seen.has(el) || el.hasAttribute('data-ov-field')) return;
+            seen.add(el);
+            if (observed) { if (!ringWaiting.has(el) && !(el.closest && el.closest('[data-ov-native]'))) ringLater(el); return; }
+            const p = ringPlan(el); if (p) plans.push(p);
+        };
         for (const root of (roots ? roots : [document])) {
             if (root.nodeType === 1 && root.matches && root.matches(RING_FIELD)) take(root);
             const all = root.querySelectorAll ? root.querySelectorAll(RING_FIELD) : [];
@@ -1009,7 +1022,7 @@
                 soon = 0;
                 const roots = [...changed].filter((n) => n.isConnected); changed = new Set();
                 const whole = roots.length > 200 || roots.some((n) => n === document.body || n === document.documentElement);
-                if (whole || roots.length) markRings(whole ? null : roots);
+                if (whole || roots.length) markRings(whole ? null : roots, true);
             }, 300);
         });
         ringWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open', 'class'] });
