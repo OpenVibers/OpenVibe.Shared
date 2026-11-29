@@ -8,6 +8,9 @@
   forced a layout of the page, and the scans follow every batch of new buttons and every change of class: a live
   channel's load on a phone at 4x CPU, ringPlan 311-434 -> 113-128 ms and formsWanted gone (lab, 11-29). Tests:
   forms-when-seen-chrome, ov-forms-chrome, one-ring-every-field-chrome.
+- **The "What's new" lead card is its own shape** (`shipped.js`): the box's rows rule (a 44 px flex row) squeezed the
+  devblog card, its tag wrapped one letter a line. The card is a grid: its picture beside its words where the box is
+  wide, above them on a phone.
 
 ## 4.350.0 - 2026-11-29
 
