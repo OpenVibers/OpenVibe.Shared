@@ -20,4 +20,7 @@ assert.ok(!/blur\(/.test(/'\.ovt-line\.is-out\{[^']*'/.exec(src)[0] + /'\.ovt-li
 assert.ok(!/@keyframes ovt-slide|--ovt-x|--ovt-sd/.test(src), 'no CSS slide reading a variable');
 assert.ok(src.includes("run._ovtSlide = run.animate(") && src.includes("iterations: Infinity, direction: 'alternate'"), 'the slide is a Web Animation');
 assert.ok(src.includes('html[data-ov-motion="off"] .ovt-term::after{animation:none;display:none}'), 'motion off: no shine');
+// 4.355.0: the copy lies on the words. It inherited the box's line height (42 px) inside a 22 px inline box, so its words
+// sat ~10 px under the term: every search box showed the term twice while the shine played (the Rundown, 11-29).
+assert.ok(/\.ovt-term::after\{content:attr\(data-t\);position:absolute;left:0;top:0;line-height:normal;/.test(src), 'the shine sits on the words, not under them');
 console.log('trending-composited: the shine fades on a copy, the swap moves and fades, the slide is a Web Animation');
