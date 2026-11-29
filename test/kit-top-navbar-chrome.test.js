@@ -41,9 +41,10 @@ const TOP = `(() => Math.round(document.querySelector('.ovk-head').getBoundingCl
         await p.goto(`${base}/`, { maxMs: 5000 });
         await p.evaluate('window.scrollTo(0, 1500), true');
         const shown = await p.evaluate(TOP);
-        await p.evaluate("document.querySelector('.openvibe-navbar').classList.add('ovnav-hide'), true");
+        // navbar.js keeps html.ov-nav-hidden with the bar's ovnav-hide (4.347.0); kit.css follows the html class.
+        await p.evaluate("document.querySelector('.openvibe-navbar').classList.add('ovnav-hide'), document.documentElement.classList.add('ov-nav-hidden'), true");
         const away = await p.evaluate(TOP);
-        await p.evaluate("document.querySelector('.openvibe-navbar').classList.remove('ovnav-hide'), true");
+        await p.evaluate("document.querySelector('.openvibe-navbar').classList.remove('ovnav-hide'), document.documentElement.classList.remove('ov-nav-hidden'), true");
         const back = await p.evaluate(TOP);
         assert.strictEqual(shown, 52, `under the bar when it shows (${shown})`);
         assert.strictEqual(away, 0, `at the very top when the bar is away, no strip (${away})`);

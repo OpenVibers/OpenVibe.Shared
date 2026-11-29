@@ -705,7 +705,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': '11d39727515b', 'ov-glyphs.js': '4418451da9f3', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a24d590a8e1d', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '2147e4a632a6', 'dock.js': '4ecc34526a5e', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'cef73e41ed63', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '704adec2ecb4', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'b8a20891ddb5', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': 'c1e7daded213', 'ov-wallet.css': 'd263eeaa2d0f', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '8aa18cfb3959', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'd552844e5c24', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '98ab9b8080b1', 'ov-run.js': '5052b751b4e3', 'ov-composer.js': 'b910d72bb660', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'ddd378705a58', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-mark.js': '11d39727515b', 'ov-glyphs.js': '4418451da9f3', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a24d590a8e1d', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '2147e4a632a6', 'dock.js': '4ecc34526a5e', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'cef73e41ed63', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'b8a20891ddb5', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': 'c1e7daded213', 'ov-wallet.css': 'd263eeaa2d0f', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '8aa18cfb3959', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'd552844e5c24', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '98ab9b8080b1', 'ov-run.js': '5052b751b4e3', 'ov-composer.js': 'b910d72bb660', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'ddd378705a58', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     const siblingV = (name) => `${sibling(name)}${SIBLING_REV[name] ? `?v=${SIBLING_REV[name]}` : ''}`;
 
     // ov-tip.js loads at the first hover over a tooltip's owner.
@@ -968,7 +968,10 @@
         if (!document.getElementById('ov-one-ring')) {
             try { const st = document.createElement('style'); st.id = 'ov-one-ring'; st.textContent = RING_CSS; document.head.appendChild(st); } catch { /* */ }
         }
-        markRings();
+        // The first scan measures every field: in the next frame, when the page is laid out for it anyway (4.347.0; read
+        // during the navbar's first render it forced a layout the frame did again). The marks land before that frame's paint.
+        const first = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(cb, 16);
+        first(() => markRings());
         let soon = 0;
         let changed = new Set();
         ringWatch = new MutationObserver((records) => {
@@ -2970,7 +2973,7 @@
         const go = () => {
             if (orb) orb.classList.remove('is-busy');
             if (!root.OpenVibeSearch) return;
-            if (_navEl) _navEl.classList.remove('ovnav-hide');
+            if (_navEl) { _navEl.classList.remove('ovnav-hide'); navHidden(false); }
             root.OpenVibeSearch.open({ ...(extra || {}), service: _config.service, scope: Object.assign({ owner: _config.service }, _config.search || {}), links: flatLinks(rawLinks()), q, tab, from: fromEl || null, section, door,
                 frame: OVFrame.get(), token: _config.token, apiBase: _config.apiBase, runsBase: dockBase(), user: _config.user, icons: (scope) => loadOvIcons(scope), anchor: anchor(), navIcon, sibling: siblingV,
                 // Display (theme, text size, motion) at the menu's foot, drawn by the same controls the drawer had.
@@ -3090,35 +3093,54 @@
 
     // The bar's at-the-top state (ovnav-top, see injectStyles), on every render and scroll. One window listener pair for
     // the page's life, a frame at most per update; --ovnav-real-h is the bar's height for overlay pages.
-    let _topHooked = false, _lastY = 0;
+    // 4.347.0: everything is read first and written after, in the frame. Read while a page was still being built (the
+    // navbar's first render), scrollY and the bar's style forced a layout of the whole page that the next frame did
+    // again: a live channel on a phone at 4x CPU spent ~150 ms of a 300 ms task there (11-28). A new bar carries the old
+    // one's classes, and a first one starts at the top (a page being built has not scrolled), so it is right before the
+    // frame that checks it.
+    let _topHooked = false, _lastY = 0, _topRaf = 0;
     function syncTop() {
         if (!_navEl) return;
         const y = root.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
-        _navEl.classList.toggle('ovnav-top', y <= 4);
+        const fixed = root.getComputedStyle && root.getComputedStyle(_navEl).position === 'fixed';
+        const h = fixed ? 0 : (_navEl.offsetHeight || 52);
         // Phones: away while reading down, back on the first scroll up; never with one of its menus open or focus in it.
+        let hide = null;
         if (_config.autoHide !== false) {
             const phone = !!(root.matchMedia && root.matchMedia('(max-width: 760px)').matches);
             const busy = !!(_navEl.querySelector('.open, [aria-expanded="true"]') || (document.body && document.body.classList.contains('ov-panel-open')) || menuOpen()
                 || (document.activeElement && document.activeElement !== document.body && _navEl.contains(document.activeElement)));
             const dy = y - _lastY;
-            if (!phone || y < 90 || busy) _navEl.classList.remove('ovnav-hide');
-            else if (dy > 10) _navEl.classList.add('ovnav-hide');
-            else if (dy < -6) _navEl.classList.remove('ovnav-hide');
+            if (!phone || y < 90 || busy) hide = false;
+            else if (dy > 10) hide = true;
+            else if (dy < -6) hide = false;
         }
         _lastY = y;
+        _navEl.classList.toggle('ovnav-top', y <= 4);
+        if (hide !== null) { _navEl.classList.toggle('ovnav-hide', hide); navHidden(hide); }
         // A fixed bar (a site that positions it itself, like Live) takes no room, so an overlay page needs no pull-up.
-        const fixed = root.getComputedStyle && root.getComputedStyle(_navEl).position === 'fixed';
         const de = document.documentElement;
-        if (de && de.style) de.style.setProperty('--ovnav-real-h', `${fixed ? 0 : (_navEl.offsetHeight || 52)}px`);
+        if (de && de.style && (typeof de.style.getPropertyValue !== 'function' || de.style.getPropertyValue('--ovnav-real-h') !== `${h}px`)) de.style.setProperty('--ovnav-real-h', `${h}px`);
+    }
+    // html.ov-nav-hidden mirrors the bar's ovnav-hide for page styles (kit.css's --ovk-top), so no page rule needs
+    // a :has() rule on html for it (4.347.0).
+    function navHidden(on) {
+        const de = typeof document !== 'undefined' && document.documentElement;
+        if (de && de.classList && de.classList.contains('ov-nav-hidden') !== !!on) de.classList.toggle('ov-nav-hidden', !!on);
+    }
+    function syncTopSoon() {
+        if (_topRaf) return;
+        const f = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : (cb) => setTimeout(cb, 16);
+        _topRaf = f(() => { _topRaf = 0; syncTop(); });
     }
     function hookTop() {
-        syncTop();
+        // The first bar starts at the top; a re-rendered one carried the old one's state (render's carried classes).
+        if (_navEl && !_topHooked && _navEl.classList) _navEl.classList.toggle('ovnav-top', _lastY <= 4);
+        syncTopSoon();
         if (_topHooked || typeof root.addEventListener !== 'function') return;
         _topHooked = true;
-        let raf = 0;
-        const later = () => { if (!raf) raf = (root.requestAnimationFrame || setTimeout)(() => { raf = 0; syncTop(); }); };
-        root.addEventListener('scroll', later, { passive: true });
-        root.addEventListener('resize', later, { passive: true });
+        root.addEventListener('scroll', syncTopSoon, { passive: true });
+        root.addEventListener('resize', syncTopSoon, { passive: true });
     }
 
     // The page a link leads to is this page, or this page sits under it (/tasks marks /tasks/42; / marks only /).

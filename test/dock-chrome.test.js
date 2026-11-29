@@ -29,7 +29,11 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 }
 
 const ROOT = path.join(__dirname, '..');
-const iso = (ago) => new Date(Date.now() - ago).toISOString();
+// Times under a day are squeezed into the part of today that has passed (keeping their order), so a run just after
+// midnight still files them under Today, not Earlier (11-29 00:02 UTC: CI saw "Earlier"); a day or more stays as it is.
+const sinceMidnight = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return Date.now() - d.getTime(); })();
+const squeeze = Math.min(1, Math.max(0.0001, (sinceMidnight - 10e3) / (20 * 3600e3)));
+const iso = (ago) => new Date(Date.now() - (ago < 20 * 3600e3 ? ago * squeeze : ago)).toISOString();
 const item = (o) => ({ actions: [], cost_usd: null, steps: null, kind: 'task', error: null, next_run_at: null, updated_at: iso(60e3), ...o });
 const ACTIONS = {
     generated_at: iso(2000), sources: { actor: 'ok', codes: 'ok' },

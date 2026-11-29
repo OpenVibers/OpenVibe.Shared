@@ -74,12 +74,33 @@
                 .ovnav-appbar .ovnav-ab-ic svg { width: 1em; height: 1em; }
                 .ovnav-appbar .ovnav-ab-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                 .ovnav-appbar .ovnav-ab-dot { position: absolute; top: 2px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger, #ef4444); box-shadow: 0 0 0 2px var(--bg-secondary, #121826); }
-                html.ov-has-appbar:has(:is(input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select, [contenteditable="true"]):focus) { --ovnav-appbar-h: 0px; }
-                html.ov-has-appbar:has(:is(input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select, [contenteditable="true"]):focus) .ovnav-appbar,
+                /* While a field has the focus (the keyboard is up), html.ov-typing (4.347.0: was :has(:focus) on html, which re-read
+                   the whole page each time html was restyled: ~65 ms a channel load on Live, unthrottled). */
+                html.ov-has-appbar.ov-typing { --ovnav-appbar-h: 0px; }
+                html.ov-has-appbar.ov-typing .ovnav-appbar,
                 body.ov-panel-open .ovnav-appbar { translate: none; transform: translateY(calc(100% + 24px)); visibility: hidden; pointer-events: none; transition: transform .2s ease, visibility 0s linear .2s; }
             }
             @media print { .ovnav-appbar { display: none !important; } }`;
         document.head.appendChild(st);
+    }
+
+    // html.ov-typing while a text field has the focus (the bar steps aside for the keyboard). A field removed while it
+    // has the focus sends no focusout: the next press anywhere checks the one it holds.
+    const TYPING_FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select, [contenteditable="true"]';
+    let typingBound = false, typingEl = null;
+    const isTypingField = (t) => !!(t && t.nodeType === 1 && t.matches && t.matches(TYPING_FIELD));
+    function setTyping(el) {
+        typingEl = el || null;
+        const de = document.documentElement;
+        if (de && de.classList && de.classList.contains('ov-typing') !== !!typingEl) de.classList.toggle('ov-typing', !!typingEl);
+    }
+    function watchTyping() {
+        if (typingBound || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+        typingBound = true;
+        document.addEventListener('focusin', (e) => setTyping(isTypingField(e.target) ? e.target : null), true);
+        document.addEventListener('focusout', (e) => setTyping(isTypingField(e.relatedTarget) ? e.relatedTarget : null), true);
+        document.addEventListener('pointerdown', () => { if (typingEl && (!typingEl.isConnected || document.activeElement !== typingEl)) setTyping(null); }, { capture: true, passive: true });
+        if (isTypingField(document.activeElement)) setTyping(document.activeElement);
     }
 
     /** Slide the pill under the lit tab's icon (the bar is its offset parent), on the next frame and once a frame
@@ -155,6 +176,7 @@
         document.body.appendChild(bar);
         barEl = bar;
         if (de && de.classList) de.classList.add('ov-has-appbar');
+        watchTyping();
         if (root.OpenVibeBottom) root.OpenVibeBottom.refresh();
         placePill(bar, true);
         if (!resizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') { resizeBound = true; window.addEventListener('resize', () => placePill(barEl, true)); }
