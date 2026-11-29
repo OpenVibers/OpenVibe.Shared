@@ -943,10 +943,30 @@
         return out;
     }
     const addedAny = (roots, sel) => { for (const n of roots) { if (!n.isConnected) continue; if ((n.matches && n.matches(sel)) || (n.querySelector && n.querySelector(sel))) return true; } return false; };
+    // 4.351.0: a field that is not drawn yet (a closed dialog's, a folded box's) is handed to an IntersectionObserver and
+    // marked when it shows, once. It used to be measured again on every scan, and the scans follow every change of class
+    // anywhere: a live channel's load on a phone at 4x CPU spent ~300-540 ms in these reads (11-29).
+    const ringWaiting = typeof WeakSet === 'function' ? new WeakSet() : null;
+    let ringSeen = null;
+    function ringLater(el) {
+        if (!ringWaiting || typeof IntersectionObserver !== 'function') return;
+        ringWaiting.add(el);
+        ringSeen = ringSeen || new IntersectionObserver((es) => {
+            for (const e of es) {
+                const r = e.boundingClientRect;
+                if (r.width < 8 || r.height < 8) continue;
+                ringSeen.unobserve(e.target);
+                ringWaiting.delete(e.target);
+                if (e.target.isConnected && !e.target.hasAttribute('data-ov-field')) markRing(e.target);
+            }
+        });
+        ringSeen.observe(el);
+    }
     function ringPlan(el) {
         if (el.hasAttribute('data-ov-field') || (el.closest && el.closest('[data-ov-native]'))) return null;
+        if (ringWaiting && ringWaiting.has(el)) return null;   // waiting to be drawn: the observer marks it
         const f = el.getBoundingClientRect();
-        if (f.width < 8 || f.height < 8) return null;   // not drawn yet: measured when it is
+        if (f.width < 8 || f.height < 8) { ringLater(el); return null; }   // not drawn yet: marked when it is
         const box = ringBox(el, f);
         return { el, box, field: box ? (ringEdged(getComputedStyle(el)) ? 'inner' : 'bare') : 'own' };
     }
