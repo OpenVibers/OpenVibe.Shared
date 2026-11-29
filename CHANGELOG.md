@@ -12,6 +12,9 @@
   post has a hue of its own (its site's or bot's), every category one colour. No picture or image model is needed;
   a screenshot or a made picture goes behind the art. Text is escaped, only http(s) and same-site addresses are
   used, Calm shortens the motion and Off stops it. Test: devblog.
+- **Every site's "What's new" card leads with the kit's card** (`shipped.js`): the site's newest update, its title as
+  poster art over its picture, fetched beside shipped.js once a lead exists; the plain card stands until then and
+  without it.
 ## 4.347.0 - 2026-11-28
 
 - **The navbar's first render reads no layout** (`navbar.js`). The bar's at-the-top check (scrollY, its computed

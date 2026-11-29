@@ -55,4 +55,7 @@ assert.ok(demoted[1].html.includes('<details><summary>All</summary><h3>Inside</h
 // The served stylesheet is the module's.
 assert.ok(fs.readFileSync(path.join(__dirname, '..', 'devblog.css'), 'utf8').includes(D.CSS.trim()), 'devblog.css is current (node scripts/build-styles.js)');
 assert.ok(/html\[data-ov-motion=off\] \.ovdb \*\{animation:none!important;transition:none!important\}/.test(D.CSS), 'Off stops the motion');
+// Every site's "What's new" card (shipped.js) draws its lead with this kit, fetched beside it, the plain card until then.
+const shipped = fs.readFileSync(path.join(__dirname, '..', 'shipped.js'), 'utf8');
+assert.ok(shipped.includes("sibling('devblog.js')") && shipped.includes("sibling('devblog.css')") && shipped.includes('box.innerHTML = D.grid([{'), 'the What\'s new lead is the kit\'s card');
 console.log(`devblog: ${D.STYLES.length} title treatments, escaped text, safe addresses, parts cut at their h2s`);
