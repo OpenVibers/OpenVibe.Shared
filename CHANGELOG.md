@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.355.0 - 2026-11-29
+
+- **A search box's suggestion is drawn once** (`ov-trending.js`). The shine (an accent copy of the words that fades) took
+  the box's line height, 42 px, inside the term's 22 px inline box, so its words sat about 10 px under the term: every
+  site's search box showed the suggestion twice, the second a little lower, each time a new one came in (seen on Live's
+  Rundown on a phone, 11-29). The copy now has `line-height: normal` and lies exactly on the words. Test:
+  trending-composited.
+
 ## 4.354.0 - 2026-11-29
 
 - **The theme's colours are read just after the frame** (`theme-loader.js`, the browser's toolbar colour and the tab
