@@ -57,7 +57,8 @@ assert.ok(LT.arctic['--success'], 'loader entries carry the full token set');
 // 75,500 since 4.322.0 (2026-11-19): fewer forced layouts (the browser UI on the next frame; paceLoops skips listing every
 // animation when nothing is calm), about 0.2 KB.
 // 76,000 since 4.346.0 (2026-11-28): a view transition's promises handled on arrival (pagereveal), about 0.4 KB.
-assert.ok(loader.length < 76000, `theme-loader.js stays small for first paint (${loader.length} characters)`);
+// 76,200 (4.354.0, 11-29: the colour reads wait for the frame to end; was 76,000).
+assert.ok(loader.length < 76200, `theme-loader.js stays small for first paint (${loader.length} characters)`);
 assert.ok(loader.includes('KNOWN_PROPS'), 'loader clears tokens the new theme does not set');
 
 // 5. Derived tokens: text on the accent always reads, on every theme.

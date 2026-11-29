@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.354.0 - 2026-11-29
+
+- **The theme's colours are read just after the frame** (`theme-loader.js`, the browser's toolbar colour and the tab
+  icon). Read inside the frame's callbacks they forced the page's style there, and the frame's own work did it again.
+  A channel's load on a phone at 4x CPU, two rounds: readColor 125-381 ms -> off the profile's top 30, the page's style
+  and layout time ~500 ms less. Test: favicon-pair (without frames the sync is immediate, as before).
+
 ## 4.353.0 - 2026-11-29
 
 - **Glyphs are parsed once and cloned** (`ov-glyphs.js`, from `scripts/build-glyphs.js`). A page draws hundreds of

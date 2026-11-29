@@ -262,7 +262,8 @@
     function syncBrowserUi() {
         if (_browserUiFrame) return;
         if (typeof requestAnimationFrame !== 'function') { syncBrowserUiNow(); return; }
-        _browserUiFrame = requestAnimationFrame(function () { _browserUiFrame = 0; syncBrowserUiNow(); });
+        // 4.354.0: read after the frame (inside it the reads forced the page's style twice a frame).
+        _browserUiFrame = requestAnimationFrame(function () { setTimeout(function () { _browserUiFrame = 0; syncBrowserUiNow(); }, 0); });
     }
     function syncBrowserUiNow() {
         if (typeof document === 'undefined' || !document.head) return;
