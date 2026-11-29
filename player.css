@@ -264,6 +264,8 @@ html[data-ov-motion=off] .ov-player.is-error .ov-player-message { animation: non
     .ov-player.can-volume .ov-player-volume-slider { width: 64px; margin-right: 2px; }
 }
 @media (max-width: 380px) { .ov-player.can-volume .ov-player-volume-slider { display: none; } }
+/* The pill is a flex row, and a flex item's leading space is dropped: "0:00/ 3:10:29" (4.356.0). pre keeps " / ". */
+.ov-player-dur { white-space: pre; }
 @media (max-width: 360px) { .ov-player-dur { display: none; } }
 /* A phone's player runs edge to edge: its glow goes above and below, never past the screen's sides (it made the whole
    page scroll sideways by 12 px on openvibe.video, 11-14). */

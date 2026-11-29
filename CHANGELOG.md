@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.356.0 - 2026-11-29
+
+- **The player's time reads "0:00 / 3:10:29"** (`player.css`). The time pill is a flex row and a flex item drops its
+  leading space, so the duration lost the space before its slash ("0:00/ 3:10:29", seen on openvibe.video on a phone).
+  The duration keeps it (`white-space: pre`). Test: player (the words are as before; the look is CSS).
+
 ## 4.355.0 - 2026-11-29
 
 - **A search box's suggestion is drawn once** (`ov-trending.js`). The shine (an accent copy of the words that fades) took
