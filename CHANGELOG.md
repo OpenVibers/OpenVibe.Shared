@@ -4,7 +4,8 @@
 
 - **The navbar's form watchers read no layout** (`navbar.js`). Whether a form control is drawn (to load ov-forms.js) is
   the IntersectionObserver's answer now, not each control's boxes; and a field not drawn yet (a closed dialog's) is
-  handed to an observer and given its ring once it shows, instead of being measured again on every scan. Both reads
+  handed to an observer and given its ring once it is drawn anywhere on the page (a wide margin: a field shown below
+  the fold crosses no screen edge), instead of being measured again on every scan. Both reads
   forced a layout of the page, and the scans follow every batch of new buttons and every change of class: a live
   channel's load on a phone at 4x CPU, ringPlan 311-434 -> 113-128 ms and formsWanted gone (lab, 11-29). Tests:
   forms-when-seen-chrome, ov-forms-chrome, one-ring-every-field-chrome.

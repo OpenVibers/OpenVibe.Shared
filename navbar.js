@@ -945,7 +945,9 @@
     const addedAny = (roots, sel) => { for (const n of roots) { if (!n.isConnected) continue; if ((n.matches && n.matches(sel)) || (n.querySelector && n.querySelector(sel))) return true; } return false; };
     // 4.351.0: a field that is not drawn yet (a closed dialog's, a folded box's) is handed to an IntersectionObserver and
     // marked when it shows, once. It used to be measured again on every scan, and the scans follow every change of class
-    // anywhere: a live channel's load on a phone at 4x CPU spent ~300-540 ms in these reads (11-29).
+    // anywhere: a live channel's load on a phone at 4x CPU spent ~300-540 ms in these reads (11-29). The observer's
+    // margin is wide: the question is "is it drawn", not "is it on screen" (a field shown below the fold crosses no edge,
+    // and stayed unmarked until it was scrolled to).
     const ringWaiting = typeof WeakSet === 'function' ? new WeakSet() : null;
     let ringSeen = null;
     function ringLater(el) {
@@ -959,7 +961,7 @@
                 ringWaiting.delete(e.target);
                 if (e.target.isConnected && !e.target.hasAttribute('data-ov-field')) markRing(e.target);
             }
-        });
+        }, { rootMargin: '10000px' });
         ringSeen.observe(el);
     }
     function ringPlan(el) {
