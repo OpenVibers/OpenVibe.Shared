@@ -766,18 +766,22 @@
     // Only a control that is drawn counts (4.141.0): a closed dialog's or a hidden box's select does not, so a page whose
     // shell carries hidden modal forms (Live's) no longer fetches 17 KB it may never use. The hidden ones are watched,
     // and the kit loads when one is drawn (a dialog opens, a fold unfolds).
+    // 4.351.0: whether one is drawn is the IntersectionObserver's answer, after the browser's own layout. Reading each
+    // control's boxes (getClientRects) forced a layout of the page every time it ran, and it ran for every batch of new
+    // buttons: a live channel's chat rows on a phone at 4x CPU, ~560 ms of a load (11-29).
     let formSeen = null;
     function formsWanted() {
         const all = document.querySelectorAll(FORM_CONTROLS);
         if (!all.length) return false;
-        for (let i = 0; i < all.length && i < 200; i++) if (all[i].getClientRects().length) return true;
-        if (typeof IntersectionObserver === 'function') {
-            formSeen = formSeen || new IntersectionObserver((es) => {
-                if (!es.some((e) => e.isIntersecting || e.boundingClientRect.width)) return;
-                formSeen.disconnect(); formSeen = null; loadForms();
-            });
-            for (let i = 0; i < all.length && i < 60; i++) formSeen.observe(all[i]);
+        if (typeof IntersectionObserver !== 'function') {
+            for (let i = 0; i < all.length && i < 200; i++) if (all[i].getClientRects().length) return true;
+            return false;
         }
+        formSeen = formSeen || new IntersectionObserver((es) => {
+            if (!es.some((e) => e.isIntersecting || e.boundingClientRect.width)) return;
+            formSeen.disconnect(); formSeen = null; loadForms(true);
+        });
+        for (let i = 0; i < all.length && i < 60; i++) formSeen.observe(all[i]);
         return false;
     }
     // 4.230.0: the look of every field and button is in ov-forms.css, so a page with any text field, text area or button
@@ -787,11 +791,11 @@
         if (!document.querySelector(FORM_CONTROLS + ',input,textarea,button')) return;
         try { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln); } catch { /* */ }
     }
-    function loadForms() {
+    function loadForms(drawn = false) {
         if (root.OVForms || document.getElementById('ov-forms-loader')) return true;
         if (document.documentElement.getAttribute('data-ov-forms') === 'off') return true;
         formsCss();
-        if (!formsWanted()) return false;
+        if (!drawn && !formsWanted()) return false;
         try {
             if (!document.querySelector('link[href*="ov-forms.css"]')) {
                 const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln);
