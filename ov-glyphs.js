@@ -112,11 +112,25 @@
         el.dataset.ovg = g;
         paint(el, g, '');
     }
+    // 4.353.0: each glyph is parsed once and cloned after. A page draws hundreds (every chat line, button and card), and
+    // innerHTML parsed the SVG markup again for each one: a channel's load on a phone at 4x CPU spent 120-290 ms in paint.
+    const parsed = new Map();
+    function svgOf(g, t) {
+        const key = g + '|' + t;
+        let n = parsed.get(key);
+        if (!n) {
+            const tpl = document.createElement('template');
+            tpl.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"' + (S[g] ? ' class="has-s"' : '') + (t ? ' style="transform:' + t + '"' : '') + '>' + (g === 'busy' ? BUSY : G[g] + (S[g] ? '<g class="ovg-s">' + S[g] + '</g>' : '')) + '</svg>';
+            n = tpl.content.firstChild;
+            if (parsed.size < 800) parsed.set(key, n);
+        }
+        return document.importNode(n, true);
+    }
     function paint(el, g, t) {
         const title = el.getAttribute('title');
         if (title && !el.hasAttribute('aria-label')) { el.setAttribute('role', 'img'); el.setAttribute('aria-label', title); }
         else if (!el.hasAttribute('aria-label') && !title) el.setAttribute('aria-hidden', 'true');
-        el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"' + (S[g] ? ' class="has-s"' : '') + (t ? ' style="transform:' + t + '"' : '') + '>' + (g === 'busy' ? BUSY : G[g] + (S[g] ? '<g class="ovg-s">' + S[g] + '</g>' : '')) + '</svg>';
+        el.replaceChildren(svgOf(g, t));
         // ovg-draw draws each line in: every shape measures 1 along its length.
         if (el.classList.contains('ovg-draw')) el.firstChild.childNodes.forEach((n) => { if (n.setAttribute) n.setAttribute('pathLength', '1'); });
     }

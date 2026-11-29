@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.353.0 - 2026-11-29
+
+- **Glyphs are parsed once and cloned** (`ov-glyphs.js`, from `scripts/build-glyphs.js`). A page draws hundreds of
+  glyphs (every chat line, button and card), and each one set its SVG with innerHTML, so the markup was parsed again
+  every time. Each glyph and transform is now parsed once into a template and imported after. A channel's load on a
+  phone at 4x CPU, four rounds: ov-glyphs.js 193-296 ms -> 69-181 ms (one noisy round aside). Tests: glyphs,
+  ov-glyphs-native-chrome, brands.
+
 ## 4.352.0 - 2026-11-29
 
 - **The navbar's field rings read after layout** (`navbar.js`). The fields a page change adds are handed to the
