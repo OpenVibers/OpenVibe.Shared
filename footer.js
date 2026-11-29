@@ -600,9 +600,9 @@ a.ovf-tile:active{transform:scale(.96)}
 }
 html[data-ov-motion=off] .ovf-col a:hover,html[data-ov-motion=off] .ovf-social a:hover,html[data-ov-motion=off] .ovf-account-links a:hover{transform:none}
 .ovf{-webkit-tap-highlight-color:transparent}
-:where(.ovf) :where(a,button):active{scale:.97}
+:where(.ovf) :where(a):active, :where(.ovf) :where(button):active{scale:.97}
 :where(.ovf) :where(a,button):focus-visible{outline:2px solid var(--accent-light,var(--accent,#3b82f6));outline-offset:2px;border-radius:4px}
-html[data-ov-motion=off] :where(.ovf) :where(a,button):active{scale:none;opacity:.82}`;
+html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off] :where(.ovf) :where(button):active{scale:none;opacity:.82}`;
 
     function injectCSS() {
         if (typeof document === 'undefined' || document.getElementById('ovf-css')) return;

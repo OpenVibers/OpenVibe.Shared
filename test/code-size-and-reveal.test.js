@@ -10,7 +10,8 @@ const path = require('path');
 const vm = require('vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-assert.ok(read('kit-layout.css').includes(':where(.ov-base) :where(pre) :where(code, kbd, samp) { font-size: inherit; }'), 'code in a pre inherits its size');
+// One argument per :where() in the last part (4.349.0: Chrome indexes those by their tag, not every element).
+assert.ok(read('kit-layout.css').includes(':where(.ov-base) :where(pre) :where(code), :where(.ov-base) :where(pre) :where(kbd), :where(.ov-base) :where(pre) :where(samp) { font-size: inherit; }'), 'code in a pre inherits its size');
 
 const listeners = {};
 const root = { addEventListener: (type, f) => { (listeners[type] = listeners[type] || []).push(f); }, document: {} };

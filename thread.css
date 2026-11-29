@@ -248,9 +248,9 @@ html[data-ov-motion=off] .ovt-answer.is-revealing .ovt-sw{opacity: 1 !important}
 .ovt-opts-x { width: 36px; height: 36px; }
 .ovt-opts-body { display: grid; gap: 6px; }
 /* Each picker is a full row: icon, what it is, the value. Low specificity, so a site's own picker styles still win. */
-:where(.ovt-opts-body) > :where(label, .ovt-opt) { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: 12px; box-sizing: border-box;
+:where(.ovt-opts-body) > :where(label), :where(.ovt-opts-body) > :where(.ovt-opt) { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: 12px; box-sizing: border-box;
     background: color-mix(in srgb, var(--text-primary, #e6edf7) 5%, transparent); color: var(--text-primary, #e6edf7); }
-:where(.ovt-opts-body) :where(select, input[type="text"], input[type="url"], input:not([type])) { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 15px; }
+:where(.ovt-opts-body) :where(select), :where(.ovt-opts-body) :where(input[type="text"]), :where(.ovt-opts-body) :where(input[type="url"]), :where(.ovt-opts-body) :where(input:not([type])) { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 15px; }
 .ovt-opts-chips { display: contents; }
 .ovt-opt-chip { display: inline-flex; align-items: center; gap: 2px; height: 32px; max-width: 200px; padding: 0 2px 0 12px; border-radius: 999px; box-sizing: border-box; cursor: pointer;
     background: color-mix(in srgb, var(--ovt-accent) 13%, transparent); color: var(--accent-light, #93c5fd); font-size: 13px; font-weight: 600; animation: ovt-chip-in .18s ease both; }

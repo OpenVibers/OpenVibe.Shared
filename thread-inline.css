@@ -23,7 +23,7 @@
 /* The composer's quiet line (its files, "Sending…") sits under the box in the flow here: the chat dock hangs it below
    the box with room made for it, which over a comment list put it on top of the next line (the owner, 11-14). */
 .ovc-thread .ovt-composer > .ovt-c-note { position: static; margin: 8px 6px 0; text-align: left; font-size: 12px; line-height: 1.4; }
-.ovc-thread [data-ovc-composer-slot] + :is(.ovc-list, .ovc-none) { margin-top: 14px; }
+.ovc-thread [data-ovc-composer-slot] + :is(.ovc-list), .ovc-thread [data-ovc-composer-slot] + :is(.ovc-none) { margin-top: 14px; }
 .ovc-comment { padding: 12px 0; border-bottom: 1px solid var(--border, #5555); }
 .ovc-comment header img { border-radius: 50%; object-fit: cover; }
 .ovc-comment time { font-size: .875em; opacity: .8; }

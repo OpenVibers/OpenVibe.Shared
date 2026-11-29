@@ -155,7 +155,7 @@ html[data-ov-motion=off] .ovc-file, html[data-ov-motion=off] .ovc-pop, html[data
 .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovc-body { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 4px; }
 .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovc-body > * { flex: 1 1 100%; }
 .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-row { display: contents; }
-.ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-row > :is(.ovc-chips, .ovc-verbs) { order: 40; flex: 1 1 100%; }
+.ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-row > :is(.ovc-chips), .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-row > :is(.ovc-verbs) { order: 40; flex: 1 1 100%; }
 .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-row > .ovc-chips:empty { display: none; }
 .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-row > .ovt-c-tools { order: 50; flex: none; }
 .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovc-body > textarea { order: 51; flex: 1 1 0; min-width: 0; min-height: 40px; padding: 9px 4px; }
@@ -539,7 +539,7 @@ dialog.ovc-add.is-out::backdrop { opacity: 0; transition: opacity .2s; }
 .ovc-add-h b { font: 800 17px/1 'OV Brand', Nunito, Inter, sans-serif; color: var(--text-primary, #e6edf7); }
 .ovc-add-x { all: unset; position: absolute; left: 0; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; color: var(--text-secondary, #a8b3c4); }
 .ovc-add-x svg { width: 22px; height: 22px; }
-html[data-ov-motion=reduced] :is(.ovc-add-tile, .ovc-add-row) { animation-name: ovc-fade-calm; animation-delay: 0s; }
+html[data-ov-motion=reduced] :is(.ovc-add-tile), html[data-ov-motion=reduced] :is(.ovc-add-row) { animation-name: ovc-fade-calm; animation-delay: 0s; }
 html[data-ov-motion=reduced] dialog.ovc-add { animation-name: ovc-fade-calm; }
 html[data-ov-motion=off] :is(.ovc-add-tile, .ovc-add-row, dialog.ovc-add, dialog.ovc-add::backdrop) { animation: none; transition: none; }
 @keyframes ovc-tray-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }

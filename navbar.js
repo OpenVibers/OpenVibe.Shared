@@ -350,7 +350,7 @@
 
             .openvibe-navbar-right { display: flex; align-items: center; gap: 6px; }
             /* The person (or Sign In) is last, after the menu button, with a little air between them. */
-            .openvibe-navbar .ovnav-burger + :is(.openvibe-navbar-avatar, .openvibe-navbar-login) { margin-left: 3px; }
+            .openvibe-navbar .ovnav-burger + :is(.openvibe-navbar-avatar), .openvibe-navbar .ovnav-burger + :is(.openvibe-navbar-login) { margin-left: 3px; }
             .openvibe-navbar .ovnav-burger + .openvibe-navbar-login { margin-left: 6px; }
             /* The OpenVibe menu's button (4.187.0; the owner's pick of 2026-11-10: a search bar over three apps). Under
                the pointer its parts lift in turn; while the menu loads the apps breathe; open, the bar and the apps cross
@@ -366,11 +366,11 @@
             .ovmb-words { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; opacity: .6; }
             .ovmb-app { fill: currentColor; opacity: .42; }
             .ovmb-lit { fill: var(--ovo-a, var(--accent-light, #60a5fa)); }
-            .ovmb :is(.ovmb-bar, .ovmb-dot, .ovmb-words, .ovmb-spark, .ovmb-app, .ovmb-lit) { transform-box: fill-box; transform-origin: center; transition: transform .5s cubic-bezier(.2,1.3,.3,1), fill .3s, stroke-width .3s, opacity .25s; }
+            .ovmb :is(.ovmb-bar), .ovmb :is(.ovmb-dot), .ovmb :is(.ovmb-words), .ovmb :is(.ovmb-spark), .ovmb :is(.ovmb-app), .ovmb :is(.ovmb-lit) { transform-box: fill-box; transform-origin: center; transition: transform .5s cubic-bezier(.2,1.3,.3,1), fill .3s, stroke-width .3s, opacity .25s; }
             .ovmb-a0 { transition-delay: .03s; } .ovmb-a1 { transition-delay: .06s; } .ovmb-a2 { transition-delay: .09s; }
             /* Under the pointer (and once, the first time it is seen): the tabs lift in turn and light up, the spark
                turns, your face brightens, and the mark glows in the accent. */
-            :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb:not(.is-x) :is(.ovmb-bar, .ovmb-app, .ovmb-lit) { animation: ovmb-wave .7s ease-in-out both; }
+            :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb:not(.is-x) :is(.ovmb-bar), :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb:not(.is-x) :is(.ovmb-app), :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb:not(.is-x) :is(.ovmb-lit) { animation: ovmb-wave .7s ease-in-out both; }
             .ovmb .ovmb-a0, .ovmb .ovmb-lit { animation-delay: .08s; } .ovmb .ovmb-a1 { animation-delay: .15s; } .ovmb .ovmb-a2 { animation-delay: .22s; }
             :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb:not(.is-x) .ovmb-spark { animation: ovmb-twinkle .8s cubic-bezier(.3,1.4,.4,1) both; }
             :is(.ovnav-orb, .ovs-orb):is(:hover, :focus-visible) .ovmb:not(.is-x) { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ovo-a, #60a5fa) 70%, transparent)); }
@@ -382,16 +382,16 @@
             /* While the menu loads: the tabs breathe in turn. */
             .ovnav-orb.is-busy .ovmb-app { animation: ovmb-busy .9s ease-in-out infinite; }
             /* Open: the bar is one stroke of the close mark, the three tabs the other; your face and the spark go. */
-            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-bar, .ovmb-dot, .ovmb-words, .ovmb-spark, .ovmb-app, .ovmb-lit), .ovmb.is-x :is(.ovmb-bar, .ovmb-dot, .ovmb-words, .ovmb-spark, .ovmb-app, .ovmb-lit) { animation: none; }
+            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-bar), :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-dot), :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-words), :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-spark), :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-app), :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-lit), .ovmb.is-x :is(.ovmb-bar), .ovmb.is-x :is(.ovmb-dot), .ovmb.is-x :is(.ovmb-words), .ovmb.is-x :is(.ovmb-spark), .ovmb.is-x :is(.ovmb-app), .ovmb.is-x :is(.ovmb-lit) { animation: none; }
             :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb .ovmb-bar, .ovmb.is-x .ovmb-bar { transform: translateY(4.1px) rotate(45deg) scale(.92, .38); fill: var(--ovo-a, var(--accent-light, #60a5fa)); stroke-width: 0; }
-            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-dot, .ovmb-words, .ovmb-spark), .ovmb.is-x :is(.ovmb-dot, .ovmb-words, .ovmb-spark) { transform: scale(0); opacity: 0; }
+            :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-dot), :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-words), :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb :is(.ovmb-spark), .ovmb.is-x :is(.ovmb-dot), .ovmb.is-x :is(.ovmb-words), .ovmb.is-x :is(.ovmb-spark) { transform: scale(0); opacity: 0; }
             :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb .ovmb-app, .ovmb.is-x .ovmb-app { fill: var(--ovo-a, var(--accent-light, #60a5fa)); opacity: 1; }
             :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb .ovmb-a0, .ovmb.is-x .ovmb-a0 { transform: translate(2.4px, -1.2px) rotate(-45deg) scale(1.12, .55); }
             :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb .ovmb-a1, .ovmb.is-x .ovmb-a1 { transform: translate(0, -5.2px) rotate(-45deg) scale(1.12, .55); }
             :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb .ovmb-a2, .ovmb.is-x .ovmb-a2 { transform: translate(-2.4px, -9.2px) rotate(-45deg) scale(1.12, .55); }
             :is(.ovnav-orb[aria-expanded="true"], .ovs-orb.is-x) .ovmb .ovmb-lit, .ovmb.is-x .ovmb-lit { transform: translate(2.4px, -1.2px) rotate(-45deg) scale(1.12, .55); opacity: 0; }
             /* A close mark that arrives already made (the Dock's sheet) forms from the button it came from. */
-            .ovmb.is-forming :is(.ovmb-bar, .ovmb-app) { animation: ovmb-form .5s cubic-bezier(.2,1.3,.3,1) both; }
+            .ovmb.is-forming :is(.ovmb-bar), .ovmb.is-forming :is(.ovmb-app) { animation: ovmb-form .5s cubic-bezier(.2,1.3,.3,1) both; }
             @keyframes ovmb-form { from { transform: none; } }
             /* At rest, every 9 s: the light walks across the places and comes home (Calm and Off leave it still). */
             /* 4.344.0: three walks after the page opens, then the orb rests (hover still plays it). An endless loop inside an
@@ -402,12 +402,12 @@
             @keyframes ovmb-twinkle { 0% { transform: none; } 50% { transform: rotate(45deg) scale(1.45); } 100% { transform: rotate(90deg); } }
             @keyframes ovmb-spin { to { transform: rotate(360deg); } }
             @keyframes ovmb-busy { 0%, 100% { transform: scale(.72); opacity: .35; } 50% { transform: scale(1.12); opacity: .9; } }
-            html[data-ov-motion=reduced] .ovmb :is(.ovmb-lit, .ovmb-spark, .ovmb-app) { animation-duration: 18s; }
-            html[data-ov-motion=reduced] :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb :is(.ovmb-bar, .ovmb-app, .ovmb-lit, .ovmb-spark) { animation-duration: 1.4s; }
-            html[data-ov-motion=off] .ovmb :is(.ovmb-bar, .ovmb-dot, .ovmb-words, .ovmb-spark, .ovmb-app, .ovmb-lit) { animation: none !important; transition: none; }
+            html[data-ov-motion=reduced] .ovmb :is(.ovmb-lit), html[data-ov-motion=reduced] .ovmb :is(.ovmb-spark), html[data-ov-motion=reduced] .ovmb :is(.ovmb-app) { animation-duration: 18s; }
+            html[data-ov-motion=reduced] :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb :is(.ovmb-bar), html[data-ov-motion=reduced] :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb :is(.ovmb-app), html[data-ov-motion=reduced] :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb :is(.ovmb-lit), html[data-ov-motion=reduced] :is(.ovnav-orb, .ovs-orb):is(:hover, .ovo-intro) .ovmb :is(.ovmb-spark) { animation-duration: 1.4s; }
+            html[data-ov-motion=off] .ovmb :is(.ovmb-bar), html[data-ov-motion=off] .ovmb :is(.ovmb-dot), html[data-ov-motion=off] .ovmb :is(.ovmb-words), html[data-ov-motion=off] .ovmb :is(.ovmb-spark), html[data-ov-motion=off] .ovmb :is(.ovmb-app), html[data-ov-motion=off] .ovmb :is(.ovmb-lit) { animation: none !important; transition: none; }
             .openvibe-navbar .ovnav-orb[aria-expanded="true"] { color: var(--text-primary, #e6edf7); }
-            .openvibe-navbar :is(.ovnav-orb, .openvibe-bell, .openvibe-navbar-avatar) { transition: transform .18s cubic-bezier(.2, 1.4, .3, 1), background-color .15s, color .15s; }
-            .openvibe-navbar :is(.ovnav-orb, .openvibe-bell, .openvibe-navbar-avatar):active { transform: scale(.9); }
+            .openvibe-navbar :is(.ovnav-orb), .openvibe-navbar :is(.openvibe-bell), .openvibe-navbar :is(.openvibe-navbar-avatar) { transition: transform .18s cubic-bezier(.2, 1.4, .3, 1), background-color .15s, color .15s; }
+            .openvibe-navbar :is(.ovnav-orb):active, .openvibe-navbar :is(.openvibe-bell):active, .openvibe-navbar :is(.openvibe-navbar-avatar):active { transform: scale(.9); }
             .openvibe-navbar .openvibe-navbar-brand .ovnav-orb { margin-left: 1px; }
             /* The menu button is the orb, at the bar's right on every width (4.148.0 a phone; 4.193.0 a computer too: the
                owner, "on the right, even on desktop"). The orb beside the name is not drawn where this one is. */
@@ -448,7 +448,7 @@
             .ovsi-a { opacity: 0; animation: ovsi-a 6s ease-in-out 2s 3; }
             :hover > .ovsi .ovsi-p { animation: none; opacity: 0; }
             :hover > .ovsi .ovsi-a { animation: none; opacity: 1; }
-            html[data-ov-motion=off] .ovsi :is(.ovsi-p, .ovsi-a) { animation: none; }
+            html[data-ov-motion=off] .ovsi :is(.ovsi-p), html[data-ov-motion=off] .ovsi :is(.ovsi-a) { animation: none; }
             .ovsi-o { opacity: 0; stroke-dasharray: 30 39; }
             /* 4.248.0 (the owner, 11-14: "the spinning circle should be on the outer rim … animated better"): signing in, a
                comet of light runs around the button's rim (not inside its glyph), the glyph breathing within. */
@@ -616,11 +616,11 @@
 
             /* No square tap flash: a slight press (scale composes with transforms) and one accent focus ring, at zero specificity. */
             .openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer { -webkit-tap-highlight-color: transparent; }
-            :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a, button, [role="button"]):not(:disabled):active { scale: .96; }
+            :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a):not(:disabled):active, :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(button):not(:disabled):active, :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([role="button"]):not(:disabled):active { scale: .96; }
             :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a, button, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
                 outline: 2px solid var(--accent-light, var(--accent, #3b82f6)); outline-offset: 2px;
             }
-            html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a, button, [role="button"]):not(:disabled):active{scale: none;opacity: .82}
+            html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a):not(:disabled):active, html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(button):not(:disabled):active, html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([role="button"]):not(:disabled):active{scale: none;opacity: .82}
 
             /* Running-text links, OpenVibe's own (4.283.0, the owner 11-16): the theme's accent and a turned second tone; a
                resting line, a two-tone sweep and glow on hover or focus, a wash on press. LZ is zero specificity (a site's own
@@ -705,7 +705,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': '11d39727515b', 'ov-glyphs.js': '4418451da9f3', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a24d590a8e1d', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '2147e4a632a6', 'dock.js': '4ecc34526a5e', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'cef73e41ed63', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'b8a20891ddb5', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': 'c1e7daded213', 'ov-wallet.css': 'd263eeaa2d0f', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '8aa18cfb3959', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'd552844e5c24', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '98ab9b8080b1', 'ov-run.js': '5052b751b4e3', 'ov-composer.js': 'b910d72bb660', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'ddd378705a58', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-mark.js': '11d39727515b', 'ov-glyphs.js': '4418451da9f3', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '2147e4a632a6', 'dock.js': '91c360ad286d', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'cef73e41ed63', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'b8a20891ddb5', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': 'c1e7daded213', 'ov-wallet.css': 'd263eeaa2d0f', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '8aa18cfb3959', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'd552844e5c24', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '98ab9b8080b1', 'ov-run.js': '5052b751b4e3', 'ov-composer.js': '7a7a8a4430df', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'ddd378705a58', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     const siblingV = (name) => `${sibling(name)}${SIBLING_REV[name] ? `?v=${SIBLING_REV[name]}` : ''}`;
 
     // ov-tip.js loads at the first hover over a tooltip's owner.
