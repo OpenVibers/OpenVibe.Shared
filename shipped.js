@@ -102,7 +102,13 @@
         `.ov-shipped-dev{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;margin:0 0 12px;padding:8px;border:1px solid ${BORDER};border-radius:14px;text-decoration:none;color:${TEXT}}`,
         '.ov-shipped-dev:not(:has(img)){grid-template-columns:minmax(0,1fr)}',
         // 4.348.0: the lead drawn by the devblog kit, one card the box's width.
-        '.ov-shipped-dev-kit{margin:0 0 14px}.ov-shipped-dev-kit .ovdb-grid{grid-template-columns:minmax(0,1fr)}.ov-shipped-dev-kit .ovdb-card-t{font-size:20px}',
+        // 4.351.0: the box's own rows rule (.ov-shipped li: a flex row, 44 px) squeezed the card (its tag wrapped one letter
+        // a line on Actor's home, 11-29). The card is its own grid: its picture beside its words where the box is wide,
+        // above them on a phone.
+        '.ov-shipped-dev-kit{margin:0 0 14px}.ov-shipped-dev-kit .ovdb-grid{grid-template-columns:minmax(0,1fr)}',
+        '.ov-shipped .ov-shipped-dev-kit li.ovdb-card{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;min-height:0}',
+        '.ov-shipped .ov-shipped-dev-kit .ovdb-card-t{font-size:20px}.ov-shipped .ov-shipped-dev-kit .ovdb-card-meta{display:flex;flex-wrap:wrap;gap:6px}',
+        '@media (min-width:640px){.ov-shipped .ov-shipped-dev-kit li.ovdb-card{grid-template-columns:minmax(0,260px) minmax(0,1fr);column-gap:18px;align-items:center}.ov-shipped .ov-shipped-dev-kit .ovdb-card-pic{grid-row:1 / span 3}}',
         `.ov-shipped-dev:hover{border-color:var(--accent,#3b82f6)}.ov-shipped-dev img{width:96px;height:64px;object-fit:cover;border-radius:10px;display:block;background:${BORDER}}`,
         `.ov-shipped-dev-text{display:grid;gap:2px;min-width:0}.ov-shipped-dev-text small{font-size:.75rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:${ACCENT}}`,
         '.ov-shipped-dev-text b{font-size:.95rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',

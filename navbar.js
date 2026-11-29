@@ -766,18 +766,22 @@
     // Only a control that is drawn counts (4.141.0): a closed dialog's or a hidden box's select does not, so a page whose
     // shell carries hidden modal forms (Live's) no longer fetches 17 KB it may never use. The hidden ones are watched,
     // and the kit loads when one is drawn (a dialog opens, a fold unfolds).
+    // 4.351.0: whether one is drawn is the IntersectionObserver's answer, after the browser's own layout. Reading each
+    // control's boxes (getClientRects) forced a layout of the page every time it ran, and it ran for every batch of new
+    // buttons: a live channel's chat rows on a phone at 4x CPU, ~560 ms of a load (11-29).
     let formSeen = null;
     function formsWanted() {
         const all = document.querySelectorAll(FORM_CONTROLS);
         if (!all.length) return false;
-        for (let i = 0; i < all.length && i < 200; i++) if (all[i].getClientRects().length) return true;
-        if (typeof IntersectionObserver === 'function') {
-            formSeen = formSeen || new IntersectionObserver((es) => {
-                if (!es.some((e) => e.isIntersecting || e.boundingClientRect.width)) return;
-                formSeen.disconnect(); formSeen = null; loadForms();
-            });
-            for (let i = 0; i < all.length && i < 60; i++) formSeen.observe(all[i]);
+        if (typeof IntersectionObserver !== 'function') {
+            for (let i = 0; i < all.length && i < 200; i++) if (all[i].getClientRects().length) return true;
+            return false;
         }
+        formSeen = formSeen || new IntersectionObserver((es) => {
+            if (!es.some((e) => e.isIntersecting || e.boundingClientRect.width)) return;
+            formSeen.disconnect(); formSeen = null; loadForms(true);
+        });
+        for (let i = 0; i < all.length && i < 60; i++) formSeen.observe(all[i]);
         return false;
     }
     // 4.230.0: the look of every field and button is in ov-forms.css, so a page with any text field, text area or button
@@ -787,11 +791,11 @@
         if (!document.querySelector(FORM_CONTROLS + ',input,textarea,button')) return;
         try { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln); } catch { /* */ }
     }
-    function loadForms() {
+    function loadForms(drawn = false) {
         if (root.OVForms || document.getElementById('ov-forms-loader')) return true;
         if (document.documentElement.getAttribute('data-ov-forms') === 'off') return true;
         formsCss();
-        if (!formsWanted()) return false;
+        if (!drawn && !formsWanted()) return false;
         try {
             if (!document.querySelector('link[href*="ov-forms.css"]')) {
                 const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln);
@@ -939,10 +943,32 @@
         return out;
     }
     const addedAny = (roots, sel) => { for (const n of roots) { if (!n.isConnected) continue; if ((n.matches && n.matches(sel)) || (n.querySelector && n.querySelector(sel))) return true; } return false; };
+    // 4.351.0: a field that is not drawn yet (a closed dialog's, a folded box's) is handed to an IntersectionObserver and
+    // marked when it shows, once. It used to be measured again on every scan, and the scans follow every change of class
+    // anywhere: a live channel's load on a phone at 4x CPU spent ~300-540 ms in these reads (11-29). The observer's
+    // margin is wide: the question is "is it drawn", not "is it on screen" (a field shown below the fold crosses no edge,
+    // and stayed unmarked until it was scrolled to).
+    const ringWaiting = typeof WeakSet === 'function' ? new WeakSet() : null;
+    let ringSeen = null;
+    function ringLater(el) {
+        if (!ringWaiting || typeof IntersectionObserver !== 'function') return;
+        ringWaiting.add(el);
+        ringSeen = ringSeen || new IntersectionObserver((es) => {
+            for (const e of es) {
+                const r = e.boundingClientRect;
+                if (r.width < 8 || r.height < 8) continue;
+                ringSeen.unobserve(e.target);
+                ringWaiting.delete(e.target);
+                if (e.target.isConnected && !e.target.hasAttribute('data-ov-field')) markRing(e.target);
+            }
+        }, { rootMargin: '10000px' });
+        ringSeen.observe(el);
+    }
     function ringPlan(el) {
         if (el.hasAttribute('data-ov-field') || (el.closest && el.closest('[data-ov-native]'))) return null;
+        if (ringWaiting && ringWaiting.has(el)) return null;   // waiting to be drawn: the observer marks it
         const f = el.getBoundingClientRect();
-        if (f.width < 8 || f.height < 8) return null;   // not drawn yet: measured when it is
+        if (f.width < 8 || f.height < 8) { ringLater(el); return null; }   // not drawn yet: marked when it is
         const box = ringBox(el, f);
         return { el, box, field: box ? (ringEdged(getComputedStyle(el)) ? 'inner' : 'bare') : 'own' };
     }
