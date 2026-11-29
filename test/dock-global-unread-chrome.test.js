@@ -34,6 +34,7 @@ const line = (id) => ({ id, username: WHO[id % 4], display_name: WHO[id % 4].rep
 const range = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i);
 const posted = [];
 const asked = [];
+let reads = 0;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://local');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -45,7 +46,11 @@ const server = http.createServer((req, res) => {
             let body = ''; req.on('data', (c) => { body += c; });
             return req.on('end', () => { posted.push(Number(JSON.parse(body).id)); json(200, { last_read_id: Math.max(...posted) }); });
         }
-        return json(200, { last_read_id: 40, unread: 20, more: false });
+        // Like Chat (11-29): the mark is the furthest posted, and the count is what came after it (the fake said 40 and
+        // 20 whatever was posted, so the next look after Mark read could not be tested).
+        reads++;
+        const last = Math.max(40, ...posted);
+        return json(200, { last_read_id: last, unread: Math.max(0, tip - last), more: false });
     }
     if (u.pathname === '/api/chat/global/history') {
         asked.push(u.search);
@@ -138,8 +143,26 @@ const painted = "(!!j && !!j.querySelector('.ovdk-gl-jump-c') && j.querySelector
         await until(p, `(() => { const j = document.querySelector('.ovdk-gl-jump'); return !(${painted}); })()`, 3000);
         await pause(1800);
         assert.strictEqual(Math.max(...posted), 61, 'read where it came: Chat hears 61');
+
+        // The next look (11-29; the owner, 11-20: Global said "1 new message" and Mark read did nothing): what was read
+        // stays read. Another device (only Chat's mark) and this one: no Global count, nothing lit, no pill, no line.
+        for (const device of ['another device', 'this device']) {
+            if (device === 'another device') await p.evaluate("localStorage.removeItem('ovdk-global-seen')");
+            const before = reads;
+            await p.goto(base, { maxMs: 8000 });
+            await until(p, `!!document.querySelector('.ovdk-seg[data-seg=global]')`);
+            for (const end = Date.now() + 6000; reads <= before && Date.now() < end;) await pause(50);
+            await pause(400);
+            assert.ok(reads > before, `the page asked Chat where you stopped (${device})`);
+            assert.strictEqual(await p.evaluate(badge), '', `no Global count on the next look (${device})`);
+            await p.evaluate("document.querySelector('.ovdk-seg[data-seg=global]').click()");
+            await until(p, "document.querySelectorAll('.ovdk-gl-list > [data-id]').length > 0");
+            await pause(900);
+            const look = await p.evaluate(`(() => { const j = document.querySelector('.ovdk-gl-jump'); return { lit: ${unreadCount}, line: !!document.querySelector('.ovdk-gl-new'), pill: ${painted} }; })()`);
+            assert.deepStrictEqual(look, { lit: 0, line: false, pill: false }, `Global opens read (${device})`);
+        }
         assert.deepStrictEqual(errors, [], 'no page errors');
-        console.log('dock-global-unread-chrome: opens where you stopped, reads as you look, the count and the mark follow, the pill, mark all, a new line, older lines ok');
+        console.log('dock-global-unread-chrome: opens where you stopped, reads as you look, the count and the mark follow, the pill, mark all, a new line, older lines, read stays read on the next look ok');
     } finally {
         await browser.close();
         server.close();

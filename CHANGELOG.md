@@ -8,6 +8,11 @@
   before it marks any (a mark changed the page's style, and the next read forced it again). A phone's channel load at
   4x CPU had a 362 ms task of these reads (210 ms in ringPlan); ringPlan 132-234 -> 90-124 ms (lab, 11-29). The first
   scan, in a frame, still reads at once. Tests: one-ring-every-field-chrome, ov-forms-chrome, forms-when-seen-chrome.
+- **Global's Mark read is tested across the next look** (`test/dock-global-unread-chrome`; the owner, 11-20: Global said
+  "1 new message" and Mark read did nothing). The test's stand-in Chat now keeps the mark it is sent (it answered "read
+  to 40, 20 new" whatever was posted), and after Mark read a fresh page, on this device and on another, opens Global
+  with no count, nothing lit, no pill and no New messages line. It passes on this release: the fixes of 4.316.0 and
+  4.332.0 hold.
 
 ## 4.351.0 - 2026-11-29
 
