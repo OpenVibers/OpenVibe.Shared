@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.358.0 - 2026-11-30
+
+- **One chip a person in a run of go-lives** (`ov-home.js` `livesCard`; the owner, 11-30: "this looks kind of retarded
+  when I went live and offline a lot of times"). A robot restarted four times drew "alex, alex and 6 more went live" over
+  eight chips: each go-live, and each of Network's "N people watched … live" cards, was its own. The card now draws one
+  face and one chip per person: the titles once, "twice" or "4 times" when there are several people, and the most who
+  watched at once ("games · twice · 3 watched"); the heading names each person once ("alex went live 4 times").
+  Test: feed-pictures-chrome.
+
 ## 4.357.0 - 2026-11-30
 
 - **Icons fill their places** (`footer.js`, `kit.css`; the owner's rule, 11-16: about 60 % of a tile's side, 18-24 px
