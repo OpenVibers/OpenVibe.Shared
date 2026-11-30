@@ -252,7 +252,7 @@ const PARTS_CSS = (() => {
     return [
         '.ov-parts-r,.ov-parts-bar{display:none}',
         '.ov-parts-bar{gap:4px;margin:18px 0 14px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--text-primary,#e6edf7) 5%,transparent);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}.ov-parts-bar::-webkit-scrollbar{display:none}',
-        '.ov-parts-bar label{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 14px;border-radius:10px;font-size:13.5px;font-weight:700;color:var(--text-secondary,#a8b3c4);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .2s,color .2s}',
+        '.ov-parts-bar label{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;font-size:13.5px;font-weight:700;color:var(--text-secondary,#a8b3c4);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .2s,color .2s}',
         '.ov-parts-bar label:active{transform:scale(.97)}',
         '.pick .ov-part+.ov-part{margin-top:26px}.pick .ov-parts-bar{margin-top:10px}',
         '.ov-parts-n{min-width:18px;padding:0 6px;border-radius:999px;font-size:12px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--text-primary,#e6edf7) 9%,transparent)}',
@@ -575,7 +575,7 @@ function network({ id: sid, service, title = null, lede = null, items, icon: sec
         .filter((k) => k.members.length);
     const jump = kinds.map((k) => `<a href="#sc-onenet-g-${esc(k.g)}" style="--g:${k.look[0]}">${kindGlyph(k.look[1], 14)}<span>${esc(GROUP_NAMES[k.g] || k.g)}</span><b>${k.members.length}</b></a>`).join('');
     const groups = kinds.map((k) => `<div class="sc-onenet-g" id="sc-onenet-g-${esc(k.g)}" role="group" aria-labelledby="sc-onenet-gh-${esc(k.g)}" style="--g:${k.look[0]}">`
-        + `<h3 id="sc-onenet-gh-${esc(k.g)}"><span class="sc-onenet-gi" aria-hidden="true">${kindGlyph(k.look[1], 16)}</span><span>${esc(GROUP_NAMES[k.g] || k.g)}</span><b class="sc-onenet-n">${k.members.length}</b></h3>`
+        + `<h3 id="sc-onenet-gh-${esc(k.g)}"><span class="sc-onenet-gi" aria-hidden="true">${kindGlyph(k.look[1], 20)}</span><span>${esc(GROUP_NAMES[k.g] || k.g)}</span><b class="sc-onenet-n">${k.members.length}</b></h3>`
         + `${k.look[2] ? `<p class="sc-onenet-gline">${esc(k.look[2])}</p>` : ''}<ul class="sc-onenet-list">${k.members.map(site).join('')}</ul></div>`).join('');
     const heading = title
         ? `<h2 id="${h}">${esc(title)}</h2>`
