@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.357.0 - 2026-11-30
+
+- **Icons fill their places** (`footer.js`, `kit.css`; the owner's rule, 11-16: about 60 % of a tile's side, 18-24 px
+  beside words). The 11-30 GUI audit of Finance, Markets and Network at 390 px found the footer's tile and "More"
+  glyphs at about 15 px beside words (1.15em and 1.1em of 13 px), now 18 px; and a kit tile's glyph (`.ovk-tile`,
+  `.ovk-heading-icon`) at 60 % of the tile drew 38 % of it once the glyphs' own margins are counted, now 68 % (about
+  43 %). A heading icon that is itself the tile (`.ovk-heading-icon.ovk-i`, Network's headings) had 9 px of padding,
+  now 6 (about 45-47 %); a page heading's 44 px tile held a 24 px glyph, now 30. Tests: footer, kit.
+
 ## 4.356.0 - 2026-11-29
 
 - **The player's time reads "0:00 / 3:10:29"** (`player.css`). The time pill is a flex row and a flex item drops its
