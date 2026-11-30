@@ -7,7 +7,10 @@
   glyphs at about 15 px beside words (1.15em and 1.1em of 13 px), now 18 px; and a kit tile's glyph (`.ovk-tile`,
   `.ovk-heading-icon`) at 60 % of the tile drew 38 % of it once the glyphs' own margins are counted, now 68 % (about
   43 %). A heading icon that is itself the tile (`.ovk-heading-icon.ovk-i`, Network's headings) had 9 px of padding,
-  now 6 (about 45-47 %); a page heading's 44 px tile held a 24 px glyph, now 30. Tests: footer, kit.
+  now 6 (about 45-47 %); a page heading's 44 px tile held a 24 px glyph, now 30. On
+  Community: a kit icon button's glyph (the cards' More) was 20 px in a 44 px button, drawing 32 %, now 60 % of the
+  button; a person's initials (`.ovk-mark`, 34 px) were 11.6 px, now 12 at least; See all's chevron 17 px, now 18
+  (`room.css`). Tests: footer, kit, room-kit.
 
 ## 4.356.0 - 2026-11-29
 
