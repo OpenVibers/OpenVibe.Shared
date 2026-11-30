@@ -10,7 +10,9 @@
   now 6 (about 45-47 %); a page heading's 44 px tile held a 24 px glyph, now 30. On
   Community: a kit icon button's glyph (the cards' More) was 20 px in a 44 px button, drawing 32 %, now 60 % of the
   button; a person's initials (`.ovk-mark`, 34 px) were 11.6 px, now 12 at least; See all's chevron 17 px, now 18
-  (`room.css`). Tests: footer, kit, room-kit.
+  (`room.css`). On Space and Bot: a parts bar's choices were 42 px to the touch, now 44 (`ov-parts.css`); the one
+  network list's group glyph was 16 px in its 30 px tile (37 %), now 20 (`showcase.js`). Tests: footer, kit, room-kit,
+  showcase.
 
 ## 4.356.0 - 2026-11-29
 
