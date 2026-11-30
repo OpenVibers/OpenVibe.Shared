@@ -2537,29 +2537,61 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         sp.append(glyph(kind === 'work' ? 'briefcase' : kind === 'poll' ? 'check' : 'user'), document.createTextNode(`${count(n)} ${word}`));
         return sp;
     }
-    /** Several streamers who went live (and are not live now), as one card: their faces, then each name to their channel. */
+    /**
+     * Several streams that went live (and are not live now), as one card: one face and one chip per person, then each
+     * chip to their channel. A person who went live again and again is one chip, "Adeept · 4 times · 3 watched" (the owner,
+     * 11-30: a robot restarted four times drew "alex, alex and 6 more went live" over eight chips, each go-live and each
+     * "N people watched" card its own). The chip says the titles once, the times, and the most who watched at once.
+     */
     function livesCard(items) {
         const box = h('div', 'ovfd-card ovfd-lives');
         const head = h('div', 'ovfd-head');
         const faces = h('span', 'ovfd-faces');
-        items.slice(0, 4).forEach((x) => {
+        const nameOf = (x) => String((x.actor && x.actor.name) || '').slice(0, 40);
+        const people = new Map();
+        for (const x of items) {
+            const name = nameOf(x);
+            const key = name.toLowerCase() || safe(x.url);
+            let p = people.get(key);
+            if (!p) { p = { name, first: x, url: '', lives: 0, ended: 0, watched: 0, titles: [] }; people.set(key, p); }
+            if (x.kind === 'live') {
+                p.lives++;
+                if (!p.url) p.url = safe(x.url);
+                const t = String(x.title || '').replace(/^.*?went live:\s*/i, '').replace(/^.*?went live$/i, '').trim().slice(0, 60);
+                if (t && !p.titles.includes(t)) p.titles.push(t);
+            } else {
+                p.ended++;
+                const w = Number((x.counts && (x.counts.watchers || x.counts.people)) || (/^([\d,]+)\s+(?:people|person)\s+watched/i.exec(String(x.title || '')) || [])[1]?.replace(/,/g, ''));
+                if (Number.isFinite(w) && w > p.watched) p.watched = w;
+            }
+        }
+        const list = [...people.values()];
+        list.slice(0, 4).forEach((p) => {
             const f = h('span', 'ovfd-face');
+            const x = p.first;
             const av = x.actor && safe(x.actor.avatar);
-            if (av && /^https:/.test(av)) faceImg(f, av, x.actor && x.actor.name); else f.textContent = String((x.actor && x.actor.name) || '?').charAt(0).toUpperCase();
+            if (av && /^https:/.test(av)) faceImg(f, av, p.name); else f.textContent = String(p.name || '?').charAt(0).toUpperCase();
             faces.append(f);
         });
-        const names = items.map((x) => String((x.actor && x.actor.name) || '').slice(0, 40)).filter(Boolean);
+        const names = list.map((p) => p.name).filter(Boolean);
+        const times = (n) => (n === 2 ? 'twice' : `${n} times`);
+        const sessions = (p) => Math.max(p.lives, p.ended, 1);
         const who = h('span', 'ovfd-who');
-        who.append(h('b', '', names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more went live` : `${names.join(' and ')} went live`));
+        who.append(h('b', '', names.length === 1
+            ? `${names[0]} went live${sessions(list[0]) > 1 ? ` ${times(sessions(list[0]))}` : ''}`
+            : names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more went live` : `${names.join(' and ')} went live`));
         const meta = h('small'); meta.append(siteIcon('live', 14), document.createTextNode(` Live · ${[when(items[items.length - 1].at), items.length > 1 ? when(items[0].at) : ''].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' – ')}`));
         who.append(meta);
         head.append(faces, who);
         const row = h('div', 'ovfd-lives-row');
-        items.forEach((x) => {
-            const l = h('a', 'ovfd-pill'); l.href = safe(x.url);
-            const t = String(x.title || '').replace(/^.*?went live:\s*/i, '');
-            l.append(h('b', '', String((x.actor && x.actor.name) || '').slice(0, 40)));
-            if (t) l.append(h('span', '', t.slice(0, 60)));
+        list.forEach((p) => {
+            const l = h('a', 'ovfd-pill'); l.href = p.url || safe(p.first.url);
+            l.append(h('b', '', p.name));
+            const bits = [p.titles.slice(0, 2).join(', ')];
+            if (sessions(p) > 1 && names.length > 1) bits.push(times(sessions(p)));
+            if (p.watched > 0) bits.push(`${count(p.watched)} watched`);
+            const words = bits.filter(Boolean).join(' · ');
+            if (words) l.append(h('span', '', words));
             row.append(l);
         });
         box.append(head, row);

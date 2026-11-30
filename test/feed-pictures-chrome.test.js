@@ -32,6 +32,9 @@ const items = [
     { id: 'f:work:job:9', kind: 'work', url: 'https://openvibe.work/jobs/job_aaaaaaaaaa9', title: 'Night porter', at: at(4.5), site: 'work', site_name: 'Work', actor: null, label: 'Work', media: null },
     { id: 'f:live:stream:5', kind: 'live', live_now: false, url: 'https://openvibe.live/@dee', title: 'Dee went live: art', at: at(5), site: 'live', site_name: 'Live', actor: { name: 'Dee', avatar: BROKEN } },
     { id: 'f:live:stream:6', kind: 'live', live_now: false, url: 'https://openvibe.live/@eve', title: 'Eve went live: games', at: at(6), site: 'live', site_name: 'Live', actor: { name: 'Eve', avatar: BROKEN } },
+    // Eve again, and Network's "N people watched" card for it (11-30: a robot restarted four times drew eight chips).
+    { id: 'f:live:watched:7', kind: 'stream', url: 'https://openvibe.live/replay/7', title: '3 people watched Eve live', at: at(6.5), site: 'live', site_name: 'Live', actor: { name: 'Eve', avatar: BROKEN }, counts: { watchers: 3 } },
+    { id: 'f:live:stream:8', kind: 'live', live_now: false, url: 'https://openvibe.live/@eve', title: 'Eve went live: games', at: at(7), site: 'live', site_name: 'Live', actor: { name: 'Eve', avatar: BROKEN } },
 ];
 const server = http.createServer((req, res) => {
     if (req.url === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
@@ -73,6 +76,9 @@ const server = http.createServer((req, res) => {
             'every row of a group without a picture shows the site\'s small mark');
         assert.ok(await wait(`(() => { const f = [...document.querySelectorAll('.ovfd-lives .ovfd-face')]; return f.length === 2 && f.every((x) => !x.querySelector('img') && /^[A-Z]$/.test(x.textContent)); })()`),
             'faces in a run of streamers whose pictures do not load become first letters');
+        assert.ok(await wait(`(() => { const p = [...document.querySelectorAll('.ovfd-lives .ovfd-pill')].map((x) => x.textContent); return p.length === 2 && p.includes('Deeart') && p.some((x) => /^Evegames [^a-z0-9]+ twice [^a-z0-9]+ 3 watched$/.test(x)); })()`),
+            'one chip a person: a streamer who went live twice is one chip with the times and the most who watched');
+        assert.ok(await page.evaluate(`/^Dee and Eve went live/.test(document.querySelector('.ovfd-lives .ovfd-who b').textContent)`), 'each name once in the heading');
         assert.ok(await wait(`(() => { const f = document.querySelector('[data-feed-id="f:live:recording:1"] .ovfd-face'); return !!f && !f.querySelector('img') && f.textContent === 'A'; })()`),
             'a card\'s face whose picture does not load becomes its first letter');
         assert.strictEqual(await page.evaluate(`[...document.querySelectorAll('.ovfd-list img')].filter((i) => i.complete && i.naturalWidth === 0 && getComputedStyle(i).visibility !== 'hidden' && getComputedStyle(i).display !== 'none' && i.offsetParent).length`), 0,
