@@ -325,6 +325,17 @@ const server = http.createServer((req, res) => {
         await eventually(async () => assert.ok(await s.evaluate(`[...document.querySelectorAll('.ovh-use .ovh-key')].every((k) => { const r = k.getBoundingClientRect(); return r.height >= 44 && r.width >= 44; })`), 'each a full touch target'));
         await eventually(async () => assert.ok(await s.evaluate(`[...document.querySelectorAll('.ovh-hrow small span:last-child')].every((t) => /now|min ago|h ago|yesterday|days ago/.test(t.textContent))`), 'each place says when'));
         await eventually(async () => assert.strictEqual(await s.evaluate(`(document.querySelector('.ovh-hist .ovh-link') || {}).getAttribute && document.querySelector('.ovh-hist .ovh-link').getAttribute('href')`), 'https://openvibe.my/history', 'Full history opens the whole list'));
+        // Settings, one tap from every part of You (11-30): the gear sits in the tab row on Recent, Alerts and Apps, and opens
+        // the account's pages inside the menu; Back returns to where you were.
+        await eventually(async () => assert.ok(await s.evaluate(`!!document.querySelector('.ovh-tabrow .ovh-headtools .ovh-set[aria-label="Settings"]')`), 'the gear on Recent'));
+        await s.evaluate(`document.querySelector('.ovh-tab[data-tab="notifications"]').click(), true`);
+        await eventually(async () => assert.ok(await s.evaluate(`!!document.querySelector('.ovh-tabrow .ovh-set')`), 'the gear on Alerts'));
+        await s.evaluate(`document.querySelector('.ovh-tabrow .ovh-set').click(), true`);
+        await eventually(async () => assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovh-setlist .ovh-acct-i')].map((a) => a.getAttribute('href').replace('https://openvibe.network/my#', ''))`),
+            ['profile', 'themes', 'notifications', 'history', 'security', 'accounts', 'linked', 'data'], 'Settings lists the account pages'));
+        assert.ok(await s.evaluate(`[...document.querySelectorAll('.ovh-setlist .ovh-acct-i')].every((a) => a.getBoundingClientRect().height >= 44)`), 'each row a full touch target');
+        await s.evaluate(`document.querySelector('.ovh-head .ovh-back').click(), true`);
+        await eventually(async () => assert.ok(await s.evaluate(`!document.querySelector('.ovh-setlist') && !!document.querySelector('.ovh-tabrow')`), 'Back returns to You'));
         await s.evaluate(`document.querySelector('.ovh-tab[data-tab="apps"]').click(), true`);
         await eventually(async () => assert.ok(await s.evaluate(`!!document.querySelector('.ovh-grid:not(.ovh-recent) .ovh-app')`), 'back on Apps'));
         await s.evaluate(`document.querySelector('.ovh-tabrow .ovh-edit').click(), true`);
