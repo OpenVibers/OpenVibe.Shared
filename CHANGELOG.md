@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.359.0 - 2026-11-30
+
+- **Settings, one tap from the menu** (`ov-home.js`; the owner, 11-30: "we need to be able to access user settings easily
+  from this menu"). They were under the name bar's small arrow, and not on Alerts or History at all. A gear now ends
+  the You tab row on Apps, Alerts and History (beside Edit) and opens Settings inside the menu: Profile and picture,
+  Theme, Notifications, History, Sign-in and security, Accounts, Linked accounts and Your data (openvibe.network/my's
+  sections), each a 52 px row with a line of what it holds, and a site's own settings first when it passes
+  `siteSettings: { url, label }`. Back returns to the part of You you were on. Test: menu-home-screen-chrome.
+
 ## 4.358.0 - 2026-11-30
 
 - **One chip a person in a run of go-lives** (`ov-home.js` `livesCard`; the owner, 11-30: "this looks kind of retarded

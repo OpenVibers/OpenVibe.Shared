@@ -375,6 +375,11 @@ html[data-ov-motion=off] .ovh-headtools .ovh-edit.is-done { animation: none; }
 @container ovh (max-width: 340px) { .ovh-tabrow .ovh-tab:not([aria-selected="true"]) .ovh-tab-t { display: none; } }
 .ovh-tabrow .ovh-allbtn, .ovh-tabrow .ovh-edit { min-height: 42px; }
 .ovh-tabrow .ovh-edit { width: 42px; }
+.ovh-setlist { display: grid; gap: 2px; padding: 4px 0 8px; }
+.ovh-setlist .ovh-acct-i { min-height: 52px; color: var(--text-primary, #e6edf7); text-decoration: none; }
+.ovh-set-t { display: grid; min-width: 0; gap: 1px; }
+.ovh-set-t b { font-size: 14.5px; font-weight: 700; }
+.ovh-set-t small { font-size: 12.5px; font-weight: 500; color: var(--text-secondary, #a8b3c4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovh-headtools .ovh-edit.is-done { width: auto; }
 /* Section heads: a marked glyph, the name, its count; buttons at the end. */
 .ovh-sec { gap: 8px; padding: 12px 6px 6px; }
@@ -1265,7 +1270,12 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             if (known(o)) {
                 const row = h('div', 'ovh-tabrow');
                 row.append(calm(youTabs()));
+                // Settings, one tap from every part of You (the owner, 11-30: "we need to be able to access user settings
+                // easily from this menu"; they were under the name bar's small arrow, and not on Alerts or History at all).
+                const gear = (o.user && !o.user.is_anon) || signedIn(o) ? settingsBtn() : null;
+                if (tools && gear) tools.append(gear);
                 if (tools) row.append(tools);
+                else if (gear) { const t = h('div', 'ovh-headtools'); t.append(gear); row.append(t); }
                 el.append(row);
             }
             const later = () => { icons(); };
@@ -1474,7 +1484,48 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const tools = h('div', 'ovh-headtools'); tools.append(all, edit);
             return tools;
         }
-        function setEdit(on) { state.edit = on; paint(); const b = el.querySelector('.ovh-edit'); if (b && !on) b.focus(); }
+        function setEdit(on) { state.edit = on; paint(); const b = el.querySelector('.ovh-edit:not(.ovh-set)'); if (b && !on) b.focus(); }
+        /** The gear: Settings inside the menu (paintSettings), the same button as Edit beside it. */
+        function settingsBtn() {
+            const b = h('button', 'ovh-edit ovh-set'); b.type = 'button';
+            b.append(svgIcon('gear'));
+            b.setAttribute('aria-label', 'Settings'); b.setAttribute('data-ov-tip', 'Settings');
+            b.addEventListener('click', () => { state.view = 'settings'; paint(); const f = el.querySelector('.ovh-setlist .ovh-acct-i'); if (f) f.focus({ preventScroll: true }); });
+            return b;
+        }
+        /**
+         * Settings (4.359.0): the account's own pages on openvibe.network/my, each a row, and this site's settings first
+         * when the site gives them (o.siteSettings { url, label }). Back returns to the part of You you were on.
+         */
+        function paintSettings() {
+            el.textContent = '';
+            const head = backHead('Settings', { hint: 'Your OpenVibe account, on every site' });
+            const back = head.querySelector('.ovh-back');
+            if (back) { back.setAttribute('aria-label', 'Back'); back.setAttribute('data-ov-tip', 'Back'); }
+            el.append(head);
+            const list = h('div', 'ovh-setlist'); list.setAttribute('role', 'list');
+            const row = (glyph, label, url, note) => {
+                if (!safe(url)) return;
+                const a = h('a', 'ovh-acct-i'); a.href = url; a.setAttribute('role', 'listitem');
+                const words = h('span', 'ovh-set-t'); words.append(h('b', '', label));
+                if (note) words.append(h('small', '', note));
+                a.append(svgIcon(glyph), words);
+                list.append(a);
+            };
+            const site = o.siteSettings && safe(o.siteSettings.url) ? o.siteSettings : null;
+            if (site) row('gear', String(site.label || "This site's settings").slice(0, 60), site.url, 'Chat, sounds and what this site shows you');
+            const my = (part) => `https://openvibe.network/my#${part}`;
+            row('user', 'Profile and picture', my('profile'), 'Your name, picture and bio');
+            row('look', 'Theme', my('themes'), 'Colours and seasonal looks');
+            row('bell', 'Notifications', my('notifications'), 'What reaches you, and where');
+            row('history', 'History', my('history'), 'Where you were, and what is kept');
+            row('shield', 'Sign-in and security', my('security'), 'Password, sessions and sign-in');
+            row('people', 'Accounts', my('accounts'), 'Add or switch accounts');
+            row('share', 'Linked accounts', my('linked'), 'Twitch, YouTube, Kick and more');
+            row('page', 'Your data', my('data'), 'Download it or delete your account');
+            el.append(list);
+            icons();
+        }
         /** History's Edit (4.284.0): the same pencil as Home's; while on, the places are picked instead of opened. */
         function historyTools() {
             const edit = h('button', state.hedit ? 'ovh-edit is-done' : 'ovh-edit');
@@ -1602,7 +1653,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         function paint() {
             // The menu hears which view shows, so its pill can search inside it (All apps) or go back to searching OpenVibe.
             if (typeof o.onView === 'function') { try { o.onView(state.view, { apps: L.byId.size, tab: known(o) ? state.tab : 'apps' }); } catch { /* the menu's own */ } }
-            if (state.view === 'folder') return paintFolder(); if (state.view === 'drawer') return paintDrawer(); return paintHome();
+            if (state.view === 'folder') return paintFolder(); if (state.view === 'drawer') return paintDrawer();
+            if (state.view === 'settings') return paintSettings();
+            return paintHome();
         }
         paint();
         // Network's copy wins when it answers and differs.
