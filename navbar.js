@@ -705,7 +705,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': '11d39727515b', 'ov-glyphs.js': 'a9053baff652', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '2147e4a632a6', 'dock.js': '00f0505c632f', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'cef73e41ed63', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'baa3d6d9e52e', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': 'c1e7daded213', 'ov-wallet.css': 'd263eeaa2d0f', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '7b7587104075', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'd552844e5c24', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '98ab9b8080b1', 'ov-run.js': '5052b751b4e3', 'ov-composer.js': 'c60cb058a455', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'ddd378705a58', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-mark.js': '11d39727515b', 'ov-glyphs.js': 'a9053baff652', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '2147e4a632a6', 'dock.js': '00f0505c632f', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'cef73e41ed63', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'baa3d6d9e52e', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '4e6e49775c01', 'ov-wallet.css': 'f7eb95cfe444', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '7b7587104075', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'd552844e5c24', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '98ab9b8080b1', 'ov-run.js': '5052b751b4e3', 'ov-composer.js': 'c60cb058a455', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'ddd378705a58', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     const siblingV = (name) => `${sibling(name)}${SIBLING_REV[name] ? `?v=${SIBLING_REV[name]}` : ''}`;
 
     // ov-tip.js loads at the first hover over a tooltip's owner.
@@ -1713,7 +1713,8 @@
         if (_walletLoaded || !_config.token || inBar || (_config.menu && _config.menu.headerChips)) return; _walletLoaded = true;
         const auth = { Authorization: `Bearer ${_config.token}` };
         const chip = (id, html) => { const el = dropdown.querySelector(id); if (el) { el.innerHTML = html; el.hidden = false; } };
-        const showVibes = (v) => { if (isFinite(v)) chip('#openvibe-vibes', `<a href="https://openvibe.live/#vibes" title="Your Vibes">${navIcon('fa-wallet')} ${v.toLocaleString()} <small>Vibes</small></a>`); };
+        // scale: at par (one currency, 4.360.0) Vibes read as dollars, 5,600 of them as 56.00; the Network says so.
+        const showVibes = (v, scale = 0) => { if (isFinite(v)) chip('#openvibe-vibes', `<a href="https://openvibe.live/#vibes" title="Your Vibes">${navIcon('fa-wallet')} ${(v / Math.pow(10, scale)).toLocaleString(undefined, { minimumFractionDigits: scale, maximumFractionDigits: scale })} <small>Vibes</small></a>`); };
         // Both balances from the Network in one request (it asks Billing): every site's connect-src allows
         // openvibe.network and none allowed billing.openvibe.network, so Vibes never showed (2026-10-28).
         const both = await fetch(`${_config.apiBase}/api/coins/me?with=vibes`, { headers: auth, credentials: 'include' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -1722,7 +1723,7 @@
             if (isFinite(bal)) chip('#openvibe-wallet', `<a href="https://openvibe.network/my#coins" title="OpenCoins">${navIcon('fa-coins')} ${bal.toLocaleString()} <small>OpenCoins</small></a>`);
         }
         // Vibes only from the Network: no site's CSP allows billing.openvibe.network (no direct fallback since 4.172.0).
-        if (both && both.vibes != null) showVibes(Number(both.vibes));
+        if (both && both.vibes != null) showVibes(Number(both.vibes), [0, 2].includes(Number(both.vibes_scale)) ? Number(both.vibes_scale) : 0);
     }
 
     /** The network's most used sites, after the page's own links (networkLinks: false turns it off). */
@@ -2628,12 +2629,14 @@
     const walletKey = (u) => `${u.subject || u.id || u.username || ''}:${_config.token || ''}`;
     function walletAmount(b) {
         const n = Number(b.amount) / Math.pow(10, b.scale || 0);
-        return b.currency === 'USD' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(n) : n.toLocaleString();
+        return b.currency === 'USD' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(n)
+            : n.toLocaleString(undefined, { minimumFractionDigits: b.scale || 0, maximumFractionDigits: b.scale || 0 });
     }
     function walletOrder(data) {
         const order = ['coins', 'vibes', 'balance'];
         if (!data) return order.slice(0, 1);
-        const value = (id) => Number(data.balances[id].amount) / Math.pow(10, data.balances[id].scale) / (id === 'vibes' ? data.bits_per_usd || 100 : 1);
+        // A Vibes amount in dollars: at par it already reads as dollars (scale 2), before it is hundredths of one.
+        const value = (id) => Number(data.balances[id].amount) / Math.pow(10, data.balances[id].scale) / (id === 'vibes' && !data.balances[id].scale ? data.bits_per_usd || 100 : 1);
         const have = order.filter((id) => value(id) > 0).sort((a, b) => value(b) - value(a));
         if (data.used_ai_this_month && BigInt(data.balances.balance.amount) === 0n) have.unshift('balance');
         return have.length ? have : order.slice(0, 1);

@@ -41,6 +41,13 @@ function dropdown() {
     await loadWallet(d);
     assert.strictEqual(calls.length, 1, 'once per page');
 
+    // At par (4.360.0, one currency): the Network sends vibes_scale 2 and 5,600 Vibes read as 56.00.
+    answer.coins = { status: 200, body: { balance: 1234, vibes: 5600, vibes_scale: 2 } };
+    configure({ token: 'tok2', menu: null });
+    d = dropdown();
+    await loadWallet(d);
+    assert.match(d.els['#openvibe-vibes'].innerHTML, /56\.00 <small>Vibes<\/small>/);
+
     // No Vibes from the Network (null, or an answer without them): OpenCoins show, Vibes do not, Billing is not asked.
     for (const body of [{ balance: 1234, vibes: null }, { balance: 1234 }]) {
         answer.coins = { status: 200, body };
