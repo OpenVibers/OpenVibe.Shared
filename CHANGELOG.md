@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.360.0 - 2026-12-04
+
+- **One currency in the wallet** (`ov-wallet.js`, `navbar.js`; the owner, 12-04: "$1 equals 1.00 in vibes … very
+  transparent"; Billing #384/#385). When Billing's rates are at par (from 2026-12-11), Vibes read as dollars: the wallet,
+  the bar's chips and the account menu show 400 of them as 4.00 (Billing sends `scale: 2`; the Network's
+  `vibes_scale`), and Vibes are typed as 10.00 in Buy Vibes. The card processor's fee is its own line ("$10.00 of Vibes +
+  $0.59 card fee = $10.59. OpenVibe adds nothing"), what creators keep of a tip is said, and a change Billing has
+  announced shows with its date and a link to how money works. Store prices in Vibes read the same way.
+  Tests: navbar-wallet (56.00 Vibes at scale 2).
+
 ## 4.359.0 - 2026-11-30
 
 - **Settings, one tap from the menu** (`ov-home.js`; the owner, 11-30: "we need to be able to access user settings easily

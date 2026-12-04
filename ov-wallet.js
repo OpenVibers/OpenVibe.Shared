@@ -5,7 +5,9 @@
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     function amount(b) {
         const value = Number(b.amount) / Math.pow(10, b.scale || 0);
-        return b.currency === 'USD' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value) : value.toLocaleString();
+        // 4.360.0 (one currency, the fair-fees schedule): Vibes at par read as dollars, 400 of them as 4.00 (scale 2).
+        return b.currency === 'USD' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value)
+            : value.toLocaleString(undefined, { minimumFractionDigits: b.scale || 0, maximumFractionDigits: b.scale || 0 });
     }
     function close() { if (active) active.close(); }
     // 4.221.0: the sheet's marks are the network's glyphs (openvibe-shared/glyphs, openvibe.design/icons);
@@ -196,25 +198,45 @@
             providerLabel.append(provider);
             const amountLabel = el('label', '', kind === 'vibes' ? 'Vibes' : 'Amount to add');
             const input = el(kind === 'vibes' ? 'input' : 'select');
-            if (kind === 'vibes') { input.type = 'number'; input.min = offers.vibes.minimum; input.max = offers.vibes.maximum; input.step = '1'; input.value = offers.vibes.minimum; input.required = true; }
+            // At par (scale 2) Vibes are typed as dollars of Vibes (10.00); the purchase is still whole hundredths.
+            const vscale = kind === 'vibes' ? Number(offers.vibes.scale) || 0 : 0, unit = Math.pow(10, vscale);
+            if (kind === 'vibes') { input.type = 'number'; input.min = offers.vibes.minimum / unit; input.max = offers.vibes.maximum / unit; input.step = vscale ? '0.01' : '1'; input.value = offers.vibes.minimum / unit; input.required = true; input.inputMode = vscale ? 'decimal' : 'numeric'; }
             else for (const cents of topup.amounts_cents || []) { const opt = el('option', '', amount({ amount: cents, scale: 2, currency: 'USD' })); opt.value = cents; input.append(opt); }
             amountLabel.append(input);
             const cost = el('p', 'ov-wallet-muted');
+            const usd = (c) => amount({ amount: c, scale: 2, currency: 'USD' });
+            // The card processor's own fee is added to the price at checkout, as Billing names it: shown as its own line.
+            const fee = (c) => { const f = kind === 'vibes' && offers.vibes.processing_fee; return f && (f.pct || f.cents) && c > 0 ? Math.round((c * (f.pct || 0)) / 100 + (f.cents || 0)) : 0; };
             function quote() {
-                const quantity = Number(input.value);
+                const quantity = kind === 'vibes' ? Math.round(Number(input.value) * unit) : Number(input.value);
                 const tier = kind === 'vibes' && [...offers.vibes.price_tiers].sort((a, b) => b.min - a.min).find((t) => quantity >= t.min);
                 const cents = kind === 'vibes' ? (tier ? Math.round(quantity * tier.usd_per_bit * 100) : null) : quantity + Math.ceil(quantity * topup.fee_bps / 10000);
-                cost.textContent = cents == null ? 'Choose a valid amount.' : `Total ${amount({ amount: cents, scale: 2, currency: 'USD' })}${kind === 'topup' && topup.fee_bps ? ' including the top-up fee' : ''}. Confirm the final total at checkout.`;
+                const f = cents == null ? 0 : fee(cents);
+                cost.textContent = cents == null ? 'Choose a valid amount.'
+                    : f ? `${usd(cents)} of Vibes + ${usd(f)} card fee = ${usd(cents + f)}. OpenVibe adds nothing; the card fee goes to the card processor.`
+                        : `Total ${usd(cents)}${kind === 'topup' && topup.fee_bps ? ' including the top-up fee' : ''}. Confirm the final total at checkout.`;
             }
             input.addEventListener('input', quote); quote();
             const submit = el('button', 'ov-wallet-button is-primary', 'Continue to checkout'); submit.type = 'submit';
-            form.append(amountLabel, providerLabel, cost, submit, button('Cancel', () => form.remove(), 'ov-wallet-button'));
+            form.append(amountLabel, providerLabel, cost);
+            // What creators keep, and a change Billing has announced (with its date and the page that explains it).
+            if (kind === 'vibes') {
+                const v = offers.vibes;
+                if (v.creator_receives_pct != null && v.creator_receives_pct < 100) form.append(el('p', 'ov-wallet-muted', `Creators keep ${v.creator_receives_pct}% of every tip.`));
+                if (v.next && v.next.from) {
+                    const on = new Date(v.next.from);
+                    const note = el('p', 'ov-wallet-note', `From ${on.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}: 100 Vibes cost ${usd(Math.round(100 * ((v.next.price_tiers || [])[0] || { usd_per_bit: 0.01 }).usd_per_bit * 100))} and read as 1.00, the card fee is shown as itself, creators keep ${v.next.creator_receives_pct}% of tips. `);
+                    if (v.next.policy_url && /^https:\/\//.test(v.next.policy_url)) { const a = el('a', '', 'How money works'); a.href = v.next.policy_url; a.target = '_blank'; a.rel = 'noopener'; note.append(a); }
+                    form.append(note);
+                }
+            }
+            form.append(submit, button('Cancel', () => form.remove(), 'ov-wallet-button'));
             let attempt = null;
             form.addEventListener('submit', async (event) => {
                 event.preventDefault(); if (submit.disabled || !form.reportValidity()) return; submit.disabled = true;
                 try {
                     if (!attempt) attempt = { idempotency_key: root.crypto.randomUUID(), provider: provider.value,
-                        ...(kind === 'vibes' ? { vibes: Number(input.value) } : { amount_cents: Number(input.value) }) };
+                        ...(kind === 'vibes' ? { vibes: Math.round(Number(input.value) * unit) } : { amount_cents: Number(input.value) }) };
                     input.disabled = true; provider.disabled = true;
                     const result = await request(kind === 'vibes' ? '/api/v1/me/vibes/buy' : '/api/v1/me/wallet/topups', 'POST', attempt);
                     if (!checkoutAllowed(result.checkout_url, providers)) throw new Error('Checkout is unavailable.');
@@ -311,7 +333,8 @@
                 if (owned) { const o = el('span', 'ov-wallet-owned', 'Owned'); o.prepend(glyph('check', 'ov-wallet-tick')); prices.append(o); }
                 else for (const [currency, price] of Object.entries(item.prices)) {
                     const word = currency === 'vibes' ? 'Vibes' : 'OpenCoins';
-                    const buy = button(`Buy · ${price.toLocaleString()} ${word}`, async () => {
+                    const vs = currency === 'vibes' && data.balances && data.balances.vibes ? Number(data.balances.vibes.scale) || 0 : 0;
+                    const buy = button(`Buy · ${amount({ amount: price, scale: vs, currency })} ${word}`, async () => {
                         let attempt = pending.get(item.id);
                         if (!attempt) { attempt = { currency, idempotency_key: root.crypto.randomUUID() }; pending.set(item.id, attempt); }
                         if (attempt.currency !== currency) throw new Error('Retry this item in the currency you chose first.');
