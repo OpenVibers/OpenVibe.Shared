@@ -6,7 +6,8 @@
   comment presets opens a panel above the box: trending GIFs, then a search as you type, through OpenVibe.Chat's GIF
   search (KLIPY behind it; Tenor's API closed on 2026-06-30), with no credentials sent; a pick goes with the message as a
   picture (a box that takes no files gets its address), and "Powered by KLIPY" is shown. A site's CSP needs
-  `https://static.klipy.com` in img-src and connect-src. Test: `test/composer-gif-chrome.test.js`.
+  `https://static.klipy.com` in img-src and connect-src. GIF and Emoji also lead the + sheet's rows, so a site's own
+  box joined with `enhance(form)` has them too. Test: `test/composer-gif-chrome.test.js`.
 - **Site families in the menu** (the owner, 12-05, on connect.openvibe.link: "all our subdomains for openvibe.link should
   all be kind of interconnected"). On any Link address the menu's first group is "Pages on Link": the address's own pages
   and every other Link page (Your machines, Share a port, Pair, Add a computer, Install, Home); typing finds them.
