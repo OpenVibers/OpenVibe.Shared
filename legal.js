@@ -1,8 +1,8 @@
 'use strict';
 // ═══════════════════════════════════════════════════════════════
-// openvibe-shared/legal — Terms, Privacy and DMCA for every OpenVibe site.
+// openvibe-shared/legal — Terms, Privacy, DMCA, Refunds and Contact for every OpenVibe site.
 //
-// Each domain answers for itself: /terms, /privacy and /dmca live on the site's own apex and say
+// Each domain answers for itself: /terms, /privacy, /dmca, /refunds and /contact live on the site's own apex and say
 // what THAT site does. One template per document, with clauses switched by the site's profile:
 //   streaming  live video, chat, payments      tools    files processed, then deleted
 //   ugc        posts, pastes, comments          games    accounts and game state
@@ -30,10 +30,15 @@ const UPDATED = '2026-09-18';
 const UPDATED_TEXT = 'September 18, 2026';
 // A profile written later carries the day it was written, so its pages never claim an older date (11-03).
 const PROFILE_UPDATED = { public: ['2026-11-03', 'November 3, 2026'], service: ['2026-11-03', 'November 3, 2026'] };
-const updatedOf = (profile) => PROFILE_UPDATED[profile] || [UPDATED, UPDATED_TEXT];
+const updatedOf = (profile, kind) => KIND_UPDATED[kind] || PROFILE_UPDATED[profile] || [UPDATED, UPDATED_TEXT];
 const CONTACT = 'dmca@openvibe.live';
-const PATHS = ['/terms', '/privacy', '/dmca'];
-const TITLES = { terms: 'Terms of Service', privacy: 'Privacy Policy', dmca: 'DMCA & Copyright' };
+const PATHS = ['/terms', '/privacy', '/dmca', '/refunds', '/contact'];
+const TITLES = { terms: 'Terms of Service', privacy: 'Privacy Policy', dmca: 'DMCA & Copyright', refunds: 'Refund Policy', contact: 'Contact' };
+// The one inbox for people, businesses and payment processors (12-05). The location is public at city level only.
+const CONTACT_EMAIL = 'Contact@OpenVibe.Network';
+const LOCATION = 'Arlington, Washington, United States';
+// Refunds and Contact were written on this day; the older documents keep their own dates.
+const KIND_UPDATED = { refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'] };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const has = (site, ...profiles) => profiles.includes(site.profile);
@@ -170,15 +175,57 @@ function dmca(site) {
     return S;
 }
 
-const BUILDERS = { terms, privacy, dmca };
+/** Refund Policy: one policy for every site, because every purchase goes through OpenVibe.Billing (12-05). */
+function refunds(site) {
+    const n = esc(site.name);
+    const mail = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`;
+    return [
+        ['The short version', P(`Most of ${n} is free. When you do pay for something on an OpenVibe site, it is digital and delivered at once, and every payment goes through one ledger (OpenVibe.Billing) under your OpenVibe account. If something went wrong, write to ${mail} and we will make it right: charges made in error, twice, or without your permission are always refunded in full.`)],
+        ['What you can buy', UL([
+            '<b>Vibes</b>: credit in your <a href="https://openvibe.network/wallet">OpenVibe wallet</a> (1.00 Vibes is $1), used for tips, paid messages and store items.',
+            '<b>Memberships</b> on <a href="https://openvibe.vip">OpenVibe.VIP</a>: a monthly subscription to a creator or an app.',
+            '<b>Tips and paid alerts</b> on <a href="https://openvibe.tips">OpenVibe.Tips</a> and in stream chats: one-time payments that go to the creator.',
+            '<b>AI usage</b>: prepaid credit for OpenVibe.AI and the API.',
+        ])],
+        ['Refunds we always give', UL([
+            'A charge you did not make or authorize.',
+            'A duplicate charge, or a charge for the wrong amount.',
+            'A purchase that was not delivered or did not work because of a fault on our side.',
+        ]) + P('These are refunded in full to the original payment method, whenever you tell us.')],
+        ['Unused credit', P('Vibes and AI credit that you have not spent can be refunded within 14 days of buying them. Credit you have already used (a tip sent, a message delivered, an AI request answered) has been delivered and is not refundable, except under the section above.')],
+        ['Memberships', P('You can cancel a membership at any time from your account; it stays active until the end of the period you paid for and does not renew. If you cancel within 48 hours of your first payment and have not used the membership, ask us and we will refund it. Renewal payments are not refunded once the new period has started, except under "Refunds we always give".')],
+        ['Tips and paid messages', P('A tip or paid message is a gift that reaches the creator straight away, so it is not refundable once delivered. If a tip was sent by mistake (the wrong amount or the wrong creator) tell us within 48 hours and we will try to reverse it before it is paid out.')],
+        ['How to ask', P(`Write to ${mail} from the email on your OpenVibe account, with the date, the amount and what you bought (the receipt id helps). We answer within 3 business days. Approved refunds go back to the original payment method; your bank or provider usually shows them within 5 to 10 business days.`)],
+        ['Before a chargeback', P('Please contact us first: it is faster than a chargeback, and we refund real problems. A chargeback for a purchase that was delivered may pause paid features on the account while it is reviewed.')],
+        ['Your rights', P('Where the law where you live gives you more rights than this policy, those rights apply. This policy is part of the <a href="/terms">Terms of Service</a>.')],
+    ];
+}
+
+/** Contact: who to write to, and for what (12-05). City-level location only. */
+function contact(site) {
+    const n = esc(site.name);
+    const mail = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`;
+    return [
+        ['Write to us', P(`${n} is part of <a href="https://openvibe.network">OpenVibe.Network</a>, one account for every OpenVibe site. The quickest way to reach a person is email: ${mail}. We read everything and answer within 3 business days.`)],
+        ['Help with a site', P('Most questions already have an answer on <a href="https://openvibe.help">OpenVibe.Help</a>, which covers every OpenVibe site. Signed in, you can also ask Vibe on any site.')],
+        ['Payments and refunds', P(`Write to ${mail} with the date, amount and receipt id. How refunds work is on the <a href="/refunds">Refund Policy</a>.`)],
+        ['Business, partners and press', P(`Use ${mail} and say what it is about in the subject.`)],
+        ['Security', P('Found a vulnerability? See <a href="https://openvibe.network/.well-known/security.txt">security.txt</a> for how to report it privately.')],
+        ['Abuse and safety', P(`Use the report button on the content, or write to ${mail}. Anything involving the sexual abuse of a child is removed at once and reported to the authorities.`)],
+        ['Copyright', P(`Notices go to <a href="mailto:${CONTACT}">${CONTACT}</a>; the process is on the <a href="/dmca">DMCA page</a>.`)],
+        ['Where we are', P(`OpenVibe.Network is run from ${LOCATION}.`)],
+    ];
+}
+
+const BUILDERS = { terms, privacy, dmca, refunds, contact };
 
 /** { title, description, sections: [[heading, html]], updated } for one document of one site. */
 function build(kind, site) {
     if (!BUILDERS[kind]) throw new Error('Unknown legal document: ' + kind);
     const s = Object.assign({ profile: 'info' }, site);
     return { kind, title: `${TITLES[kind]} — ${s.name}`, heading: TITLES[kind],
-        description: { terms: `The rules for using ${s.name}, in plain language.`, privacy: `What ${s.name} collects, why, and the choices you have.`, dmca: `How to report copyright infringement on ${s.name}, and how to respond to a report.` }[kind],
-        updated: updatedOf(s.profile)[0], updatedText: updatedOf(s.profile)[1], sections: BUILDERS[kind](s) };
+        description: { terms: `The rules for using ${s.name}, in plain language.`, privacy: `What ${s.name} collects, why, and the choices you have.`, dmca: `How to report copyright infringement on ${s.name}, and how to respond to a report.`, refunds: `How refunds work for purchases on ${s.name} and every OpenVibe site.`, contact: `How to reach the people behind ${s.name}: support, business, security, abuse and copyright.` }[kind],
+        updated: updatedOf(s.profile, kind)[0], updatedText: updatedOf(s.profile, kind)[1], sections: BUILDERS[kind](s) };
 }
 
 /** Article markup only, for sites that wrap it in their own layout. */
@@ -241,4 +288,4 @@ function handler(site) {
 
 const PROFILES = ['streaming', 'tools', 'ugc', 'games', 'hosting', 'account', 'info', 'public', 'service'];
 
-module.exports = { PATHS, TITLES, UPDATED, CONTACT, PROFILES, build, article, page, handler, CSS };
+module.exports = { PATHS, TITLES, UPDATED, CONTACT, CONTACT_EMAIL, PROFILES, build, article, page, handler, CSS };

@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.361.0 - 2026-12-05
+
+- **Refund Policy and Contact on every site** (`legal.js`; the owner, 12-05, setting up Stripe, PayPal and CCBill,
+  which require both on the site where people pay). `legal.PATHS` gains `/refunds` and `/contact`, so every site that
+  mounts the legal handler serves them beside Terms, Privacy and DMCA, and each document links the other four.
+  Refunds: errors, duplicates and unauthorized charges always refunded in full; unused Vibes and AI credit within 14
+  days; memberships cancel any time, first payment refundable within 48 hours if unused; tips are gifts, reversed only
+  if sent by mistake within 48 hours; answers within 3 business days; contact first before a chargeback. Contact:
+  Contact@OpenVibe.Network, OpenVibe.Help, security.txt, abuse, copyright and a city-level location (no street address
+  or phone on a public page). The two new documents carry their own date. Test: legal-refunds-contact.
+
 ## 4.360.0 - 2026-12-04
 
 - **One currency in the wallet** (`ov-wallet.js`, `navbar.js`; the owner, 12-04: "$1 equals 1.00 in vibes … very
