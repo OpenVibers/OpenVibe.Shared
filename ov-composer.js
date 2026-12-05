@@ -136,7 +136,7 @@ html[data-ov-motion=off] .ovc-file, html[data-ov-motion=off] .ovc-pop, html[data
    sites … feature rich … modular"). A mounted composer (OpenVibeComposer.mount) is .ovc-v2[data-preset=post|chat|agent|
    comment]: the person's picture beside a box that grows, the attachments as a strip (pictures as tiles you describe),
    one row of round tools, the option chips, the count ring and the send. */
-.ovc-v2.ovt-composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; max-width: none; padding: 14px 14px 10px; border-radius: 22px; border: 1px solid var(--ovt-line, var(--border, rgba(148, 163, 184, .18))); background: var(--bg-card, #131c2e); transition: border-color .18s, box-shadow .18s; }
+.ovc-v2.ovt-composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; max-width: none; padding: 14px 14px 10px; border-radius: var(--ovc-radius, 22px); border: 1px solid var(--ovt-line, var(--border, rgba(148, 163, 184, .18))); background: var(--bg-card, #131c2e); transition: border-color .18s, box-shadow .18s; }
 .ovc-v2.ovt-composer:focus-within { border-color: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 55%, var(--ovt-line, rgba(148, 163, 184, .18))); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 14%, transparent); }
 /* The full width is the words' (the owner, 11-12: "a big space on the left … use the full space"): the person's
    picture, their name and who sees it are one line above the box, as Threads and Bluesky compose. */
@@ -216,8 +216,8 @@ html[data-ov-motion=off] .ovc-file, html[data-ov-motion=off] .ovc-pop, html[data
 html[data-theme-mode=light] .ovc-v2 .ovt-c-tools .ovt-btn { background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--text-primary, #0f172a) 6%, #fff)); box-shadow: inset 0 -1px 0 rgba(15,23,42,.08), 0 1px 2px rgba(15,23,42,.12), 0 4px 10px -6px rgba(15,23,42,.25); color: var(--accent, #2563eb); }
 /* Send: a button of its own, lit from above, a shine that crosses it on hover, a press you can feel, the arrow lifting. */
 .ovc-v2 .ovt-send { position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 20px;
-  color: #fff; letter-spacing: .01em;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 72%, #fff), var(--ovt-accent, var(--accent, #3b82f6)) 48%, color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 78%, #000));
+  color: var(--ovc-send-fg, #fff); letter-spacing: .01em;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--ovc-send-bg, var(--ovt-accent, var(--accent, #3b82f6))) 72%, #fff), var(--ovc-send-bg, var(--ovt-accent, var(--accent, #3b82f6))) 48%, color-mix(in srgb, var(--ovc-send-bg, var(--ovt-accent, var(--accent, #3b82f6))) 78%, #000));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -2px 0 rgba(0,0,0,.22), 0 10px 22px -10px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 85%, transparent);
   transition: translate .15s ease, scale .12s ease, box-shadow .2s ease, filter .2s ease; }
 .ovc-v2 .ovt-send::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.38) 50%, transparent 70%); translate: -130% 0; transition: translate .7s cubic-bezier(.2,.8,.2,1); }
@@ -379,7 +379,7 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 .ovc-v2 .ovc-note:empty { display: none; }
 .ovc-v2.is-busy { opacity: .8; }
 /* chat: one line that grows, the tools beside it, the send round. */
-.ovc-v2[data-preset=chat].ovt-composer { padding: 6px 6px 6px 10px; border-radius: 26px; }
+.ovc-v2[data-preset=chat].ovt-composer { padding: 6px 6px 6px 10px; border-radius: var(--ovc-radius, 26px); }
 .ovc-v2[data-preset=chat] .ovc-body { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px; }
 .ovc-v2[data-preset=chat] .ovc-files, .ovc-v2[data-preset=chat] .ovc-bar { grid-column: 1 / -1; }   /* a line of their own above the one-line box */
 .ovc-v2[data-preset=chat] textarea { font-size: 16px; padding: 9px 2px; }
@@ -388,7 +388,7 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 /* agent: a roomy box, tools left, the mode chip and the round send right. */
 .ovc-v2[data-preset=agent] textarea { min-height: 52px; font-size: 16px; }
 /* comment: small, the picture smaller. */
-.ovc-v2[data-preset=comment].ovt-composer { padding: 10px 12px 8px; border-radius: 18px; }
+.ovc-v2[data-preset=comment].ovt-composer { padding: 10px 12px 8px; border-radius: var(--ovc-radius, 18px); }
 .ovc-v2[data-preset=comment] .ovc-av { width: 28px; height: 28px; font-size: 12px; }
 .ovc-v2[data-preset=comment] .ovc-head-n { font-size: 14px; }
 .ovc-v2[data-preset=comment] textarea { font-size: 15px; }
@@ -600,6 +600,20 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
   .ovc-v2[data-preset=chat] .ovc-body { grid-template-columns: minmax(0, 1fr); }
   .ovc-v2[data-preset=chat] .ovt-c-row { justify-content: flex-end; }
 }
+/* Skins (4.364.0; the owner, 12-05: "make the composer … adjustable on a per site basis"). A site tunes the box with
+   tokens on any ancestor (or :root) and/or picks a named skin with data-ovc-skin on any ancestor or mount({ skin }):
+     --ovc-radius  corners          --ovc-surface  the box's fill     --ovc-line  its border
+     --ovc-ring    the focus ring   --ovc-shadow   the box's shadow   --ovc-send-bg / --ovc-send-fg  the send button
+   Skins: soft (the default), flat (a tinted well, no border: comments under a video), raised (lifted card with a
+   shadow), classic (square-ish, firm border: forums), glass (translucent over pictures). Every value keeps the theme's
+   own tokens underneath, so a skin works in dark and light. Written last so a skin wins over the presets. */
+:is([data-ovc-skin=flat], .ovc-v2[data-ovc-skin=flat]) { --ovc-radius: 16px; --ovc-surface: color-mix(in srgb, var(--text-primary, #e6edf7) 5%, transparent); --ovc-line: transparent; --ovc-shadow: none; }
+:is([data-ovc-skin=raised], .ovc-v2[data-ovc-skin=raised]) { --ovc-radius: 22px; --ovc-shadow: 0 1px 0 color-mix(in srgb, #fff 6%, transparent) inset, 0 18px 40px -18px rgba(0, 0, 0, .55); }
+:is([data-ovc-skin=classic], .ovc-v2[data-ovc-skin=classic]) { --ovc-radius: 10px; --ovc-line: color-mix(in srgb, var(--text-primary, #e6edf7) 22%, transparent); --ovc-shadow: none; }
+:is([data-ovc-skin=glass], .ovc-v2[data-ovc-skin=glass]) { --ovc-radius: 22px; --ovc-surface: color-mix(in srgb, var(--bg-card, #131c2e) 62%, transparent); --ovc-line: color-mix(in srgb, #fff 14%, transparent); }
+.ovc-v2.ovc-v2.ovt-composer { background: var(--ovc-surface, var(--bg-card, #131c2e)); border-color: var(--ovc-line, var(--ovt-line, var(--border, rgba(148, 163, 184, .18)))); box-shadow: var(--ovc-shadow, none); }
+.ovc-v2.ovc-v2.ovt-composer:focus-within { border-color: color-mix(in srgb, var(--ovc-ring, var(--ovt-accent, var(--accent, #3b82f6))) 55%, var(--ovc-line, var(--ovt-line, rgba(148, 163, 184, .18)))); box-shadow: var(--ovc-shadow, 0 0 0), 0 0 0 4px color-mix(in srgb, var(--ovc-ring, var(--ovt-accent, var(--accent, #3b82f6))) 14%, transparent); }
+:is([data-ovc-skin=glass], .ovc-v2[data-ovc-skin=glass]) .ovc-v2.ovt-composer, .ovc-v2[data-ovc-skin=glass].ovt-composer { backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); }
 `;
     function styles() { if (document.getElementById('ovc-styles')) return; const st = document.createElement('style'); st.id = 'ovc-styles'; st.textContent = CSS; document.head.appendChild(st); }
     const mods = [];
@@ -2057,6 +2071,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         const p = PRESET[name];
         const form = el('form', 'ovt-composer ovc-v2');
         form.dataset.preset = name;
+        if (o.skin && /^[a-z]{2,16}$/.test(String(o.skin))) form.dataset.ovcSkin = String(o.skin);
         if (o.id) form.id = o.id;
         form.setAttribute('data-ovc', '');
         form.setAttribute('data-ovc-max-files', String(o.maxFiles || 10));

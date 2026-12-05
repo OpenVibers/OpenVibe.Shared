@@ -20,6 +20,11 @@
   (#1, #1.1 …), Quote beside Reply, and on a wide screen the author as a column on the left. Quote puts the words in
   the composer as "> " lines with who said them (`ov-thread.js`); every layout draws such lines as a quote block.
   Test: `test/thread-inline.test.js`.
+- **Composer skins** (the owner, 12-05: "make the composer look way nicer … adjustable on a per site basis"): tokens
+  `--ovc-radius`, `--ovc-surface`, `--ovc-line`, `--ovc-ring`, `--ovc-shadow`, `--ovc-send-bg`, `--ovc-send-fg` on any
+  ancestor, and named skins `flat`, `raised`, `classic`, `glass` by `data-ovc-skin` on any ancestor or
+  `mount(host, { skin })`. With neither, the composer looks exactly as before.
+  Test: `test/composer-skins-chrome.test.js`.
 
 ## 4.363.0 - 2026-12-05
 
