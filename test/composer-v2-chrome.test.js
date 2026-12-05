@@ -83,7 +83,7 @@ window.reply = C.mount(document.getElementById('d'), { preset: 'comment', id: 'r
         assert.deepEqual(shape[2].run, ['Any agent', 'Auto model', 'Anywhere'], 'an agent: its agent, model and place chips');
         assert.deepEqual(shape.filter((x) => x.preset !== 'agent').map((x) => x.run.length), [0, 0, 0], 'only an agent\'s box has them');
         assert.deepEqual(shape[0].chips, ['Everyone']);
-        assert.deepEqual(shape[1].tools.slice(0, 1), ['Emoji'], 'a chat: emoji in the row; attaching is the +\'s');
+        assert.deepEqual(shape[1].tools.slice(0, 2), ['GIF', 'Emoji'], 'a chat: GIFs and emoji in the row (4.364.0); attaching is the +\'s');
         assert.ok(shape[1].round && !shape[1].avatar, 'a chat: a round send, no picture');
         assert.ok(shape[2].round && shape[2].chips.join() === 'Balanced,High', 'an agent: its mode and reasoning chips and a round send');
         assert.ok(shape[3].avatar && shape[3].send === 'Reply');

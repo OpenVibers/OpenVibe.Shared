@@ -395,6 +395,17 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 /* Emoji: a small panel above the box. */
 .ovc-emoji { position: absolute; z-index: 41; left: 8px; bottom: calc(100% + 8px); display: grid; grid-template-columns: repeat(8, 38px); gap: 2px; max-width: calc(100% - 16px); max-height: 232px; overflow: auto; padding: 8px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
 .ovc-emoji[hidden] { display: none; }
+/* GIFs (4.364.0): search KLIPY through OpenVibe.Chat; a pick goes with the message as a picture. */
+.ovc-gif { position: absolute; z-index: 41; left: 8px; right: 8px; bottom: calc(100% + 8px); display: flex; flex-direction: column; gap: 8px; max-height: min(420px, 60vh); padding: 10px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
+.ovc-gif[hidden] { display: none; }
+.ovc-gif input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .25)); background: var(--bg-input, rgba(255, 255, 255, .04)); color: inherit; font: inherit; font-size: 15px; }
+.ovc-gif-grid { flex: 1 1 auto; min-height: 120px; overflow: auto; overscroll-behavior: contain; columns: 2 120px; column-gap: 6px; }
+.ovc-gif-grid button { display: block; width: 100%; margin: 0 0 6px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--text-primary, #fff) 6%, transparent); cursor: pointer; break-inside: avoid; transition: transform .14s ease, box-shadow .14s ease; }
+.ovc-gif-grid button:hover, .ovc-gif-grid button:focus-visible { transform: translateY(calc(-1px * var(--ov-move, 1))); box-shadow: 0 0 0 2px var(--ovt-accent, var(--accent, #3b82f6)); }
+.ovc-gif-grid img { display: block; width: 100%; height: auto; }
+.ovc-gif-note { margin: 0; font-size: 12px; color: var(--text-muted, #7386a3); }
+.ovc-gif-by { align-self: flex-end; font-size: 11px; color: var(--text-muted, #7386a3); }
+html[data-ov-motion=off] .ovc-gif, html[data-ov-motion=off] .ovc-gif-grid button { animation: none; transition: none; }
 .ovc-repo { position: absolute; z-index: 41; left: 8px; right: 8px; bottom: calc(100% + 8px); display: grid; gap: 6px; max-width: 520px; max-height: min(420px, 60vh); padding: 10px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
 .ovc-repo[hidden] { display: none; }
 .ovc-repo-q { width: 100%; box-sizing: border-box; min-height: 42px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .22)); background: var(--bg-primary, rgba(0, 0, 0, .2)); color: inherit; font: inherit; font-size: 15px; outline: 0; }
@@ -708,6 +719,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         photo: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01',
         clip: 'M20 11.5l-8.3 8.3a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9',
         smile: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01',
+        gif: 'M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 17V7A1.5 1.5 0 0 1 4 5.5zM9.5 10H8a1.5 1.5 0 0 0-1.5 1.5v1A1.5 1.5 0 0 0 8 14h1.5v-1.6M12.5 9.8v4.4M15.5 14.2V9.8h2.6M15.5 12h2',
         globe: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM3 12h18M12 3c2.5 2.7 3.6 5.7 3.6 9s-1.1 6.3-3.6 9c-2.5-2.7-3.6-5.7-3.6-9S9.5 5.7 12 3z',
         spark: 'M12 3l1.9 5.1 5.1 1.9-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z',
         send: 'M5 12h14M13 6l6 6-6 6',
@@ -1504,10 +1516,10 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         post: ["What's new?", 'Share a photo from today', 'Ask your followers a question', 'Post a clip you made'],
     };
     const PRESET = {
-        post: { tools: ['photo', 'camera', 'file', 'emoji', 'voice'], send: 'Post', avatar: true, rows: 2, max: 2000, ring: true, resize: 2560 },
-        chat: { tools: ['attach', 'emoji', 'voice'], send: '', avatar: false, rows: 1, max: 4000, ring: false, resize: 2560 },
+        post: { tools: ['photo', 'camera', 'file', 'gif', 'emoji', 'voice'], send: 'Post', avatar: true, rows: 2, max: 2000, ring: true, resize: 2560 },
+        chat: { tools: ['attach', 'gif', 'emoji', 'voice'], send: '', avatar: false, rows: 1, max: 4000, ring: false, resize: 2560 },
         agent: { tools: ['attach', 'camera', 'voice'], send: '', avatar: false, rows: 1, max: 16000, ring: false, resize: 1568 },
-        comment: { tools: ['photo', 'emoji'], send: 'Reply', avatar: true, rows: 1, max: 2000, ring: true, resize: 2560 },
+        comment: { tools: ['photo', 'gif', 'emoji'], send: 'Reply', avatar: true, rows: 1, max: 2000, ring: true, resize: 2560 },
     };
     const EMOJI = '😀 😂 🥹 😊 😍 🥰 😘 😎 🤩 🥳 😇 🙂 😉 😌 🤔 🤨 😐 🙄 😏 😬 😮 😱 😭 😤 😡 🤯 🥶 🥵 😴 🤤 🤗 🫡 🤝 👍 👎 👏 🙌 🙏 💪 👀 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ✨ 🔥 💯 🎉 🎊 🏆 🎮 🎧 🎵 📸 🎬 🍕 🍔 🍿 ☕ 🍻 🌈 🌙 ⭐ ⚡ 💥 💀 🤖 👻 🐐 🦆 🐸 🚀 ✅ ❌ ⚠️ ❓ 👋 🫠'.split(' ');
     const TOOL = {
@@ -1585,6 +1597,8 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
                 panel.querySelector('button').focus();
             },
         },
+        // 4.364.0: GIFs (the owner, 12-05: "you can't even put GIFs and emotes"), KLIPY through OpenVibe.Chat's GIF search.
+        gif: { label: 'GIF', path: IC.gif, run: (ctx, button, form) => openGifs(ctx, button, form) },
         // 4.225.0: a repository from GitHub, found through OpenVibe Exchange's code search (the Frame's
         // /api/frame/code/search): its address goes into the box, where every site draws it as a card.
         github: { label: 'GitHub', sub: 'A repository, as a card', path: IC.repo, extra: true, run: (ctx, button, form) => openRepoSearch(ctx, button, form) },
@@ -1594,6 +1608,60 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         voice: { label: 'Speak', builtin: true },   // enhance() draws the microphone where the browser can listen
         camera: { label: 'Camera', sub: 'A photo or a clip, here', glyph: 'camera', path: IC.camera, run: (ctx, button) => openCamera(ctx, button), when: (e) => e.files && e.camera },
     };
+    // GIFs (4.364.0): trending when it opens, a search as you type (OpenVibe.Chat's /api/chat/gif/*, KLIPY behind it,
+    // no credentials sent); a pick goes with the message as a picture (a box that takes no files gets its address).
+    const GIF_API = 'https://openvibe.chat/api/chat/gif';
+    function openGifs(ctx, button, form) {
+        styles();
+        let panel = form.querySelector('.ovc-gif');
+        if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) panel.querySelector('input').focus(); return; }
+        panel = el('div', 'ovc-gif'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'GIFs');
+        const box = el('input'); box.type = 'search'; box.placeholder = 'Search GIFs'; box.setAttribute('aria-label', 'Search GIFs'); box.setAttribute('enterkeyhint', 'search');
+        const grid = el('div', 'ovc-gif-grid');
+        const note = el('p', 'ovc-gif-note'); note.setAttribute('role', 'status');
+        const by = el('span', 'ovc-gif-by'); by.textContent = 'Powered by KLIPY';
+        panel.append(box, note, grid, by);
+        let seq = 0, timer = 0;
+        const takesFiles = !form.hasAttribute('data-ovc-no-files');
+        async function load(q) {
+            const mine = ++seq;
+            note.textContent = q ? 'Searching…' : '';
+            try {
+                const url = q ? `${GIF_API}/search?q=${encodeURIComponent(q)}` : `${GIF_API}/trending`;
+                const res = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
+                const data = await res.json().catch(() => ({}));
+                if (mine !== seq) return;
+                if (!res.ok) { note.textContent = res.status === 503 ? 'GIFs are not set up yet.' : 'GIFs could not load right now.'; grid.replaceChildren(); return; }
+                const items = Array.isArray(data.results) ? data.results.filter((g) => /^https:\/\//.test(g.preview_url || '') && /^https:\/\//.test(g.full_url || '')) : [];
+                note.textContent = items.length ? '' : (q ? `No GIFs for “${q}”.` : '');
+                grid.replaceChildren(...items.map((g) => {
+                    const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', g.title || 'GIF');
+                    const img = el('img'); img.src = g.preview_url; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+                    if (g.width && g.height) { img.width = g.width; img.height = g.height; }
+                    b.appendChild(img);
+                    b.addEventListener('click', () => pick(g));
+                    return b;
+                }));
+            } catch { if (mine === seq) note.textContent = 'GIFs could not load right now.'; }
+        }
+        async function pick(g) {
+            panel.hidden = true;
+            if (!takesFiles) { ctx.insert(`${g.full_url} `); return; }
+            try {
+                const res = await fetch(g.full_url, { credentials: 'omit' });
+                const blob = await res.blob();
+                const name = `${String(g.title || 'gif').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'gif'}.gif`;
+                ctx.add([new File([blob], name, { type: blob.type || 'image/gif' })]);
+            } catch { ctx.insert(`${g.full_url} `); }
+            ctx.text && ctx.text.focus && ctx.text.focus();
+        }
+        box.addEventListener('input', () => { clearTimeout(timer); const q = box.value.trim(); timer = setTimeout(() => load(q.length >= 2 ? q : ''), 320); });
+        panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { panel.hidden = true; button.focus(); } });
+        document.addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) panel.hidden = true; });
+        form.appendChild(panel);
+        box.focus();
+        load('');
+    }
     // The camera (4.217.0): a photo or a clip straight into the box, through the shared capture core. A sheet over the
     // page (the whole screen on a phone): the picture, Photo or Video, the shutter, flip and close. Nothing is kept or
     // sent until the person sends the message.
