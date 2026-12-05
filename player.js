@@ -550,11 +550,29 @@
 
         // ── Idle: controls hide while playing and nothing moves ──
         let idleTimer = 0;
+        // Keyboard focus in the bar keeps it up; a tapped button keeps focus too, but that is not keyboard use (the owner,
+        // 12-05, on a phone: after tapping pause and play the controls "never go away").
+        const keyboardInBar = () => { const a = document.activeElement; if (!a || !bar.contains(a)) return false; try { return a.matches(':focus-visible'); } catch { return true; } };
+        // Captions sit above the bar while it shows and drop back when it hides: each caption cue's line moves up four
+        // lines from the bottom (::cue cannot be moved, a cue's line can, in every browser).
+        let captionsUp = null;
+        function liftCaptions(up) {
+            if (captionsUp === up) return;
+            captionsUp = up;
+            const t = captionTrack(video);
+            const cues = t && t.cues;
+            if (!cues) return;
+            for (let i = 0; i < cues.length; i++) { try { cues[i].snapToLines = true; cues[i].line = up ? -4 : 'auto'; } catch { /* a cue that will not move */ } }
+        }
+        function setIdle(on) {
+            root.classList.toggle('is-idle', on);
+            liftCaptions(!on);
+        }
         function wake() {
-            root.classList.remove('is-idle');
+            setIdle(false);
             clearTimeout(idleTimer);
-            // Not while a control in the bar has focus (keyboard use) or the pointer is scrubbing.
-            if (!video.paused && !video.ended) idleTimer = setTimeout(() => { if (!video.paused && !bar.contains(document.activeElement) && !dragging) root.classList.add('is-idle'); }, idleMs);
+            // Not while the keyboard is in the bar or the pointer is scrubbing.
+            if (!video.paused && !video.ended) idleTimer = setTimeout(() => { if (!video.paused && !keyboardInBar() && !dragging) setIdle(true); }, idleMs);
         }
 
         // ── Actions ──────────────────────────────────────────
@@ -670,7 +688,7 @@
             }
             lastTap = now;
             if (video.muted && pageMuted && !video.paused) { api.unmute(); wake(); return; }
-            if (root.classList.contains('is-idle')) wake(); else if (!video.paused) root.classList.add('is-idle');
+            if (root.classList.contains('is-idle')) wake(); else if (!video.paused) setIdle(true);
         });
         video.addEventListener('dblclick', () => api.toggleFullscreen());
 
@@ -706,7 +724,7 @@
 
         // ── Media events ─────────────────────────────────────
         video.addEventListener('play', () => { root.classList.remove('is-start'); paintPlay(); paintVolume(); current = api; session(api, options); if (ambient) ambient.start(); });
-        video.addEventListener('pause', () => { paintPlay(); paintVolume(); stopDescriptionSpeech(); if (ambient) ambient.stop(); });
+        video.addEventListener('pause', () => { paintPlay(); paintVolume(); stopDescriptionSpeech(); if (ambient) ambient.stop(); clearTimeout(idleTimer); setIdle(false); });
         video.addEventListener('ended', paintPlay);
         video.addEventListener('timeupdate', () => { paintTime(); checkSound(); paintDescriptionCue(); });
         video.addEventListener('emptied', () => { silent = false; soundKnown = false; playedFrom = null; describedText = null; adLine.textContent = ''; paintVolume(); root.classList.remove('is-audio'); });
@@ -716,7 +734,9 @@
         video.addEventListener('volumechange', paintVolume);
         video.addEventListener('ratechange', paintSpeed);
         video.addEventListener('waiting', () => root.classList.add('is-waiting'));
-        video.addEventListener('playing', () => { root.classList.remove('is-waiting', 'is-error'); message.textContent = ''; if (playedFrom == null) playedFrom = video.currentTime || 0; paintPlay(); });
+        video.addEventListener('playing', () => { root.classList.remove('is-waiting', 'is-error'); message.textContent = ''; if (playedFrom == null) playedFrom = video.currentTime || 0; paintPlay(); wake(); });
+        // Playing starts the idle count (a tap on play ran wake() while the video was still paused, so nothing ever hid the
+        // bar: the owner, 12-05, "the controls never go away"); a pause shows the bar for good.
         video.addEventListener('seeked', () => { stopDescriptionSpeech(); describedText = null; adLine.textContent = ''; if (!soundKnown) playedFrom = video.currentTime || 0; });
         video.addEventListener('canplay', () => root.classList.remove('is-waiting'));
         // 4.317.0 (the owner's phone, 11-18: "This video could not be played" printed across the play button, "improve"):
@@ -745,7 +765,9 @@
         // error with nobody listening; the card shows for it now too, instead of a play button that never plays.
         if (video.error) showError();
         if (video.textTracks && video.textTracks.addEventListener) {
-            const onTracks = () => { paintCaptions(); paintDescriptions(); };
+            const onTracks = () => { paintCaptions(); paintDescriptions(); captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); };
+            // A <track>'s cues arrive after it loads: place them by where the bar is then.
+            for (const tr of video.querySelectorAll('track')) tr.addEventListener('load', () => { captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); });
             video.textTracks.addEventListener('addtrack', onTracks);
             video.textTracks.addEventListener('change', onTracks);
         }

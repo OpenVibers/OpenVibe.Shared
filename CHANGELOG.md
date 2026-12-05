@@ -12,6 +12,11 @@
   Off stops it); `note(text, tone)` takes a tone: `error` (danger colour on a tinted pill with a mark, a small nudge,
   `role="alert"`, 9 s), `ok`, `busy`, or none. The composer's file-limit and microphone messages are errors. The kit's
   `.ovk-msg` is the same line for any form. Test: `test/composer-note-chrome.test.js`.
+- **The player's controls go away** (the owner, 12-05, openvibe.video on a phone: they "never go away", and captions ran
+  over them). Nothing started the idle count once a tapped play actually began (`wake()` ran while the video was still
+  paused), and a tapped button's focus counted as keyboard use; playing now starts the count, only keyboard focus
+  (`:focus-visible`) keeps the bar up, and a pause shows it. While the bar shows, caption cues sit four lines up, and drop
+  back when it hides. Test: `test/player-idle-captions-chrome.test.js`.
 
 ## 4.362.0 - 2026-12-05
 

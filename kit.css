@@ -319,7 +319,7 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 .ovk-msg { box-sizing: border-box; max-height: 8em; margin: 8px 0 0; overflow: hidden; color: var(--ovk-muted); font-size: .86rem; line-height: 1.45;
   transition: max-height var(--ov-dur-2, .25s) var(--ov-ease-out, ease-out), opacity var(--ov-dur-2, .25s) ease, transform var(--ov-dur-2, .25s) var(--ov-ease-out, ease-out), margin var(--ov-dur-2, .25s) ease; }
 .ovk-msg:empty { max-height: 0; margin-top: 0; opacity: 0; transform: translateY(calc(-4px * var(--ov-move, 1))); }
-.ovk-msg[data-tone=error], .ovk-msg[data-tone=ok] { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 12px; }
+.ovk-msg[data-tone=error], .ovk-msg[data-tone=ok] { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--ovk-radius-sm); }
 .ovk-msg[data-tone=error] { color: var(--ovk-bad-text); background: color-mix(in srgb, var(--ovk-bad) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ovk-bad) 40%, transparent);
   animation: ovk-msg-nudge var(--ov-dur-3, .4s) var(--ov-ease-out, ease-out); }
 .ovk-msg[data-tone=ok] { color: var(--success-text, #86efac); background: color-mix(in srgb, var(--success, #22c55e) 12%, transparent); }
