@@ -309,6 +309,12 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 .ovk-section.ovk-section > :is(details):not([class]), .ovk-section.ovk-section > :is(ul):not([class]), .ovk-section.ovk-section > :is(ol):not([class]), .ovk-section.ovk-section > :is(blockquote):not([class]), .ovk-section.ovk-section > :is(pre):not([class]) { margin: 4px 14px 14px; }
 .ovk-count { color: var(--ovk-text); font-weight: 800; letter-spacing: 0; }
 .ovk-note { margin: 0; padding: 0 14px 10px; color: var(--ovk-muted); font-size: .86rem; }
+/* Nothing inside a section touches its border (the owner, 2026-12-05, on Exchange's deep dive: a paragraph and a search
+ * bar ran edge to edge across the card, "it looks ugly … on any sites"). Running text is .ovk-prose; the find bar is inset
+ * like the headings and notes around it (.ovk-find--inset stays for a find bar outside a section that wants it). */
+.ovk-prose { margin: 0 0 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.ovk-section.ovk-section > .ovk-prose { margin: 4px 14px 12px; }
+.ovk-section.ovk-section > .ovk-find { margin: 2px 14px 12px; }
 .ovk-section > .ovk-form, .ovk-section > form:not(.ovk-find):not(.ovk-inline) { padding: 4px 14px 14px; }
 .ovk-fold { margin: 0 0 10px; border: 1px solid var(--ovk-line); border-radius: var(--ovk-radius); background: var(--ovk-panel); color: var(--ovk-text); }
 .ovk-fold > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; box-sizing: border-box; padding: 10px 14px; cursor: pointer; list-style: none; font-weight: 650; }

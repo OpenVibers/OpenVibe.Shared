@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.363.0 - 2026-12-05
+
+- Kit: nothing inside an `.ovk-section` touches its border. `.ovk-prose` (running text) is a kit class, inset 14 px in a
+  section like its heading and notes, and an `.ovk-find` bar in a section is inset too (the owner, 12-05, Exchange's
+  deep dive on a phone: a paragraph and a search bar ran edge to edge across the card). Test:
+  `test/kit-section-inset-chrome.test.js`.
+
 ## 4.362.0 - 2026-12-05
 
 - **The mark fills its tile** (`app-icon.js`, `theme-loader.js`; the owner, 12-05, on a receipt's padded OV: "waste of
