@@ -45,14 +45,15 @@ function defs(site, form = 'pair') {
 function svg({ site = 'network', maskable = true, size = 512 } = {}) {
     // The mark's farthest point (the V's caps) is 50 units from its centre: × 4 is 200 of the 256 half-width, inside
     // the maskable safe zone (40 % of the width, 204.8). A rounded tile carries it at three quarters of its width.
-    const scale = maskable ? 4 : 4.2;
+    // Not maskable: the mark fills the rounded tile (owner 12-05, "waste of space"): the OV spans ~86 % of the tile.
+    const scale = maskable ? 4 : 5.3;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-256 -256 512 512" width="${size}" height="${size}">${defs(site)}
 <rect x="-256" y="-256" width="512" height="512" fill="url(#bg)"${maskable ? '' : ' rx="112"'}/>${mark(site, scale)}</svg>`;
 }
 
 /** Small sizes: the heavy form, as wide as the tile allows, and the tile rounded because nothing masks a favicon. */
 function favicon({ site = 'network' } = {}) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64">${defs(site, 'heavy')}<rect x="-32" y="-32" width="64" height="64" rx="15" fill="url(#bg)"/>${mark(site, 0.58, 'heavy')}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64">${defs(site, 'heavy')}<rect x="-32" y="-32" width="64" height="64" rx="15" fill="url(#bg)"/>${mark(site, 0.6, 'heavy')}</svg>`;
 }
 
 function manifest({ site = 'network', name, shortName, description, startUrl = '/', iconBase = '/assets' }) {

@@ -47,7 +47,7 @@ function pair(r, sw, vsw, a = 0.86, t = 1.5, b = 2.16) {
         wideBox: `${f(50 - w / 2)} ${f(50 - R - pad)} ${w} ${f(2 * R + 2 * pad)}`,
     };
 }
-const FORMS = Object.freeze({ pair: pair(20, 13, 13), heavy: pair(18, 18, 17) });
+const FORMS = Object.freeze({ pair: pair(20, 13, 13), heavy: pair(19, 15.5, 15) });
 const geo = (form) => FORMS[form === 'heavy' || form === 'solid' ? 'heavy' : 'pair'];
 
 /** The V's two strokes, each from its first point, for every shape it takes: [x1, y1, x2, y2, x3, y3, x4, y4]. */
