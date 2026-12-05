@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.362.0 - 2026-12-05
+
+- **The mark fills its tile** (`app-icon.js`, `theme-loader.js`; the owner, 12-05, on a receipt's padded OV: "waste of
+  space ... I'd rather have the OV easier to see"). The rounded app icon draws the Pair at 5.3 (was 4.2), so the OV spans
+  about 86 % of the tile, and the tab icon at 0.63 (was 0.58) in both app-icon's favicon() and the theme loader's copy.
+  Maskable icons keep the 40 % safe zone. openvibe.design rule: mark-fills-its-frame. Tests: favicon-pair, app-icons.
+
 ## 4.361.0 - 2026-12-05
 
 - **Refund Policy and Contact on every site** (`legal.js`; the owner, 12-05, setting up Stripe, PayPal and CCBill,
