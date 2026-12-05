@@ -313,6 +313,22 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
  * bar ran edge to edge across the card, "it looks ugly … on any sites"). Running text is .ovk-prose; the find bar is inset
  * like the headings and notes around it (.ovk-find--inset stays for a find bar outside a section that wants it). */
 .ovk-prose { margin: 0 0 12px; line-height: 1.6; overflow-wrap: anywhere; }
+/* A message line for any form or control (the composer's is the same in thread.css): in the flow so nothing covers it,
+ * opening with a short slide and fade, and a tone: data-tone="error" (danger colour, tinted pill, mark; give it
+ * role="alert"), "ok", "busy", or none for a quiet note. Empty, it takes no space. */
+.ovk-msg { box-sizing: border-box; max-height: 8em; margin: 8px 0 0; overflow: hidden; color: var(--ovk-muted); font-size: .86rem; line-height: 1.45;
+  transition: max-height var(--ov-dur-2, .25s) var(--ov-ease-out, ease-out), opacity var(--ov-dur-2, .25s) ease, transform var(--ov-dur-2, .25s) var(--ov-ease-out, ease-out), margin var(--ov-dur-2, .25s) ease; }
+.ovk-msg:empty { max-height: 0; margin-top: 0; opacity: 0; transform: translateY(calc(-4px * var(--ov-move, 1))); }
+.ovk-msg[data-tone=error], .ovk-msg[data-tone=ok] { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 12px; }
+.ovk-msg[data-tone=error] { color: var(--ovk-bad-text); background: color-mix(in srgb, var(--ovk-bad) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ovk-bad) 40%, transparent);
+  animation: ovk-msg-nudge var(--ov-dur-3, .4s) var(--ov-ease-out, ease-out); }
+.ovk-msg[data-tone=ok] { color: var(--success-text, #86efac); background: color-mix(in srgb, var(--success, #22c55e) 12%, transparent); }
+.ovk-msg[data-tone=error]::before, .ovk-msg[data-tone=ok]::before { content: ""; flex: none; width: 16px; height: 16px; margin-top: 1px; background: currentColor;
+  -webkit-mask: var(--ovk-msg-mark) center / contain no-repeat; mask: var(--ovk-msg-mark) center / contain no-repeat; }
+.ovk-msg[data-tone=error] { --ovk-msg-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.01'/%3E%3C/svg%3E"); }
+.ovk-msg[data-tone=ok] { --ovk-msg-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+@keyframes ovk-msg-nudge { 0% { transform: translateX(0); } 30% { transform: translateX(calc(-4px * var(--ov-move, 1))); } 60% { transform: translateX(calc(3px * var(--ov-move, 1))); } 100% { transform: none; } }
+html[data-ov-motion=off] .ovk-msg { transition: none; animation: none; }
 .ovk-section.ovk-section > .ovk-prose { margin: 4px 14px 12px; }
 .ovk-section.ovk-section > .ovk-find { margin: 2px 14px 12px; }
 .ovk-section > .ovk-form, .ovk-section > form:not(.ovk-find):not(.ovk-inline) { padding: 4px 14px 14px; }

@@ -6,6 +6,12 @@
   section like its heading and notes, and an `.ovk-find` bar in a section is inset too (the owner, 12-05, Exchange's
   deep dive on a phone: a paragraph and a search bar ran edge to edge across the card). Test:
   `test/kit-section-inset-chrome.test.js`.
+- **A message line that is seen** (the owner, 12-05: Exchange's "Get a key" buttons covered the composer's "microphone is
+  blocked" message, and nothing said it was an error). The composer's note (`.ovt-c-note`) is in the flow under the box,
+  so what follows moves down instead of covering it; it opens and closes with a short slide and fade (Calm shortens it,
+  Off stops it); `note(text, tone)` takes a tone: `error` (danger colour on a tinted pill with a mark, a small nudge,
+  `role="alert"`, 9 s), `ok`, `busy`, or none. The composer's file-limit and microphone messages are errors. The kit's
+  `.ovk-msg` is the same line for any form. Test: `test/composer-note-chrome.test.js`.
 
 ## 4.362.0 - 2026-12-05
 
