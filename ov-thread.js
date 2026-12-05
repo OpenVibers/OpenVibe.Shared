@@ -24,7 +24,7 @@
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
     var reduce = document.documentElement.getAttribute('data-ov-motion') === 'off';
     var canCopy = !!(root.navigator && navigator.clipboard && navigator.clipboard.writeText);
-    const THREAD_REV = { 'ov-composer.js': '9dc5c68c189f', 'ov-combo.js': '4fbe71c7684c', 'player.js': '0145d0469d56', 'player.css': 'b31e2b030d1a' };
+    const THREAD_REV = { 'ov-composer.js': '516829f1ae40', 'ov-combo.js': '4fbe71c7684c', 'player.js': '0145d0469d56', 'player.css': 'b31e2b030d1a' };
     var selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.202.0: the one dropdown for a field (ov-combo.js: a repository, a person), wherever a page asks for it.
     function loadCombo() {
@@ -522,6 +522,26 @@
     }
     document.addEventListener('ov:boost:load', function () {
         if (leadOn && !document.querySelector('[data-ovt] .ovt-head [data-ovk-sidebar-open]') && root.OpenVibeNavbar && root.OpenVibeNavbar.lead) { root.OpenVibeNavbar.lead(null); leadOn = false; }
+    });
+
+    // Quote (4.364.0, the forum layout): the site's own reply handler moves the composer under the post; then the quoted
+    // words go into it as "> " lines with who said them, and the cursor waits below.
+    if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+        const q = e.target && e.target.closest && e.target.closest('[data-ovc-quote]');
+        if (!q) return;
+        const said = String(q.getAttribute('data-ovc-quote') || '').trim();
+        if (!said) return;
+        const who = String(q.getAttribute('data-ovc-quote-name') || '').trim();
+        setTimeout(() => {
+            const thread = q.closest('[data-ovc-thread]') || document;
+            const box = thread.querySelector('[data-ovc-composer-slot] textarea, [data-ovt-composer] textarea');
+            if (!box) return;
+            const lines = said.split(/\n/).map((l) => `> ${l}`).join('\n');
+            box.value = `${who ? `> ${who} wrote:\n` : ''}${lines}\n\n${box.value}`;
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+            box.focus();
+            try { box.setSelectionRange(box.value.length, box.value.length); } catch { /* not a text box */ }
+        }, 0);
     });
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();

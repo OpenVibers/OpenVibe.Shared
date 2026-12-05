@@ -1462,6 +1462,30 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         if (p.length >= 3 && p[p.length - 2] === 'openvibe' && /^[a-z][a-z-]{1,17}$/.test(p[0])) return capital(p[0]);
         return '';
     }
+    // Site families (4.364.0; the owner, 12-05, on connect.openvibe.link: "all our subdomains for openvibe.link should all
+    // be kind of interconnected"): addresses that are one product. On any of them the menu's "Pages on …" lists every
+    // page of the family, not only the ones this address serves, and typing finds them too. A family is its name, which
+    // hosts belong to it, and its pages ([label, absolute URL, nav icon]).
+    const FAMILIES = [
+        { name: 'Link', match: (h) => h === 'openvibe.link' || h.endsWith('.openvibe.link'), pages: [
+            ['Home', 'https://openvibe.link/', 'fa-house'],
+            ['Your machines', 'https://openvibe.link/machines', 'fa-display'],
+            ['Share a port', 'https://connect.openvibe.link/', 'fa-plug'],
+            ['Pair a computer', 'https://openvibe.link/pair', 'fa-link'],
+            ['Add a computer', 'https://openvibe.link/add-computer', 'fa-plus'],
+            ['Install Link', 'https://openvibe.link/install', 'fa-download'],
+        ] },
+    ];
+    const familyOf = (host) => { const h = String(host || '').toLowerCase().replace(/^www\./, ''); return FAMILIES.find((f) => f.match(h)) || null; };
+    const sameUrl = (a, b) => { try { const x = new URL(a, location.href), y = new URL(b, location.href); return x.origin === y.origin && (x.pathname.replace(/\/+$/, '') || '/') === (y.pathname.replace(/\/+$/, '') || '/'); } catch { return false; } };
+    /** This address's own links, then its family's pages it does not already list. */
+    const familyLinks = () => {
+        const own = (ctx.links || []).filter((l) => l && l.label && typeof l.href === 'string' && !l.hidden);
+        const fam = familyOf(location.hostname);
+        if (!fam) return own;
+        const more = fam.pages.map(([label, href, icon]) => ({ label, href, icon })).filter((l) => !own.some((o) => sameUrl(o.href, l.href)));
+        return own.concat(more);
+    };
     const here = () => {
         const f = ctx.frame, list = f && Array.isArray(f.nav) ? f.nav.map((n) => ({ name: n.name, url: safeUrl(n.url) })) : [];
         const s = list.length ? hereSite(list) : null;
@@ -1472,7 +1496,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     const siteItem = (s, all) => ({ title: s.name, meta: s.desc, url: s.url, site: s.icon || s.id, kind: 'site', here: all && s === hereSite(all) });
     function pagesOf(q) {
         const n = q.toLowerCase();
-        return (ctx.links || []).filter((l) => l && l.label && typeof l.href === 'string' && !l.hidden && (!n || l.label.toLowerCase().includes(n)))
+        return familyLinks().filter((l) => !n || l.label.toLowerCase().includes(n))
             .slice(0, n ? 4 : 8).map((l) => ({ title: l.label, meta: `Go to · ${here()}`, url: safeUrl(l.href), icon: 'go', drawn: l.icon && typeof ctx.navIcon === 'function' ? ctx.navIcon(l.icon) : '', kind: 'page' })).filter((x) => x.url);
     }
     // 4.263.0, the top bar is modular (the owner, 11-15: "add a friend … from the top bar"): any script offers rows for
@@ -2685,7 +2709,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             }
             return '';
         };
-        const pages = (ctx.links || []).filter((l) => l && l.label && typeof l.href === 'string' && !l.hidden).map((l) => ({ title: l.label, url: safeUrl(l.href), icon: 'go', drawn: drawnOf(l), kind: 'page' })).filter((x) => x.url);
+        const pages = familyLinks().map((l) => ({ title: l.label, url: safeUrl(l.href), icon: 'go', drawn: drawnOf(l), kind: 'page' })).filter((x) => x.url);
         // A site's links that never name its home get one first, so the home page has a place of its own in the menu
         // and wears the highlight there too (owner 11-09, on openvibe.exchange: "shouldn't there be a link to home that's
         // highlighted").
@@ -2702,7 +2726,8 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             if (len > bestLen) { best = i; bestLen = len; }
         });
         if (best >= 0) pages[best].here = true;
-        if (pages.length) groups.push({ title: `Pages on ${here()}`, as: 'links', items: pages, section: 'here' });
+        const fam = familyOf(location.hostname);
+        if (pages.length) groups.push({ title: `Pages on ${fam ? fam.name : here()}`, as: 'links', items: pages, section: 'here' });
         // Your recent searches (4.252.0, plan §AB.34): the account's on every site, then this browser's; Clear empties both.
         // Recent searches are under the field while it is focused and empty (4.262.0, the owner: "not a section on the site
         // tab"), never a section here.

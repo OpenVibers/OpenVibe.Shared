@@ -1,5 +1,31 @@
 # Changelog
 
+## 4.364.0 - 2026-12-05
+
+- **GIFs in every composer** (the owner, 12-05: "you can't even put GIFs and emotes"). A GIF button in the post, chat and
+  comment presets opens a panel above the box: trending GIFs, then a search as you type, through OpenVibe.Chat's GIF
+  search (KLIPY behind it; Tenor's API closed on 2026-06-30), with no credentials sent; a pick goes with the message as a
+  picture (a box that takes no files gets its address), and "Powered by KLIPY" is shown. A site's CSP needs
+  `https://static.klipy.com` in img-src and connect-src. GIF and Emoji also lead the + sheet's rows, so a site's own
+  box joined with `enhance(form)` has them too. Test: `test/composer-gif-chrome.test.js`.
+- **Site families in the menu** (the owner, 12-05, on connect.openvibe.link: "all our subdomains for openvibe.link should
+  all be kind of interconnected"). On any Link address the menu's first group is "Pages on Link": the address's own pages
+  and every other Link page (Your machines, Share a port, Pair, Add a computer, Install, Home); typing finds them.
+  Test: `test/search-family-chrome.test.js`.
+- **The forum thread is named** (the owner, 12-05: comments "interconnected with the forum … the forum thread version"):
+  the comment section's link to the same discussion on OpenVibe.Community is a "Forum thread" pill, not an unlabeled
+  icon.
+- **The forum layout** (the owner, 12-05: "that forum type feel of the old school days"): `renderThread({ layout:
+  'forum', forumLink: false })` draws each post as a card with a tinted header bar, the post's number as a permalink
+  (#1, #1.1 …), Quote beside Reply, and on a wide screen the author as a column on the left. Quote puts the words in
+  the composer as "> " lines with who said them (`ov-thread.js`); every layout draws such lines as a quote block.
+  Test: `test/thread-inline.test.js`.
+- **Composer skins** (the owner, 12-05: "make the composer look way nicer … adjustable on a per site basis"): tokens
+  `--ovc-radius`, `--ovc-surface`, `--ovc-line`, `--ovc-ring`, `--ovc-shadow`, `--ovc-send-bg`, `--ovc-send-fg` on any
+  ancestor, and named skins `flat`, `raised`, `classic`, `glass` by `data-ovc-skin` on any ancestor or
+  `mount(host, { skin })`. With neither, the composer looks exactly as before.
+  Test: `test/composer-skins-chrome.test.js`.
+
 ## 4.363.0 - 2026-12-05
 
 - Kit: nothing inside an `.ovk-section` touches its border. `.ovk-prose` (running text) is a kit class, inset 14 px in a
