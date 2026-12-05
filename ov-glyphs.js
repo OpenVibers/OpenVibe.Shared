@@ -185,6 +185,6 @@
         draw(el);
         return el;
     }
-    window.OVGlyphs = { swap, fromFa, icon, html, has: (n) => n === 'busy' || Object.prototype.hasOwnProperty.call(G, n) };
+    window.OVGlyphs = { swap, fromFa, icon, html, has: (n) => n === 'busy' || Object.prototype.hasOwnProperty.call(G, n), names: () => Object.keys(G).sort() };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
