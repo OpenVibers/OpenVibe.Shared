@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.363.0 - 2026-12-05
+
+- Kit: nothing inside an `.ovk-section` touches its border. `.ovk-prose` (running text) is a kit class, inset 14 px in a
+  section like its heading and notes, and an `.ovk-find` bar in a section is inset too (the owner, 12-05, Exchange's
+  deep dive on a phone: a paragraph and a search bar ran edge to edge across the card). Test:
+  `test/kit-section-inset-chrome.test.js`.
+- **A message line that is seen** (the owner, 12-05: Exchange's "Get a key" buttons covered the composer's "microphone is
+  blocked" message, and nothing said it was an error). The composer's note (`.ovt-c-note`) is in the flow under the box,
+  so what follows moves down instead of covering it; it opens and closes with a short slide and fade (Calm shortens it,
+  Off stops it); `note(text, tone)` takes a tone: `error` (danger colour on a tinted pill with a mark, a small nudge,
+  `role="alert"`, 9 s), `ok`, `busy`, or none. The composer's file-limit and microphone messages are errors. The kit's
+  `.ovk-msg` is the same line for any form. Test: `test/composer-note-chrome.test.js`.
+- **The player's controls go away** (the owner, 12-05, openvibe.video on a phone: they "never go away", and captions ran
+  over them). Nothing started the idle count once a tapped play actually began (`wake()` ran while the video was still
+  paused), and a tapped button's focus counted as keyboard use; playing now starts the count, only keyboard focus
+  (`:focus-visible`) keeps the bar up, and a pause shows it. While the bar shows, caption cues sit four lines up, and drop
+  back when it hides. Test: `test/player-idle-captions-chrome.test.js`.
+
 ## 4.362.0 - 2026-12-05
 
 - **The mark fills its tile** (`app-icon.js`, `theme-loader.js`; the owner, 12-05, on a receipt's padded OV: "waste of

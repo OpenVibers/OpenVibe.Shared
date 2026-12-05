@@ -880,7 +880,17 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         let quiet = '';
         const wasRequired = !!text.required;   // a box that was not required stays so (the Dock's Vibe box)
 
-        const say = (s) => { if (!note) return; if (!quiet) quiet = note.textContent; note.textContent = s; clearTimeout(say.t); say.t = setTimeout(() => { note.textContent = quiet; quiet = ''; }, 5000); };
+        // The message line under the box: say(text, tone) shows it for a while, then the quiet line comes back. A tone
+        // (info, error, ok, busy; thread.css) styles it; an error stays longer and is announced at once (role alert).
+        const say = (s, tone = 'info') => {
+            if (!note) return;
+            if (!say.t) quiet = note.textContent;
+            note.textContent = s;
+            if (tone && tone !== 'info') note.dataset.tone = tone; else delete note.dataset.tone;
+            note.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+            clearTimeout(say.t);
+            say.t = setTimeout(() => { say.t = null; note.textContent = quiet; quiet = ''; delete note.dataset.tone; note.setAttribute('role', 'status'); }, tone === 'error' ? 9000 : 5000);
+        };
         const fire = () => text.dispatchEvent(new Event('input', { bubbles: true }));
         const ctx = {
             form, text,
@@ -1008,12 +1018,12 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         function add(list, pasted) {
             const up = uploader();
             for (const file of [...(list || [])]) {
-                if (files.length >= maxFiles) { say(`Up to ${maxFiles} files at a time.`); break; }
-                if (!accepts(file)) { say(`${file.name || 'That file'}: this box does not take that kind of file.`); continue; }
+                if (files.length >= maxFiles) { say(`Up to ${maxFiles} files at a time.`, 'error'); break; }
+                if (!accepts(file)) { say(`${file.name || 'That file'}: this box does not take that kind of file.`, 'error'); continue; }
                 if (media()) {
                     const k = mediaKind(file), cap = MEDIA_MB[k] * 1048576;
-                    if (file.size > cap) { say(`${file.name || 'That file'} is ${size(file.size)}. ${MEDIA_WORD[k]} can be up to ${MEDIA_MB[k]} MB.`); continue; }
-                } else if (file.size > maxBytes) { say(`${file.name || 'That file'} is ${size(file.size)}: the limit is ${size(maxBytes)}.`); continue; }
+                    if (file.size > cap) { say(`${file.name || 'That file'} is ${size(file.size)}. ${MEDIA_WORD[k]} can be up to ${MEDIA_MB[k]} MB.`, 'error'); continue; }
+                } else if (file.size > maxBytes) { say(`${file.name || 'That file'} is ${size(file.size)}: the limit is ${size(maxBytes)}.`, 'error'); continue; }
                 const kind = (file.type || '').split('/')[0];
                 const f = { file, url: kind === 'image' || kind === 'video' ? URL.createObjectURL(file) : null, pasted: !!pasted, lines: pasted ? pasted.lines : 0, text: pasted ? pasted.text : null };
                 files.push(f);
@@ -1205,7 +1215,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
                 if (mod) { e.preventDefault(); e.stopPropagation(); if (!send || !send.disabled) ctx.send(); return; }
                 if (prefs.send_key === 'mod-enter') { e.stopPropagation(); return; }
-                if (busy()) { e.preventDefault(); e.stopPropagation(); say('A file is still uploading.'); return; }
+                if (busy()) { e.preventDefault(); e.stopPropagation(); say('A file is still uploading.', 'busy'); return; }
                 if (!text.value.trim() && files.length && (root.matchMedia ? root.matchMedia('(pointer: fine)').matches : true)) { e.preventDefault(); e.stopPropagation(); ctx.send(); return; }
             }
             const wrap = { b: '**', i: '_', e: '`' }[mod && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : ''];
@@ -1222,7 +1232,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         // The send: the mods may hold it; files still uploading hold it; the draft goes.
         const draftKey = form.hasAttribute('data-ovc-no-draft') ? null : `ov:draft:${location.pathname}#${form.id || form.getAttribute('action') || ''}`;
         form.addEventListener('submit', (e) => {
-            if (busy()) { e.preventDefault(); e.stopImmediatePropagation(); say('A file is still uploading.'); return; }
+            if (busy()) { e.preventDefault(); e.stopImmediatePropagation(); say('A file is still uploading.', 'busy'); return; }
             for (const m of mine()) {
                 if (typeof m.beforeSend !== 'function') continue;
                 let ok; try { ok = m.beforeSend(ctx); } catch (err) { console.error(err); }
@@ -1409,7 +1419,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
                 rec.onend = () => { rec = null; mic.setAttribute('aria-pressed', 'false'); mic.title = 'Speak'; text.focus(); };
                 rec.onerror = (ev) => {
                     if (ev.error !== 'not-allowed' && ev.error !== 'service-not-allowed') return;
-                    say('The microphone is blocked for this site: allow it from the lock or tune icon beside the address, then try again.');
+                    say('The microphone is blocked for this site: allow it from the lock or tune icon beside the address, then try again.', 'error');
                     mic.classList.remove('is-denied'); void mic.offsetWidth; mic.classList.add('is-denied'); mic.title = 'The microphone is blocked for this site';
                     setTimeout(() => { if (mic) mic.classList.remove('is-denied'); }, 2400);
                 };
