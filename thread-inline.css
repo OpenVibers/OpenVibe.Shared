@@ -9,10 +9,10 @@
 .ovc-count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; border-radius: 999px;
   background: color-mix(in srgb, var(--accent, #3b82f6) 18%, transparent); color: var(--accent, #3b82f6); font-size: .78rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 /* 4.249.0: the discussion's own page, an icon button at the head's end (its words for screen readers and a tooltip). */
-.ovc-open { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--text-secondary, #96a7c2); text-decoration: none;
+.ovc-open { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); color: var(--text-secondary, #96a7c2); text-decoration: none; font-size: 13px; font-weight: 700; white-space: nowrap;
   transition: background-color .15s ease, color .15s ease, transform .12s ease; }
-.ovc-open > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.ovc-open > i { font-size: 18px; }
+.ovc-open > span { line-height: 1; }
+.ovc-open > i { font-size: 16px; }
 .ovc-open:hover, .ovc-open:focus-visible { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--text-primary, #e6edf7); outline: 0; }
 .ovc-open:focus-visible { box-shadow: 0 0 0 2px var(--accent, #3b82f6); }
 .ovc-open:active { transform: scale(.94); }

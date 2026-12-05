@@ -12,6 +12,9 @@
   all be kind of interconnected"). On any Link address the menu's first group is "Pages on Link": the address's own pages
   and every other Link page (Your machines, Share a port, Pair, Add a computer, Install, Home); typing finds them.
   Test: `test/search-family-chrome.test.js`.
+- **The forum thread is named** (the owner, 12-05: comments "interconnected with the forum … the forum thread version"):
+  the comment section's link to the same discussion on OpenVibe.Community is a "Forum thread" pill, not an unlabeled
+  icon.
 
 ## 4.363.0 - 2026-12-05
 

@@ -35,7 +35,7 @@ assert.match(signedOut, /&lt;picture&gt;/);
 assert.match(signedOut, /<img src="https:\/\/openvibe.media\/o\/med_/);
 assert.match(signedOut, /notes.pdf/);
 assert.match(signedOut, /%2Fwatch%3Fv%3D12345678901%26sort%3Dtop/);
-assert.match(signedOut, /<a class="ovc-open" href="https:\/\/openvibe.community\/c\/cth_1234567890123456789012" title="Discuss on OpenVibe.Community"><i class="ovg-fill" data-ov-icon="open" aria-hidden="true"><\/i><span>Discuss on OpenVibe.Community<\/span><\/a>/, 'the discussion is an icon button in the head');
+assert.match(signedOut, /<a class="ovc-open" href="https:\/\/openvibe.community\/c\/cth_1234567890123456789012" title="Open this discussion on OpenVibe.Community"><i class="ovg-fill" data-ov-icon="open" aria-hidden="true"><\/i><span>Forum thread<\/span><\/a>/, 'the forum thread is a named button in the head (12-05)');
 assert.doesNotMatch(signedOut, /ovc-community|\u2192/, 'no text arrow');
 
 // Top and Newest appear only when there is something to order.
