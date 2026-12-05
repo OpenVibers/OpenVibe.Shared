@@ -78,7 +78,7 @@
         for (const k in shapes) shapes[k] = shapes[k].map(f);
         return { cx: f(cx), cy, r, sw, R: f(R), vsw, halo: vsw + HALO, A, T, B, ring, box, wideBox, shapes };
     }
-    const FORMS = { pair: pair(20, 13, 13), heavy: pair(18, 18, 17) };
+    const FORMS = { pair: pair(20, 13, 13), heavy: pair(19, 15.5, 15) };
     const formOf = (v) => (v === 'heavy' || v === 'solid' ? 'heavy' : 'pair');
     const CSS = `
 @property --ovm-fill{syntax:'<number>';inherits:true;initial-value:1}

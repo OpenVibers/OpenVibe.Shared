@@ -6,6 +6,10 @@
   space ... I'd rather have the OV easier to see"). The rounded app icon draws the Pair at 5.3 (was 4.2), so the OV spans
   about 86 % of the tile, and the tab icon at 0.63 (was 0.58) in both app-icon's favicon() and the theme loader's copy.
   Maskable icons keep the 40 % safe zone. openvibe.design rule: mark-fills-its-frame. Tests: favicon-pair, app-icons.
+- **A lighter heavy form, so the O stays open** (`mark.js`, `ov-mark.js`, `theme-loader.js` regenerated; the owner, 12-05:
+  "our favicon is too thick ... the cutout for the hole just seems a little too small"). The heavy form (favicons and
+  any mark at 22 px and under) is ring 19 / stroke 15.5 / V 15 (was 18 / 18 / 17): the hole grows from 9 to 11.25 and
+  the V's gap stays open at 16 px. The tab icon draws it at 0.6 so the V clears the tile's edge.
 
 ## 4.361.0 - 2026-12-05
 

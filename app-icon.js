@@ -53,7 +53,7 @@ function svg({ site = 'network', maskable = true, size = 512 } = {}) {
 
 /** Small sizes: the heavy form, as wide as the tile allows, and the tile rounded because nothing masks a favicon. */
 function favicon({ site = 'network' } = {}) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64">${defs(site, 'heavy')}<rect x="-32" y="-32" width="64" height="64" rx="15" fill="url(#bg)"/>${mark(site, 0.63, 'heavy')}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64">${defs(site, 'heavy')}<rect x="-32" y="-32" width="64" height="64" rx="15" fill="url(#bg)"/>${mark(site, 0.6, 'heavy')}</svg>`;
 }
 
 function manifest({ site = 'network', name, shortName, description, startUrl = '/', iconBase = '/assets' }) {
