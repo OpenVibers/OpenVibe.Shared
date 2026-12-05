@@ -390,7 +390,11 @@ function query(base, sort, extra = {}, anchor = 'comments') {
  *   draft: the message kept in the box after a failed post
  *   sort, replyId, expandedId, expandedReplies, error: as the page received them
  */
-function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed = true, mediaAttachments = false, sort = 'top', replyId = null, expandedId = null, expandedReplies = null, error = null, draft = '' }) {
+// 4.364.0: layout 'forum' (the owner, 12-05: "that forum type feel of the old school days" on OpenVibe.Community): posts
+// numbered #1, #1.1 … with a permalink, an author block (a column on a wide screen, a bar on a phone), Quote beside Reply.
+// forumLink false leaves out the link to the forum thread (the forum's own page).
+function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed = true, mediaAttachments = false, sort = 'top', replyId = null, expandedId = null, expandedReplies = null, error = null, draft = '', layout = 'comments', forumLink = true }) {
+    const forum = layout === 'forum';
     const comments = Array.isArray(answer && answer.comments) ? answer.comments : [];
     const accessId = answer && answer.thread && String(answer.thread.access_id || answer.thread.id || '');
     const threadUrl = safeHttps(answer && answer.thread && answer.thread.url) || (/^cth_[A-Za-z0-9_-]{22}$/.test(accessId) ? `https://openvibe.community/c/${accessId}` : null);
@@ -413,7 +417,27 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
         return `<a class="ovc-attach${String(a.media_type || '').startsWith('image/') ? ' ovc-attach--image' : ' ovc-attach--file'}" href="${url}" target="_blank" rel="noopener noreferrer">${String(a.media_type || '').startsWith('image/')
             ? `<img src="${url}" alt="${title}" loading="lazy" width="120">` : title}</a>`;
     }).join('');
-    const comment = (c, root = null) => {
+    // Lines starting "> " are a quote (Quote writes them, 4.364.0): drawn as a quote block, its first line "> Name wrote:"
+    // as the quote's caption; the rest stays one paragraph as before.
+    const body = (message) => {
+        const lines = String(message || '').split('\n');
+        if (!lines.some((l) => /^>\s?/.test(l))) return `<p>${esc(message || '')}</p>`;
+        let out = ''; let quote = []; let text = [];
+        const flushText = () => { const t = text.join('\n').trim(); if (t) out += `<p>${esc(t)}</p>`; text = []; };
+        const flushQuote = () => {
+            if (!quote.length) return;
+            const by = /^(.{1,80}) wrote:$/.exec(quote[0]);
+            const words = (by ? quote.slice(1) : quote).join('\n').trim();
+            out += `<blockquote class="ovc-quote">${by ? `<cite>${esc(by[1])} wrote</cite>` : ''}${words ? `<span>${esc(words)}</span>` : ''}</blockquote>`;
+            quote = [];
+        };
+        for (const l of lines) {
+            if (/^>\s?/.test(l)) { flushText(); quote.push(l.replace(/^>\s?/, '')); } else { flushQuote(); text.push(l); }
+        }
+        flushQuote(); flushText();
+        return out;
+    };
+    const comment = (c, root = null, n = '') => {
         const id = String(c.id);
         if (!ID.test(id)) return '';
         const gone = !!(c.deleted || c.is_deleted);
@@ -424,14 +448,16 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
         const targetId = ID.test(String(c.reply_to_id || '')) ? String(c.reply_to_id) : null;
         const topId = root || id;
         const target = targetId && c.reply_to ? `<a class="ovc-target" href="${query(base, sort, { replies: topId }, `comment-${targetId}`)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14" style="margin-right:4px;vertical-align:-2px"><path d="M9.2 5.8L4 11l5.1 5.1M4 11h10.3a6.2 6.2 0 0 1 6.2 6.2v1"/></svg>@${ovcNameMarkup(c.reply_to, c.reply_to.display_name || 'Member')}</a>` : '';
-        const controls = !gone ? `<div class="ovc-actions">${signedIn ? `<a class="ovk-btn ovk-btn--quiet" href="${query(base, sort, { reply: id }, `comment-${id}`)}" data-ovc-reply="${id}">Reply</a>` : ''}${c.can_delete && signedIn ? `<form method="post" action="${esc(remove)}"><input type="hidden" name="comment_id" value="${id}"><button class="ovk-btn ovk-btn--quiet" type="submit">Delete</button></form>` : ''}</div>` : '';
+        const quote = forum && signedIn && !gone ? `<a class="ovk-btn ovk-btn--quiet" href="${query(base, sort, { reply: id }, `comment-${id}`)}" data-ovc-reply="${id}" data-ovc-quote="${esc(String(c.message || '').slice(0, 600))}" data-ovc-quote-name="${esc(name(c))}">Quote</a>` : '';
+        const controls = !gone ? `<div class="ovc-actions">${quote}${signedIn ? `<a class="ovk-btn ovk-btn--quiet" href="${query(base, sort, { reply: id }, `comment-${id}`)}" data-ovc-reply="${id}">Reply</a>` : ''}${c.can_delete && signedIn ? `<form method="post" action="${esc(remove)}"><input type="hidden" name="comment_id" value="${id}"><button class="ovk-btn ovk-btn--quiet" type="submit">Delete</button></form>` : ''}</div>` : '';
         let replies = '';
         if (!root) {
             const rows = validExpanded === id && Array.isArray(expandedReplies) ? expandedReplies : (Array.isArray(c.replies) ? c.replies : []);
             const more = Math.max(0, Number(c.reply_count || 0) - rows.length);
-            replies = `<div class="ovc-replies" data-ovc-replies="${id}">${rows.map((r) => comment(r, id)).join('')}${more ? `<a class="ovc-more ovk-btn ovk-btn--quiet" data-ovc-more="${id}" href="${query(base, sort, { replies: id })}">${more} more ${more === 1 ? 'reply' : 'replies'}</a>` : ''}</div>`;
+            replies = `<div class="ovc-replies" data-ovc-replies="${id}">${rows.map((r, i) => comment(r, id, n ? `${n}.${i + 1}` : '')).join('')}${more ? `<a class="ovc-more ovk-btn ovk-btn--quiet" data-ovc-more="${id}" href="${query(base, sort, { replies: id })}">${more} more ${more === 1 ? 'reply' : 'replies'}</a>` : ''}</div>`;
         }
-        return `<article class="ovc-comment" id="comment-${id}"><header>${avatar ? `<img src="${esc(avatar)}" alt="" width="32" height="32" loading="lazy">` : ''}${profile ? `<a href="${profile}">${ovcNameMarkup(c, name(c))}</a>` : ovcNameMarkup(c, name(c))}${when.short ? `<time datetime="${esc(c.created_at)}" data-ov-time="ago" title="${esc(when.full)}">${esc(when.short)}</time>` : ''}</header>${target}${gone ? '<p>Comment removed</p>' : `<p>${esc(c.message || '')}</p>${attachments(c)}`}${controls}${validReply === id ? `<div data-ovc-composer-slot>${composer_html(id)}</div>` : ''}${replies}</article>`;
+        const number = forum && n ? `<a class="ovc-n" href="#comment-${id}" title="Link to this post">#${n}</a>` : '';
+        return `<article class="ovc-comment" id="comment-${id}"><header>${avatar ? `<img src="${esc(avatar)}" alt="" width="32" height="32" loading="lazy">` : ''}${profile ? `<a href="${profile}">${ovcNameMarkup(c, name(c))}</a>` : ovcNameMarkup(c, name(c))}${when.short ? `<time datetime="${esc(c.created_at)}" data-ov-time="ago" title="${esc(when.full)}">${esc(when.short)}</time>` : ''}${number}</header>${target}${gone ? '<p>Comment removed</p>' : `${body(c.message)}${attachments(c)}`}${controls}${validReply === id ? `<div data-ovc-composer-slot>${composer_html(id)}</div>` : ''}${replies}</article>`;
     };
     const hasReplySlot = validReply && comments.some((c) => String(c.id) === validReply || (validExpanded === String(c.id) && Array.isArray(expandedReplies) ? expandedReplies : c.replies || []).some((r) => String(r.id) === validReply));
     // Top and Newest only when there is something to put in order.
@@ -443,8 +469,8 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
     // discussion's own page is a quiet icon button in the head, not a line with a text arrow under everything.
     // The same discussion as a forum thread on OpenVibe.Community, named so people see there is one (the owner, 12-05:
     // "interconnected with the forum … go on to the forum thread version"); it was an unlabeled icon.
-    const community = threadUrl ? `<a class="ovc-open" href="${esc(threadUrl)}" title="Open this discussion on OpenVibe.Community"><i class="ovg-fill" data-ov-icon="open" aria-hidden="true"></i><span>Forum thread</span></a>` : '';
-    return `<section class="ovc-thread" id="comments" data-ovc-thread><div class="ovc-head"><h2>Comments${count ? ` <span class="ovc-count">${count.toLocaleString('en-US')}</span>` : ''}</h2>${order}${community}</div>${error ? `<p role="alert">${esc(error)}</p>` : ''}${!hasReplySlot ? `<div data-ovc-composer-slot>${composer_html()}</div>` : ''}${comments.length ? `<div class="ovc-list">${comments.map((c) => comment(c)).join('')}</div>` : (signedIn ? `<p class="ovc-none">${EMPTY_MARK}<span>No comments yet. Say the first thing.</span></p>` : '')}${next}</section>`;
+    const community = threadUrl && forumLink ? `<a class="ovc-open" href="${esc(threadUrl)}" title="Open this discussion on OpenVibe.Community"><i class="ovg-fill" data-ov-icon="open" aria-hidden="true"></i><span>Forum thread</span></a>` : '';
+    return `<section class="ovc-thread${forum ? ' ovc-thread--forum' : ''}" id="comments" data-ovc-thread><div class="ovc-head"><h2>Comments${count ? ` <span class="ovc-count">${count.toLocaleString('en-US')}</span>` : ''}</h2>${order}${community}</div>${error ? `<p role="alert">${esc(error)}</p>` : ''}${!hasReplySlot ? `<div data-ovc-composer-slot>${composer_html()}</div>` : ''}${comments.length ? `<div class="ovc-list">${comments.map((c, i) => comment(c, null, forum ? String(i + 1) : '')).join('')}</div>` : (signedIn ? `<p class="ovc-none">${EMPTY_MARK}<span>No comments yet. Say the first thing.</span></p>` : '')}${next}</section>`;
 }
 
 /**

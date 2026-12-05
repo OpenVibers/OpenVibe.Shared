@@ -28,6 +28,34 @@
 .ovc-comment header img { border-radius: 50%; object-fit: cover; }
 .ovc-comment time { font-size: .875em; opacity: .8; }
 .ovc-replies { margin-left: 24px; }
+.ovc-quote { margin: 8px 0 4px; padding: 8px 12px; border-left: 3px solid var(--accent, #3b82f6); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--accent, #3b82f6) 8%, transparent); color: var(--text-secondary, #96a7c2); }
+.ovc-quote cite { display: block; margin-bottom: 2px; font-size: 12px; font-style: normal; font-weight: 800; color: var(--text-primary, #e6edf7); }
+.ovc-quote span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ovc-thread--forum .ovc-comment > .ovc-quote { margin: 12px 14px 0; }
+/* The forum layout (4.364.0; the owner, 12-05: "that forum type feel of the old school days"): each post a card with a
+   tinted header bar (the author and the time on the left, the post's #number on the right, a permalink), the words in a
+   roomy body, Quote and Reply in the footer; replies are cards inside, numbered #1.1. On a wide screen the author is a
+   column on the left, as on the classic boards. */
+.ovc-thread--forum .ovc-list { display: grid; gap: 12px; }
+.ovc-thread--forum .ovc-comment { padding: 0; border: 1px solid var(--border, rgba(148, 163, 184, .2)); border-radius: 14px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 3%, transparent); overflow: hidden; }
+.ovc-thread--forum .ovc-comment > header { gap: 10px; padding: 10px 14px; background: color-mix(in srgb, var(--accent, #3b82f6) 9%, transparent); border-bottom: 1px solid var(--border, rgba(148, 163, 184, .16)); }
+.ovc-thread--forum .ovc-comment > header img { width: 40px; height: 40px; }
+.ovc-thread--forum .ovc-comment > header > a:not(.ovc-n) { font-weight: 800; }
+.ovc-thread--forum .ovc-n { margin-left: auto; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--text-secondary, #96a7c2); text-decoration: none; font-variant-numeric: tabular-nums; }
+.ovc-thread--forum .ovc-n:hover, .ovc-thread--forum .ovc-n:focus-visible { background: color-mix(in srgb, currentColor 14%, transparent); color: var(--text-primary, #e6edf7); }
+.ovc-thread--forum .ovc-comment > p, .ovc-thread--forum .ovc-comment > .ovc-target, .ovc-thread--forum .ovc-comment > .ovc-attach { margin: 0; padding: 12px 14px 0; }
+.ovc-thread--forum .ovc-comment > p { font-size: 1rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ovc-thread--forum .ovc-comment > .ovc-actions { padding: 8px 10px 10px; justify-content: flex-end; }
+.ovc-thread--forum .ovc-replies { display: grid; gap: 10px; margin: 0 10px 10px 18px; }
+.ovc-thread--forum .ovc-replies .ovc-comment > header { background: color-mix(in srgb, var(--text-primary, #e6edf7) 5%, transparent); }
+.ovc-thread--forum :target { box-shadow: 0 0 0 2px var(--accent, #3b82f6); }
+@media (min-width: 760px) {
+  .ovc-thread--forum .ovc-list > .ovc-comment { display: grid; grid-template-columns: 150px minmax(0, 1fr); }
+  .ovc-thread--forum .ovc-list > .ovc-comment > header { grid-row: 1 / span 20; flex-direction: column; align-items: flex-start; border-bottom: 0; border-right: 1px solid var(--border, rgba(148, 163, 184, .16)); }
+  .ovc-thread--forum .ovc-list > .ovc-comment > header img { width: 64px; height: 64px; }
+  .ovc-thread--forum .ovc-list > .ovc-comment > header .ovc-n { margin-left: 0; }
+  .ovc-thread--forum .ovc-list > .ovc-comment > :not(header) { grid-column: 2; }
+}
 .ovc-actions form { display: inline; }
 .ovc-attach { display: inline-block; margin: 4px 8px 4px 0; }
 .ovc-attach--file { border: 1px solid currentColor; border-radius: 999px; padding: 4px 12px; }

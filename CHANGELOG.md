@@ -15,6 +15,11 @@
 - **The forum thread is named** (the owner, 12-05: comments "interconnected with the forum … the forum thread version"):
   the comment section's link to the same discussion on OpenVibe.Community is a "Forum thread" pill, not an unlabeled
   icon.
+- **The forum layout** (the owner, 12-05: "that forum type feel of the old school days"): `renderThread({ layout:
+  'forum', forumLink: false })` draws each post as a card with a tinted header bar, the post's number as a permalink
+  (#1, #1.1 …), Quote beside Reply, and on a wide screen the author as a column on the left. Quote puts the words in
+  the composer as "> " lines with who said them (`ov-thread.js`); every layout draws such lines as a quote block.
+  Test: `test/thread-inline.test.js`.
 
 ## 4.363.0 - 2026-12-05
 

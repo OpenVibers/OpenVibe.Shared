@@ -23,6 +23,19 @@ const answer = {
 const options = { answer, base: '/watch?v=12345678901', post: '/u/vup_1/comments', remove: '/u/vup_1/comments/delete', sort: 'top' };
 
 const signedOut = renderThread({ ...options, signedIn: false });
+
+// The forum layout (4.364.0; the owner, 12-05: "that forum type feel of the old school days"): numbered posts with
+// permalinks, Quote beside Reply, no link to itself on the forum's own page; the comment layout stays unnumbered.
+const forum = renderThread({ ...options, signedIn: true, layout: 'forum', forumLink: false });
+assert.match(forum, /class="ovc-thread ovc-thread--forum"/);
+assert.match(forum, /<a class="ovc-n" href="#comment-10" title="Link to this post">#1<\/a>/);
+assert.match(forum, /<a class="ovc-n" href="#comment-11" title="Link to this post">#1\.1<\/a>/);
+assert.match(forum, /<a class="ovc-n" href="#comment-12" title="Link to this post">#1\.2<\/a>/);
+assert.match(forum, /data-ovc-quote="A &lt;picture&gt;" data-ovc-quote-name="Alice">Quote<\/a>/, 'Quote carries the words, escaped');
+assert.doesNotMatch(forum, /class="ovc-open"/, 'no forum link on the forum page');
+assert.doesNotMatch(renderThread({ ...options, signedIn: true }), /ovc-n|data-ovc-quote|ovc-thread--forum/, 'comments stay as they were');
+const quoted = renderThread({ ...options, signedIn: true, answer: { ...answer, comments: [{ ...answer.comments[0], replies: [], reply_count: 0, message: '> Bob wrote:\n> <b>hi</b>\n\nAnd me' }] } });
+assert.match(quoted, /<blockquote class="ovc-quote"><cite>Bob wrote<\/cite><span>&lt;b&gt;hi&lt;\/b&gt;<\/span><\/blockquote><p>And me<\/p>/, 'a quote is a quote block, escaped');
 assert.match(signedOut, /class="ovc-thread"/);
 assert.match(signedOut, /Sign in to comment/);
 assert.doesNotMatch(signedOut, /data-ovt-composer/);

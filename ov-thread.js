@@ -524,6 +524,26 @@
         if (leadOn && !document.querySelector('[data-ovt] .ovt-head [data-ovk-sidebar-open]') && root.OpenVibeNavbar && root.OpenVibeNavbar.lead) { root.OpenVibeNavbar.lead(null); leadOn = false; }
     });
 
+    // Quote (4.364.0, the forum layout): the site's own reply handler moves the composer under the post; then the quoted
+    // words go into it as "> " lines with who said them, and the cursor waits below.
+    if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+        const q = e.target && e.target.closest && e.target.closest('[data-ovc-quote]');
+        if (!q) return;
+        const said = String(q.getAttribute('data-ovc-quote') || '').trim();
+        if (!said) return;
+        const who = String(q.getAttribute('data-ovc-quote-name') || '').trim();
+        setTimeout(() => {
+            const thread = q.closest('[data-ovc-thread]') || document;
+            const box = thread.querySelector('[data-ovc-composer-slot] textarea, [data-ovt-composer] textarea');
+            if (!box) return;
+            const lines = said.split(/\n/).map((l) => `> ${l}`).join('\n');
+            box.value = `${who ? `> ${who} wrote:\n` : ''}${lines}\n\n${box.value}`;
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+            box.focus();
+            try { box.setSelectionRange(box.value.length, box.value.length); } catch { /* not a text box */ }
+        }, 0);
+    });
+
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
     document.addEventListener('ov:boost:load', start);
 })(typeof window !== 'undefined' ? window : globalThis);
