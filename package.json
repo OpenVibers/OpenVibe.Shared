@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.364.0",
+  "version": "4.365.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -176,7 +176,9 @@
     "./ov-ai-choice": "./ai-choice.js",
     "./ov-ai-choice.js": "./ov-ai-choice.js",
     "./ov-wallet": "./ov-wallet.js",
-    "./sw": "./sw.js"
+    "./sw": "./sw.js",
+    "./live-value": "./live-value.js",
+    "./live-value.js": "./live-value.js"
   },
   "files": [
     "*.js",

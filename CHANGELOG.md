@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.365.0 - 2026-12-05
+
+- **Live readings that do not jump** (the owner, 12-05: the robot's battery jumped to "20%" when a motor drew current;
+  "a modular system people can use … latency, same thing … animate smooth"). `openvibe-shared/live-value` (Node and
+  browser, `window.OVLiveValue`): `createSmoother` (a Hampel spike filter, then an exponential average, then an optional
+  rate limit), `batterySmoother()`, `createLatency()` (rolling median and p95), and `tween(el, to, draw)` that eases a
+  shown number with a brief glow (at once under Motion off). OpenVibe.Bot's server/smooth.js is the same logic; it moves
+  here. Test: `test/live-value.test.js`.
+
 ## 4.364.0 - 2026-12-05
 
 - **GIFs in every composer** (the owner, 12-05: "you can't even put GIFs and emotes"). A GIF button in the post, chat and
