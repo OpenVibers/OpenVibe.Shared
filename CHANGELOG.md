@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.366.1 - 2026-12-05
+
+- **The icon picker is served.** `ov-icon-picker.js` joins the browser files, so `/shared/ov-icon-picker.js` and
+  `serve.url('ov-icon-picker.js')` answer (4.366.0 shipped it without the entry; Bot's button editor found it).
+
 ## 4.366.0 - 2026-12-05
 
 - **Pick an icon** (the owner, 12-05: "we need more icons on the UI ... a modular system so people can set icons").
