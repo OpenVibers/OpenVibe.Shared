@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const { eventually } = require('../browser-harness');   // a check retries until the page is there (5 s ceiling)
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('icon-picker-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
@@ -24,11 +25,10 @@ const server = http.createServer((req, res) => {
     const base = `http://127.0.0.1:${server.address().port}`;
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'icon-picker-'));
     const browser = await h.launch({ tmpDir });
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
         const page = await h.openPage(browser, await browser.newContext(), { width: 1100, height: 800 });
         await page.goto(base + '/', { maxMs: 5000 });
-        const until = async (expr) => { const end = Date.now() + 5000; while (Date.now() < end) { const v = await page.evaluate(expr); if (v) return v; await wait(40); } return false; };
+        const until = (expr) => eventually(async () => { const v = await page.evaluate(expr); assert.ok(v); return v; }).catch(() => false);
         assert.ok(await until(`!!document.querySelector('.ovip-btn')`), 'the field became a button');
         assert.ok(await page.evaluate(`document.getElementById('f').type === 'hidden'`), 'the field is kept for the form');
         await page.evaluate(`document.querySelector('.ovip-btn').click(); 1`);

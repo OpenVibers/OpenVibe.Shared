@@ -92,6 +92,7 @@
     "./ov-icons": "./ov-icons.js",
     "./ov-home": "./ov-home.js",
     "./ov-glyphs": "./ov-glyphs.js",
+    "./ov-icon-picker": "./ov-icon-picker.js",
     "./ov-forms": "./ov-forms.js",
     "./ov-qr": "./ov-qr.js",
     "./ov-share": "./ov-share.js",
