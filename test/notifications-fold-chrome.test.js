@@ -23,9 +23,14 @@ const MIN = 60e3, HOUR = 3600e3;
 const disk = (id, at) => ({ id, type: 'OPERATOR_ALERT', category: 'system', service: 'network', title: 'Alert: Disk almost full', message: 'Root filesystem has less than 10% free', priority: 'critical', is_read: 0, created_at: ago(at),
     rich_content: { kind: 'ops_alert', name: 'Disk almost full', state: 'firing', severity: 'critical', summary: 'Root filesystem has less than 10% free' } });
 const DAY = 24 * HOUR;
+// 12-05: a settings change with its own words (rich_content.title / .summary) reads as written, not lowercased
+// ("Ai settings changed: open vibe.domains").
+const cfg = (id, at) => ({ id, type: 'OPERATOR_ALERT', category: 'admin', service: 'network', title: 'Settings changed: OpenVibe.Domains',
+    message: 'OpenVibe.Domains · domains.registrars · porkbun_secret_api_key · secret.put by @alex', priority: 'high', is_read: 0, created_at: ago(at),
+    rich_content: { kind: 'ai_config_change', title: 'Porkbun secret API key saved', summary: 'OpenVibe.Domains · by @alex' } });
 const NOTES = [live(1, 10 * MIN), live(2, 10 * MIN + 30e3), live(3, 3 * HOUR), live(4, 5 * HOUR),
     check(5, 6 * HOUR), check(6, 6 * HOUR + 2 * MIN), check(7, 6 * HOUR + 5 * MIN), check(8, 8 * HOUR),
-    disk(9, 19 * HOUR), live(10, 20 * HOUR), disk(11, DAY + 2 * HOUR), disk(12, 2 * DAY + 2 * HOUR)];
+    disk(9, 19 * HOUR), live(10, 20 * HOUR), disk(11, DAY + 2 * HOUR), disk(12, 2 * DAY + 2 * HOUR), cfg(13, 3 * DAY)];
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     const json = (b) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
@@ -59,6 +64,7 @@ const server = http.createServer((req, res) => {
             ['Browser check failed', '', '8'],
             ['Disk almost full', '×3', '9,11,12'],
             ['Maticus is live!', '', '10'],
+            ['Porkbun secret API key saved', '', '13'],
         ], 'a restart folds; go-lives hours apart are their own rows; an alert repeated within minutes folds, two hours later it does not; an operator alert that keeps firing is one row');
         const since = await p.evaluate("(() => { const r = [...document.querySelectorAll('#host .openvibe-notif-item')].find((x) => x.dataset.ids === '9,11,12'); return r && (r.querySelector('.since') || {}).textContent; })()");
         assert.ok(/^since /.test(since || ''), `it says since when: ${since}`);

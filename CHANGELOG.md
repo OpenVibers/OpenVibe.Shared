@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.367.0 - 2026-12-05
+
+- **Operator notices read as written.** A notice whose sender wrote its own words (`rich_content.title` and `.summary`)
+  shows them as they are; the operator-alert humanizer lowercased everything after the first letter, so a settings
+  change read "Ai settings changed: open vibe.domains". Network sends "Porkbun secret API key saved" with
+  "OpenVibe.Domains · by @alex". Older notices are unchanged.
+
 ## 4.366.1 - 2026-12-05
 
 - **The icon picker is served.** `ov-icon-picker.js` joins the browser files, so `/shared/ov-icon-picker.js` and
