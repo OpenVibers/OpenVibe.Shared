@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.366.0 - 2026-12-05
+
+- **Pick an icon** (the owner, 12-05: "we need more icons on the UI ... a modular system so people can set icons").
+  `ov-icon-picker.js`: an `input[data-ov-icon-picker]` becomes a button showing its icon and name; pressing it opens a
+  search and a grid of every OpenVibe glyph (None first), a bottom sheet on a phone and a popover on a computer, with
+  arrow keys, Enter and Esc. A pick writes the glyph name and fires input and change. `OVIconPicker.open({ value,
+  onPick })` serves a page's own button. `OVGlyphs.names()` lists the glyphs. Test: `test/icon-picker-chrome.test.js`.
+
 ## 4.365.0 - 2026-12-05
 
 - **Live readings that do not jump** (the owner, 12-05: the robot's battery jumped to "20%" when a motor drew current;
