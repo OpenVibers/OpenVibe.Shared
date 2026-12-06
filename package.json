@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.365.0",
+  "version": "4.366.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -92,6 +92,7 @@
     "./ov-icons": "./ov-icons.js",
     "./ov-home": "./ov-home.js",
     "./ov-glyphs": "./ov-glyphs.js",
+    "./ov-icon-picker": "./ov-icon-picker.js",
     "./ov-forms": "./ov-forms.js",
     "./ov-qr": "./ov-qr.js",
     "./ov-share": "./ov-share.js",
