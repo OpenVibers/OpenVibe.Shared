@@ -663,8 +663,12 @@
         const tone = state === 'resolved' ? 'ok' : severity === 'critical' ? 'danger' : 'warn';
         return {
             kind: 'ops', key: `ops:${name}:${state === 'resolved' ? 'resolved' : 'open'}`, tone, glyph: state === 'resolved' ? 'check' : 'pulse',
-            title: (state === 'resolved' ? 'Resolved: ' : state === 'reminded' ? 'Still failing: ' : '') + humanize(name),
-            message: summary.slice(0, 220), chips: sites, severity: state === 'resolved' ? 'resolved' : severity, command,
+            // A sender that wrote its own title and summary (rich_content.title / .summary) is shown as written: the
+            // humanizer lowercased "Porkbun secret API key saved" and "OpenVibe.Domains" ("Ai settings changed: open
+            // vibe.domains", 12-05).
+            title: typeof rich.title === 'string' && rich.title ? rich.title.slice(0, 120)
+                : (state === 'resolved' ? 'Resolved: ' : state === 'reminded' ? 'Still failing: ' : '') + humanize(name),
+            message: (typeof rich.title === 'string' && rich.title && typeof rich.summary === 'string' ? rich.summary : summary).slice(0, 220), chips: sites, severity: state === 'resolved' ? 'resolved' : severity, command,
             label: 'System', url: rich.runbook_url || urlOf(n), actionLabel: 'Open status',
         };
     }
