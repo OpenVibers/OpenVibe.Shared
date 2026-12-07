@@ -9,7 +9,8 @@ const { revs, line, OWN, table } = require('../scripts/sibling-revs');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
 assert.ok(src.includes(line(revs())), 'SIBLING_REV is current: run node scripts/sibling-revs.js');
-assert.ok(/const siblingV = \(name\) => `\$\{sibling\(name\)\}\$\{SIBLING_REV\[name\] \? `\?v=\$\{SIBLING_REV\[name\]\}` : ''\}`;/.test(src), 'siblingV adds the hash');
+// 4.369.0: for a crawler a script costs no request; for everyone else the address and its hash as before
+assert.ok(/const siblingV = \(name\) => \(CRAWLER && [^?]+ \? 'data:text\/javascript,' : `\$\{sibling\(name\)\}\$\{SIBLING_REV\[name\] \? `\?v=\$\{SIBLING_REV\[name\]\}` : ''\}`\);/.test(src), 'siblingV adds the hash');
 assert.ok(src.includes("sc.src = siblingV('ov-mark.js')") && src.includes("url(${siblingV('ov-brand.woff2')})") && src.includes("sc.src = siblingV('ov-glyphs.js')"), 'the mark, the face and the glyphs load by hash');
 assert.ok(/GLYPH_ICONS = '\[data-ov-icon\],\[data-ov-brand\],i\[class\*="fa-"\]/.test(src), 'the glyphs load where an icon is shown (data-ov-icon, data-ov-brand, or a Font Awesome name), unless a site says glyphs: false');
 assert.ok(/glyphWatch = new MutationObserver[\s\S]{0,300}glyphWatch\.disconnect\(\)/.test(src), 'and when the page adds its first icon later, then the watch ends');

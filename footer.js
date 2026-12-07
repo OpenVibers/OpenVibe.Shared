@@ -673,6 +673,8 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
     // thirty minutes (members by name only when their presence lets it, guests as a count), the live channels, a few
     // counts that open what they count, and this site's own items. The old /api/frame/pulse line is the fallback
     // until the main session's design lands, and its four facts are kept here from the same read.
+    // Live numbers and "what shipped" are for people: a crawler reads the page without them (4.369.0).
+    const CRAWLER = (function () { try { const ua = String(navigator.userAgent || ''); return /bot\b|crawler|spider|slurp|google-inspectiontool|googleother|facebookexternalhit|meta-external|duckduckgo-favicons|bingpreview|yandex(?:images|mobile)/i.test(ua) && !/cubot/i.test(ua); } catch (e) { return false; } })();
     const PULSE_URL = `${NETWORK_URL}/api/frame/pulse`;
     const ONLINE_URL = `${NETWORK_URL}/api/frame/online`;
     // A picture that cannot show (a site's image policy without openvibe.media, a deleted file) becomes its initial
@@ -833,6 +835,7 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
     function readPulse() {
         if (typeof fetch === 'undefined' || (typeof document !== 'undefined' && document.hidden)) return;
         if (_pulse && Date.now() - _pulseAt < PULSE_MS - 1000) { paintPulse(); return; }
+        if (CRAWLER) return;
         fetch(PULSE_URL, { credentials: 'omit' }).then(r => (r.ok ? r.json() : null)).then((p) => {
             if (!p || typeof p !== 'object') { pulseFailed(); return; }
             const n = (v) => (Number.isFinite(Number(v)) && v !== null ? Math.max(0, Math.floor(Number(v))) : null);
@@ -847,6 +850,7 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
         if (_online && Date.now() - _onlineAt < PULSE_MS - 1000) { paintPulse(); return; }
         // This site's own items come back only when it asks as itself (its service id, or its site id).
         const site = (_cfg.service || detectService() || '');
+        if (CRAWLER) return;
         const url = site ? `${ONLINE_URL}?site=${encodeURIComponent(site)}` : ONLINE_URL;
         fetch(url, { credentials: 'omit' }).then(r => (r.ok ? r.json() : null)).then((o) => {
             const clean = cleanOnline(o);
@@ -886,7 +890,7 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
         _shippedSeen.observe(el);
     }
     function loadShipped() {
-        if (typeof document === 'undefined') return;
+        if (typeof document === 'undefined' || CRAWLER) return;
         if (root.OpenVibeShipped && typeof root.OpenVibeShipped.scan === 'function') { try { root.OpenVibeShipped.scan(document); } catch { /* */ } return; }
         if (_shippedLoading || document.querySelector('script[data-ov-shipped-src]')) return;
         _shippedLoading = true;

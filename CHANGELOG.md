@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.369.0 - 2026-12-06
+
+- **Crawlers read pages, not the bar.** Of Googlebot's 29,772 visits in ten days a quarter read a page; half went to the
+  bar's scripts and live data. A crawler that renders a page now gets the bar without its extras: the scripts loaded
+  after the page cost it no request, and it is not asked for a theme, who is online or what shipped. The call that draws
+  the links between our sites stays. A Work page went from 33 requests to 16 with the same text and links. Nothing
+  changes for people (a CUBOT phone is not a bot).
+
 ## 4.368.0 - 2026-12-06
 
 - **Every public page has a Markdown twin.** `agent-layer` makes `/page.md` (and `Accept: text/markdown`) from the page
