@@ -678,7 +678,8 @@
         try { const s = document.documentElement.getAttribute('data-ov-service') || ''; return /^[a-z][a-z0-9-]{1,31}$/.test(s) ? s : ''; } catch { return ''; }
     }
     function syncFromServer() {
-        if (typeof fetch === 'undefined') return;
+        // a crawler has no account whose look to ask for (4.369.0)
+        if (typeof fetch === 'undefined' || (function () { try { const ua = String(navigator.userAgent || ''); return /bot\b|crawler|spider|slurp|google-inspectiontool|googleother|facebookexternalhit|meta-external|duckduckgo-favicons|bingpreview|yandex(?:images|mobile)/i.test(ua) && !/cubot/i.test(ua); } catch (e) { return false; } })()) return;
         _lastSync = Date.now();
         const token = authToken();
         const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
