@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.370.2 - 2026-12-06
+
+- **`llms.txt` names no Markdown twin that is never made.** `seo.llmsTxt` now asks the agent layer's own list (`agent-layer.mayHaveTwin`),
+  so `/mcp`, `/auth/` and the other machine paths keep their address. Trade's guide sent agents to `/mcp.md`, a 404.
+- `scripts/pin-bump.js` ships OpenVibe.Finance and OpenVibe.Markets.
+
 ## 4.370.1 - 2026-12-06
 
 - **A site's own Markdown comes first.** Since 4.368.0 a site that mounts `agent-layer` for `agent.json` alone (no `render`) had its own
