@@ -26,6 +26,14 @@ app.use((err, req, res, next) => res.status(500).send(err.message));
         assert.match(m.headers.get('content-type'), /^application\/json/);
         assert.equal(m.headers.get('cache-control'), 'public, max-age=3600');
         assert.deepEqual(await m.json(), manifest);
+        // 4.371.0: the page itself has a tag too, its own, and a second visit to an unchanged page costs nothing.
+        const page = await fetch(base + '/guide', { headers: { accept: 'text/html' } });
+        assert.match(page.headers.get('content-type'), /^text\/html/);
+        const tag = page.headers.get('etag');
+        assert.match(tag, /^W\/"html-/);
+        const again = await new Promise((ok) => require('node:http').get(`${base}/guide`, { headers: { accept: 'text/html', 'if-none-match': tag } }, (r) => { let n = 0; r.on('data', (c) => { n += c.length; }); r.on('end', () => ok([r.statusCode, n, r.headers['cache-control']])); }));
+        assert.deepEqual(again, [304, 0, 'public, max-age=300']);
+        assert.notEqual((await fetch(base + '/guide.md')).headers.get('etag'), tag, 'the twin is another answer');
         for (const path of ['/guide.md', '/guide?format=markdown', '/index.md']) {
             const res = await fetch(base + path);
             assert.equal(res.status, 200);

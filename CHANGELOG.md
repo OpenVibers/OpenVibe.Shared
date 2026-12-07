@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.371.0 - 2026-12-06
+
+- **A page the agent layer sends has a tag (ETag), and an unchanged one answers 304.** Its Markdown twin had one, the page itself did not, so a
+  crawler fetched every page of a site that renders through the layer (Services, Network) whole on every visit.
+
 ## 4.370.2 - 2026-12-06
 
 - **`llms.txt` names no Markdown twin that is never made.** `seo.llmsTxt` now asks the agent layer's own list (`agent-layer.mayHaveTwin`),
