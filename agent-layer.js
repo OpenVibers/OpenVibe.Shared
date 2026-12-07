@@ -102,6 +102,7 @@ const NO_TWIN = /^\/(?:api|auth|oauth|internal|admin|metrics|release-metrics|rea
 const SIGN_IN = /^\/(?:login|log-in|signin|sign-in|signup|sign-up|register)(?:\/|$)/i;
 // Our own sites: every public page there has a twin too.
 const OURS = /(?:^|\.)(?:openvibe\.[a-z]+|openre\.stream|open\.shoes)$/i;
+const INDEXED = /<meta\s+name=["']robots["']\s+content=["']\s*index\b/i;
 const AUTO_MAX_BYTES = 3 * 1024 * 1024;
 const AUTO_TIMEOUT_MS = 15000;
 const AUTO_AT_ONCE = 4;
@@ -129,10 +130,17 @@ function publicPage(req, path) {
             const drop = (value) => { res.resume(); resolve(value); };
             if (status >= 300 && status < 400 && res.headers.location) return drop({ status, location: res.headers.location });
             if (status === 404 || status === 410) return drop({ status });
-            if (status !== 200 || !/^text\/html\b/i.test(res.headers['content-type'] || '') || /\b(?:private|no-store)\b/i.test(res.headers['cache-control'] || 'private')) return drop(null);
+            if (status !== 200 || !/^text\/html\b/i.test(res.headers['content-type'] || '')) return drop(null);
+            // Public: the page may be kept by anyone, or it tells search engines to index it (4.370.1: Community and Space send every page
+            // "private, no-store" with "index, follow" in it). A page that says neither has no twin.
+            const kept = !/\b(?:private|no-store)\b/i.test(res.headers['cache-control'] || 'private');
+            if (!kept && /\bnoindex\b|\bnone\b/i.test(res.headers['x-robots-tag'] || '')) return drop(null);
             const parts = []; let size = 0;
             res.on('data', (c) => { size += c.length; if (size > AUTO_MAX_BYTES) { ask.destroy(); resolve(null); } else parts.push(c); });
-            res.on('end', () => resolve({ status, html: Buffer.concat(parts).toString('utf8'), updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null }));
+            res.on('end', () => {
+                const html = Buffer.concat(parts).toString('utf8');
+                return resolve(!kept && !INDEXED.test(html) ? null : { status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null });
+            });
             res.on('error', () => resolve(null));
         });
         ask.on('timeout', () => ask.destroy());
@@ -223,6 +231,9 @@ function mount(app, { descriptor = {}, render, auto = true }) {
             res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
             return res.end(req.method === 'HEAD' ? undefined : status === 410 ? '# Gone\n' : '# Not found\n');
         };
+        // No twin: a plain 404 for a .md address, the page itself for a reader who only prefers Markdown. Without `render` the site answers:
+        // on a code host README.md is a page of its own.
+        const none = (status) => (named && render ? notFound(status) : next());
         Promise.resolve().then(() => (render ? render(path, { query: url.searchParams }) : null)).then(async page => {
             if (!render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
@@ -241,20 +252,20 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                     try { own = await publicPage(req, path + url.search); } finally { done(); }
                 }
                 // A named twin that is not there is a plain 404; a page asked for by Accept alone stays the page.
-                if (!own) return named ? notFound() : next();
+                if (!own) return none();
                 if (own.location) {
                     const to = new URL(own.location, canonical);
                     const here = to.origin === new URL(canonical).origin;
                     const ours = here || (to.protocol === 'https:' && OURS.test(to.hostname));
-                    if (ours && (NO_TWIN.test(to.pathname) || SIGN_IN.test(to.pathname))) return named ? notFound() : next();
+                    if (ours && (NO_TWIN.test(to.pathname) || SIGN_IN.test(to.pathname))) return none();
                     // A moved page moves its twin, to another of our sites as well; an address that is a file already stays as it is.
                     const twin = /\.[a-z0-9]{2,5}$/i.test(to.pathname) ? to.pathname + to.search : twinUrl(to.pathname + to.search);
                     res.statusCode = own.status;
                     res.setHeader('Location', here ? twin : ours ? to.origin + twin : to.href);
                     return res.end();
                 }
-                if (!own.html) return named ? notFound(own.status) : next();
-                return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated }), { negotiated: !named, canonical });
+                if (!own.html) return none(own.status);
+                return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated }), { negotiated: !named || !own.kept, canonical });
             }
             const links = linkHeaderTags(path + url.search, manifest.llms || '/llms.txt');
             res.setHeader('Link', [res.getHeader('Link'), links.header].filter(Boolean).join(', '));

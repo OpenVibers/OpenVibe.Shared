@@ -16,6 +16,7 @@ app.get('/guide.md', (req, res) => res.type('text/markdown').set('Cache-Control'
 app.get('/private.md', (_req, res) => res.status(401).type('text/plain').send('sign in'));
 app.get(['/', '/guide', '/plain', '/app'], (req, res) => res.set('Cache-Control', 'public, max-age=60').type('html').send(page(`Page ${req.path}`)));
 app.get('/app/*rest', (_req, res) => res.set('Cache-Control', 'public, max-age=60').type('html').send(page('One page for every address')));
+app.get('/repo/README.md', (_req, res) => res.set('Cache-Control', 'public').type('html').send(page('The README, drawn')));
 app.use((_req, res) => res.status(404).type('html').send(page('No such page')));
 
 (async () => {
@@ -31,7 +32,8 @@ app.use((_req, res) => res.status(404).type('html').send(page('No such page')));
         const made = await get('/plain.md'); assert.equal(made.status, 200); assert.match(made.type, /^text\/markdown/); assert.ok(made.text.includes('# Page /plain'), 'a page without Markdown gets a twin');
         assert.match((await get('/plain', { accept: 'text/markdown' })).type, /^text\/markdown/);
         assert.match((await get('/plain', { accept: 'text/html' })).type, /^text\/html/);
-        assert.equal((await get('/nothing.md')).status, 404);
+        const missing = await get('/nothing.md'); assert.equal(missing.status, 404); assert.ok(missing.text.includes('No such page'), 'the site\'s own 404');
+        const readme = await get('/repo/README.md'); assert.deepEqual([readme.status, readme.text.includes('The README, drawn')], [200, true], 'a page whose address ends in .md is that page');
         asked.length = 0; await get('/plain.md', { cookie: 'a=b', authorization: 'Bearer t' });
         assert.ok(asked.length >= 2 && asked.filter((a) => a.probe).every((a) => !a.cookie && !a.auth), 'the layer asks without a session');
         assert.equal(JSON.parse((await get('/.well-known/agent.json')).text).name, 'Example');

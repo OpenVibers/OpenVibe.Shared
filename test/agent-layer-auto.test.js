@@ -21,6 +21,10 @@ app.get('/internal/state', (_req, res) => pub(res, page('SECRET STATE')));
 app.get('/data', (_req, res) => res.set('Cache-Control', 'public').json({ a: 1 }));
 app.get('/old/:id', (req, res) => res.redirect(301, `/p/${req.params.id}`));
 app.get('/away', (_req, res) => res.redirect(302, 'https://elsewhere.example/x'));
+const robots = (title, content) => page(title).replace('</head>', `<meta name="robots" content="${content}"></head>`);
+app.get('/open', (_req, res) => res.set('Cache-Control', 'private, no-store').type('html').send(robots('Open to search', 'index, follow')));
+app.get('/closed', (_req, res) => res.set('Cache-Control', 'private, no-store').type('html').send(robots('Closed to search', 'noindex, nofollow')));
+app.get('/hushed', (_req, res) => res.set('Cache-Control', 'private').set('X-Robots-Tag', 'noindex').type('html').send(robots('Hushed', 'index, follow')));
 app.get('/account', (_req, res) => res.redirect(303, '/auth/login?next=%2Faccount'));
 app.get('/members', (_req, res) => res.redirect(302, 'https://openvibe.network/login?next=x'));
 app.get('/sister', (_req, res) => res.redirect(301, 'https://openvibe.chat/vibe?a=1'));
@@ -68,6 +72,10 @@ app.use((_req, res) => res.status(404).type('html').send(page('No such page')));
         const crowd = await Promise.all(Array.from({ length: 90 }, (_, i) => get(`/slow/${i}.md`).then((r) => [r.status, r.headers.get('retry-after')])));
         assert.deepEqual([...new Set(crowd.map((c) => c[0]))].sort(), [200, 503]);
         assert.ok(crowd.filter((c) => c[0] === 503).every((c) => Number(c[1]) > 0), 'a 503 says when to come back');
+
+        // a page that says "index" is public however it is cached; its twin is kept private too. "noindex", in the page or the header, has none
+        const open = await get('/open.md'); assert.equal(open.status, 200); assert.match(open.headers.get('cache-control'), /^private/); assert.ok((await open.text()).includes('# Open to search'));
+        for (const path of ['/closed.md', '/hushed.md']) { const res = await get(path); assert.equal(res.status, 404, path); assert.ok(!/Closed|Hushed/.test(await res.text())); }
 
         // a moved page moves its twin; a page that is gone says so
         const moved = await get('/old/7.md'); assert.equal(moved.status, 301); assert.equal(moved.headers.get('location'), '/p/7.md');
