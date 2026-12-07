@@ -12,6 +12,8 @@ agent.mount(app, { descriptor, render: (path) => (path === '/listed' ? { html: p
 app.use((req, res, next) => { seen.push({ path: req.path, cookie: req.headers.cookie, auth: req.headers.authorization, from: req.headers['x-forwarded-for'], twin: req.headers['x-ov-twin'] }); next(); });
 const pub = (res, html) => res.set('Cache-Control', 'public, max-age=60').type('html').send(html);
 app.get('/p/:id', (req, res) => pub(res, page(`Person ${req.params.id}`, req.headers.cookie ? 'SIGNED IN' : 'visitor')));
+let open = 0; let most = 0;
+app.get('/slow/:id', (req, res) => { open += 1; most = Math.max(most, open); setTimeout(() => { open -= 1; pub(res, page(`Slow ${req.params.id}`)); }, 60); });
 app.get('/mine', (_req, res) => res.set('Cache-Control', 'private, no-store').type('html').send(page('Only mine')));
 app.get('/unsaid', (_req, res) => res.type('html').send(page('Says nothing about caching')));
 app.get('/api/people', (_req, res) => pub(res, page('An API page')));
@@ -53,6 +55,15 @@ app.use((_req, res) => res.status(404).type('html').send(page('No such page')));
             assert.equal(res.status, 404, path); assert.ok(!/SECRET|Only mine|API page|caching/.test(text), `${path} says nothing`);
         }
         seen.length = 0; await get('/internal/state.md'); assert.equal(seen.length, 0, 'an internal path is never even asked');
+
+        // thirty readers at once: every one gets its page, four are read at a time, and nobody is told that it does not exist
+        const many = await Promise.all(Array.from({ length: 30 }, (_, i) => get(`/slow/${i}.md`).then(async (r) => [r.status, (await r.text()).includes(`Slow ${i}`)])));
+        assert.ok(many.every(([status, own]) => status === 200 && own), `all thirty are answered: ${JSON.stringify(many.filter((m) => m[0] !== 200).slice(0, 3))}`);
+        assert.ok(most <= 4 && most >= 2, `at most four at once (${most})`);
+        // a line that is full says come back, never 404
+        const crowd = await Promise.all(Array.from({ length: 90 }, (_, i) => get(`/slow/${i}.md`).then((r) => [r.status, r.headers.get('retry-after')])));
+        assert.deepEqual([...new Set(crowd.map((c) => c[0]))].sort(), [200, 503]);
+        assert.ok(crowd.filter((c) => c[0] === 503).every((c) => Number(c[1]) > 0), 'a 503 says when to come back');
 
         // a moved page moves its twin; a page that is gone says so
         const moved = await get('/old/7.md'); assert.equal(moved.status, 301); assert.equal(moved.headers.get('location'), '/p/7.md');

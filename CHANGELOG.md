@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.370.0 - 2026-12-06
+
+- **Markdown twins wait their turn.** Four pages are turned into twins at once; the fifth reader was told 404, which tells
+  a crawler the page does not exist. Up to 60 now wait (12 s at most), and past that the answer is 503 with Retry-After.
+- **No speculation rules for crawlers.** Google read the rules' patterns (`/*.pdf`, `/*logout*`) as addresses and listed
+  them as missing pages in Search Console.
+
 ## 4.369.0 - 2026-12-06
 
 - **Crawlers read pages, not the bar.** Of Googlebot's 29,772 visits in ten days a quarter read a page; half went to the

@@ -120,7 +120,8 @@
     function dropRules() { const el = ownRules(); if (el && el.remove) el.remove(); }
 
     function applyRules() {
-        if (!state.on || !supportsRules() || frugal()) return dropRules();
+        // A crawler (navbar.js decides who is one) gets no rules: it reads their patterns as addresses.
+        if (!state.on || !supportsRules() || frugal() || root.__ovCrawler) return dropRules();
         // Someone else owns the rule set (the navbar, an inline block, a header): do not add a competing one.
         if (otherRules()) return dropRules();
         dropRules();

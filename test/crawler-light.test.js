@@ -36,4 +36,7 @@ const frame = files['navbar.js'].slice(files['navbar.js'].indexOf('function refr
 assert.ok(frame.length > 0 && !frame.includes('CRAWLER'), 'api/frame is asked for crawlers too: its links are how a site is found');
 assert.equal((files['footer.js'].match(/if \(CRAWLER\) return;/g) || []).length, 2, 'no live numbers for a crawler');
 assert.match(files['footer.js'], /function loadShipped\(\) \{\n\s+if \(typeof document === 'undefined' \|\| CRAWLER\) return;/);
+// 4.370.0: no speculation rules either. Google read their patterns (/*.pdf, /*logout*) as addresses.
+assert.match(files['navbar.js'], /if \(!CRAWLER && _config\.speculate !== false/);
+assert.match(read('soft.js'), /frugal\(\) \|\| root\.__ovCrawler\) return dropRules\(\);/);
 console.log('crawler-light: crawlers get the page and its links without the bar\'s extras; people and CUBOT phones get everything');
