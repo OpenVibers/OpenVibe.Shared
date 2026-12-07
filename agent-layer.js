@@ -197,6 +197,13 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         });
     };
     const done = () => { const next = line.shift(); if (next) next.go(); else running -= 1; };
+    // The body with its tag, or a 304 for a reader who has this one already.
+    const tagged = (req, res, kind, body) => {
+        const tag = `W/"${kind}-${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 22)}"`;
+        res.setHeader('ETag', tag);
+        if (String(req.headers['if-none-match'] || '').split(/,\s*/).some((t) => t === tag || t === '*')) { res.statusCode = 304; res.removeHeader('Content-Type'); return res.end(); }
+        return res.end(req.method === 'HEAD' ? undefined : body);
+    };
     const send = (req, res, body, { negotiated, canonical }) => {
         // The page itself is the one to index: a twin says so, or search engines count it as a duplicate.
         if (canonical) res.setHeader('Link', [res.getHeader('Link'), `<${canonical.replace(/[<>"\r\n]/g, encodeURIComponent)}>; rel="canonical"`].filter(Boolean).join(', '));
@@ -206,10 +213,7 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         res.setHeader('Cache-Control', negotiated ? 'private, max-age=300' : 'public, max-age=300');
         res.setHeader('X-Markdown-Tokens', String(Math.ceil(body.length / 4)));
         res.setHeader('Content-Signal', 'search=yes, ai-input=yes, ai-train=yes');
-        const tag = `W/"md-${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 22)}"`;
-        res.setHeader('ETag', tag);
-        if (String(req.headers['if-none-match'] || '').split(/,\s*/).some((t) => t === tag || t === '*')) { res.statusCode = 304; res.removeHeader('Content-Type'); return res.end(); }
-        return res.end(req.method === 'HEAD' ? undefined : body);
+        return tagged(req, res, 'md', body);
     };
     app.use((req, res, next) => {
         if (!['GET', 'HEAD'].includes(req.method)) return next();
@@ -274,7 +278,7 @@ function mount(app, { descriptor = {}, render, auto = true }) {
             res.setHeader('Cache-Control', 'public, max-age=300');
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
             const body = page.html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
-            res.end(req.method === 'HEAD' ? undefined : body);
+            return tagged(req, res, 'html', body);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
         }).catch(next);
     });
 }
