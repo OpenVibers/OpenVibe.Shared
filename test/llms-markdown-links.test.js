@@ -17,6 +17,8 @@ const txt = seo.llmsTxt({
         { title: 'Feed', url: 'https://openvibe.deals/feed.xml' },
         { title: 'API', url: '/api/v1/deals/hot' },
         { title: 'Agent', url: '/.well-known/agent.json' },
+        { title: 'MCP', url: 'https://openvibe.deals/mcp' },
+        { title: 'MCP guide', url: '/mcp-guide' },
         { title: 'Network', url: 'https://openvibe.network/' },
         { title: 'Mail', url: 'mailto:x@example.com' },
     ] }],
@@ -25,6 +27,7 @@ const txt = seo.llmsTxt({
 assert.deepStrictEqual(links(txt), [
     'https://openvibe.deals/index.md', '/hot.md', 'https://openvibe.deals/d/abc-123.md', '/search.md?q=tv', '/crowdfunding',
     '/openapi.json', 'https://openvibe.deals/feed.xml', '/api/v1/deals/hot', '/.well-known/agent.json',
+    'https://openvibe.deals/mcp', '/mcp-guide.md',   // 4.370.2: an endpoint the agent layer makes no twin for
     'https://openvibe.network/', 'mailto:x@example.com', '/terms.md', '/llms-full.txt',
 ]);
 assert.match(txt, /- \[Crowdfunding\]\(\/crowdfunding\) \(HTML\)/, 'a page with no twin is marked');

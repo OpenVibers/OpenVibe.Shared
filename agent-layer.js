@@ -279,4 +279,7 @@ function mount(app, { descriptor = {}, render, auto = true }) {
     });
 }
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, linkHeaderTags, twinUrl };
+/** May this path have a Markdown twin at all? One list for the layer and for llms.txt (seo.js), which must not name one that is never made. */
+const mayHaveTwin = (path) => !NO_TWIN.test(path);
+
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, linkHeaderTags, twinUrl, mayHaveTwin };

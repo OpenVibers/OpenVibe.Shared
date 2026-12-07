@@ -153,6 +153,7 @@ bwrite('test/perf-budget.test.js', budgetSrc);
 // Live and Media last.
 assert.strictEqual(SERVICE['OpenVibe.Quest'], 'quest');
 assert.strictEqual(SERVICE['OpenVibe.MediaHub'], 'media-hub');
+assert.deepStrictEqual([SERVICE['OpenVibe.Finance'], SERVICE['OpenVibe.Markets']], ['finance', 'markets'], 'both were shipped by hand until 2026-12-06');
 assert.strictEqual(SERVICE['OpenVibe-Git'], 'git');
 assert.strictEqual(SERVICE.OpenRestream, 'openre');
 for (const lib of ['OpenVibe.Contracts', 'OpenVibe.SDK', 'OpenVibe.Publishing', 'OpenVibe.Shared']) assert.strictEqual(SERVICE[lib], null, `${lib} merges without a deploy`);
