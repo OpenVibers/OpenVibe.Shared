@@ -58,7 +58,8 @@ assert.ok(LT.arctic['--success'], 'loader entries carry the full token set');
 // animation when nothing is calm), about 0.2 KB.
 // 76,000 since 4.346.0 (2026-11-28): a view transition's promises handled on arrival (pagereveal), about 0.4 KB.
 // 76,200 (4.354.0, 11-29: the colour reads wait for the frame to end; was 76,000).
-assert.ok(loader.length < 76200, `theme-loader.js stays small for first paint (${loader.length} characters)`);
+// 76,700 (4.369.0, 12-06: a crawler is not asked for an account's look, about 0.3 KB; was 76,200).
+assert.ok(loader.length < 76700, `theme-loader.js stays small for first paint (${loader.length} characters)`);
 assert.ok(loader.includes('KNOWN_PROPS'), 'loader clears tokens the new theme does not set');
 
 // 5. Derived tokens: text on the accent always reads, on every theme.
