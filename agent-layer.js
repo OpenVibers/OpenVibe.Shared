@@ -138,9 +138,35 @@ function publicPage(req, path) {
 }
 
 /**
+ * Does the site answer this address itself (4.370.1)? A site that mounts the layer without `render` (for agent.json alone) may have its own
+ * .md files, twins or redirects for them behind it: OpenVibe.AI sends /index.md to Exchange's. Those win; only an address the site has
+ * nothing for gets a twin made from its page. The question carries no cookie and no Authorization, as publicPage's does not.
+ */
+function answersItself(req, named) {
+    const port = req.socket && req.socket.localPort;
+    if (!port) return Promise.resolve(true);
+    return new Promise((resolve) => {
+        const from = String(req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip'] || (req.socket && req.socket.remoteAddress) || '');
+        const ask = http.request({
+            host: '127.0.0.1', port, path: req.originalUrl || req.url, method: 'GET', timeout: AUTO_TIMEOUT_MS,
+            headers: { host: req.headers.host || 'localhost', accept: String(req.headers.accept || '*/*'), 'user-agent': 'OpenVibe-Twin/1.0', 'x-ov-twin': '1', 'x-forwarded-proto': 'https', ...(from ? { 'x-forwarded-for': from } : {}) },
+        }, (res) => {
+            const html = /^text\/html\b/i.test(res.headers['content-type'] || '');
+            const status = res.statusCode || 0;
+            res.destroy();
+            // A page in HTML for a .md address is a catch-all route, not an answer. By Accept alone, HTML is the page itself: a twin is made.
+            resolve(status !== 404 && !(status === 200 && html) && !(!named && html));
+        });
+        ask.on('timeout', () => ask.destroy());
+        ask.on('error', () => resolve(true));
+        ask.end();
+    });
+}
+
+/**
  * Mount before public HTML routes. render(path, { query }) returns { html, title?, updated? } or null; it must use the same public
  * snapshot renderer as HTML and must never return personalised content. A path render does not know gets its twin from the page
- * itself (publicPage above); `auto: false` turns that off.
+ * itself (publicPage above); `auto: false` turns that off. Without `render`, what the site answers itself comes first (answersItself).
  */
 function mount(app, { descriptor = {}, render, auto = true }) {
     const manifest = agentManifest(descriptor);
@@ -187,13 +213,14 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         if (path === '/index.md') path = '/';
         else if (path.endsWith('.md')) path = path.slice(0, -3);
         url.searchParams.delete('format');
-        if (!render && !(auto && isTwin)) return next();
+        if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || NO_TWIN.test(path))) return next();
         const notFound = (status = 404) => {
             res.statusCode = status;
             res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
             return res.end(req.method === 'HEAD' ? undefined : status === 410 ? '# Gone\n' : '# Not found\n');
         };
         Promise.resolve().then(() => (render ? render(path, { query: url.searchParams }) : null)).then(async page => {
+            if (!render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {
                 if (!isTwin) return next();
@@ -232,4 +259,4 @@ function mount(app, { descriptor = {}, render, auto = true }) {
     });
 }
 
-module.exports = { mount, publicPage, agentManifest, markdownTwin, linkHeaderTags, twinUrl };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, linkHeaderTags, twinUrl };

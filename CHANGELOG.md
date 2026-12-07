@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.370.1 - 2026-12-06
+
+- **A site's own Markdown comes first.** Since 4.368.0 a site that mounts `agent-layer` for `agent.json` alone (no `render`) had its own
+  `.md` files, twins and redirects answered by the automatic ones. What the site answers itself now wins; a twin is made only
+  for an address it has nothing for.
+
 ## 4.370.0 - 2026-12-06
 
 - **Markdown twins wait their turn.** Four pages are turned into twins at once; the fifth reader was told 404, which tells
