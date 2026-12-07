@@ -98,6 +98,11 @@ function markdownTwin({ html, title, canonical, updated = null }) {
 
 // Paths that never have a twin, whatever they answer: sign-in, machine and private surfaces.
 const NO_TWIN = /^\/(?:api|auth|oauth|internal|admin|metrics|release-metrics|realtime|ws|mcp|_openvibe|\.well-known|shared|assets|static)(?:\/|$|\.)/i;
+// Where a page sends someone it wants to know first. It has no public page, so no twin: a crawler was sent on to /auth/login.md (4.370.1).
+const SIGN_IN = /^\/(?:login|log-in|signin|sign-in|signup|sign-up|register)(?:\/|$)/i;
+// Our own sites: every public page there has a twin too.
+const OURS = /(?:^|\.)(?:openvibe\.[a-z]+|openre\.stream|open\.shoes)$/i;
+const INDEXED = /<meta\s+name=["']robots["']\s+content=["']\s*index\b/i;
 const AUTO_MAX_BYTES = 3 * 1024 * 1024;
 const AUTO_TIMEOUT_MS = 15000;
 const AUTO_AT_ONCE = 4;
@@ -125,10 +130,17 @@ function publicPage(req, path) {
             const drop = (value) => { res.resume(); resolve(value); };
             if (status >= 300 && status < 400 && res.headers.location) return drop({ status, location: res.headers.location });
             if (status === 404 || status === 410) return drop({ status });
-            if (status !== 200 || !/^text\/html\b/i.test(res.headers['content-type'] || '') || /\b(?:private|no-store)\b/i.test(res.headers['cache-control'] || 'private')) return drop(null);
+            if (status !== 200 || !/^text\/html\b/i.test(res.headers['content-type'] || '')) return drop(null);
+            // Public: the page may be kept by anyone, or it tells search engines to index it (4.370.1: Community and Space send every page
+            // "private, no-store" with "index, follow" in it). A page that says neither has no twin.
+            const kept = !/\b(?:private|no-store)\b/i.test(res.headers['cache-control'] || 'private');
+            if (!kept && /\bnoindex\b|\bnone\b/i.test(res.headers['x-robots-tag'] || '')) return drop(null);
             const parts = []; let size = 0;
             res.on('data', (c) => { size += c.length; if (size > AUTO_MAX_BYTES) { ask.destroy(); resolve(null); } else parts.push(c); });
-            res.on('end', () => resolve({ status, html: Buffer.concat(parts).toString('utf8'), updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null }));
+            res.on('end', () => {
+                const html = Buffer.concat(parts).toString('utf8');
+                return resolve(!kept && !INDEXED.test(html) ? null : { status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null });
+            });
             res.on('error', () => resolve(null));
         });
         ask.on('timeout', () => ask.destroy());
@@ -138,9 +150,35 @@ function publicPage(req, path) {
 }
 
 /**
+ * Does the site answer this address itself (4.370.1)? A site that mounts the layer without `render` (for agent.json alone) may have its own
+ * .md files, twins or redirects for them behind it: OpenVibe.AI sends /index.md to Exchange's. Those win; only an address the site has
+ * nothing for gets a twin made from its page. The question carries no cookie and no Authorization, as publicPage's does not.
+ */
+function answersItself(req, named) {
+    const port = req.socket && req.socket.localPort;
+    if (!port) return Promise.resolve(true);
+    return new Promise((resolve) => {
+        const from = String(req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip'] || (req.socket && req.socket.remoteAddress) || '');
+        const ask = http.request({
+            host: '127.0.0.1', port, path: req.originalUrl || req.url, method: 'GET', timeout: AUTO_TIMEOUT_MS,
+            headers: { host: req.headers.host || 'localhost', accept: String(req.headers.accept || '*/*'), 'user-agent': 'OpenVibe-Twin/1.0', 'x-ov-twin': '1', 'x-forwarded-proto': 'https', ...(from ? { 'x-forwarded-for': from } : {}) },
+        }, (res) => {
+            const html = /^text\/html\b/i.test(res.headers['content-type'] || '');
+            const status = res.statusCode || 0;
+            res.destroy();
+            // A page in HTML for a .md address is a catch-all route, not an answer. By Accept alone, HTML is the page itself: a twin is made.
+            resolve(status !== 404 && !(status === 200 && html) && !(!named && html));
+        });
+        ask.on('timeout', () => ask.destroy());
+        ask.on('error', () => resolve(true));
+        ask.end();
+    });
+}
+
+/**
  * Mount before public HTML routes. render(path, { query }) returns { html, title?, updated? } or null; it must use the same public
  * snapshot renderer as HTML and must never return personalised content. A path render does not know gets its twin from the page
- * itself (publicPage above); `auto: false` turns that off.
+ * itself (publicPage above); `auto: false` turns that off. Without `render`, what the site answers itself comes first (answersItself).
  */
 function mount(app, { descriptor = {}, render, auto = true }) {
     const manifest = agentManifest(descriptor);
@@ -187,13 +225,17 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         if (path === '/index.md') path = '/';
         else if (path.endsWith('.md')) path = path.slice(0, -3);
         url.searchParams.delete('format');
-        if (!render && !(auto && isTwin)) return next();
+        if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || NO_TWIN.test(path))) return next();
         const notFound = (status = 404) => {
             res.statusCode = status;
             res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
             return res.end(req.method === 'HEAD' ? undefined : status === 410 ? '# Gone\n' : '# Not found\n');
         };
+        // No twin: a plain 404 for a .md address, the page itself for a reader who only prefers Markdown. Without `render` the site answers:
+        // on a code host README.md is a page of its own.
+        const none = (status) => (named && render ? notFound(status) : next());
         Promise.resolve().then(() => (render ? render(path, { query: url.searchParams }) : null)).then(async page => {
+            if (!render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {
                 if (!isTwin) return next();
@@ -210,15 +252,20 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                     try { own = await publicPage(req, path + url.search); } finally { done(); }
                 }
                 // A named twin that is not there is a plain 404; a page asked for by Accept alone stays the page.
-                if (!own) return named ? notFound() : next();
+                if (!own) return none();
                 if (own.location) {
                     const to = new URL(own.location, canonical);
+                    const here = to.origin === new URL(canonical).origin;
+                    const ours = here || (to.protocol === 'https:' && OURS.test(to.hostname));
+                    if (ours && (NO_TWIN.test(to.pathname) || SIGN_IN.test(to.pathname))) return none();
+                    // A moved page moves its twin, to another of our sites as well; an address that is a file already stays as it is.
+                    const twin = /\.[a-z0-9]{2,5}$/i.test(to.pathname) ? to.pathname + to.search : twinUrl(to.pathname + to.search);
                     res.statusCode = own.status;
-                    res.setHeader('Location', to.origin === new URL(canonical).origin ? twinUrl(to.pathname + to.search) : to.href);
+                    res.setHeader('Location', here ? twin : ours ? to.origin + twin : to.href);
                     return res.end();
                 }
-                if (!own.html) return named ? notFound(own.status) : next();
-                return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated }), { negotiated: !named, canonical });
+                if (!own.html) return none(own.status);
+                return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated }), { negotiated: !named || !own.kept, canonical });
             }
             const links = linkHeaderTags(path + url.search, manifest.llms || '/llms.txt');
             res.setHeader('Link', [res.getHeader('Link'), links.header].filter(Boolean).join(', '));
@@ -232,4 +279,4 @@ function mount(app, { descriptor = {}, render, auto = true }) {
     });
 }
 
-module.exports = { mount, publicPage, agentManifest, markdownTwin, linkHeaderTags, twinUrl };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, linkHeaderTags, twinUrl };
