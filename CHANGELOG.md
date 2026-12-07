@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.368.0 - 2026-12-06
+
+- **Every public page has a Markdown twin.** `agent-layer` makes `/page.md` (and `Accept: text/markdown`) from the page
+  itself when the site's `render` does not know the path: the page as a visitor without a session gets it, only when it
+  answers 200, HTML and a public Cache-Control. Private, API, sign-in and internal paths have none, no cookie or
+  Authorization is passed on, a moved page moves its twin, a page that is gone answers 410. `auto: false` turns it off.
+  openvibe.trade's pages named 21,000 twins in nine days that answered 404 to OpenAI, Bing and Apple.
+- **Twins say more.** `Link: rel="canonical"` to the page (a twin is never a duplicate in a search index), an ETag and a
+  304, `X-Markdown-Tokens`, `Content-Signal`; a twin chosen by `Accept` is kept out of shared caches.
+- **Sign-in is kept from crawlers on every site.** `seo.robotsTxt` always disallows `/auth/` and `/oauth/`: pages link to
+  `/auth/login?next=<page>`, a new address each, and crawlers spent 13,000 visits there in nine days.
+
 ## 4.367.0 - 2026-12-05
 
 - **Operator notices read as written.** A notice whose sender wrote its own words (`rich_content.title` and `.summary`)

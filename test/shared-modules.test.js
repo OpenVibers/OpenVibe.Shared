@@ -17,13 +17,17 @@ assert.ok(!seo.robotsTxt({ allowAI: false, allow: [], disallow: ['/'] }).include
 {
     const txt = seo.robotsTxt({ disallow: ['/auth/', '/api/', '/drive', '/internal/', '/metrics', '/mine'], costly: ['/?'], allow: ['/$', '/docs'], allowAI: false, open: true });
     const dis = txt.split('User-agent: Googlebot')[0].match(/^Disallow: .*$/gm);
-    assert.deepStrictEqual(dis, ['Disallow: /auth/', 'Disallow: /internal/', 'Disallow: /metrics', 'Disallow: /?'], 'pages and the API open; sign-in, service routes and costly paths out');
+    assert.deepStrictEqual(dis, ['Disallow: /auth/', 'Disallow: /internal/', 'Disallow: /metrics', 'Disallow: /?', 'Disallow: /oauth/'], 'pages and the API open; sign-in, service routes and costly paths out');
     assert.ok(/User-agent: \*\nAllow: \/\n/.test(txt) && txt.includes('User-agent: GPTBot') && txt.includes('Content-Signal: search=yes'), 'everyone welcome, AI included, whatever the site passed');
     assert.ok(!/^Disallow: \/$/m.test(seo.robotsTxt({ allow: ['/$'], disallow: ['/'] })), 'a site-wide block no longer closes a site');
     // 4.336.0: a site's own list is kept (one person's links, sign-in screens), costly paths are added, every bot welcome.
     const kept = seo.robotsTxt({ disallow: ['/api/', '/s/', '/drive'], costly: ['/?'], allowAI: false, block: ['GPTBot'] });
     assert.ok(['/api/', '/s/', '/drive', '/?'].every((d) => kept.includes(`Disallow: ${d}\n`)), 'the site\'s own list and the costly paths');
     assert.ok(kept.includes('User-agent: GPTBot') && kept.includes('Content-Signal: search=yes') && !/User-agent: GPTBot\nDisallow: \/\n/.test(kept), 'AI welcome, no bot blocked');
+    // 4.368.0: sign-in is kept from every crawler on every site, also one that lists nothing (openvibe.video, 12-06)
+    const bare = seo.robotsTxt({ sitemaps: ['https://x.test/sitemap.xml'] });
+    assert.strictEqual((bare.match(/^Disallow: \/auth\/$/gm) || []).length, 2, 'for everyone and for the bots welcomed by name');
+    assert.ok(/^Disallow: \/oauth\/$/m.test(bare) && !/^Disallow: \/oauth\/$/m.test(seo.robotsTxt({ allow: ['/', '/oauth/docs'] })), 'unless a site opens a page there itself');
     const sandbox = seo.robotsTxt({ disallow: ['/'], allow: [], allowAI: false });
     assert.ok(/User-agent: \*\nDisallow: \/\n/.test(sandbox) && !sandbox.includes('GPTBot'), 'a deliberate close (a sandbox site) is written as given');
 }

@@ -265,6 +265,9 @@ const AI_AND_SEARCH_BOTS = ['Googlebot', 'Bingbot', 'DuckDuckBot', 'Applebot', '
 // `Disallow: /`, a sandbox site) is written as given. `costly` adds paths where each request spends money or someone's
 // quota. `open: true` keeps only NEVER_PAGES (sign-in plumbing, service-only routes) plus `costly`.
 const NEVER_PAGES = ['/auth/', '/oauth/', '/internal', '/metrics', '/release-metrics', '/_openvibe/', '/realtime/'];
+// Sign-in plumbing is kept from every crawler on every site (4.368.0): pages link to /auth/login?next=<this page>, a new address each, and
+// in nine days OpenAI, Bing and Apple spent some 13,000 visits in openvibe.video's sign-in, 3,600 of them refused (2026-12-06).
+const SIGN_IN = ['/auth/', '/oauth/'];
 const neverPage = (path) => NEVER_PAGES.some((p) => String(path).startsWith(p));
 
 function robotsTxt({ sitemaps = [], disallow = [], allow = ['/'], allowAI = true, block = [], crawlDelay, costly = [], open = false } = {}) {
@@ -274,7 +277,7 @@ function robotsTxt({ sitemaps = [], disallow = [], allow = ['/'], allowAI = true
         block = [];
         disallow = disallow.filter((d) => d && d !== '/' && d !== '/*');
         if (open) { disallow = disallow.filter(neverPage); allow = ['/']; }
-        disallow = [...new Set([...disallow, ...costly])];
+        disallow = [...new Set([...disallow, ...costly, ...SIGN_IN.filter((d) => !allow.some((a) => String(a).startsWith(d)))])];
     }
     const lines = [];
     // Content signals (contentsignals.org): with allowAI the network says yes to search, AI answers and training in so many
