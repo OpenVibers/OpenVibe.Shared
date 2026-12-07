@@ -98,6 +98,10 @@ function markdownTwin({ html, title, canonical, updated = null }) {
 
 // Paths that never have a twin, whatever they answer: sign-in, machine and private surfaces.
 const NO_TWIN = /^\/(?:api|auth|oauth|internal|admin|metrics|release-metrics|realtime|ws|mcp|_openvibe|\.well-known|shared|assets|static)(?:\/|$|\.)/i;
+// Where a page sends someone it wants to know first. It has no public page, so no twin: a crawler was sent on to /auth/login.md (4.370.1).
+const SIGN_IN = /^\/(?:login|log-in|signin|sign-in|signup|sign-up|register)(?:\/|$)/i;
+// Our own sites: every public page there has a twin too.
+const OURS = /(?:^|\.)(?:openvibe\.[a-z]+|openre\.stream|open\.shoes)$/i;
 const AUTO_MAX_BYTES = 3 * 1024 * 1024;
 const AUTO_TIMEOUT_MS = 15000;
 const AUTO_AT_ONCE = 4;
@@ -240,8 +244,13 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                 if (!own) return named ? notFound() : next();
                 if (own.location) {
                     const to = new URL(own.location, canonical);
+                    const here = to.origin === new URL(canonical).origin;
+                    const ours = here || (to.protocol === 'https:' && OURS.test(to.hostname));
+                    if (ours && (NO_TWIN.test(to.pathname) || SIGN_IN.test(to.pathname))) return named ? notFound() : next();
+                    // A moved page moves its twin, to another of our sites as well; an address that is a file already stays as it is.
+                    const twin = /\.[a-z0-9]{2,5}$/i.test(to.pathname) ? to.pathname + to.search : twinUrl(to.pathname + to.search);
                     res.statusCode = own.status;
-                    res.setHeader('Location', to.origin === new URL(canonical).origin ? twinUrl(to.pathname + to.search) : to.href);
+                    res.setHeader('Location', here ? twin : ours ? to.origin + twin : to.href);
                     return res.end();
                 }
                 if (!own.html) return named ? notFound(own.status) : next();

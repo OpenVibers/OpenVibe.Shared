@@ -21,6 +21,10 @@ app.get('/internal/state', (_req, res) => pub(res, page('SECRET STATE')));
 app.get('/data', (_req, res) => res.set('Cache-Control', 'public').json({ a: 1 }));
 app.get('/old/:id', (req, res) => res.redirect(301, `/p/${req.params.id}`));
 app.get('/away', (_req, res) => res.redirect(302, 'https://elsewhere.example/x'));
+app.get('/account', (_req, res) => res.redirect(303, '/auth/login?next=%2Faccount'));
+app.get('/members', (_req, res) => res.redirect(302, 'https://openvibe.network/login?next=x'));
+app.get('/sister', (_req, res) => res.redirect(301, 'https://openvibe.chat/vibe?a=1'));
+app.get('/file', (_req, res) => res.redirect(301, 'https://openvibe.report/data.json'));
 app.get('/gone', (_req, res) => res.status(410).set('Cache-Control', 'public').type('html').send(page('Gone')));
 app.get('/', (_req, res) => pub(res, page('Home')));
 app.use((_req, res) => res.status(404).type('html').send(page('No such page')));
@@ -69,6 +73,10 @@ app.use((_req, res) => res.status(404).type('html').send(page('No such page')));
         const moved = await get('/old/7.md'); assert.equal(moved.status, 301); assert.equal(moved.headers.get('location'), '/p/7.md');
         assert.equal((await get('/away.md')).headers.get('location'), 'https://elsewhere.example/x');
         assert.equal((await get('/gone.md')).status, 410);
+        // a page that asks for a sign-in has no public page, so no twin; one that moved to a sister site moves its twin there
+        for (const path of ['/account.md', '/members.md']) assert.equal((await get(path)).status, 404, `${path}: no crawler is sent to a sign-in`);
+        assert.equal((await get('/sister.md')).headers.get('location'), 'https://openvibe.chat/vibe.md?a=1');
+        assert.equal((await get('/file.md')).headers.get('location'), 'https://openvibe.report/data.json');
 
         // a second visit to an unchanged twin costs nothing
         const tag = (await get('/p/7.md')).headers.get('etag');

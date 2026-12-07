@@ -5,6 +5,8 @@
 - **A site's own Markdown comes first.** Since 4.368.0 a site that mounts `agent-layer` for `agent.json` alone (no `render`) had its own
   `.md` files, twins and redirects answered by the automatic ones. What the site answers itself now wins; a twin is made only
   for an address it has nothing for.
+- **A page that asks for a sign-in has no twin.** Its `.md` answered with a redirect to `/auth/login.md`; now 404.
+- **A page that moved to another OpenVibe site** sends its twin to the twin there, not to the web page.
 
 ## 4.370.0 - 2026-12-06
 
