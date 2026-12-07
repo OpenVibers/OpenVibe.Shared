@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.373.0 - 2026-12-07
+
+- **The wallet says when PayPal is free for you.** Billing's first-10 promotion (`checkout.vibes.paypal_promo`): one of the first
+  people to pay with PayPal sees "No fee: you're one of the first 10 people to pay with PayPal (N places left)", and
+  `processingFee` gives 0 for them; a card keeps its fee, and after the first ten the PayPal fee applies again.
+
 ## 4.372.0 - 2026-12-07
 
 - **The wallet quotes the fee of the way the fan pays.** With PayPal it shows PayPal's own fee, as Billing charges it from the
