@@ -13,4 +13,9 @@ assert.strictEqual(processingFee(500, { processing_fee: offer.processing_fee }, 
 assert.strictEqual(processingFee(0, offer, 'paypal'), 0);
 assert.strictEqual(processingFee(500, null, 'paypal'), 0);
 assert.strictEqual(processingFee(500, { processing_fee: { pct: 0, cents: 0 } }, 'stripe'), 0, 'no fee set');
+// one of the first ten (Billing's paypal_promo): no fee on PayPal; a card keeps its fee; none left: the PayPal fee again
+const promo = { ...offer, paypal_promo: { first: 10, left: 7, applies: true } };
+assert.strictEqual(processingFee(500, promo, 'paypal'), 0, 'the promotion');
+assert.strictEqual(processingFee(500, promo, 'stripe'), 45, 'not for a card');
+assert.strictEqual(processingFee(500, { ...offer, paypal_promo: { first: 10, left: 0, applies: false } }, 'paypal'), 70, 'after the first ten');
 console.log('wallet-paypal-fee: ok');

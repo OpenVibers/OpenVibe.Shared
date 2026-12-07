@@ -62,6 +62,8 @@
     function processingFee(cents, offer, provider) {
         if (!offer || !(cents > 0)) return 0;
         const pp = String(provider || '').toLowerCase() === 'paypal' && offer.paypal_fee;
+        // one of the first people who pay with PayPal (Billing's paypal_promo, 12-07): no fee on their first purchase
+        if (pp && offer.paypal_promo && offer.paypal_promo.applies) return 0;
         if (pp && (pp.pct || pp.cents)) {
             const step = Math.max(1, Math.round(pp.total_rounded_up_to_cents || 1));
             return Math.ceil((cents + (cents * (pp.pct || 0)) / 100 + (pp.cents || 0) - 1e-9) / step) * step - cents;
@@ -231,6 +233,8 @@
                 const cents = kind === 'vibes' ? (tier ? Math.round(quantity * tier.usd_per_bit * 100) : null) : quantity + Math.ceil(quantity * topup.fee_bps / 10000);
                 const f = cents == null ? 0 : fee(cents);
                 cost.textContent = cents == null ? 'Choose a valid amount.'
+                    : isPaypal() && offers.vibes.paypal_promo && offers.vibes.paypal_promo.applies
+                        ? `Total ${usd(cents)}. No fee: you're one of the first ${offers.vibes.paypal_promo.first} people to pay with PayPal (${offers.vibes.paypal_promo.left} ${offers.vibes.paypal_promo.left === 1 ? 'place' : 'places'} left).`
                     : f && isPaypal() ? `${usd(cents)} of Vibes + ${usd(f)} PayPal fee = ${usd(cents + f)}. PayPal costs more than a card; the total is rounded up to the next ${offers.vibes.paypal_fee.total_rounded_up_to_cents || 1}¢ and those few cents stay with OpenVibe.`
                     : f ? `${usd(cents)} of Vibes + ${usd(f)} card fee = ${usd(cents + f)}. OpenVibe adds nothing; the card fee goes to the card processor.`
                         : `Total ${usd(cents)}${kind === 'topup' && topup.fee_bps ? ' including the top-up fee' : ''}. Confirm the final total at checkout.`;
