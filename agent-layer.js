@@ -101,6 +101,8 @@ const NO_TWIN = /^\/(?:api|auth|oauth|internal|admin|metrics|release-metrics|rea
 const AUTO_MAX_BYTES = 3 * 1024 * 1024;
 const AUTO_TIMEOUT_MS = 15000;
 const AUTO_AT_ONCE = 4;
+const AUTO_WAITING = 60;
+const AUTO_WAIT_MS = 12000;
 
 /**
  * The page a twin was asked for, read from this same server as a visitor with no session would get it (4.368.0). Every public page
@@ -143,6 +145,20 @@ function publicPage(req, path) {
 function mount(app, { descriptor = {}, render, auto = true }) {
     const manifest = agentManifest(descriptor);
     let running = 0;
+    const line = [];
+    // Four pages are read at once; the rest wait their turn (4.370.0). Until then the fifth was answered 404, which tells a crawler
+    // that the page does not exist. → true with a turn, false when the line is full or the wait too long (a 503, come back later).
+    const turn = () => {
+        if (running < AUTO_AT_ONCE) { running += 1; return Promise.resolve(true); }
+        if (line.length >= AUTO_WAITING) return Promise.resolve(false);
+        return new Promise((resolve) => {
+            const entry = { go: () => { clearTimeout(entry.timer); resolve(true); } };
+            entry.timer = setTimeout(() => { const at = line.indexOf(entry); if (at >= 0) line.splice(at, 1); resolve(false); }, AUTO_WAIT_MS);
+            if (entry.timer.unref) entry.timer.unref();
+            line.push(entry);
+        });
+    };
+    const done = () => { const next = line.shift(); if (next) next.go(); else running -= 1; };
     const send = (req, res, body, { negotiated, canonical }) => {
         // The page itself is the one to index: a twin says so, or search engines count it as a duplicate.
         if (canonical) res.setHeader('Link', [res.getHeader('Link'), `<${canonical.replace(/[<>"\r\n]/g, encodeURIComponent)}>; rel="canonical"`].filter(Boolean).join(', '));
@@ -182,7 +198,17 @@ function mount(app, { descriptor = {}, render, auto = true }) {
             if (!page) {
                 if (!isTwin) return next();
                 let own = null;
-                if (auto && running < AUTO_AT_ONCE) { running += 1; try { own = await publicPage(req, path + url.search); } finally { running -= 1; } }
+                if (auto && !NO_TWIN.test(path)) {
+                    if (!(await turn())) {
+                        if (!named) return next();
+                        res.statusCode = 503;
+                        res.setHeader('Retry-After', '30');
+                        res.setHeader('Cache-Control', 'no-store');
+                        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+                        return res.end(req.method === 'HEAD' ? undefined : '# Busy\n\nAsk again in half a minute.\n');
+                    }
+                    try { own = await publicPage(req, path + url.search); } finally { done(); }
+                }
                 // A named twin that is not there is a plain 404; a page asked for by Accept alone stays the page.
                 if (!own) return named ? notFound() : next();
                 if (own.location) {
