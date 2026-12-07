@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.372.0 - 2026-12-07
+
+- **The wallet quotes the fee of the way the fan pays.** With PayPal it shows PayPal's own fee, as Billing charges it from the
+  fair-fees day (3.49 % + $0.49, the total rounded up to the next 5 cents: $5 of Vibes → $5.70), and it says so; a card keeps
+  the card fee. The quote follows the "Pay with" choice (it used the card fee for every method). `OpenVibeWallet.processingFee`.
+
 ## 4.371.0 - 2026-12-06
 
 - **A page the agent layer sends has a tag (ETag), and an unchanged one answers 304.** Its Markdown twin had one, the page itself did not, so a

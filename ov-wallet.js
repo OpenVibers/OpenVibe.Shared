@@ -54,6 +54,22 @@
      * [{ name, hosts }]) or to Billing itself. Anything else — http, a URL with a username, a foreign host — is refused.
      */
     const maker = (issuer) => { const n = String(issuer || '').replace(/^(service|app):/, '').replace(/[-_]+/g, ' ').trim(); return n ? n.charAt(0).toUpperCase() + n.slice(1) : 'OpenVibe'; };
+    /**
+     * The processor's fee on a purchase of `cents`, as Billing charges it: a card's fee by default; with PayPal, PayPal's
+     * own fee (Billing's offer names it as paypal_fee), the total rounded UP to total_rounded_up_to_cents (12-07, the
+     * owner: the fan pays PayPal's real fee, in numbers that read cleanly). 0 when no fee is set.
+     */
+    function processingFee(cents, offer, provider) {
+        if (!offer || !(cents > 0)) return 0;
+        const pp = String(provider || '').toLowerCase() === 'paypal' && offer.paypal_fee;
+        if (pp && (pp.pct || pp.cents)) {
+            const step = Math.max(1, Math.round(pp.total_rounded_up_to_cents || 1));
+            return Math.ceil((cents + (cents * (pp.pct || 0)) / 100 + (pp.cents || 0) - 1e-9) / step) * step - cents;
+        }
+        const f = offer.processing_fee;
+        return f && (f.pct || f.cents) ? Math.round((cents * (f.pct || 0)) / 100 + (f.cents || 0)) : 0;
+    }
+
     function checkoutAllowed(value, providers) {
         let url;
         try { url = new URL(String(value)); } catch { return false; }
@@ -206,17 +222,20 @@
             const cost = el('p', 'ov-wallet-muted');
             const usd = (c) => amount({ amount: c, scale: 2, currency: 'USD' });
             // The card processor's own fee is added to the price at checkout, as Billing names it: shown as its own line.
-            const fee = (c) => { const f = kind === 'vibes' && offers.vibes.processing_fee; return f && (f.pct || f.cents) && c > 0 ? Math.round((c * (f.pct || 0)) / 100 + (f.cents || 0)) : 0; };
+            // The fee follows the way the fan pays (PayPal costs more than a card, 12-07): the same rule Billing charges.
+            const fee = (c) => (kind === 'vibes' ? processingFee(c, offers.vibes, provider.value) : 0);
+            const isPaypal = () => String(provider.value).toLowerCase() === 'paypal' && !!(offers.vibes && offers.vibes.paypal_fee);
             function quote() {
                 const quantity = kind === 'vibes' ? Math.round(Number(input.value) * unit) : Number(input.value);
                 const tier = kind === 'vibes' && [...offers.vibes.price_tiers].sort((a, b) => b.min - a.min).find((t) => quantity >= t.min);
                 const cents = kind === 'vibes' ? (tier ? Math.round(quantity * tier.usd_per_bit * 100) : null) : quantity + Math.ceil(quantity * topup.fee_bps / 10000);
                 const f = cents == null ? 0 : fee(cents);
                 cost.textContent = cents == null ? 'Choose a valid amount.'
+                    : f && isPaypal() ? `${usd(cents)} of Vibes + ${usd(f)} PayPal fee = ${usd(cents + f)}. PayPal costs more than a card; the total is rounded up to the next ${offers.vibes.paypal_fee.total_rounded_up_to_cents || 1}¢ and those few cents stay with OpenVibe.`
                     : f ? `${usd(cents)} of Vibes + ${usd(f)} card fee = ${usd(cents + f)}. OpenVibe adds nothing; the card fee goes to the card processor.`
                         : `Total ${usd(cents)}${kind === 'topup' && topup.fee_bps ? ' including the top-up fee' : ''}. Confirm the final total at checkout.`;
             }
-            input.addEventListener('input', quote); quote();
+            input.addEventListener('input', quote); provider.addEventListener('change', quote); quote();
             const submit = el('button', 'ov-wallet-button is-primary', 'Continue to checkout'); submit.type = 'submit';
             form.append(amountLabel, providerLabel, cost);
             // What creators keep, and a change Billing has announced (with its date and the page that explains it).
@@ -419,7 +438,7 @@
         } catch (error) { if (seed && !disposed) { here.store = here.items = true; } message(error); }
         return session;
     }
-    const api = { open, close, amount, checkoutAllowed, GLYPHS, groupMoves };
+    const api = { open, close, amount, checkoutAllowed, processingFee, GLYPHS, groupMoves };
     root.OpenVibeWallet = api;
     if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
