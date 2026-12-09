@@ -8,6 +8,11 @@
   does not scroll; measured again when the window, the page's content or the footer itself changes size. A page taller
   than the window is left as it is. Every site that mounts the footer gets it. Test: `footer-floor-chrome.test.js`
   (fails on 4.385.0: the footer ended at 135 of 900 px).
+- **`kit.gone({ title, text, actions })`: a missing thing's page, never a bare heading** (the same owner's note: "improve
+  how error pages are … just improve the page overall"; Codex's walk of every site's 404 and missing-item pages found
+  raw JSON 404s, pages with no words on what happened and no way on). One card centred in the room the page has: the
+  mark in its 64 px tile, the heading, what happened in plain words and up to three ways on (the first primary). The
+  site answers 404 and puts it in its own layout. Test: `kit-gone.test.js`.
 
 ## 4.385.0 - 2026-12-09
 
