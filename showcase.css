@@ -307,7 +307,9 @@ html{overflow-x:clip}
 .sc-eyebrow{margin-bottom:10px;font-size:12px}
 .sc-hero h1{font-size:clamp(27px,7.6vw,34px);line-height:1.1;letter-spacing:-.8px}
 .sc-hero-lede{margin-top:10px;font-size:15.5px;line-height:1.5}
-.sc-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin-top:16px}
+.sc-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}
+/* Two to a row, and the lead button on a row of its own when the count is odd (12-09, UI note #154: three in one row wrapped each label onto two lines). No :has(). */
+.sc-actions>.sc-btn:first-child:nth-last-child(odd){grid-column:1/-1}
 .sc-actions .sc-btn{justify-content:center;min-height:46px;padding:10px 12px;font-size:14.5px;text-align:center}
 .sc-note{margin-top:10px;font-size:12px;line-height:1.45}
 .sc-stats-sec{margin-top:14px}

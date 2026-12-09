@@ -1,5 +1,28 @@
 # Changelog
 
+## 4.383.0 - 2026-12-09
+
+- **Composer panels open where the composer is** (Codex 12-09: Emoji opened nothing on openvibe.community). A site
+  that mounts the composer and moves its parts into its own server form (Community's composer.js) left the composer's
+  form detached; the Emoji, GIF and tool panels went there, off the page. Each tool now gets the form its button is in
+  (`homeForm`), so the panel opens beside the button; an ordinary mount is unchanged. Test:
+  `composer-moved-panels-chrome.test.js`.
+- **Hero buttons on a phone: two to a row** (UI note #154: three in one row wrapped each label onto two lines). The
+  showcase's actions are two columns on a phone, and the lead button takes a row of its own when the count is odd
+  (one, three, five), with no `:has()`. `test/showcase.test.js`.
+- **One live feed for every site: `ov-feed.js`** (plan 5.1; the owner, 12-05: Live's robot activity and the
+  vibe-coding feed are one system). `OVFeed.mount(list, { empty, decorate, max })` → `set(entries, { now })` keeps rows
+  by key (nothing already there is redrawn), new rows slide in, a growing ×N bumps, gone rows leave; `add(entry)`
+  merges a repeat of the top row; `tick(now)` moves the times on. Text only, and motion follows
+  `<html data-ov-motion>`. `test/ov-feed.test.js`. navbar.js's brotli budget 65.6 KB (measured 65.1).
+- **The kit's behaviour on every page that draws the kit** (UI notes #266 #267: Quest's and Food's tab strips scrolled
+  with nothing saying more was there, because those pages never loaded kit-web.js). navbar.js loads kit-web.js beside
+  itself when a page shows the kit's strips, rails, menus, sheets or copy buttons and has no copy of its own; a second
+  copy of kit-web.js does nothing. `test/kit-web-autoload.test.js`.
+- **A dev blog post's title is read once** (UI note #251: the h1's title art repeated the title in its text layers,
+  eleven copies in an accessibility snapshot). The h1's art is decorative (`aria-hidden`); the title is the h1's
+  screen-reader span. `test/devblog.test.js`.
+
 ## 4.382.0 - 2026-12-09
 
 - **OpenVibe's emotes on every site** (plan 2.4). `ov-emotes.js`, a browser file every site serves, draws whole-word

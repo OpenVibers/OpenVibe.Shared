@@ -623,6 +623,13 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
     // from beside this file; without it, a plain <dialog>.
     const COMPOSER_REV = { 'ov-window.js': '55f98e14ef27', 'ov-capture.js': '6bdc48bfd415', 'ov-picker.js': '22958b13f9fc', 'ov-emotes.js': '8a9af7a779ad' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
+    // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
+    // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
+    // and the Emoji, GIF and tool panels were added there, off the page: Emoji opened nothing (Codex 12-09).
+    function homeForm(node, form) {
+        const f = node && node.isConnected && typeof node.closest === 'function' ? node.closest('form') : null;
+        return f || form;
+    }
     // 4.382.0 (plan 2.4): OpenVibe's emotes for the Emoji panel, from ov-emotes.js beside this file.
     function needEmotes() {
         return new Promise((ok) => {
@@ -1338,7 +1345,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             i.click();
             setTimeout(() => { if (i.isConnected) i.remove(); }, 300000);
         }
-        function runTool(t) { closeSheet(true); try { if (typeof t.run === 'function') t.run(ctx, more, form); else pick(t); } catch (err) { console.error(err); } }
+        function runTool(t) { closeSheet(true); try { if (typeof t.run === 'function') t.run(ctx, more, homeForm(more, form)); else pick(t); } catch (err) { console.error(err); } }
         function openSheet(ev) {
             if (sheet) { closeSheet(); return; }
             const e = env(), spec = plusSpec();
@@ -1405,7 +1412,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             } else {
                 sheet = el('div', 'ovc-tray ovc-add-inline'); sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Add to this');
                 sheet.appendChild(body);
-                form.appendChild(sheet);   // inside the box, under its row: nothing can clip it
+                homeForm(more, form).appendChild(sheet);   // inside the box, under its row: nothing can clip it
                 sheet.addEventListener('keydown', (e2) => { if (e2.key === 'Escape') { closeSheet(); more.focus(); } });
             }
             more.setAttribute('aria-expanded', 'true');
@@ -2150,7 +2157,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             if (typeof t.run !== 'function' && t.accept === undefined) continue;
             const b = el(typeof t.run === 'function' ? 'button' : 'label', `ovt-btn ovc-t-${id}`, svg(t.path || IC.slash));
             b.title = t.label; b.setAttribute('aria-label', t.label);
-            if (typeof t.run === 'function') { b.type = 'button'; b.addEventListener('click', () => { const c = ctxOf(); if (c) t.run(c, b, form); }); }
+            if (typeof t.run === 'function') { b.type = 'button'; b.addEventListener('click', () => { const c = ctxOf(); if (c) t.run(c, b, homeForm(b, form)); }); }
             else {
                 const input = el('input'); input.type = 'file'; input.multiple = true; input.tabIndex = -1;
                 const acc = o.accept != null && id !== 'photo' ? o.accept : t.accept;
