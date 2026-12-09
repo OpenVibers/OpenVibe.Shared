@@ -7,6 +7,9 @@
   leaves; before, focus fell to the page body. The session panel's Auto · Chat · Agent · Code are one Tab stop (the
   checked mode) and the arrows move between them and pick one. Tests: `navbar-dd-escape-chrome.test.js`,
   `session-modes-chrome.test.js`.
+- **Tab out of a drop list (the site's pages under its name) keeps your place** (UI note #205): Tab closed the list with
+  focus on its next row, removed a moment later, so focus fell to the page; it closes onto its button and Tab goes on
+  from there. Test: `ov-drop-chrome.test.js`.
 - **Composer panels stay above the phone's bottom bar** (Codex 12-09 at 390, after 4.384.0: the Emoji panel opened
   down but ended under the app bar; the GIF search sat behind it). `fitPanel` measures its floor at the app bar's top
   (`.ovnav-appbar`), scrolls the page up when there is too little room under the button, caps the panel's height
