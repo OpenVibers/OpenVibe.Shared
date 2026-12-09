@@ -450,6 +450,8 @@ textarea.ovc-tools-in { min-height: 64px; padding: 8px 12px; resize: vertical; }
 .ovc-tools-out { margin: 0; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: 12px; background: var(--bg-primary, rgba(0, 0, 0, .2)); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 html[data-ov-motion=off] .ovc-tools-switch, html[data-ov-motion=off] .ovc-tools-switch::after { transition: none; }
 .ovc-emoji button { width: 38px; height: 38px; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
+.ovc-emotes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.ovc-emotes img { width: 26px; height: 26px; object-fit: contain; display: block; margin: auto; }
 .ovc-emoji button:hover, .ovc-emoji button:focus-visible { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 14%, transparent); }
 @media (max-width: 480px) { .ovc-v2.ovt-composer { padding: 12px 12px 8px; } .ovc-emoji { grid-template-columns: repeat(7, 38px); } .ovc-v2 .ovt-send { padding: 0 16px; } }
 html[data-ov-motion=off] .ovc-emoji { animation: none; }
@@ -619,8 +621,20 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '55f98e14ef27', 'ov-capture.js': '6bdc48bfd415', 'ov-picker.js': '22958b13f9fc' };
+    const COMPOSER_REV = { 'ov-window.js': '55f98e14ef27', 'ov-capture.js': '6bdc48bfd415', 'ov-picker.js': '22958b13f9fc', 'ov-emotes.js': '8a9af7a779ad' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
+    // 4.382.0 (plan 2.4): OpenVibe's emotes for the Emoji panel, from ov-emotes.js beside this file.
+    function needEmotes() {
+        return new Promise((ok) => {
+            if (root.OVEmotes) return ok(root.OVEmotes);
+            const m = /^(https?:\/\/[^?#]*\/)ov-composer(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
+            if (!m) return ok(null);
+            const sc = document.createElement('script');
+            sc.src = m[1] + 'ov-emotes.js' + (COMPOSER_REV['ov-emotes.js'] ? '?v=' + COMPOSER_REV['ov-emotes.js'] : '');
+            sc.onload = () => ok(root.OVEmotes || null); sc.onerror = () => ok(null);
+            document.head.appendChild(sc);
+        });
+    }
     function needWindow() {
         return new Promise((ok) => {
             if (root.OVWindow) return ok(root.OVWindow);
@@ -1600,6 +1614,23 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
                 let panel = form.querySelector('.ovc-emoji');
                 if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) panel.querySelector('button').focus(); return; }
                 panel = el('div', 'ovc-emoji'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Emoji');
+                // OpenVibe's emotes first (plan 2.4): the code goes in as a word, as in chat, and every site that marks
+                // people's words with data-ov-emotes draws it as its picture.
+                const own = el('div', 'ovc-emotes'); own.setAttribute('role', 'group'); own.setAttribute('aria-label', 'OpenVibe emotes');
+                panel.appendChild(own);
+                needEmotes().then((E) => (E ? E.list() : [])).then((list) => {
+                    (list || []).forEach((e) => {
+                        const b = el('button'); b.type = 'button'; b.title = e.code; b.setAttribute('aria-label', e.title);
+                        const img = el('img'); img.src = e.url; img.alt = ''; img.width = 26; img.height = 26; img.decoding = 'async';
+                        b.appendChild(img);
+                        b.addEventListener('click', () => {
+                            const before = ctx.text ? ctx.text.value.slice(0, ctx.text.selectionStart) : '';
+                            ctx.insert(`${before && !/\s$/.test(before) ? ' ' : ''}${e.code} `); panel.hidden = true;
+                        });
+                        own.appendChild(b);
+                    });
+                    if (!own.childElementCount) own.remove();
+                }).catch(() => own.remove());
                 EMOJI.forEach((e) => {
                     const b = el('button'); b.type = 'button'; b.textContent = e; b.setAttribute('aria-label', e);
                     b.addEventListener('click', () => { ctx.insert(e); panel.hidden = true; });
