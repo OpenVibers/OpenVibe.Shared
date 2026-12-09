@@ -1357,10 +1357,18 @@ function readableText(color, surfaces, mode, min = 4.5) {
     return toHex(c);
 }
 
+// Lines read against the cards they edge: --border at 1.3:1 on --bg-card, openvibe.design's "Lines against cards"
+// (12-09, Codex's walk: the studio's own check failed on the default Vibe at 1.24 and on Abyss at 1.14, and on 23 of 50
+// themes). Held like the text tokens: a border under the floor moves toward white (dark themes) or black (light ones)
+// just far enough; one that reads stays exactly as the theme set it.
+const BORDER_FLOOR = 1.3;
+
 function deriveTokens(vars, mode) {
     const out = { ...vars };
     const surfaces = SURFACES.map((k) => hexToRgb(vars[k])).filter(Boolean);
     for (const k of TEXT_TOKENS[mode === 'light' ? 'light' : 'dark']) if (out[k]) out[k] = readableText(out[k], surfaces, mode);
+    const card = hexToRgb(vars['--bg-card']);
+    if (out['--border'] && card) out['--border'] = readableText(out['--border'], [card], mode, BORDER_FLOOR);
     for (const k of STATUS_TOKENS) {
         const c = out[k] || STATUS_DEFAULTS[k];
         if (c && !out[`${k}-text`]) out[`${k}-text`] = readableText(c, surfaces, mode);
@@ -1425,6 +1433,7 @@ module.exports = {
     DEFAULT_THEME,
     DEFAULT_VARS,
     deriveTokens,
+    BORDER_FLOOR,
     readableText,
     TEXT_TOKENS,
     STATUS_TOKENS,

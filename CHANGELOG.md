@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.375.0 - 2026-12-09
+
+- **Lines read against cards, on every theme.** openvibe.design's own "Lines against cards" check (1.3:1) failed on
+  the default Vibe (1.24) and on Abyss (1.14), 23 of the 50 themes (Codex's walk, 12-08). `deriveTokens` now holds
+  `--border` at 1.3:1 on `--bg-card` the way it holds the text tokens: a border under the floor moves toward white
+  (dark themes) or black (light ones) just far enough, and one that already read is left as set. Vibe's lines go from
+  #1f2d47 to #23314b, Abyss's from #1a1a1a to #282828; the loader's rows are regenerated. `theme-border-floor` checks
+  every theme and the loader.
+
 ## 4.374.0 - 2026-12-09
 
 - **Your Vibes, never a Balance (D13; the owner 12-09: "account balance is called vibes basically, they're the
