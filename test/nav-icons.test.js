@@ -19,7 +19,8 @@ const ICONS = require('../nav-icons');
 // same-site links are prefetched on hover.
 // 57.4 KB (4.260.0, 2026-11-15): the bar keeps a renewed sign-in and renews a refused one (the owner: "All my chat
 // messages disappeared").
-const NAVBAR_BROTLI_BUDGET = 65.6 * 1024;   // 65.6 KB (4.383.0, 2026-12-09: navbar.js loads kit-web.js for kit markup and ov-emotes.js for emote words; measured 65.1; budgets grow for a feature)
+const NAVBAR_BROTLI_BUDGET = 66.0 * 1024;   // 66.0 KB (4.386.0, 2026-12-09: a dropdown opens when asked, ArrowDown and aria-expanded on its link (UI notes #199 #201); measured 65.6; budgets grow for a feature)
+// Before: NAVBAR_BROTLI_BUDGET = 65.6 * 1024;   // 65.6 KB (4.383.0, 2026-12-09: navbar.js loads kit-web.js for kit markup and ov-emotes.js for emote words; measured 65.1; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 65.0 * 1024;   // 65.0 KB (4.369.0, 2026-12-06: a crawler gets the bar without its extras; CI measured 64.64. 64.6: 4.360.0, 2026-12-04: one currency, Vibes read at their scale in the menu and chips; CI measured 64.3. 4.352.0: 64.3, 2026-11-29: field rings read after layout; CI measured 64.1. 4.351.0: 64.0, 4.347.0: 63.6; budgets grow for a feature)
 // Before: 62.8 * 1024;   // 62.8 KB (4.343.0, 2026-11-28: the watchers read only what changed and let go of what left the page; CI measured 62.6; budgets grow for a feature)
 // Before: 62.2 * 1024;   // 62.2 KB (4.334.0, 2026-11-21: the links and the More menu polished, a drawn chevron and its styles (the owner: "make it look nicer … using our icons"); CI measured 61.4+; budgets grow for a feature)

@@ -142,7 +142,7 @@
             }
             .openvibe-navbar .ovnav-dd { position: relative; display: inline-flex; flex: none; }
             .openvibe-navbar .ovnav-dd-menu { display: none; position: fixed; top: 56px; left: 0; min-width: 220px; padding: 6px; border-radius: 16px; z-index: 1002; transform-origin: top left; animation: ovnav-dd-in .18s cubic-bezier(.2, .8, .2, 1) both; background: var(--bg-elevated, var(--bg-secondary, #111826)); border: 1px solid var(--border, rgba(255,255,255,.12)); box-shadow: 0 18px 44px rgba(0,0,0,.45); flex-direction: column; gap: 2px; }
-            .openvibe-navbar .ovnav-dd:hover .ovnav-dd-menu, .openvibe-navbar .ovnav-dd.open .ovnav-dd-menu, .openvibe-navbar .ovnav-dd:focus-within .ovnav-dd-menu { display: flex; }
+            .openvibe-navbar .ovnav-dd:hover .ovnav-dd-menu, .openvibe-navbar .ovnav-dd.open .ovnav-dd-menu, .openvibe-navbar .ovnav-dd-menu:focus-within { display: flex; }
             .openvibe-navbar .ovnav-dd.is-dismissed .ovnav-dd-menu { display: none; }
             @keyframes ovnav-dd-in { from { opacity: 0; transform: translateY(calc(-6px * var(--ov-move, 1))) scale(.98); } to { opacity: 1; transform: none; } }
             html[data-ov-motion=off] .openvibe-navbar .ovnav-dd-menu { animation: none; }
@@ -327,7 +327,7 @@
             .openvibe-navbar-links a .icon svg { width: 20px; height: 20px; }
             .openvibe-navbar-links a.active .icon, .openvibe-navbar-links a:hover .icon { opacity: 1; }
             .openvibe-navbar .ovnav-caret { flex: none; width: 16px; height: 16px; margin: 0 -3px 0 -2px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .75; transition: transform .2s cubic-bezier(.2, 1.2, .3, 1); }
-            .openvibe-navbar .ovnav-dd.open > a .ovnav-caret, .openvibe-navbar .ovnav-dd:hover > a .ovnav-caret, .openvibe-navbar .ovnav-dd:focus-within > a .ovnav-caret { transform: rotate(180deg); }
+            .openvibe-navbar .ovnav-dd.open > a .ovnav-caret, .openvibe-navbar .ovnav-dd:hover > a .ovnav-caret { transform: rotate(180deg); }
             .openvibe-navbar .ovnav-dd-menu a.ovnav-sublink { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 14.5px; font-weight: 600; color: var(--text-primary, #e6edf7); }
             .openvibe-navbar .ovnav-dd-menu a.ovnav-sublink .icon { width: 20px; height: 20px; color: var(--text-secondary, #a8b3c4); }
             .openvibe-navbar .ovnav-dd-menu a.ovnav-sublink:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); }
@@ -707,7 +707,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '4bd99c78603c', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '8ad5015e5869', 'dock.js': '113849010d64', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '9db01a5d83b6', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e8c54cfe5682', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '5e26098076c7', 'ov-wallet.css': 'f7eb95cfe444', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '7b7587104075', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '8d5f2acf686f', 'ov-run.js': '23a082a5dbea', 'ov-composer.js': '8b0c38b6f89b', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'c5846e731ff8', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '4bd99c78603c', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '8ad5015e5869', 'dock.js': '113849010d64', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '9db01a5d83b6', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e8c54cfe5682', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '5e26098076c7', 'ov-wallet.css': 'f7eb95cfe444', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '715766eafa32', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '8d5f2acf686f', 'ov-run.js': '23a082a5dbea', 'ov-composer.js': '8b0c38b6f89b', 'items.js': '321850a5bd67', 'items.css': 'ccb30dc20cd1', 'ov-session.js': 'a85f3a5e598d', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -1680,9 +1680,27 @@
                 dd.classList.remove('open'); dd.classList.add('is-dismissed');
                 opener.focus();
             });
-            dd.addEventListener('focusout', (e) => { if (!dd.contains(e.relatedTarget)) undo(); });
+            dd.addEventListener('focusout', (e) => { if (!dd.contains(e.relatedTarget)) { undo(); dd.classList.remove('open'); } });
             dd.addEventListener('pointerenter', undo);
             opener.addEventListener('click', undo);
+            // 4.386.0 (UI notes #199 #201, Codex 12-09 on Exchange and Deals): a dropdown opens when it is asked to, not
+            // when its link takes focus; Tab from More went straight into Rankings without More being opened. The menu
+            // shows on hover, when opened (Enter on More, a tap) or while focus is inside it; ArrowDown on the link opens it
+            // and goes to its first entry; focus leaving the dropdown closes it; the link says whether it is open.
+            opener.setAttribute('aria-expanded', dd.classList.contains('open') ? 'true' : 'false');
+            if (typeof MutationObserver === 'function') {
+                new MutationObserver(() => opener.setAttribute('aria-expanded', dd.classList.contains('open') ? 'true' : 'false'))
+                    .observe(dd, { attributes: true, attributeFilter: ['class'] });
+            }
+            opener.addEventListener('keydown', (e) => {
+                if (e.key !== 'ArrowDown' || e.altKey || e.ctrlKey || e.metaKey) return;
+                const first = dd.querySelector(':scope > .ovnav-dd-menu a[href], :scope > .ovnav-dd-menu button');
+                if (!first) return;
+                e.preventDefault();
+                nav.querySelectorAll('.ovnav-dd.open').forEach((x) => { if (x !== dd) x.classList.remove('open'); });
+                undo(); dd.classList.add('open'); placeDd(dd);
+                first.focus();
+            });
         });
         // Dropdowns are fixed under their link: the links row scrolls sideways and would clip them.
         const placeDd = (dd) => {

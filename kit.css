@@ -484,6 +484,14 @@ html[data-ov-motion=off] .ovk-switch, html[data-ov-motion=off] .ovk-switch::afte
 .ovk-empty > .ovk-i { width: 28px; height: 28px; }
 .ovk-empty.ovk-empty p { margin: 0; max-width: 46ch; }
 .ovk-empty .ovk-empty-title { color: var(--ovk-text); font-weight: 750; }
+/* kit.gone (4.386.0): a missing thing, one card centred in the room the page has, never a bare heading. */
+.ovk-gone { display: grid; place-items: center; min-height: min(62vh, 560px); padding: 24px 0; text-align: center; }
+.ovk-gone-card { display: grid; justify-items: center; gap: 12px; max-width: 520px; min-width: 0; }
+.ovk-gone-mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: var(--ovk-radius); color: var(--ovk-accent); background: color-mix(in srgb, var(--ovk-accent) 14%, transparent); }
+.ovk-gone-mark > .ovk-i { width: 34px; height: 34px; }
+.ovk-gone .ovk-gone-title { margin: 4px 0 0; font-size: clamp(22px, 4vw, 30px); line-height: 1.2; text-wrap: balance; color: var(--ovk-text); }
+.ovk-gone .ovk-gone-text { margin: 0; max-width: 46ch; color: var(--ovk-muted); line-height: 1.55; }
+.ovk-gone .ovk-gone-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 10px 0 0; }
 /* A tone is a lean and a glow, never a coloured bar (4.196.0; the owner, 2026-11-10: "instead of just like this red and
    crappy border … shadow, glow … something nice. Also add some icons"). A notice leans toward its tone from the side its
    icon is on, carries a hairline tinted with it and a soft glow in it; its icon sits in a round chip of the tone. The same

@@ -27,6 +27,7 @@
  *   kit.dock({ action, name, placeholder, label })               the composer pinned at the bottom
  *   kit.stats([[1234, 'messages this week'], …])                 a strip of numbers (scrolls sideways on phones)
  *   kit.empty({ title, text, action: { href, label } }) · kit.notice({ kind, text }) · kit.more({ label, items })
+ *   kit.gone({ title, text, actions: [{ href, label }] })   a missing thing's page body (the site answers 404)
  *   kit.button({ href | type, label, icon, kind }) · kit.share({ title, url, kind, id }) · kit.askAgent({ text }) · kit.iconButton(…) · kit.chips(…) · kit.seg(…) · kit.segmented(…) · kit.icon(name)
  *   kit.mark({ name, src, hue, square }) · kit.when(ts) → { iso, text } · kit.esc(text) · kit.ICONS (names)
  *   kit.mediaW(url, width)                                      a Media object at a resize width (64/96/160/320/480/640)
@@ -668,6 +669,22 @@
     };
     /** What an empty list says: a title, one line, and the one thing to do next. */
     const empty = ({ title = '', text = '', action: act = null, icon: ic = '' } = {}) => `<div class="ovk-empty">${ic ? icon(ic) : ''}${title ? `<p class="ovk-empty-title">${esc(title)}</p>` : ''}${text ? `<p>${esc(text)}</p>` : ''}${act ? button({ href: act.href, label: act.label, kind: act.kind || 'primary', icon: act.icon || '' }) : ''}</div>`;
+    /**
+     * A thing that is not here: a missing page, stream, video or post (4.386.0; the owner, 12-09, on OpenRestream's
+     * "Stream not found": "improve how error pages are … just improve the page overall"). One card centred in the room
+     * the page has: the mark, the heading, what happened in plain words, and the ways on (the first is the primary
+     * button). The page answers 404 itself; this is its body, inside the site's own layout (bar and footer).
+     *   kit.gone({ title: 'Stream not found', text: 'It was deleted, or it is another account's.',
+     *              actions: [{ href: '/streams', label: 'Your streams' }, { href: '/', label: 'Home' }] })
+     */
+    const gone = ({ title = 'Not found', text = '', actions = [], icon: ic = 'help', headingLevel = 1 } = {}) => {
+        const h = headingLevel === 2 ? 'h2' : 'h1';
+        const ways = (Array.isArray(actions) ? actions : []).filter((a) => a && a.href && a.label).slice(0, 3)
+            .map((a, i) => button({ href: a.href, label: a.label, kind: a.kind || (i === 0 ? 'primary' : 'ghost') })).join('');
+        return `<section class="ovk-gone" aria-labelledby="ovk-gone-h"><div class="ovk-gone-card"><span class="ovk-gone-mark" aria-hidden="true">${icon(ic)}</span>`
+            + `<${h} id="ovk-gone-h" class="ovk-gone-title">${esc(title)}</${h}>${text ? `<p class="ovk-gone-text">${esc(text)}</p>` : ''}`
+            + `${ways ? `<p class="ovk-gone-ways">${ways}</p>` : ''}</div></section>`;
+    };
     /** A notice in the page: kind 'ok' | 'error' | 'info' | 'warn'; errors are announced (role=alert). */
     const notice = ({ kind = 'info', text = '', html = null } = {}) => `<p class="ovk-notice ovk-notice--${esc(kind)}" role="${kind === 'error' ? 'alert' : 'status'}">${icon(kind === 'ok' ? 'check' : kind === 'error' || kind === 'warn' ? 'alert' : 'info')}<span>${html != null ? html : esc(text)}</span></p>`;
     /** A block of code people copy: the copy button in its corner (shown by kit.enhance), never taller than half a screen. */
@@ -1181,7 +1198,7 @@
         skeleton,
         esc, url, mediaW, icon, tile, ICONS, PATHS, KIT_PATHS, when, hueOf, mark, button, share, askAgent, iconButton, action, badge, dot, card, rail, CARD_RATIO,
         head, pageHead, tabs, tabOf, list, row, section, fold, more, sidebar, sidebarButton, withSidebar,
-        switchRow, rangeRow, selectRow, seg, segmented, chips, saveBar, find, dock, stats, labels, labelsAttr, LABEL_NAMES, empty, notice, snippet, sheet, sheetButton,
+        switchRow, rangeRow, selectRow, seg, segmented, chips, saveBar, find, dock, stats, labels, labelsAttr, LABEL_NAMES, empty, gone, notice, snippet, sheet, sheetButton,
         enhance, VERSION: 2,
         num, steps, table, chart, rank, meter, drop, receipt, page,
         toolHead, toolInput, tries, answer, family, tool,

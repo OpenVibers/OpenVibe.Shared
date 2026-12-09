@@ -1,5 +1,32 @@
 # Changelog
 
+## 4.386.0 - 2026-12-09
+
+- **The footer sits at the window's bottom on a short page** (the owner, 12-09, on OpenRestream's "Stream not found":
+  "kinda ugly if the page height isnt tall enough … the footer aint out here looking weird"). On a page shorter than the
+  window, the footer's top margin takes exactly the missing height, so the room goes above the footer and the page still
+  does not scroll; measured again when the window, the page's content or the footer itself changes size. A page taller
+  than the window is left as it is. Every site that mounts the footer gets it. Test: `footer-floor-chrome.test.js`
+  (fails on 4.385.0: the footer ended at 135 of 900 px).
+- **`kit.gone({ title, text, actions })`: a missing thing's page, never a bare heading** (the same owner's note: "improve
+  how error pages are … just improve the page overall"; Codex's walk of every site's 404 and missing-item pages found
+  raw JSON 404s, pages with no words on what happened and no way on). One card centred in the room the page has: the
+  mark in its 64 px tile, the heading, what happened in plain words and up to three ways on (the first primary). The
+  site answers 404 and puts it in its own layout. Test: `kit-gone.test.js`.
+- **A navbar dropdown opens when asked, not when its link takes focus** (UI notes #199 #201, Codex 12-09 on Exchange
+  and Deals: Tab went from More straight into Rankings without More being opened). The menu shows on hover, when opened
+  (Enter on More, a tap) or while focus is inside it; ArrowDown on the link opens it and goes to its first entry; focus
+  leaving the dropdown closes it; the link carries aria-expanded. The navbar budget is 66.0 KB brotli (measured 65.6).
+  Tests: `navbar-dd-keyboard-chrome.test.js` (real key presses; fails on 4.385.0), `navbar-dd-escape-chrome.test.js`.
+- **Tab into a search box goes on** (UI note #202, Codex 12-09 on Reviews: "Tab … focuses the search input; another Tab
+  stays on the exact same input"). The trending line in an empty box took the first Tab. Someone who Tabs into the box
+  is moving through the page, so Tab goes on and → takes the line (its hint shows →); clicked into, Tab takes it as
+  before. On openvibe.reviews with this file: one stop on the box, then Search. Test: `trending-box-chrome.test.js`.
+- **The Code start screen on a small phone** (UI notes #172 #174, Codex 12-09 at 320 px: "Set it…" and "Cod…" cut, the
+  tiles running under the composer). Your AI, alone on its row, takes the row; under 380 px the tiles are tighter and a
+  value may take two lines rather than be cut. At 320: no value cut, the last tile ends above the mode strip. Test:
+  `session-tiles-narrow-chrome.test.js` (fails on 4.385.0).
+
 ## 4.385.0 - 2026-12-09
 
 - **Keyboard: Escape in a navbar dropdown, and the session's mode radios** (Codex's triage 12-09, UI notes #197 #198).
