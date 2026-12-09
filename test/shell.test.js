@@ -116,7 +116,7 @@ assert.ok(withSummary.indexOf('</head>') < withSummary.indexOf('<noscript><secti
     const withIcon = shell.page({ name: 'OpenVibe.Email', service: 'mail', body: '' });
     const icons = withIcon.match(/<link rel="icon"[^>]*>/g) || [];
     assert.equal(icons.length, 1, 'one tab icon');
-    assert.match(icons[0], /type="image\/svg\+xml" data-ov-icon="[a-z0-9-]+" href="data:image\/svg\+xml,%3Csvg/, 'an inline SVG of the mark');
+    assert.match(icons[0], /type="image\/svg\+xml" data-ov-icon="[a-z0-9-]+" href="\/shared\/favicon\/[a-z0-9-]+\.svg\?v=[0-9a-f]+"/, "the mark at a served address a crawler can fetch (4.379.0)");
     assert.ok(!/['"<>]/.test(icons[0].slice(icons[0].indexOf('href="') + 6, -2)), 'the data URI is fully encoded');
     assert.ok(withIcon.indexOf(icons[0]) < withIcon.indexOf('</head>'), 'in the head');
     const own = shell.page({ name: 'X', service: 'mail', head: '<link rel="icon" href="/icon.svg">', body: '' });

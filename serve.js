@@ -43,6 +43,8 @@ function url(name, base = '/shared') {
 }
 
 const MANIFEST_RE = /^manifest\/([a-z0-9][a-z0-9-]{0,40})\.webmanifest$/;
+// A site's tab icon (4.379.0, app-icon.faviconUrl): the SVG app-icon.favicon draws, at an address a crawler can fetch.
+const FAVICON_RE = /^favicon\/([a-z0-9][a-z0-9-]{0,40})\.svg$/;
 
 /** `short_name` is the part after "OpenVibe." when that fits in 12 characters; otherwise the full name. */
 function shortName(name) {
@@ -148,6 +150,19 @@ function handler() {
             if (req.headers['if-none-match'] === `"${hash}"`) { res.statusCode = 304; return res.end(); }
             if (req.method === 'HEAD') return res.end();
             return res.end(json);
+        }
+
+        // /favicon.ico (4.379.0): nginx sends a site's /favicon.ico here (snippets/ov-traffic.conf); the icon of the
+        // host asked, as an SVG, which every browser and Google read whatever the name says.
+        const fav = name === 'favicon.ico' ? [name, require('./app-icon').siteForHost(req.hostname || (req.headers && req.headers.host))] : FAVICON_RE.exec(name);
+        if (fav) {
+            const svg = require('./app-icon').favicon({ site: fav[1] });
+            const hash = hashAsset(svg);
+            res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+            cacheHeaders(res, name, hash, vOf(req));
+            if (req.headers['if-none-match'] === `"${hash}"`) { res.statusCode = 304; return res.end(); }
+            if (req.method === 'HEAD') return res.end();
+            return res.end(svg);
         }
 
         if (!files.isBrowserFile(name) && !social.isCard(name) && !appIcons.isIcon(name)) return next();

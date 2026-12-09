@@ -141,8 +141,8 @@ function faviconLink(o) {
     const service = siteId(o) || 'network';
     const known = appIcons.site(service);
     const variant = String((known && known.icon) || service).replace(/[^a-z0-9-]/g, '');
-    const uri = 'data:image/svg+xml,' + encodeURIComponent(require('./app-icon').favicon({ site: variant })).replace(/'/g, '%27');
-    return `<link rel="icon" type="image/svg+xml" data-ov-icon="${esc(variant)}" href="${uri}">`;
+    // 4.379.0: the served address, which a search engine can fetch (a data: URL it cannot); theme-loader.js repaints it.
+    return `<link rel="icon" type="image/svg+xml" data-ov-icon="${esc(variant)}" href="${esc(require('./app-icon').faviconUrl(variant))}">`;
 }
 
 // The shared navbar's script is deferred and mounts into the page's #navbar-mount: the mount holds the bar's 52px from
