@@ -121,6 +121,7 @@ const STYLES = Object.freeze([
     'showcase.css',         // openvibe-shared/showcase's sections + the ring icons (generated: scripts/build-styles.js)
     'ov-parts.css',         // a page's sections as tabs on a phone, alone (showcase.parts(); generated: scripts/build-styles.js; 4.228.0)
     'devblog.css',          // devblog.js's look, for a page that links it (generated: scripts/build-styles.js; 4.348.0)
+    'ov-feed.css',          // ov-feed.js's look as a file, for a page whose CSP refuses an injected <style> (generated; 4.384.0)
     'items.css',            // Live's name effects for items.js (live.name_effect.css@1)
     'profile-panel.css',    // the panel profile-panel.js draws
     'player.css',           // player.js's controls

@@ -630,6 +630,23 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         const f = node && node.isConnected && typeof node.closest === 'function' ? node.closest('form') : null;
         return f || form;
     }
+    // 4.384.0: a tool's panel opens above the box when it fits on screen; when it would start above the top (a reply box
+    // low in a long server form, Codex 12-09 on openvibe.community: the Emoji panel's top at y -28, its first row behind
+    // the site bar) it opens under the button that opened it, as tall as the screen allows.
+    function fitPanel(panel, button, form) {
+        if (!panel || panel.hidden || typeof panel.getBoundingClientRect !== 'function') return;
+        panel.style.top = ''; panel.style.bottom = ''; panel.style.maxHeight = '';
+        const bar = document.querySelector('.openvibe-navbar, #navbar-mount nav');
+        const ceiling = Math.max(0, bar && bar.getBoundingClientRect ? bar.getBoundingClientRect().bottom : 0) + 6;
+        const r = panel.getBoundingClientRect();
+        if (r.top >= ceiling || !button || typeof button.getBoundingClientRect !== 'function') return;
+        const f = form.getBoundingClientRect(), b = button.getBoundingClientRect();
+        panel.style.bottom = 'auto';
+        panel.style.top = `${Math.round(b.bottom - f.top + 8)}px`;
+        const room = (window.innerHeight || document.documentElement.clientHeight) - (b.bottom + 8) - 8;
+        if (room > 120) panel.style.maxHeight = `${Math.floor(room)}px`;
+        if (typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ block: 'nearest' });
+    }
     // 4.382.0 (plan 2.4): OpenVibe's emotes for the Emoji panel, from ov-emotes.js beside this file.
     function needEmotes() {
         return new Promise((ok) => {
@@ -1619,7 +1636,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             label: 'Emoji', path: IC.smile,
             run(ctx, button, form) {
                 let panel = form.querySelector('.ovc-emoji');
-                if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) panel.querySelector('button').focus(); return; }
+                if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { fitPanel(panel, button, form); panel.querySelector('button').focus(); } return; }
                 panel = el('div', 'ovc-emoji'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Emoji');
                 // OpenVibe's emotes first (plan 2.4): the code goes in as a word, as in chat, and every site that marks
                 // people's words with data-ov-emotes draws it as its picture.
@@ -1646,6 +1663,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
                 panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { panel.hidden = true; button.focus(); } });
                 document.addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) panel.hidden = true; });
                 form.appendChild(panel);
+                fitPanel(panel, button, form);
                 panel.querySelector('button').focus();
             },
         },
@@ -1666,7 +1684,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
     function openGifs(ctx, button, form) {
         styles();
         let panel = form.querySelector('.ovc-gif');
-        if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) panel.querySelector('input').focus(); return; }
+        if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { fitPanel(panel, button, form); panel.querySelector('input').focus(); } return; }
         panel = el('div', 'ovc-gif'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'GIFs');
         const box = el('input'); box.type = 'search'; box.placeholder = 'Search GIFs'; box.setAttribute('aria-label', 'Search GIFs'); box.setAttribute('enterkeyhint', 'search');
         const grid = el('div', 'ovc-gif-grid');
@@ -1711,6 +1729,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { panel.hidden = true; button.focus(); } });
         document.addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) panel.hidden = true; });
         form.appendChild(panel);
+        fitPanel(panel, button, form);
         box.focus();
         load('');
     }
