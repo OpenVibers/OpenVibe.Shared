@@ -28,28 +28,26 @@ const server = http.createServer((req, res) => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-navdd-'));
     const browser = await h.launch({ tmpDir });
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
         const page = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 700 });
         await page.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
-        const end = Date.now() + 6000;
-        while (Date.now() < end && !(await page.evaluate("!!document.querySelector('.ovnav-dd .ovnav-dd-menu a')"))) await wait(100);
-        assert.ok(await page.evaluate("!!document.querySelector('.ovnav-dd .ovnav-dd-menu a')"), 'More has its links');
-        const shown = "(() => { const m = document.querySelector('.ovnav-dd .ovnav-dd-menu'); return getComputedStyle(m).display !== 'none'; })()";
+        const shown = "(() => { const m = document.querySelector('.ovnav-dd .ovnav-dd-menu'); return !!m && getComputedStyle(m).display !== 'none'; })()";
+        await h.eventually(async () => assert.ok(await page.evaluate("!!document.querySelector('.ovnav-dd .ovnav-dd-menu a')"), 'More has its links'));
         // As a keyboard person gets there: Tab onto More (the menu opens on focus-within), then into its first link.
         await page.evaluate("document.querySelector('.ovnav-dd > a').focus(); 1");
-        await wait(30);
+        await h.eventually(async () => assert.ok(await page.evaluate(shown), 'focus on More opens the menu'));
         await page.evaluate("document.querySelector('.ovnav-dd .ovnav-dd-menu a').focus(); 1");
+        await h.eventually(async () => assert.equal(await page.evaluate("document.activeElement.textContent.trim()"), 'Run locally', 'on Run locally'));
         assert.ok(await page.evaluate(shown), 'focus inside keeps the menu open');
-        assert.equal(await page.evaluate("document.activeElement.textContent.trim()"), 'Run locally', 'on Run locally');
         await page.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); 1");
-        await wait(50);
-        const after = await page.evaluate("({ id: document.activeElement && document.activeElement.getAttribute('data-link-id'), body: document.activeElement === document.body })");
-        assert.equal(after.body, false, 'focus is not lost to the page');
-        assert.equal(after.id, 'ovnav-more', 'focus is back on More');
+        await h.eventually(async () => {
+            const after = await page.evaluate("({ id: document.activeElement && document.activeElement.getAttribute('data-link-id'), body: document.activeElement === document.body })");
+            assert.equal(after.body, false, 'focus is not lost to the page');
+            assert.equal(after.id, 'ovnav-more', 'focus is back on More');
+        });
         assert.equal(await page.evaluate(shown), false, 'the menu is shut while More has focus');
         await page.evaluate("document.getElementById('after').focus(); document.querySelector('.ovnav-dd > a').focus(); 1");
-        assert.ok(await page.evaluate(shown), 'it opens again once focus left and came back');
+        await h.eventually(async () => assert.ok(await page.evaluate(shown), 'it opens again once focus left and came back'));
         console.log('navbar-dd-escape-chrome: Escape in a dropdown puts focus back on its link and shuts it: passed');
     } finally {
         await browser.close();
