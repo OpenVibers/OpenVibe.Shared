@@ -1490,6 +1490,8 @@ html[data-ov-motion=off] .ovr-welcome-n, html[data-ov-motion=off] .ovr-welcome-s
 .ovr-starters { flex: none; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 8px 4px 0; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); }
 .ovr-starters::-webkit-scrollbar { display: none; }
 .ovr-starter { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 13px 0 10px; border-radius: 999px; cursor: pointer; font-size: 13.5px; white-space: nowrap; color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); box-shadow: inset 0 0 0 1px var(--border, rgba(255,255,255,.07)); transition: background-color .15s, color .15s; }
+/* 4.377.0 (UI note #95, Chat /vibe at 390 px: the first suggestion filled the row and hid the rest): on a phone the starters wrap and their words wrap too, every one in view. */
+@media (max-width: 560px) { .ovr-starters { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; } .ovr-starter { white-space: normal; max-width: 100%; text-align: start; min-height: 40px; padding-block: 6px; } }
 .ovr-starter svg { width: 16px; height: 16px; color: var(--accent-light, #60a5fa); }
 .ovr-starter:disabled { opacity: .5; cursor: default; } .ovr-starter:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .ovr-starter:hover { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--accent, #3b82f6) 12%, transparent); } }
