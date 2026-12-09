@@ -274,8 +274,21 @@
             let meta = document.querySelector('meta[name="theme-color"]');
             if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
             meta.setAttribute('content', bg);
+            // The served icon keeps its address (/shared/favicon/<site>.svg: Google shows only an icon it can fetch, and its
+            // rendered page read this link as a data: URL, 12-09); the theme's tile is a second icon right after it, which
+            // the browser uses (the last icon wins).
             const link = document.querySelector('link[rel~="icon"][data-ov-icon]');
-            if (link) { link.type = 'image/svg+xml'; link.href = faviconSvg(link.getAttribute('data-ov-icon'), readColor('--bg-primary', '#0a0f1c')); }
+            if (link) {
+                let themed = document.querySelector('link[rel~="icon"][data-ov-icon-theme]');
+                if (!themed) {
+                    themed = document.createElement('link');
+                    themed.setAttribute('rel', 'icon');
+                    themed.setAttribute('data-ov-icon-theme', '');
+                    (link.parentNode || document.head).insertBefore(themed, link.nextSibling);
+                }
+                themed.setAttribute('type', 'image/svg+xml');
+                themed.setAttribute('href', faviconSvg(link.getAttribute('data-ov-icon'), readColor('--bg-primary', '#0a0f1c')));
+            }
         } catch { /* cosmetic */ }
         try { window.dispatchEvent(new CustomEvent('ov:theme', { detail: { accent: accent, accentLight: light, bg: bg, mode: mode } })); } catch { /* */ }
     }

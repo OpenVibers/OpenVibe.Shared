@@ -13,15 +13,19 @@ const SRC = fs.readFileSync(path.join(__dirname, '..', 'theme-loader.js'), 'utf8
 
 function paint(site, vars = {}) {
     const attrs = new Map();
-    const link = { type: '', href: 'data:image/svg+xml,inline', getAttribute: (k) => (k === 'data-ov-icon' ? site : null) };
+    const served = `/shared/favicon/${site}.svg?v=abc`;
+    let themed = null;
+    const head = { insertBefore(el, next) { assert.strictEqual(next, null, 'right after the served icon'); themed = el; }, appendChild() {} };
+    const link = { type: 'image/svg+xml', href: served, parentNode: head, nextSibling: null, getAttribute: (k) => (k === 'data-ov-icon' ? site : null) };
+    const element = () => { const a = new Map(); return { style: {}, setAttribute: (k, v) => a.set(k, String(v)), getAttribute: (k) => (a.has(k) ? a.get(k) : null) }; };
     const meta = { setAttribute() {} };
     const html = { style: { setProperty() {}, removeProperty() {} }, setAttribute: (k, v) => attrs.set(k, String(v)), getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null), removeAttribute: (k) => attrs.delete(k), classList: { add() {}, remove() {}, contains: () => false } };
     const sandbox = {
         JSON, Object, String, Number, Math, Array, Promise, Error, URL, URLSearchParams, Date, encodeURIComponent, setTimeout() {}, clearTimeout() {},
         document: {
-            documentElement: html, readyState: 'complete', cookie: '', head: { appendChild() {} }, body: null,
-            querySelector: (sel) => (sel.includes('data-ov-icon') ? link : sel.includes('theme-color') ? meta : null),
-            getElementById: () => null, createElement: () => ({ setAttribute() {}, style: {} }), addEventListener() {},
+            documentElement: html, readyState: 'complete', cookie: '', head, body: null,
+            querySelector: (sel) => (sel.includes('data-ov-icon-theme') ? themed : sel.includes('data-ov-icon') ? link : sel.includes('theme-color') ? meta : null),
+            getElementById: () => null, createElement: () => element(), addEventListener() {},
         },
         localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
         sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -36,8 +40,13 @@ function paint(site, vars = {}) {
     sandbox.window = sandbox;
     sandbox.globalThis = sandbox;
     vm.runInNewContext(SRC, sandbox);
-    assert.ok(link.href.startsWith('data:image/svg+xml,'), `${site}: the loader painted the tab icon`);
-    return decodeURIComponent(link.href.slice('data:image/svg+xml,'.length));
+    // 12-09: the served icon keeps its fetchable address (Google's rendered page read a data: URL here); the theme's tile
+    // is a second icon after it.
+    assert.strictEqual(link.href, served, `${site}: the served icon keeps its address`);
+    assert.ok(themed && themed.getAttribute('rel') === 'icon' && themed.getAttribute('data-ov-icon-theme') === '', `${site}: a second icon for the theme`);
+    const href = themed.getAttribute('href');
+    assert.ok(href.startsWith('data:image/svg+xml,'), `${site}: the loader painted the tab icon`);
+    return decodeURIComponent(href.slice('data:image/svg+xml,'.length));
 }
 
 // app-icon.js's favicon() with the theme's ground in place of its own tile gradient.
