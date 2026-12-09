@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.385.0 - 2026-12-09
+
+- **Composer panels stay above the phone's bottom bar** (Codex 12-09 at 390, after 4.384.0: the Emoji panel opened
+  down but ended under the app bar; the GIF search sat behind it). `fitPanel` measures its floor at the app bar's top
+  (`.ovnav-appbar`), scrolls the page up when there is too little room under the button, caps the panel's height
+  (its padding included) at the room or its own maximum, judges fit by the height the panel will grow to (an empty
+  GIF panel no longer fits above and then grows off the top), and anchors to the tool row when the button has no box.
+
 ## 4.384.0 - 2026-12-09
 
 - **The live feed's look loads as a file** (Codex 12-09: Bot's pages send `default-src 'self'` with no `'unsafe-inline'`,
