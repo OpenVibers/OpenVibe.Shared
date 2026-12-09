@@ -605,8 +605,22 @@
         if (on && !(root.matchMedia && root.matchMedia('(pointer: coarse)').matches)) {
             const k = document.createElement('span');
             k.className = 'ovt-tab';
-            k.textContent = b.viaKeys ? '\u2192' : 'Tab';
-            if (b.viaKeys) k.setAttribute('aria-label', 'Right arrow');
+            if (b.viaKeys) {
+                // The right-arrow key, drawn (never a text arrow).
+                const NS = 'http://www.w3.org/2000/svg';
+                const svg = document.createElementNS(NS, 'svg');
+                svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '1.1em'); svg.setAttribute('height', '1.1em');
+                svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '2.4');
+                svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('aria-hidden', 'true');
+                svg.style.verticalAlign = '-0.2em';
+                const path = document.createElementNS(NS, 'path');
+                path.setAttribute('d', 'M5 12h13M13 6.5l5.5 5.5-5.5 5.5');
+                svg.append(path);
+                k.append(svg);
+                k.setAttribute('aria-label', 'Right arrow');
+            } else {
+                k.textContent = 'Tab';
+            }
             b.ghost.append(k);
         }
     }
