@@ -2,6 +2,11 @@
 
 ## 4.383.0 - 2026-12-09
 
+- **One live feed for every site: `ov-feed.js`** (plan 5.1; the owner, 12-05: Live's robot activity and the
+  vibe-coding feed are one system). `OVFeed.mount(list, { empty, decorate, max })` → `set(entries, { now })` keeps rows
+  by key (nothing already there is redrawn), new rows slide in, a growing ×N bumps, gone rows leave; `add(entry)`
+  merges a repeat of the top row; `tick(now)` moves the times on. Text only, and motion follows
+  `<html data-ov-motion>`. `test/ov-feed.test.js`. navbar.js's brotli budget 65.6 KB (measured 65.1).
 - **The kit's behaviour on every page that draws the kit** (UI notes #266 #267: Quest's and Food's tab strips scrolled
   with nothing saying more was there, because those pages never loaded kit-web.js). navbar.js loads kit-web.js beside
   itself when a page shows the kit's strips, rails, menus, sheets or copy buttons and has no copy of its own; a second

@@ -46,6 +46,7 @@ const BROWSER = Object.freeze([
     'brands.js',            // brand logos (Simple Icons, CC0), fetched by ov-glyphs.js the first time a page shows one (4.72.0)
     'ov-look.js',           // the Look panel: themes, the season, more on openvibe.design (navbar.js loads it on first open)
     'ov-fx.js',             // the network's effects (data-fx): glint, glow, lift, press, ripple, tilt, reveal, count, confetti
+    'ov-feed.js',           // one live feed (plan 5.1): kept rows, rows that slide in, merged repeats ×N, moving times (window.OVFeed)
     'ov-emotes.js',         // OpenVibe's emotes (plan 2.4): codes drawn as pictures in [data-ov-emotes], and the composer's OpenVibe row
     'ov-labels.js',         // content labels (L1): each viewer's show / blur / hide; navbar.js loads it when a page has [data-ov-labels]
     'ov-forms.js',          // OpenVibe's own select (a menu on a computer, a sheet on a phone); navbar.js loads it when a page has a form control
