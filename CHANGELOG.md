@@ -13,6 +13,11 @@
   raw JSON 404s, pages with no words on what happened and no way on). One card centred in the room the page has: the
   mark in its 64 px tile, the heading, what happened in plain words and up to three ways on (the first primary). The
   site answers 404 and puts it in its own layout. Test: `kit-gone.test.js`.
+- **A navbar dropdown opens when asked, not when its link takes focus** (UI notes #199 #201, Codex 12-09 on Exchange
+  and Deals: Tab went from More straight into Rankings without More being opened). The menu shows on hover, when opened
+  (Enter on More, a tap) or while focus is inside it; ArrowDown on the link opens it and goes to its first entry; focus
+  leaving the dropdown closes it; the link carries aria-expanded. The navbar budget is 66.0 KB brotli (measured 65.6).
+  Tests: `navbar-dd-keyboard-chrome.test.js` (real key presses; fails on 4.385.0), `navbar-dd-escape-chrome.test.js`.
 
 ## 4.385.0 - 2026-12-09
 

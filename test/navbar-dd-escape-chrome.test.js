@@ -1,8 +1,8 @@
 'use strict';
 // Escape inside a navbar dropdown (4.385.0; Codex 12-09 on openvibe.codes: Escape from the More menu's keyboard-focused
-// Run locally left focus on the page body). In a real headless Chrome at 1280: focus a link inside More, press Escape:
-// focus is back on More, the menu is shut (it opens on focus-within, so it must stay shut while More has focus), and
-// it opens again once focus leaves or the pointer comes back.
+// Run locally left focus on the page body). In a real headless Chrome at 1280: open More, focus a link inside it, press
+// Escape: focus is back on More and the menu is shut (since 4.386.0 a dropdown opens when asked, not on focus:
+// navbar-dd-keyboard-chrome.test.js), and it opens again when asked.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -33,9 +33,12 @@ const server = http.createServer((req, res) => {
         await page.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
         const shown = "(() => { const m = document.querySelector('.ovnav-dd .ovnav-dd-menu'); return !!m && getComputedStyle(m).display !== 'none'; })()";
         await h.eventually(async () => assert.ok(await page.evaluate("!!document.querySelector('.ovnav-dd .ovnav-dd-menu a')"), 'More has its links'));
-        // As a keyboard person gets there: Tab onto More (the menu opens on focus-within), then into its first link.
+        // As a keyboard person gets there: onto More, Enter opens it (4.386.0), then into its first link.
         await page.evaluate("document.querySelector('.ovnav-dd > a').focus(); 1");
-        await h.eventually(async () => assert.ok(await page.evaluate(shown), 'focus on More opens the menu'));
+        assert.equal(await page.evaluate(shown), false, 'focus alone leaves the menu shut (4.386.0)');
+        await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        await h.eventually(async () => assert.ok(await page.evaluate(shown), 'Enter on More opens the menu'));
         await page.evaluate("document.querySelector('.ovnav-dd .ovnav-dd-menu a').focus(); 1");
         await h.eventually(async () => assert.equal(await page.evaluate("document.activeElement.textContent.trim()"), 'Run locally', 'on Run locally'));
         assert.ok(await page.evaluate(shown), 'focus inside keeps the menu open');
@@ -46,8 +49,9 @@ const server = http.createServer((req, res) => {
             assert.equal(after.id, 'ovnav-more', 'focus is back on More');
         });
         assert.equal(await page.evaluate(shown), false, 'the menu is shut while More has focus');
-        await page.evaluate("document.getElementById('after').focus(); document.querySelector('.ovnav-dd > a').focus(); 1");
-        await h.eventually(async () => assert.ok(await page.evaluate(shown), 'it opens again once focus left and came back'));
+        await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+        await h.eventually(async () => assert.ok(await page.evaluate(shown), 'it opens again when asked (ArrowDown)'));
         console.log('navbar-dd-escape-chrome: Escape in a dropdown puts focus back on its link and shuts it: passed');
     } finally {
         await browser.close();

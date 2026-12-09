@@ -142,7 +142,7 @@
             }
             .openvibe-navbar .ovnav-dd { position: relative; display: inline-flex; flex: none; }
             .openvibe-navbar .ovnav-dd-menu { display: none; position: fixed; top: 56px; left: 0; min-width: 220px; padding: 6px; border-radius: 16px; z-index: 1002; transform-origin: top left; animation: ovnav-dd-in .18s cubic-bezier(.2, .8, .2, 1) both; background: var(--bg-elevated, var(--bg-secondary, #111826)); border: 1px solid var(--border, rgba(255,255,255,.12)); box-shadow: 0 18px 44px rgba(0,0,0,.45); flex-direction: column; gap: 2px; }
-            .openvibe-navbar .ovnav-dd:hover .ovnav-dd-menu, .openvibe-navbar .ovnav-dd.open .ovnav-dd-menu, .openvibe-navbar .ovnav-dd:focus-within .ovnav-dd-menu { display: flex; }
+            .openvibe-navbar .ovnav-dd:hover .ovnav-dd-menu, .openvibe-navbar .ovnav-dd.open .ovnav-dd-menu, .openvibe-navbar .ovnav-dd-menu:focus-within { display: flex; }
             .openvibe-navbar .ovnav-dd.is-dismissed .ovnav-dd-menu { display: none; }
             @keyframes ovnav-dd-in { from { opacity: 0; transform: translateY(calc(-6px * var(--ov-move, 1))) scale(.98); } to { opacity: 1; transform: none; } }
             html[data-ov-motion=off] .openvibe-navbar .ovnav-dd-menu { animation: none; }
@@ -327,7 +327,7 @@
             .openvibe-navbar-links a .icon svg { width: 20px; height: 20px; }
             .openvibe-navbar-links a.active .icon, .openvibe-navbar-links a:hover .icon { opacity: 1; }
             .openvibe-navbar .ovnav-caret { flex: none; width: 16px; height: 16px; margin: 0 -3px 0 -2px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .75; transition: transform .2s cubic-bezier(.2, 1.2, .3, 1); }
-            .openvibe-navbar .ovnav-dd.open > a .ovnav-caret, .openvibe-navbar .ovnav-dd:hover > a .ovnav-caret, .openvibe-navbar .ovnav-dd:focus-within > a .ovnav-caret { transform: rotate(180deg); }
+            .openvibe-navbar .ovnav-dd.open > a .ovnav-caret, .openvibe-navbar .ovnav-dd:hover > a .ovnav-caret { transform: rotate(180deg); }
             .openvibe-navbar .ovnav-dd-menu a.ovnav-sublink { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 14.5px; font-weight: 600; color: var(--text-primary, #e6edf7); }
             .openvibe-navbar .ovnav-dd-menu a.ovnav-sublink .icon { width: 20px; height: 20px; color: var(--text-secondary, #a8b3c4); }
             .openvibe-navbar .ovnav-dd-menu a.ovnav-sublink:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); }
@@ -1680,9 +1680,27 @@
                 dd.classList.remove('open'); dd.classList.add('is-dismissed');
                 opener.focus();
             });
-            dd.addEventListener('focusout', (e) => { if (!dd.contains(e.relatedTarget)) undo(); });
+            dd.addEventListener('focusout', (e) => { if (!dd.contains(e.relatedTarget)) { undo(); dd.classList.remove('open'); } });
             dd.addEventListener('pointerenter', undo);
             opener.addEventListener('click', undo);
+            // 4.386.0 (UI notes #199 #201, Codex 12-09 on Exchange and Deals): a dropdown opens when it is asked to, not
+            // when its link takes focus; Tab from More went straight into Rankings without More being opened. The menu
+            // shows on hover, when opened (Enter on More, a tap) or while focus is inside it; ArrowDown on the link opens it
+            // and goes to its first entry; focus leaving the dropdown closes it; the link says whether it is open.
+            opener.setAttribute('aria-expanded', dd.classList.contains('open') ? 'true' : 'false');
+            if (typeof MutationObserver === 'function') {
+                new MutationObserver(() => opener.setAttribute('aria-expanded', dd.classList.contains('open') ? 'true' : 'false'))
+                    .observe(dd, { attributes: true, attributeFilter: ['class'] });
+            }
+            opener.addEventListener('keydown', (e) => {
+                if (e.key !== 'ArrowDown' || e.altKey || e.ctrlKey || e.metaKey) return;
+                const first = dd.querySelector(':scope > .ovnav-dd-menu a[href], :scope > .ovnav-dd-menu button');
+                if (!first) return;
+                e.preventDefault();
+                nav.querySelectorAll('.ovnav-dd.open').forEach((x) => { if (x !== dd) x.classList.remove('open'); });
+                undo(); dd.classList.add('open'); placeDd(dd);
+                first.focus();
+            });
         });
         // Dropdowns are fixed under their link: the links row scrolls sideways and would clip them.
         const placeDd = (dd) => {
