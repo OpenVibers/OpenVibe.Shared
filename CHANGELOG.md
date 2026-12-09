@@ -9,9 +9,9 @@
   `kit-web-chrome` checks each position, a marked strip and one that fits.
 - **A failed run says so.** `thread.work({ ended })`: 'failed' reads "Didn't finish after 12 s", 'stopped' reads
   "Stopped after …"; it said "Worked" above "no answer was generated" (UI note #278, Actor). `thread-work` checks it.
-- **A disabled Post is readable.** The composer's disabled send pill was the accent dimmed with its label, nearly
-  invisible on a light accent in dark mode (UI note #271, Community). It is now a quiet pill with the secondary text
-  colour, like the round send's disabled disk.
+- **A disabled Post is readable.** The composer's disabled send pill dimmed its fill and darkened its label, nearly
+  invisible on a light accent in dark mode (UI note #271, Community). Now the whole button quiets (opacity and some
+  grey), so its label keeps its contrast on its own fill, and a site's --ovc-send-bg still applies.
 - **The model picker's chosen filter is readable.** A pressed filter chip (All, Free, Fast…) was the accent with white
   words: on a white accent (Exchange) it was a blank pill (UI note #279). It is now an accent tint with the page's
   text, like the tools chips.
