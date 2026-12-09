@@ -311,7 +311,7 @@ html[data-ov-motion=off] .ovc-cam-shutter { transition: none; }
 .ovc-mfilters::-webkit-scrollbar { display: none; }
 .ovc-mchip { flex: none; min-height: 36px; padding: 0 13px; border: 1px solid var(--border, rgba(148, 163, 184, .2)); border-radius: 999px; background: none; color: var(--text-secondary, #b6c2d4); font-family: inherit; font-size: 13px; font-weight: 650; line-height: 1; cursor: pointer; transition: background-color .18s, color .18s, transform .1s; }
 .ovc-mchip:active { transform: scale(.96); }
-.ovc-mchip[aria-pressed="true"] { background: var(--ovt-accent, var(--accent, #3b82f6)); border-color: transparent; color: #fff; }
+.ovc-mchip[aria-pressed="true"] { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 22%, transparent); border-color: var(--ovt-accent, var(--accent, #3b82f6)); color: var(--text-primary, #e6edf7); }   /* 4.376.0 (UI note #279): a tint with the page's text, never white words on an accent that may be white */
 .ovc-msort { display: inline-flex; gap: 2px; padding: 3px; margin: 2px 0 4px; border-radius: 12px; background: color-mix(in srgb, var(--text-primary, #fff) 6%, transparent); }
 .ovc-msort-b { min-height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--text-muted, #93a0b4); font-family: inherit; font-size: 12.5px; font-weight: 650; line-height: 1; cursor: pointer; transition: background-color .18s, color .18s; }
 .ovc-msort-b[aria-checked="true"] { background: var(--bg-card, #141a24); color: var(--text-primary, #e6edf7); box-shadow: 0 2px 8px -4px rgba(0, 0, 0, .5); }

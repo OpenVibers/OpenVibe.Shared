@@ -12,6 +12,9 @@
 - **A disabled Post is readable.** The composer's disabled send pill was the accent dimmed with its label, nearly
   invisible on a light accent in dark mode (UI note #271, Community). It is now a quiet pill with the secondary text
   colour, like the round send's disabled disk.
+- **The model picker's chosen filter is readable.** A pressed filter chip (All, Free, Fast…) was the accent with white
+  words: on a white accent (Exchange) it was a blank pill (UI note #279). It is now an accent tint with the page's
+  text, like the tools chips.
 
 ## 4.375.0 - 2026-12-09
 
