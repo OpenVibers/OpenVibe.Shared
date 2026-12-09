@@ -2,6 +2,9 @@
 
 ## 4.383.0 - 2026-12-09
 
+- **Hero buttons on a phone: two to a row** (UI note #154: three in one row wrapped each label onto two lines). The
+  showcase's actions are two columns on a phone, and the lead button takes a row of its own when the count is odd
+  (one, three, five), with no `:has()`. `test/showcase.test.js`.
 - **One live feed for every site: `ov-feed.js`** (plan 5.1; the owner, 12-05: Live's robot activity and the
   vibe-coding feed are one system). `OVFeed.mount(list, { empty, decorate, max })` → `set(entries, { now })` keeps rows
   by key (nothing already there is redrawn), new rows slide in, a growing ×N bumps, gone rows leave; `add(entry)`
