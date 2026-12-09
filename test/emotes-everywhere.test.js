@@ -1,0 +1,71 @@
+'use strict';
+// OpenVibe's emotes on every site (plan 2.4, 4.382.0): ov-emotes.js draws whole-word codes as their pictures inside
+// [data-ov-emotes] (never in links, code or editable text), now and when more words arrive; every site serves it; the
+// navbar loads it for such a page; the composer's Emoji panel offers the set first and puts the code in as a word.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { parseHTML } = require('linkedom');
+
+const ROOT = path.join(__dirname, '..');
+const SRC = fs.readFileSync(path.join(ROOT, 'ov-emotes.js'), 'utf8');
+const GLOBAL = { emotes: [
+    { id: 'ov-vibe', code: 'ovVibe', url: '/api/emotes/ov/ovVibe.svg?v=1', title: 'OpenVibe', animated: false },
+    { id: 'ov-hi', code: 'ovHi', url: '/api/emotes/ov/ovHi.svg?v=2', title: 'Hi' },
+    { id: 'bad', code: 'no spaces allowed', url: '/x.svg' },
+    { id: 'evil', code: 'ovEvil', url: 'javascript:alert(1)' },
+] };
+
+(async () => {
+    // 1. Every site serves it; the navbar and the composer load it from beside themselves, by content.
+    const files = require('../files');
+    assert.ok(files.BROWSER.includes('ov-emotes.js'), 'a browser file every site serves');
+    const navbar = fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8');
+    assert.match(navbar, /'ov-emotes\.js': '[0-9a-f]{12}'/, 'navbar.js knows its content hash');
+    assert.match(navbar, /document\.querySelector\('\[data-ov-emotes\]'\)/, 'navbar.js loads it for a page with [data-ov-emotes]');
+    assert.match(navbar, /watchLabels\(\); watchEmotes\(\);/, 'and watches for one');
+    const composer = fs.readFileSync(path.join(ROOT, 'ov-composer.js'), 'utf8');
+    assert.match(composer, /const COMPOSER_REV = \{[^}]*'ov-emotes\.js': '[0-9a-f]{12}'/, 'the composer knows its hash');
+    assert.match(composer, /ctx\.insert\(`\$\{before && !\/\\s\$\/\.test\(before\) \? ' ' : ''\}\$\{e\.code\} `\)/, 'a picked emote goes in as a word');
+
+    // 2. The drawing, in a small browser.
+    const { window, document, MutationObserver } = parseHTML(`<!doctype html><html><head></head><body>
+<article data-ov-emotes><p id="a">hello ovVibe and ovHi!</p><p id="b">ovVibe</p><a id="c" href="/x">ovVibe</a><code id="d">ovVibe</code>
+<p id="e">notovVibe ovVibes ovEvil</p></article>
+<p id="f">outside ovVibe</p>
+</body></html>`);
+    window.MutationObserver = MutationObserver;
+    let asked = 0;
+    const fetchStub = async (url, init) => {
+        asked++;
+        assert.strictEqual(url, 'https://openvibe.chat/api/emotes/global');
+        assert.strictEqual(init.credentials, 'omit', 'no credentials');
+        return { ok: true, json: async () => GLOBAL };
+    };
+    new Function('window', 'document', 'MutationObserver', 'fetch', 'NodeFilter', SRC)(window, document, MutationObserver, fetchStub, window.NodeFilter);
+    const list = await window.OVEmotes.list();
+    assert.deepStrictEqual(list.map((e) => e.code), ['ovVibe', 'ovHi'], 'only well-formed codes with an https picture');
+    assert.strictEqual(list[0].url, 'https://openvibe.chat/api/emotes/ov/ovVibe.svg?v=1', 'Chat\'s address for the picture');
+    await new Promise((r) => setTimeout(r, 30));
+    const imgs = (id) => [...document.getElementById(id).querySelectorAll('img.ovem')].map((i) => i.getAttribute('alt'));
+    assert.deepStrictEqual(imgs('a'), ['ovVibe'], 'a whole word is drawn; "ovHi!" is not a whole word');
+    assert.strictEqual(document.getElementById('a').textContent, 'hello  and ovHi!', 'the words around it stay');
+    assert.deepStrictEqual(imgs('b'), ['ovVibe']);
+    assert.deepStrictEqual(imgs('c'), [], 'never inside a link');
+    assert.deepStrictEqual(imgs('d'), [], 'never inside code');
+    assert.deepStrictEqual(imgs('e'), [], 'part of a word, a longer word or an unknown code is text');
+    assert.deepStrictEqual(imgs('f'), [], 'only where the page marks people\'s words');
+    const img = document.querySelector('#a img.ovem');
+    assert.strictEqual(img.getAttribute('src'), 'https://openvibe.chat/api/emotes/ov/ovVibe.svg?v=1');
+    assert.ok(document.getElementById('ovem-css'), 'its size follows the text');
+
+    // 3. Words that arrive later (a reply) are drawn too; the list was read once.
+    const reply = document.createElement('p'); reply.id = 'g'; reply.textContent = 'ovHi there';
+    document.querySelector('article').appendChild(reply);
+    await new Promise((r) => setTimeout(r, 400));
+    assert.deepStrictEqual(imgs('g'), ['ovHi'], 'a later reply');
+    assert.strictEqual(asked, 1, 'the list is read once');
+
+    console.log('emotes everywhere: codes drawn in marked words, served by every site, offered by the composer');
+    process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
