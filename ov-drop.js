@@ -100,7 +100,9 @@
         const rows = () => Array.from(el.querySelectorAll('.ovdrop-item'));
         const onKey = (e) => {
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(true); }
-            if (e.key === 'Tab') return close();
+            // Tab leaves the list from its button (4.385.0, Codex 12-09: Tab moved focus onto the next row of the closing
+            // list, removed a moment later, and focus fell to the page): back on the button, Tab goes on from there.
+            if (e.key === 'Tab') return close(true);
             const r = rows(), at = r.indexOf(doc.activeElement);
             const go = (n) => { e.preventDefault(); if (r.length) r[(n + r.length) % r.length].focus(); };
             if (e.key === 'ArrowDown') go(at + 1); else if (e.key === 'ArrowUp') go(at < 0 ? r.length - 1 : at - 1);

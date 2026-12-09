@@ -823,6 +823,16 @@
             m.addEventListener('click', () => setMode(id));
             modes.append(m);
         });
+        // The arrows move between the modes and pick one, as radios do (4.385.0).
+        modes.addEventListener('keydown', (e) => {
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+            const at = e.target && e.target.closest ? e.target.closest('[data-mode]') : null;
+            if (!step || !at) return;
+            e.preventDefault();
+            const all = Array.from(modes.querySelectorAll('[data-mode]'));
+            const next = all[(all.indexOf(at) + step + all.length) % all.length];
+            next.focus(); next.click();
+        });
         // The road (4.297.0, plan §AD.17): where the next answer goes before it is sent: the free AI with what is left,
         // your own key, your computer, or nothing left today (then it opens Your AI on the ways).
         const road = btn('ovse-road', 'Where your next answer runs', null, ''); road.hidden = true;
@@ -2537,7 +2547,8 @@
         function paintModes() {
             const now = modeNow();
             modes.hidden = now === null;
-            modes.querySelectorAll('[data-mode]').forEach((m) => m.setAttribute('aria-checked', String(m.dataset.mode === now)));
+            // One Tab stop for the group, the checked mode (4.385.0, Codex 12-09: all four were Tab stops, arrows did nothing).
+            modes.querySelectorAll('[data-mode]').forEach((m) => { m.setAttribute('aria-checked', String(m.dataset.mode === now)); m.tabIndex = m.dataset.mode === now ? 0 : -1; });
         }
         /** A new session changes who it goes to; an open Actor session changes its way for the next words. */
         function setMode(id) {

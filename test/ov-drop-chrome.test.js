@@ -46,6 +46,14 @@ const server = http.createServer((req, res) => {
         // Escape closes it; the name says so.
         await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
         assert.ok(await until(`!document.querySelector('.ovdrop.is-open') && document.getElementById('name').getAttribute('aria-expanded') === 'false'`), 'Escape closes it');
+        // Tab from inside the open list (4.385.0, Codex 12-09: focus fell to the page body): the list closes and focus
+        // goes on from its button, never to the body.
+        await page.evaluate(`document.getElementById('name').focus(); document.getElementById('name').click()`);
+        assert.ok(await until(`!!document.querySelector('.ovdrop.is-open .ovdrop-item')`), 'it opens again');
+        await page.evaluate(`document.querySelector('.ovdrop.is-open .ovdrop-item').focus()`);
+        await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        assert.ok(await until(`!document.querySelector('.ovdrop.is-open') && document.activeElement && document.activeElement !== document.body && !document.activeElement.closest('.ovdrop')`), 'Tab closes it and focus stays on the page, not the body');
 
         // A button at the bottom of the screen: the list opens above it, aligned to its end; a row's action runs once.
         await page.evaluate(`document.getElementById('low').click()`);
