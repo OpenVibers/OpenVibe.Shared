@@ -322,8 +322,13 @@
                 }
             }
             body.append(pair);
-            for (const id of ['coins', 'vibes', 'balance']) {
-                const b = data.balances[id], card = el('article', `ov-wallet-balance is-${id}`);
+            // Vibes ARE the balance (D13; the owner 12-09: "account balance is called vibes basically, they're the same"):
+            // the sheet shows OpenCoins and Vibes. Billing's `balance` (the second pot, never opened in production) is not
+            // drawn; older sheets still read it, so Billing keeps sending it.
+            for (const id of ['coins', 'vibes']) {
+                const b = data.balances[id];
+                if (!b) continue;
+                const card = el('article', `ov-wallet-balance is-${id}`);
                 const numeric = Number(b.amount) / Math.pow(10, b.scale || 0);
                 const words = (n) => amount({ ...b, amount: String(Math.round(n * Math.pow(10, b.scale || 0))) });
                 // The currency's own icon and colour (purse.js, the one the bar's pill has); the letter where that file is not on the page.
@@ -401,7 +406,7 @@
                 // The reason is a sentence made by billing.money-reason@1 (Billing or Network); when it names
                 // something with a page, the sentence is the link to it. The raw ledger key is never drawn.
                 const row = el('div', 'ov-wallet-event ov-wallet-act'), info = el('div', 'ov-wallet-act-t');
-                { const mk = el('span', 'ov-wallet-change-ic'); mk.setAttribute('aria-hidden', 'true'); const id = event.kind === 'balance' ? 'balance' : event.kind === 'vibes' ? 'vibes' : 'coins'; const purse = root.OpenVibePurse; if (purse && purse.icon) { mk.innerHTML = purse.icon(id, 20); mk.setAttribute('data-purse', id); } else mk.append(glyph('list')); row.append(mk); }
+                { const mk = el('span', 'ov-wallet-change-ic'); mk.setAttribute('aria-hidden', 'true'); const id = event.kind === 'balance' || event.kind === 'vibes' ? 'vibes' : 'coins'; const purse = root.OpenVibePurse; if (purse && purse.icon) { mk.innerHTML = purse.icon(id, 20); mk.setAttribute('data-purse', id); } else mk.append(glyph('list')); row.append(mk); }
                 const url = event.subject && event.subject.url;
                 if (url && /^https:\/\//.test(url)) {
                     // The link is the reason and its line together: one target of a thumb's size, no underline across the row.
@@ -409,8 +414,11 @@
                     a.href = url; a.target = '_blank'; a.rel = 'noopener';
                     info.append(a);
                 } else info.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`));
-                const units = event.kind === 'balance' ? { currency: 'USD', scale: 9 } : { currency: event.kind, scale: 0 };
-                row.append(info, el('span', `ov-wallet-act-n ${Number(event.amount) > 0 ? 'is-gain' : 'is-loss'}`, `${Number(event.amount) > 0 ? '+' : ''}${amount({ ...units, amount: event.amount })}${event.kind === 'balance' ? '' : event.kind === 'vibes' ? ' Vibes' : ' OpenCoins'}`)); recent.append(row);
+                // A line in dollars (an AI or desktop charge, in billionths) reads as Vibes at par: they are the same money
+                // (4.378.0); a charge under a cent keeps four places so it never reads as 0.00.
+                const atPar = (n) => { const v = Number(n) / 1e9; return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: v !== 0 && Math.abs(v) < 0.01 ? 4 : 2 }); };
+                const units = { currency: event.kind, scale: 0 };
+                row.append(info, el('span', `ov-wallet-act-n ${Number(event.amount) > 0 ? 'is-gain' : 'is-loss'}`, `${Number(event.amount) > 0 ? '+' : ''}${event.kind === 'balance' ? atPar(event.amount) : amount({ ...units, amount: event.amount })}${event.kind === 'balance' || event.kind === 'vibes' ? ' Vibes' : ' OpenCoins'}`)); recent.append(row);
             }
         }
         exit.addEventListener('click', session.close);
