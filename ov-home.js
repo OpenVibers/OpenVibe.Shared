@@ -440,6 +440,16 @@ html[data-ov-motion=off] .ovh-ic { transition: none; }
 .ovh-hist-more[hidden] { display: none; }
 /* 4.317.0: a row drawn again (a pick while editing, the history arriving) stays still; only rows added as you scroll come in. */
 .ovh-hrow.is-seen { animation: none; }
+/* 4.380.0: Saved, at the top of History, drawn as one of its rows (ovh-srow, not ovh-hrow: it is not a place you were). */
+.ovh-saved { padding: 0 4px 6px; }
+.ovh-srow { box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 60px; padding: 8px 12px; border-radius: 14px; color: inherit; text-decoration: none;
+  background: color-mix(in srgb, var(--text-primary, #e8ecf3) 4%, transparent); box-shadow: inset 0 0 0 1px var(--border, rgba(255,255,255,.08)); transition: background-color .15s, transform .15s; }
+.ovh-srow .ovh-ic { flex: none; width: 42px; height: 42px; border-radius: 13px; }
+.ovh-srow .ovh-htxt { flex: 1; gap: 2px; }
+@media (hover: hover) and (pointer: fine) { .ovh-srow:hover { background: color-mix(in srgb, var(--text-primary, #e8ecf3) 8%, transparent); } }
+.ovh-srow:active { transform: scale(.985); }
+.ovh-srow:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+html[data-ov-motion=off] .ovh-srow { transition: none; }
 /* 4.317.0: a History row is one tight line of title with its time at the right, and its site under it in its colour. */
 .ovh-hist .ovh-hrow { min-height: 60px; padding: 8px 12px; gap: 12px; border-radius: 14px; }
 .ovh-hist .ovh-hrow .ovh-ic { width: 42px; height: 42px; border-radius: 13px; }
@@ -852,6 +862,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             menu.append(it);
         };
         item('user', 'Your profile', profile);
+        // 4.379.0: what you saved on any site (ov-save.js), one tap from every site's You (12-09 recheck: no way there).
+        if (!(o.user && o.user.is_anon)) item('star', 'Saved', 'https://openvibe.network/saved');
         item('gear', 'Account and settings', 'https://openvibe.network/my');
         if (m.add && safe(m.add)) item('plus', 'Add or switch account', m.add);
         if (typeof m.out === 'function') item('out', 'Sign out', () => m.out(), true);
@@ -1051,6 +1063,23 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
 
         /** Recent (4.223.0; the owner, 11-12: "jump back in … shows a little more … like in the feed, longer"; "view full
          *  history doesn't even work"): every place you were, newest first, in days, each a card with its whole title. */
+        /** The way to what you saved on any site (openvibe.network/saved), drawn as a History row. */
+        function savedRow() {
+            // Its own classes (ovh-srow), drawn like a History row: it is not a place you were, so nothing that counts or
+            // picks History's rows (Edit, the next page) sees it.
+            const wrap = h('div', 'ovh-saved');
+            const c = h('a', 'ovh-srow'); c.href = 'https://openvibe.network/saved';
+            // The star outlined in a warm tint, as the site's own apps draw their glyphs (.ovh-own-ic).
+            c.style.setProperty('--ovh-h', '42');
+            const ic = h('span', 'ovh-ic ovh-own-ic'); ic.style.setProperty('--ovh-h', '42'); ic.append(svgIcon('star'));
+            const t = h('span', 'ovh-htxt');
+            const top = h('span', 'ovh-htop'); top.append(h('b', '', 'Saved'));
+            t.append(top, h('small', 'ovh-hmeta', 'What you kept on any OpenVibe site'));
+            c.append(ic, t);
+            wrap.append(c);
+            return wrap;
+        }
+
         function history() {
             // 4.284.0: the menu's box filters it (the owner, 11-16: the box "should change … if you hit the history tab, you
             // know it'll switch to a history icon"), and Edit selects places to forget ("so people can delete shit from
@@ -1281,6 +1310,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const later = () => { icons(); };
             if (tab === 'notifications') { el.append(notes()); return later(); }
             if (tab === 'recent') {
+                // 4.379.0: Saved leads History (12-09 recheck: Saved was in no menu anyone saw). What you kept, beside where you were.
+                if ((o.user && !o.user.is_anon) || signedIn(o)) el.append(savedRow());
                 const u = usage(), b = history();
                 if (u) el.append(u);
                 if (b) el.append(b);

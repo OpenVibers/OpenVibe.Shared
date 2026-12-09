@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.380.0 - 2026-12-09
+
+- **Saved is in every site's You** (Codex's recheck 12-09: the menu's Saved entry was folded under More and the You
+  panel had none). History leads with a Saved row to openvibe.network/saved, and your account menu has Saved under Your
+  profile; an anonymous visitor gets neither. `test/saved-in-you-chrome.test.js`.
+
 ## 4.379.0 - 2026-12-09
 
 - **Tab icons a search engine can fetch** (plan 7.9; 12-09: Google shows no icon in results for a `data:` favicon, and
