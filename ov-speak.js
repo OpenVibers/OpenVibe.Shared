@@ -113,7 +113,7 @@
         });
         if (!r.ok) {
             const j = await r.json().catch(() => null);
-            throw new Error((j && (j.error && (j.error.message || j.error))) || (r.status === 402 ? 'Your free AI is used up: OpenVibe voices need your Balance' : `The voice did not answer (${r.status})`));
+            throw new Error((j && (j.error && (j.error.message || j.error))) || (r.status === 402 ? 'Your free AI is used up: OpenVibe voices need your Vibes' : `The voice did not answer (${r.status})`));
         }
         return URL.createObjectURL(await r.blob());
     }

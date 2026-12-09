@@ -57,7 +57,7 @@ async function until(p, expr, ms = 6000) { const end = Date.now() + ms; while (D
 const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); if (!s || !s.querySelector('.ovse-yai-chip.is-money')) return null;
     return { title: s.querySelector('.ovse-sheet-h b').textContent, heads: [...s.querySelectorAll('.ovse-yai-h span')].map((x) => x.textContent),
         rows: [...s.querySelectorAll('.ovse-yai-r')].map((r) => [r.querySelector('.ovse-yai-t b').textContent, (r.querySelector('.ovse-yai-chip') || {}).textContent || '']),
-        balance: [...s.querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Your Balance').querySelector('small').textContent }; })()`;
+        balance: [...s.querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Your Vibes').querySelector('small').textContent }; })()`;
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -78,7 +78,7 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         assert.deepStrictEqual(sh.heads, ['Your agents', 'Coding agents', 'How it\'s paid', 'Where it runs', 'Keys and sign-ins']);
         assert.deepStrictEqual(sh.rows, [
             ['Juniper', ''], ['Codes', ''], ['Claude Code', 'Ready'], ['Codex', 'Set it up'],
-            ['What you used', ''], ['Free AI', 'Daily'], ['Your Balance', '$12.34'],
+            ['What you used', ''], ['Free AI', 'Daily'], ['Your Vibes', '$12.34'],
             ['Studio PC', 'Online'], ['Old laptop', 'Offline'], ['A shared node', ''], ['Add another computer', ''], ['Shared nodes and your computers', ''],
             ['Your own AI key', ''], ['Sign-ins for your agents', ''],
         ]);
@@ -86,7 +86,7 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         assert.ok(await p.evaluate('document.documentElement.scrollWidth <= 390'), 'nothing off the screen');
 
         // Top up opens the Wallet in place, with the Frame and the token.
-        await p.evaluate("[...document.querySelector('.ovse-sheet.is-in').querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Your Balance').click()");
+        await p.evaluate("[...document.querySelector('.ovse-sheet.is-in').querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Your Vibes').click()");
         const w = await until(p, 'window.__wallet');
         assert.deepStrictEqual(w, { frameBase: base.replace(/\/$/, '') + '/api/frame', token: 'signed-in-test' });
 
@@ -115,11 +115,11 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         await p.evaluate("document.querySelector('.ovse-ai-row .ovse-actor-who').click()");
         const live = await until(p, `(() => { const s = document.querySelector('.ovse-sheet.is-in'); if (!s || !s.querySelector('.ovse-yai-keys .ovse-yai-r:nth-child(3)')) return null;
             const rows = [...s.querySelectorAll('.ovse-yai-r')].map((r) => [r.querySelector('.ovse-yai-t b').textContent, (r.querySelector('.ovse-yai-chip') || {}).textContent || '']);
-            return { free: rows.find((x) => x[0] === 'Free AI'), balance: rows.find((x) => x[0] === 'Your Balance'), keys: [...s.querySelectorAll('.ovse-yai-keys .ovse-yai-r')].map((r) => [r.querySelector('.ovse-yai-t b').textContent, (r.querySelector('.ovse-yai-chip') || {}).textContent || '', r.querySelector('small').textContent]),
+            return { free: rows.find((x) => x[0] === 'Free AI'), balance: rows.find((x) => x[0] === 'Your Vibes'), keys: [...s.querySelectorAll('.ovse-yai-keys .ovse-yai-r')].map((r) => [r.querySelector('.ovse-yai-t b').textContent, (r.querySelector('.ovse-yai-chip') || {}).textContent || '', r.querySelector('small').textContent]),
                 freeLine: [...s.querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Free AI').querySelector('small').textContent }; })()`);
         assert.deepStrictEqual(live.free, ['Free AI', '76% left']);
         assert.match(live.freeLine, /^38k of 50k tokens left today · back in full at /);
-        assert.deepStrictEqual(live.balance, ['Your Balance', '$5.00']);
+        assert.deepStrictEqual(live.balance, ['Your Vibes', '$5.00']);
         assert.deepStrictEqual(live.keys.map((k) => k.slice(0, 2)), [['Anthropic key', 'Ready'], ['OpenRouter key', 'Allow'], ['Add another key', '']]);
         assert.match(live.keys[1][2], /allow Actor to use it/);
         // Allow opens OpenVibe.AI's grant page with the provider filled in.

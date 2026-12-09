@@ -62,7 +62,7 @@ async function until(p, expr, ms = 6000) { const end = Date.now() + ms; while (D
 const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); if (!s || !s.querySelector('.ovse-yai-chip.is-money')) return null;
     return { title: s.querySelector('.ovse-sheet-h b').textContent, heads: [...s.querySelectorAll('.ovse-yai-h span')].map((x) => x.textContent),
         rows: [...s.querySelectorAll('.ovse-yai-r')].map((r) => [r.querySelector('.ovse-yai-t b').textContent, (r.querySelector('.ovse-yai-chip') || {}).textContent || '']),
-        balance: [...s.querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Your Balance').querySelector('small').textContent }; })()`;
+        balance: [...s.querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Your Vibes').querySelector('small').textContent }; })()`;
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));

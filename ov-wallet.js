@@ -203,7 +203,7 @@
         function checkout(kind) {
             const old = body.querySelector('.ov-wallet-checkout'); if (old) old.remove();
             const form = el('form', 'ov-wallet-checkout');
-            form.append(el('h3', '', kind === 'vibes' ? 'Buy Vibes' : 'Top up Balance'));
+            form.append(el('h3', '', kind === 'vibes' ? 'Buy Vibes' : 'Get Vibes'));
             const offers = data.checkout || {}, topup = offers.topup || {};
             // Billing names each provider and the hosts its hosted checkout may use; an older answer (plain names)
             // still lists the provider but allows no checkout host, so the sheet fails closed rather than guess.
