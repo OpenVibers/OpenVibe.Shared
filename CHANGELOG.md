@@ -6,6 +6,9 @@
   with nothing saying more was there, because those pages never loaded kit-web.js). navbar.js loads kit-web.js beside
   itself when a page shows the kit's strips, rails, menus, sheets or copy buttons and has no copy of its own; a second
   copy of kit-web.js does nothing. `test/kit-web-autoload.test.js`.
+- **A dev blog post's title is read once** (UI note #251: the h1's title art repeated the title in its text layers,
+  eleven copies in an accessibility snapshot). The h1's art is decorative (`aria-hidden`); the title is the h1's
+  screen-reader span. `test/devblog.test.js`.
 
 ## 4.382.0 - 2026-12-09
 

@@ -41,6 +41,13 @@ const hero = D.hero(post);
 assert.ok(hero.includes('Saturday, 28 November 2026') && hero.includes('href="/@quinn/hosting"') && hero.includes('Read more') && hero.includes('>Bots</a>'));
 assert.ok(D.card(post).includes('28 Nov 2026') && D.grid([post, post]).match(/<li class="ovdb-card"/g).length === 2);
 assert.ok(D.postHead(post).includes('<span class="ovdb-sr">Quinn learns to host</span>'), 'the page title is in the h1 for readers and search');
+// UI note #251 (12-08): the h1's title art is decorative (its text layers repeated the title eleven times in an
+// accessibility snapshot); the title is read once, from the span.
+{
+    const h1 = /<h1 class="ovdb-head-art">([\s\S]*?)<\/h1>/.exec(D.postHead(post))[1];
+    assert.match(h1, /^<svg class="ovdb-art-svg"[^>]* aria-hidden="true" focusable="false"/, 'the art is hidden from assistive technology');
+    assert.ok(!/role="img"|aria-label=/.test(h1), 'no second name for the title');
+}
 assert.strictEqual(D.hueFor('quinn'), D.hueFor('quinn'));
 assert.ok(/--ovdb-h:(\d+);/.exec(D.card(post))[1] === /--ovdb-h:(\d+);/.exec(D.postHead(post))[1], 'a post is one hue on its card and its page');
 assert.ok(D.hero(post).includes('--ovdb-th:280'), 'a category keeps its colour (Bots)');

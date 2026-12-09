@@ -150,7 +150,7 @@
         }
         const kick = kicker ? `<text x="${W / 2}" y="58" text-anchor="middle" font-family="'OV Brand', 'Nunito', system-ui, sans-serif" font-weight="800" font-size="34" letter-spacing="10" fill="${hsl(h, 90, 82)}">${esc(kicker)}</text>` : '';
         const label = o.label || o.title || '';
-        return `<svg class="ovdb-art-svg" data-style="${style}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg"><defs>${defs}</defs>${kick}${body}</svg>`;
+        return `<svg class="ovdb-art-svg" data-style="${style}" viewBox="0 0 ${W} ${H}" ${o.decorative ? 'aria-hidden="true" focusable="false"' : `role="img" aria-label="${esc(label)}"`} xmlns="http://www.w3.org/2000/svg"><defs>${defs}</defs>${kick}${body}</svg>`;
     }
 
     // ── Pieces ────────────────────────────────────────────────
@@ -182,7 +182,7 @@
     }
     const vars = (post, extra) => `--ovdb-h:${hueOf(post)};${extra || ''}`;
     const bgOf = (u) => (safeUrl(u) ? `--ovdb-bg:${cssUrl(safeUrl(u))};` : '');
-    const artOf = (post, kicker) => titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title });
+    const artOf = (post, kicker, decorative = false) => titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
 
     /** The newest post as the page's banner: art, date, summary, Read more. */
     function hero(post) {
@@ -219,7 +219,7 @@ ${p.summary ? `<p class="ovdb-card-s">${esc(p.summary)}</p>` : ''}
         return `<header class="ovdb ovdb-head${p.image ? ' has-bg' : ''}" style="${vars(p, bgOf(p.image))}">
 <div class="ovdb-hero-bg" aria-hidden="true"></div>
 <div class="ovdb-head-in">
-<h1 class="ovdb-head-art">${artOf(p)}<span class="ovdb-sr">${esc(p.title)}</span></h1>
+<h1 class="ovdb-head-art">${artOf(p, null, true)}<span class="ovdb-sr">${esc(p.title)}</span></h1>
 ${p.summary ? `<p class="ovdb-hero-sum">${esc(p.summary)}</p>` : ''}
 <p class="ovdb-hero-meta">${dateChip(p.date, false)}${tag(p.category)}${authorChip(p.author)}</p>
 </div>
