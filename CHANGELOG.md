@@ -22,6 +22,10 @@
   stays on the exact same input"). The trending line in an empty box took the first Tab. Someone who Tabs into the box
   is moving through the page, so Tab goes on and → takes the line (its hint shows →); clicked into, Tab takes it as
   before. On openvibe.reviews with this file: one stop on the box, then Search. Test: `trending-box-chrome.test.js`.
+- **The Code start screen on a small phone** (UI notes #172 #174, Codex 12-09 at 320 px: "Set it…" and "Cod…" cut, the
+  tiles running under the composer). Your AI, alone on its row, takes the row; under 380 px the tiles are tighter and a
+  value may take two lines rather than be cut. At 320: no value cut, the last tile ends above the mode strip. Test:
+  `session-tiles-narrow-chrome.test.js` (fails on 4.385.0).
 
 ## 4.385.0 - 2026-12-09
 

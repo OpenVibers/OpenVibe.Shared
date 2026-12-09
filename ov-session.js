@@ -4280,6 +4280,18 @@ a.ovse-out-row:hover { background: color-mix(in srgb, var(--ovse-acc) 11%, trans
 .ovse-how.is-tiles .ovse-how-c.is-own { border-style: dashed; }
 .ovse-how.is-tiles .ovse-how-c.is-own .ovse-how-i { background: transparent; border: 1px dashed var(--ovse-line); }
 html[data-ov-motion=off] .ovse-how.is-tiles .ovse-how-c { animation: none; transition: none; }
+/* 4.386.0 (UI notes #172 #174, Codex 12-09 at 320 px: "Set it…" and "Cod…" cut, the tiles running under the
+   composer): Your AI alone on its row takes the row; on a small phone the tiles are tighter and a value may take two
+   lines rather than be cut. */
+.ovse-how.is-tiles .ovse-how-c.is-own:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.ovse.is-wide .ovse-how.is-tiles .ovse-how-c.is-own:last-child:nth-child(odd) { grid-column: auto; }
+@media (max-width: 380px) {
+  .ovse-how.is-tiles { gap: 8px; margin-top: 14px; }
+  .ovse-how.is-tiles .ovse-how-c { grid-template-columns: 34px minmax(0, 1fr); gap: 8px; min-height: 60px; padding: 9px 10px; }
+  .ovse-how.is-tiles .ovse-how-i { width: 34px; height: 34px; border-radius: 11px; }
+  .ovse-how.is-tiles .ovse-how-i .ovse-g { width: 20px; height: 20px; }
+  .ovse-how.is-tiles .ovse-how-t b { font-size: 15px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+}
 .ovse-starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; margin-top: 10px; }
 .ovse-starter { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px; border: 1px solid var(--ovse-line); border-radius: 16px; background: var(--ovse-card); text-align: left; cursor: pointer; animation: ovse-in .35s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(80ms + var(--i, 0) * 45ms); transition: border-color .15s, transform .15s; }
 .ovse-starter:hover { border-color: color-mix(in srgb, var(--ovse-acc) 50%, var(--ovse-line)); transform: translateY(calc(-1px * var(--ov-move, 1))); }
