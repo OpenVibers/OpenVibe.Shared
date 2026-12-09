@@ -56,6 +56,31 @@ function favicon({ site = 'network' } = {}) {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64">${defs(site, 'heavy')}<rect x="-32" y="-32" width="64" height="64" rx="15" fill="url(#bg)"/>${mark(site, 0.6, 'heavy')}</svg>`;
 }
 
+/**
+ * Where a site's tab icon is served (openvibe-shared/serve: /shared/favicon/<site>.svg, 4.379.0): an address a search
+ * engine can fetch, which a data: URL is not (12-09: Google shows no icon in results for a data: favicon, and most
+ * sites answered /favicon.ico 404). The ?v= is the icon's own content hash, so it is cached for good.
+ */
+function faviconUrl(site = 'network') {
+    const id = String(site).replace(/[^a-z0-9-]/g, '') || 'network';
+    const hash = require('./assets').hashAsset(favicon({ site: id }));
+    return `/shared/favicon/${id}.svg?v=${hash}`;
+}
+
+/**
+ * The icon variant for a host (4.379.0, for /favicon.ico, which names no site): openvibe.<tld> is <tld>, a
+ * <name>.openvibe.network subdomain is <name>, www. is dropped; an id app-icons/sites.json maps to another icon
+ * (as shell.js's faviconLink does) takes that one. Anything else is the network's.
+ */
+function siteForHost(host) {
+    const h = String(host || '').toLowerCase().replace(/:\d+$/, '').replace(/^www\./, '');
+    let m = /^openvibe\.([a-z0-9-]+)$/.exec(h) || /^([a-z0-9-]+)\.openvibe\.network$/.exec(h);
+    const id = m ? m[1] : 'network';
+    let known = null;
+    try { known = require('./app-icons').site(id); } catch { known = null; }
+    return String((known && known.icon) || id).replace(/[^a-z0-9-]/g, '') || 'network';
+}
+
 function manifest({ site = 'network', name, shortName, description, startUrl = '/', iconBase = '/assets' }) {
     const sizes = [72, 192, 512];
     return {
@@ -76,9 +101,9 @@ const CRITICAL = `<style id="ov-critical">html{background:${BG};color:#e6edf7;co
 
 /** <head> tags every site shares: SVG favicon (inline, no request), theme colour, and the PNG touch icon when the site ships one. */
 function headTags({ site = 'network', iconBase = null } = {}) {
-    const uri = 'data:image/svg+xml,' + encodeURIComponent(favicon({ site })).replace(/'/g, '%27');
-    return [`<link rel="icon" type="image/svg+xml" data-ov-icon="${String(site).replace(/[^a-z]/g, '')}" href="${uri}">`, '<meta name="theme-color" content="#0d131d">', '<meta name="color-scheme" content="dark">', CRITICAL,
+    // The served address (crawlable); theme-loader.js still repaints it in the page with the theme's ground.
+    return [`<link rel="icon" type="image/svg+xml" data-ov-icon="${String(site).replace(/[^a-z]/g, '')}" href="${faviconUrl(site)}">`, '<meta name="theme-color" content="#0d131d">', '<meta name="color-scheme" content="dark">', CRITICAL,
         iconBase ? `<link rel="apple-touch-icon" href="${iconBase}/logo-192.png">` : '', iconBase ? `<link rel="manifest" href="/manifest.webmanifest">` : ''].filter(Boolean).join('\n');
 }
 
-module.exports = { svg, favicon, manifest, headTags, CRITICAL, SITES, BG };
+module.exports = { svg, favicon, faviconUrl, siteForHost, manifest, headTags, CRITICAL, SITES, BG };

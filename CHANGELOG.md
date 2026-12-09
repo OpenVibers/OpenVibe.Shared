@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.379.0 - 2026-12-09
+
+- **Tab icons a search engine can fetch** (plan 7.9; 12-09: Google shows no icon in results for a `data:` favicon, and
+  most sites answered `/favicon.ico` 404). The head's `<link rel="icon">` (shell.js `faviconLink`, app-icon
+  `headTags`) names `/shared/favicon/<site>.svg?v=<hash>`, kept for good at its hash, still with `data-ov-icon` so
+  theme-loader.js repaints it in the page. `/shared/favicon.ico` answers the icon of the host asked
+  (`app-icon.siteForHost`), for nginx to send each site's `/favicon.ico` to. New: `app-icon.faviconUrl(site)`.
+
 ## 4.378.0 - 2026-12-09
 
 - **Vibes are the balance: the wallet shows no second Balance card** (D13; the owner 12-09: "account balance is called
