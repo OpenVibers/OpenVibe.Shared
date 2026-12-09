@@ -570,7 +570,11 @@
             if (input.form) input.form.addEventListener('submit', () => recentAdd(input.value));
         }
         input.addEventListener('input', () => { show(input); if (input.value) { if (panel && panel.kind === 'chips') closeChips(); if (!taking) openDive(input); } else openChips(input); });
-        input.addEventListener('focus', () => { show(input); hint(input, true); if (input.value) openDive(input); else openChips(input); });
+        // 4.386.0 (UI note #202, Codex 12-09 on Reviews: "Tab … focuses the search input; another Tab stays on the exact
+        // same input"): someone who Tabs into the box is moving through the page, so Tab goes on; the suggestion is theirs
+        // with → (its hint says so). Clicked into, the box is where they mean to search, and Tab takes it as before.
+        input.addEventListener('pointerdown', () => { b.byPointer = true; });
+        input.addEventListener('focus', () => { b.viaKeys = !b.byPointer; b.byPointer = false; show(input); hint(input, true); if (input.value) openDive(input); else openChips(input); });
         input.addEventListener('blur', () => {
             hint(input, false);
             setTimeout(() => { if (panel && panel.input === input && !panel.el.contains(document.activeElement) && document.activeElement !== input) closeChips(); }, 0);
@@ -581,7 +585,7 @@
                 if (first) { e.preventDefault(); first.focus(); }
             } else if (e.key === 'Escape' && panel && panel.input === input) {
                 closeChips();
-            } else if (e.key === 'Tab' && !e.shiftKey && !input.value && !b.ghost.hidden && itemsOf(b).length) {
+            } else if (((e.key === 'Tab' && !e.shiftKey && !b.viaKeys) || (e.key === 'ArrowRight' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey)) && !input.value && !b.ghost.hidden && itemsOf(b).length) {
                 e.preventDefault();
                 const items = itemsOf(b);
                 input.value = items[b.i % items.length].query;
@@ -601,7 +605,8 @@
         if (on && !(root.matchMedia && root.matchMedia('(pointer: coarse)').matches)) {
             const k = document.createElement('span');
             k.className = 'ovt-tab';
-            k.textContent = 'Tab';
+            k.textContent = b.viaKeys ? '\u2192' : 'Tab';
+            if (b.viaKeys) k.setAttribute('aria-label', 'Right arrow');
             b.ghost.append(k);
         }
     }

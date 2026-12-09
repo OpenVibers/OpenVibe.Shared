@@ -62,8 +62,17 @@ const GHOST = `(() => { const g = document.querySelector('#q + .ovt-ghost'); con
         s = await p.evaluate(GHOST);
         assert.strictEqual(s.text, 'go live from a browser', 'it moves on to the next');
 
-        // Tab takes the line shown.
-        await p.evaluate("(() => { const q = document.getElementById('q'); q.focus(); q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); return true; })()");
+        // Arrived by keyboard (4.386.0, UI note #202): Tab is not taken, it moves on; the right arrow takes the line.
+        // (This page has a touch pointer, where the key hint is never drawn.)
+        const kb = await p.evaluate(`(() => { const q = document.getElementById('q'); q.focus();
+            const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }); q.dispatchEvent(tab);
+            const r = { tabTaken: tab.defaultPrevented, afterTab: q.value };
+            const right = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }); q.dispatchEvent(right);
+            r.rightTaken = right.defaultPrevented; r.afterRight = q.value;
+            q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); q.blur(); return r; })()`);
+        assert.deepStrictEqual([kb.tabTaken, kb.afterTab, kb.rightTaken, kb.afterRight], [false, '', true, 'go live from a browser'], `Tab into the box goes on, the arrow takes the line (${JSON.stringify(kb)})`);
+        // Clicked into: Tab takes the line shown.
+        await p.evaluate("(() => { const q = document.getElementById('q'); q.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); q.focus(); q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); return true; })()");
         s = await p.evaluate(GHOST);
         assert.deepStrictEqual([s.value, s.shown, s.placeholder], ['go live from a browser', false, 'What are you looking for?'], 'Tab took it, the line went, the placeholder came back');
         // Sent: one beacon with the query and the site.

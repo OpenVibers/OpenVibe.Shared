@@ -18,6 +18,10 @@
   (Enter on More, a tap) or while focus is inside it; ArrowDown on the link opens it and goes to its first entry; focus
   leaving the dropdown closes it; the link carries aria-expanded. The navbar budget is 66.0 KB brotli (measured 65.6).
   Tests: `navbar-dd-keyboard-chrome.test.js` (real key presses; fails on 4.385.0), `navbar-dd-escape-chrome.test.js`.
+- **Tab into a search box goes on** (UI note #202, Codex 12-09 on Reviews: "Tab … focuses the search input; another Tab
+  stays on the exact same input"). The trending line in an empty box took the first Tab. Someone who Tabs into the box
+  is moving through the page, so Tab goes on and → takes the line (its hint shows →); clicked into, Tab takes it as
+  before. On openvibe.reviews with this file: one stop on the box, then Search. Test: `trending-box-chrome.test.js`.
 
 ## 4.385.0 - 2026-12-09
 
