@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.376.0 - 2026-12-09
+
+- **A sideways strip says there is more.** Tabs and chips cut at the screen's edge gave no sign that more were there
+  (UI notes #276 Exchange, #283 My, #275 Codes, #293 Space). `kit-web.js` marks a strip that scrolls sideways with
+  `data-ovk-more` (end, start or both, following the scroll and its size) and `kit.css` fades that edge, so the cut tab
+  visibly runs on. The kit's `.ovk-tabs` get it by themselves; a site's own strip opts in with `data-ovk-strip`.
+  `kit-web-chrome` checks each position, a marked strip and one that fits.
+- **A failed run says so.** `thread.work({ ended })`: 'failed' reads "Didn't finish after 12 s", 'stopped' reads
+  "Stopped after …"; it said "Worked" above "no answer was generated" (UI note #278, Actor). `thread-work` checks it.
+- **A disabled Post is readable.** The composer's disabled send pill dimmed its fill and darkened its label, nearly
+  invisible on a light accent in dark mode (UI note #271, Community). Now the whole button quiets (opacity and some
+  grey), so its label keeps its contrast on its own fill, and a site's --ovc-send-bg still applies.
+- **The model picker's chosen filter is readable.** A pressed filter chip (All, Free, Fast…) was the accent with white
+  words: on a white accent (Exchange) it was a blank pill (UI note #279). It is now an accent tint with the page's
+  text, like the tools chips.
+
 ## 4.375.0 - 2026-12-09
 
 - **Lines read against cards, on every theme.** openvibe.design's own "Lines against cards" check (1.3:1) failed on

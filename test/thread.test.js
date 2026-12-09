@@ -42,6 +42,12 @@ const done = t.work({ took: '12 s', rows: [{ kind: 'tool', name: 'MX', output: '
 assert.ok(done.includes('<span>Worked for 12 s · 2 tools</span>'), 'the folded line');
 assert.ok(done.includes('ovt-w-tool is-ok') && done.includes('ovt-w-tool is-bad') && done.includes('ovt-w-note is-warn'));
 assert.strictEqual(t.work({ rows: [] }), '', 'nothing to fold, nothing drawn');
+// A run that failed or was stopped says so (4.376.0, UI note #278): never "Worked" above "no answer was generated".
+const rows1 = [{ kind: 'note', text: 'Free AI is used up' }];
+const failedFold = t.work({ took: '3 s', rows: rows1, ended: 'failed' });
+assert.ok(/<span>Didn(&#39;|')t finish after 3 s<\/span>/.test(failedFold), failedFold);
+assert.ok(t.work({ rows: rows1, ended: 'stopped' }).includes('<span>Stopped</span>'), 'stopped');
+assert.ok(t.work({ took: '3 s', rows: rows1, ended: 'done' }).includes('<span>Worked for 3 s</span>'), 'anything else: the work that ran');
 
 const ans = t.answer({ html: '<p>The <b>answer</b></p>', sources: ['https://www.example.com/a', 'not a url'], meta: ['Balanced · DeepSeek', '$0.002'], actions: [{ label: 'Details', href: '/tasks/1?view=details' }] });
 assert.ok(ans.includes('<div class="ovt-answer" data-ovt-answer><p>The <b>answer</b></p></div>'), 'the answer is the caller\'s safe markup');

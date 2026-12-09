@@ -27,8 +27,9 @@ const BODY = kit.snippet({ code: 'hello', id: 'sn' })
 // Tabs far below the fold, the open one off to the right of a narrow strip (4.77.1: scrollIntoView moved the page).
 const LOW_TABS = `<div style="height:2400px"></div><div style="width:240px"><style>.ovk-tabs{display:flex;overflow-x:auto;white-space:nowrap}.ovk-tabs a{flex:none;padding:0 18px}</style>${
     kit.tabs({ base: '/s', active: 'h', items: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => ({ key: k, label: `Section ${k}` })) })}</div>`;
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kit</title><link rel="icon" href="data:,"></head>
-<body>${BODY}${LOW_TABS}<script>
+const STRIPS = `<div style="width:200px;display:flex;overflow-x:auto" data-ovk-strip>${'<span style="flex:none;padding:0 30px">chip</span>'.repeat(6)}</div><div id="fits" style="width:400px;display:flex;overflow-x:auto" data-ovk-strip><span>one</span></div>`;
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kit</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/kit.css"></head>
+<body>${BODY}${STRIPS}${LOW_TABS}<script>
   // scrollY reads by the page's scripts (the head's shadow used to read it at start, forcing a layout).
   window.__scrollYReads = 0;
   { const d = Object.getOwnPropertyDescriptor(window, 'scrollY'); if (d && d.get) Object.defineProperty(window, 'scrollY', { configurable: true, get() { window.__scrollYReads++; return d.get.call(window); } }); }
@@ -39,6 +40,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
+    if (u.pathname === '/kit.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(ROOT, 'kit.css'))); }
     if (u.pathname === '/kit-web.js' || u.pathname === '/kit-data-web.js' || u.pathname === '/surfaces.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, u.pathname.slice(1)))); }
     res.writeHead(404); return res.end();
 });
@@ -64,6 +66,16 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(await p.evaluate('window.__scrollYReads'), 0, 'and none while scrolling');
         await eventually(async () => assert.strictEqual(await p.evaluate('Math.round(scrollY)'), 0, 'tabs below the fold never scroll the page to themselves'));
         await eventually(async () => assert.ok(await p.evaluate("document.querySelector('.ovk-tabs').scrollLeft") > 0, 'but their strip shows the open tab'));
+        // The edge that hides more fades (12-09, UI notes #276 #283 #275 #293), and follows the strip as it scrolls.
+        const more = (sel) => p.evaluate(`document.querySelector(${JSON.stringify(sel)}).getAttribute('data-ovk-more')`);
+        await eventually(async () => assert.strictEqual(await more('.ovk-tabs'), 'start', 'scrolled to the open tab at the end: more to the left'));
+        await p.evaluate("document.querySelector('.ovk-tabs').scrollLeft = 0");
+        await eventually(async () => assert.strictEqual(await more('.ovk-tabs'), 'end', 'at the start: more to the right'));
+        await p.evaluate("{ const s = document.querySelector('.ovk-tabs'); s.scrollLeft = (s.scrollWidth - s.clientWidth) / 2; }");
+        await eventually(async () => assert.strictEqual(await more('.ovk-tabs'), 'both', 'in the middle: both sides'));
+        assert.match(await p.evaluate("getComputedStyle(document.querySelector('.ovk-tabs')).maskImage || getComputedStyle(document.querySelector('.ovk-tabs')).webkitMaskImage"), /linear-gradient/, 'kit.css fades it');
+        await eventually(async () => assert.strictEqual(await more('[data-ovk-strip]'), 'end', 'a site\'s own strip marked data-ovk-strip gets the same cue'));
+        assert.strictEqual(await more('#fits'), null, 'a strip that fits says nothing');
         const hasClipboard = await p.evaluate('!!navigator.clipboard');
         if (hasClipboard) assert.strictEqual(await p.evaluate("document.querySelector('[data-ovk-copy]').hidden"), false, 'the copy button shows where the clipboard works');
         await p.evaluate("document.querySelector('[data-ovk-sheet]').click()");
