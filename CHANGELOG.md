@@ -8,6 +8,10 @@
   ov-labels.js. The composer's Emoji panel offers the set first and puts a code in as a word, as in chat. The list is
   Chat's public `/api/emotes/global`, read without credentials once a tab (an hour in sessionStorage).
   `test/emotes-everywhere.test.js`.
+- **The kit's behaviour on every page that draws the kit** (UI notes #266 #267: Quest's and Food's tab strips scrolled
+  with nothing saying more was there, because those pages never loaded kit-web.js). navbar.js loads kit-web.js beside
+  itself when a page shows the kit's strips, rails, menus, sheets or copy buttons and has no copy of its own; a second
+  copy of kit-web.js does nothing. `test/kit-web-autoload.test.js`.
 
 ## 4.381.0 - 2026-12-09
 
