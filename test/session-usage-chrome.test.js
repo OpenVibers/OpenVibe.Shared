@@ -39,7 +39,7 @@ const usage = {
 const resources = {
     allowance: { tier: 'standard', unlimited: false, tokens: 50000, used: 12000, left: 38000, resets_at: '2026-11-18T00:00:00.000Z' },
     keys: [{ provider: 'anthropic', status: 'ok' }, { provider: 'openrouter', status: 'failed' }], key_apps: [],
-    balance: { amount: '1234', scale: 2, currency: 'USD' }, partial: [],
+    balance: { amount: '1234', scale: 2, currency: 'vibes' }, partial: [],
     harnesses: [{ agent: 'claude', name: 'Claude Code', machines: ['Tower', 'Laptop'], signed_in: true, windows: [{ name: '5-hour', pct: 72, resets_at: soon }, { name: 'weekly', pct: 30, resets_at: null }] },
         { agent: 'codex', name: 'Codex', machines: ['Tower'], signed_in: false, windows: [] }],
 };
@@ -109,7 +109,7 @@ const SHEET = `(() => { const b = document.querySelector('.ovse-sheet .ovse-use'
         assert.strictEqual(u.segs, 3, 'one bar part per way it was paid');
         assert.deepStrictEqual(u.legend, [['Free AI', '4.1k tokens · free to you'], ['Your own key', '2k tokens · under 1¢'], ['Your computer', '2.3k tokens · free to you']]);
         assert.deepStrictEqual(u.models, [['Claude Sonnet 5.5', '6.1k · under 1¢'], ['Qwen2.5 1.5B', '2.3k']], 'the models, most tokens first');
-        assert.deepStrictEqual(u.lims, [['Free AI today', '76% left'], ['Your day with Actor', ''], ['Your Balance', '$12.34'], ['Anthropic key', 'Ready'], ['OpenRouter key', 'Check it']], 'limits and balances');
+        assert.deepStrictEqual(u.lims, [['Free AI today', '76% left'], ['Your day with Actor', ''], ['Your Vibes', '12.34 Vibes'], ['Anthropic key', 'Ready'], ['OpenRouter key', 'Check it']], 'limits and balances');
         assert.deepStrictEqual(u.agents, [
             ['Claude Code', 'Tower, Laptop', '28% left', [['5-hour window', '72% used · resets …'], ['Weekly window', '30% used']]],
             ['Codex', 'Tower · not signed in', 'Sign in', []],

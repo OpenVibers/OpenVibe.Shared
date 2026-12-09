@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.374.0 - 2026-12-09
+
+- **Your Vibes, never a Balance (D13; the owner 12-09: "account balance is called vibes basically, they're the
+  same").** Billing #409 holds AI from a person's Vibes, so every word Shared shows says Vibes: the menu's Your AI
+  ("Your Vibes", "4.84 Vibes" when Network reports Vibes, still dollars from an older Network), its How it's paid,
+  set-up and voice lines, the voices' 402, the purse's label and the wallet sheet's Get Vibes. `session-usage-chrome`
+  checks the Vibes path; the Your AI tests keep the older dollars path.
+
 ## 4.373.0 - 2026-12-07
 
 - **The wallet says when PayPal is free for you.** Billing's first-10 promotion (`checkout.vibes.paypal_promo`): one of the first

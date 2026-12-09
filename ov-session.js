@@ -169,7 +169,7 @@
     const RUNGS = ['allowance', 'key', 'machine', 'plan', 'credits'];
     const RUNG_GLYPH = { allowance: 'spark', key: 'key', machine: 'computer', plan: 'tune', credits: 'coin' };
     const rungWord = (k, provider) => ({ allowance: 'Free AI', key: provider && provider !== 'machine' ? `Your ${keyName(provider)} key` : 'Your own key',
-        machine: 'Your computer', plan: 'Your plan', credits: 'Your Balance' }[k] || k);
+        machine: 'Your computer', plan: 'Your plan', credits: 'Your Vibes' }[k] || k);
     const BRANDS = { deepseek: 'DeepSeek', openai: 'OpenAI', gpt: 'GPT', claude: 'Claude', gemini: 'Gemini', qwen: 'Qwen', llama: 'Llama', kimi: 'Kimi', glm: 'GLM', minimax: 'MiniMax', mistral: 'Mistral', grok: 'Grok', gemma: 'Gemma', phi: 'Phi', oss: 'OSS' };
     const modelName = (id) => {
         const bare = String(id || '').split('/').pop().replace(/:.*$/, '');
@@ -756,11 +756,11 @@
         // or to enable billing"): Your AI, one row under your agents.
         const aiSlot = el('div', 'ovse-actor ovse-ai-row');
         {
-            const who = el('button', 'ovse-actor-who'); who.type = 'button'; who.setAttribute('aria-label', 'Your AI: your agents, coding agents, keys, Balance and computers');
+            const who = el('button', 'ovse-actor-who'); who.type = 'button'; who.setAttribute('aria-label', 'Your AI: your agents, coding agents, keys, Vibes and computers');
             const face = el('span', 'ovse-ai-face'); face.append(svg('tune'));
             const t = el('span', 'ovse-actor-t');
             const top = el('span', 'ovse-actor-top'); top.append(el('b', '', 'Your AI'), el('i', '', 'set up'));
-            t.append(top, el('small', '', 'Agents, coding agents, keys, Balance, computers'));
+            t.append(top, el('small', '', 'Agents, coding agents, keys, Vibes, computers'));
             who.append(face, t, svg('fold', 'ovse-ai-go'));
             who.addEventListener('click', () => yourAI());
             aiSlot.append(who);
@@ -1212,8 +1212,8 @@
                 const own = el('section', 'ovse-ag-sec');
                 own.append(el('b', 'ovse-ag-h', 'Your own setup'));
                 {
-                    const r0 = btn('ovse-ag-row', 'Your AI: keys, Balance, computers and coding agents', 'tune');
-                    const t0 = el('span', 'ovse-ag-rt'); t0.append(el('b', '', 'Your AI'), el('small', '', 'Your own keys, your Balance, your computers and coding agents'));
+                    const r0 = btn('ovse-ag-row', 'Your AI: keys, Vibes, computers and coding agents', 'tune');
+                    const t0 = el('span', 'ovse-ag-rt'); t0.append(el('b', '', 'Your AI'), el('small', '', 'Your own keys, your Vibes, your computers and coding agents'));
                     r0.append(t0, svg('fold', 'ovse-ag-go')); r0.addEventListener('click', () => { end(); setTimeout(() => yourAI(), 240); });
                     own.append(r0);
                 }
@@ -1283,7 +1283,7 @@
                     top.append(sw);
                     const from = sec('Voice from', 'tune');
                     from.append(chips([['device', 'This device · free'], ['openvibe', 'OpenVibe voices']], pr.engine, async (id) => { const S = await speakNow(); if (S) S.save({ engine: id, voice: '' }); draw(); }));
-                    from.append(el('small', 'ovse-speak-note', pr.engine === 'openvibe' ? 'Natural voices, paid by the character from your free AI, then your Balance (about $0.002 an answer).' : 'Your browser\'s own voices: free, and the words never leave this device.'));
+                    from.append(el('small', 'ovse-speak-note', pr.engine === 'openvibe' ? 'Natural voices, paid by the character from your free AI, then your Vibes (about 0.002 Vibes an answer).' : 'Your browser\'s own voices: free, and the words never leave this device.'));
                     const vs = sec('Voice', 'members');
                     const list = el('div', 'ovse-use-list');
                     vs.append(list);
@@ -1473,8 +1473,10 @@
                     const bl = res && typeof res === 'object' ? res.balance : null;
                     if (bl) {
                         const n = Number(bl.amount) / Math.pow(10, Number(bl.scale) || 0);
-                        item(limL, { glyph: 'coin', name: 'Your Balance', line: 'Pays for AI you run on OpenVibe, by the cent · Top up', chip: Number.isFinite(n) ? `$${n.toFixed(2)}` : 'Top up', tone: 'money', go: () => openWallet(end) });
-                    } else if (resState === 'ok') item(limL, { glyph: 'coin', name: 'Your Balance', line: 'Add money to run AI past the free allowance', chip: 'Top up', go: () => openWallet(end) });
+                        // 4.374.0 (D13): your Vibes pay past the free AI (Network says currency 'vibes'; an older Network a USD Balance).
+                        const vibes = bl.currency === 'vibes';
+                        item(limL, { glyph: 'coin', name: 'Your Vibes', line: 'Pays for AI you run on OpenVibe, by the cent · Get Vibes', chip: Number.isFinite(n) ? (vibes ? `${n.toFixed(Number(bl.scale) || 0)} Vibes` : `$${n.toFixed(2)}`) : 'Get Vibes', tone: 'money', go: () => openWallet(end) });
+                    } else if (resState === 'ok') item(limL, { glyph: 'coin', name: 'Your Vibes', line: 'Get Vibes to run AI past the free allowance', chip: 'Get Vibes', go: () => openWallet(end) });
                     (res && typeof res === 'object' && Array.isArray(res.keys) ? res.keys : []).slice(0, 8).forEach((k) => {
                         const ok = keyOk(k);
                         item(limL, { glyph: 'key', name: `${keyName(k.provider)} key`, line: ok ? 'Yours: the provider bills you for it, not OpenVibe' : 'It did not answer its last check', chip: ok ? 'Ready' : 'Check it', tone: ok ? 'ok' : 'warn' });
@@ -1583,7 +1585,7 @@
                 if (!harnesses.length) row(coders, { glyph: 'term', name: 'Coding agents', line: 'Claude Code, Codex, OpenCode and the rest, signed in where they run', go: 'open', onClick: () => goSetup(setup('harnesses')) });
 
                 // How it's paid
-                const pay = section('How it\'s paid', 'coin', 'The free AI comes first; then your Balance, or your own key.');
+                const pay = section('How it\'s paid', 'coin', 'The free AI comes first; then your Vibes, or your own key.');
                 // 4.306.0: what you used, today and over 30 days; it opens Usage.
                 const usedR = row(pay, { glyph: 'clock', name: 'What you used', line: 'Tokens and cost: this session, today, 30 days', chip: '…', onClick: later(() => usageSheet(state.run ? 'session' : 'today')) });
                 loadUsage().then((x) => {
@@ -1593,7 +1595,7 @@
                     setText(usedR, '.ovse-yai-t small', `${moneyWord(x.today.usd)} today · ${shortN(Math.round(Number(x.period.tokens) || 0))} tokens and ${moneyWord(x.period.usd)} over ${x.days} days`);
                 });
                 const free = row(pay, { glyph: 'spark', name: 'Free AI', line: 'OpenVibe\'s free allowance: it comes back every day', chip: 'Daily', onClick: later(() => openCtx('model')) });
-                const bal = row(pay, { glyph: 'coin', name: 'Your Balance', line: 'Pays for AI you run on OpenVibe, by the cent', chip: '…', go: 'plus', onClick: () => topUp() });
+                const bal = row(pay, { glyph: 'coin', name: 'Your Vibes', line: 'Pays for AI you run on OpenVibe, by the cent', chip: '…', go: 'plus', onClick: () => topUp() });
                 const keysAt = el('div', 'ovse-yai-keys'); pay.append(keysAt);
                 const keyRow = (sec) => row(sec, { glyph: 'key', name: 'Your own AI key', line: setup('keys').line, go: 'open', onClick: () => goSetup(setup('keys')) });
                 keyRow(keysAt);
@@ -1607,9 +1609,9 @@
                 const showBalance = (x, frozen) => {
                     if (!x || !bal.isConnected) { setChip(bal, null); return; }
                     const n = Number(x.amount) / Math.pow(10, Number(x.scale) || 0);
-                    setChip(bal, Number.isFinite(n) ? `$${n.toFixed(2)}` : '', 'money');
+                    setChip(bal, Number.isFinite(n) ? (x.currency === 'vibes' ? `${n.toFixed(Number(x.scale) || 0)} Vibes` : `$${n.toFixed(2)}`) : '', 'money');
                     if (x.purpose) setText(bal, '.ovse-yai-t small', String(x.purpose).slice(0, 140));
-                    if (frozen) setText(bal, '.ovse-yai-t small', 'Top-ups are paused for now; your Balance is still here.');
+                    if (frozen) setText(bal, '.ovse-yai-t small', 'Getting Vibes is paused for now; your Vibes are still here.');
                 };
                 const at = atTime, short = shortN;
                 /** 4.297.0 (plan §AD.17): Your AI as it stands, in one read (the Frame's /resources): the free AI left, your keys
@@ -3528,7 +3530,7 @@
                 b.addEventListener('click', () => (unready ? harnessSetup(agent) : openCtx(x[0])));
                 box.append(b);
             });
-            const own = row(['own', 'Your AI', 'Set it up', 'Use your own keys, Balance or computer instead of the free AI', 'tune'], rows.length, true);
+            const own = row(['own', 'Your AI', 'Set it up', 'Use your own keys, Vibes or computer instead of the free AI', 'tune'], rows.length, true);
             own.addEventListener('click', () => yourAI());
             box.append(own);
             // Drawn at once from what is known; once, when the Frame's choices first arrive, again with their names.
@@ -3542,7 +3544,7 @@
             const n = el('div', 'ovse-say ovse-setup'); n.dataset.seq = String(s.seq);
             const h = el('div', 'ovse-setup-h'); h.append(svg('key'), el('b', '', 'Your free AI is used up for today'));
             n.append(h, el('p', 'ovse-setup-l', 'It comes back tomorrow. Or keep going now, your way:'));
-            const all = btn('ovse-setup-all', 'Set up your AI: agents, keys, Balance and computers', 'tune', 'Set up your AI');
+            const all = btn('ovse-setup-all', 'Set up your AI: agents, keys, Vibes and computers', 'tune', 'Set up your AI');
             all.addEventListener('click', () => yourAI());
             n.append(all);
             const last = () => { const m = [...state.steps.values()].filter((x) => x.kind === 'message' && x.from === 'person').pop(); return m ? String(m.text || '') : ''; };
