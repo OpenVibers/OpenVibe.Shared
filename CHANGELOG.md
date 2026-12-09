@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.384.0 - 2026-12-09
+
+- **Composer panels stay on screen** (Codex 12-09 on openvibe.community: the reply box sat high in a long server form,
+  and the Emoji panel opened above the form with its top at y -28, its first row behind the site bar). The Emoji and
+  GIF panels open above the box when they fit; when they would start above the screen they open under the button that
+  opened them, below the site bar and as tall as the screen allows (`fitPanel`). Test:
+  `composer-panel-fits-chrome.test.js`.
+
 ## 4.383.0 - 2026-12-09
 
 - **Composer panels open where the composer is** (Codex 12-09: Emoji opened nothing on openvibe.community). A site
