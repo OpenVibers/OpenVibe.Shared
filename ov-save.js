@@ -34,7 +34,7 @@
             + '.ov-save:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:2px}'
             + '.ov-save[aria-pressed="true"]{--ovsv-fill:currentColor;color:var(--accent,#60a5fa);border-color:color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent);background:color-mix(in srgb,var(--accent,#60a5fa) 12%,transparent)}'
             + '.ov-save[aria-busy="true"]{opacity:.7;cursor:progress}'
-            + '@media (prefers-reduced-motion:reduce){.ov-save{transition:none}.ov-save:active{transform:none}}';
+            + 'html[data-ov-motion=off] .ov-save{transition:none}html[data-ov-motion=off] .ov-save:active{transform:none}';
         document.head.appendChild(s);
     }
 
