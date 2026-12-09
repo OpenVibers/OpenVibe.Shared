@@ -2,6 +2,11 @@
 
 ## 4.385.0 - 2026-12-09
 
+- **Keyboard: Escape in a navbar dropdown, and the session's mode radios** (Codex's triage 12-09, UI notes #197 #198).
+  Escape inside a dropdown (More) puts focus back on its link and keeps the menu shut until focus or the pointer
+  leaves; before, focus fell to the page body. The session panel's Auto · Chat · Agent · Code are one Tab stop (the
+  checked mode) and the arrows move between them and pick one. Tests: `navbar-dd-escape-chrome.test.js`,
+  `session-modes-chrome.test.js`.
 - **Composer panels stay above the phone's bottom bar** (Codex 12-09 at 390, after 4.384.0: the Emoji panel opened
   down but ended under the app bar; the GIF search sat behind it). `fitPanel` measures its floor at the app bar's top
   (`.ovnav-appbar`), scrolls the page up when there is too little room under the button, caps the panel's height

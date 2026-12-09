@@ -65,6 +65,13 @@ const typeAndSend = async (p, words) => {
         await p.goto(base, { maxMs: 8000 });
         assert.deepStrictEqual(await until(p, "document.querySelectorAll('.ovse-modes .ovse-mode').length === 4 && [...document.querySelectorAll('.ovse-mode')].map((m) => m.dataset.mode)"), ['auto', 'chat', 'agent', 'code']);
         assert.strictEqual(await p.evaluate(MODE), 'auto', 'Auto by default');
+        // 4.385.0 (Codex 12-09): one Tab stop, the checked mode; the arrows move between the modes and pick one.
+        assert.deepStrictEqual(await p.evaluate("[...document.querySelectorAll('.ovse-mode')].map((m) => m.tabIndex)"), [0, -1, -1, -1], 'one Tab stop');
+        await p.evaluate("(() => { const a = document.querySelector('.ovse-mode[data-mode=auto]'); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return 1; })()");
+        assert.ok(await until(p, "document.activeElement && document.activeElement.dataset && document.activeElement.dataset.mode === 'chat' && document.querySelector('.ovse-mode[data-mode=chat]').getAttribute('aria-checked') === 'true'"), 'ArrowRight picks Chat and focuses it');
+        assert.deepStrictEqual(await p.evaluate("[...document.querySelectorAll('.ovse-mode')].map((m) => m.tabIndex)"), [-1, 0, -1, -1], 'the Tab stop follows');
+        await p.evaluate("document.querySelector('.ovse-mode[data-mode=auto]').click()");
+        await until(p, "document.querySelector('.ovse-mode[data-mode=auto]').getAttribute('aria-checked') === 'true'");
 
         // New session: Code is Codes'; Chat starts Actor with one model.
         await p.evaluate("document.querySelector('.ovse-mode[data-mode=code]').click()");
