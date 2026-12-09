@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.377.0 - 2026-12-09
+
+- **Starters wrap on a phone.** On Chat's /vibe at 390 px the first suggestion filled the row and hid the rest (UI note
+  #95). Under 560 px `ov-run.js`'s starters wrap and their words wrap too, every one in view.
+
 ## 4.376.0 - 2026-12-09
 
 - **A sideways strip says there is more.** Tabs and chips cut at the screen's edge gave no sign that more were there
