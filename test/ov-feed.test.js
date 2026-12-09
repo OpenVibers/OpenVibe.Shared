@@ -19,6 +19,29 @@ function boot(motion) {
     return { window, document, list: document.getElementById('f') };
 }
 
+// 4.384.0 (Codex 12-09: Bot's CSP refused the injected <style>): loaded from /shared/, the look is the ov-feed.css file
+// beside it (a <link>, its revision in FEED_REV); with no address to go by, the inline <style> as before.
+{
+    delete globalThis.OVFeed;
+    const { window, document } = parseHTML('<!doctype html><html><head></head><body><ol id="f"></ol></body></html>');
+    Object.defineProperty(document, 'currentScript', { value: { src: 'https://openvibe.bot/shared/ov-feed.js?v=abc' }, configurable: true });
+    new Function('window', 'document', SRC)(window, document);
+    window.OVFeed.mount(document.getElementById('f'), {});
+    const css = document.getElementById('ovfeed-css');
+    assert.ok(css && css.tagName === 'LINK' && css.getAttribute('rel') === 'stylesheet', 'a stylesheet link, not an inline style');
+    const rev = /const FEED_REV = \{ 'ov-feed\.css': '([0-9a-f]{12})' \};/.exec(SRC);
+    assert.ok(rev, 'FEED_REV carries the file\'s revision');
+    assert.strictEqual(css.getAttribute('href'), `https://openvibe.bot/shared/ov-feed.css?v=${rev[1]}`);
+    assert.ok(files.BROWSER.includes('ov-feed.css') || (files.STYLES || []).includes('ov-feed.css') || JSON.stringify(files).includes('ov-feed.css'), 'every site serves the file');
+    assert.ok(fs.readFileSync(path.join(__dirname, '..', 'ov-feed.css'), 'utf8').includes('.ovfeed-item'), 'the file holds the look');
+}
+{
+    const { window, document } = boot();
+    window.OVFeed.mount(document.getElementById('f'), {});
+    const css = document.getElementById('ovfeed-css');
+    assert.ok(css && css.tagName === 'STYLE', 'no address: the inline style');
+}
+
 const NOW = Date.parse('2026-12-09T18:00:00Z');
 const at = (s) => new Date(NOW - s * 1000).toISOString();
 

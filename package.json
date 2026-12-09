@@ -124,6 +124,7 @@
     "./showcase": "./showcase.js",
     "./devblog": "./devblog.js",
     "./devblog.css": "./devblog.css",
+    "./ov-feed.css": "./ov-feed.css",
     "./showcase-stage": "./showcase-stage.js",
     "./ai-marks": "./ai-marks.js",
     "./ai-marks-data": "./ai-marks-data.js",
