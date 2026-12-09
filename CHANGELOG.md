@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.382.0 - 2026-12-09
+
+- **OpenVibe's emotes on every site** (plan 2.4). `ov-emotes.js`, a browser file every site serves, draws whole-word
+  codes of OpenVibe.Chat's global set (the drawn ovVibe… set first) as their pictures inside `[data-ov-emotes]` (never
+  in links, code or editable text), now and as more words arrive; navbar.js loads it for such a page, like
+  ov-labels.js. The composer's Emoji panel offers the set first and puts a code in as a word, as in chat. The list is
+  Chat's public `/api/emotes/global`, read without credentials once a tab (an hour in sessionStorage).
+  `test/emotes-everywhere.test.js`.
+
 ## 4.381.0 - 2026-12-09
 
 - **The served tab icon keeps its address after the theme loads** (Codex's Search Console check 12-09: Google's
