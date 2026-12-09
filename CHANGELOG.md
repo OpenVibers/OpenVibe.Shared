@@ -2,6 +2,11 @@
 
 ## 4.383.0 - 2026-12-09
 
+- **Composer panels open where the composer is** (Codex 12-09: Emoji opened nothing on openvibe.community). A site
+  that mounts the composer and moves its parts into its own server form (Community's composer.js) left the composer's
+  form detached; the Emoji, GIF and tool panels went there, off the page. Each tool now gets the form its button is in
+  (`homeForm`), so the panel opens beside the button; an ordinary mount is unchanged. Test:
+  `composer-moved-panels-chrome.test.js`.
 - **Hero buttons on a phone: two to a row** (UI note #154: three in one row wrapped each label onto two lines). The
   showcase's actions are two columns on a phone, and the lead button takes a row of its own when the count is odd
   (one, three, five), with no `:has()`. `test/showcase.test.js`.
