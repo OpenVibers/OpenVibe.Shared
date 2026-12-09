@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.378.0 - 2026-12-09
+
+- **Vibes are the balance: the wallet shows no second Balance card** (D13; the owner 12-09: "account balance is called
+  vibes basically, they're the same"; Codex's recheck: Games, Tools and Community still showed Balance beside Vibes).
+  `ov-wallet.js` draws OpenCoins and Vibes; Billing's old `balance` entry (the second pot, never opened in production)
+  is not drawn. An activity line in dollars (an AI or desktop charge) reads as Vibes at par, four places under a cent.
+  `wallet-chrome` checks both.
+- **Saved, across the network** (plan 10.1; UI note #290: News had no Save on a brief and no Saved place). `ov-save.js`
+  (`openvibe-shared/save`): a `<button data-ov-save data-site data-kind data-id data-title data-url hidden>` becomes a
+  Save button. The page asks Network once which items are saved, and a press saves or removes one through
+  `/api/frame/saved` with the person's token or Network cookie, as the wallet does. Signed out, a press opens sign-in.
+  The menu has **Saved** (openvibe.network/saved) for a signed-in person. `save-chrome` checks it in Chrome.
+
 ## 4.377.0 - 2026-12-09
 
 - **Starters wrap on a phone.** On Chat's /vibe at 390 px the first suggestion filled the row and hid the rest (UI note
