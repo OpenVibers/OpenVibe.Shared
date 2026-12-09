@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.387.0 - 2026-12-09
+
+- **A composer panel opened from the Add sheet stays above the phone's bottom bar** (Codex 12-09 on openvibe.community at
+  390x844: Add, then GIF, opened the GIF panel down to 836 px, 50 px under the bar, its search out of sight at times).
+  The Add sheet slides the bar away (body.ov-panel-open) and it comes back when the sheet closes: the panel was fitted
+  to the whole screen. It is fitted to where the bar rests (the window less the bar's height). Also: a panel's own
+  place is kept only when all of it is between the two bars (one whose bottom was below the screen passed before); a
+  row of the Add sheet gives way to the composer's tool row as the anchor; and where neither scrolling nor the room
+  below is enough, the panel opens above the box. On Community's own page with this file: the panel at 133-553, the
+  bar at 786. Test: `composer-panel-from-add-chrome.test.js` (fails on 4.386.0: 417-836).
+
 ## 4.386.0 - 2026-12-09
 
 - **The footer sits at the window's bottom on a short page** (the owner, 12-09, on OpenRestream's "Stream not found":

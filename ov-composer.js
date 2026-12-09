@@ -638,31 +638,54 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         panel.style.top = ''; panel.style.bottom = ''; panel.style.maxHeight = ''; panel.style.boxSizing = '';
         const bar = document.querySelector('.openvibe-navbar, #navbar-mount nav');
         const ceiling = Math.max(0, bar && bar.getBoundingClientRect ? bar.getBoundingClientRect().bottom : 0) + 6;
+        // 4.385.0: the floor is the app's bottom bar on a phone, not the screen's edge (Codex 12-09 at 390: the Emoji
+        // panel ended under the bar and the GIF search sat behind it).
+        // 4.387.0: the bar's resting place, not where it is this moment. The Add sheet (body.ov-panel-open) slides the
+        // bar off the screen and it comes back once the sheet closes: a GIF panel opened from the sheet was fitted to
+        // the whole screen and then ended 50 px under the bar (Codex 12-09 on openvibe.community at 390). A transform
+        // does not change offsetHeight, so the window less the bar's height is where its top will be.
+        const appbar = document.querySelector('.ovnav-appbar');
+        const vh = window.innerHeight || document.documentElement.clientHeight;
+        const floor = () => {
+            if (!appbar || getComputedStyle(appbar).display === 'none') return vh - 8;
+            const h = appbar.offsetHeight || 0;
+            return (h > 0 ? vh - h : vh) - 8;
+        };
         const r = panel.getBoundingClientRect();
         // Judged by the height the panel will grow to (its own max-height, at most 420 px), not by how tall it is before
         // its results load: an empty GIF panel fitted above, then grew off the top (Codex 12-09).
         const cap = parseFloat(getComputedStyle(panel).maxHeight);
         const tall = Math.min(420, Math.max(r.height, Number.isFinite(cap) ? cap : r.height));
-        if (r.bottom - tall >= ceiling || !button || typeof button.getBoundingClientRect !== 'function') return;
-        // 4.385.0: the floor is the app's bottom bar on a phone, not the screen's edge (Codex 12-09 at 390: the Emoji
-        // panel ended under the bar and the GIF search sat behind it). Too little room under the button: the page
-        // scrolls up first, as far as it can, so the panel opens with its search and first row in sight.
-        const appbar = document.querySelector('.ovnav-appbar');
-        const ab = appbar && appbar.getBoundingClientRect ? appbar.getBoundingClientRect() : null;
-        const vh = window.innerHeight || document.documentElement.clientHeight;
-        const floor = () => (ab && ab.height > 0 && getComputedStyle(appbar).display !== 'none' ? Math.min(vh, appbar.getBoundingClientRect().top) : vh) - 8;
-        const want = tall;
-        // A button with no box (one the phone layout hides, reached another way): the composer's tool row is the anchor.
-        const anchor = button.getClientRects && button.getClientRects().length ? button : (form.querySelector('.ovt-c-row') || form);
+        // Where it opens by itself is kept only when all of it is on the screen, between the two bars. 4.387.0 (Codex
+        // 12-09 on openvibe.community, Add then GIF at 390: the panel opened at 887-1302 px, under an 844 px screen):
+        // the check only asked whether it fit above its bottom, and a panel whose bottom is below the screen passed.
+        if ((r.bottom - tall >= ceiling && r.bottom <= floor()) || !button || typeof button.getBoundingClientRect !== 'function') return;
+        // The anchor: the button when it is the composer's own and has a box; a row of the Add sheet (outside the
+        // composer, gone once the sheet closes) or a button the phone layout hides gives way to the composer's tool row.
+        const own = typeof form.contains === 'function' && form.contains(button);
+        const anchor = own && button.getClientRects && button.getClientRects().length ? button : (form.querySelector('.ovt-c-row') || form);
         let b = anchor.getBoundingClientRect();
-        const short = (b.bottom + 8 + want) - floor();
+        // Too little room under it: the page scrolls up first, as far as it can, so the panel opens with its search and
+        // first row in sight.
+        const short = (b.bottom + 8 + tall) - floor();
         if (short > 0 && typeof window.scrollBy === 'function') { window.scrollBy(0, short); b = anchor.getBoundingClientRect(); }
         const f = form.getBoundingClientRect();
+        const below = floor() - (b.bottom + 8);
+        const above = (b.top - 8) - ceiling;
+        panel.style.boxSizing = 'border-box';   // the cap counts the panel's padding and border too
+        // A box that cannot scroll any further (the page's end, a fixed composer): the side with more room, above when
+        // below is short of what the panel needs.
+        if (below < Math.min(tall, 240) && above > below) {
+            const h = Math.max(160, Math.floor(Math.min(above, tall)));
+            panel.style.bottom = 'auto';
+            panel.style.top = `${Math.round(b.top - f.top - 8 - h)}px`;
+            panel.style.maxHeight = `${h}px`;
+            panel.style.height = '';
+            return;
+        }
         panel.style.bottom = 'auto';
         panel.style.top = `${Math.round(b.bottom - f.top + 8)}px`;
-        const room = floor() - (b.bottom + 8);
-        panel.style.boxSizing = 'border-box';   // the cap counts the panel's padding and border too
-        panel.style.maxHeight = `${Math.max(160, Math.floor(Math.min(room, tall)))}px`;
+        panel.style.maxHeight = `${Math.max(160, Math.floor(Math.min(below, tall)))}px`;
     }
     // 4.382.0 (plan 2.4): OpenVibe's emotes for the Emoji panel, from ov-emotes.js beside this file.
     function needEmotes() {
