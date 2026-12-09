@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.377.0 - 2026-12-09
+
+- **A site family's menu lists the family.** `navbar.js` knows site families (`SITE_FAMILIES`; the first is Link:
+  openvibe.link and connect.openvibe.link). On a family address the menu's search and its pages list the whole family's
+  pages first (`familyLinks(host, links)`, exposed as `OpenVibeNavbar.familyLinks`), so a Link page reaches every Link
+  page (plan 8.1). `navbar-families` checks it.
+- **Starters wrap on a phone.** On Chat's /vibe at 390 px the first suggestion filled the row and hid the rest (UI note
+  #95). Under 560 px `ov-run.js`'s starters wrap and their words wrap too, every one in view.
+
 ## 4.376.0 - 2026-12-09
 
 - **A sideways strip says there is more.** Tabs and chips cut at the screen's edge gave no sign that more were there
