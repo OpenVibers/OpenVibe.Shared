@@ -2991,6 +2991,36 @@
     let _appBarLoading = false;
     const rawLinks = () => _runtimeLinks || _config.links || linksFor(_config.service);
 
+    // ── Site families (plan 8.1; the Link family, 12-05: connect.openvibe.link's menu listed only "Connect") ──
+    // A product that lives on several addresses shows the whole family in its menu: the site's own pages first, then the
+    // family's pages on its other addresses (a page on this host keeps its path, so it is marked when open). A service
+    // lists only its own pages; the family adds the rest. The phone app bar keeps the site's own.
+    const SITE_FAMILIES = [
+        {
+            name: 'Link', hosts: ['openvibe.link', 'connect.openvibe.link'], pages: [
+                { label: 'Link', href: 'https://openvibe.link/', icon: 'fa-desktop' },
+                { label: 'Machines', href: 'https://openvibe.link/machines', icon: 'fa-laptop' },
+                { label: 'Pair a computer', href: 'https://openvibe.link/pair', icon: 'fa-link' },
+                { label: 'Install Link', href: 'https://openvibe.link/install', icon: 'fa-download' },
+                { label: 'Shares (Connect)', href: 'https://connect.openvibe.link/', icon: 'fa-plug' },
+            ],
+        },
+    ];
+    function familyLinks(host, links) {
+        const h = String(host || '').toLowerCase().replace(/^www\./, '');
+        const own = Array.isArray(links) ? links : [];
+        const fam = SITE_FAMILIES.find((f) => f.hosts.includes(h));
+        if (!fam) return own;
+        const abs = (href) => { try { return new URL(href, `https://${h}/`).href.replace(/\/$/, ''); } catch { return String(href); } };
+        const have = new Set(own.map((l) => abs(l && l.href)));
+        const extra = fam.pages.filter((pg) => !have.has(abs(pg.href))).map((pg) => {
+            const u = new URL(pg.href);
+            return u.hostname === h ? { ...pg, href: u.pathname } : { ...pg };
+        });
+        return own.concat(extra);
+    }
+    const menuLinks = () => familyLinks(typeof location !== 'undefined' ? location.hostname : '', rawLinks());
+
     // Search (search.js, loaded on first use). _config.search: false, or { owner, label, page }.
     let _searchLoading = false;
     // Warm the menu (4.137.0): search.js by its hashed URL is cached for good, so fetching it early costs one download per
@@ -3027,7 +3057,7 @@
             if (orb) orb.classList.remove('is-busy');
             if (!root.OpenVibeSearch) return;
             if (_navEl) { _navEl.classList.remove('ovnav-hide'); navHidden(false); }
-            root.OpenVibeSearch.open({ ...(extra || {}), service: _config.service, scope: Object.assign({ owner: _config.service }, _config.search || {}), links: flatLinks(rawLinks()), q, tab, from: fromEl || null, section, door,
+            root.OpenVibeSearch.open({ ...(extra || {}), service: _config.service, scope: Object.assign({ owner: _config.service }, _config.search || {}), links: flatLinks(menuLinks()), q, tab, from: fromEl || null, section, door,
                 frame: OVFrame.get(), token: _config.token, apiBase: _config.apiBase, runsBase: dockBase(), user: _config.user, icons: (scope) => loadOvIcons(scope), anchor: anchor(), navIcon, sibling: siblingV,
                 // Display (theme, text size, motion) at the menu's foot, drawn by the same controls the drawer had.
                 display: (el) => { const box = document.createElement('div'); box.className = 'ovnav-display ovs-display'; el.appendChild(box); bindDisplayControls(box); },
@@ -3071,7 +3101,7 @@
         if (!a) return;
         a.addEventListener('click', (e) => {
             e.preventDefault();
-            const go = () => root.OVDrop && root.OVDrop.pages(a, flatLinks(rawLinks()), navIcon, _config.search === false ? null : { label: 'All OpenVibe sites', onClick: openSwitcher });
+            const go = () => root.OVDrop && root.OVDrop.pages(a, flatLinks(menuLinks()), navIcon, _config.search === false ? null : { label: 'All OpenVibe sites', onClick: openSwitcher });
             if (root.OVDrop) return go();
             if (document.getElementById('ov-drop-loader')) return;
             const sc = document.createElement('script'); sc.id = 'ov-drop-loader'; sc.src = siblingV('ov-drop.js'); sc.async = true; sc.onload = go; document.head.appendChild(sc);
@@ -3333,6 +3363,8 @@
     }
 
     const OpenVibeNavbar = {
+        /** 4.377.0 (plan 8.1): a site's links with its family's pages on the family's other addresses. */
+        familyLinks(host, links) { return familyLinks(host, links); },
         /** 4.243.0 (§Z.2): who is looking, for the menu, a site's own nav, mods and apps; also OV.viewer(). */
         viewer() { return viewer(); },
         /** 4.244.0 (§Z.3): every person's name under the scope wears its effect, hat and badge; also OV.names(scope). */
