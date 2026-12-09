@@ -28,6 +28,8 @@
  */
 (function (root) {
     'use strict';
+    // Loaded twice (a site's own tag and navbar.js's, 4.382.0): the first one does the work.
+    if (root.OpenVibeKitWeb) return;
     // ov-share.js beside this file (its query, so a release's copy goes with this one's), for [data-ovk-share].
     const SHARE_SRC = (() => { try { const me = document.currentScript; return me && me.src ? me.src.replace(/kit-web\.js(\?[^#]*)?.*$/, 'ov-share.js$1') : ''; } catch (_) { return ''; } })();
     const CHECK = '<svg class="ovk-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
