@@ -917,6 +917,7 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
             if (_cfg.structuredData !== false && !document.querySelector('[data-ovf-ld]')) el.insertAdjacentHTML('afterend', structuredData(_cfg));
         } catch { /* a page without the DOM API needed: no structured data */ }
         render();
+        floor(el);
         // 'auto' on a single-page site follows its routes: back and forward re-read the path (a route the site pushes
         // itself calls setVariant or render).
         if (_cfg.variant === 'auto' && !_routeWatch && typeof window !== 'undefined' && window.addEventListener) {
@@ -926,6 +927,44 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
         return el;
     }
     let _routeWatch = false;
+
+    /**
+     * 4.386.0 (the owner, 12-09, on OpenRestream's "Stream not found": "kinda ugly if the page height isnt tall enough …
+     * the footer aint out here looking weird"): on a page shorter than the window, the footer sits at the window's
+     * bottom and the room goes above it. A top margin of exactly the missing height, measured again whenever the page
+     * or the window changes size; a page taller than the window is left as it is.
+     */
+    let _floorWatch = null;
+    function floor(el) {
+        if (!el || typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function' || typeof getComputedStyle !== 'function') return;
+        let raf = 0;
+        const fit = () => {
+            raf = 0;
+            if (!el.isConnected) return;
+            el.style.marginTop = '';
+            const base = parseFloat(getComputedStyle(el).marginTop) || 0;
+            // The page's real end: the footer's own bottom plus what the body keeps under it (the app bar's room on a
+            // phone). The document's scrollHeight is never less than the window, so it cannot tell a short page.
+            const bs = document.body ? getComputedStyle(document.body) : null;
+            const under = bs ? (parseFloat(bs.paddingBottom) || 0) + (parseFloat(bs.marginBottom) || 0) : 0;
+            const gap = Math.floor(window.innerHeight - (el.getBoundingClientRect().bottom + window.scrollY + under));
+            const want = gap > 0 ? `${base + gap}px` : '';
+            el.style.marginTop = want;
+        };
+        const soon = () => { if (!raf) raf = requestAnimationFrame(fit); };
+        fit();
+        if (_floorWatch) return;
+        _floorWatch = soon;
+        window.addEventListener('resize', soon, { passive: true });
+        if (typeof ResizeObserver === 'function' && document.body) {
+            // The page's own content changing height (a list loading, a route): the body's box, not the footer's margin.
+            // The footer's own box too (its pulse and its people load after it is drawn): its margin is outside that box,
+            // so setting it never wakes this observer.
+            const main = Array.from(document.body.children).filter((c) => c !== el);
+            const ro = new ResizeObserver(() => soon());
+            main.concat(el).forEach((c) => { try { ro.observe(c); } catch { /* */ } });
+        }
+    }
 
     /** The page's own variant (an SPA route's); a claim still wins while it holds. */
     function setVariant(variant) {

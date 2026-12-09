@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.386.0 - 2026-12-09
+
+- **The footer sits at the window's bottom on a short page** (the owner, 12-09, on OpenRestream's "Stream not found":
+  "kinda ugly if the page height isnt tall enough … the footer aint out here looking weird"). On a page shorter than the
+  window, the footer's top margin takes exactly the missing height, so the room goes above the footer and the page still
+  does not scroll; measured again when the window, the page's content or the footer itself changes size. A page taller
+  than the window is left as it is. Every site that mounts the footer gets it. Test: `footer-floor-chrome.test.js`
+  (fails on 4.385.0: the footer ended at 135 of 900 px).
+
 ## 4.385.0 - 2026-12-09
 
 - **Keyboard: Escape in a navbar dropdown, and the session's mode radios** (Codex's triage 12-09, UI notes #197 #198).
