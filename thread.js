@@ -173,7 +173,7 @@ function divider({ text = '', icon: ic = 'handover' } = {}) {
  * icon: a thread icon for the row (a coding agent's read, find, edit, run, web, sub); a tool that finished with no output
  * is a plain row, with nothing to open. running: false with no ok is a step that ended without a result: no mark.
  */
-function work({ open = false, live = 'Working', took = null, rows = [] } = {}) {
+function work({ open = false, live = 'Working', took = null, rows = [], ended = null } = {}) {
     const tools = rows.filter((r) => r.kind === 'tool').length;
     if (!open && !rows.length) return '';
     const items = rows.map((r) => {
@@ -191,7 +191,9 @@ ${r.output != null ? `<pre class="ovt-w-out">${esc(clip(r.output, 1500))}</pre>`
     });
     const line = open
         ? `<span class="ovt-w-live" data-ovt-live>${esc(live)}…</span>`
-        : `<span>${took ? `Worked for ${esc(took)}` : 'Worked'}${tools ? ` · ${tools} tool${tools === 1 ? '' : 's'}` : ''}</span>`;
+        // ended (4.376.0; UI note #278: a failed task's fold said "Worked" above "no answer was generated"): 'failed' reads
+        // Didn't finish, 'stopped' reads Stopped; anything else is the work that ran.
+        : `<span>${ended === 'failed' ? `Didn't finish${took ? ` after ${esc(took)}` : ''}` : ended === 'stopped' ? `Stopped${took ? ` after ${esc(took)}` : ''}` : took ? `Worked for ${esc(took)}` : 'Worked'}${tools ? ` · ${tools} tool${tools === 1 ? '' : 's'}` : ''}</span>`;
     return `<details class="ovt-work"${open ? ' open data-open' : ''}><summary>${line}${icon('chev', 'ovt-chev')}</summary><ol class="ovt-w-list" data-ovt-work>${items.join('')}</ol></details>`;
 }
 

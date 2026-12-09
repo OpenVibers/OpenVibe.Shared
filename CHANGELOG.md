@@ -7,6 +7,11 @@
   `data-ovk-more` (end, start or both, following the scroll and its size) and `kit.css` fades that edge, so the cut tab
   visibly runs on. The kit's `.ovk-tabs` get it by themselves; a site's own strip opts in with `data-ovk-strip`.
   `kit-web-chrome` checks each position, a marked strip and one that fits.
+- **A failed run says so.** `thread.work({ ended })`: 'failed' reads "Didn't finish after 12 s", 'stopped' reads
+  "Stopped after …"; it said "Worked" above "no answer was generated" (UI note #278, Actor). `thread-work` checks it.
+- **A disabled Post is readable.** The composer's disabled send pill was the accent dimmed with its label, nearly
+  invisible on a light accent in dark mode (UI note #271, Community). It is now a quiet pill with the secondary text
+  colour, like the round send's disabled disk.
 
 ## 4.375.0 - 2026-12-09
 
