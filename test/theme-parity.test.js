@@ -59,7 +59,9 @@ assert.ok(LT.arctic['--success'], 'loader entries carry the full token set');
 // 76,000 since 4.346.0 (2026-11-28): a view transition's promises handled on arrival (pagereveal), about 0.4 KB.
 // 76,200 (4.354.0, 11-29: the colour reads wait for the frame to end; was 76,000).
 // 76,700 (4.369.0, 12-06: a crawler is not asked for an account's look, about 0.3 KB; was 76,200).
-assert.ok(loader.length < 76700, `theme-loader.js stays small for first paint (${loader.length} characters)`);
+// 77,400 (4.381.0, 12-09: the served tab icon keeps its fetchable address and the theme's tile is a second icon, about
+// 0.6 KB with its note; was 76,700).
+assert.ok(loader.length < 77400, `theme-loader.js stays small for first paint (${loader.length} characters)`);
 assert.ok(loader.includes('KNOWN_PROPS'), 'loader clears tokens the new theme does not set');
 
 // 5. Derived tokens: text on the accent always reads, on every theme.

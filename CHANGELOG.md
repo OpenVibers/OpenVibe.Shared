@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.381.0 - 2026-12-09
+
+- **The served tab icon keeps its address after the theme loads** (Codex's Search Console check 12-09: Google's
+  rendered page showed the icon as a `data:` URL, because theme-loader.js repainted the served
+  `/shared/favicon/<site>.svg` link in place). The theme's tile is now a second icon right after it, which browsers use
+  (the last icon wins), and the served link stays fetchable. `test/favicon-pair.test.js`; theme-loader budget 77,400.
+
 ## 4.380.0 - 2026-12-09
 
 - **Saved is in every site's You** (Codex's recheck 12-09: the menu's Saved entry was folded under More and the You
