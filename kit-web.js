@@ -10,7 +10,8 @@
  *   confirms       form[data-ovk-confirm]: asked first (OpenVibeUI.confirm when the page has it)
  *   sliders        input[type=range][data-ovk-unit] say their value
  *   sheets         [data-ovk-sheet="#id"] opens dialog.ovk-sheet; the backdrop, Close and Escape close it
- *   tabs           a sideways-scrolling tab strip keeps the open tab in view
+ *   tabs           a sideways-scrolling tab strip keeps the open tab in view, and fades the edge that hides more
+ *                  ([data-ovk-strip] on any other sideways strip: the same fade)
  *   rails          .ovk-rail: ‹ › scroll a page of cards on devices with a pointer, hidden at either end
  *   share          [data-ovk-share]: the network's Share sheet (ov-share.js, beside this file); without it, the system
  *                  share sheet, else the link copied (the menu item says "Link copied")
@@ -230,6 +231,20 @@
             if (!strip || strip.scrollWidth <= strip.clientWidth) return;
             const ar = a.getBoundingClientRect(), sr = strip.getBoundingClientRect();
             strip.scrollLeft += (ar.left + ar.width / 2) - (sr.left + sr.width / 2);
+        });
+        // Strips that scroll sideways say there is more (12-09, UI notes #276 #283 #275 #293: tabs and chips cut at the
+        // edge, nothing saying more were there): the edge that hides more fades (kit.css [data-ovk-more]), and follows
+        // the strip as it scrolls or resizes. The kit's tab strip, and any strip a site marks with data-ovk-strip.
+        all('.ovk-tabs, [data-ovk-strip]').forEach((strip) => {
+            if (!once(strip, 'ovkCue')) return;
+            const cue = () => {
+                const max = strip.scrollWidth - strip.clientWidth;
+                const more = max <= 1 ? '' : strip.scrollLeft <= 1 ? 'end' : strip.scrollLeft >= max - 1 ? 'start' : 'both';
+                if (more) strip.setAttribute('data-ovk-more', more); else strip.removeAttribute('data-ovk-more');
+            };
+            cue();
+            strip.addEventListener('scroll', cue, { passive: true });
+            if (typeof ResizeObserver === 'function') new ResizeObserver(cue).observe(strip);
         });
         // Rails: ‹ › move a page of cards where there is a pointer to click them; each hides at its end.
         const fine = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;

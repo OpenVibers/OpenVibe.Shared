@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.376.0 - 2026-12-09
+
+- **A sideways strip says there is more.** Tabs and chips cut at the screen's edge gave no sign that more were there
+  (UI notes #276 Exchange, #283 My, #275 Codes, #293 Space). `kit-web.js` marks a strip that scrolls sideways with
+  `data-ovk-more` (end, start or both, following the scroll and its size) and `kit.css` fades that edge, so the cut tab
+  visibly runs on. The kit's `.ovk-tabs` get it by themselves; a site's own strip opts in with `data-ovk-strip`.
+  `kit-web-chrome` checks each position, a marked strip and one that fits.
+
 ## 4.375.0 - 2026-12-09
 
 - **Lines read against cards, on every theme.** openvibe.design's own "Lines against cards" check (1.3:1) failed on
