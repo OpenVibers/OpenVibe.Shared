@@ -289,6 +289,17 @@
 
     root.OpenVibeSoft = { on, off, exclude };
 
+    // 4.389.0 (12-10, Live's real-user errors: "unhandled rejection: Transition was aborted because of invalid state.
+    // ViewTransition opt-in disabled", 29 times): a cross-document transition the incoming page turns off (Calm, Off, a
+    // page that opts out) rejects the browser's own promises, and nobody held them. Held here, on both sides of the
+    // navigation; the page itself is unaffected.
+    const hold = (e) => {
+        const t = e && e.viewTransition;
+        if (!t) return;
+        for (const k of ['ready', 'finished', 'updateCallbackDone']) { try { if (t[k] && t[k].catch) t[k].catch(() => {}); } catch { /* */ } }
+    };
+    try { root.addEventListener('pagereveal', hold); root.addEventListener('pageswap', hold); } catch { /* */ }
+
     applyStyle();
     applyRules();
     // theme-loader.js may set the motion attribute after this script, and the Look panel may change it later.

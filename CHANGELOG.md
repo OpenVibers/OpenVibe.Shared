@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.389.0 - 2026-12-10
+
+- **The footer's floor fit reads only** (the owner, 12-10, a viewer's "Page Unresponsive" on a live channel; a 3-minute
+  profile there had the footer's `fit()` first among our own functions). It cleared its margin, read the layout and
+  wrote the margin back on every resize anywhere on the page: an extra full layout each time on a 5,000-element live
+  channel. It knows what it added now, reads only, writes only when the answer changes, and reads the stylesheet's
+  margin again after a window resize. Test: `footer-floor-reads-only.test.js`; `footer-floor-chrome.test.js` passes.
+- **The browser's own view-transition promises are held** (Live's real-user errors: "unhandled rejection: Transition
+  was aborted because of invalid state. ViewTransition opt-in disabled", 29 times). A cross-document transition the
+  incoming page turns off rejects them; `soft.js` catches them on `pagereveal` and `pageswap`. Nothing on the page
+  changes.
+
 ## 4.388.0 - 2026-12-09
 
 - **A snippet's Copy and a comment's box are 44 px targets on a touch screen** (Codex's walk of 12-09 on Pics: the link

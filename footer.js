@@ -943,24 +943,34 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
     function floor(el) {
         if (!el || typeof window === 'undefined' || typeof el.getBoundingClientRect !== 'function' || typeof getComputedStyle !== 'function') return;
         let raf = 0;
+        // 4.388.0 (the owner, 12-10, a viewer's "Page Unresponsive" on a live channel; a 3-minute profile there had this
+        // function first among our own): it cleared its margin, read the layout and wrote the margin back, so every
+        // resize anywhere on a 5,000-element page cost an extra full layout. It reads only now (what it added is known),
+        // and writes only when the answer changes. The stylesheet's own margin is read once, and again after a resize.
+        let base = null;
         const fit = () => {
             raf = 0;
             if (!el.isConnected) return;
-            el.style.marginTop = '';
-            const base = parseFloat(getComputedStyle(el).marginTop) || 0;
+            if (base === null) {
+                el.style.marginTop = '';
+                base = parseFloat(getComputedStyle(el).marginTop) || 0;
+            }
+            const set = parseFloat(el.style.marginTop);
+            const added = Number.isFinite(set) ? set - base : 0;
             // The page's real end: the footer's own bottom plus what the body keeps under it (the app bar's room on a
             // phone). The document's scrollHeight is never less than the window, so it cannot tell a short page.
             const bs = document.body ? getComputedStyle(document.body) : null;
             const under = bs ? (parseFloat(bs.paddingBottom) || 0) + (parseFloat(bs.marginBottom) || 0) : 0;
-            const gap = Math.floor(window.innerHeight - (el.getBoundingClientRect().bottom + window.scrollY + under));
+            const gap = Math.floor(window.innerHeight - (el.getBoundingClientRect().bottom - added + window.scrollY + under));
             const want = gap > 0 ? `${base + gap}px` : '';
-            el.style.marginTop = want;
+            if (el.style.marginTop !== want) el.style.marginTop = want;
         };
         const soon = () => { if (!raf) raf = requestAnimationFrame(fit); };
         fit();
         if (_floorWatch) return;
         _floorWatch = soon;
-        window.addEventListener('resize', soon, { passive: true });
+        // A new window size can bring a breakpoint with another margin: read the stylesheet's again.
+        window.addEventListener('resize', () => { base = null; soon(); }, { passive: true });
         if (typeof ResizeObserver === 'function' && document.body) {
             // The page's own content changing height (a list loading, a route): the body's box, not the footer's margin.
             // The footer's own box too (its pulse and its people load after it is drawn): its margin is outside that box,
