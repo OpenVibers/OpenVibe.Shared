@@ -99,7 +99,15 @@ const HERE = `[...document.querySelectorAll('.ovs-links .ovs-link')].filter((a) 
         assert.ok(await until(d, `!!document.querySelector('.openvibe-navbar')`), 'the navbar is up');
         await openWith(d, 'key');
         assert.deepStrictEqual(await d.evaluate(HERE), ['Global chat:page'], 'the same highlight on a computer');
-        assert.ok(await until(d, `!!(document.activeElement && document.activeElement.classList.contains('ovs-input'))`, 1500), 'on a computer the field is focused');
+        assert.ok(await until(d, `!!(document.activeElement && document.activeElement.classList.contains('ovs-input'))`, 1500), 'opened from the keyboard, the field is focused');
+        // 4.391.0 (the owner, 12-10: "having this open automatically and focus … is annoying"): opened with a click, the
+        // menu is to look at: the field is not focused and nothing drops over the page.
+        await d.goto(`${base}/global`, { maxMs: 5000 });
+        assert.ok(await until(d, `!!document.querySelector('.openvibe-navbar')`), 'the navbar is up again');
+        await d.evaluate(`document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), (document.getElementById('openvibe-search-btn') || document.getElementById('openvibe-burger')).click(), true`);
+        assert.ok(await until(d, `!!document.querySelector('.ovs.is-open .ovs-links')`), 'the menu opened from a click');
+        assert.ok(await until(d, `!!(document.activeElement && document.activeElement.closest('.ovs') && !document.activeElement.classList.contains('ovs-input'))`, 1500), 'opened with a click, focus rests in the menu (the panel or its close orb), not on the field');
+        assert.ok(await d.evaluate(`!document.querySelector('.ovs-recent:not([hidden])')`), 'and no suggestions drop over the page');
         console.log('menu-here-current-chrome: ok');
     } finally {
         await browser.close();
