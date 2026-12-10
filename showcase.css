@@ -104,8 +104,6 @@ a.sc-orb-node:hover .sc-orb-face>*:first-child,a.sc-orb-node:focus-visible .sc-o
 .sc-btn .sc-bi{display:grid;place-items:center;flex:none;width:20px;height:20px}.sc-btn .sc-bi svg{width:20px;height:20px}
 .sc-ic .sc-ovi--glyph{background:none!important;box-shadow:none!important;border-radius:0!important;--ovi-size:30px!important;width:30px;height:30px}.sc-ic .sc-ovi--glyph svg{width:30px!important;height:30px!important}
 .sc-btn:hover,.sc-btn:focus-visible{border-color:var(--accent,#3b82f6);background:var(--bg-hover,#1c2a44);outline:0}
-/* Focus is a ring of its own, on a filled button too (4.388.0; UI note #439, Codex's light-theme walk of 12-09: Tab to
-   Help's Search showed nothing, focused and blurred pixel-identical; outline:0 left only a border colour). */
 .sc-btn:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
 .sc-btn.sc-primary{border-color:transparent;color:var(--on-accent,#fff);background:linear-gradient(135deg,var(--accent,#3b82f6),var(--accent-dark,#1d4ed8))}
 .sc-btn.sc-primary:hover{transform:translateY(-1px);filter:brightness(1.06)}
