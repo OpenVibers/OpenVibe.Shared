@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.388.0 - 2026-12-09
+
+- **The footer's "shipped" line shows the whole update on a phone** (UI note #384, Codex's 360 px walk of 12-09: on
+  openvibe.coupons the line read "Submit a code: one tidy form; an…", the title given 185 px, so nobody could tell what
+  shipped; the same on Food and every site with a long update). Up to 560 px wide the pill wraps: "shipped 4h ago:" on
+  its line, the title under it on up to two lines, inside the window. Wider, it stays the one-line pill. Test:
+  `footer-shipped-wraps-chrome.test.js` (fails on 4.387.0: the title cut, one line).
+
 ## 4.387.0 - 2026-12-09
 
 - **A composer panel opened from the Add sheet stays above the phone's bottom bar** (Codex 12-09 on openvibe.community at

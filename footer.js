@@ -493,6 +493,11 @@
 .ovf [hidden],.ovf-account[hidden]{display:none!important}
 .ovf .ovf-shipped.ov-shipped-latest{font-size:.76rem;padding:4px 12px;max-width:min(520px,100%);background:transparent}
 @media (pointer:coarse){.ovf .ovf-shipped.ov-shipped-latest{min-height:44px;padding-top:12px;padding-bottom:12px;box-sizing:border-box}}
+/* A phone (12-09, UI note #384, the 360 px walk): one line left the update's title ~20 characters ("Submit a code: one tidy
+   form; an…"), so nobody could tell what shipped. Narrow, the pill wraps: "shipped 4h ago:" on its line, the title under
+   it on up to two lines. */
+@media (max-width:560px){.ovf .ovf-shipped.ov-shipped-latest{flex-wrap:wrap;row-gap:2px;white-space:normal;border-radius:16px;text-align:left}
+.ovf .ovf-shipped.ov-shipped-latest b{flex:1 1 100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow-wrap:anywhere}}
 .ovf-legal-inline a,.ovf-compact-links a{color:var(--text-muted,#8b93ad);font-size:.78rem;text-decoration:none;transition:color .15s}
 .ovf-legal-inline a:hover,.ovf-compact-links a:hover{color:var(--accent,#60a5fa)}
 .ovf-compact-meta{color:var(--text-muted,#8b93ad);font-size:.75rem}
