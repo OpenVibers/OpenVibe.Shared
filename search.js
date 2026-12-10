@@ -620,7 +620,9 @@ html[data-ov-motion=off] .ovs-place .ovs-place-from { display: none; }
 .ovs-link:hover { background: color-mix(in srgb, var(--text-primary, #e6edf7) 9%, transparent); }
 .ovs-link:active { transform: scale(.97); }
 .ovs-link svg { width: 16px; height: 16px; flex: none; color: var(--text-muted, #93a0b4); }
-.ovs-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A site's link wraps onto a second line before it loses words (4.388.0; UI note #376, Codex's 360 px walk: "Browser
+   extension" in Coupons' menu had 117 px for 125 px of text and read "Browser extensi…"). Two lines at most. */
+.ovs-link span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: 1.25; overflow-wrap: anywhere; }
 .ovs-link.is-here { background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 42%, transparent); color: var(--text-primary, #e6edf3); }
 .ovs-link.is-here svg { color: var(--accent, #3b82f6); }
 .ovs-livebar { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 8px 6px 2px; }

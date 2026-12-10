@@ -15,6 +15,8 @@
   brand).
 - **The shared Save button is a 44 px target on a touch screen** (UI note #377, Codex's 360 px walk of 12-09: Save on
   a wiki article measured 88 x 40). With a mouse it keeps its 40 px. Test: `save-touch-target.test.js`.
+- **A site's link in the menu wraps before it loses words** (UI note #376: "Browser extension" in Coupons' menu read
+  "Browser extensi…", 117 px for 125 px of text). Two lines at most. Test: `menu-link-wraps.test.js`.
 
 ## 4.387.0 - 2026-12-09
 
