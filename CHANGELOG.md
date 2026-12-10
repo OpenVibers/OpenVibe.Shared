@@ -17,6 +17,9 @@
   a wiki article measured 88 x 40). With a mouse it keeps its 40 px. Test: `save-touch-target.test.js`.
 - **A site's link in the menu wraps before it loses words** (UI note #376: "Browser extension" in Coupons' menu read
   "Browser extensi…", 117 px for 125 px of text). Two lines at most. Test: `menu-link-wraps.test.js`.
+- **The composer's round buttons are 44 px on a touch screen** (UI notes #391 #393, Codex's 360 px walk: Add and Emoji
+  measured 36 x 36 in Live's chat and 40 x 41 in Community's thread). The narrow chat row keeps its tight spacing, not its
+  small buttons; its text box keeps 170 px at 360. Test: `composer-touch-targets-chrome.test.js`.
 
 ## 4.387.0 - 2026-12-09
 

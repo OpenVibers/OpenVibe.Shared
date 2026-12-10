@@ -366,6 +366,14 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 .ovc-bar-x:hover, .ovc-bar-x:focus-visible { background: color-mix(in srgb, var(--text-primary, #fff) 10%, transparent); color: var(--text-primary, #e6edf7); }
 .ovc-bar-x svg { width: 15px; height: 15px; }
 @media (pointer: coarse) { .ovc-bar-x { width: 40px; height: 40px; } }
+/* A finger's target (4.388.0; Codex's 360 px walk of 12-09, UI notes #391 #393: Add and Emoji measured 36 x 36 in Live's
+   chat and 40 x 41 in Community's thread): on a touch screen the composer's round buttons are 44 px. (An invisible edge
+   was tried first: Add already uses both of its pseudo-elements, and the tools row clips sideways.) */
+@media (pointer: coarse) {
+  .ovc .ovt-btn, .ovc-v2 .ovt-btn, .ovc-v2 .ovt-c-tools .ovt-btn, .ovt-composer.ovc-compact .ovt-btn,
+  .ovc-v2 .ovt-send--round, .ovt-composer.ovc-compact .ovt-send { width: 44px; min-width: 44px; height: 44px; }
+}
+}
 .ovc-v2.is-editing { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 45%, transparent); }
 .ovc-v2.is-running .ovt-send { background: color-mix(in srgb, var(--text-primary, #fff) 14%, transparent); color: var(--text-primary, #e6edf7); }
 .ovc-v2 .ovc-files { margin: 0; padding: 0 0 2px; }
@@ -597,6 +605,8 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
   .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 36px; height: 36px; min-width: 36px; }
   .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:not([aria-expanded="true"]):not([aria-pressed="true"]) { background: transparent; }
   .ovc-v2[data-preset=chat] textarea { padding: 7px 2px; }
+  /* A finger still gets 44 px (4.388.0, UI note #391): the narrow chat keeps its tight row, not its small buttons. */
+  @media (pointer: coarse) { .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 44px; height: 44px; min-width: 44px; } }
 }
 @container ovc (max-width: 240px) {
   .ovc-v2[data-preset=chat] .ovc-body { grid-template-columns: minmax(0, 1fr); }
