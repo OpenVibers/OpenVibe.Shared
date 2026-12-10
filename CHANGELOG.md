@@ -2,6 +2,10 @@
 
 ## 4.388.0 - 2026-12-09
 
+- **A snippet's Copy and a comment's box are 44 px targets on a touch screen** (Codex's walk of 12-09 on Pics: the link
+  fields' Copy hit at 34 x 34, UI note #395, because `.ovk-snip > .ovk-icon-btn` outranks the kit's touch size; Add a
+  comment at 302 x 35, UI note #397). The Copy keeps its look and hits through a 5 px overlay; the comment box is 44 px
+  tall. Test: `snip-comment-touch.test.js`.
 - **A shipped list that fills in late keeps the focused control in place** (UI note #421, Codex's keyboard walk of
   12-09: Tab reached Services' footer link, then the shipped list above it filled in and pushed the link 361 px below the
   window). When a shipped block appears, a focused control below it is scrolled back to where it was; with nothing

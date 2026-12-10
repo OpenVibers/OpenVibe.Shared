@@ -400,6 +400,8 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 .ovc-v2[data-preset=comment] .ovc-av { width: 28px; height: 28px; font-size: 12px; }
 .ovc-v2[data-preset=comment] .ovc-head-n { font-size: 14px; }
 .ovc-v2[data-preset=comment] textarea { font-size: 15px; }
+/* A comment's box is a finger's target (4.388.0; UI note #397, Codex's walk of 12-09: Add a comment hit at 302 x 35 on Pics). */
+@media (pointer: coarse) { .ovc-v2[data-preset=comment] textarea { min-height: 44px; } }
 /* Emoji: a small panel above the box. */
 .ovc-emoji { position: absolute; z-index: 41; left: 8px; bottom: calc(100% + 8px); display: grid; grid-template-columns: repeat(8, 38px); gap: 2px; max-width: calc(100% - 16px); max-height: 232px; overflow: auto; padding: 8px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
 .ovc-emoji[hidden] { display: none; }

@@ -506,6 +506,9 @@ html[data-ov-motion=off] .ovk-switch, html[data-ov-motion=off] .ovk-switch::afte
 .ovk-notice > span { align-self: center; min-width: 0; }
 .ovk-snip { position: relative; }
 .ovk-snip > .ovk-icon-btn { position: absolute; top: 6px; right: 6px; z-index: 1; width: 34px; height: 34px; background: var(--ovk-panel); border-color: var(--ovk-line); }
+/* On a touch screen it hits at 44 px and keeps its look, so it never covers more of the code (4.388.0; UI note #395, Codex's
+   walk of 12-09: Pics' link fields' Copy hit at 34 x 34; this rule outranks the kit's own touch size). */
+@media (pointer: coarse) { .ovk-snip > .ovk-icon-btn::after { content: ""; position: absolute; inset: -5px; border-radius: inherit; } }
 .ovk-snip > pre { max-height: 50vh; margin: 0 0 10px; padding: 12px 48px 12px 12px; overflow: auto; border-radius: var(--ov-radius-1); border: 1px solid var(--ovk-line); background: var(--ovk-input); color: var(--ovk-text); font-size: .84rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ovk-sheet { width: min(560px, 100vw); max-width: 100vw; max-height: 85dvh; margin: auto; padding: 0; box-sizing: border-box; border: 1px solid var(--ovk-line); border-radius: calc(var(--ov-radius-3) - 2px); background: var(--ovk-panel); color: var(--ovk-text); overflow: hidden; }
 .ovk-sheet::backdrop { background: rgba(0, 0, 0, .55); }
