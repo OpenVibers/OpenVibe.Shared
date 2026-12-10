@@ -3438,7 +3438,8 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         // a click or a tap opens a menu to look at, so focus rests on the close orb (Esc and Tab still work) and nothing
         // drops over the page until the person goes to the box.
         // Read after this turn: the shortcut's own keydown listener may run before the one that notes the key.
-        setTimeout(() => { const li = root.__ovLastInput; const byKeys = li && li.at ? li.by === 'key' : lastKeyAt > lastPointerAt; if (opts.q || opts.search || byKeys) { input.focus(); return; }
+        // A phone keeps its 11-08 rule whatever opened it: the orb, never the keyboard, unless there is something to type.
+        setTimeout(() => { const li = root.__ovLastInput; const byKeys = li && li.at ? li.by === 'key' : lastKeyAt > lastPointerAt; if (opts.q || opts.search || (byKeys && !phoneSheet())) { input.focus(); return; }
             // To look at: the close orb where it shows (a phone), else the panel itself, so Esc and Tab work from inside.
             if (orbEl && orbEl.isConnected && orbEl.getClientRects().length) { orbEl.focus({ preventScroll: true }); return; }
             const panel = el.querySelector('.ovs-panel');
