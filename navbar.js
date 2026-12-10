@@ -758,7 +758,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '4bd99c78603c', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '39c6f1d07e7f', 'ov-share.css': 'd609a71f611a', 'search.js': '825b8f0dc085', 'dock.js': '04109c794bb7', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '9db01a5d83b6', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e8c54cfe5682', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '5e26098076c7', 'ov-wallet.css': 'f7eb95cfe444', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'f9de54000288', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '8e9e7468e42d', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '61a0f6dd69cd', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-session.js': 'a85f3a5e598d', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '4bd99c78603c', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '39c6f1d07e7f', 'ov-share.css': 'd609a71f611a', 'search.js': '825b8f0dc085', 'dock.js': '04109c794bb7', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '9db01a5d83b6', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e8c54cfe5682', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': 'b2cd578fcfdd', 'ov-wallet.css': 'f7eb95cfe444', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'f9de54000288', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '8e9e7468e42d', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '61a0f6dd69cd', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-session.js': 'a85f3a5e598d', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -2762,14 +2762,17 @@
         return b.currency === 'USD' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(n)
             : n.toLocaleString(undefined, { minimumFractionDigits: b.scale || 0, maximumFractionDigits: b.scale || 0 });
     }
+    // Vibes ARE the account balance (D13; the owner 12-10: "merged vibes and account balance into one which acts more like
+    // account balance while being called vibes"): Vibes lead the pill for everyone signed in, at zero too, the way a bank
+    // shows a balance, and OpenCoins follow when the person has some. Before 4.392.0 the largest number led, so 160,774
+    // OpenCoins hid the money. Billing's second pot (`balance`) is never shown: nobody has one (12-10: no usd_credit
+    // account in production) and AI spends Vibes (Billing #409).
     function walletOrder(data) {
-        const order = ['coins', 'vibes', 'balance'];
-        if (!data) return order.slice(0, 1);
-        // A Vibes amount in dollars: at par it already reads as dollars (scale 2), before it is hundredths of one.
-        const value = (id) => Number(data.balances[id].amount) / Math.pow(10, data.balances[id].scale) / (id === 'vibes' && !data.balances[id].scale ? data.bits_per_usd || 100 : 1);
-        const have = order.filter((id) => value(id) > 0).sort((a, b) => value(b) - value(a));
-        if (data.used_ai_this_month && BigInt(data.balances.balance.amount) === 0n) have.unshift('balance');
-        return have.length ? have : order.slice(0, 1);
+        if (!data || !data.balances) return ['vibes'];
+        const has = (id) => !!data.balances[id];
+        const coins = has('coins') && Number(data.balances.coins.amount) > 0;
+        const order = (has('vibes') ? ['vibes'] : []).concat(has('coins') && (coins || !has('vibes')) ? ['coins'] : []);
+        return order;
     }
     function syncWalletChips() {
         if (!_config.wallet) return;

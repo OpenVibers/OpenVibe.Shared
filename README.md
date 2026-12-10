@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.391.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.392.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -876,8 +876,9 @@ New in 4.190: `ov-drop.js` is the one dropdown (`OVDrop.open(anchor, items,
   takes `checkDuplicate(file, sha256)` and tells a person they already have a
   file. The footer strip reads `/api/frame/online`.
   The balances (4.189): one pill, `#openvibe-chips-all`, at every width, with
-  one `.ovnav-chip-mini` per balance the person has (OpenCoins, Vibes, the money
-  balance; only those above zero, the largest first) and one of them showing.
+  one `.ovnav-chip-mini` per balance: Vibes first, always, at zero too (Vibes are
+  the account balance, 4.392.0), then OpenCoins when the person has some; Billing's
+  old second pot (`balance`) is never shown. Vibes is the one showing first.
   `purse.js`, loaded beside the navbar, draws each currency's icon
   (`OpenVibePurse.icon(id, size)` gives the same drawing to any surface), turns
   the pill through the balances on the first page of a visit and now and then,

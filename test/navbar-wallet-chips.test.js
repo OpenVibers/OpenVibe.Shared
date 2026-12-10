@@ -59,18 +59,21 @@ const base = { service: 'games', auth: 'external', apiBase: 'https://openvibe.ne
     assert(!calls.some((u) => u.includes('/api/coins/me') || u.includes('/api/me/vibes')));
     const html = navs[navs.length - 1].innerHTML;
     assert.match(html, /160,799/); assert.match(html, /400/);
-    // Only the balances the person has, the largest first (4.189.0): no money balance, so it is not in the pill.
-    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['coins', 'vibes']);
+    // Vibes ARE the account balance (4.392.0; the owner 12-10): Vibes lead the pill, at zero too, OpenCoins follow when
+    // there are some, and Billing's second pot (`balance`) never shows, whatever it holds or whether AI was used.
+    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['vibes', 'coins'], '160,799 OpenCoins never lead the money');
     data.used_ai_this_month = true;
-    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['balance', 'coins', 'vibes'], 'AI was used and the money ran out: that leads');
+    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['vibes', 'coins'], 'AI was used: still Vibes, no Balance chip');
     data.balances.balance.amount = '12500000000';
-    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['coins', 'balance', 'vibes'], 'all three, by worth (400 Vibes are 4 dollars)');
+    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['vibes', 'coins'], 'the second pot is never drawn');
     data.balances.vibes.amount = '0';
-    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['coins', 'balance'], 'no Vibes: not shown');
+    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['vibes', 'coins'], 'no Vibes: the balance still shows, at zero');
     data.balances.coins.amount = '0'; data.balances.balance.amount = '0';
-    assert.strictEqual(navbar._wallet.walletOrder(data)[0], 'balance');
     data.used_ai_this_month = false;
-    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['coins'], 'nothing at all: OpenCoins at zero, alone');
+    assert.deepStrictEqual(navbar._wallet.walletOrder(data), ['vibes'], 'nothing at all: Vibes at zero, alone');
+    assert.deepStrictEqual(navbar._wallet.walletOrder(null), ['vibes'], 'not read yet: the Vibes chip waits');
+    assert.deepStrictEqual(navbar._wallet.walletOrder({ balances: { coins: { amount: '5', scale: 0 } } }), ['coins'], 'an answer with no Vibes: OpenCoins alone');
+    assert.deepStrictEqual(navbar._wallet.walletOrder({ balances: {} }), [], 'an empty answer: no chip that could not be drawn');
     navbar.setUser(null, null); await settle();
     assert(!navs[navs.length - 1].innerHTML.includes('data-chip-id="coins"'));
 

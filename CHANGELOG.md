@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.392.0 - 2026-12-10
+
+- **Vibes are the account balance in the bar and the wallet** (the owner, 12-10: "merged vibes and account balance into
+  one which acts more like account balance while being called vibes"). The bar's pill used to lead with the largest
+  number, so 160,774 OpenCoins hid the money. Now Vibes always come first, at zero too, the way a bank shows a balance,
+  and OpenCoins follow when the person has some. Billing's second pot (`balance`) is never drawn: there is no such
+  account in production (12-10) and AI spends Vibes (Billing #409). The wallet sheet's Vibes card comes before
+  OpenCoins. Tests: navbar-wallet-chips, navbar-yours-everywhere.
+
 ## 4.391.0 - 2026-12-10
 
 - **Sharing with people saves again** (12-10: adding @Maticus to a paste, like adding anyone to a Wiki page, came back
