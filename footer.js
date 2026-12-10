@@ -531,6 +531,10 @@
 html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-who-n{font-weight:500}.ovf-who-n b{font-size:1.05em;font-weight:800;font-variant-numeric:tabular-nums}
 .ovf-who-when{margin:6px 2px 0;color:var(--text-muted,#8b93ad)}
+/* 4.390.0 (the owner, 12-10: "align nicely when there is space for it"): the last half hour and today share one row,
+   one at each end, when the box is wide enough; on a phone they stack as before. */
+.ovf-who-facts{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 24px;margin:6px 2px 0}
+.ovf-who-facts>p{margin:0}
 .ovf-who-faces{display:inline-flex;padding-left:7px}
 .ovf-who-faces img,.ovf-who-faces i{width:24px;height:24px;margin-left:-7px;border-radius:50%;box-shadow:0 0 0 2px var(--bg-secondary,#0f1420);object-fit:cover}
 .ovf-who i{display:grid;place-items:center;font-style:normal;font-size:.75rem;font-weight:800;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--accent,#3b82f6) 38%,var(--bg-secondary,#0f1420))}
@@ -564,8 +568,21 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-who[open] .ovf-split-l{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;margin-top:6px}
 .ovf-who[open] .ovf-split-l a,.ovf-who[open] .ovf-split-l li>span{min-height:26px;padding:1px 6px;font-size:12.5px}
 .ovf-who[open] .ovf-split-l small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:5px;margin:4px 0 0;padding:0;overflow:visible}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{border-radius:10px;white-space:normal;min-height:38px;padding-block:4px}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:8px;margin:6px 0 0;padding:0;overflow:visible}
+/* 4.390.0 (the owner, 12-10: the tiles "look fucked up … not using full space"): open, the row is filled edge to edge
+   (auto-fit: no empty columns kept) and each tile is a small card: its mark on the left, the number large, what it
+   counts and its detail on their own lines, never a word broken across three. */
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-flow:row;align-items:center;align-content:center;column-gap:10px;row-gap:1px;min-width:0;min-height:64px;padding:10px 14px;border-radius:14px;white-space:nowrap}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-ic,.ovf-dot){grid-column:1;grid-row:1/span 3;align-self:center}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(b,span,small){grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(span,small){white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>b{font-size:1.3rem;line-height:1.1}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>span{line-height:1.25;color:var(--text-primary,#f1f4fb);font-weight:600}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>small{line-height:1.25}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile .ovf-ic{font-size:22px}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile.is-channel{grid-template-columns:minmax(0,1fr)}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile.is-channel>span{grid-column:1}
+@media (max-width:480px){.ovf-now:has(>.ovf-who[open])>.ovf-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile:last-child:nth-child(odd){grid-column:1/-1}.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{min-height:58px;padding:8px 12px}}
 @media (min-width:900px){.ovf-who[open] .ovf-split-l{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .ovf-tiles{display:flex;gap:6px;margin:0 -14px;padding:0 14px 2px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
 .ovf-tiles::-webkit-scrollbar{display:none}
@@ -783,7 +800,7 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
             const gsum = gs.reduce((a, g) => a + g.n, 0);
             const split = gs.length && gsum > 0 ? `<div class="ovf-split" role="img" aria-label="Guests by site: ${esc(gs.map((g) => `${g.name} ${g.n}`).join(', '))}">${gs.map((g, i) => `<span class="ovf-split-s ovf-c${i}" data-grow="${g.n}" data-ov-tip="${esc(g.name)}: ${fmtN(g.n)} guest${g.n === 1 ? '' : 's'}" data-ov-tip-sub="${esc(g.doing)}"></span>`).join('')}</div>`
                 + `<ul class="ovf-split-l">${gs.map((g, i) => { const inner = `<i class="ovf-c${i}" aria-hidden="true"></i><b>${fmtN(g.n)}</b><span>${esc(g.name)}</span><small>${esc(g.doing)}</small>`; return `<li>${g.url ? `<a href="${esc(g.url)}">${inner}</a>` : `<span>${inner}</span>`}</li>`; }).join('')}</ul>` : '';
-            who = `<details class="ovf-who"><summary>${head}</summary>${when}${today}${split}${list ? `<ul class="ovf-who-list">${list}</ul>` : ''}${o.more > 0 ? `<p class="ovf-who-more">and ${fmtN(o.more)} more</p>` : ''}</details>`;
+            who = `<details class="ovf-who"><summary>${head}</summary><div class="ovf-who-facts">${when}${today}</div>${split}${list ? `<ul class="ovf-who-list">${list}</ul>` : ''}${o.more > 0 ? `<p class="ovf-who-more">and ${fmtN(o.more)} more</p>` : ''}</details>`;
         }
         // Then a row of small tiles, each opening what it counts: live (only while someone is), the counts, this
         // site's own items, and the two facts the strip always had.

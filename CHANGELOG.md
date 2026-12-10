@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.390.0 - 2026-12-10
+
+- **The footer's "online" box, open, fills its row with cards** (the owner, 12-10, a screenshot of Live's footer: the
+  tiles "look fucked up … not using full space"). The tiles' grid kept empty columns (auto-fill), so five tiles took
+  five of eight; it is auto-fit now and they share the whole row. Each tile is a small card: its mark on the left, the
+  number large, what it counts and its detail on their own lines (two at most), where "1 live now 8 watching" used to
+  break into four stacked words. On a phone, two per row and an odd last tile takes the whole row.
+- **Today sits beside the last half hour when there is room** (the same screenshot: "align nicely when there is space
+  for it"): "In the last 30 minutes · …" and "Today … people · peak …" share one row, one at each end, and stack on a
+  phone. Test: `footer-pulse-tiles.test.js` (fails on 4.389.0).
+
 ## 4.389.0 - 2026-12-10
 
 - **The footer's floor fit reads only** (the owner, 12-10, a viewer's "Page Unresponsive" on a live channel; a 3-minute
