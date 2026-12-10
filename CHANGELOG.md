@@ -2,6 +2,9 @@
 
 ## 4.388.0 - 2026-12-09
 
+- **The navbar's balance chips show a focus ring** (UI note #445, Codex's light-theme walk of 12-09: Tab reached Your
+  balances with no indicator on Community, Live and Chat; the chip's `all: unset` took the browser's ring). Test:
+  `navbar-chip-focus.test.js`.
 - **A room hero's pills and its scenes' links are 44 px targets on a touch screen** (Codex's 360 px walk of 12-09:
   Tours' Live tours, Routes, Stays and Flights hit at 39 px, UI note #427; Cam's My cameras and The API at 38 and its
   scenes' links at 40, UI note #426). With a mouse they keep their 38 and 40 px. Test:

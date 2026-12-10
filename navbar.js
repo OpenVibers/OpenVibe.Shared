@@ -186,6 +186,9 @@
             @keyframes ovnav-dd-in { from { opacity: 0; transform: translateY(calc(-6px * var(--ov-move, 1))) scale(.98); } to { opacity: 1; transform: none; } }
             html[data-ov-motion=off] .openvibe-navbar .ovnav-dd-menu { animation: none; }
             .openvibe-navbar .ovnav-chip { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 999px; font: 700 13px/1 inherit; color: var(--chip-c, var(--text-primary, #e6edf7)); background: color-mix(in srgb, var(--chip-c, var(--accent, #3b82f6)) 12%, transparent); border: 1px solid color-mix(in srgb, var(--chip-c, var(--accent, #3b82f6)) 38%, transparent); font-variant-numeric: tabular-nums; }
+            /* all: unset took the focus ring too (4.388.0; UI note #445, Codex's light-theme walk of 12-09: Tab reached Your
+               balances with no indicator, focused and blurred pixel-identical). */
+            .openvibe-navbar .ovnav-chip:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
             .ovnav-chip[data-tone="gold"] { --chip-c: #fbbf24; } .ovnav-chip[data-tone="green"] { --chip-c: #4ade80; } .ovnav-chip[hidden] { display: none !important; }
             /* A single balance chip (computers): the same calm surface, the icon in its colour, the number in the text's. */
             .openvibe-navbar .ovnav-chip[data-tone] { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); border-color: color-mix(in srgb, var(--text-primary, #e6edf7) 13%, transparent); }
