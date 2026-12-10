@@ -2,6 +2,10 @@
 
 ## 4.388.0 - 2026-12-09
 
+- **A shipped list that fills in late keeps the focused control in place** (UI note #421, Codex's keyboard walk of
+  12-09: Tab reached Services' footer link, then the shipped list above it filled in and pushed the link 361 px below the
+  window). When a shipped block appears, a focused control below it is scrolled back to where it was; with nothing
+  focused the page is left alone. Test: `shipped-keeps-focus-chrome.test.js` (fails on 4.387.0: 682 -> 901).
 - **A showcase button shows a focus ring, filled ones too** (UI note #439, Codex's light-theme walk of 12-09: Tab to
   Help's Search showed nothing, focused and blurred pixel-identical). `.sc-btn:focus-visible` set `outline: 0` and only
   a border colour, invisible on a filled button; it draws a 2 px accent ring. Test: `showcase-btn-focus.test.js`.
