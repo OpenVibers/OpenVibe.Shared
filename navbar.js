@@ -17,6 +17,15 @@
         if (!activation || activation.navigationType !== 'replace') return;
         try { if (typeof transition.skipTransition === 'function') transition.skipTransition(); } catch { /* already gone */ }
     }
+    // How the person last reached for something, a key or a pointer (4.391.0): the menu's field takes focus only when the
+    // menu was opened from the keyboard, and search.js may load after the key that opened it, so the bar notes it here.
+    if (typeof document !== 'undefined' && root && !root.__ovLastInput) {
+        root.__ovLastInput = { by: '', at: 0 };
+        try {
+            document.addEventListener('keydown', (e) => { if (!e.repeat) root.__ovLastInput = { by: 'key', at: Date.now() }; }, true);
+            document.addEventListener('pointerdown', () => { root.__ovLastInput = { by: 'pointer', at: Date.now() }; }, true);
+        } catch { /* no document */ }
+    }
     if (typeof document !== 'undefined' && root && typeof root.addEventListener === 'function' && !root.__ovQuietVT) {
         root.__ovQuietVT = true;
         root.addEventListener('pageswap', quietViewTransition);
@@ -749,7 +758,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '4bd99c78603c', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '0a397ea380cc', 'ov-share.css': 'd609a71f611a', 'search.js': '53dc256a115c', 'dock.js': '04109c794bb7', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '9db01a5d83b6', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e8c54cfe5682', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '5e26098076c7', 'ov-wallet.css': 'f7eb95cfe444', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '715766eafa32', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '61a0f6dd69cd', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-session.js': 'a85f3a5e598d', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '4bd99c78603c', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '39c6f1d07e7f', 'ov-share.css': 'd609a71f611a', 'search.js': '825b8f0dc085', 'dock.js': '04109c794bb7', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '9db01a5d83b6', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e8c54cfe5682', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '5e26098076c7', 'ov-wallet.css': 'f7eb95cfe444', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'f9de54000288', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '68c223b7911c', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '61a0f6dd69cd', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-session.js': 'a85f3a5e598d', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.

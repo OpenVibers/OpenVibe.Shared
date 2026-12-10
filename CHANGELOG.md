@@ -1,5 +1,27 @@
 # Changelog
 
+## 4.391.0 - 2026-12-10
+
+- **Sharing with people saves again** (12-10: adding @Maticus to a paste, like adding anyone to a Wiki page, came back
+  as "Someone changed who can open this meanwhile"). nginx's gzip and Cloudflare turn the share route's ETag `"7"` into
+  `W/"7"`, and the route compares If-Match exactly; the sheet keeps the revision itself and sends that back. The share
+  test's fake now answers as production does (a weak tag, 412 for anything but the revision).
+- **The menu opens to look at, not to type** (the owner, 12-10: "having this open automatically and focus even on
+  mobile is annoying"). Opened with a click or a tap, focus rests on the close orb (Esc and Tab work) and nothing drops
+  over the page; opened from the keyboard (the / or Ctrl+K shortcut, Enter on the orb) or with something to type, the
+  field takes focus as before on a computer; a phone keeps focus on the orb whatever opened it (the 11-08 rule). The bar notes whether a key or a pointer came last (navbar.js), since search.js may load
+  after the key that opened it.
+- **The box's suggestions sit under it in the flow** ("the suggested shit gets in the way of the stuff behind it"): the
+  recent and suggested searches move the rest of the menu down instead of covering it.
+- **On a computer, the site's own pages are one row of chips** ("organize and reorder things"): they repeat the
+  navbar's links just above and took a two-column grid of tall buttons that pushed the apps below the fold; a phone
+  keeps the grid.
+- **The Tab hint on a trending suggestion is a small keycap** ("ugly/weird border on this arrow … happens in other
+  places too"): it took the field's line height inside a ghost that clips, so every search box drew it as a tall box
+  with only its side borders.
+- Tests: `menu-here-current-chrome` (opened from the keyboard the field is focused; with a click it is not and no
+  suggestions show), `menu-calm.test.js`.
+
 ## 4.390.0 - 2026-12-10
 
 - **The footer's "online" box, open, fills its row with cards** (the owner, 12-10, a screenshot of Live's footer: the

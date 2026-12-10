@@ -100,6 +100,11 @@
             + '.ovt-tab{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:.72em;padding:1px 6px;border:1px solid currentColor;border-radius:6px;opacity:.55;font-weight:600}'
             + '@keyframes ovt-shine{from{opacity:1}to{opacity:0}}'
             + '.ovt-tab{opacity:.8}'
+            // 4.391.0 (the owner's shot, 12-10: "ugly/weird border on this arrow … happens in other places too"): the hint
+            // took the field's line height inside a ghost that clips, so it drew as a tall box with only its two side
+            // borders. Now a small keycap of its own: fixed height, centred, a soft edge and fill.
+            + '.ovt-tab{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:1.65em;max-height:calc(100% - 4px);min-width:1.9em;right:2px;padding:0 6px;line-height:1;border:1px solid color-mix(in srgb,currentColor 38%,transparent);border-radius:7px;background:color-mix(in srgb,currentColor 9%,transparent);opacity:.75}'
+            + '.ovt-tab svg{display:block;vertical-align:0!important}'
             + 'html[data-ov-motion="off"] .ovt-line{transition:none}html[data-ov-motion="off"] .ovt-term::after{animation:none;display:none}'
             // 4.317.0 (the owner's phone, 11-18: "Deep dive the be…", "animate to see full"): a line longer than its box rests,
             // slides to show its end, rests, and only then makes way for the next (fitLine); Off keeps the ellipsis.

@@ -61,7 +61,11 @@ const server = http.createServer((req, res) => {
         }
         const p = '/api/v1/paste/abc/share';
         const find = (sub) => Object.values(PEOPLE).find((x) => sub && x.subject.id === sub.id);
-        if (u.pathname === p && req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json', etag: '"7"' }); return res.end(JSON.stringify(S)); }
+        // As production answers: the route sends "7", and nginx's gzip (every JSON answer over 1 KB) hands the browser
+        // W/"7". The route compares If-Match exactly and refuses anything else with 412 (12-10: no one could be added to a
+        // paste or a Wiki page, "Someone changed who can open this meanwhile").
+        if (u.pathname === p && req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json', etag: 'W/"7"' }); return res.end(JSON.stringify(S)); }
+        if (u.pathname === p && req.method === 'PUT' && req.headers['if-match'] !== undefined && req.headers['if-match'] !== '"7"') return json(412, { code: 'share.changed' });
         if (u.pathname === p && req.method === 'PUT') {
             const b = JSON.parse(body);
             S.lastPut = b; S.lastIfMatch = req.headers['if-match'];
@@ -152,7 +156,7 @@ const server = http.createServer((req, res) => {
         await wait(200);
         assert.deepStrictEqual(S.lastPut, { audience: 'people', members: [{ role: 'viewer', subject: PEOPLE.quinn.subject }, { role: 'viewer', subject: PEOPLE.maticus.subject }], notify: true },
             'Save sends the audience and the members by subject (never by display name), with no end date when there is none');
-        assert.strictEqual(S.lastIfMatch, '"7"', 'and only over the version it was shown (If-Match)');
+        assert.strictEqual(S.lastIfMatch, '"7"', 'and only over the version it was shown (If-Match), the revision itself even when a proxy weakened the tag');
         await eventually(async () => assert.strictEqual(await p.evaluate('window.__changes'), 1, 'and tells the page (ov-share:change)'));
         await eventually(async () => assert.strictEqual(await p.evaluate(`${q('done')}.textContent`), 'Done'));
 

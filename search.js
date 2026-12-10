@@ -616,6 +616,13 @@ html[data-ov-motion=off] .ovs-place .ovs-place-from { display: none; }
 .ovs-group[data-sec="here"]::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-light, var(--accent, #60a5fa)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); animation: ovs-here 2.4s ease-in-out infinite; }
 @keyframes ovs-here { 50% { box-shadow: 0 0 0 calc(4px + 3px * var(--ov-move, 1)) color-mix(in srgb, var(--accent, #3b82f6) 8%, transparent); } }
 .ovs-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px 4px 6px; }
+/* 4.391.0 (the owner, 12-10: "organize and reorder things"): on a computer the site's own pages repeat the navbar's
+   links just above, as a two-column grid of tall buttons that pushed the apps below the fold. There they are one
+   compact row of chips that wraps; a phone (no navbar links) keeps the grid. */
+@media (hover: hover) and (pointer: fine) and (min-width: 760px) {
+  .ovs-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 8px; }
+  .ovs-links .ovs-link { min-height: 36px; padding: 0 14px 0 11px; border-radius: 999px; font-size: 13.5px; }
+}
 .ovs-link { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 46px; padding: 0 12px; border-radius: 12px; color: inherit; text-decoration: none; font-size: 14px; font-weight: 600; background: color-mix(in srgb, var(--text-primary, #e6edf7) 4.5%, transparent); transition: background-color .15s, transform .12s; }
 .ovs-link:hover { background: color-mix(in srgb, var(--text-primary, #e6edf7) 9%, transparent); }
 .ovs-link:active { transform: scale(.97); }
@@ -835,7 +842,7 @@ html[data-ov-motion=off] .ovs-send, html[data-ov-motion=off] .ovs-mic.is-on { an
 .ovs-panel { position: relative; }
 /* 4.262.0: recent searches under the field while it is focused and empty: a small sheet of rows that rise in turn. */
 .ovs-bar { position: relative; }
-.ovs-recent { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 40; display: grid; padding: 6px; border-radius: 16px; background: var(--bg-card, #151b28); box-shadow: 0 0 0 1px var(--border, rgba(255,255,255,.12)), 0 18px 40px -16px rgba(0,0,0,.55); animation: ovs-recent-in .18s cubic-bezier(.2,.8,.2,1) both; }
+.ovs-recent { position: relative; margin: 0 10px 6px; display: grid; padding: 6px; border-radius: 16px; background: var(--bg-card, #151b28); box-shadow: 0 0 0 1px var(--border, rgba(255,255,255,.12)), 0 18px 40px -16px rgba(0,0,0,.55); animation: ovs-recent-in .18s cubic-bezier(.2,.8,.2,1) both; }
 .ovs-recent[hidden] { display: none; }
 .ovs-recent-h { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 6px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--text-muted, #93a0b4); }
 .ovs-recent-clear { all: unset; cursor: pointer; min-height: 32px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 650; color: var(--accent-light, var(--accent, #60a5fa)); }
@@ -1026,7 +1033,9 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         // field when it is focused", not a section on the site tab). A press fills the field and searches; Clear empties them.
         const recentEl = document.createElement('div');
         recentEl.className = 'ovs-recent'; recentEl.hidden = true; recentEl.setAttribute('role', 'listbox'); recentEl.setAttribute('aria-label', 'Recent searches');
-        el.querySelector('.ovs-bar').append(recentEl);
+        // 4.391.0 (the owner, 12-10: "the suggested shit gets in the way of the stuff behind it"): under the box in the
+        // panel's flow, so it moves the rest down instead of covering it.
+        el.querySelector('.ovs-bar').after(recentEl);
         const paintRecent = () => {
             const list = recent.get();
             // The suggestion the box showed when it was opened, first and pressable (the owner, 11-16: "whatever one it was
@@ -3328,6 +3337,13 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         wantDrawer = false;
         try { api.show('drawer'); } catch { /* the home screen stays */ }
     }
+    // How the person reached for the menu last: a key or a pointer (4.391.0, see open()).
+    let lastKeyAt = 0, lastPointerAt = 0;
+    try {
+        document.addEventListener('keydown', (e) => { if (!e.repeat) lastKeyAt = Date.now(); }, true);
+        document.addEventListener('pointerdown', () => { lastPointerAt = Date.now(); }, true);
+    } catch { /* no document */ }
+
     function open(opts = {}) {
         homeViews = {}; pulseReady = null;   // a fresh home screen and wall each time the menu opens
         if (typeof document === 'undefined') return;
@@ -3417,7 +3433,18 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         if (sec) setTimeout(() => { const section = listEl.querySelector(`[data-sec="${sec}"]`); if (section && section.scrollIntoView) section.scrollIntoView({ block: 'start' }); }, 80);
         // On a phone the orb opens a menu, not a search: focusing the field would raise the keyboard over the menu (owner
         // 11-08), so focus stays on the close orb until the person taps the field. A query, or a computer, still types.
-        setTimeout(() => { if (phoneSheet() && !opts.q && !opts.search && orbEl && orbEl.isConnected) orbEl.focus({ preventScroll: true }); else input.focus(); }, 0);
+        // 4.391.0 (the owner, 12-10: "having this open automatically and focus even on mobile is annoying"): the box takes
+        // focus only when the menu was opened from the keyboard (a shortcut, Enter on the orb) or with something to type;
+        // a click or a tap opens a menu to look at, so focus rests on the close orb (Esc and Tab still work) and nothing
+        // drops over the page until the person goes to the box.
+        // Read after this turn: the shortcut's own keydown listener may run before the one that notes the key.
+        // A phone keeps its 11-08 rule whatever opened it: the orb, never the keyboard, unless there is something to type.
+        setTimeout(() => { const li = root.__ovLastInput; const byKeys = li && li.at ? li.by === 'key' : lastKeyAt > lastPointerAt; if (opts.q || opts.search || (byKeys && !phoneSheet())) { input.focus(); return; }
+            // To look at: the close orb where it shows (a phone), else the panel itself, so Esc and Tab work from inside.
+            if (orbEl && orbEl.isConnected && orbEl.getClientRects().length) { orbEl.focus({ preventScroll: true }); return; }
+            const panel = el.querySelector('.ovs-panel');
+            if (panel) { if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1'); panel.focus({ preventScroll: true }); }
+        }, 0);
         // What makes it the person's own arrives after the first paint: their history, and the tools catalog.
         mine = null;
         loadHistory().then((h) => { if (h && el.classList.contains('is-open')) { mine = h; paintGhost(); historyArrived(); } });
