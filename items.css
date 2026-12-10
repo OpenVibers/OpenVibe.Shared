@@ -345,7 +345,8 @@ html[data-theme-mode="light"] .name-fx-golden {
         linear-gradient(180deg, #b7791f 0%, #975a16 45%, #7c4a03 70%, #a16207 100%);
     filter: drop-shadow(0 1px 1px rgba(124, 74, 3, .25));
 }
-html[data-theme-mode="light"] .name-fx-neon { color: #047857 !important; text-shadow: 0 0 5px #34d39966; animation-name: nameFxNeonLight; }
+/* #065f46: 6.3:1 on a highlighted message (#e1e9f3); #047857 read 4.48:1 there (4.388.0; UI note #446). */
+html[data-theme-mode="light"] .name-fx-neon { color: #065f46 !important; text-shadow: 0 0 5px #34d39966; animation-name: nameFxNeonLight; }
 @keyframes nameFxNeonLight {
     0%, 86%, 90%, 94%, 100% { text-shadow: 0 0 4px #34d39977, 0 0 10px #6ee7b744; opacity: 1; }
     40% { text-shadow: 0 0 6px #34d39999, 0 0 14px #6ee7b755; }
@@ -376,7 +377,7 @@ html[data-theme-mode="light"] .name-fx-galaxy {
         radial-gradient(circle at 85% 20%, rgba(238, 242, 255, .6) 0 .4px, transparent .8px),
         linear-gradient(90deg, #6d28d9, #a21caf, #1d4ed8, #0e7490, #6d28d9);
 }
-html[data-theme-mode="light"] .name-fx-glitch { color: #047857 !important; text-shadow: none; animation-name: nameFxGlitchLight; }
+html[data-theme-mode="light"] .name-fx-glitch { color: #065f46 !important; text-shadow: none; animation-name: nameFxGlitchLight; }
 @keyframes nameFxGlitchLight {
     0%, 88%, 100% { text-shadow: none; transform: none; }
     89% { text-shadow: 2px 0 #e11d48, -2px 0 #0891b2; transform: translateX(1px) skewX(-6deg); }

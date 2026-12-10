@@ -2,6 +2,9 @@
 
 ## 4.388.0 - 2026-12-09
 
+- **The neon and glitch name effects read at 4.5:1 in a light theme** (UI note #446, Codex's light-theme walk of 12-09:
+  their green #047857 read 4.48:1 on a highlighted chat message, #e1e9f3). It is #065f46, 6.3:1 there. Test:
+  `name-fx-light-contrast.test.js`.
 - **The navbar's balance chips show a focus ring** (UI note #445, Codex's light-theme walk of 12-09: Tab reached Your
   balances with no indicator on Community, Live and Chat; the chip's `all: unset` took the browser's ring). Test:
   `navbar-chip-focus.test.js`.
