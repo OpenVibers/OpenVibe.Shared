@@ -42,11 +42,47 @@
     const LINK_IN = ':where(p, dd, blockquote, figcaption, label, small, .ov-prose, .prose, .markdown-body)';
     const LINK_OUT = ':not(:where(nav, menu, [role="navigation"], [role="menu"], [role="tablist"], .openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer, .ovf) *)';
     const LZ = `${LINK_IN} :where(a[href]:not([class]))${LINK_OUT}`, LB = `${LINK_IN} a[href]:not([class])${LINK_OUT}`;
+    /**
+     * The first Tab on every page goes to "Skip to content" (4.388.0; Codex's keyboard walk of 12-09, UI notes #365-#367:
+     * Community and Tips had no skip link, and Codes' own came at the 27th Tab, after the whole bar). It points at the
+     * page's main (main#main, #main, else the first <main>, given an id and tabindex=-1 so it takes focus). A site's own
+     * skip link to the same place is kept and moved to the front instead of a second one. _config.skipLink: false opts out.
+     */
+    function ensureSkipLink() {
+        if (typeof document === 'undefined' || !document.body || _config.skipLink === false) return null;
+        const main = document.querySelector('main#main') || document.getElementById('main') || document.querySelector('main');
+        if (!main) return null;
+        if (!main.id) main.id = 'main';
+        if (!main.hasAttribute('tabindex')) { main.setAttribute('tabindex', '-1'); main.setAttribute('data-ovnav-skip-target', ''); }
+        const href = '#' + main.id;
+        let link = Array.from(document.querySelectorAll('a[href^="#"]'))
+            .find((a) => a.getAttribute('href') === href && /skip/i.test(`${a.className} ${a.textContent}`));
+        if (!link) {
+            link = document.createElement('a');
+            link.className = 'ovnav-skip';
+            link.href = href;
+            link.textContent = 'Skip to content';
+        }
+        if (document.body.firstElementChild !== link) document.body.insertBefore(link, document.body.firstChild);
+        return link;
+    }
+
     function injectStyles() {
         if (document.getElementById('openvibe-navbar-styles')) return;
         const s = document.createElement('style');
         s.id = 'openvibe-navbar-styles';
         s.textContent = `
+            /* The first Tab on every page (4.388.0): "Skip to content", out of sight until it has focus. */
+            .ovnav-skip {
+                position: fixed; left: 8px; top: 8px; z-index: 2147483646; padding: 10px 16px; border-radius: 10px;
+                background: var(--accent, #3b82f6); color: var(--accent-contrast, #fff); text-decoration: none;
+                font: 600 14px/1.2 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+                transform: translateY(calc(-100% - 16px)); transition: transform .15s ease;
+            }
+            .ovnav-skip:focus, .ovnav-skip:focus-visible { transform: none; outline: 2px solid var(--text-primary, #fff); outline-offset: 2px; }
+            html[data-ov-motion="off"] .ovnav-skip { transition: none; }
+            /* The main the bar made focusable for the skip: no ring around the whole page when it takes focus. */
+            [data-ovnav-skip-target]:focus { outline: none; }
             .openvibe-navbar {
                 position: sticky; top: 0; z-index: 10000;
                 height: 52px; display: flex; align-items: center; padding: 0 clamp(8px, 1.6vw, 16px); gap: 6px;
@@ -3437,6 +3473,7 @@
             hookMoves();
             hookWorker();
             const el = render();
+            try { ensureSkipLink(); } catch { /* a page without a body yet keeps its order */ }
             upgradeIconsWhenFontsReady();
             if (typeof document !== 'undefined') setTimeout(loadReleaseWatch, 4000);
             if (typeof document !== 'undefined') setTimeout(warmMenuLater, 3000);

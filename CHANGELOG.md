@@ -7,6 +7,12 @@
   shipped; the same on Food and every site with a long update). Up to 560 px wide the pill wraps: "shipped 4h ago:" on
   its line, the title under it on up to two lines, inside the window. Wider, it stays the one-line pill. Test:
   `footer-shipped-wraps-chrome.test.js` (fails on 4.387.0: the title cut, one line).
+- **The first Tab on every page is "Skip to content"** (Codex's keyboard walk of 12-09, UI notes #365-#367: Community
+  and Tips had no skip link, and Codes' own came at the 27th Tab, after the whole bar). The navbar puts the link first
+  in the page, pointing at its main (main#main, #main, else the first <main>, given an id and made focusable without a
+  ring); a site's own skip link to the same place is moved to the front instead of a second one. Hidden until it has
+  focus. `skipLink: false` opts out. Test: `navbar-skip-link-chrome.test.js` (fails on 4.387.0: the first Tab is the
+  brand).
 
 ## 4.387.0 - 2026-12-09
 
