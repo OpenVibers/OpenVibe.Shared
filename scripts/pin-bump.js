@@ -43,6 +43,15 @@ const AUTHOR = ['-c', 'user.name=OpenVibers', '-c', 'user.email=contact@openvibe
 const SHARED = 'OpenVibe.Shared';
 const SECURITY_REF_RE = new RegExp(`OpenVibers/${SHARED.replace('.', '\\.')}/\\.github/workflows/security\\.yml@([0-9a-f]{40})`, 'g');
 const securityRef = (sha) => `OpenVibers/${SHARED}/.github/workflows/security.yml@${sha}`;
+/**
+ * The paths `git status --porcelain` names. Its output may arrive trimmed, so the first line can lose the space of its
+ * two-letter code (" M README.md" became "M README.md", and slicing 3 characters named "EADME.md": 12-10, the SDK pin
+ * of OpenVibe.Shared failed with "pathspec 'EADME.md' did not match"). The code is read, never counted.
+ */
+function changedFiles(out) {
+    return String(out || '').split('\n').map((l) => l.replace(/^\s*[ MADRCU?!]{1,2}\s+/, '').replace(/^.* -> /, '').trim()).filter(Boolean);
+}
+
 const parse = (t) => { const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(t); return m ? m.slice(1).map(Number) : null; };
 const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
@@ -251,7 +260,7 @@ function regenerate(dir, library, io = null) {
         steps = declared.map(String).filter((s) => /^[\w./-]+\.js$/.test(s) && !s.includes('..') && fs.existsSync(path.join(dir, s)));
     } catch { return { changed: [], ran: [] }; }
     if (!steps.length) return { changed: [], ran: [] };
-    const x = io || { install: realInstall, run: realRun, changed: (cwd) => run('git', ['-C', cwd, 'status', '--porcelain']).split('\n').filter(Boolean).map((l) => l.slice(3).trim()) };
+    const x = io || { install: realInstall, run: realRun, changed: (cwd) => changedFiles(run('git', ['-C', cwd, 'status', '--porcelain'])) };
     const installed = x.install(dir);
     if (!installed.ok) return { changed: [], ran: [], skipped: installed.skipped || 'install failed' };
     const ran = [];
@@ -559,4 +568,4 @@ if (require.main === module) {
     try { main(); } catch (err) { console.error(`pin-bump: ${err.message}`); process.exitCode = 1; }
 }
 
-module.exports = { stalePins, staleSecurityPins, updateSecurityPins, updateVersionLines, pinUrl, forgeUrl, PIN_RE, movePin, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, regenerate, SERVICE, shipOrder, shipCommand };
+module.exports = { changedFiles, stalePins, staleSecurityPins, updateSecurityPins, updateVersionLines, pinUrl, forgeUrl, PIN_RE, movePin, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, regenerate, SERVICE, shipOrder, shipCommand };

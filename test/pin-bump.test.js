@@ -216,4 +216,12 @@ fs.rmSync(dir, { recursive: true, force: true });
     own.forEach((s) => assert.ok(fs.existsSync(path.join(__dirname, '..', s)), `${s} exists`));
     fs.rmSync(rdir, { recursive: true, force: true });
 }
+// 12-10: git's porcelain output arrived trimmed, the first line lost its leading space, and slicing 3 characters named
+// "EADME.md" (the SDK pin of OpenVibe.Shared failed). The status code is read, never counted.
+{
+    const { changedFiles } = require('../scripts/pin-bump');
+    assert.deepStrictEqual(changedFiles('M README.md\n M package.json\nMM STATUS.json\n?? new.txt\nR  old.js -> new.js\n'),
+        ['README.md', 'package.json', 'STATUS.json', 'new.txt', 'new.js']);
+    assert.deepStrictEqual(changedFiles(''), []);
+}
 console.log('pin-bump: all checks passed');
