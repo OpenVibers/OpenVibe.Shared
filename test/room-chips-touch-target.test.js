@@ -7,5 +7,5 @@ const path = require('path');
 
 const css = fs.readFileSync(path.join(__dirname, '..', 'room.css'), 'utf8');
 assert.match(css, /\.sc-room-chips a\{[^}]*min-height:38px/, 'with a mouse, 38 px as before');
-assert.match(css, /@media \(pointer:coarse\)\{\.sc-room-chips a\{min-height:44px;box-sizing:border-box\}\}/, 'on a touch screen, 44 px');
+assert.match(css, /@media \(pointer:coarse\)\{\.sc-room-chips a,\.sc-scene-go\{min-height:44px;box-sizing:border-box\}\}/, 'on a touch screen, 44 px, the scenes\' links too (UI note #426)');
 console.log('room-chips-touch-target: a room hero\'s pills are 44 px on a touch screen: passed');

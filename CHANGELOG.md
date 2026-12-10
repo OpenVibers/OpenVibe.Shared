@@ -2,8 +2,9 @@
 
 ## 4.388.0 - 2026-12-09
 
-- **A room hero's pills are 44 px targets on a touch screen** (UI note #427, Codex's 360 px walk of 12-09: Tours'
-  Live tours, Routes, Stays and Flights hit at 39 px). With a mouse they keep their 38 px. Test:
+- **A room hero's pills and its scenes' links are 44 px targets on a touch screen** (Codex's 360 px walk of 12-09:
+  Tours' Live tours, Routes, Stays and Flights hit at 39 px, UI note #427; Cam's My cameras and The API at 38 and its
+  scenes' links at 40, UI note #426). With a mouse they keep their 38 and 40 px. Test:
   `room-chips-touch-target.test.js`.
 - **A conversation opens at its end and stays there while the page settles** (UI note #423, Codex's phone walk of
   12-09: an Actor task opened at its top, Try again and Details under the fixed composer until a swipe). ov-thread.js

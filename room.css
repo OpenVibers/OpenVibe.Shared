@@ -200,8 +200,9 @@
 .sc-room-chips{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .sc-room-chips a{display:inline-flex;align-items:center;min-height:38px;padding:0 15px;border-radius:999px;border:1px solid var(--border,#1f2d47);background:color-mix(in srgb,var(--room-accent,#3b82f6) 7%,var(--bg-card,#0f1729));color:var(--text-primary,#e6edf7);font-size:.9rem;font-weight:600;text-decoration:none;white-space:nowrap;transition:border-color .15s,color .15s}
 .sc-room-chips a:hover,.sc-room-chips a:focus-visible{border-color:var(--room-accent,#3b82f6);color:var(--room-strong,#60a5fa);outline:0}
-/* A finger's target (4.388.0; UI note #427, Codex's 360 px walk of 12-09: Tours' hero pills hit at 39 px). */
-@media (pointer:coarse){.sc-room-chips a{min-height:44px;box-sizing:border-box}}
+/* A finger's target (4.388.0; Codex's 360 px walk of 12-09: Tours' hero pills hit at 39 px, UI note #427; Cam's
+   pills at 38 and its scenes' links at 40, UI note #426). */
+@media (pointer:coarse){.sc-room-chips a,.sc-scene-go{min-height:44px;box-sizing:border-box}}
 .sc-room-proof{list-style:none;display:flex;flex-wrap:wrap;gap:8px 22px;margin:22px 0 0;padding:0;font-size:.92rem;color:var(--text-secondary,#96a7c2)}
 .sc-room-proof li{display:inline-flex;align-items:baseline;gap:6px}
 .sc-room-proof b{color:var(--text-primary,#e6edf7);font-size:1.18rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
