@@ -1471,6 +1471,33 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
                 sheet.appendChild(body);
                 homeForm(more, form).appendChild(sheet);   // inside the box, under its row: nothing can clip it
                 sheet.addEventListener('keydown', (e2) => { if (e2.key === 'Escape') { closeSheet(); more.focus(); } });
+                // 4.387.0 (UI notes #369 #370, Codex 12-09 at 1280 in Chat and Community): Tab past the tray's last entry
+                // left it open with focus on the page body or the site's brand, and Escape no longer reached it. Tab past
+                // the last entry closes it and goes on to what follows the +; Shift+Tab before the first closes it onto
+                // the +; focus leaving it any other way closes it.
+                const live = (root2) => [...root2.querySelectorAll('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])')]
+                    .filter((x) => !x.disabled && x.getClientRects().length);
+                sheet.addEventListener('keydown', (e2) => {
+                    if (e2.key !== 'Tab' || !sheet) return;
+                    const f = live(sheet);
+                    if (!f.length) return;
+                    if (!e2.shiftKey && document.activeElement === f[f.length - 1]) {
+                        e2.preventDefault();
+                        const tray = sheet;
+                        const order = live(form).filter((x) => !tray.contains(x));
+                        closeSheet();
+                        (order[order.indexOf(more) + 1] || more).focus();
+                    } else if (e2.shiftKey && document.activeElement === f[0]) {
+                        e2.preventDefault();
+                        closeSheet();
+                        more.focus();
+                    }
+                });
+                sheet.addEventListener('focusout', (e2) => {
+                    const to = e2.relatedTarget;
+                    if (!to || !sheet || sheet.contains(to) || to === more) return;
+                    closeSheet();
+                });
             }
             more.setAttribute('aria-expanded', 'true');
             // From the keyboard (a click with no pointer) focus moves into the sheet; a tap leaves it on the +.

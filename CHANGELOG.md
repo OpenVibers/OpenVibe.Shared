@@ -10,6 +10,11 @@
   row of the Add sheet gives way to the composer's tool row as the anchor; and where neither scrolling nor the room
   below is enough, the panel opens above the box. On Community's own page with this file: the panel at 133-553, the
   bar at 786. Test: `composer-panel-from-add-chrome.test.js` (fails on 4.386.0: 417-836).
+- **The Add tray on a computer, from the keyboard** (UI notes #369 #370, Codex 12-09 at 1280 in Chat and Community:
+  Tab past the tray's last entry left it open with focus on the page body or the site's brand, and Escape no longer
+  reached it). Tab past the last entry closes it and goes on to the control after the +; Shift+Tab before the first
+  closes it onto the +; focus leaving it any other way closes it. Test: `composer-add-tray-keys-chrome.test.js` (real key
+  presses; fails on 4.386.0).
 
 ## 4.386.0 - 2026-12-09
 
