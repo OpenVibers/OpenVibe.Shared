@@ -79,6 +79,23 @@
     }
     function nearBottom() { return (root.innerHeight || 0) + (root.scrollY || 0) >= (document.documentElement.scrollHeight || 0) - 220; }
     function toBottom(smooth) { if (typeof root.scrollTo === 'function') root.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth && !reduce ? 'smooth' : 'auto' }); }
+    // Arriving, a conversation opens at its end and stays there while the page settles (4.388.0; UI note #423, Codex's
+    // phone walk of 12-09: an Actor task opened at its top, Try again and Details under the fixed composer, because the
+    // composer, its chips and the space kept under it grew the page after the one scroll). For 3 s, until the person
+    // scrolls, touches or presses a key, each growth of the page goes back to the end.
+    function settleAtEnd() {
+        toBottom(false);
+        var raf = root.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+        var kinds = ['wheel', 'touchstart', 'pointerdown', 'keydown'], done = false, last = document.documentElement.scrollHeight, until = Date.now() + 3000;
+        function stop() { done = true; kinds.forEach(function (k) { root.removeEventListener(k, stop, true); }); }
+        kinds.forEach(function (k) { root.addEventListener(k, stop, { capture: true, passive: true }); });
+        (function tick() {
+            if (done) return;
+            var h = document.documentElement.scrollHeight;
+            if (h !== last) { last = h; toBottom(false); }
+            if (Date.now() < until) raf(tick); else stop();
+        })();
+    }
 
     function copyText(text, btn) {
         if (!canCopy) return;
@@ -507,7 +524,7 @@
             enhance(box);
             // §Z.3 (11-13): the names the server drew (the comment authors) wear their effect, hat and badge.
             wearNames(box);
-            if (!location.hash && q(box, '[data-ovt-thread] > li')) toBottom(false);
+            if (!location.hash && q(box, '[data-ovt-thread] > li')) settleAtEnd();
         });
     }
 

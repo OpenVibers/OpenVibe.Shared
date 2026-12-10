@@ -2,6 +2,12 @@
 
 ## 4.388.0 - 2026-12-09
 
+- **A conversation opens at its end and stays there while the page settles** (UI note #423, Codex's phone walk of
+  12-09: an Actor task opened at its top, Try again and Details under the fixed composer until a swipe). ov-thread.js
+  scrolled to the end once, at its start; the composer, its chips and the space kept under it then grew the page.
+  For 3 s after arriving, each growth goes back to the end, until the person scrolls, touches or presses a key. An
+  address with a #fragment is still left to the browser. Test: `thread-settles-at-end-chrome.test.js` (fails on
+  4.387.0: it stops 560 px short of the end).
 - **The footer's "shipped" line shows the whole update on a phone** (UI note #384, Codex's 360 px walk of 12-09: on
   openvibe.coupons the line read "Submit a code: one tidy form; an…", the title given 185 px, so nobody could tell what
   shipped; the same on Food and every site with a long update). Up to 560 px wide the pill wraps: "shipped 4h ago:" on
