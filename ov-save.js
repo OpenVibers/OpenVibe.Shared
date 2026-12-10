@@ -34,6 +34,8 @@
             + '.ov-save:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:2px}'
             + '.ov-save[aria-pressed="true"]{--ovsv-fill:currentColor;color:var(--accent,#60a5fa);border-color:color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent);background:color-mix(in srgb,var(--accent,#60a5fa) 12%,transparent)}'
             + '.ov-save[aria-busy="true"]{opacity:.7;cursor:progress}'
+            // A finger's target (4.388.0; UI note #377, Codex's 360 px walk: Save on a wiki article measured 88 x 40).
+            + '@media (pointer:coarse){.ov-save{min-height:44px}}'
             + 'html[data-ov-motion=off] .ov-save{transition:none}html[data-ov-motion=off] .ov-save:active{transform:none}';
         document.head.appendChild(s);
     }

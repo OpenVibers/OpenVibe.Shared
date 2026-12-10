@@ -220,6 +220,20 @@
 
     // "5m ago" stays true while the page is open.
     let _ticker = null;
+    // A block that appears late keeps the focused control where it was on the screen (4.388.0; UI note #421, Codex's
+    // keyboard walk of 12-09: Tab reached Services' footer link, then the shipped list above it filled in and pushed the
+    // link 361 px below the window). Scroll anchoring does not help: the block lands between the window's top and the
+    // focus. Only the focus moves the page; a reader's scroll position is the browser's business.
+    function keepFocusPlace(show) {
+        const doc = typeof document !== 'undefined' ? document : null;
+        const f = doc && doc.activeElement;
+        const watch = f && f !== doc.body && typeof f.getBoundingClientRect === 'function' ? f : null;
+        const before = watch ? watch.getBoundingClientRect().top : 0;
+        show();
+        if (!watch || !watch.isConnected || typeof window === 'undefined' || typeof window.scrollBy !== 'function') return;
+        const moved = watch.getBoundingClientRect().top - before;
+        if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+    }
     function tick() {
         if (_ticker || typeof setInterval === 'undefined' || typeof document === 'undefined') return;
         _ticker = setInterval(() => {
@@ -256,8 +270,10 @@
         node.appendChild(document.createTextNode(': '));
         node.appendChild(el('b', {}, e.subject));
         node.title = e.subject;
-        node.hidden = false;
-        if (node.style && node.style.display === 'none') node.style.display = '';
+        keepFocusPlace(() => {
+            node.hidden = false;
+            if (node.style && node.style.display === 'none') node.style.display = '';
+        });
         tick();
         return node;
     }
@@ -366,7 +382,7 @@
         const post = data.latest_post && safeUrl(data.latest_post.url) ? data.latest_post : null;
         if (post) links.appendChild(go(el('a', { class: 'ov-shipped-notes', href: post.url }, `Patch notes: ${String(post.title || 'latest').replace(/^Patch notes:\s*/, '')}`)));
         if (links.childNodes.length) node.appendChild(links);
-        node.hidden = false;
+        keepFocusPlace(() => { node.hidden = false; });
         tick();
         return node;
     }

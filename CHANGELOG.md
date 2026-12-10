@@ -1,5 +1,56 @@
 # Changelog
 
+## 4.388.0 - 2026-12-09
+
+- **A snippet's Copy and a comment's box are 44 px targets on a touch screen** (Codex's walk of 12-09 on Pics: the link
+  fields' Copy hit at 34 x 34, UI note #395, because `.ovk-snip > .ovk-icon-btn` outranks the kit's touch size; Add a
+  comment at 302 x 35, UI note #397). The Copy keeps its look and hits through a 5 px overlay; the comment box is 44 px
+  tall. Test: `snip-comment-touch.test.js`.
+- **A shipped list that fills in late keeps the focused control in place** (UI note #421, Codex's keyboard walk of
+  12-09: Tab reached Services' footer link, then the shipped list above it filled in and pushed the link 361 px below the
+  window). When a shipped block appears, a focused control below it is scrolled back to where it was; with nothing
+  focused the page is left alone. Test: `shipped-keeps-focus-chrome.test.js` (fails on 4.387.0: 682 -> 901).
+- **A showcase button shows a focus ring, filled ones too** (UI note #439, Codex's light-theme walk of 12-09: Tab to
+  Help's Search showed nothing, focused and blurred pixel-identical). `.sc-btn:focus-visible` set `outline: 0` and only
+  a border colour, invisible on a filled button; it draws a 2 px accent ring. Test: `showcase-btn-focus.test.js`.
+- **The neon and glitch name effects read at 4.5:1 in a light theme** (UI note #446, Codex's light-theme walk of 12-09:
+  their green #047857 read 4.48:1 on a highlighted chat message, #e1e9f3). It is #065f46, 6.3:1 there. Test:
+  `name-fx-light-contrast.test.js`.
+- **The navbar's balance chips show a focus ring** (UI note #445, Codex's light-theme walk of 12-09: Tab reached Your
+  balances with no indicator on Community, Live and Chat; the chip's `all: unset` took the browser's ring). Test:
+  `navbar-chip-focus.test.js`.
+- **A room hero's pills and its scenes' links are 44 px targets on a touch screen** (Codex's 360 px walk of 12-09:
+  Tours' Live tours, Routes, Stays and Flights hit at 39 px, UI note #427; Cam's My cameras and The API at 38 and its
+  scenes' links at 40, UI note #426). With a mouse they keep their 38 and 40 px. Test:
+  `room-chips-touch-target.test.js`.
+- **A conversation opens at its end and stays there while the page settles** (UI note #423, Codex's phone walk of
+  12-09: an Actor task opened at its top, Try again and Details under the fixed composer until a swipe). ov-thread.js
+  scrolled to the end once, at its start; the composer, its chips and the space kept under it then grew the page.
+  For 3 s after arriving, each growth goes back to the end, until the person scrolls, touches or presses a key. An
+  address with a #fragment is still left to the browser. Test: `thread-settles-at-end-chrome.test.js` (fails on
+  4.387.0: it stops 560 px short of the end).
+- **The footer's "shipped" line shows the whole update on a phone** (UI note #384, Codex's 360 px walk of 12-09: on
+  openvibe.coupons the line read "Submit a code: one tidy form; an…", the title given 185 px, so nobody could tell what
+  shipped; the same on Food and every site with a long update). Up to 560 px wide the pill wraps: "shipped 4h ago:" on
+  its line, the title under it on up to two lines, inside the window. Wider, it stays the one-line pill. Test:
+  `footer-shipped-wraps-chrome.test.js` (fails on 4.387.0: the title cut, one line).
+- **The first Tab on every page is "Skip to content"** (Codex's keyboard walk of 12-09, UI notes #365-#367: Community
+  and Tips had no skip link, and Codes' own came at the 27th Tab, after the whole bar). The navbar puts the link first
+  in the page, pointing at its main (main#main, #main, else the first <main>, given an id and made focusable without a
+  ring); a site's own skip link to the same place is moved to the front instead of a second one. Hidden until it has
+  focus. `skipLink: false` opts out. Test: `navbar-skip-link-chrome.test.js` (fails on 4.387.0: the first Tab is the
+  brand). A site's own skip link takes the shared look too (UI note #400: Chat's, Video's, Pics' and Trade's were drawn
+  over the logo with no background).
+- **The shared Save button is a 44 px target on a touch screen** (UI note #377, Codex's 360 px walk of 12-09: Save on
+  a wiki article measured 88 x 40). With a mouse it keeps its 40 px. Test: `save-touch-target.test.js`.
+- **A site's link in the menu wraps before it loses words** (UI note #376: "Browser extension" in Coupons' menu read
+  "Browser extensi…", 117 px for 125 px of text). Two lines at most. Test: `menu-link-wraps.test.js`.
+- **The composer's round buttons are 44 px on a touch screen** (UI notes #391 #393, Codex's 360 px walk: Add and Emoji
+  measured 36 x 36 in Live's chat and 40 x 41 in Community's thread). The narrow chat row keeps its tight spacing, not its
+  small buttons; its text box keeps 170 px at 360. Test: `composer-touch-targets-chrome.test.js`.
+- **A starter reached with Tab comes fully into sight** (UI note #402, Codex's keyboard walk: on Chat's Vibe page the
+  focused starter showed only its leftmost 59 px, the rest under the strip's fade). Test: `run-starters-focus.test.js`.
+
 ## 4.387.0 - 2026-12-09
 
 - **A composer panel opened from the Add sheet stays above the phone's bottom bar** (Codex 12-09 on openvibe.community at

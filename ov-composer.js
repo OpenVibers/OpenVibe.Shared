@@ -366,6 +366,14 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 .ovc-bar-x:hover, .ovc-bar-x:focus-visible { background: color-mix(in srgb, var(--text-primary, #fff) 10%, transparent); color: var(--text-primary, #e6edf7); }
 .ovc-bar-x svg { width: 15px; height: 15px; }
 @media (pointer: coarse) { .ovc-bar-x { width: 40px; height: 40px; } }
+/* A finger's target (4.388.0; Codex's 360 px walk of 12-09, UI notes #391 #393: Add and Emoji measured 36 x 36 in Live's
+   chat and 40 x 41 in Community's thread): on a touch screen the composer's round buttons are 44 px. (An invisible edge
+   was tried first: Add already uses both of its pseudo-elements, and the tools row clips sideways.) */
+@media (pointer: coarse) {
+  .ovc .ovt-btn, .ovc-v2 .ovt-btn, .ovc-v2 .ovt-c-tools .ovt-btn, .ovt-composer.ovc-compact .ovt-btn,
+  .ovc-v2 .ovt-send--round, .ovt-composer.ovc-compact .ovt-send { width: 44px; min-width: 44px; height: 44px; }
+}
+}
 .ovc-v2.is-editing { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 45%, transparent); }
 .ovc-v2.is-running .ovt-send { background: color-mix(in srgb, var(--text-primary, #fff) 14%, transparent); color: var(--text-primary, #e6edf7); }
 .ovc-v2 .ovc-files { margin: 0; padding: 0 0 2px; }
@@ -392,6 +400,8 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 .ovc-v2[data-preset=comment] .ovc-av { width: 28px; height: 28px; font-size: 12px; }
 .ovc-v2[data-preset=comment] .ovc-head-n { font-size: 14px; }
 .ovc-v2[data-preset=comment] textarea { font-size: 15px; }
+/* A comment's box is a finger's target (4.388.0; UI note #397, Codex's walk of 12-09: Add a comment hit at 302 x 35 on Pics). */
+@media (pointer: coarse) { .ovc-v2[data-preset=comment] textarea { min-height: 44px; } }
 /* Emoji: a small panel above the box. */
 .ovc-emoji { position: absolute; z-index: 41; left: 8px; bottom: calc(100% + 8px); display: grid; grid-template-columns: repeat(8, 38px); gap: 2px; max-width: calc(100% - 16px); max-height: 232px; overflow: auto; padding: 8px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
 .ovc-emoji[hidden] { display: none; }
@@ -597,6 +607,8 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
   .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 36px; height: 36px; min-width: 36px; }
   .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:not([aria-expanded="true"]):not([aria-pressed="true"]) { background: transparent; }
   .ovc-v2[data-preset=chat] textarea { padding: 7px 2px; }
+  /* A finger still gets 44 px (4.388.0, UI note #391): the narrow chat keeps its tight row, not its small buttons. */
+  @media (pointer: coarse) { .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 44px; height: 44px; min-width: 44px; } }
 }
 @container ovc (max-width: 240px) {
   .ovc-v2[data-preset=chat] .ovc-body { grid-template-columns: minmax(0, 1fr); }
