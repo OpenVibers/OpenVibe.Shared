@@ -2,6 +2,9 @@
 
 ## 4.388.0 - 2026-12-09
 
+- **A showcase button shows a focus ring, filled ones too** (UI note #439, Codex's light-theme walk of 12-09: Tab to
+  Help's Search showed nothing, focused and blurred pixel-identical). `.sc-btn:focus-visible` set `outline: 0` and only
+  a border colour, invisible on a filled button; it draws a 2 px accent ring. Test: `showcase-btn-focus.test.js`.
 - **The neon and glitch name effects read at 4.5:1 in a light theme** (UI note #446, Codex's light-theme walk of 12-09:
   their green #047857 read 4.48:1 on a highlighted chat message, #e1e9f3). It is #065f46, 6.3:1 there. Test:
   `name-fx-light-contrast.test.js`.
