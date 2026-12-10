@@ -325,7 +325,8 @@
             // Vibes ARE the balance (D13; the owner 12-09: "account balance is called vibes basically, they're the same"):
             // the sheet shows OpenCoins and Vibes. Billing's `balance` (the second pot, never opened in production) is not
             // drawn; older sheets still read it, so Billing keeps sending it.
-            for (const id of ['coins', 'vibes']) {
+            // Vibes first: the person's money, the balance they spend everywhere; OpenCoins after it (4.392.0).
+            for (const id of ['vibes', 'coins']) {
                 const b = data.balances[id];
                 if (!b) continue;
                 const card = el('article', `ov-wallet-balance is-${id}`);

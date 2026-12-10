@@ -2762,14 +2762,17 @@
         return b.currency === 'USD' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(n)
             : n.toLocaleString(undefined, { minimumFractionDigits: b.scale || 0, maximumFractionDigits: b.scale || 0 });
     }
+    // Vibes ARE the account balance (D13; the owner 12-10: "merged vibes and account balance into one which acts more like
+    // account balance while being called vibes"): Vibes lead the pill for everyone signed in, at zero too, the way a bank
+    // shows a balance, and OpenCoins follow when the person has some. Before 4.392.0 the largest number led, so 160,774
+    // OpenCoins hid the money. Billing's second pot (`balance`) is never shown: nobody has one (12-10: no usd_credit
+    // account in production) and AI spends Vibes (Billing #409).
     function walletOrder(data) {
-        const order = ['coins', 'vibes', 'balance'];
-        if (!data) return order.slice(0, 1);
-        // A Vibes amount in dollars: at par it already reads as dollars (scale 2), before it is hundredths of one.
-        const value = (id) => Number(data.balances[id].amount) / Math.pow(10, data.balances[id].scale) / (id === 'vibes' && !data.balances[id].scale ? data.bits_per_usd || 100 : 1);
-        const have = order.filter((id) => value(id) > 0).sort((a, b) => value(b) - value(a));
-        if (data.used_ai_this_month && BigInt(data.balances.balance.amount) === 0n) have.unshift('balance');
-        return have.length ? have : order.slice(0, 1);
+        if (!data || !data.balances) return ['vibes'];
+        const has = (id) => !!data.balances[id];
+        const coins = has('coins') && Number(data.balances.coins.amount) > 0;
+        const order = (has('vibes') ? ['vibes'] : []).concat(has('coins') && (coins || !has('vibes')) ? ['coins'] : []);
+        return order;
     }
     function syncWalletChips() {
         if (!_config.wallet) return;
