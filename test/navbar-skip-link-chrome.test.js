@@ -64,6 +64,7 @@ const KEY = { Tab: 9, Enter: 13 };
 
         const own = await open('/own');
         assert.strictEqual(await own.page.evaluate("document.querySelectorAll('a[href=\"#main\"]').length"), 1, 'the site\'s own link is kept, not doubled');
+        assert.strictEqual(await own.page.evaluate("document.querySelector('a.skip').classList.contains('ovnav-skip')"), true, 'and it takes the shared look (UI note #400)');
         await own.press('Tab');
         await h.eventually(async () => {
             const f = await own.page.evaluate(focused);

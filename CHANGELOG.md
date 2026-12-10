@@ -12,7 +12,8 @@
   in the page, pointing at its main (main#main, #main, else the first <main>, given an id and made focusable without a
   ring); a site's own skip link to the same place is moved to the front instead of a second one. Hidden until it has
   focus. `skipLink: false` opts out. Test: `navbar-skip-link-chrome.test.js` (fails on 4.387.0: the first Tab is the
-  brand).
+  brand). A site's own skip link takes the shared look too (UI note #400: Chat's, Video's, Pics' and Trade's were drawn
+  over the logo with no background).
 - **The shared Save button is a 44 px target on a touch screen** (UI note #377, Codex's 360 px walk of 12-09: Save on
   a wiki article measured 88 x 40). With a mouse it keeps its 40 px. Test: `save-touch-target.test.js`.
 - **A site's link in the menu wraps before it loses words** (UI note #376: "Browser extension" in Coupons' menu read

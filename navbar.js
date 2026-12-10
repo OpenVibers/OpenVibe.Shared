@@ -57,6 +57,9 @@
         const href = '#' + main.id;
         let link = Array.from(document.querySelectorAll('a[href^="#"]'))
             .find((a) => a.getAttribute('href') === href && /skip/i.test(`${a.className} ${a.textContent}`));
+        // A site's own link takes the shared look too (Codex 12-09, UI note #400: Chat's, Video's, Pics' and Trade's were
+        // drawn over the logo with no background, both labels in the same place): a solid pill above everything.
+        if (link) link.classList.add('ovnav-skip');
         if (!link) {
             link = document.createElement('a');
             link.className = 'ovnav-skip';
