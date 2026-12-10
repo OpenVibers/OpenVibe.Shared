@@ -175,7 +175,9 @@
         }
         const out = j || {};
         const tag = r.headers && r.headers.get ? r.headers.get('etag') : null;
-        if (tag) Object.defineProperty(out, '__etag', { value: tag, enumerable: false });
+        // The revision itself: nginx's gzip and Cloudflare turn the route's "7" into W/"7", and the route compares If-Match
+        // exactly, so a weak tag sent back was refused as "Someone changed who can open this meanwhile" (12-10).
+        if (tag) Object.defineProperty(out, '__etag', { value: String(tag).replace(/^W\//, ''), enumerable: false });
         return out;
     }
     // One @name → a person, or null. undefined means the check itself could not run (the name is checked on save).
