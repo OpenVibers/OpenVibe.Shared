@@ -866,6 +866,9 @@
                         b.addEventListener('click', async () => { b.disabled = true; try { await start(words); } catch (err) { b.disabled = false; foot.textContent = ''; foot.append(el('p', 'ovr-note is-err', err.message)); } });
                         st.append(b);
                     });
+                    // A chip reached with Tab comes fully into sight, clear of the strip's faded edge (4.388.0; UI note #402,
+                    // Codex's keyboard walk: the focused starter showed only its leftmost 59 px).
+                    st.addEventListener('focusin', (e) => { const c = e.target && e.target.closest && e.target.closest('.ovr-starter'); if (c && typeof c.scrollIntoView === 'function') c.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
                     box.append(st);
                 }
                 composer(box, { placeholder: o.placeholder || (o.agent ? `Message ${agentName()}` : 'Ask, or say what to make'), onSend: (v) => (typeof o.onStart === 'function' ? o.onStart(v.text, v.files, v.run) : start(v.text, v.files, v.run)) });
@@ -1487,7 +1490,7 @@ html[data-ov-motion=off] .ovr-welcome-n, html[data-ov-motion=off] .ovr-welcome-s
 .ovr-top { flex: none; }
 .ovr-pane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; } .ovr-pane[hidden] { display: none; }
 .ovr.has-pane > .ovr-rows, .ovr.has-pane > .ovr-list-note, .ovr.has-pane > .ovr-compose { display: none; } .ovr-top[hidden], .ovr-starters[hidden] { display: none; } .ovr-top:empty { display: none; }
-.ovr-starters { flex: none; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 8px 4px 0; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); }
+.ovr-starters { flex: none; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 8px 4px 0; scroll-padding-inline: 4px 12%; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); }
 .ovr-starters::-webkit-scrollbar { display: none; }
 .ovr-starter { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 13px 0 10px; border-radius: 999px; cursor: pointer; font-size: 13.5px; white-space: nowrap; color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); box-shadow: inset 0 0 0 1px var(--border, rgba(255,255,255,.07)); transition: background-color .15s, color .15s; }
 /* 4.377.0 (UI note #95, Chat /vibe at 390 px: the first suggestion filled the row and hid the rest): on a phone the starters wrap and their words wrap too, every one in view. */

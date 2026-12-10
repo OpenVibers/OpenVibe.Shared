@@ -21,6 +21,8 @@
 - **The composer's round buttons are 44 px on a touch screen** (UI notes #391 #393, Codex's 360 px walk: Add and Emoji
   measured 36 x 36 in Live's chat and 40 x 41 in Community's thread). The narrow chat row keeps its tight spacing, not its
   small buttons; its text box keeps 170 px at 360. Test: `composer-touch-targets-chrome.test.js`.
+- **A starter reached with Tab comes fully into sight** (UI note #402, Codex's keyboard walk: on Chat's Vibe page the
+  focused starter showed only its leftmost 59 px, the rest under the strip's fade). Test: `run-starters-focus.test.js`.
 
 ## 4.387.0 - 2026-12-09
 
