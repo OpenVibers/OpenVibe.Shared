@@ -2625,7 +2625,12 @@
         function codeRoad(res) {
             const fr = res.road && res.road.code;
             if (!fr || !fr.road || fr.road === 'code' || pick.harness) return null;
-            const say = String(fr.say || '').trim().replace(/\.$/, '');   // the label adds '. Your AI'
+            let say = String(fr.say || '').trim().replace(/\.$/, '');   // the label adds '. Your AI'
+            // The road names the fleet's best machine; the person picked one (12-11, Codex: "runs it on ov-th-van-1"
+            // with ov-node-01 picked): the words name the picked one.
+            const picked = pick.where && !['auto', 'openvibe'].includes(pick.where) ? ((options || fallbackOptions).places || []).find((x) => placeKey(x) === pick.where) : null;
+            const fleetName = String(fr.machine_name || (fr.machine && fr.machine.name) || '');
+            if (picked && picked.name && fleetName && picked.name !== fleetName) say = say.split(fleetName).join(picked.name);
             const short = (s) => String(s || '').slice(0, 24);
             if (fr.road === 'plan' || fr.road === 'choice') return { road: 'computer', glyph: 'code', text: short(fr.harness_name || fr.harness || 'Your coding agent'), say };
             if (fr.road === 'key' && fr.provider) return { road: 'key', glyph: 'key', text: `${keyName(fr.provider)} key`, say };

@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.394.0 - 2026-12-11
+
+- **A computer picker with nothing to pick says so with its buttons** (UI note #473: Party said no computer can run
+  this and still made Start the party its main button). With no computer that can run the work and no Auto choice, the
+  picker (`machines.js`) rests its form's submit button (disabled, quiet) and makes Add a computer the main action; it
+  wakes again when a computer appears. The picker records its state on itself (`data-state`: loading, none, ready,
+  signed-out, unreachable).
+- **The composer's coding badge names the computer you picked** (Codex's Run test, 12-11: it said "runs it on
+  ov-th-van-1" with ov-node-01 picked): the road's words name the picked machine instead of the fleet's best.
+
 ## 4.393.0 - 2026-12-10
 
 - **Vibes read as money in the bar: 4.00, never 4.** At par (Billing, 12-11 00:00 UTC) 1.00 Vibes is a dollar and the

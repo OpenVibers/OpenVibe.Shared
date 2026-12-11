@@ -110,6 +110,20 @@
       html += `<p class="ovmc-add"><a class="ovk-btn ovk-btn--quiet" href="${safe(addUrl)}?return_to=${encodeURIComponent(location.href)}"><span class="ovmc-ic" aria-hidden="true">${G.plus}</span><span><b>Add a computer</b><small>Through OpenVibe Link, once, for every site</small></span></a></p>`;
       host.classList.add('ovmc');
       host.innerHTML = html;
+      // No computer can run this and nothing picks for the person (12-11, UI note #473: Party said so and still made
+      // Start the party its main button): the form's submit rests, quiet, and Add a computer is the action. It wakes
+      // again when a computer appears.
+      const none = !['loading', 'signed-out', 'unreachable'].includes(state) && !machines.length && !autoLabel;
+      host.dataset.state = state === 'loading' ? 'loading' : (state === 'signed-out' || state === 'unreachable') ? state : machines.length ? 'ready' : 'none';
+      const form = typeof host.closest === 'function' ? host.closest('form') : null;
+      if (form) {
+        form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]').forEach((btn) => {
+          if (none) { if (!btn.disabled) { btn.disabled = true; btn.setAttribute('data-ovmc-held', ''); btn.classList.add('is-quiet'); } }
+          else if (btn.hasAttribute('data-ovmc-held')) { btn.disabled = false; btn.removeAttribute('data-ovmc-held'); btn.classList.remove('is-quiet'); }
+        });
+      }
+      const addBtn = host.querySelector('.ovmc-add a');
+      if (addBtn && none) { addBtn.classList.remove('ovk-btn--quiet'); addBtn.classList.add('ovk-btn--primary'); }
       let hiddenInput = host.querySelector('input[type="hidden"]');
       if (!hiddenInput) { hiddenInput = document.createElement('input'); hiddenInput.type = 'hidden'; host.appendChild(hiddenInput); }
       hiddenInput.name = inputName; hiddenInput.value = selected;
