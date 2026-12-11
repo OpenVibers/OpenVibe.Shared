@@ -13,8 +13,8 @@ const definitions = [
 const wallet = {
     subject: { type: 'user', id: subject }, currency: 'USD', money_writes_frozen: false, used_ai_this_month: true, bits_per_usd: 100,
     balances: {
-        coins: { label: 'OpenCoins', amount: '160799', currency: 'opencoins', scale: 0, purpose: 'Earned by taking part; spend on items across OpenVibe.', action: 'How to earn OpenCoins' },
-        vibes: { label: 'Vibes', amount: '400', currency: 'vibes-bits', scale: 0, purpose: 'Support creators and buy items across OpenVibe.', action: 'Buy Vibes' },
+        coins: { label: 'OpenCoins', amount: '160799', currency: 'opencoins', scale: 0, purpose: 'Free loyalty points: earned by taking part, spent on items across OpenVibe.', action: 'How to earn OpenCoins' },
+        vibes: { label: 'Vibes', amount: '400', currency: 'vibes-bits', scale: 2, purpose: 'Your credit balance on OpenVibe: AI, desktops, items and tips for creators. Prepaid credits, not a bank account.', action: 'Add Vibes' },
         balance: { label: 'Balance', amount: '0', currency: 'USD', scale: 9, held: '0', purpose: 'Real money for AI and paid features.', action: 'Top up' },
     },
     checkout: { providers: [{ name: 'stripe', hosts: ['checkout.stripe.com'] }], vibes: { minimum: 100, maximum: 100000, price_tiers: [{ min: 100, usd_per_bit: 0.012 }] }, topup: { enabled: true, amounts_cents: [1000, 2500], fee_bps: 0 } },

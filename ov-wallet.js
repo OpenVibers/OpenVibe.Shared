@@ -249,7 +249,7 @@
                 if (v.next && v.next.from) {
                     const on = new Date(v.next.from);
                     const note = el('p', 'ov-wallet-note', `From ${on.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}: 100 Vibes cost ${usd(Math.round(100 * ((v.next.price_tiers || [])[0] || { usd_per_bit: 0.01 }).usd_per_bit * 100))} and read as 1.00, the card fee is shown as itself, creators keep ${v.next.creator_receives_pct}% of tips. `);
-                    if (v.next.policy_url && /^https:\/\//.test(v.next.policy_url)) { const a = el('a', '', 'How money works'); a.href = v.next.policy_url; a.target = '_blank'; a.rel = 'noopener'; note.append(a); }
+                    if (v.next.policy_url && /^https:\/\//.test(v.next.policy_url)) { const a = el('a', '', 'How Vibes work'); a.href = v.next.policy_url; a.target = '_blank'; a.rel = 'noopener'; note.append(a); }
                     form.append(note);
                 }
             }
@@ -268,10 +268,22 @@
             });
             body.prepend(form); form.scrollIntoView({ block: 'start' }); input.focus();
         }
+        /** "What are Vibes?": what the balance is and is not, in four lines, folded under the Vibes card. */
+        function vibesFacts(perUsd, scale) {
+            const d = el('details', 'ov-wallet-facts'), s = el('summary', '', 'What are Vibes?'), list = el('ul');
+            const lines = [
+                'Credit for OpenVibe\'s own goods and services. Vibes you buy are for spending here and can\'t be withdrawn.',
+                perUsd === 100 && scale === 2 ? '1.00 Vibes is $1.00 of credit. When you add Vibes, the card fee is shown before you pay.' : 'Prices are shown in Vibes before you pay.',
+                'Not a bank account: Vibes earn no interest and are not a deposit. Add what you plan to use.',
+                'Creators can cash out the tips they receive.',
+            ];
+            for (const line of lines) list.append(el('li', '', line));
+            d.append(s, list); return d;
+        }
         // Before anything is known (the first opening in a tab): three cards' worth of room, so nothing moves when they come.
         function hold() { body.replaceChildren(status, wait(3, 'is-card'), wait(2, 'is-row')); status.textContent = 'Opening your wallet…'; }
         function render() {
-            body.replaceChildren(status); status.textContent = data.money_writes_frozen ? 'Purchases and top-ups are paused. Your balances and items are still here.' : '';
+            body.replaceChildren(status); status.textContent = data.money_writes_frozen ? 'Adding Vibes and buying are paused. Your balances and items are still here.' : '';
             status.classList.remove('is-error');
             // The bar keeps the last window in this tab after marking it read. A direct sheet read supplies it when
             // the bar has not yet fetched changes. Reasons are the API's plain labels, never ledger keys.
@@ -300,7 +312,9 @@
                     const line = groups.slice(0, 2).map((g) => (g.n > 1 ? `${g.title} ×${g.n}` : g.title)).join(' · ') + (groups.length > 2 ? ` · ${groups.length - 2} more` : '');
                     const when = ago(moves[0] && moves[0].at);
                     if (line || when) info.append(el('small', '', [line, when].filter(Boolean).join(' · ')));
-                    const n = Number(part.net), full = `${n > 0 ? '+' : '−'}${Math.abs(n).toLocaleString().replace(/,/g, '\u2009')}`;
+                    // A Vibes net is in hundredths at par (scale 2): 25 of them read 0.25, never +25 (12-11).
+                    const vsc = id === 'vibes' && data.balances && data.balances.vibes ? Number(data.balances.vibes.scale) || 0 : 0;
+                    const n = Number(part.net) / Math.pow(10, vsc), full = `${n > 0 ? '+' : '−'}${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: vsc, maximumFractionDigits: vsc }).replace(/,/g, '\u2009')}`;
                     const compact = Math.abs(n) > 10000 ? `${n > 0 ? '+' : '−'}${Math.round(Math.abs(n) / 1000)}k` : full;
                     const value = el('span', `ov-wallet-change-n ${n > 0 ? 'is-gain' : 'is-loss'}`, compact);
                     value.style.fontVariantNumeric = 'tabular-nums'; value.title = full; value.setAttribute('aria-label', full);
@@ -326,6 +340,7 @@
             // the sheet shows OpenCoins and Vibes. Billing's `balance` (the second pot, never opened in production) is not
             // drawn; older sheets still read it, so Billing keeps sending it.
             // Vibes first: the person's money, the balance they spend everywhere; OpenCoins after it (4.392.0).
+            const SAY = { vibes: 'Spend it on AI, desktops, items and tips for creators.', coins: 'Earned by watching, chatting and quests; spent on items. No cash value.' };
             for (const id of ['vibes', 'coins']) {
                 const b = data.balances[id];
                 if (!b) continue;
@@ -337,10 +352,17 @@
                 const symbol = el('span', 'ov-wallet-symbol', purse ? null : { coins: 'O', vibes: 'V', balance: '$' }[id]);
                 if (purse) { symbol.innerHTML = purse.icon(id, 30); symbol.classList.add('is-drawn', 'ovp-play'); symbol.setAttribute('aria-hidden', 'true'); card.setAttribute('data-purse', id); }
                 const title = el('div', 'ov-wallet-balance-title'); title.append(symbol, el('h3', '', b.label));
+                // What each one is, said on the card (the owner, 12-11: "people gotta know this is a virtual account credit
+                // balance to be spent on our goods and services"): Vibes are the credit balance, OpenCoins free points.
+                title.querySelector('h3').append(el('span', 'ov-wallet-kind', id === 'vibes' ? 'Your credit balance' : 'Free points'));
                 const value = el('p', 'ov-wallet-value', amount(b));
-                card.append(title, value, el('p', 'ov-wallet-purpose', b.purpose));
-                if (id === 'coins') { const link = el('a', 'ov-wallet-button', b.action); link.href = 'https://openvibe.network/my#coins'; card.append(link); }
+                card.append(title, value);
+                const perUsd = Number(data.bits_per_usd);
+                if (id === 'vibes' && perUsd > 0 && Number.isFinite(Number(b.amount))) card.append(el('p', 'ov-wallet-par', `${amount({ amount: String(Math.round(Number(b.amount) * 100 / perUsd)), scale: 2, currency: 'USD' })} of credit`));
+                card.append(el('p', 'ov-wallet-purpose', SAY[id] || b.purpose));
+                if (id === 'coins') { const link = el('a', 'ov-wallet-button', 'How to earn'); link.setAttribute('aria-label', b.action || 'How to earn OpenCoins'); link.href = 'https://openvibe.network/my#coins'; card.append(link); }
                 else { const action = button(b.action, () => checkout(id === 'vibes' ? 'vibes' : 'topup')); action.disabled = data.money_writes_frozen; card.append(action); }
+                if (id === 'vibes') card.append(vibesFacts(perUsd, Number(b.scale) || 0));
                 balances.append(card);
                 // The number counts in as the sheet opens; after a purchase it counts to the new amount and the currency's
                 // pieces leave (or reach) its card. The full amount is what a screen reader hears, at once.
@@ -401,8 +423,8 @@
                 const page = await request('/api/v1/me/items?limit=100&cursor=' + encodeURIComponent(allItems.next_cursor));
                 allItems = { ...page, instances: allItems.instances.concat(page.instances), definitions: { ...allItems.definitions, ...page.definitions } }; render();
             }));
-            const recent = section('Recent activity', 'Your last five money events.', 'list', pair);
-            if (!data.recent_activity.length) recent.append(empty('list', 'No activity yet', 'Purchases, top-ups and tips show up here.'));
+            const recent = section('Recent activity', 'Your last five balance changes.', 'list', pair);
+            if (!data.recent_activity.length) recent.append(empty('list', 'No activity yet', 'What you add, spend, tip and earn shows up here.'));
             for (const event of data.recent_activity) {
                 // The reason is a sentence made by billing.money-reason@1 (Billing or Network); when it names
                 // something with a page, the sentence is the link to it. The raw ledger key is never drawn.
@@ -418,7 +440,7 @@
                 // A line in dollars (an AI or desktop charge, in billionths) reads as Vibes at par: they are the same money
                 // (4.378.0); a charge under a cent keeps four places so it never reads as 0.00.
                 const atPar = (n) => { const v = Number(n) / 1e9; return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: v !== 0 && Math.abs(v) < 0.01 ? 4 : 2 }); };
-                const units = { currency: event.kind, scale: 0 };
+                const units = { currency: event.kind, scale: event.kind === 'vibes' && data.balances && data.balances.vibes ? Number(data.balances.vibes.scale) || 0 : 0 };
                 row.append(info, el('span', `ov-wallet-act-n ${Number(event.amount) > 0 ? 'is-gain' : 'is-loss'}`, `${Number(event.amount) > 0 ? '+' : ''}${event.kind === 'balance' ? atPar(event.amount) : amount({ ...units, amount: event.amount })}${event.kind === 'balance' || event.kind === 'vibes' ? ' Vibes' : ' OpenCoins'}`)); recent.append(row);
             }
         }

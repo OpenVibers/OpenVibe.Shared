@@ -27,7 +27,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
             await p.evaluate(`Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.ovw, .ov-wallet') && a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))).then(() => true)`);
             const metrics = await p.evaluate(`(() => { const d=document.querySelector('.ov-wallet'); return {open:!!(d&&(d.open||d.closest('.ovw'))), width:document.documentElement.scrollWidth, inner:d&&d.scrollWidth, box:d&&d.clientWidth, lock:document.documentElement.style.overflow, text:d&&d.innerText, buttons:[...d.querySelectorAll('button,a')].map(b=>b.getBoundingClientRect().height)} })()`);
             assert(metrics.open, 'first chip tap opens wallet'); assert.strictEqual(metrics.width, width); assert(metrics.inner <= metrics.box + 1);
-            assert.strictEqual(metrics.lock, 'hidden'); assert(metrics.text.includes('Buy Vibes')); assert(!metrics.text.includes('Top up') && !metrics.text.includes('Real money for AI'), 'Vibes are the balance: no second Balance card (4.378.0)'); assert(!(await p.evaluate(`!!document.querySelector('.ov-wallet-balance.is-balance')`))); assert(/−?-?0\.0042 Vibes/.test(metrics.text) && !/\$0\.00/.test(metrics.text), 'an AI charge in dollars reads as Vibes at par');
+            assert.strictEqual(metrics.lock, 'hidden'); assert(metrics.text.includes('Add Vibes'));
+            // What each one is (the owner, 12-11: "a virtual account credit balance to be spent on our goods and services"):
+            // Vibes say they are the credit balance, in dollars of credit, with the facts a tap away; OpenCoins are free points.
+            for (const said of ['Your credit balance', '$4.00 of credit', 'What are Vibes?', 'Free points']) assert(metrics.text.includes(said), said);
+            // A Vibes line is in hundredths at par: the 25 of a tip read 0.25 Vibes, never 25 (12-11).
+            assert(/-0\.25 Vibes/.test(metrics.text) && !/-25 Vibes/.test(metrics.text), 'a Vibes line at its scale');
+            assert(await p.evaluate(`[...document.querySelectorAll('.ov-wallet-facts li')].some(li => /not a bank account/i.test(li.textContent))`), 'the facts say what Vibes are not'); assert(!metrics.text.includes('Top up') && !metrics.text.includes('Real money for AI'), 'Vibes are the balance: no second Balance card (4.378.0)'); assert(!(await p.evaluate(`!!document.querySelector('.ov-wallet-balance.is-balance')`))); assert(/−?-?0\.0042 Vibes/.test(metrics.text) && !/\$0\.00/.test(metrics.text), 'an AI charge in dollars reads as Vibes at par');
             assert(/for the quest Publish a video/i.test(metrics.text), 'a money reason is a sentence, not a key (4.221.0: drawn with its first letter up)');
             assert(!/quest:publish|Daily quest completed/.test(metrics.text));
             assert(await p.evaluate(`[...document.querySelectorAll('.ov-wallet-event a')].some(a=>a.getAttribute('href')==='https://openvibe.quest/quests/publish-a-video')`), 'the reason links to its subject');
@@ -40,7 +46,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
             const wasWorn = await p.evaluate(`document.querySelector('.ov-wallet').innerText.includes('Unequip')`);
             await p.evaluate(`[...document.querySelectorAll('.ov-wallet button')].find(b=>/^(Equip|Unequip)$/.test(b.textContent)).click()`); await wait(150);
             await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet').innerText.includes('Unequip')`), !wasWorn));
-            await p.evaluate(`[...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Buy Vibes').click()`);
+            await p.evaluate(`[...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Add Vibes').click()`);
             assert(await p.evaluate(`document.querySelector('.ov-wallet-checkout').innerText.includes('Continue to checkout')`));
             await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(50);
             await eventually(async () => assert.strictEqual(await p.evaluate(`!!document.querySelector('.ov-wallet')`), false));
