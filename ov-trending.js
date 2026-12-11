@@ -225,6 +225,29 @@
 
     /** Where the ghost sits: exactly over the box's text, measured on screen (a scrolled row, a table cell or a box in a
      *  sheet all come out right), its line as tall as the box's text line so the words sit where typing would. */
+    const rgbOf = (c) => {
+        const m = /rgba?\(([^)]+)\)/.exec(String(c || ''));
+        if (!m) return null;
+        const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+        return p.length >= 3 && p.slice(0, 3).every(Number.isFinite) ? { r: p[0], g: p[1], b: p[2], a: p.length > 3 && Number.isFinite(p[3]) ? p[3] : 1 } : null;
+    };
+    /** The colour behind a box: its own background, else the nearest one behind it that is mostly opaque; white at worst. */
+    function backgroundOf(el) {
+        for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const c = rgbOf(getComputedStyle(e).backgroundColor); if (c && c.a > 0.5) return c; }
+        return { r: 255, g: 255, b: 255, a: 1 };
+    }
+    const luminance = (c) => { const f = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    /** The ghost's opacity: .62 when that reads at 4.5:1 on the background, else the least that does, else 1. */
+    function legibleOpacity(color, bg) {
+        const fg = rgbOf(color);
+        if (!fg || !bg) return 0.62;
+        for (let o = 0.62; o < 1; o += 0.02) {
+            const seen = { r: fg.r * o + bg.r * (1 - o), g: fg.g * o + bg.g * (1 - o), b: fg.b * o + bg.b * (1 - o) };
+            if (contrast(seen, bg) >= 4.5) return Math.round(o * 100) / 100;
+        }
+        return 1;
+    }
     function place(input, b) {
         const g = b.ghost;
         if (!input.isConnected || !input.offsetParent) { g.hidden = true; return false; }
@@ -254,6 +277,9 @@
         g.style.lineHeight = `${one}px`;
         g.style.letterSpacing = cs.letterSpacing;
         g.style.color = cs.color;
+        // UI note #506 (12-11, Trade's company search: 2.4:1): the line is its box's colour at .62, and a box whose words
+        // are already muted gets as much more as reaches 4.5:1 on the box's own background (never past its own colour).
+        g.style.opacity = String(legibleOpacity(cs.color, backgroundOf(input)));
         // 4.286.0: always from where typing starts (a centred line floated away from the box's icon: "Plan my week").
         g.style.textAlign = cs.direction === 'rtl' ? 'right' : 'left';
         g.hidden = was;

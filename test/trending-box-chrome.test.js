@@ -26,6 +26,7 @@ const page = (motion) => `<!doctype html><html lang="en"${motion ? ` data-ov-mot
 <script>window.OV_TRENDING_API = location.origin + '/api/frame';</script></head>
 <body><form id="f" action="/search" onsubmit="event.preventDefault()"><input id="q" type="search" name="q" placeholder="What are you looking for?"><button>Go</button></form>
 <p><input id="off" type="search" data-ov-trending="off" placeholder="Not a trending box"></p>
+<form id="m" style="position:relative;display:flex;padding:20px" onsubmit="event.preventDefault()"><input id="muted" type="search" name="q" data-ov-trending placeholder="Search companies" style="color:rgb(98,105,129);background:#edf2fa"></form>
 <script src="/ov-trending.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
@@ -58,6 +59,18 @@ const GHOST = `(() => { const g = document.querySelector('#q + .ovt-ghost'); con
         await new Promise((ok) => setTimeout(ok, 600));
         let s = await p.evaluate(GHOST);
         assert.deepStrictEqual([s.shown, s.text, s.placeholder, s.label, s.offGhost], [true, 'synthesizers', '', 'What are you looking for?', false], `the first trending search in the box (${JSON.stringify(s)})`);
+        // UI note #506 (12-11): a box whose words are already muted (Trade's) drew its line at 2.4:1. Its line now reaches
+        // 4.5:1 on its own background; a box with dark words keeps .62.
+        const legible = await p.evaluate(`(() => {
+            const rgb = (c) => (/rgba?\\(([^)]+)\\)/.exec(c) || [0, '0,0,0'])[1].split(/[\\s,/]+/).map(Number);
+            const L = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+            const g = document.querySelector('#muted + .ovt-ghost'); const fg = rgb(getComputedStyle(g).color), bg = rgb(getComputedStyle(document.getElementById('muted')).backgroundColor);
+            const o = Number(getComputedStyle(g).opacity); const seen = [0, 1, 2].map((i) => fg[i] * o + bg[i] * (1 - o));
+            const ratio = (Math.max(L(seen), L(bg)) + 0.05) / (Math.min(L(seen), L(bg)) + 0.05);
+            return { ratio, mutedOpacity: o, darkOpacity: Number(getComputedStyle(document.querySelector('#q + .ovt-ghost')).opacity) };
+        })()`);
+        assert.ok(legible.ratio >= 4.5, `a muted box's line reads (${JSON.stringify(legible)})`);
+        assert.strictEqual(legible.darkOpacity, 0.62, 'a dark box keeps .62');
         await new Promise((ok) => setTimeout(ok, 3600));
         s = await p.evaluate(GHOST);
         assert.strictEqual(s.text, 'go live from a browser', 'it moves on to the next');
