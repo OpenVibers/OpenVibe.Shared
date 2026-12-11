@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.396.0 - 2026-12-11
+
+- **The Model picker's lines wrap** (UI note #497): at 390 px Actor's Auto line was cut to "The best fit for what you ask,
+  wi…"; the session's Model picker opens with wrap, two lines a row (`ov-session.js`, #725).
+- **A wallet activity reason wraps to two lines on a phone** (UI note #500): "For the quest …" on every site; the whole
+  sentence is also the row's title (`ov-wallet.css`, `ov-wallet.js`, #726).
+- **The trending line is legible in a box whose words are already muted** (UI note #506, Trade: 2.4:1): it keeps .62 of
+  its box's colour where that reads, and gets as much more as reaches 4.5:1 on the box's own background (`ov-trending.js`,
+  #727).
+- **The bar and a thread's head are solid over a transcript** (UI note #508): a Codes task's text showed through both (84 %
+  and 88 % with a blur); the bar at the top of a page and a start screen's head stay clear (`thread.css`, #728).
+
 ## 4.395.0 - 2026-12-11
 
 - **The wallet sheet says what Vibes are** (the owner, 12-11: "a bit weird and confusing", and "people gotta know this
