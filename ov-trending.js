@@ -180,7 +180,9 @@
         let s = '';
         for (const n of e.childNodes) {
             if (n.nodeType === 3) s += n.nodeValue;
-            else if (n.nodeType === 1 && !(n.matches && n.matches(BADGES))) s += ` ${ownText(n)}`;
+            // A count beside a title is not part of it (12-11: Network's "Latest recordings <em>4</em>" became the search
+            // suggestion "Latest recordings 4"): a child that is only a number is left out, whatever its class.
+            else if (n.nodeType === 1 && !(n.matches && n.matches(BADGES)) && !/^\s*[+\-]?[\d.,]+\s*[kKmM%+]?\s*$/.test(n.textContent || '')) s += ` ${ownText(n)}`;
         }
         return s;
     }
@@ -732,7 +734,7 @@
         const items = itemsOf(b);
         return items.length ? items[b.i % items.length] : null;
     }
-    root.OVTrending = { attach, detach, update, trending, current, refresh: () => { list = null; loading = null; load().then(() => boxes.forEach((_b, i) => show(i))); }, count, siteSearch };
+    root.OVTrending = { attach, detach, update, trending, current, pageItems, refresh: () => { list = null; loading = null; load().then(() => boxes.forEach((_b, i) => show(i))); }, count, siteSearch };
     try { document.dispatchEvent(new CustomEvent('ov-trending-ready')); } catch { /* */ }
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
 })(typeof window !== 'undefined' ? window : globalThis);
