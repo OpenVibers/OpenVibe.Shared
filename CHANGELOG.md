@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.397.0 - 2026-12-11
+
+- **People and bots are counted apart on every site** (the owner, 12-11: "separate bot traffic from humans … Google bots
+  or OpenAI"): Report's list of bots (100 named agents in ten kinds: search engines, AI crawlers, AI assistants, link
+  previews, SEO tools, monitors, scripts, other bots, OpenVibe's own, and people) is `openvibe-shared/analytics/agents`;
+  every site's analytics record the kind and name of a bot, hourly and daily page views are people's only (bots stay in
+  `bot_hits`), a bot is never a unique visitor, and each pass recounts one older day back over the 30 days kept (#731).
+- **Each tile of the numbers card says what its number is** (the owner: "so which is it, 8 or 29"): a Report title's
+  heading ("Most at once today", "Online now", "Bots today") sits over its number, and the card holds eight tiles
+  (`ov-home.js` `pulseTile`, #732).
+- **The wallet says Vibes never expire** and states the credit in the site's scale ("100 Vibes is $1 of credit")
+  (`ov-wallet.js`, #730).
+
 ## 4.396.0 - 2026-12-11
 
 - **The Model picker's lines wrap** (UI note #497): at 390 px Actor's Auto line was cut to "The best fit for what you ask,
