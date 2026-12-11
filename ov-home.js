@@ -786,6 +786,21 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const s = h('span', 'ov-appicon'); s.setAttribute('data-icon', site || 'ov'); s.setAttribute('data-size', '40'); s.setAttribute('aria-hidden', 'true');
         return s;
     }
+    /**
+     * A site's names for a card, from the card's own address (12-11, the owner: "domains being shown … unless there's no
+     * space for it … full names or the short names depending on the domain or circumstances"): the domain (openvibe.work)
+     * and the short name (Work); the card shows the domain and, where it is narrow, the short name (a container query).
+     */
+    function siteNames(c) {
+        let domain = '';
+        try { domain = new URL(String(c.url || '')).hostname.replace(/^www\./, ''); } catch { domain = ''; }
+        const short = String(c.site_name || c.site || '').slice(0, 40);
+        const out = h('span', 'ovfd-sitename');
+        if (domain && /(^|\.)openvibe\.|^open\.shoes$|^openre\.stream$/.test(domain)) { out.append(h('span', 'ovfd-dom', domain), h('span', 'ovfd-sn', short || domain)); }
+        else out.append(h('span', '', short || domain));
+        return out;
+    }
+    const joinMeta = (el, parts) => { parts.filter(Boolean).forEach((p, i) => { if (i) el.append(document.createTextNode(' · ')); el.append(typeof p === 'string' ? document.createTextNode(p) : p); }); };
     function siteIcon(site, size) {
         const s = h('span', 'ov-icon'); s.setAttribute('data-icon', site || 'ov'); s.setAttribute('data-size', String(size)); s.setAttribute('data-fx', 'none');
         return s;
@@ -2103,7 +2118,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         body.append(h('b', '', String(title || c.title || '').slice(0, 200)));
         const meta = h('small', '');
         if (icon) meta.append(glyph(icon));
-        meta.append(document.createTextNode(` ${[what, site ? (c.site_name || c.site) : '', when(c.at)].filter(Boolean).join(' · ')}`));
+        meta.append(document.createTextNode(' '));
+        joinMeta(meta, [what, site ? siteNames(c) : '', when(c.at)]);
         // A line's views too (4.259.0: every card in the feed says how many saw it), at the end of its meta line.
         const seenBy = countsRow(c.counts).querySelector('.ovfd-views, [aria-label$="watched"]');
         if (seenBy) { seenBy.classList.add('ovfd-act-views'); meta.append(seenBy); }
@@ -2413,20 +2429,26 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     function actsOf(c, url, o = {}) {
         const n = c.counts || {};
         const row = h('div', 'ovfd-acts');
-        const reply = h('a', 'ovfd-act-b'); reply.href = `${url}#comments`; reply.append(glyph('reply'), h('span', '', Number(n.comments) > 0 ? count(n.comments) : 'Comment'));
-        reply.setAttribute('aria-label', Number(n.comments) > 0 ? `${num(n.comments)} comments` : 'Comment');
+        // 12-11 (the owner: "just stick to just the icon and make it more compact in the corner"): an icon with the count
+        // beside it, never a word; the card keeps its words for what it is.
+        const reply = h('a', 'ovfd-act-b'); reply.href = `${url}#comments`; reply.append(glyph('reply'), h('span', 'ovfd-act-n', Number(n.comments) > 0 ? count(n.comments) : ''));
+        reply.setAttribute('aria-label', Number(n.comments) > 0 ? `${num(n.comments)} comments` : 'Comment'); reply.title = 'Comment';
         reply.addEventListener('click', (e) => {
             if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // a new tab, as asked
             if (commentSheet(c, url, o, (total) => { reply.lastChild.textContent = count(total); reply.setAttribute('aria-label', `${num(total)} comments`); })) e.preventDefault();
         });
         row.append(reply);
-        if (Number(n.likes) > 0) { const lk = h('span', 'ovfd-act-b is-static'); lk.append(glyph('heart'), h('span', '', count(n.likes))); lk.setAttribute('aria-label', `${num(n.likes)} likes`); row.append(lk); }
-        const sh = h('button', 'ovfd-act-b'); sh.type = 'button'; sh.append(glyph('share'), h('span', '', 'Share'));
-        sh.setAttribute('aria-label', 'Share');
+        if (Number(n.likes) > 0) { const lk = h('span', 'ovfd-act-b is-static'); lk.append(glyph('heart'), h('span', 'ovfd-act-n', count(n.likes))); lk.setAttribute('aria-label', `${num(n.likes)} likes`); row.append(lk); }
+        const sh = h('button', 'ovfd-act-b'); sh.type = 'button'; sh.append(glyph('share'));
+        sh.setAttribute('aria-label', 'Share'); sh.title = 'Share';
         sh.addEventListener('click', async () => {
             const data = { title: String(c.title || '').slice(0, 120), url };
-            try { if (navigator.share) { await navigator.share(data); return; } } catch { return; }
-            try { await navigator.clipboard.writeText(url); sh.lastChild.textContent = 'Link copied'; setTimeout(() => { sh.lastChild.textContent = 'Share'; }, 1800); } catch { /* */ }
+            try { if (typeof navigator.share === 'function') { await navigator.share(data); return; } } catch { return; }
+            // No share sheet (most computers): the link is copied, and the button says so for a moment.
+            let ok = false;
+            try { ok = window.OVCompat ? await window.OVCompat.copy(url) : (navigator.clipboard ? (await navigator.clipboard.writeText(url), true) : false); } catch { ok = false; }
+            sh.title = ok ? 'Link copied' : 'Copy did not work here'; sh.classList.toggle('is-done', ok);
+            setTimeout(() => { sh.title = 'Share'; sh.classList.remove('is-done'); }, 1800);
         });
         row.append(sh);
         return row;
@@ -2450,7 +2472,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const url = safe(c.url);
         if (!url) return null;
         if (ACTS.has(kind) && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
-        if (kind === 'update') {
+        if (kind === 'update' && !(c.media && safe(c.media.thumb))) {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
             const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), h('small', '', [c.site_name || c.site, ago(c.at)].filter(Boolean).join(' · ')));
@@ -2480,7 +2502,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         } else if (personOf(c)) {
             const p = personOf(c);
             who.append(nameOf(c, p, o));
-            meta.append(siteIcon(c.site || 'ov', 18), document.createTextNode(` ${[p.handle ? `@${String(p.handle).slice(0, 40)}` : '', c.site_name || '', when(c.at)].filter(Boolean).join(' · ')}`));
+            meta.append(siteIcon(c.site || 'ov', 18), document.createTextNode(' '));
+            joinMeta(meta, [p.handle ? `@${String(p.handle).slice(0, 40)}` : '', siteNames(c), when(c.at)]);
         } else {
             // Nobody behind it (a site's own card, or a picture whose author the feed does not know yet): the site's name,
             // then what it is and when, never "Community · Community".
@@ -2490,7 +2513,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             // 4.261.0 (the owner, 11-15, circling "Deals · Deals · 57 min ago"): the kind's word only when it adds something.
             const named = String(c.label && !/^system$/i.test(String(c.label)) ? c.label : c.site_name || '').trim().toLowerCase();
             const what = what0 && what0.toLowerCase() === named ? '' : what0;
-            meta.append(siteIcon(c.site || 'ov', 18), document.createTextNode(` ${[what, when(c.at)].filter(Boolean).join(' · ')}`));
+            meta.append(siteIcon(c.site || 'ov', 18), document.createTextNode(' '));
+            joinMeta(meta, [siteNames(c), what, when(c.at)]);
             // The site's live line ("79 new deals today") lands here once the feed has it (siteLines, plan §AB.46).
             if (SITE_ID.test(String(c.site || ''))) meta.setAttribute('data-ovfd-site', String(c.site));
         }
@@ -2527,7 +2551,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         if (kind === 'report') { const st = statOf(c); if (st) a.append(st); }
         // A card without a person says its text in the line under its name already (not twice).
         const textInMeta = !personOf(c) && kind === 'member' && !!c.text;
-        if (c.text && (kind === 'post' || !thumb) && kind !== 'report' && !textInMeta) a.append(h('p', 'ovfd-text', String(c.text).slice(0, 500)));
+        // An update (a blog post) says its opening lines under its picture too (12-11, the owner: "the blog ones should
+        // have the image … and formatting where it shows … the first section").
+        if (c.text && (kind === 'post' || kind === 'update' || !thumb) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' ? ' is-lede' : ''}`, String(c.text).slice(0, 500)));
         const many = groupList(c);
         if (many) a.append(many);
         // A run of deals says its count in its own link ("See all 37 deals"), not again under it.
@@ -3219,6 +3245,21 @@ html[data-ov-motion=off] .ovfd-pulse-c{animation:none}
 .ovfd-post .ovfd-media{border-radius:14px}
 .ovfd-post>.ovfd-act,.ovfd-post>.ovfd-update{border-radius:18px 18px 0 0}
 .ovfd-post.is-line>.ovfd-acts{padding-left:58px}
+/* 12-11: reply and share are icons in the card's top corner, not a row of their own (the owner: "more compact in the corner"). */
+.ovfd-post{position:relative}
+.ovfd-post>.ovfd-acts{position:absolute;top:6px;right:4px;padding:0;gap:0;border:0;background:none;z-index:1}
+.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:40px;min-width:40px;padding:0 8px;justify-content:center;gap:4px;font-size:12.5px}
+.ovfd-post>.ovfd-acts .ovfd-act-n:empty{display:none}
+.ovfd-post>.ovfd-acts .ovfd-act-b.is-done{color:var(--accent,#2dd4bf)}
+.ovfd-post>.ovfd-card .ovfd-head,.ovfd-post>.ovfd-act .ovfd-act-txt,.ovfd-post>.ovfd-update .ovfd-update-txt{padding-right:84px}
+.ovfd-post>.ovfd-card{border-radius:18px;padding:12px}
+.ovfd-post.is-line>.ovfd-acts{top:50%;transform:translateY(-50%)}
+.ovfd-post>.ovfd-act,.ovfd-post>.ovfd-update{border-radius:18px}
+/* The site's domain where the card has room, its short name where it does not (12-11). */
+.ovfd-card,.ovfd-act,.ovfd-update{container-type:inline-size}
+.ovfd-sitename .ovfd-sn{display:none}
+@container (max-width:340px){.ovfd-sitename .ovfd-dom{display:none}.ovfd-sitename .ovfd-sn{display:inline}}
+.ovfd-text.is-lede{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .ovfd-acts{display:flex;align-items:center;gap:4px;padding:2px 6px 6px;border-top:1px solid color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}
 .ovfd-act-b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border-radius:999px;cursor:pointer;font-size:13.5px;font-weight:650;color:var(--text-secondary,#a8b3c4);text-decoration:none;transition:background-color .2s,color .2s,transform .18s cubic-bezier(.3,1.4,.4,1)}
 .ovfd-act-b .ovfd-gl{width:19px;height:19px}
