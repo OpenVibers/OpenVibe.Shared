@@ -22,6 +22,7 @@
     "./analytics/privacy": "./analytics/privacy.js",
     "./analytics/agents": "./analytics/agents.js",
     "./analytics/clients": "./analytics/clients.js",
+    "./feed-source": "./feed-source.js",
     "./analytics/pg": "./analytics/pg.js",
     "./analytics/retention": "./analytics/retention.js",
     "./app-icon": "./app-icon.js",
