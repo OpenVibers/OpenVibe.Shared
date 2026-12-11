@@ -2432,16 +2432,29 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         return row;
     }
     const SOCIAL = new Set(['post', 'pic', 'clip', 'video', 'meme', 'rundown']);
+    // 12-11 (the owner: "the feed also, you should be able to comment on things, like if you can comment on shit on
+    // Facebook … interconnected with the openvibe.community and, like, the forum"): every card that is one thing (a news
+    // story, a stream, a game, a wiki page, a job, a deal, a blog post) has the reply and share row a post has. Its thread
+    // is the item's own (Network opens it for any public item, Network #1337) and, on the forum, a thread on Around
+    // OpenVibe (Community #571). Numbers, member counts, a busy room and a run of deals are not things to reply to.
+    const TALK = new Set(['news', 'live', 'game', 'wiki', 'work', 'poll', 'deal', 'update', 'stream']);
+    function withTalk(el, c, url, o, kind) {
+        if (!el || !TALK.has(kind) || !cardRef(c)) return el;
+        const line = el.classList && el.classList.contains('ovfd-act');
+        const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}`);
+        post.append(el, actsOf(c, url, o));
+        return post;
+    }
     function feedCard(c, o) {
         const kind = isRundown(c) ? 'rundown' : String(c.kind || 'post');
         const url = safe(c.url);
         if (!url) return null;
-        if (ACTS.has(kind) && !(c.media && safe(c.media.thumb))) return activity(c);
+        if (ACTS.has(kind) && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
         if (kind === 'update') {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
             const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), h('small', '', [c.site_name || c.site, ago(c.at)].filter(Boolean).join(' · ')));
-            a.append(ic, t); return a;
+            a.append(ic, t); return withTalk(a, c, url, o, kind);
         }
         const a = h('a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}`); a.href = url;
         if (kind === 'rundown') a.setAttribute('aria-label', `The Rundown: ${String(c.title || '').replace(/^Rundown:\s*/i, '').slice(0, 160)}`);
@@ -2531,7 +2544,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         // A run of deals says its views once, over its rows (4.261.0); the count row would say the same again.
         if (many && kind === 'deal' && many.querySelector('.ovfd-group-sum')) return a;
         if (people || counts) { const row = counts || h('span', 'ovfd-counts'); if (people) row.prepend(people); a.append(row); }
-        return a;
+        return many ? a : withTalk(a, c, url, o, kind);
     }
     /** 4.226.0, the one feed's new kinds (feed.item@1). A report is its number, large, with which way it moved. */
     function statOf(c) {
@@ -3204,6 +3217,8 @@ html[data-ov-motion=off] .ovfd-pulse-c{animation:none}
 .ovfd-post>.ovfd-card{border-radius:18px 18px 0 0;background:none;box-shadow:none;padding:12px 12px 8px}
 .ovfd-post .ovfd-face{width:42px;height:42px}
 .ovfd-post .ovfd-media{border-radius:14px}
+.ovfd-post>.ovfd-act,.ovfd-post>.ovfd-update{border-radius:18px 18px 0 0}
+.ovfd-post.is-line>.ovfd-acts{padding-left:58px}
 .ovfd-acts{display:flex;align-items:center;gap:4px;padding:2px 6px 6px;border-top:1px solid color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}
 .ovfd-act-b{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 12px;border-radius:999px;cursor:pointer;font-size:13.5px;font-weight:650;color:var(--text-secondary,#a8b3c4);text-decoration:none;transition:background-color .2s,color .2s,transform .18s cubic-bezier(.3,1.4,.4,1)}
 .ovfd-act-b .ovfd-gl{width:19px;height:19px}
