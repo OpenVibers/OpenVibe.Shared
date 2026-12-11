@@ -106,6 +106,7 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 
 // Chat's Vibe API for the Dock (OpenVibe.Chat server/rooms/vibe-api.js): one chat, Vibe answering a moment later.
 let vibeChat = null;
 const vibeMsgs = [], asked = [], listened = [], undone = [];
+let runsReads = 0;   // GET /api/frame/runs: the session list read (12-11: read again when a session ends)
 const defaultState = () => ({ open: false, tab: 'activity', pinned: false, agent: null, chat: null, place: { phone: { corner: 'bottom-right' }, desktop: { corner: 'bottom-right', width: null, height: null } }, updated_at: iso(0) });
 
 const PAGE = (o) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tasks</title><link rel="icon" href="data:,">
@@ -145,6 +146,7 @@ const server = http.createServer((req, res) => {
         if (u.pathname === '/api/frame/actor') return json(200, { id: 'act_1', name: 'Juniper', status: 'resting', enabled: true, asks: [], now: { cost_today: 0.12 }, caps: { usd: 1 } });
         // 4.225.0: the menu's Vibe lists runs from the Frame (Network /api/frame/runs, agents.run@1).
         if (u.pathname === '/api/frame/runs' && req.method === 'GET') {
+            runsReads += 1;
             assert.strictEqual(req.headers.authorization, 'Bearer tok_user', 'the runs are read with the person\'s own token');
             return json(200, { runs: [{ id: 'v-1', ref: 'chat:v-1', kind: 'chat', title: 'Patch notes for 4.162', status: 'waiting', waiting: { for: 'message' }, agent: { id: 'vibe', name: 'Vibe', glyph: 'spark' }, preview: { text: 'I wrote the first draft.' }, updated_at: iso(4 * 60e3) }], next: null, partial: [] });
         }
@@ -601,6 +603,7 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             assert.strictEqual(me.go, 'Pause Juniper', 'and Pause on its card');
             await p.evaluate("document.querySelector('.ovs-door-host .ovse-dclose').click()");
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-compose textarea[data-ov-trending=\"own\"]')", 'the box, with its ideas');
+            const readsBeforeSend = runsReads;
             await p.evaluate("(() => { const t = document.querySelector('.ovs-door-host .ovse-compose textarea'); t.value = 'Remind me to stretch every 2 hours'; t.dispatchEvent(new Event('input', { bubbles: true })); const f = t.closest('form'); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true })); return 1; })()");
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-thread .ovse-me')", 'my words at once');
             assert.strictEqual(asked[0].message, 'Remind me to stretch every 2 hours');
@@ -608,6 +611,10 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             const answer = await until(p, "(() => { const m = document.querySelector('.ovs-door-host .ovse-say'); return m ? m.innerText : null; })()", 'the answer in place');
             assert.match(answer, /Reminder set: Stretch, every 2 hours/);
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-say .ovse-chip') && !document.querySelector('.ovs-door-host .ovse-working')", 'what it did as a chip, and the working line gone');
+            // The session ended: the list is read again, so the sidebar leaves Working without a reload (12-11, Codex:
+            // the composer cleared, the sidebar still said Starting 49 s later).
+            await wait(400);
+            assert.ok(runsReads >= readsBeforeSend + 2, `read when the session started and again when it ended (${runsReads - readsBeforeSend} reads after sending)`);
             assert.strictEqual(await p.evaluate("[...document.querySelectorAll('.ovs-door-host .ovse-me')].length"), 1, 'my words once, not twice');
             assert.strictEqual(await p.evaluate('document.documentElement.scrollWidth'), 390, 'nothing off the screen');
             await p.close();

@@ -963,7 +963,16 @@
             if (r.action) { if (!wide) setDrawer(true); return; }
             state.stack = []; open(r.ref || r.id, r); if (!wide) setDrawer(false);
         }
+        // While a session in the list is running, the list is read again every 20 s, so a session that ends anywhere
+        // (another tab, the machine, the agent) leaves "Working" without a reload (12-11).
+        let liveTimer = 0;
+        function followLive() {
+            clearTimeout(liveTimer); liveTimer = 0;
+            if (!state.runs.some(isLive)) return;
+            liveTimer = setTimeout(() => { liveTimer = 0; if (typeof document === 'undefined' || document.visibilityState !== 'hidden') loadRuns(); else followLive(); }, 20000);
+        }
         function paintRuns() {
+            followLive();
             runsBox.textContent = '';
             if (!state.runs.length) { runsBox.append(el('p', 'ovse-note', state.q ? 'Nothing matches.' : 'No sessions yet. Start one with the box.')); return; }
             const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -3488,6 +3497,9 @@
                     } else if (event === 'end') {
                         if (state.run) state.run = { ...state.run, status: (d && d.status) || 'done', ended_at: state.run.ended_at || new Date().toISOString() };
                         state.stop = null; schedule(); flushQueue(); updateRow(state.run);
+                        // The list is read again too (12-11, Codex: the composer cleared, the sidebar still said Starting
+                        // 49 s later): its row may carry another key than the run, and it says what is really running.
+                        loadRuns();
                         emit('session.ended', { ref, run: state.run });
                         loadResources(true);   // what it spent: the road chip says what is left
                         return 'end';
