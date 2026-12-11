@@ -234,6 +234,22 @@
             amountLabel.append(input);
             const cost = el('p', 'ov-wallet-muted');
             const usd = (c) => amount({ amount: c, scale: 2, currency: 'USD' });
+            // Vibes v2 (12-11, the owner): the packs, each with its one price whichever way you pay; a pack fills the box.
+            // Shown when Billing prices by pack (more than one tier); at par a box is all there is.
+            const PACKS = [500, 1000, 2500, 5000, 10000, 25000];
+            const tiersDesc = kind === 'vibes' ? [...(offers.vibes.price_tiers || [])].sort((a, b) => b.min - a.min) : [];
+            const priceOf = (bits) => { const t = tiersDesc.find((x) => bits >= x.min); return t ? Math.round(bits * t.usd_per_bit * 100) : null; };
+            const packRow = el('div', 'ov-wallet-packs');
+            if (kind === 'vibes' && tiersDesc.length > 1) {
+                packRow.setAttribute('role', 'group'); packRow.setAttribute('aria-label', 'Packs');
+                for (const bits of PACKS.filter((b) => b >= (Number(offers.vibes.minimum) || 0) && b <= (Number(offers.vibes.maximum) || Infinity))) {
+                    const cents = priceOf(bits); if (cents == null) continue;
+                    const b = el('button', 'ov-wallet-pack'); b.type = 'button'; b.dataset.bits = String(bits); b.setAttribute('aria-pressed', 'false');
+                    b.append(el('b', '', `${(bits / unit).toLocaleString()} Vibes`), el('span', '', usd(cents)));
+                    b.addEventListener('click', () => { input.value = String(bits / unit); input.dispatchEvent(new Event('input')); });
+                    packRow.append(b);
+                }
+            }
             // The card processor's own fee is added to the price at checkout, as Billing names it: shown as its own line.
             // The fee follows the way the fan pays (PayPal costs more than a card, 12-07): the same rule Billing charges.
             const fee = (c) => (kind === 'vibes' ? processingFee(c, offers.vibes, provider.value) : 0);
@@ -243,7 +259,13 @@
                 const tier = kind === 'vibes' && [...offers.vibes.price_tiers].sort((a, b) => b.min - a.min).find((t) => quantity >= t.min);
                 const cents = kind === 'vibes' ? (tier ? Math.round(quantity * tier.usd_per_bit * 100) : null) : quantity + Math.ceil(quantity * topup.fee_bps / 10000);
                 const f = cents == null ? 0 : fee(cents);
+                for (const b of packRow.children) b.setAttribute('aria-pressed', String(Number(b.dataset.bits) === quantity));
+                // What is in the price (Vibes v2): the credit it holds and the rest, as information, never added.
+                const perUsd = Number(offers.vibes && offers.vibes.bits_per_usd) || 100;
+                const credit = kind === 'vibes' ? Math.round((quantity * 100) / perUsd) : 0;
                 cost.textContent = cents == null ? 'Choose a valid amount.'
+                    : kind === 'vibes' && !f && packRow.children.length && cents > credit
+                        ? `Total ${usd(cents)}: ${usd(credit)} of credit + ${usd(cents - credit)} for payment processing and running OpenVibe. One price, whichever way you pay.`
                     : isPaypal() && offers.vibes.paypal_promo && offers.vibes.paypal_promo.applies
                         ? `Total ${usd(cents)}. No fee: you're one of the first ${offers.vibes.paypal_promo.first} people to pay with PayPal (${offers.vibes.paypal_promo.left} ${offers.vibes.paypal_promo.left === 1 ? 'place' : 'places'} left).`
                     : f && isPaypal() ? `${usd(cents)} of Vibes + ${usd(f)} PayPal fee = ${usd(cents + f)}. PayPal costs more than a card; the total is rounded up to the next ${offers.vibes.paypal_fee.total_rounded_up_to_cents || 1}¢ and those few cents stay with OpenVibe.`
@@ -252,7 +274,7 @@
             }
             input.addEventListener('input', quote); provider.addEventListener('change', quote); quote();
             const submit = el('button', 'ov-wallet-button is-primary', 'Continue to checkout'); submit.type = 'submit';
-            form.append(amountLabel, providerLabel, cost);
+            form.append(...(packRow.children.length ? [packRow] : []), amountLabel, providerLabel, cost);
             // What creators keep, and a change Billing has announced (with its date and the page that explains it).
             if (kind === 'vibes') {
                 const v = offers.vibes;

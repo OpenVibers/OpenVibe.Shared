@@ -147,3 +147,13 @@ html[data-ov-motion=off] .ov-wallet-facts[open] ul,html[data-ov-motion=off] .ov-
 .ov-wallet-act>.ov-wallet-change-ic{max-width:none;align-self:center}
 /* UI note #500 (12-11): a Recent activity reason wraps to two lines on a phone ("For the quest Publish a video" read
    "For the quest …" on every site); the whole sentence is also its title. */
+
+/* Vibes v2 packs (12-11): one button each, the Vibes over the price; the chosen one is filled. */
+.ov-wallet-packs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.ov-wallet-pack{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:52px;padding:8px 10px;border-radius:12px;cursor:pointer;font:inherit;text-align:left;color:var(--ov-text,inherit);background:color-mix(in srgb,var(--ov-accent,#3d63dd) 6%,transparent);border:1px solid color-mix(in srgb,var(--ov-accent,#3d63dd) 28%,transparent);transition:border-color .15s,background .15s,transform .15s}
+.ov-wallet-pack b{font-size:14px;font-weight:800}.ov-wallet-pack span{font-size:13px;opacity:.8}
+.ov-wallet-pack:hover{border-color:color-mix(in srgb,var(--ov-accent,#3d63dd) 60%,transparent)}
+.ov-wallet-pack:active{transform:scale(.98)}
+.ov-wallet-pack[aria-pressed="true"]{background:color-mix(in srgb,var(--ov-accent,#3d63dd) 20%,transparent);border-color:var(--ov-accent,#3d63dd)}
+.ov-wallet-pack:focus-visible{outline:2px solid var(--ov-accent,#3d63dd);outline-offset:2px}
+@media (max-width:420px){.ov-wallet-packs{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -182,7 +182,7 @@ function refunds(site) {
     return [
         ['The short version', P(`Most of ${n} is free. When you do pay for something on an OpenVibe site, it is digital and delivered at once, and every payment goes through one ledger (OpenVibe.Billing) under your OpenVibe account. If something went wrong, write to ${mail} and we will make it right: charges made in error, twice, or without your permission are always refunded in full.`)],
         ['What you can buy', UL([
-            '<b>Vibes</b>: credit in your <a href="https://openvibe.network/wallet">OpenVibe wallet</a> (1.00 Vibes is $1), used for tips, paid messages and store items.',
+            '<b>Vibes</b>: credit in your <a href="https://openvibe.network/wallet">OpenVibe wallet</a> (100 Vibes = $1 of credit; Vibes never expire), used for tips, paid messages, AI and store items.',
             '<b>Memberships</b> on <a href="https://openvibe.vip">OpenVibe.VIP</a>: a monthly subscription to a creator or an app.',
             '<b>Tips and paid alerts</b> on <a href="https://openvibe.tips">OpenVibe.Tips</a> and in stream chats: one-time payments that go to the creator.',
             '<b>AI usage</b>: prepaid credit for OpenVibe.AI and the API.',
