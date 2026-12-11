@@ -71,7 +71,7 @@ function browserFiles(repo) {
 function guardRe(names) {
     const n = `(?:${names})`;
     return new RegExp(`typeof\\s+(?:[\\w$]+\\.)*${n}|['"]${n}['"]\\s+in\\b|\\?\\.\\s*${n}|${n}\\s*\\?\\.|!\\s*(?:[\\w$]+\\.)*${n}\\b|` +
-        `(?:if|while)\\s*\\(\\s*!?\\s*(?:[\\w$]+\\.)*${n}\\s*\\)|(?:[\\w$]+\\.)*${n}\\s*(?:&&|\\|\\||\\?(?!\\.))`);
+        `(?:if|while)\\s*\\(\\s*!?\\s*(?:[\\w$]+\\.)*${n}\\s*\\)|(?:[\\w$]+\\.)*${n}\\s*(?:&&|\\|\\||\\?(?!\\.))|&&\\s*(?:[\\w$]+\\.)*${n}\\s*\\)`);
 }
 
 function findings(file) {
@@ -95,8 +95,10 @@ function findings(file) {
                 const up = lines[j];
                 if (g.test(up)) { ok = true; break; }
                 if (/\btry\s*\{/.test(up) && up.search(/\S/) < indent) { ok = true; break; }
-                // The start of the function the call is in (less indented than the call): stop looking there.
-                const starts = /^\s*(export\s+)?(async\s+)?function\b|\bfunction\s*[\w$]*\s*\([^)]*\)\s*\{\s*$|=>\s*\{\s*$|^\s*(async\s+)?[\w$]+\s*\([^)]*\)\s*\{\s*$/.test(up);
+                // The start of the function the call is in (less indented than the call): stop looking there. An arrow
+                // callback is not a stop: a browser's parts do not change during a visit, so the guard of the function
+                // around it holds for it too.
+                const starts = /^\s*(export\s+)?(async\s+)?function\b|\bfunction\s*[\w$]*\s*\([^)]*\)\s*\{\s*$|^\s*(async\s+)?(?!(?:if|for|while|switch|catch|with|return|else)\b)[\w$]+\s*\([^)]*\)\s*\{\s*$/.test(up);
                 if ((starts && up.search(/\S/) < indent) || /^\}/.test(up)) break;
             }
             // .catch( on the same line covers a rejection, not a missing part: still listed.
