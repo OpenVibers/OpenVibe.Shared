@@ -106,7 +106,10 @@ const server = http.createServer((req, res) => {
             assert.ok(x.length >= 3 && x.every((v) => v >= 44 && v <= 56), `the sessions are tight rows, 44 to 56 px (${x})`); return x;
         });
 
-        // The box's long suggestion slides to show its end.
+        // The box's long suggestion slides to show its end. (Since 12-11 Vibe tucks the menu's box behind its own composer:
+        // measured on the site's own tab, where the box shows.)
+        await p.evaluate("(() => { const t = document.querySelector('.ovs [data-tab=\"here\"]'); if (t) t.click(); return 1; })()");
+        await h.eventually(async () => assert.ok(await p.evaluate("(() => { const b = document.querySelector('.ovs.is-open .ovs-bar'); return !!b && b.getClientRects().length > 0; })()"), 'the box shows'));
         await p.evaluate("(() => { const i = document.querySelector('.ovs.is-open .ovs-input'); window.OVTrending.attach(i, { items: [{ query: 'Deep dive the best budget phones for streaming in the year 2026', pre: '' }, { query: 'Plan my week', pre: '' }] }); return 1; })()");
         await h.eventually(async () => {
             const x = await p.evaluate("(() => { const l = document.querySelector('.ovs.is-open .ovt-line'); const r = l && l.querySelector('.ovt-run'); return l ? { long: l.classList.contains('is-long'), x: r ? new DOMMatrix(getComputedStyle(r).transform).m41 : 0, text: l.textContent } : null; })()");

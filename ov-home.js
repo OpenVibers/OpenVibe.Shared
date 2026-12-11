@@ -2917,6 +2917,20 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const fallbackExamples = ["Who's live", 'New photos', 'Clips from today', 'Videos this week'];
         const showExamples = (values) => {
             examples.textContent = '';
+            // 12-11 (the owner: "a search button where all these like suggestions are, and then when you click that, it
+            // should open the thing at the top"): the menu tucks its box away on the Feed and hands over how to bring it.
+            if (typeof o.searchButton === 'function') {
+                const s = h('button', 'ovfd-searchbtn'); s.type = 'button'; s.setAttribute('aria-label', 'Search');
+                const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+                svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '18'); svg.setAttribute('height', '18'); svg.setAttribute('aria-hidden', 'true');
+                const ring = document.createElementNS(NS, 'circle');
+                for (const [k, v] of [['cx', '11'], ['cy', '11'], ['r', '6.5'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2.2']]) ring.setAttribute(k, v);
+                const handle = document.createElementNS(NS, 'path');
+                for (const [k, v] of [['d', 'm16 16 4.5 4.5'], ['stroke', 'currentColor'], ['stroke-width', '2.2'], ['stroke-linecap', 'round']]) handle.setAttribute(k, v);
+                svg.append(ring, handle); s.append(svg);
+                s.addEventListener('click', () => { try { o.searchButton(); } catch { /* the menu's */ } });
+                examples.append(s);
+            }
             [...new Set([...values, ...fallbackExamples])].slice(0, 6).forEach((value) => {
                 const b = h('button', 'ovfd-ex', value); b.type = 'button';
                 b.addEventListener('click', () => { if (o.onSearch) o.onSearch(value); });
@@ -3073,7 +3087,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
 html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 .ovfd-chips{position:sticky;top:0;z-index:2;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:8px 4px;margin:0 -4px;background:var(--bg-secondary,#141a24)}
 .ovfd-chips::-webkit-scrollbar{display:none}
-.ovfd-examples{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:2px 4px 6px;margin:0 -4px}.ovfd-examples::-webkit-scrollbar{display:none}.ovfd-examples[hidden]{display:none}
+.ovfd-examples{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:2px 4px 6px;margin:0 -4px}.ovfd-searchbtn{flex:none;display:grid;place-items:center;width:40px;min-height:32px;padding:0;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 40%,transparent);background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent);color:var(--accent-light,var(--accent,#60a5fa));cursor:pointer;transition:transform .15s,background .15s}.ovfd-searchbtn:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 26%,transparent)}.ovfd-searchbtn:active{transform:scale(.94)}.ovfd-searchbtn:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}.ovfd-examples::-webkit-scrollbar{display:none}.ovfd-examples[hidden]{display:none}
 .ovfd-ex{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:999px;border:0;background:color-mix(in srgb,var(--accent,#3b82f6) 12%,transparent);color:var(--accent-light,var(--accent,#60a5fa));font:inherit;font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap;transition:background .15s}
 .ovfd-ex::before{content:"";width:12px;height:12px;flex:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat;opacity:.8}
 .ovfd-ex:hover,.ovfd-ex:focus-visible{background:color-mix(in srgb,var(--accent,#3b82f6) 22%,transparent)}

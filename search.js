@@ -842,6 +842,11 @@ html[data-ov-motion=off] .ovs-send, html[data-ov-motion=off] .ovs-mic.is-on { an
 .ovs-panel { position: relative; }
 /* 4.262.0: recent searches under the field while it is focused and empty: a small sheet of rows that rise in turn. */
 .ovs-bar { position: relative; }
+/* 12-11: the box tucked on the Feed (its search button brings it) and in Vibe (its composer is the box). */
+.ovs.ovs-bar-tucked .ovs-bar, .ovs.ovs-bar-tucked .ovs-recent { display: none; }
+.ovs-bar.is-revealed { animation: ovs-bar-in .26s cubic-bezier(.2,.8,.2,1) both; transform-origin: top center; }
+@keyframes ovs-bar-in { from { opacity: 0; transform: translateY(calc(-10px * var(--ov-move, 1))) scaleY(.9); } to { opacity: 1; transform: none; } }
+html[data-ov-motion="off"] .ovs-bar.is-revealed { animation: none; }
 .ovs-recent { position: relative; margin: 0 10px 6px; display: grid; padding: 6px; border-radius: 16px; background: var(--bg-card, #151b28); box-shadow: 0 0 0 1px var(--border, rgba(255,255,255,.12)), 0 18px 40px -16px rgba(0,0,0,.55); animation: ovs-recent-in .18s cubic-bezier(.2,.8,.2,1) both; }
 .ovs-recent[hidden] { display: none; }
 .ovs-recent-h { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 6px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--text-muted, #93a0b4); }
@@ -2495,8 +2500,29 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         hintsMoved();
     }
 
+    /* The box tucked away where it takes room for nothing (12-11, the owner): on the Feed it waits behind the search button
+       among the Feed's suggestions ("Instead of even having the search at the top on that feed … a search button … when
+       you click that, it should open the thing at the top … a little animation … more space"); in Vibe, whose own
+       composer is the box ("hide it when other inputs exist"). Typing or results keep it out. */
+    let barOpen = false;
+    function syncBarTuck() {
+        if (!el) return;
+        if (tab !== 'feed') barOpen = false;
+        const inUse = !!(input && input.value) || view === 'results' || document.activeElement === input;
+        const feedTucked = !door && tab === 'feed' && !barOpen && !inUse;
+        el.classList.toggle('ovs-bar-tucked', feedTucked || door === 'vibe');
+    }
+    function revealBar() {
+        barOpen = true;
+        if (!el) return;
+        el.classList.remove('ovs-bar-tucked');
+        const bar = el.querySelector('.ovs-bar');
+        if (bar) { bar.classList.remove('is-revealed'); void bar.offsetWidth; bar.classList.add('is-revealed'); }
+        try { input.focus(); } catch { /* */ }
+    }
     function paintTabs() {
         hintsMoved();
+        syncBarTuck();
         // The place's link follows the tab (4.284.0): after this paint, so a new place's link can wear its tab's glyph.
         try { requestAnimationFrame(() => { try { mirrorActs(); } catch { /* */ } }); } catch { /* */ }
         tabsEl.hidden = false;
@@ -2966,7 +2992,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         const seenB = new Set();
         const back = mine ? mine.items.filter((x) => { if (seenB.has(x.url)) return false; seenB.add(x.url); return true; }).slice(0, 60).map(backRow) : [];
         const usage = mine ? mine.services.filter((x) => x && x.count > 0).map((x) => ({ id: x.service === 'media' ? 'media-hub' : x.service, count: Number(x.count) || 0 })) : [];
-        return { onView: homeView, apps, yours, tools, toolCount: catalog ? catalog.tools.length : 0, recent: recentIds, back, usage, groups: f && Array.isArray(f.groups) ? f.groups : [],
+        return { onView: homeView, searchButton: revealBar, apps, yours, tools, toolCount: catalog ? catalog.tools.length : 0, recent: recentIds, back, usage, groups: f && Array.isArray(f.groups) ? f.groups : [],
             token: ctx.token, apiBase: ctx.apiBase, user: ctx.user, look: ctx.look, me: ctx.me, sibling: ctx.sibling, meInTop: !!(ctx.user && !ctx.user.is_anon),
             // You's Notifications tab: the whole list with Mark all read, mounted once; the count rides on the tab.
             // History's Edit (4.284.0): forget the picked places on the account; → the ids it forgot.

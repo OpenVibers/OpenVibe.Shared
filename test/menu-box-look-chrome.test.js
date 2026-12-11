@@ -85,8 +85,9 @@ const LOOK = `(() => {
         await until(p, "!!document.getElementById('openvibe-burger') || !!document.getElementById('openvibe-search-btn')");
         await p.evaluate("(document.getElementById('openvibe-burger') || document.getElementById('openvibe-search-btn')).click(), true");
         assert.ok(await until(p, "!!document.querySelector('.ovs.is-open [data-tab=\"vibe\"]')"), 'the menu opened, with the Vibe door');
-        await p.evaluate("document.querySelector('.ovs [data-tab=\"vibe\"]').click(), true");
-        assert.ok(await until(p, "(() => { const ovs = document.querySelector('.ovs.is-open'); const i = ovs && ovs.querySelector('.ovs-input'); const g = i && i.nextElementSibling; return !!(g && g.classList.contains('ovt-ghost') && !g.hidden && g.textContent.trim()); })()"), 'Vibe suggests something to ask');
+        // 12-11 (the owner: "hide it when other inputs exist"): Vibe's composer is its box, so the menu's box is tucked
+        // there; the box's look is measured where it shows, on the site's own tab.
+        assert.ok(await until(p, "(() => { const ovs = document.querySelector('.ovs.is-open'); const i = ovs && ovs.querySelector('.ovs-input'); const g = i && i.nextElementSibling; return !!(g && g.classList.contains('ovt-ghost') && !g.hidden && g.textContent.trim()); })()"), 'the box suggests something');
         await wait(1200);   // the open button's turn settles
         // The steady state, as a person sees it once the menu has settled: the line sits where typing starts. A line left
         // behind where its box was measured mid-animation never gets there (4.286.0: ov-trending re-places after one).
@@ -125,7 +126,10 @@ const LOOK = `(() => {
         }
         for (const s of seen) {
             assert.strictEqual(s.kind, 'words', `${s.words}: the box's own words`);
-            assert.ok(Math.abs(s.x - s.start) <= 1 && Math.abs(s.start - vibe.start) <= 1, `${s.words}: starts where typing starts, as "${vibe.words}" does (${s.x} vs ${vibe.x})`);
+            // The places' boxes start their words where typing starts, all at the same x (the site's own tab has no place
+            // glyph, so its box starts further left: it is the reference for the line only since 12-11, when Vibe's box was
+            // tucked behind Vibe's composer).
+            assert.ok(Math.abs(s.x - s.start) <= 1 && Math.abs(s.start - seen[0].start) <= 1, `${s.words}: starts where typing starts, as "${seen[0].words}" does (${s.x} vs ${seen[0].x})`);
             assert.strictEqual(s.size, vibe.size, `${s.words}: the same size as the line (${vibe.size})`);
             assert.strictEqual(s.weight, vibe.weight, `${s.words}: the same weight`);
             assert.deepStrictEqual(s.color, vibe.color, `${s.words}: the same colour, drawn as strongly`);
