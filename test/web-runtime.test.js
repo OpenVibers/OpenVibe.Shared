@@ -87,6 +87,13 @@ const FEATURES = {
 const ROUTES = [{ path: '^/player', features: ['player'] }, { path: '^/ops', features: ['ops'] }, { path: '^/(player|ops)', features: ['base', 'player'] }];
 
 (async () => {
+    // ── A feature loaded before boot: the server's tags still count (12-11, Live's app-home.js ran twice) ──
+    {
+        const p = page({ html: '<script src="/js/base.js?v=old"></script>' });
+        const rt = p.RT.create({ features: FEATURES, routes: ROUTES, versions: { '/js/p1.js': 'aaa', '/fragments/player.html': 'fff' }, styleSlot: () => p.document.querySelector('meta[name="anchor"]') });
+        await rt.load('player');
+        deq(p.tags('script[src]').filter((s) => s.startsWith('/js/base.js')), ['/js/base.js?v=old'], 'the server\'s base.js is not added a second time');
+    }
     // ── A feature: fragment, deps, versioned assets in order, the hook once ──────────────────
     {
         const p = page({ html: '<script src="/js/base.js?v=old"></script>' });

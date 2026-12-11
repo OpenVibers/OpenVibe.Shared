@@ -44,13 +44,16 @@
             });
         }
         /** Tags already in the document (the server's, or another loader's) count as loaded or loading. */
+        let adopted = false;
         function adoptExisting() {
+            adopted = true;
             document.querySelectorAll('script[src]').forEach((t) => { const k = assetKey(t.getAttribute('src')); if (!scripts[k]) scripts[k] = tagPromise(t, true); });
             document.querySelectorAll('link[rel="stylesheet"][href]').forEach((l) => { const k = assetKey(l.getAttribute('href')); if (!styles[k]) styles[k] = l.sheet ? Promise.resolve() : tagPromise(l, false); });
         }
 
         /** attrs: { integrity, crossOrigin } for another origin's file. */
         function loadScript(p, attrs) {
+            if (!adopted) adoptExisting();   // loaded before boot: the server's tags still count (12-11)
             const k = assetKey(p);
             if (scripts[k]) return scripts[k];
             const s = document.createElement('script');
@@ -76,6 +79,7 @@
 
         /** Never rejects: a missing stylesheet must not block a route (it waits at most styleTimeout ms). */
         function loadStyle(p, added) {
+            if (!adopted) adoptExisting();
             const k = assetKey(p);
             if (styles[k]) return styles[k];
             const l = document.createElement('link');
