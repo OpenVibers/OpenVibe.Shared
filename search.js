@@ -950,6 +950,10 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
   html[data-ov-motion=reduced] .ovs.ovs-anchored .ovs-orb.is-x::before { animation-duration: .5s; }
   .ovs.is-closing .ovs-panel { animation: ovs-fold .28s cubic-bezier(.5, 0, .75, .2) both; }
   .ovs.is-closing { animation: ovs-fade .28s ease-in both; }
+  /* 4.408.0 (12-11, the owner on a phone: "bad margin"): the doors had 2 px above them and ran under the round close
+     button, which covered the last door and its count. The row starts 8 px down (the panel already clears a notch), keeps the
+     close button's corner free: the doors share the width left of it. */
+  .ovs.ovs-anchored .ovs-starttabs { padding-top: 8px; padding-right: 64px; }
 }
 `;
         document.head.appendChild(st);
@@ -3616,7 +3620,9 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         // Its right edge is the tabs' (their padding in from the sheet's edge), so the row lines up with the rows under it.
         const tabs = el.querySelector('.ovs-tabs');
         let right = innerWidth - 12;
-        if (tabs) { const t = tabs.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(tabs).paddingRight) || 0; if (t.width) right = t.right - pad; }
+        // The left padding, not the right (4.408.0): the right keeps the close's own corner free of doors, so measuring it
+        // would move the close into the doors.
+        if (tabs) { const t = tabs.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(tabs).paddingLeft) || 0; if (t.width) right = t.right - pad; }
         orbEl.style.setProperty('--orb-x', `${Math.round(Math.min(innerWidth - size - 4, right - size))}px`);
         orbEl.style.setProperty('--orb-y', `${Math.round(r.top + (r.height - size) / 2)}px`);
     }

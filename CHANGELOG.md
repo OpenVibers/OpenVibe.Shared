@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.408.0 - 2026-12-11
+
+- **The feed card's head on a phone** (`ov-home.js`; the owner, 12-11, circling a live card in the menu's Feed: "terrible
+  design"). The line under the name was a row of loose pieces, and when the LIVE badge and the comment and share buttons
+  squeezed it, each piece broke by itself: "@alex ·" / "openvibe.live" / "· 2 / min / ago". It is one line now: its
+  pieces keep whole and only the site's name gives way with "…" (it hides on a card under 300 px; the site's glyph says
+  it already). An element piece keeps its separator with it (`joinMeta`). LIVE sits on the picture's top-left corner,
+  out of the head; with no picture, after the name.
+- **The menu's door row** (`search.js`; the owner: "bad margin"): the doors had 2 px above them and ran under the round
+  close button, which covered the last door and its count. They start 8 px down and share the width left of the close,
+  which is placed from the row's left padding so it stays in its corner.
+- **The Feed's filter rows** scroll from screen edge to screen edge instead of stopping 10 px short of it.
+
 ## 4.407.0 - 2026-12-11
 
 - **A count beside a title is not a search suggestion** (`ov-trending.js`; seen 12-11 on openvibe.network at 390 px: the
