@@ -1603,7 +1603,7 @@
     function chipsHTML(chips, cls) {
         return (Array.isArray(chips) ? chips : []).filter(Boolean).map(c => `<button type="button" class="${cls || 'ovnav-chip'}" data-chip-id="${escapeAttr(c.id)}"${c.tone ? ` data-tone="${escapeAttr(c.tone)}"` : ''}${c.title ? ` title="${escapeAttr(c.title)}"` : ''}${c.hidden ? ' hidden' : ''}>${c.icon ? navIcon(c.icon) : ''}<span class="ovnav-chip-v"${c.valueId ? ` id="${escapeAttr((cls ? 'menu-' : '') + c.valueId)}"` : ''}>${escapeAttr(c.value == null ? '' : c.value)}</span></button>`).join('');
     }
-    /** "160,774" → "161k", for the folded chip; anything that is not a number stays as it is. */
+    /** "160,774" → "161k", for the folded chip; under a thousand, or not a number, it stays as it is. */
     function shortValue(v) {
         const s = v == null ? '' : String(v); const n = Number(s.replace(/[,\s]/g, ''));
         if (!s || !isFinite(n)) return s;
@@ -1611,7 +1611,9 @@
         if (a >= 1e6) return `${(n / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '')}M`;
         if (a >= 1e4) return `${Math.round(n / 1e3)}k`;
         if (a >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
-        return String(Math.round(n));
+        // Under a thousand the amount reads as the wallet formatted it: 4.00 Vibes at par stay 4.00, never "4"
+        // (12-10: the money read as a count once Vibes became dollars).
+        return s;
     }
     const chipLabel = (c) => c.label || String(c.title || c.id).split(':')[0];
     // New messages are counted on the bell (4.187.0; the owner, 2026-11-10: "instead of having messaging and
