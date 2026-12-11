@@ -70,6 +70,20 @@ assert.ok(!html.includes('http://'), 'no insecure link reaches the page');
 
 // Nobody live: nothing at all about live (the owner: show it only while someone is). Nobody online: no disclosure.
 assert.ok(!f.onlineHTML(f.cleanOnline({ ...read, live: { channels: 0, watching: 0, first: [] } })).includes('live now'), 'nobody live: no live line');
+// 12-11 (the owner: "add the number of anonymous users online … when you click it, you show a list of all of them"):
+// the head says how many guests, and what a press opens lists them by number, with where they are; nothing else.
+{
+    const g = f.onlineHTML(f.cleanOnline({ ...read, guests_list: [
+        { label: 'Guest 4821', site: 'Deals', doing: 'browsing deals', url: 'https://openvibe.deals/' },
+        { label: 'Guest 0193', site: null, doing: 'looking around', url: null },
+        { label: '<b>x</b>', site: 'Evil', doing: 'x', url: 'javascript:alert(1)' },
+    ] }));
+    assert.ok(g.includes('<span class="ovf-who-g"> · <b>7</b> guests</span>'), 'the head: 10 online · 7 guests');
+    assert.ok(g.includes('<p class="ovf-who-gh">7 guests, the newest 2</p>'), 'the guests heading says how many it lists');
+    assert.ok(g.includes('<a href="https://openvibe.deals/" aria-label="Guest 4821, browsing deals on Deals"><b>#4821</b><span>Deals</span><small>browsing deals</small></a>'), 'a guest by number, opening their site');
+    assert.ok(g.includes('<span><b>#0193</b><span>OpenVibe</span><small>looking around</small></span>'), 'no site: a chip that opens nothing');
+    assert.ok(!g.includes('javascript:') && !g.includes('<b>x</b>'), 'only labels that are a guest number');
+}
 assert.ok(f.pulseHTML({ live_now: 0, watching: 0, sites: 40, views_7d: 1500 }).includes('Nobody live right now · go live'), 'the old line is the fallback');
 assert.ok(!f.onlineHTML(f.cleanOnline({ ...read, members: 0, guests: 0, total: 0, people: [] })).includes('online in the last'), 'nobody online: no list');
 assert.ok(!f.onlineHTML(f.cleanOnline({ ...read, counts: [], items: [] })).includes('ovf-online-actions'), 'no counts and no items: only the old facts');
