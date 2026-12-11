@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.401.0 - 2026-12-11
+
+- **A camera taken away comes back, on every OpenVibe camera: `OVCapture.guard(stream, { onReplace, video, everyMs })`**
+  (the owner live from a phone, 12-11: "freezes on first frame anytime I try and go live", "the camera just freezes
+  randomly … a modular, multi-purpose shared system … for all this camera-related shit"). Android takes a page's camera
+  away while it is in another app and keeps its microphone; back in the page the picture stayed frozen. guard() watches
+  the camera: back in view, a track that ended, a mute that lasts, or no frame on the page's own preview opens it again
+  the way it was opened (`open()` now remembers its options; the camera alone when the old microphone still works),
+  hands the new stream to `onReplace(fresh, was)` and stops the old camera. A camera turned off on purpose and a working
+  one are left alone; three failures in a row emit `guard-gave-up`. Events `reopened` and `guard-gave-up`. VERSION 3.
+- **Read-aloud comes back after another app** (OVCompat.speech): Chrome on Android can leave the engine "speaking" an
+  utterance that never plays after a hidden tab, so every later message was cut silently ("when I went back to the tab
+  after switching apps, I can't hear tts from chat anymore"). Back in view, a busy engine starts over; the queue goes on.
+- **The feed's cards are compact** (#737): reply and share are icons in the corner; a card shows its site's domain
+  (openvibe.jobs), its short name when the card is narrow; an update with a picture is a full card with a three-line lede.
+
 ## 4.400.0 - 2026-12-11
 
 - **A site publishes its newest public things for the one feed, one way: `openvibe-shared/feed-source`** (the owner,

@@ -67,7 +67,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 (async () => {
     // ── Opening a camera ──
     let t = load({ gum: async (c) => both(c) });
-    assert.strictEqual(t.capture.version, 2);
+    assert.strictEqual(t.capture.version, 3);
     let s = await t.capture.open({ mode: 'camera', facing: 'environment', resolution: '1080' });
     assert.strictEqual(s.getVideoTracks().length, 1);
     assert.strictEqual(t.calls.length, 1, 'the preferred way opened it in one call');
@@ -229,7 +229,7 @@ const tick = () => new Promise((r) => setImmediate(r));
     assert.strictEqual(t.ctx.OVCapture, first, 'a second copy of the same version keeps the first');
     t.ctx.OVCapture = { version: 1 };
     vm.runInContext(source, t.ctx);
-    assert.strictEqual(t.ctx.OVCapture.version, 2, 'a newer copy replaces an older one (Live\'s own, version 1)');
+    assert.strictEqual(t.ctx.OVCapture.version, 3, 'a newer copy replaces an older one (Live\'s own, version 1)');
 
     console.log('capture-core: strategies, parts, screen, photo, recording, settings that follow the person, plain words, one copy wins');
 })().catch((e) => { console.error(e); process.exit(1); });

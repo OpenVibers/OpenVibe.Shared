@@ -23,6 +23,14 @@
  *   OVCapture.can()                                         → { camera, screen, record, secure }: what this browser
  *                                                            allows here, so a page can hide what it cannot do.
  *   OVCapture.stop(stream)
+ *   OVCapture.guard(stream, { onReplace, video, everyMs, reopen })
+ *                                                         → { stop(), check(), stream }: keeps a camera alive. A phone
+ *                                                            takes a page's camera away while it is in another app (the
+ *                                                            microphone stays): back in view, a camera whose track ended,
+ *                                                            stays muted, or sends no frame to `video` (the page's own
+ *                                                            preview) is opened again the way it was opened, and
+ *                                                            onReplace(newStream, oldStream) puts it in place (the <video>,
+ *                                                            a sender's replaceTrack). everyMs also checks while in view.
  *   OVCapture.explain(error, mode, { instead })             → { title, steps }: what happened and what to tap, for
  *                                                            this browser. `instead` adds a last step of the site's own
  *                                                            (Live: "go live with your screen instead").
@@ -43,6 +51,7 @@
  *                               .remove(name), .replace(name, strategy), .reset(). A strategy is
  *                               { name, note?, timeoutMs?, open(options, capture) }.
  *   OVCapture.on(event, fn)     'opening' { strategy, options } · 'opened' { strategy, stream } ·
+ *                               'reopened' { stream, was, why } · 'guard-gave-up' { error, why } ·
  *                               'failed' { strategy, error } · 'gave-up' { error } · 'settings' { settings } ·
  *                               'synced' { settings } · 'sync-failed' { error } · 'recording' { seconds } ·
  *                               'recorded' { blob, seconds }. Returns off().
@@ -51,7 +60,7 @@
  */
 (function (root) {
     'use strict';
-    const VERSION = 2;
+    const VERSION = 3;   // 3 (12-11): guard()
     if (!root || (root.OVCapture && Number(root.OVCapture.version) >= VERSION)) return;
     const nav = () => root.navigator || {};
     const doc = () => root.document || null;
@@ -206,6 +215,7 @@
     }
     const noApi = (what) => Object.assign(new Error(`This browser has no ${what} here`), { name: 'NoApi' });
 
+    const openedWith = new WeakMap();   // stream → the options it was opened with (guard reopens it the same way)
     async function open(options = {}) {
         const md = nav().mediaDevices;
         if (!md || !md.getUserMedia) throw noApi('camera');
@@ -222,6 +232,7 @@
                     throw new root.DOMException('The requested device was not available', 'NotFoundError');
                 }
                 emit('opened', { strategy: s.name, stream });
+                try { openedWith.set(stream, o); } catch { /* not an object */ }
                 return stream;
             } catch (error) {
                 worst = heavier(worst, error);
@@ -371,6 +382,111 @@
         },
     };
 
+    // ── Keeping a camera alive ──────────────────────────────────────────────
+    /**
+     * 12-11 (the owner live from a phone: "freezes on first frame anytime I try and go live", "the camera just freezes
+     * randomly … it needs to be a modular, multi-purpose shared system … for all this camera-related shit"). Android
+     * stops a page's camera while it is in another app and keeps the microphone; back in the page the track has ended,
+     * stays muted, or simply sends no more frames, and every camera surface (going live, its preview, Cam's recorder,
+     * a still) showed a frozen picture. One keep-alive for all of them.
+     */
+    function guard(stream, o = {}) {
+        let current = stream;
+        let busy = null;
+        let failures = 0;
+        let stopped = false;
+        let muteTimer = null;
+        let every = null;
+        const offs = [];
+        const d = doc();
+        const videoTrack = () => (current && current.getVideoTracks ? current.getVideoTracks()[0] : null);
+
+        // A frame within ms on the page's preview: true, false, or null when it cannot tell (no preview, hidden).
+        const framesFlowing = (ms) => {
+            const v = typeof o.video === 'function' ? o.video() : o.video;
+            if (!v || typeof v.requestVideoFrameCallback !== 'function' || !v.srcObject || (d && d.visibilityState === 'hidden')) return Promise.resolve(null);
+            if (v.paused && typeof v.play === 'function') { try { v.play().catch(() => {}); } catch { /* */ } }
+            return new Promise((resolve) => {
+                let done = false;
+                const finish = (x) => { if (!done) { done = true; resolve(x); } };
+                try { v.requestVideoFrameCallback(() => finish(true)); } catch { finish(null); }
+                root.setTimeout(() => finish(false), ms);
+            });
+        };
+
+        async function reopen(why) {
+            const was = current;
+            const opts = { ...(openedWith.get(was) || {}), ...(o.options || {}) };
+            // The microphone usually survives (a phone keeps it in another app) and a page may be mixing it: then only
+            // the camera is opened again, and the new stream holds the camera alone.
+            const micLive = (() => { try { return was.getAudioTracks().some((t) => t.readyState === 'live'); } catch { return false; } })();
+            if (micLive && opts.mode !== 'mic_only') opts.mode = 'camera_only';
+            const fresh = o.reopen ? await o.reopen(opts, was) : await open(opts);
+            if (stopped) { capture.stop(fresh); return; }
+            current = fresh;
+            watchTrack();
+            try { if (o.onReplace) await o.onReplace(fresh, was); } finally {
+                // The old camera's video goes; its microphone stays when the page kept it (a live mix may still use it).
+                try { was.getVideoTracks().forEach((t) => t.stop()); } catch { /* */ }
+            }
+            emit('reopened', { stream: fresh, was, why });
+        }
+
+        async function check(why = 'check') {
+            if (stopped || busy) return busy;
+            if (d && d.visibilityState === 'hidden') return null;
+            busy = (async () => {
+                const t = videoTrack();
+                if (!t || t.enabled === false) return;          // no camera, or one turned off on purpose
+                let stale = t.readyState === 'ended' ? 'ended' : null;
+                if (!stale && t.muted) stale = 'muted';
+                if (!stale && (await framesFlowing(Number(o.checkMs) || 1500)) === false) stale = 'no frames';
+                if (!stale) { failures = 0; return; }
+                try { await reopen(`${why}: ${stale}`); failures = 0; } catch (error) {
+                    failures++;
+                    if (failures >= 3) { emit('guard-gave-up', { error, why }); stop(); }
+                }
+            })().finally(() => { busy = null; });
+            return busy;
+        }
+
+        function watchTrack() {
+            const t = videoTrack();
+            if (!t || typeof t.addEventListener !== 'function') return;
+            const onEnded = () => { check('ended'); };
+            const onMute = () => {
+                root.clearTimeout(muteTimer);
+                // A mute that lasts, in view: the camera was taken. A short one (a dropped frame or two) is not.
+                muteTimer = root.setTimeout(() => { if (t.muted) check('muted'); }, 1500);
+            };
+            const onUnmute = () => root.clearTimeout(muteTimer);
+            t.addEventListener('ended', onEnded);
+            t.addEventListener('mute', onMute);
+            t.addEventListener('unmute', onUnmute);
+            offs.push(() => { t.removeEventListener('ended', onEnded); t.removeEventListener('mute', onMute); t.removeEventListener('unmute', onUnmute); });
+        }
+
+        const onVisible = () => {
+            if (!d || d.visibilityState !== 'visible') return;
+            // A moment for the browser to hand the camera back before judging it.
+            root.setTimeout(() => { check('back in view'); }, 400);
+        };
+        if (d && typeof d.addEventListener === 'function') {
+            d.addEventListener('visibilitychange', onVisible);
+            offs.push(() => d.removeEventListener('visibilitychange', onVisible));
+        }
+        watchTrack();
+        if (Number(o.everyMs) > 0) every = root.setInterval(() => { check('watch'); }, Math.max(2000, Number(o.everyMs)));
+
+        function stop() {
+            stopped = true;
+            root.clearTimeout(muteTimer);
+            if (every) root.clearInterval(every);
+            while (offs.length) { try { offs.pop()(); } catch { /* */ } }
+        }
+        return { stop, check, get stream() { return current; } };
+    }
+
     // ── The API ─────────────────────────────────────────────────────────────────────────────────────────────────
     const capture = {
         version: VERSION,
@@ -398,6 +514,7 @@
             return { camera: typeof md.getUserMedia === 'function', screen: typeof md.getDisplayMedia === 'function', record: typeof root.MediaRecorder === 'function', secure: root.isSecureContext !== false };
         },
         stop: (stream) => { try { stream && stream.getTracks().forEach((t) => t.stop()); } catch { /* already stopped */ } },
+        guard,
         explain: (error, mode, extra) => parts.explain(error, mode, extra),
         settings,
     };
