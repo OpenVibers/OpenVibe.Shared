@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.393.0 - 2026-12-10
+
+- **Vibes read as money in the bar: 4.00, never 4.** At par (Billing, 12-11 00:00 UTC) 1.00 Vibes is a dollar and the
+  wallet sends the amount with its cents, but the folded balance pill rounded every amount under a thousand to a whole
+  number. Under a thousand it now shows the amount as the wallet formatted it; 160,774 OpenCoins still read 161k.
+
 ## 4.392.0 - 2026-12-10
 
 - **Vibes are the account balance in the bar and the wallet** (the owner, 12-10: "merged vibes and account balance into

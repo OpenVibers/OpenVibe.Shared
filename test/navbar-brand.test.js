@@ -219,13 +219,13 @@ function load(hostname, opts = {}) {
     const { navbar, created } = load('openvibe.live');
     navbar.init({ service: 'live', wallet: false, user: { id: 1, username: 'x' }, chips: [
         { id: 'coins', icon: 'fa-coins', tone: 'gold', value: '160,774', label: 'OpenCoins', onClick() {} },
-        { id: 'vibes', icon: 'fa-wallet', tone: 'green', value: '400', title: 'Vibes balance', onClick() {} },
+        { id: 'vibes', icon: 'fa-wallet', tone: 'green', value: '4.00', title: 'Vibes balance', onClick() {} },
     ] });
     const nav = created.find(e => e.tag === 'nav');
     assert.ok(/class="ovnav-chip ovnav-chip--all" id="openvibe-chips-all"/.test(nav.innerHTML), 'the folded chip');
     assert.ok(/class="ovnav-chip-mini is-on" data-chip-mini="coins" data-v="160,774" data-tone="gold">.*?<span class="ovnav-chip-mv">161k<\/span>/.test(nav.innerHTML), '160,774 reads 161k, and the first balance is the one showing');
-    assert.ok(/class="ovnav-chip-mini" data-chip-mini="vibes" data-v="400" data-tone="green">.*?<span class="ovnav-chip-mv">400<\/span>/.test(nav.innerHTML), 'the second waits in the same place');
-    assert.ok(nav.innerHTML.includes('aria-label="Your balances: OpenCoins 160,774, Vibes balance 400"'), 'said in full to a screen reader');
+    assert.ok(/class="ovnav-chip-mini" data-chip-mini="vibes" data-v="4.00" data-tone="green">.*?<span class="ovnav-chip-mv">4\.00<\/span>/.test(nav.innerHTML), 'the second waits in the same place, its cents kept (12-10: Vibes at par read 4.00, never 4)');
+    assert.ok(nav.innerHTML.includes('aria-label="Your balances: OpenCoins 160,774, Vibes balance 4.00"'), 'said in full to a screen reader');
     {
         // One pill at every width (4.189.0): the chips it stands for are not drawn beside it, and purse.js is loaded for it.
         const src = require('fs').readFileSync(NAVBAR_PATH, 'utf8');
