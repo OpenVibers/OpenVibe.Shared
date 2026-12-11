@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.405.0 - 2026-12-11
+
+- **Chat is OpenVibe.Chat's own app** (the owner, 12-11: "Just use openvibe.chat, like use the interface from there … make
+  sure that it just uses the same code unified from openvibe.chat … the left sidebar … call people").
+  - On every site but OpenVibe.Chat itself, the Dock's Chat panel (the menu's Chat door on a phone, the floating Dock on
+    a computer) is Chat's app in a frame (OpenVibe.Chat `/embed/app`), signed in as you: the frame says hello, and the
+    answer is your token, posted only to Chat's origin and only to that frame.
+  - A browser that keeps no sign-in in a frame, or a frame that never answers in 12 s, gets the list of conversations,
+    as before. `chatApp: false` keeps the list.
+  - The menu has no search box in the Chat door (the owner: "Delete the search at the top when you're in this chat
+    tab"); Chat has its own.
+- **The Feed's search is a button among its suggestions** (the owner, 12-11: "search input doesn't need to be on all the
+  pages … the search button where all these suggestions are … little animation").
+  - On the Feed the box is tucked away; the first suggestion is a search button that brings it back, with an animation,
+    ready to type. Typing or results keep it out.
+  - In the Vibe door the box is gone too: Vibe's own composer is the box.
+
 ## 4.404.0 - 2026-12-11
 
 - **The wallet sells Vibes v2's packs** (the owner, 12-11: "you never migrated the vibes back to the different conversion
