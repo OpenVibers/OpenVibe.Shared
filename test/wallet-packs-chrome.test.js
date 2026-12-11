@@ -10,15 +10,16 @@ const h = require('../browser-harness');
 const { eventually } = h;
 const { fixture } = require('./helpers/wallet-fixture');
 if (!h.findChrome()) { console.log('wallet-packs-chrome: skipped (Chrome unavailable)'); process.exit(0); }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-wallet-packs-'));
     const browser = await h.launch({ tmpDir });
     const open = async (base, width) => {
         const p = await h.openPage(browser, await browser.newContext(), { width, height: 900 });
         await p.goto(base, { maxMs: 5000 });
-        await p.evaluate(`document.querySelector('[data-chip-id]').click()`); await wait(600);
-        await p.evaluate(`[...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Add Vibes').click()`); await wait(200);
+        await p.evaluate(`document.querySelector('[data-chip-id]').click()`);
+        await eventually(async () => assert.ok(await p.evaluate(`!![...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Add Vibes')`), 'the wallet opened'));
+        await p.evaluate(`[...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Add Vibes').click()`);
+        await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout')`), 'Buy Vibes opened'));
         return p;
     };
     try {
@@ -26,10 +27,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const base = await f.start();
         for (const width of [390, 1280]) {
             const p = await open(base, width);
-            const packs = await p.evaluate(`[...document.querySelectorAll('.ov-wallet-pack')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim())`);
-            assert.deepStrictEqual(packs, ['500 Vibes $5.99', '1,000 Vibes $11.49', '2,500 Vibes $27.99', '5,000 Vibes $54.99', '10,000 Vibes $105.49', '25,000 Vibes $263.49'], `the six packs at ${width}`);
+            await eventually(async () => assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ov-wallet-pack')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim())`),
+                ['500 Vibes $5.99', '1,000 Vibes $11.49', '2,500 Vibes $27.99', '5,000 Vibes $54.99', '10,000 Vibes $105.49', '25,000 Vibes $263.49'], `the six packs at ${width}`));
             assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet-checkout input[type=number]').value`), '500', 'the smallest pack to start');
-            await p.evaluate(`[...document.querySelectorAll('.ov-wallet-pack')][1].click()`); await wait(100);
+            await p.evaluate(`[...document.querySelectorAll('.ov-wallet-pack')][1].click()`);
             await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet-checkout input[type=number]').value`), '1000', 'a pack fills the box'));
             assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ov-wallet-pack')].map((b) => b.getAttribute('aria-pressed'))`), ['false', 'true', 'false', 'false', 'false', 'false'], 'and is marked');
             const cost = await p.evaluate(`document.querySelector('.ov-wallet-checkout .ov-wallet-muted').textContent`);
