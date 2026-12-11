@@ -75,6 +75,8 @@ const server = http.createServer((req, res) => {
         assert.ok(await page.evaluate(`!!document.querySelector('[data-feed-id="f:live:stream:2"] .ovfd-media > .ovfd-livechip.is-over')`), 'LIVE is on the picture, not in the head');
         const metaH = await page.evaluate(`(() => { const m = document.querySelector('[data-feed-id="f:live:stream:2"] .ovfd-who small'); return m ? Math.round(m.getBoundingClientRect().height) : 0; })()`);
         assert.ok(metaH > 0 && metaH <= 24, `the line under the name is one line (${metaH} px)`);
+        const dom = await page.evaluate(`(document.querySelector('[data-feed-id="f:live:stream:2"] .ovfd-dom') || {}).textContent || ''`);
+        assert.strictEqual(dom, 'OpenVibe.Live', 'a shown address reads as the brand');
         assert.ok(await wait(`(() => { const m = document.querySelector('[data-feed-id="f:pics:pic:3"] .ovfd-media'); return !!m && m.classList.contains('is-broken') && getComputedStyle(m).display === 'none'; })()`),
             'a photo whose picture does not load folds its frame away');
         assert.ok(await wait(`(() => { const rows = [...document.querySelectorAll('.ovfd-group-i')]; return rows.length === 3 && rows.every((r) => { const ph = r.querySelector('.ovfd-group-ph'); return ph && ph.querySelector('.ov-icon[data-icon="work"]'); }); })()`),

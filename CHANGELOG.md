@@ -7,7 +7,8 @@
   squeezed it, each piece broke by itself: "@alex ·" / "openvibe.live" / "· 2 / min / ago". It is one line now: its
   pieces keep whole and only the site's name gives way with "…" (it hides on a card under 300 px; the site's glyph says
   it already). An element piece keeps its separator with it (`joinMeta`). LIVE sits on the picture's top-left corner,
-  out of the head; with no picture, after the name.
+  out of the head; with no picture, after the name. A shown address reads as the brand (OpenVibe.Live, not
+  openvibe.live).
 - **The menu's door row** (`search.js`; the owner: "bad margin"): the doors had 2 px above them and ran under the round
   close button, which covered the last door and its count. Where the doors are the top row (the Feed tucks the search
   field away) they start 8 px down and share the width left of the close,

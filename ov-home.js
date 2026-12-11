@@ -791,12 +791,14 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
      * space for it … full names or the short names depending on the domain or circumstances"): the domain (openvibe.work)
      * and the short name (Work); the card shows the domain and, where it is narrow, the short name (a container query).
      */
+    /** A shown address reads as the brand (design rule addresses-read-as-the-brand): OpenVibe.Live, Search.OpenVibe.Network. */
+    const brandHost = (d) => String(d || '').split('.').map((x) => (x === 'openvibe' ? 'OpenVibe' : x === 'openre' ? 'OpenRe' : x.charAt(0).toUpperCase() + x.slice(1))).join('.');
     function siteNames(c) {
         let domain = '';
         try { domain = new URL(String(c.url || '')).hostname.replace(/^www\./, ''); } catch { domain = ''; }
         const short = String(c.site_name || c.site || '').slice(0, 40);
         const out = h('span', 'ovfd-sitename');
-        if (domain && /(^|\.)openvibe\.|^open\.shoes$|^openre\.stream$/.test(domain)) { out.append(h('span', 'ovfd-dom', domain), h('span', 'ovfd-sn', short || domain)); }
+        if (domain && /(^|\.)openvibe\.|^open\.shoes$|^openre\.stream$/.test(domain)) { out.append(h('span', 'ovfd-dom', brandHost(domain)), h('span', 'ovfd-sn', short || brandHost(domain))); }
         else out.append(h('span', '', short || domain));
         return out;
     }
