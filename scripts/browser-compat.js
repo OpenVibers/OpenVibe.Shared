@@ -89,17 +89,26 @@ function findings(file) {
             const at = line.search(call);
             // A guard a line scan cannot see (a helper that checks it): say so with a `compat:` note here or on the line above.
             if (g.test(line) || /OVCompat/.test(line) || /\btry\s*\{/.test(line.slice(0, at)) || /\bcompat:/.test(line) || /\bcompat:/.test(lines[i - 1] || '')) continue;
+            // Up through the lines before it, by indentation: a line deeper than the current scope belongs to a block
+            // before ours (a sibling function, another branch) and is skipped; a less indented line that opens a block
+            // (a callback, an if, a loop) encloses the call and becomes the scope. The named function around the call
+            // ends the search. A callback is not an end: a browser's parts do not change during a visit, so a guard of the
+            // function around it holds for it too.
             let ok = false;
-            const indent = line.search(/\S/);
-            for (let j = i - 1; j >= Math.max(0, i - 80); j--) {
+            let scope = line.search(/\S/);
+            const STARTS = /^\s*(export\s+)?(async\s+)?function\s+[\w$]+\s*\(|^\s*(const|let|var)\s+[\w$]+\s*=\s*(async\s+)?(function\b|\([^)]*\)\s*=>)|^\s*(async\s+)?(?!(?:if|for|while|switch|catch|with|return|else)\b)[\w$]+\s*\([^)]*\)\s*\{\s*$/;
+            for (let j = i - 1; j >= Math.max(0, i - 120); j--) {
                 const up = lines[j];
+                if (!up.trim()) continue;
+                const ind = up.search(/\S/);
+                if (ind > scope) continue;
                 if (g.test(up)) { ok = true; break; }
-                if (/\btry\s*\{/.test(up) && up.search(/\S/) < indent) { ok = true; break; }
-                // The start of the function the call is in (less indented than the call): stop looking there. An arrow
-                // callback is not a stop: a browser's parts do not change during a visit, so the guard of the function
-                // around it holds for it too.
-                const starts = /^\s*(export\s+)?(async\s+)?function\b|\bfunction\s*[\w$]*\s*\([^)]*\)\s*\{\s*$|^\s*(async\s+)?(?!(?:if|for|while|switch|catch|with|return|else)\b)[\w$]+\s*\([^)]*\)\s*\{\s*$/.test(up);
-                if ((starts && up.search(/\S/) < indent) || /^\}/.test(up)) break;
+                if (ind < scope) {
+                    if (/\btry\s*\{\s*$/.test(up)) { ok = true; break; }
+                    if (STARTS.test(up)) break;
+                    if (/[{(\[]\s*$/.test(up)) scope = ind;
+                }
+                if (/^\}/.test(up)) break;
             }
             // .catch( on the same line covers a rejection, not a missing part: still listed.
             if (!ok) out.push({ line: i + 1, name, text: t.slice(0, 160) });
