@@ -613,8 +613,7 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await until(p, "!!document.querySelector('.ovs-door-host .ovse-say .ovse-chip') && !document.querySelector('.ovs-door-host .ovse-working')", 'what it did as a chip, and the working line gone');
             // The session ended: the list is read again, so the sidebar leaves Working without a reload (12-11, Codex:
             // the composer cleared, the sidebar still said Starting 49 s later).
-            await wait(400);
-            assert.ok(runsReads >= readsBeforeSend + 2, `read when the session started and again when it ended (${runsReads - readsBeforeSend} reads after sending)`);
+            await h.eventually(async () => assert.ok(runsReads >= readsBeforeSend + 2, `read when the session started and again when it ended (${runsReads - readsBeforeSend} reads after sending)`), { timeout: 3000 });
             assert.strictEqual(await p.evaluate("[...document.querySelectorAll('.ovs-door-host .ovse-me')].length"), 1, 'my words once, not twice');
             assert.strictEqual(await p.evaluate('document.documentElement.scrollWidth'), 390, 'nothing off the screen');
             await p.close();
