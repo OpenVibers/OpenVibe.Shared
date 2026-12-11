@@ -11,7 +11,8 @@
 - **The menu's door row** (`search.js`; the owner: "bad margin"): the doors had 2 px above them and ran under the round
   close button, which covered the last door and its count. They start 8 px down and share the width left of the close,
   which is placed from the row's left padding so it stays in its corner.
-- **The Feed's filter rows** scroll from screen edge to screen edge instead of stopping 10 px short of it.
+- **The Feed's filter rows** run from screen edge to screen edge: they stopped 10 px short of the right edge, and the
+  sticky one let the cards show through a 10 px strip at its left.
 
 ## 4.407.0 - 2026-12-11
 

@@ -3339,8 +3339,11 @@ html[data-ov-motion=off] :is(.ovfd-chip,.ovfd-act-b){transition:none}
 .ovfd-who small[data-ovfd-site]{flex-wrap:wrap;row-gap:3px}
 .ovfd-media>.ovfd-livechip.is-over{position:absolute;top:10px;left:10px;z-index:2;margin:0;box-shadow:0 6px 16px -8px rgba(0,0,0,.7)}
 .ovfd-nameline>.ovfd-livechip{flex:none;margin-left:2px;padding:1px 7px;font-size:11px}
-/* The filter rows scroll from screen edge to screen edge (they stopped 10 px short of it, cutting a chip in the air). */
-.ovs-list .ovfd>.ovfd-examples,.ovs-list .ovfd>.ovfd-chips{margin-right:-10px;padding-right:10px;scroll-padding-inline:4px}
+/* The filter rows run from screen edge to screen edge (they stopped 10 px short of the right edge, cutting a chip in the
+   air, and the sticky row let the cards show through a 10 px strip at its left); the first chip stays where it was. */
+.ovs-list .ovfd>.ovfd-examples,.ovs-list .ovfd>.ovfd-chips{margin-left:-10px;margin-right:-10px;padding-left:10px;padding-right:10px;scroll-padding-inline:10px}
+/* The sticky row sticks to the list's very top, over its 6 px padding (cards showed through that gap while scrolling). */
+.ovs-list .ovfd>.ovfd-chips{top:-6px}
 `;
         document.head.appendChild(st);
     }
