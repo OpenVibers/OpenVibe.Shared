@@ -9,7 +9,8 @@
   it already). An element piece keeps its separator with it (`joinMeta`). LIVE sits on the picture's top-left corner,
   out of the head; with no picture, after the name.
 - **The menu's door row** (`search.js`; the owner: "bad margin"): the doors had 2 px above them and ran under the round
-  close button, which covered the last door and its count. They start 8 px down and share the width left of the close,
+  close button, which covered the last door and its count. Where the doors are the top row (the Feed tucks the search
+  field away) they start 8 px down and share the width left of the close,
   which is placed from the row's left padding so it stays in its corner.
 - **The Feed's filter rows** run from screen edge to screen edge: they stopped 10 px short of the right edge, and the
   sticky one let the cards show through a 10 px strip at its left.

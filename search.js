@@ -951,9 +951,10 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
   .ovs.is-closing .ovs-panel { animation: ovs-fold .28s cubic-bezier(.5, 0, .75, .2) both; }
   .ovs.is-closing { animation: ovs-fade .28s ease-in both; }
   /* 4.408.0 (12-11, the owner on a phone: "bad margin"): the doors had 2 px above them and ran under the round close
-     button, which covered the last door and its count. The row starts 8 px down (the panel already clears a notch), keeps the
+     button, which covered the last door and its count. Where the doors are the top row (the search field tucked away, as in
+     the Feed) they start 8 px down (the panel already clears a notch) and keep the
      close button's corner free: the doors share the width left of it. */
-  .ovs.ovs-anchored .ovs-starttabs { padding-top: 8px; padding-right: 64px; }
+  .ovs.ovs-anchored.ovs-bar-tucked .ovs-starttabs { padding-top: 8px; padding-right: 64px; }
 }
 `;
         document.head.appendChild(st);
