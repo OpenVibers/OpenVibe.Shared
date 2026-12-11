@@ -7,6 +7,11 @@
   when the shared source sent no new frame; Stop now asks for the data so far, and if `stop` has not come four seconds
   later, the pieces recorded so far are the clip. The clip's length is the time Stop was pressed. The automatic stop at
   the time limit and Cancel go the same way.
+- **A page's own scripts run once** (`web-runtime.js`; Live's RUM, 12-11: "Identifier '_SWR_PREFIX' has already been
+  declared" 51 times since a restart, on every first visit to Live's home). The runtime counted the server's deferred
+  tags as run as soon as `readyState` left 'loading', but 'interactive' comes before the deferred scripts run, so the
+  home's `ready` check found no `loadHome` and fetched `app-home.js` a second time. They count as run once
+  DOMContentLoaded has begun (or the navigation entry says it has). Budget 6.8 KB brotli (measured 6.79).
 
 ## 4.405.0 - 2026-12-11
 

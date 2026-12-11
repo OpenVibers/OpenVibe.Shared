@@ -315,11 +315,32 @@ const ROUTES = [{ path: '^/player', features: ['player'] }, { path: '^/ops', fea
         assert.ok(rt.leaks().some((x) => /\/js\/p1\.js is in the document 2 times/.test(x)));
     }
 
+    // ── The server's deferred script has not run yet while readyState is 'interactive' (12-11: Live's home fetched and ran
+    //    app-home.js a second time, "Identifier '_SWR_PREFIX' has already been declared", because its ready check came first) ──
+    {
+        const p = page({ html: '<script src="/js/home.js?v=1" defer></script>' });
+        Object.defineProperty(p.document, 'readyState', { configurable: true, value: 'interactive' });
+        const rt = p.RT.create({ features: { home: { js: ['/js/home.js'], ready: 'loadHome' } }, routes: [{ path: '^/$', features: ['home'] }], versions: {} });
+        rt.adoptExisting();
+        const loading = rt.load('home');
+        let settled = false;
+        loading.then(() => { settled = true; }, () => { settled = true; });
+        await new Promise((r) => setImmediate(r));
+        assert.strictEqual(settled, false, 'the feature waits for the server\'s own script to run');
+        // The deferred script runs (it defines the ready global), then DOMContentLoaded.
+        p.ctx.loadHome = () => {};
+        p.document.dispatchEvent(new p.ctx.Event('DOMContentLoaded'));
+        await loading;
+        deq(p.tags('script[src]'), ['/js/home.js?v=1'], 'the server\'s script is not fetched and run a second time');
+        assert.ok(!rt.diagnostics().retriedReady, 'no ready retry');
+    }
+
     // ── Size: it replaces a site's own loader ────────────────────────────────────────────────
     const { brotli } = require('../scripts/size-report');
     const kb = brotli(Buffer.from(SRC)) / 1024;
-    // 6.7 KB since the feature `ready` check (12-11, measured 6.62 KB in CI); 6.5 before.
-    assert.ok(kb <= 6.7, `web-runtime.js is ${kb.toFixed(2)} KB brotli, budget 6.7 KB (Live's own loader was 4.25 KB)`);
+    // 6.8 KB since the page's own scripts count as run only once DOMContentLoaded began (12-11, measured 6.79 KB, 4.406.0);
+    // 6.7 since the feature `ready` check (12-11, measured 6.62 KB in CI); 6.5 before.
+    assert.ok(kb <= 6.8, `web-runtime.js is ${kb.toFixed(2)} KB brotli, budget 6.8 KB (Live's own loader was 4.25 KB)`);
 
     console.log('web runtime: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });
