@@ -285,11 +285,16 @@
     if (doc && fn(doc.addEventListener)) {
         for (const type of ['pointerdown', 'keydown', 'touchend']) doc.addEventListener(type, unlock, { capture: true, once: true, passive: true });
     }
-    // A hidden tab: Chrome pauses the engine and may never resume it.
+    // A hidden tab: Chrome pauses the engine and may never resume it. On Android it can also be left "speaking" an
+    // utterance that never plays, so every later one was cut silently (12-11, the owner live from a phone: "when I went
+    // back to the tab after switching apps, I can't hear tts from chat anymore"): back in view, a busy engine starts over
+    // (the piece it held is cut; the queue goes on).
     if (doc && fn(doc.addEventListener)) {
         doc.addEventListener('visibilitychange', () => {
             const s = synth();
-            try { if (s && doc.visibilityState === 'visible' && s.paused) s.resume(); } catch { /* */ }
+            if (!s || doc.visibilityState !== 'visible') return;
+            try { if (s.speaking || s.pending) s.cancel(); } catch { /* */ }
+            try { if (s.paused || s.speaking === false) s.resume(); } catch { /* */ }
         });
     }
 

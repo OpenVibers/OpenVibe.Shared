@@ -114,6 +114,23 @@ function browser(extra = {}) {
         const r = await Promise.all([win.OVCompat.speech.speak('stuck', { maxWaitMs: 30 }), win.OVCompat.speech.speak('ok')]);
         assert.deepStrictEqual(r, ['cut', 'done'], 'a stuck piece does not hold the queue');
     }
+    // Speech after a hidden tab (12-11, Android): an engine left "speaking" something that never plays starts over when
+    // the tab is back in view; an idle one is left alone.
+    {
+        const calls = [];
+        const synth = { speaking: true, pending: false, paused: false, speak() {}, cancel() { calls.push('cancel'); this.speaking = false; }, resume() { calls.push('resume'); }, getVoices: () => [], addEventListener() {} };
+        class Utterance { constructor(t) { this.text = t; } }
+        const { win, listeners } = browser({ navigator: { userAgent: 'x' }, globals: { speechSynthesis: synth, SpeechSynthesisUtterance: Utterance } });
+        win.document.visibilityState = 'hidden';
+        listeners.visibilitychange.forEach((f) => f());
+        assert.deepStrictEqual(calls, [], 'nothing while hidden');
+        win.document.visibilityState = 'visible';
+        listeners.visibilitychange.forEach((f) => f());
+        assert.deepStrictEqual(calls, ['cancel', 'resume'], 'back in view: a stuck engine starts over');
+        calls.length = 0;
+        listeners.visibilitychange.forEach((f) => f());
+        assert.ok(!calls.includes('cancel'), 'an idle engine is not cut');
+    }
     // Notifications: Android Chrome refuses the page's constructor; the service worker shows it.
     {
         let shown = '';
