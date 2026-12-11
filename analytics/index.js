@@ -17,6 +17,7 @@ module.exports = {
     classifyRequest: privacy.classifyRequest,
     agents: privacy.agents,
     parseUserAgent: privacy.parseUserAgent,
+    clients: require('./clients'),
     BOT_USER_AGENTS: privacy.BOT_USER_AGENTS,
     SUSPICIOUS_PATTERNS,
 };

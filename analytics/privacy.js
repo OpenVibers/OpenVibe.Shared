@@ -30,6 +30,7 @@ function optedOut(headers) {
 }
 
 const agents = require('./agents');
+const clients = require('./clients');
 
 // ── Bots ──────────────────────────────────────────────────────
 
@@ -83,26 +84,11 @@ function classifyRequest(req) {
 
 function parseUserAgent(ua) {
     if (!ua) return { device: 'unknown', browser: 'unknown', os: 'unknown' };
-    let device = 'desktop';
-    if (/mobile|android|iphone|ipod/i.test(ua)) device = 'mobile';
-    else if (/ipad|tablet/i.test(ua)) device = 'tablet';
-
-    let browser = 'other';
-    if (/edg\//i.test(ua)) browser = 'edge';
-    else if (/opr\/|opera/i.test(ua)) browser = 'opera';
-    else if (/firefox\//i.test(ua)) browser = 'firefox';
-    else if (/chrome\//i.test(ua) && !/chromium/i.test(ua)) browser = 'chrome';
-    else if (/safari\//i.test(ua) && !/chrome/i.test(ua)) browser = 'safari';
-    else if (/trident|msie/i.test(ua)) browser = 'ie';
-
-    let os = 'other';
-    if (/windows/i.test(ua)) os = 'windows';
-    else if (/macintosh|mac os/i.test(ua)) os = 'macos';
-    else if (/linux/i.test(ua) && !/android/i.test(ua)) os = 'linux';
-    else if (/android/i.test(ua)) os = 'android';
-    else if (/iphone|ipad|ipod/i.test(ua)) os = 'ios';
-
-    return { device, browser, os };
+    // 4.399.0: analytics/clients, the one reader of browsers for every site and Report (this one counted iPhones as Macs,
+    // Chrome on an iPhone as Safari, Samsung Internet as Chrome, an Android tablet as a phone). The stored names go on:
+    // a phone is 'mobile', an iPad 'ios'; an app's built-in browser is named by its app (instagram, facebook …).
+    const c = clients.clientOf(ua);
+    return { device: c.device === 'phone' ? 'mobile' : c.device, browser: c.app || c.browser, os: c.os === 'ipados' ? 'ios' : c.os, version: c.version, app: c.app };
 }
 
 const UA_CLASS_RE = /^(none|bot:[a-z0-9]+|[a-z]+\/[a-z]+\/[a-z]+)$/;
