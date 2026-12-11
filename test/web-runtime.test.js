@@ -311,7 +311,8 @@ const ROUTES = [{ path: '^/player', features: ['player'] }, { path: '^/ops', fea
     // ── Size: it replaces a site's own loader ────────────────────────────────────────────────
     const { brotli } = require('../scripts/size-report');
     const kb = brotli(Buffer.from(SRC)) / 1024;
-    assert.ok(kb <= 6.5, `web-runtime.js is ${kb.toFixed(2)} KB brotli, budget 6.5 KB (Live's own loader was 4.25 KB)`);
+    // 6.7 KB since the feature `ready` check (12-11, measured 6.62 KB in CI); 6.5 before.
+    assert.ok(kb <= 6.7, `web-runtime.js is ${kb.toFixed(2)} KB brotli, budget 6.7 KB (Live's own loader was 4.25 KB)`);
 
     console.log('web runtime: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });

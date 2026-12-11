@@ -1198,7 +1198,7 @@ rt.boot({ initial: ['player'] });     // adopt the server's tags, load these, pr
 - **Ready (next release).** A feature may name `ready`, a global its scripts define (`ready: 'loadHome'`). A tag the server sent counts as loaded even when it failed, so when `ready` is still missing after the scripts "loaded", they are fetched once more; still missing fails the feature (`feature.not_ready`) and the route shows its retry box instead of rendering against a missing script (12-11, Live's "loadHome is not defined").
 - **Also:** `installStubs()` (global functions that load their feature, then call the real one, for inline handlers) and `showRouteError(pageId, err, retry)` (a retry box built from DOM nodes).
 
-It is 6.1 KB brotli (budget 6.5 KB). Serve it beside the other browser files and load it before the site's own loader. `test/web-runtime.test.js` (linkedom) and `test/web-runtime-chrome.test.js` (headless Chrome: real 404s, ordering, scopes) cover it.
+It is 6.6 KB brotli (budget 6.7 KB). Serve it beside the other browser files and load it before the site's own loader. `test/web-runtime.test.js` (linkedom) and `test/web-runtime-chrome.test.js` (headless Chrome: real 404s, ordering, scopes) cover it.
 
 ## Purpose
 
