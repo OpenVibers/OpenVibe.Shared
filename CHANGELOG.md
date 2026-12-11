@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.402.0 - 2026-12-11
+
+- **No script runs twice when a feature loads before boot (web runtime).** Live's home threw "Identifier '_SWR_PREFIX'
+  has already been declared" on every visit: a stub called as the page was still parsing loaded the home feature
+  before `boot()` had adopted the server's tags, so `app-home.js` was added and ran a second time. `loadScript` and
+  `loadStyle` now count the document's tags first when boot has not yet. Test: `web-runtime`.
+- **Online: the head says how many guests; opening it lists them by number** (#738; the owner, 12-11: "add the number
+  of anonymous users online … when you click it, you show a list of all of them"). The head reads "11 online · 10
+  guests"; opening it lists the members, then the newest 60 guests as "#4821" chips with the site each is on, each
+  opening that site (Network #1340). Only a label that is a guest number is shown. Test: `footer-online`.
+
 ## 4.401.0 - 2026-12-11
 
 - **A camera taken away comes back, on every OpenVibe camera: `OVCapture.guard(stream, { onReplace, video, everyMs })`**
