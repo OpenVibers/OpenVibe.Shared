@@ -110,7 +110,7 @@ const tick = () => new Promise((r) => setImmediate(r));
     await t.capture.open({ mode: 'camera' });
     same(t.calls[0].audio, { echoCancellation: false });
     assert.throws(() => t.capture.part('nope'), /no capture part "nope"/);
-    for (const p of ['constraints', 'getUserMedia', 'getDisplayMedia', 'enumerate', 'meter', 'network', 'still', 'recorder', 'mimeTypes', 'store', 'portable', 'explain', 'timeoutMs']) {
+    for (const p of ['constraints', 'getUserMedia', 'getDisplayMedia', 'enumerate', 'meter', 'network', 'still', 'recorder', 'pump', 'mimeTypes', 'store', 'portable', 'explain', 'timeoutMs']) {
         assert.ok(t.capture.parts().includes(p), `the ${p} part can be replaced`);
     }
     t = load({ gum: async (c) => both(c) });
@@ -172,6 +172,48 @@ const tick = () => new Promise((r) => setImmediate(r));
     const late = await quiet.stop();
     assert.ok(late && late.size === 1 && late.type === 'video/webm', 'the pieces recorded so far are the clip');
     assert.ok(Date.now() - t0 >= 3900 && Date.now() - t0 < 6000, 'after four seconds, not never');
+
+    // ── Firefox and a shared tab (12-11, Codex: a still tab recorded nothing): the canvas is recorded, at a steady rate ──
+    {
+        const made = [];
+        let intervals = 0, cleared = 0;
+        const fakeDoc = {
+            addEventListener() {},
+            createElement(tag) {
+                if (tag === 'canvas') {
+                    const c = { width: 0, height: 0, getContext: () => ({ drawImage() {}, fillRect() {}, fillStyle: '' }),
+                        captureStream: (fps) => { const out = new FakeStream([new FakeTrack('video')]); out.fps = fps; made.push(out); return out; } };
+                    return c;
+                }
+                return { muted: false, playsInline: false, srcObject: null, videoWidth: 1920, videoHeight: 1080, play: () => Promise.resolve() };
+            },
+        };
+        const ff = load({ ua: 'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0', extra: {
+            document: fakeDoc,
+            setInterval: (f, ms) => { intervals++; return setInterval(f, ms); },
+            clearInterval: (id) => { cleared++; clearInterval(id); },
+        } });
+        const screenTrack = new FakeTrack('video');
+        screenTrack.getSettings = () => ({ displaySurface: 'browser', width: 1920, height: 1080 });
+        const mic = new FakeTrack('audio');
+        const shared = new FakeStream([screenTrack, mic]);
+        const r = ff.capture.record(shared, { maxSeconds: 5 });
+        const recorded = FakeRecorder.last.stream;
+        assert.strictEqual(made.length, 1, 'a canvas stream was made');
+        assert.strictEqual(recorded, made[0], 'the recorder records the canvas, not the still tab');
+        assert.ok(recorded.getAudioTracks().includes(mic), 'with the tab\'s sound');
+        assert.strictEqual(made[0].fps, 30);
+        await r.stop();
+        assert.ok(cleared >= 1 && recorded.getVideoTracks()[0].stopped, 'stopping ends the pump');
+        // A camera on Firefox, and a shared tab on Chrome, record the stream itself.
+        const cam = ff.capture.record(new FakeStream([new FakeTrack('video')]), { maxSeconds: 5 });
+        assert.strictEqual(made.length, 1, 'a camera needs no pump');
+        cam.cancel();
+        const chrome = load({ extra: { document: fakeDoc } });
+        const t2 = new FakeTrack('video'); t2.getSettings = () => ({ displaySurface: 'browser' });
+        chrome.capture.record(new FakeStream([t2]), { maxSeconds: 5 }).cancel();
+        assert.strictEqual(made.length, 1, 'Chrome records the tab as it is');
+    }
 
     // ── Settings: this device, then the person ──
     t = load({ gum: async (c) => both(c) });
