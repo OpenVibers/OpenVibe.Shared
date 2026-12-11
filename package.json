@@ -20,6 +20,7 @@
     "./analytics/event": "./analytics/event.js",
     "./analytics/event.v1.json": "./docs/schemas/analytics-event.v1.json",
     "./analytics/privacy": "./analytics/privacy.js",
+    "./analytics/agents": "./analytics/agents.js",
     "./analytics/pg": "./analytics/pg.js",
     "./analytics/retention": "./analytics/retention.js",
     "./app-icon": "./app-icon.js",

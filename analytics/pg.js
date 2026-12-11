@@ -170,6 +170,8 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
     record(req, res, entryPath, responseTimeMs) {
         const recorded = super.record(req, res, entryPath, responseTimeMs);
         if (!recorded) return false;
+        // A bot is never a visitor (4.397.0, the owner 12-11: "how many humans versus bots there actually are").
+        if (this._lastIsBot) return true;
         // super._push queued a visitor keyed by the local hash; replace it with what the shared hash needs.
         const headers = req.headers || {};
         const nowMs = this._now();
@@ -315,6 +317,10 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
             for (const p of await this.db.many('SELECT DISTINCT hour FROM analytics_bot_api_hourly WHERE service = $1 AND hour >= $2', [this.service, sqlTime(nowMs - DAY)])) {
                 hours.add(p.hour);
             }
+            // 4.397.0: page views became people's only. Each pass also counts one older day again (from yesterday back over
+            // the 30 days raw events are kept), so the history reads the same way within a month of passes.
+            this._recount = this._recount == null ? 2 : this._recount;
+            if (this._recount <= 30) { days.add(dayOf(nowMs - this._recount * DAY)); this._recount += 1; }
             for (const h of hours) await this._aggregateHour(h);
             for (const d of days) await this._aggregateDay(d);
             await this.db.query('DELETE FROM analytics_visitor_days WHERE service = $1 AND day < $2', [this.service, today]);
@@ -329,7 +335,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const svc = this.service;
         const range = [svc, hourStart, nextHour];
         const stats = await this.db.maybe(`
-            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview') AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
+            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
                    COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms,
                    COUNT(*) FILTER (WHERE status_code >= 400) AS error_count
             FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at < $3`, range);
@@ -360,7 +366,7 @@ class AnalyticsTrackerPg extends AnalyticsTrackerCore {
         const range = [this.service, `${date} 00:00:00`, `${date} 23:59:59`];
         const svc = this.service;
         const stats = await this.db.maybe(`
-            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview') AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
+            SELECT COUNT(*) FILTER (WHERE event_type = 'pageview' AND is_bot = 0) AS pageviews, COUNT(*) FILTER (WHERE event_type = 'api_call') AS api_calls,
                    COUNT(*) FILTER (WHERE is_bot = 1) AS bot_hits, CAST(AVG(response_time_ms) AS integer) AS avg_response_ms,
                    COUNT(*) FILTER (WHERE status_code >= 400) AS error_count
             FROM analytics_events WHERE service = $1 AND created_at >= $2 AND created_at <= $3`, range);
