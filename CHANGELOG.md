@@ -12,6 +12,10 @@
   tags as run as soon as `readyState` left 'loading', but 'interactive' comes before the deferred scripts run, so the
   home's `ready` check found no `loadHome` and fetched `app-home.js` a second time. They count as run once
   DOMContentLoaded has begun (or the navigation entry says it has). Budget 6.8 KB brotli (measured 6.79).
+- **The Dock's Chat on a site that refuses Chat's frame** (`dock.js`; Codex, UI note #537, 12-11): most sites' CSP
+  `frame-src` names only themselves and the Network, so the frame to OpenVibe.Chat is refused before it is asked for,
+  and the panel waited 12 seconds before showing the list. The browser's `securitypolicyviolation` for Chat's origin
+  now shows the list at once. (Each site adds `https://openvibe.chat` to its frame-src to get Chat's app.)
 
 ## 4.405.0 - 2026-12-11
 

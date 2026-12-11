@@ -699,6 +699,15 @@
         frame.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
         frame.referrerPolicy = 'origin';
         const open = state().chat ? `/inbox/${encodeURIComponent(state().chat)}` : '/';
+        // A site whose CSP leaves Chat out of frame-src refuses the frame before it is asked for (12-11: most sites); the
+        // browser says so at once, and the list shows then, not after the 12-second wait.
+        if (!chatApp_.csp) {
+            chatApp_.csp = true;
+            document.addEventListener('securitypolicyviolation', (e) => {
+                if (/^(frame|child|default)-src/.test(String(e.effectiveDirective || e.violatedDirective || '')) && chatApp_.origin && String(e.blockedURI || '').indexOf(chatApp_.origin) === 0) chatAppFallback();
+            });
+        }
+        chatApp_.origin = origin;
         frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent(open)}`;
         const wait = h('div', 'ovdk-wait'); wait.append(h('span'));
         wrap.append(frame, wait);
