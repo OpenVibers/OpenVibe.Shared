@@ -273,7 +273,9 @@
             const d = el('details', 'ov-wallet-facts'), s = el('summary', '', 'What are Vibes?'), list = el('ul');
             const lines = [
                 'Credit for OpenVibe\'s own goods and services. Vibes you buy are for spending here and can\'t be withdrawn.',
-                perUsd === 100 && scale === 2 ? '1.00 Vibes is $1.00 of credit. When you add Vibes, the card fee is shown before you pay.' : 'Prices are shown in Vibes before you pay.',
+                // 12-11 (Vibes v2, the owner): whole Vibes again, 100 of them a dollar; at scale 2 the same par reads 1.00 = $1.00.
+                perUsd === 100 ? `${scale === 2 ? '1.00 Vibes is $1.00' : '100 Vibes is $1'} of credit. Every price is shown before you pay.` : 'Prices are shown in Vibes before you pay.',
+                'Your Vibes never expire.',
                 'Not a bank account: Vibes earn no interest and are not a deposit. Add what you plan to use.',
                 'Creators can cash out the tips they receive.',
             ];
