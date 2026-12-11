@@ -98,7 +98,7 @@
     }
 
     function copyText(text, btn) {
-        if (!canCopy) return;
+        if (!canCopy) return;   // compat: canCopy checks the Clipboard API
         navigator.clipboard.writeText(text).then(function () {
             var label = btn.querySelector('span') || btn;
             var was = label.textContent;

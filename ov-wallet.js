@@ -1,6 +1,17 @@
 /* The universal Wallet. Loaded by the navbar on first tap; bearer requests never send cookies. */
 (function (root) {
     'use strict';
+    // A purchase's idempotency key (12-11): crypto.randomUUID is missing on older Safari and WebViews, and the Buy button threw.
+    const newKey = () => {
+        if (root.OVCompat) return root.OVCompat.uuid();
+        const c = root.crypto;
+        if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+        const b = new Uint8Array(16);
+        if (c && typeof c.getRandomValues === 'function') c.getRandomValues(b); else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+        b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+        const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+        return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    };
     let active = null;
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     function amount(b) {
@@ -389,7 +400,7 @@
                     const vs = currency === 'vibes' && data.balances && data.balances.vibes ? Number(data.balances.vibes.scale) || 0 : 0;
                     const buy = button(`Buy · ${amount({ amount: price, scale: vs, currency })} ${word}`, async () => {
                         let attempt = pending.get(item.id);
-                        if (!attempt) { attempt = { currency, idempotency_key: root.crypto.randomUUID() }; pending.set(item.id, attempt); }
+                        if (!attempt) { attempt = { currency, idempotency_key: newKey() }; pending.set(item.id, attempt); }
                         if (attempt.currency !== currency) throw new Error('Retry this item in the currency you chose first.');
                         await request(`/api/v1/store/${encodeURIComponent(item.id)}/buy`, 'POST', attempt);
                         await Promise.all([refreshWallet(), refreshItems()]); render();

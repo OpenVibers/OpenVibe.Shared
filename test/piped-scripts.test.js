@@ -10,7 +10,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const pins = require('../scripts/pins');
 
-const PIPED = ['pin-drift.js', 'docs-status.js', 'floating-promises.js'];
+const PIPED = ['pin-drift.js', 'docs-status.js', 'floating-promises.js', 'browser-compat.js'];
 const root = path.join(__dirname, '..');
 for (const file of PIPED) {
     const src = fs.readFileSync(path.join(root, 'scripts', file), 'utf8');
