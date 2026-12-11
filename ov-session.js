@@ -3117,7 +3117,7 @@
                 // 4.305.0: the sheet opens at once; the models fill it when they are here (loadModels, usually already).
                 const priced = new Map();   // row id → { price, free }, kept with the pick for the price before it runs
                 const value = pick.model ? `${pick.model.source || 'openvibe'}|${pick.model.id}` : 'auto';
-                P.open({ anchor: ctxB, title: 'Model', search: true, value, searchLabel: 'Search models', load: async () => {
+                P.open({ anchor: ctxB, title: 'Model', search: true, wrap: true, value, searchLabel: 'Search models', load: async () => {
                     const d = await loadModels();
                     const sections = [{ title: '', rows: [{ id: 'auto', name: 'Auto', line: 'The best fit for what you ask, within your budget', svg: svgMarkup('spark') }] }];
                     for (const g of d.groups || []) {

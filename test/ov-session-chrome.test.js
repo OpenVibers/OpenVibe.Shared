@@ -210,6 +210,8 @@ const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
         assert.deepStrictEqual(await p.evaluate("[...document.querySelectorAll('.ovp.is-in .ovp-row b')].map((b) => b.textContent)"), ['Harness', 'Model', 'Way', 'Effort', 'Runs on', 'Works on', 'Your own setup'], 'grouped (4.311.0): who, how it thinks, where, your own; Your own setup last (4.283.0)');
         await p.evaluate("[...document.querySelectorAll('.ovp.is-in .ovp-row')].find((r) => r.textContent.startsWith('Model')).click()");
         await until(p, "!!document.querySelector('.ovp.is-in .ovp-row[data-id=\"openvibe|anthropic/claude-opus-5-5\"]')");
+        // UI note #497 (12-11): at 390 px Auto's line was cut ("The best fit for what you ask, wi…"): it wraps, whole.
+        assert.ok(await p.evaluate("(() => { const s = document.querySelector('.ovp.is-in .ovp-row[data-id=\"auto\"] .ovp-t small'); return !!s && s.scrollWidth <= s.clientWidth + 1 && s.scrollHeight <= s.clientHeight + 1; })()"), 'Auto\'s line is whole at 390 px');
         await p.evaluate("document.querySelector('.ovp.is-in .ovp-row[data-id=\"openvibe|anthropic/claude-opus-5-5\"]').click()");
         await until(p, "document.querySelector('.ovse-ctx span').textContent === 'Any agent · Opus 5.5'");
         await until(p, "!document.querySelector('.ovp')");
