@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.404.0 - 2026-12-11
+
+- **The wallet sells Vibes v2's packs** (the owner, 12-11: "you never migrated the vibes back to the different conversion
+  rate"; Billing #442 prices by pack).
+  - Add Vibes shows the packs as buttons: 500, 1,000, 2,500, 5,000, 10,000 and 25,000 Vibes, the Vibes over the price.
+  - A pack fills the box and is marked.
+  - The total says what is in the price: "Total $11.49: $10.00 of credit + $1.49 for payment processing and running
+    OpenVibe. One price, whichever way you pay."
+  - At par (one price tier) there are no packs.
+  - The terms' Vibes line: 100 Vibes = $1 of credit, and Vibes never expire.
+  - Test: `wallet-packs-chrome`.
+
 ## 4.403.0 - 2026-12-11
 
 - **Back steps out of the menu one layer at a time, and never leaves the page first** (the owner, 12-11: "if you have one

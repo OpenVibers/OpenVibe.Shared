@@ -24,7 +24,16 @@ const wallet = {
         { id: 'b', at: '2026-11-08T10:00:00Z', kind: 'vibes', amount: '-25', label: 'for a tip to @alice', subject: { name: '@alice', url: 'https://openvibe.live/@alice' }, site: 'OpenVibe', detail: '' },
     ],
 };
-function fixture({ changes = false, changeNet = 5 } = {}) {
+// Vibes v2 (12-11): whole Vibes and Billing's six packs, the way Billing answers since #442.
+const V2_TIERS = [{ min: 25000, usd_per_bit: 0.0105396 }, { min: 10000, usd_per_bit: 0.010549 }, { min: 5000, usd_per_bit: 0.010998 },
+    { min: 2500, usd_per_bit: 0.011196 }, { min: 1000, usd_per_bit: 0.01149 }, { min: 0, usd_per_bit: 0.01198 }];
+function v2Wallet() {
+    const w = JSON.parse(JSON.stringify(wallet));
+    w.balances.vibes.scale = 0;
+    w.checkout.vibes = { minimum: 500, maximum: 10000000, bits_per_usd: 100, scale: 0, price_tiers: V2_TIERS, creator_receives_pct: 100, processing_fee: { pct: 0, cents: 0 } };
+    return w;
+}
+function fixture({ changes = false, changeNet = 5, v2 = false } = {}) {
     const calls = [], owned = new Set([definitions[1].id]);
     let slots = {}, base, readCursor = null;
     const server = http.createServer(async (req, res) => {
@@ -46,7 +55,7 @@ function fixture({ changes = false, changeNet = 5 } = {}) {
                 }
                 return json({ opencoins: { currency: 'opencoins', net: readCursor ? 0 : changeNet, cursor: 42, moves: readCursor ? [] : [{ id: 42, at: '2026-11-11T12:00:00Z', delta: changeNet, label: 'For a quest' }] }, vibes: null, channel_points: null });
             }
-            if (pathname === '/api/v1/me/wallet') return json(wallet);
+            if (pathname === '/api/v1/me/wallet') return json(v2 ? v2Wallet() : wallet);
             if (pathname === '/api/v1/store') return json({ items: definitions.map((d, i) => ({ ...d, preview: d.art, prices: { vibes: (i + 1) * 50, coins: (i + 1) * 250 }, available: true, owned: owned.has(d.id), slots: [d.kind.split('.')[1]], surfaces: [{ surface: 'chat' }, { surface: 'profile' }] })) });
             if (pathname === '/api/v1/me/items') return json({ subject, instances: definitions.filter((d) => owned.has(d.id)).map((d) => ({ id: d.id.replace('itd_', 'inv_'), definition_id: d.id, state: 'owned' })), definitions: Object.fromEntries(definitions.map((d) => [d.id, d])), next_cursor: null });
             if (pathname.endsWith('/equipped')) { if (body) slots = { ...slots, [`${body.kind}:${body.slot}`]: body.instance_id ? { instance_id: body.instance_id } : null }; return json({ subject, slots }); }
