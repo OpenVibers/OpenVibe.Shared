@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.407.0 - 2026-12-11
+
+- **A count beside a title is not a search suggestion** (`ov-trending.js`; seen 12-11 on openvibe.network at 390 px: the
+  home's search box offered "Latest recordings 4", from `<h3><span>Latest recordings</span><em class="now-n">4</em></h3>`).
+  A title's child that is only a number (4, 1.2k, +6, 58%) is left out of the page's own suggestions, whatever its class;
+  a number in the title's own words stays ("Top 10 picks"). `OVTrending.pageItems(input)` is public, for a page's tests.
+  Test: trending-page-titles-chrome.
+
 ## 4.406.0 - 2026-12-11
 
 - **A recording's Stop always ends** (`ov-capture.js` `record()`; Codex's QA, 12-11: on openvibe.video/record, Firefox
