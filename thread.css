@@ -31,6 +31,11 @@
     padding: 6px max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px));
     background: color-mix(in srgb, var(--bg-primary, #0a0f1c) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid transparent; }
 .ovt-head.is-stuck { border-bottom-color: var(--ovt-line); }
+/* UI note #508 (12-11): a long transcript scrolled under the bar and the thread's head, and showed through both (84 % and
+   88 % with a blur, which a screen capture and a slow phone draw without). On a thread page both are solid; a new chat's
+   start screen keeps its clear head (its own rule). */
+body:has(.ovt) .openvibe-navbar:not(.ovnav-top) { background-color: var(--bg-secondary, #252530); }
+.ovt-head { background: var(--bg-primary, #0a0f1c); }
 .ovt-title { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 650; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovt-btn { flex: none; display: grid; place-items: center; width: 40px; height: 40px; box-sizing: border-box; padding: 0; border-radius: 12px; border: 0; background: none; color: var(--text-secondary, #b4c0d4); cursor: pointer; text-decoration: none; }
 .ovt-btn:hover, .ovt-btn:focus-visible { background: var(--bg-hover, color-mix(in srgb, var(--text-primary, #fff) 6%, transparent)); color: var(--text-primary, #e6edf7); }
