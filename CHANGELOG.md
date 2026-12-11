@@ -1,5 +1,30 @@
 # Changelog
 
+## 4.405.0 - 2026-12-11
+
+- **Chat is OpenVibe.Chat's own app** (the owner, 12-11: "Just use openvibe.chat, like use the interface from there … make
+  sure that it just uses the same code unified from openvibe.chat … the left sidebar … call people").
+  - On every site but OpenVibe.Chat itself, the Dock's Chat panel (the menu's Chat door on a phone, the floating Dock on
+    a computer) is Chat's app in a frame (OpenVibe.Chat `/embed/app`), signed in as you: the frame says hello, and the
+    answer is your token, posted only to Chat's origin and only to that frame.
+  - A browser that keeps no sign-in in a frame, or a frame that never answers in 12 s, gets the list of conversations,
+    as before. `chatApp: false` keeps the list.
+  - The menu has no search box in the Chat door (the owner: "Delete the search at the top when you're in this chat
+    tab"); Chat has its own.
+- **What is running is one slim live line in Vibe** (the owner, 12-11: "these sessions, like little UI with running …
+  it's been running 17 hours … ugly, it's stuck. Improve it").
+  - The menu's Vibe shows a running step as one row like a now-playing bar (78 px; the card was 225 px): its title and
+    "Code · running for 25 min", a Stop button; a tap opens its session in Vibe (a Codes task or an Actor run).
+  - A step with no news in over two hours says so in amber ("Code · no news for 17 h") instead of breathing.
+  - The Dock's own Agents panel keeps the full card.
+- **Add Vibes opens every time.** A tap on Add Vibes in the wallet's first moment was undone when the items arrived and
+  the sheet drew itself again; an open checkout now stays through a redraw.
+- **The Feed's search is a button among its suggestions** (the owner, 12-11: "search input doesn't need to be on all the
+  pages … the search button where all these suggestions are … little animation").
+  - On the Feed the box is tucked away; the first suggestion is a search button that brings it back, with an animation,
+    ready to type. Typing or results keep it out.
+  - In the Vibe door the box is gone too: Vibe's own composer is the box.
+
 ## 4.404.0 - 2026-12-11
 
 - **The wallet sells Vibes v2's packs** (the owner, 12-11: "you never migrated the vibes back to the different conversion

@@ -98,6 +98,31 @@
             '.ovdt-chips::-webkit-scrollbar{display:none}',
             '.ovdt-fold{width:100%;text-align:left;min-height:44px;margin:0 0 8px;padding:0 14px;border-radius:12px;border:1px dashed var(--border,rgba(255,255,255,.16));background:transparent;color:var(--text-secondary,#a8b3c4);font:inherit;font-weight:650;cursor:pointer}',
             '.ovdt-card.ovdt-focus{border-color:color-mix(in srgb,var(--accent,#3b82f6) 55%,transparent)}',
+            // 4.405.0, the live line (quiet: the menu's Vibe; the owner, 12-11: "these sessions, like little UI with running
+            // … ugly, it's stuck. Improve it"): one slim row like a now-playing bar, not a quarter of the phone.
+            '.ovdt.is-quiet{padding:6px 12px 2px}',
+            '.ovdt-live{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-height:56px;padding:6px 6px 6px 12px;border-radius:16px;color:inherit;text-decoration:none;cursor:pointer;background:color-mix(in srgb,var(--accent,#3b82f6) 9%,transparent);border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 26%,var(--border,rgba(255,255,255,.1)));animation:ovdt-in .32s cubic-bezier(.2,.9,.25,1) both;transition:transform .12s ease,background .2s ease}',
+            '.ovdt-live:active{transform:scale(.985)}',
+            '@media (hover:hover){.ovdt-live:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent)}}',
+            '.ovdt-live:focus-visible{outline:2px solid var(--accent-light,var(--accent,#3b82f6));outline-offset:2px}',
+            '.ovdt-live-dot{position:relative;width:12px;height:12px;border-radius:50%;background:var(--accent,#3b82f6)}',
+            '.ovdt-live-dot::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid currentColor;color:var(--accent,#3b82f6);opacity:0;animation:ovdt-ring 1.8s ease-out infinite}',
+            '.ovdt-live-t{display:grid;gap:1px;min-width:0}',
+            '.ovdt-live-t b{font-size:14.5px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}',
+            '.ovdt-live-t small{font-size:12.5px;color:var(--text-muted,#93a0b4)}',
+            '.ovdt-live.is-stale{background:color-mix(in srgb,var(--warning,#f5a524) 8%,transparent);border-color:color-mix(in srgb,var(--warning,#f5a524) 32%,var(--border,rgba(255,255,255,.1)))}',
+            '.ovdt-live.is-stale .ovdt-live-dot{background:var(--warning,#f5a524)}',
+            '.ovdt-live.is-stale .ovdt-live-dot::after{display:none}',
+            '.ovdt-live.is-stale small{color:color-mix(in srgb,var(--warning,#f5a524) 75%,var(--text-primary,#ececf1))}',
+            '.ovdt-live-acts{display:flex;gap:4px}',
+            '.ovdt-live-btn{display:inline-grid;place-items:center;min-width:44px;height:44px;padding:0 10px;border-radius:12px;border:0;background:transparent;color:var(--text-secondary,#a8b3c4);font:inherit;font-size:13px;font-weight:700;cursor:pointer}',
+            '.ovdt-live-btn.is-stop{color:var(--danger-light,#f87171)}',
+            '.ovdt-live-btn svg{width:18px;height:18px}',
+            '@media (hover:hover){.ovdt-live-btn:hover{background:color-mix(in srgb,var(--text-primary,#ececf1) 8%,transparent)}}',
+            '.ovdt-live-btn:disabled{opacity:.5}',
+            '@keyframes ovdt-in{from{opacity:0;transform:translateY(calc(-8px * var(--ov-move,1)))}}',
+            '@keyframes ovdt-ring{0%{opacity:.55;transform:scale(.6)}100%{opacity:0;transform:scale(1.5)}}',
+            'html[data-ov-motion=off] .ovdt-live,html[data-ov-motion=off] .ovdt-live-dot::after{animation:none}',
             '.ovdt-empty{color:var(--text-muted,#93a0b4);padding:4px 2px 6px}',
             '.ovdt-card.ovdt-empty{padding:12px 14px}',
             '.ovdt-link{color:color-mix(in srgb,var(--accent,#3b82f6) 72%,var(--text-primary,#ececf1));font-weight:650;text-decoration:none}',
@@ -174,9 +199,75 @@
             return o;
         }
 
+        /** How long ago, in words: "17 h", "3 min". */
+        function span(ms) {
+            const m = Math.max(1, Math.round(ms / 60000));
+            if (m < 60) return m + ' min';
+            const hrs = Math.round(m / 60);
+            return hrs < 48 ? hrs + ' h' : Math.round(hrs / 24) + ' days';
+        }
+        // A step that has said nothing for this long is not "running" to the reader: it says so, in amber, without the
+        // breathing dot (the owner, 12-11: a Codes task showed RUNNING for 17 h while nothing ran).
+        const STALE_MS = 2 * 3600 * 1000;
+        function stopButton(className, label) {
+            const stop = el(doc, 'button', className, label);
+            stop.type = 'button';
+            stop.addEventListener('click', async (e) => {
+                e.preventDefault(); e.stopPropagation();
+                stop.disabled = true;
+                const auth = await bearer();
+                try { await api('/api/v1/agent/kill-switch', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) }, body: JSON.stringify({ action: 'stop' }) }); } catch (err) { /* the panel refreshes either way */ }
+                refresh();
+            });
+            return stop;
+        }
+        /** The menu's Vibe (quiet): one slim live line; a tap opens the session (opts.onOpen), else the step's own page. */
+        function renderLive(now) {
+            const open = typeof opts.onOpen === 'function' ? opts.onOpen : null;
+            const href = /^https:\/\//.test(String(now.link || '')) ? String(now.link) : '';
+            const line = el(doc, href ? 'a' : 'div', 'ovdt-live');
+            if (href) line.href = href;
+            else { line.setAttribute('role', 'button'); line.tabIndex = 0; }
+            const last = Date.parse(now.updated_at || now.started_at || '') || Date.now();
+            const quietFor = Date.now() - last;
+            const stale = quietFor > STALE_MS;
+            if (stale) line.classList.add('is-stale');
+            const dot = el(doc, 'span', 'ovdt-live-dot');
+            dot.setAttribute('aria-hidden', 'true');
+            const text = el(doc, 'span', 'ovdt-live-t');
+            text.appendChild(el(doc, 'b', null, String(now.title || word(now.mode))));
+            const started = Date.parse(now.started_at || '');
+            text.appendChild(el(doc, 'small', null, stale
+                ? word(now.mode) + ' · no news for ' + span(quietFor)
+                : word(now.mode) + ' · running' + (Number.isFinite(started) ? ' for ' + span(Date.now() - started) : '')));
+            const acts = el(doc, 'span', 'ovdt-live-acts');
+            const stop = stopButton('ovdt-live-btn is-stop', '');
+            stop.setAttribute('aria-label', 'Stop');
+            stop.title = 'Stop';
+            const NS = 'http://www.w3.org/2000/svg';
+            const svg = doc.createElementNS(NS, 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+            const sq = doc.createElementNS(NS, 'rect');
+            [['x', '6.5'], ['y', '6.5'], ['width', '11'], ['height', '11'], ['rx', '2.5'], ['fill', 'currentColor']].forEach(([k, v]) => sq.setAttribute(k, v));
+            svg.appendChild(sq);
+            stop.appendChild(svg);
+            acts.appendChild(stop);
+            line.append(dot, text, acts);
+            line.setAttribute('aria-label', (stale ? 'No news: ' : 'Running: ') + String(now.title || ''));
+            const go = (e) => {
+                if (!open) return;
+                if (e) e.preventDefault();
+                try { open(now); } catch (err) { if (href) doc.defaultView.location.assign(href); }
+            };
+            line.addEventListener('click', go);
+            line.addEventListener('keydown', (e) => { if (!href && (e.key === 'Enter' || e.key === ' ')) go(e); });
+            nowBox.appendChild(line);
+        }
+
         function renderNow(now) {
             nowBox.textContent = '';
             nowHead.hidden = false;
+            if (now && quiet) { nowHead.hidden = true; renderLive(now); return; }
             if (!now) {
                 if (quiet) { nowHead.hidden = true; return; }
                 nowBox.appendChild(el(doc, 'div', 'ovdt-card ovdt-empty', 'Your agent is idle. Ask it something in Talk.'));

@@ -9,6 +9,8 @@ const path = require('path');
 const h = require('../browser-harness');
 const { eventually } = h;
 const { fixture } = require('./helpers/wallet-fixture');
+// 12-11: the sheet and its checkout load their parts on demand; on a busy runner (the Forge, two Chrome tests at once)
+// that took past the 5 s default twice, so the first waits get 15 s.
 if (!h.findChrome()) { console.log('wallet-packs-chrome: skipped (Chrome unavailable)'); process.exit(0); }
 (async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-wallet-packs-'));
@@ -17,9 +19,9 @@ if (!h.findChrome()) { console.log('wallet-packs-chrome: skipped (Chrome unavail
         const p = await h.openPage(browser, await browser.newContext(), { width, height: 900 });
         await p.goto(base, { maxMs: 5000 });
         await p.evaluate(`document.querySelector('[data-chip-id]').click()`);
-        await eventually(async () => assert.ok(await p.evaluate(`!![...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Add Vibes')`), 'the wallet opened'));
+        await eventually(async () => assert.ok(await p.evaluate(`!![...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Add Vibes')`), 'the wallet opened'), { timeout: 15000 });
         await p.evaluate(`[...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Add Vibes').click()`);
-        await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout')`), 'Buy Vibes opened'));
+        await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout')`), 'Buy Vibes opened'), { timeout: 15000 });
         return p;
     };
     try {
@@ -28,7 +30,7 @@ if (!h.findChrome()) { console.log('wallet-packs-chrome: skipped (Chrome unavail
         for (const width of [390, 1280]) {
             const p = await open(base, width);
             await eventually(async () => assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ov-wallet-pack')].map((b) => b.innerText.replace(/\\s+/g, ' ').trim())`),
-                ['500 Vibes $5.99', '1,000 Vibes $11.49', '2,500 Vibes $27.99', '5,000 Vibes $54.99', '10,000 Vibes $105.49', '25,000 Vibes $263.49'], `the six packs at ${width}`));
+                ['500 Vibes $5.99', '1,000 Vibes $11.49', '2,500 Vibes $27.99', '5,000 Vibes $54.99', '10,000 Vibes $105.49', '25,000 Vibes $263.49'], `the six packs at ${width}`), { timeout: 15000 });
             assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet-checkout input[type=number]').value`), '500', 'the smallest pack to start');
             await p.evaluate(`[...document.querySelectorAll('.ov-wallet-pack')][1].click()`);
             await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet-checkout input[type=number]').value`), '1000', 'a pack fills the box'));
