@@ -11,6 +11,12 @@
     as before. `chatApp: false` keeps the list.
   - The menu has no search box in the Chat door (the owner: "Delete the search at the top when you're in this chat
     tab"); Chat has its own.
+- **What is running is one slim live line in Vibe** (the owner, 12-11: "these sessions, like little UI with running …
+  it's been running 17 hours … ugly, it's stuck. Improve it").
+  - The menu's Vibe shows a running step as one row like a now-playing bar (78 px; the card was 225 px): its title and
+    "Code · running for 25 min", a Stop button; a tap opens its session in Vibe (a Codes task or an Actor run).
+  - A step with no news in over two hours says so in amber ("Code · no news for 17 h") instead of breathing.
+  - The Dock's own Agents panel keeps the full card.
 - **The Feed's search is a button among its suggestions** (the owner, 12-11: "search input doesn't need to be on all the
   pages … the search button where all these suggestions are … little animation").
   - On the Feed the box is tucked away; the first suggestion is a search button that brings it back, with an animation,

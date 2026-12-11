@@ -2437,7 +2437,12 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             base: `${net}/api/frame`, token: () => ctx.token, me, sibling: ctx.sibling,
             actor: true, codes: true, searchOutside: true, actions: { base: net }, starters: VIBE_STARTERS,
             title: 'Vibe', placeholder: 'Ask anything, or describe what to build',
-            top: (slot) => lend(slot, { tab: 'agent', part: 'live' }),
+            // 4.405.0: the live line opens its session here (a Codes task or an Actor run); anything else, its own page.
+            top: (slot) => lend(slot, { tab: 'agent', part: 'live', open: (now) => {
+                const product = String((now && now.product) || '');
+                if (runView && typeof runView.open === 'function' && now && now.ref && /^(codes|actor)$/.test(product)) return runView.open(`${product}:${now.ref}`);
+                if (now && /^https:\/\//.test(String(now.link || ''))) location.assign(String(now.link));
+            } }),
             // 4.288.0: the page hears its sessions (an agent button waits for its answer: ov-agent.js).
             onEvent: (type, data) => {
                 // Back from a session goes to the sessions on a phone (12-11, the owner: "make back button go back in this GUI").

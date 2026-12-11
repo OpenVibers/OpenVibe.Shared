@@ -48,6 +48,7 @@
 
     let bodyEl = null, inline = null, panelEpoch = 0, o = {}, doc = null, tab = 'vibe', saveT = 0, pending = {};
     let part = null;   // 'top': only the top of the Agents panel is lent (mountInto … part: 'top', 4.225.0)
+    let partOpen = null;   // 4.405.0: what a tap on the live line opens (the menu's Vibe opens the session)
     const mounts = {};
 
     const state = () => (doc && doc.state) || DEFAULT_STATE;
@@ -93,7 +94,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '0f08ffef9e14', 'ov-tabs.js': '0e8a449da361', 'dock-vibe.js': 'dc6375ca06a4', 'dock-code.js': 'ff5ce01c6933', 'dock-mount.js': 'fb07dccadb8c', 'dock-runs.js': 'b2b62ef6a125', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '4b98cbf639ce', 'dock-timeline.js': '565644ed5237', 'dock-actor.js': 'd5a4224a8dfa', 'dock-agent.js': '1b90d8b71401', 'dock-timer.js': 'f662843a28ca', 'dock-share.js': 'e83b2e27b3ef', 'dock-card.js': '2643c20b0016', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '98fed0262c87' };
+    const DOCK_REV = { 'ov-chat-cards.js': '0f08ffef9e14', 'ov-tabs.js': '0e8a449da361', 'dock-vibe.js': 'dc6375ca06a4', 'dock-code.js': 'ff5ce01c6933', 'dock-mount.js': 'fb07dccadb8c', 'dock-runs.js': 'b2b62ef6a125', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '4b98cbf639ce', 'dock-timeline.js': 'c0e39a41c483', 'dock-actor.js': 'd5a4224a8dfa', 'dock-agent.js': '1b90d8b71401', 'dock-timer.js': 'f662843a28ca', 'dock-share.js': 'e83b2e27b3ef', 'dock-card.js': '2643c20b0016', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '98fed0262c87' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -583,7 +584,7 @@
      * agent's live view (K-D3; it hides itself when there is none). Each loads on its own. */
     function agentTop(id, panel, epoch) {
         load('dock-timeline.js', () => !!(root.OpenVibeDockTimeline && root.OpenVibeDockTimeline.mount)).then((on) => {
-            if (on && epoch === panelEpoch && !mounts[id + 'Timeline'] && panel.isConnected && panelActive(id)) mounts[id + 'Timeline'] = root.OpenVibeDockTimeline.mount(panel.querySelector('.ovdk-timeline'), { quiet: part === 'live', token: o.token, base: directBase(o.actorBase), frameBase: frameBase(), active: () => panelActive('agent'), focus: () => o.task || null });
+            if (on && epoch === panelEpoch && !mounts[id + 'Timeline'] && panel.isConnected && panelActive(id)) mounts[id + 'Timeline'] = root.OpenVibeDockTimeline.mount(panel.querySelector('.ovdk-timeline'), { quiet: part === 'live', onOpen: part === 'live' ? partOpen : null, token: o.token, base: directBase(o.actorBase), frameBase: frameBase(), active: () => panelActive('agent'), focus: () => o.task || null });
         });
         if (panel.querySelector('.ovdk-actor')) load('dock-actor.js', () => !!(root.OpenVibeDockActor && root.OpenVibeDockActor.mount)).then((on) => {
             if (on && epoch === panelEpoch && !mounts[id + 'Actor'] && panel.isConnected && panelActive(id)) mounts[id + 'Actor'] = root.OpenVibeDockActor.mount(panel.querySelector('.ovdk-actor'), { token: o.token, base: directBase(o.actorBase), frameBase: frameBase(), networkBase: o.apiBase || 'https://openvibe.network', active: () => panelActive('agent') });
@@ -2026,7 +2027,7 @@
 
     let mountHandle = null;
     /** Place the same panel body under another sheet's head. The helper and its layout load on first use. */
-    function mountInto(host, { tab: first = 'vibe', part: lend = null } = {}) {
+    function mountInto(host, { tab: first = 'vibe', part: lend = null, open: lendOpen = null } = {}) {
         if (!(host instanceof Element)) throw new TypeError('mountInto needs a host element');
         if (mountHandle) mountHandle.destroy();
         let api = null, gone = false, wanted = first;
@@ -2037,10 +2038,10 @@
         mountHandle = handle;
         load('dock-mount.js', () => !!root.OpenVibeDockMount).then((ok) => {
             if (ok && !gone) api = root.OpenVibeDockMount.mount(host, wanted, {
-                start(wrap) { if (!bodyEl) build(); part = lend === 'top' || lend === 'live' ? lend : null; wrap.classList.toggle('ovdk-part-top', !!part); inline = wrap; wrap.append(bodyEl); },
+                start(wrap) { if (!bodyEl) build(); part = lend === 'top' || lend === 'live' ? lend : null; partOpen = typeof lendOpen === 'function' ? lendOpen : null; wrap.classList.toggle('ovdk-part-top', !!part); inline = wrap; wrap.append(bodyEl); },
                 // A lent top is not a place the person chose: the menu's Vibe remembers its own (remember()).
                 show(id) { setTab(id, part !== 'top'); },
-                end() { disposePanel(); inline = null; part = null; if (bodyEl) bodyEl.remove(); paintStatus(); },
+                end() { disposePanel(); inline = null; part = null; partOpen = null; if (bodyEl) bodyEl.remove(); paintStatus(); },
             });
         });
         return handle;
