@@ -433,10 +433,10 @@
                 const url = event.subject && event.subject.url;
                 if (url && /^https:\/\//.test(url)) {
                     // The link is the reason and its line together: one target of a thumb's size, no underline across the row.
-                    const a = el('a'); a.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`));
+                    const a = el('a'); a.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`)); a.title = event.label;
                     a.href = url; a.target = '_blank'; a.rel = 'noopener';
                     info.append(a);
-                } else info.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`));
+                } else { info.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`)); info.title = event.label; }
                 // A line in dollars (an AI or desktop charge, in billionths) reads as Vibes at par: they are the same money
                 // (4.378.0); a charge under a cent keeps four places so it never reads as 0.00.
                 const atPar = (n) => { const v = Number(n) / 1e9; return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: v !== 0 && Math.abs(v) < 0.01 ? 4 : 2 }); };

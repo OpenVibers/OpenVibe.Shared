@@ -33,6 +33,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
             for (const said of ['Your credit balance', '$4.00 of credit', 'What are Vibes?', 'Free points']) assert(metrics.text.includes(said), said);
             // A Vibes line is in hundredths at par: the 25 of a tip read 0.25 Vibes, never 25 (12-11).
             assert(/-0\.25 Vibes/.test(metrics.text) && !/-25 Vibes/.test(metrics.text), 'a Vibes line at its scale');
+            // UI note #500 (12-11): an activity reason was one cut line on a phone ("For the quest …"); it wraps, whole.
+            assert(await p.evaluate(`[...document.querySelectorAll('.ov-wallet-act-t strong')].every((s) => s.scrollHeight <= s.clientHeight + 1 && s.scrollWidth <= s.clientWidth + 1)`), 'activity reasons are whole');
             assert(await p.evaluate(`[...document.querySelectorAll('.ov-wallet-facts li')].some(li => /not a bank account/i.test(li.textContent))`), 'the facts say what Vibes are not'); assert(!metrics.text.includes('Top up') && !metrics.text.includes('Real money for AI'), 'Vibes are the balance: no second Balance card (4.378.0)'); assert(!(await p.evaluate(`!!document.querySelector('.ov-wallet-balance.is-balance')`))); assert(/−?-?0\.0042 Vibes/.test(metrics.text) && !/\$0\.00/.test(metrics.text), 'an AI charge in dollars reads as Vibes at par');
             assert(/for the quest Publish a video/i.test(metrics.text), 'a money reason is a sentence, not a key (4.221.0: drawn with its first letter up)');
             assert(!/quest:publish|Daily quest completed/.test(metrics.text));
