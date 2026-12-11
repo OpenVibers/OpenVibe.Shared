@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.400.0 - 2026-12-11
+
+- **A site publishes its newest public things for the one feed, one way: `openvibe-shared/feed-source`** (the owner,
+  12-11: the feed "is missing stuff and missing some sites and missing some data … made more modular and useful"; 11 of
+  61 sites put anything in the feed in a week). `createFeedSource({ site, siteName, origin, list })` answers
+  `GET /api/v1/feed/public`: id, type, kind, title, text, an https address on the site, picture, actor, time and counts;
+  a private thing, an off-site or http address, a bad id, no title or no time leaves that row out, never the list;
+  public, CORS *, 60 s, an ETag (304, weak tags too); a failing list answers 503. Network reads every open site with it
+  (Network #1338), so a site joins the feed by publishing its list (#736).
+
 ## 4.399.0 - 2026-12-11
 
 - **Every card that is one thing can be replied to** (the owner, 12-11: "the feed also, you should be able to comment on
