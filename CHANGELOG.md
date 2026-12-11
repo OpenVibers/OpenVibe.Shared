@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.406.0 - 2026-12-11
+
+- **A recording's Stop always ends** (`ov-capture.js` `record()`; Codex's QA, 12-11: on openvibe.video/record, Firefox
+  sharing a still tab, Stop froze at 0:20 with the red square up and no review). Firefox may never send its `stop` event
+  when the shared source sent no new frame; Stop now asks for the data so far, and if `stop` has not come four seconds
+  later, the pieces recorded so far are the clip. The clip's length is the time Stop was pressed. The automatic stop at
+  the time limit and Cancel go the same way.
+
 ## 4.405.0 - 2026-12-11
 
 - **Chat is OpenVibe.Chat's own app** (the owner, 12-11: "Just use openvibe.chat, like use the interface from there … make

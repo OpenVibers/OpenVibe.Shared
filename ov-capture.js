@@ -276,27 +276,42 @@
         const chunks = [];
         const max = Math.max(1, Number(o.maxSeconds) || 60);
         const started = Date.now();
-        let ticker = 0, limit = 0, done = null, cancelled = false;
-        const seconds = () => Math.min(max, Math.round((Date.now() - started) / 100) / 10);
+        let ticker = 0, limit = 0, guard = 0, done = null, cancelled = false, settled = false, stoppedAt = 0, settleNow = () => {};
+        const seconds = () => Math.min(max, Math.round(((stoppedAt || Date.now()) - started) / 100) / 10);
         const finished = new Promise((resolve, reject) => {
-            rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-            rec.onerror = (e) => reject((e && e.error) || new Error('The recording failed'));
-            rec.onstop = () => {
-                root.clearInterval(ticker); root.clearTimeout(limit);
+            const settle = () => {
+                if (settled) return;
+                settled = true;
+                root.clearInterval(ticker); root.clearTimeout(limit); root.clearTimeout(guard);
                 if (cancelled) { resolve(null); return; }
                 const blob = new root.Blob(chunks, { type: (mimeType || rec.mimeType || `${kind}/webm`).split(';')[0] });
                 emit('recorded', { blob, seconds: seconds() });
                 resolve(blob);
             };
+            rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+            rec.onerror = (e) => { if (settled) return; settled = true; root.clearInterval(ticker); root.clearTimeout(limit); root.clearTimeout(guard); reject((e && e.error) || new Error('The recording failed')); };
+            rec.onstop = settle;
+            // Firefox may never send 'stop' when the source sent no new frame for a while (a still tab or window shared:
+            // 12-11, Stop froze at 0:20 on openvibe.video/record). Four seconds after a stop, what was recorded is the clip.
+            settleNow = settle;
         });
+        const askStop = () => {
+            if (stoppedAt) return;
+            stoppedAt = Date.now();
+            if (rec.state !== 'inactive') {
+                try { rec.requestData(); } catch (e) { /* not recording */ }
+                try { rec.stop(); } catch (e) { /* already stopping */ }
+            }
+            if (!settled) guard = root.setTimeout(() => settleNow(), 4000);
+        };
         rec.start(1000);
         ticker = root.setInterval(() => emit('recording', { seconds: seconds() }), 500);
-        limit = root.setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, max * 1000);
+        limit = root.setTimeout(askStop, max * 1000);
         return {
             mimeType: mimeType || rec.mimeType || '',
             seconds,
-            stop() { if (!done) { done = finished; if (rec.state !== 'inactive') rec.stop(); } return done; },
-            cancel() { cancelled = true; if (rec.state !== 'inactive') rec.stop(); },
+            stop() { if (!done) { done = finished; askStop(); } return done; },
+            cancel() { cancelled = true; askStop(); },
         };
     }
 
