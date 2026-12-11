@@ -24,9 +24,12 @@ const res = (status = 200) => ({ statusCode: status });
     assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_events')), 0, 'nothing written before the flush');
     b.record(req('/about', '203.0.113.7'), res(), '/about', 20);                      // the same visitor, another process
     a.record(req('/api/v1/x', '198.51.100.2', { user: { id: 1 } }), res(500), '/api/v1/x', 40);
+    // A crawler's page view (4.397.0): a bot hit, never a page view.
+    a.record(req('/about', '198.51.100.30', { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)' } }), res(), '/about', 9);
     assert.strictEqual(a.record(req('/about', '192.0.2.9', { headers: { dnt: '1' } }), res(), '/about', 5), false, 'DNT records nothing');
     await a.flush(); await b.flush();
-    assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_events')), 3);
+    assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_events')), 4);
+    assert.strictEqual(await db.value("SELECT bot_type FROM analytics_events WHERE is_bot = 1"), 'ai_crawler', 'recorded by its kind');
     assert.strictEqual(Number(await db.value("SELECT COUNT(*) FROM analytics_events WHERE ip IS NOT NULL OR user_id IS NOT NULL OR city IS NOT NULL")), 0, 'no personal columns');
     assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_visitor_days')), 2, 'one visitor across both processes, plus the signed-in one');
     assert.strictEqual(Number(await db.value('SELECT COUNT(*) FROM analytics_day_salts')), 1, 'one shared salt for the day');
@@ -34,6 +37,8 @@ const res = (status = 200) => ({ statusCode: status });
     await a.aggregate();
     const h = await db.maybe("SELECT pageviews, api_calls, unique_visitors, unique_users, error_count FROM analytics_hourly WHERE service = 'network'");
     assert.deepStrictEqual([h.pageviews, h.api_calls, h.unique_visitors, h.unique_users, h.error_count].map(Number), [2, 1, 2, 1, 1]);
+    const d = await db.maybe("SELECT pageviews, bot_hits FROM analytics_daily WHERE service = 'network'");
+    assert.deepStrictEqual([d.pageviews, d.bot_hits].map(Number), [2, 1], 'the crawler is a bot hit, not a page view, by the day too');
 
     const stats = await a.getStats({ hours: 6 });
     assert.strictEqual(Number(stats.summary.total_pageviews), 2);
@@ -80,7 +85,7 @@ const res = (status = 200) => ({ statusCode: status });
     const ins = (isBot, at) => db.query(`INSERT INTO analytics_events (service, event_type, path, is_bot, created_at) VALUES ('botdays', 'pageview', '/', $1, $2)`, [isBot, at]);
     await ins(1, '2026-09-29 12:00:00'); await ins(0, '2026-09-29 12:00:00'); await ins(1, '2026-10-06 12:00:00');
     const bp = await pruneRawEventsPg(db, { days: 30, botDays: 7, now: () => Date.parse('2026-10-07T00:00:00Z') });
-    assert.strictEqual(bp.removed, 1, 'only the bot row older than 7 days');
+    assert.strictEqual(bp.removed, 2, 'only the bot rows older than 7 days (this one and the GPTBot page view of the first day)');
     assert.strictEqual(Number(await db.value("SELECT COUNT(*) FROM analytics_events WHERE service = 'botdays'")), 2);
     await db.query("DELETE FROM analytics_events WHERE service = 'botdays'");
     now = T0 + 31 * 86400000;

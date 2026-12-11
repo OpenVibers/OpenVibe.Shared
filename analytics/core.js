@@ -103,11 +103,13 @@ class AnalyticsTrackerCore {
         const ua = String(headers['user-agent'] || '');
         const ip = String(req.ip || (req.socket && req.socket.remoteAddress) || '');
         const bot = privacy.classifyRequest({ headers, path: entryPath });
+        this._lastIsBot = false;
         if (this._rateHit(ip, nowMs) > privacy.HIGH_REQUEST_RATE && !bot.isBot) {
             bot.isBot = true;
             bot.botType = 'rate_limit';
             bot.confidence = 0.80;
         }
+        this._lastIsBot = !!bot.isBot;   // 4.397.0: what the last recorded request was, for the visitor count (people only)
         const parsed = privacy.parseUserAgent(ua);
         const day = dayOf(nowMs);
         const vhash = this._visitorHash(ip, ua, day);

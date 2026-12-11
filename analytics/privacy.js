@@ -29,6 +29,8 @@ function optedOut(headers) {
     return headerIsOne(headers['sec-gpc']) || headerIsOne(headers.dnt);
 }
 
+const agents = require('./agents');
+
 // ── Bots ──────────────────────────────────────────────────────
 
 const BOT_USER_AGENTS = [
@@ -61,14 +63,20 @@ function botName(ua) {
     return null;
 }
 
-/** { isBot, botType, confidence } from the user agent and the path (the rate check is the tracker's). */
+/**
+ * { isBot, botType, botName, confidence } from the user agent and the path (the rate check is the tracker's). botType is
+ * the kind of bot by the shared list (analytics/agents.js, 12-11): search, ai_crawler, ai_assistant, preview, seo, monitor,
+ * script, bot or own; no_useragent, known_crawler (an old pattern the list does not name) and honeypot_hit otherwise.
+ */
 function classifyRequest(req) {
     const ua = (req.headers && req.headers['user-agent']) || '';
-    if (botName(ua)) return { isBot: true, botType: 'known_crawler', confidence: 0.95 };
-    if (!ua || ua.length < 10) return { isBot: true, botType: 'no_useragent', confidence: 0.85 };
+    if (!ua || ua.length < 10) return { isBot: true, botType: 'no_useragent', botName: null, confidence: 0.85 };
+    const who = agents.classify(ua);
+    if (who.who !== 'person') return { isBot: true, botType: who.who, botName: who.agent || null, confidence: 0.95 };
+    if (botName(ua)) return { isBot: true, botType: 'known_crawler', botName: botName(ua), confidence: 0.95 };
     const path = String(req.path || req.url || '').toLowerCase();
-    if (HONEYPOT_PATHS.some((p) => path.startsWith(p))) return { isBot: true, botType: 'honeypot_hit', confidence: 0.90 };
-    return { isBot: false, botType: null, confidence: 0.1 };
+    if (HONEYPOT_PATHS.some((p) => path.startsWith(p))) return { isBot: true, botType: 'honeypot_hit', botName: null, confidence: 0.90 };
+    return { isBot: false, botType: null, botName: null, confidence: 0.1 };
 }
 
 // ── User agent → class ───────────────────────────────────────
@@ -256,6 +264,7 @@ function routeTemplate(req, fallbackPath, opts) {
 }
 
 module.exports = {
+    agents,
     BOT_USER_AGENTS,
     HONEYPOT_PATHS,
     HIGH_REQUEST_RATE,

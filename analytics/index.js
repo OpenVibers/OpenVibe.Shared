@@ -15,6 +15,7 @@ module.exports = {
     privacy, retention, event,
     optedOut: privacy.optedOut,
     classifyRequest: privacy.classifyRequest,
+    agents: privacy.agents,
     parseUserAgent: privacy.parseUserAgent,
     BOT_USER_AGENTS: privacy.BOT_USER_AGENTS,
     SUSPICIOUS_PATTERNS,
