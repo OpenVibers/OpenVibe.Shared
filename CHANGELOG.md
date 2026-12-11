@@ -2,6 +2,8 @@
 
 ## 4.408.0 - 2026-12-11
 
+- **A kit card's meta never starts a line with a separator** (`room.css`; Community's paste card read "Maticus · 60
+  views" / "· Nov 30"): who it is has its own line, what and when follow ("60 views · Nov 30"), each piece whole.
 - **The feed card's head on a phone** (`ov-home.js`; the owner, 12-11, circling a live card in the menu's Feed: "terrible
   design"). The line under the name was a row of loose pieces, and when the LIVE badge and the comment and share buttons
   squeezed it, each piece broke by itself: "@alex ·" / "openvibe.live" / "· 2 / min / ago". It is one line now: its
