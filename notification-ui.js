@@ -45,7 +45,7 @@
     const GROUP_WINDOW = 15 * 60 * 1000;
     const SOUNDS = { normal: 'notification.mp3', high: 'notification-high.mp3', critical: 'notification-alarm.mp3' };
     const CATEGORY_LABELS = {
-        stream: 'Live', social: 'Social', chat: 'Chat', game: 'Games', economy: 'Money & deals',
+        stream: 'Live', social: 'Social', chat: 'Chat', game: 'Games', economy: 'Vibes & deals',
         achievement: 'Achievements', service: 'Services', moderation: 'Moderation', system: 'System', admin: 'Announcements',
     };
     const SERVICE_LABELS = {

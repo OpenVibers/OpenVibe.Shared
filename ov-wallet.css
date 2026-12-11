@@ -118,3 +118,30 @@ html[data-ov-motion=off] .ov-wallet-chev{transition:none}
 /* 4.360.0: an announced change of rates in the checkout sheet. */
 .ov-wallet-note{margin:.25rem 0;padding:.55rem .7rem;border-radius:.6rem;border:1px solid color-mix(in srgb,var(--ov-accent,#3d63dd) 45%,transparent);background:color-mix(in srgb,var(--ov-accent,#3d63dd) 10%,transparent);font-size:.86rem;line-height:1.45}
 .ov-wallet-note a{margin-left:.2rem}
+/* Vibes are the balance, OpenCoins free points (12-11, the owner: "a bit weird and confusing"): the Vibes card leads and
+   says what it is ("Your credit balance", its dollars of credit, "What are Vibes?"); OpenCoins sit beside it, smaller.
+   Two columns, never a third left empty. */
+.ov-wallet-balances{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start}
+.ov-wallet-balance-title h3{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.ov-wallet-kind{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:650;letter-spacing:.01em;vertical-align:1px;color:var(--wallet-text);background:color-mix(in srgb,var(--pc,#8ddac5) 18%,transparent)}
+.ov-wallet-par{margin:-8px 0 0;font-size:14px;font-weight:650;color:var(--wallet-text);opacity:.86;font-variant-numeric:tabular-nums}
+.ov-wallet-balance.is-coins .ov-wallet-value{font-size:23px}
+.ov-wallet-facts{position:relative;z-index:1;border-top:1px solid color-mix(in srgb,var(--pc,#8ddac5) 22%,var(--wallet-line));margin:2px -4px -6px;padding:0 4px}
+.ov-wallet-facts summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:13px;font-weight:650;color:var(--wallet-text);list-style:none;border-radius:8px}
+.ov-wallet-facts summary::-webkit-details-marker{display:none}
+.ov-wallet-facts summary::after{content:"";width:7px;height:7px;margin-left:auto;margin-right:4px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .18s ease;opacity:.7}
+.ov-wallet-facts[open] summary::after{transform:rotate(-135deg) translateY(-1px)}
+.ov-wallet-facts summary:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
+.ov-wallet-facts ul{margin:0 0 12px;padding:0 0 0 18px;display:grid;gap:6px;font-size:13px;line-height:1.45;color:var(--wallet-muted)}
+.ov-wallet-facts li::marker{color:var(--pc,#8ddac5)}
+.ov-wallet-facts[open] ul{animation:ov-wallet-facts-in .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes ov-wallet-facts-in{from{opacity:0;transform:translateY(calc(-6px * var(--ov-move,1)))}}
+html[data-ov-motion=off] .ov-wallet-facts[open] ul,html[data-ov-motion=off] .ov-wallet-facts summary::after{animation:none;transition:none}
+@media(max-width:600px){.ov-wallet-balances{grid-template-columns:minmax(0,1fr)}
+.ov-wallet-balance.is-vibes[data-purse] .ov-wallet-par{grid-column:2;grid-row:3;margin:0}
+.ov-wallet-balance.is-vibes[data-purse] .ov-wallet-purpose{grid-row:4}
+.ov-wallet-balance[data-purse] .ov-wallet-facts{grid-column:1/-1;grid-row:5;margin-top:8px}
+.ov-wallet-balance.is-coins[data-purse] .ov-wallet-value{font-size:21px}
+}
+/* An activity mark stays a square tile (12-11: `.ov-wallet-event > span`'s 44 % cap, meant for the amount, drew it 16 px wide). */
+.ov-wallet-act>.ov-wallet-change-ic{max-width:none;align-self:center}
