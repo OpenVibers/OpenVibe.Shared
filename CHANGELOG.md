@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.398.0 - 2026-12-11
+
+- **The browser's optional parts, safe on every browser: `ov-compat.js`** (the owner, 12-11: "any other speech synthesis
+  issues, or any other browser compatibility issues … maximized compatibility … modular shared system across all
+  sites"). An Android browser without speechSynthesis ended seven of @thedonald's go-lives in a second; a sweep of all
+  64 repositories found desktop notifications (none in iPhone Safari tabs; a constructor Android Chrome refuses), copy
+  buttons with no fallback, crypto.randomUUID (older Safari, WebViews) and speech that failed silently. The navbar loads
+  it early on every page (served on every site; `openvibe-shared/ov-compat`):
+  - `OVCompat.speech`, one speech engine: `unavailable` where there is none, `locked` (and `ov-speech-locked` once)
+    before the first tap where the browser refuses one, the engine opened on the first tap, long text read in pieces
+    under Chrome's 15-second cut, a piece whose end never comes given up so the queue moves on, a paused engine resumed;
+  - `OVCompat.notifications` (supported, permission, ask, show, through the service worker where the constructor is
+    refused), `copy` (the Clipboard API, else the copy command), `uuid`, `idle`, `media` (an error that says what to do in
+    an app's built-in browser or on a non-https page), `inApp`, `can`.
+- **`scripts/browser-compat.js`**, run piped by every repository's CI (report-only): a call of a part some browsers lack
+  with no guard (typeof, in, optional chaining, an existence test, try, or a `compat:` note) is a warning. Live #1229,
+  Locker #194, Mail #221, Tools #486 and Cam #295 fixed the calls it found; every repository scans clean.
+- The wallet's purchase key works without randomUUID; the session's Copy link goes through OVCompat.
+
 ## 4.397.0 - 2026-12-11
 
 - **People and bots are counted apart on every site** (the owner, 12-11: "separate bot traffic from humans … Google bots

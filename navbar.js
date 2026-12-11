@@ -758,7 +758,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '4bd99c78603c', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '39c6f1d07e7f', 'ov-share.css': 'd609a71f611a', 'search.js': '825b8f0dc085', 'dock.js': '04109c794bb7', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'e5feb7f601d2', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'de55b1b1beb9', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': 'b88ec132b73d', 'ov-wallet.css': '853fc6566483', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'c6ee2109061a', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '368d8785422c', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '61a0f6dd69cd', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-session.js': '9bd927fe5a2c', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '4bd99c78603c', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': '625f626993a0', 'ov-share.js': '39c6f1d07e7f', 'ov-share.css': 'd609a71f611a', 'search.js': '825b8f0dc085', 'dock.js': '04109c794bb7', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '283667d1e6b3', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': 'eea2c5eb6891', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'de55b1b1beb9', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '124e8be20fd9', 'ov-wallet.css': '853fc6566483', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'c6ee2109061a', 'ov-compat.js': '9f51a7fd3513', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '368d8785422c', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '61a0f6dd69cd', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-session.js': 'ff3f8bb0f38b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -788,6 +788,15 @@
         if (!document.querySelector(GLYPH_ICONS)) return false;
         try { const sc = document.createElement('script'); sc.id = 'ov-glyphs-loader'; sc.src = siblingV('ov-glyphs.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
         return true;
+    }
+    // 4.398.0 (12-11, the owner: "any other browser compatibility issues"): ov-compat.js on every page, early. Speech,
+    // notifications, copy, ids and the camera through it work on every browser or answer plainly (an Android browser
+    // without speechSynthesis ended seven go-lives in a second). Not for crawlers; not twice.
+    function loadCompat() {
+        try {
+            if (root.OVCompat || CRAWLER || !document.head || document.getElementById('ov-compat-loader') || document.querySelector('script[src*="/ov-compat.js"]')) return;
+            const sc = document.createElement('script'); sc.id = 'ov-compat-loader'; sc.src = siblingV('ov-compat.js'); sc.async = true; document.head.appendChild(sc);
+        } catch { /* a page without a full document */ }
     }
     function watchGlyphs() {
         if (glyphWatch || !document.querySelector || loadGlyphs() || typeof MutationObserver !== 'function' || !document.body) return;
@@ -2908,6 +2917,7 @@
         }
         // The network's own icons in place of Font Awesome's (ov-glyphs.js, L32) on a page that uses Font Awesome: now,
         // or the first time the page's own script adds one (L54 K4: a page with no icon at first pays nothing).
+        loadCompat();
         if (_config.glyphs !== false) watchGlyphs(); watchLabels(); watchEmotes(); watchKitWeb(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
         if (!root.__ovShareClick) { root.__ovShareClick = true; document.addEventListener('click', shareClick); }
         watchOverlays(); warmLinks();

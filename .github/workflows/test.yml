@@ -34,6 +34,9 @@ name: test
 #   floating     scripts/floating-promises.js from OpenVibe.Shared main over the whole repository: an
 #                async call whose result nobody awaits is listed as a warning for now, and fails the build once
 #                every repository is clean (acorn installed first; plan T0)
+#   compat       scripts/browser-compat.js from OpenVibe.Shared main over the browser files: a call of a part some
+#                browsers lack (speechSynthesis, Notification, the Clipboard API, crypto.randomUUID …) with no guard is
+#                listed as a warning (openvibe-shared/ov-compat.js is the safe way; 12-11)
 #   extra        `extra`, when set: any further commands, one per line (e.g. a budget check), with a
 #                read-only GITHUB_TOKEN
 #
@@ -248,6 +251,10 @@ jobs:
         if: ${{ steps.plan.outputs.mode == 'full' }}
         working-directory: .
         run: curl -fsSL https://raw.githubusercontent.com/OpenVibers/OpenVibe.Shared/main/scripts/floating-promises.js | node - "$GITHUB_WORKSPACE" || echo "::warning title=floating promises::unawaited async calls found (see the list above); this step fails the build once the estate is clean"
+      - name: browser compat (report-only until every repository is clean; 4.398.0)
+        if: ${{ steps.plan.outputs.mode == 'full' }}
+        working-directory: .
+        run: curl -fsSL https://raw.githubusercontent.com/OpenVibers/OpenVibe.Shared/main/scripts/browser-compat.js | node - "$GITHUB_WORKSPACE" || echo "::warning title=browser compat::the check could not run"
       - name: extra
         if: ${{ inputs.extra != '' && steps.plan.outputs.mode == 'full' }}
         env:

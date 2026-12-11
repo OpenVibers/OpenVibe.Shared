@@ -1854,7 +1854,7 @@
             const P = await need(o, 'ov-picker.js', 'OpenVibePicker');
             const act = (id) => {
                 if (id === 'stop') stop();
-                else if (id === 'copy') { const url = httpsUrl(r.url); try { navigator.clipboard.writeText(url).then(() => flash('Link copied'), () => flash(url)); } catch { flash(url); } }
+                else if (id === 'copy') { const url = httpsUrl(r.url); try { (root.OVCompat ? root.OVCompat.copy(url) : navigator.clipboard.writeText(url).then(() => true)).then((ok) => flash(ok ? 'Link copied' : url), () => flash(url)); } catch { flash(url); } }
                 else if (id === 'page') root.open(httpsUrl(r.url), '_blank', 'noopener');
                 else if (id === 'changes') openChanges();
                 else if (id === 'share') shareReplay();

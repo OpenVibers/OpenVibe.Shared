@@ -1989,11 +1989,12 @@
     async function pushStatus() {
         const supported = pushSupported();
         const sub = supported ? await currentSubscription() : null;
-        return { supported, permission: supported ? Notification.permission : 'unsupported', subscribed: !!sub };
+        return { supported, permission: supported ? Notification.permission : 'unsupported', subscribed: !!sub };   // compat: pushSupported() checks Notification
     }
     async function enablePush() {
         if (!pushSupported()) throw new Error('This browser does not support push notifications');
         if (!hasSession()) throw new Error('Sign in first');
+        // compat: pushSupported() above checks Notification
         const perm = await Notification.requestPermission();
         if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked for this site in your browser settings' : 'Permission not granted');
         const reg = await navigator.serviceWorker.register(_config.swPath, { scope: '/' });
