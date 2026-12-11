@@ -17,6 +17,8 @@
     "Code · running for 25 min", a Stop button; a tap opens its session in Vibe (a Codes task or an Actor run).
   - A step with no news in over two hours says so in amber ("Code · no news for 17 h") instead of breathing.
   - The Dock's own Agents panel keeps the full card.
+- **Add Vibes opens every time.** A tap on Add Vibes in the wallet's first moment was undone when the items arrived and
+  the sheet drew itself again; an open checkout now stays through a redraw.
 - **The Feed's search is a button among its suggestions** (the owner, 12-11: "search input doesn't need to be on all the
   pages … the search button where all these suggestions are … little animation").
   - On the Feed the box is tucked away; the first suggestion is a search button that brings it back, with an animation,

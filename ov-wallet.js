@@ -317,7 +317,14 @@
         }
         // Before anything is known (the first opening in a tab): three cards' worth of room, so nothing moves when they come.
         function hold() { body.replaceChildren(status, wait(3, 'is-card'), wait(2, 'is-row')); status.textContent = 'Opening your wallet…'; }
+        // A checkout the person opened stays open through a redraw (12-11: a tap on Add Vibes in the sheet's first moment
+        // was undone when the items arrived and the sheet drew itself again; the test caught it on a busy runner).
         function render() {
+            const keep = body.querySelector('.ov-wallet-checkout');
+            renderSheet();
+            if (keep && !body.contains(keep)) body.prepend(keep);
+        }
+        function renderSheet() {
             body.replaceChildren(status); status.textContent = data.money_writes_frozen ? 'Adding Vibes and buying are paused. Your balances and items are still here.' : '';
             status.classList.remove('is-error');
             // The bar keeps the last window in this tab after marking it read. A direct sheet read supplies it when
