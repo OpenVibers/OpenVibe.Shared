@@ -34,13 +34,20 @@
         const styleEls = Object.create(null);   // key → the <link> this runtime inserted
         const wanted = Object.create(null);     // key → Set of features loading or loaded that list it
 
+        // The page's own scripts have all run once DOMContentLoaded began; 'interactive' comes before the deferred ones run
+        // (12-11: Live's app-home.js ran twice on every first visit).
+        let dcl = false;
+        if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded', () => { dcl = true; }, { once: true });
+        function parsedRan() {
+            if (dcl || document.readyState === 'complete') return true;
+            try { const n = root.performance.getEntriesByType('navigation')[0]; return !!(n && n.domContentLoadedEventStart > 0); } catch { return false; }
+        }
         function tagPromise(el, isScript) {
-            // A deferred script that has run fired `load` long ago; after DOMContentLoaded every parser-inserted script has run.
-            if (isScript && document.readyState !== 'loading' && !el.dataset.ovInjected) return Promise.resolve();
+            if (isScript && !el.dataset.ovInjected && parsedRan()) return Promise.resolve();
             return new Promise((resolve) => {
                 el.addEventListener('load', () => resolve(), { once: true });
                 el.addEventListener('error', () => resolve(), { once: true });
-                if (isScript && document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
+                if (isScript && !parsedRan()) document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
             });
         }
         /** Tags already in the document (the server's, or another loader's) count as loaded or loading. */

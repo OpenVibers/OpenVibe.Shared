@@ -162,6 +162,16 @@ const tick = () => new Promise((r) => setImmediate(r));
     const rec2 = t.capture.record(new FakeStream([new FakeTrack('audio')]));
     assert.strictEqual(rec2.mimeType, 'audio/webm;codecs=opus', 'an audio-only stream records audio');
     rec2.cancel();
+    // A browser that never sends 'stop' (Firefox, a still tab shared, 12-11: Stop froze at 0:20): what was recorded is the clip.
+    t = load({ gum: async (c) => both(c) });
+    const quiet = t.capture.record(await t.capture.open({ mode: 'camera' }), { maxSeconds: 30 });
+    const silent = FakeRecorder.last;
+    silent.stop = function () { this.state = 'inactive'; };
+    silent.requestData = function () { this.ondataavailable({ data: { size: 5 } }); };
+    const t0 = Date.now();
+    const late = await quiet.stop();
+    assert.ok(late && late.size === 1 && late.type === 'video/webm', 'the pieces recorded so far are the clip');
+    assert.ok(Date.now() - t0 >= 3900 && Date.now() - t0 < 6000, 'after four seconds, not never');
 
     // ── Settings: this device, then the person ──
     t = load({ gum: async (c) => both(c) });

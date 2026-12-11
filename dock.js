@@ -94,7 +94,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '0f08ffef9e14', 'ov-tabs.js': '0e8a449da361', 'dock-vibe.js': 'dc6375ca06a4', 'dock-code.js': 'ff5ce01c6933', 'dock-mount.js': 'fb07dccadb8c', 'dock-runs.js': 'b2b62ef6a125', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '4b98cbf639ce', 'dock-timeline.js': 'c0e39a41c483', 'dock-actor.js': 'd5a4224a8dfa', 'dock-agent.js': '1b90d8b71401', 'dock-timer.js': 'f662843a28ca', 'dock-share.js': 'e83b2e27b3ef', 'dock-card.js': '2643c20b0016', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '98fed0262c87' };
+    const DOCK_REV = { 'ov-chat-cards.js': '0f08ffef9e14', 'ov-tabs.js': '0e8a449da361', 'dock-vibe.js': '27aad4beb988', 'dock-code.js': 'ff5ce01c6933', 'dock-mount.js': 'fb07dccadb8c', 'dock-runs.js': 'b2b62ef6a125', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '4b98cbf639ce', 'dock-timeline.js': 'c0e39a41c483', 'dock-actor.js': 'd5a4224a8dfa', 'dock-agent.js': '1b90d8b71401', 'dock-timer.js': 'f662843a28ca', 'dock-share.js': 'e83b2e27b3ef', 'dock-card.js': '2643c20b0016', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '98fed0262c87' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -699,6 +699,15 @@
         frame.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
         frame.referrerPolicy = 'origin';
         const open = state().chat ? `/inbox/${encodeURIComponent(state().chat)}` : '/';
+        // A site whose CSP leaves Chat out of frame-src refuses the frame before it is asked for (12-11: most sites); the
+        // browser says so at once, and the list shows then, not after the 12-second wait.
+        if (!chatApp_.csp) {
+            chatApp_.csp = true;
+            document.addEventListener('securitypolicyviolation', (e) => {
+                if (/^(frame|child|default)-src/.test(String(e.effectiveDirective || e.violatedDirective || '')) && chatApp_.origin && String(e.blockedURI || '').indexOf(chatApp_.origin) === 0) chatAppFallback();
+            });
+        }
+        chatApp_.origin = origin;
         frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent(open)}`;
         const wait = h('div', 'ovdk-wait'); wait.append(h('span'));
         wrap.append(frame, wait);

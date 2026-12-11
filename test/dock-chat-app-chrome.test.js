@@ -56,6 +56,8 @@ const server = http.createServer((req, res) => {
     const port = server.address().port;
     if (u.pathname === '/') return html(site(`http://localhost:${port}`));
     if (u.pathname === '/same') return html(site(`http://127.0.0.1:${port}`));
+    // A site whose CSP leaves Chat out of frame-src (12-11: most sites did).
+    if (u.pathname === '/csp') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "frame-src 'self'" }); return res.end(site(`http://localhost:${port}`)); }
     if (u.pathname === '/embed/app') return silent ? html('<p>nothing</p>') : html(chatEmbed(keeps));
     if (u.pathname === '/got') { got.push({ origin: u.searchParams.get('origin'), token: u.searchParams.get('token'), path: req.headers.referer || '' }); return json(200, {}); }
     const file = /^\/([a-z0-9-]+\.js)$/.exec(u.pathname);
@@ -99,6 +101,15 @@ async function eventually(fn, ms = 6000, what = 'condition') {
         await q.goto(base, { maxMs: 6000 });
         await eventually(() => q.evaluate("!document.querySelector('.ovdk-chatapp') && document.querySelectorAll('.ovdk-seg').length === 4"), 8000, 'the list');
         console.log('dock-chat-app-chrome: a frame that keeps no sign-in gives way to the list');
+
+        // A site whose CSP refuses Chat's frame: the list at once (the browser says so), not after the 12-second wait.
+        keeps = true;
+        const c = await h.openPage(browser, await browser.newContext(), { width: 390, height: 780 });
+        const t0 = Date.now();
+        await c.goto(`${base}csp`, { maxMs: 6000 });
+        await eventually(() => c.evaluate("!document.querySelector('.ovdk-chatapp') && document.querySelectorAll('.ovdk-seg').length === 4"), 5000, 'the list on a refusing site');
+        assert.ok(Date.now() - t0 < 6000, 'well before the 12-second wait');
+        console.log('dock-chat-app-chrome: a site whose CSP refuses the frame shows the list at once');
 
         // On OpenVibe.Chat itself (the same origin): the list; the site is the app.
         keeps = true;
