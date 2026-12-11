@@ -161,6 +161,7 @@
         catch { return []; }
     }
     function recentAdd(q) {
+        boxes.forEach((x) => { x.mix = null; });
         const t = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 80);
         if (t.length < 2) return;
         try { localStorage.setItem(RECENT_KEY, JSON.stringify([t, ...recentGet().filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 8))); } catch { /* storage off */ }
@@ -216,7 +217,13 @@
 
     /** A box's list, as [{ query, pre, from }]: its own (its page's), or for a site's search, the mix above. */
     function itemsOf(b) {
-        if (!b.own) return mixed(b);
+        // 12-11 (perf sweep: the page scan was 197 ms on Tools' phone page, run on every show): kept 15 s; a new search
+        // of your own clears it (recentAdd).
+        if (!b.own) {
+            const t = Date.now();
+            if (!b.mix || t - b.mixAt > 15000) { b.mix = mixed(b); b.mixAt = t; }
+            return b.mix;
+        }
         let v = b.own.items;
         try { if (typeof v === 'function') v = v(); } catch { v = null; }
         return (Array.isArray(v) ? v : []).map((x) => (typeof x === 'string' ? { query: x } : x && { query: String(x.query || ''), pre: x.pre }))
@@ -248,16 +255,31 @@
         }
         return 1;
     }
+    /** A box's style for its line, read once (12-11): kept on the box until a resize, a theme change or a font load. */
+    function styleOf(input, b) {
+        if (b.st) return b.st;
+        const cs = getComputedStyle(input);
+        const n = (v) => parseFloat(v) || 0;
+        b.st = {
+            pl: n(cs.paddingLeft), pr: n(cs.paddingRight), pt: n(cs.paddingTop), pb: n(cs.paddingBottom),
+            bl: n(cs.borderLeftWidth), br: n(cs.borderRightWidth), bt: n(cs.borderTopWidth), bb: n(cs.borderBottomWidth),
+            font: cs.font, lineHeight: cs.lineHeight, fontSize: cs.fontSize, letterSpacing: cs.letterSpacing, color: cs.color, direction: cs.direction,
+            opacity: String(legibleOpacity(cs.color, backgroundOf(input))),
+        };
+        return b.st;
+    }
+    const restyle = () => boxes.forEach((b) => { b.st = null; });
     function place(input, b) {
         const g = b.ghost;
         if (!input.isConnected || !input.offsetParent) { g.hidden = true; return false; }
-        const cs = getComputedStyle(input);
-        const pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
-        const pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+        // 12-11 (perf sweep: place() was 356 ms on Tools' phone page, getComputedStyle and the background walk on every
+        // scroll, animation end and follow tick): the box's style is read once and kept until a resize, a theme change or
+        // a font load (styleOf, below).
+        const cs = styleOf(input, b);
+        const pl = cs.pl, pr = cs.pr, pt = cs.pt, pb = cs.pb;
         // The box's own size from its layout box less its border and padding (Chrome 157 counts an input's padding out of
         // clientWidth and into clientLeft, so client* is never read for the box).
-        const bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0;
-        const bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
+        const bl = cs.bl, br = cs.br, bt = cs.bt, bb = cs.bb;
         const w = input.offsetWidth - bl - br - pl - pr, h = input.offsetHeight - bt - bb - pt - pb;
         if (w < 64 || h < 12) return false;   // a folded or tiny box keeps its own placeholder
         const was = g.hidden;
@@ -279,7 +301,7 @@
         g.style.color = cs.color;
         // UI note #506 (12-11, Trade's company search: 2.4:1): the line is its box's colour at .62, and a box whose words
         // are already muted gets as much more as reaches 4.5:1 on the box's own background (never past its own colour).
-        g.style.opacity = String(legibleOpacity(cs.color, backgroundOf(input)));
+        g.style.opacity = cs.opacity;
         // 4.286.0: always from where typing starts (a centred line floated away from the box's icon: "Plan my week").
         g.style.textAlign = cs.direction === 'rtl' ? 'right' : 'left';
         g.hidden = was;
@@ -694,14 +716,14 @@
             if (b.ghost.hidden || !input.isConnected) return;
             any = true;
             // Where the line belongs now, from layout (no transform, so a menu still opening counts as settled).
-            const cs = getComputedStyle(input);
-            const at = spot(input, b.ghost.offsetParent, (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0), (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.borderTopWidth) || 0));
+            const cs = styleOf(input, b);   // the kept style (12-11), not a style read a tick
+            const at = spot(input, b.ghost.offsetParent, cs.pl + cs.bl, cs.pt + cs.bt);
             const a = b.at;
             if (!a || Math.abs(a.x - at.x) > 0.5 || Math.abs(a.y - at.y) > 0.5 || a.w !== input.offsetWidth || a.h !== input.offsetHeight) show(input);
         });
         if (!any) { clearInterval(following); following = 0; }
     }
-    function followSoon() { if (!following) following = setInterval(follow, 250); }
+    function followSoon() { if (!following) following = setInterval(follow, 1000); }   // 12-11: was 250 ms (perf sweep)
 
     function start() {
         scan();
@@ -709,7 +731,9 @@
         new MutationObserver(() => { if (soon) return; soon = setTimeout(() => { soon = 0; scan(); boxes.forEach((_b, i) => { if (!i.isConnected) detach(i); }); }, 400); })
             .observe(document.body, { childList: true, subtree: true });
         document.addEventListener('visibilitychange', () => { if (!document.hidden) boxes.forEach((_b, i) => show(i)); });
-        root.addEventListener('resize', () => { boxes.forEach((_b, i) => show(i)); placeChips(); }, { passive: true });
+        root.addEventListener('resize', () => { restyle(); boxes.forEach((_b, i) => show(i)); placeChips(); }, { passive: true });
+        new MutationObserver(() => { restyle(); replace(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+        try { if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { restyle(); replace(); }); } catch { /* */ }
         root.addEventListener('scroll', () => { placeChips(); replace(); }, { passive: true, capture: true });
         // 4.286.0: a line is measured where its box is; a box that moves without resizing (a menu sliding in, a panel
         // settling, an icon arriving at the box's start) leaves its line behind, floated off its words (the owner, 11-16,

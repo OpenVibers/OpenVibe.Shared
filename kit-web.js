@@ -309,16 +309,30 @@
             if (still() || typeof IntersectionObserver !== 'function') return;
             const drift = track.getAttribute('data-ovk-scroll') === 'drift';
             let touched = false, inView = false, raf = 0, dir = 1, last = 0, pos = -1;
+            // 12-11 (perf sweep: this step was 1 s of a phone's 8 s on openvibe.tools, a layout read every frame): how far
+            // the row scrolls is kept until it resizes, and the position is the step's own (a touch, wheel or focus stops
+            // the drift, so nothing else moves it).
+            let maxKept = -1;
+            if (typeof ResizeObserver === 'function') new ResizeObserver(() => { maxKept = -1; }).observe(track);
             const stop = () => { touched = true; cancelAnimationFrame(raf); raf = 0; };
             ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => track.addEventListener(ev, stop, { passive: true, once: true }));
+            // 12-11 (perf sweep): a slow drift needs no 60 moves a second; each scrollLeft write made the browser finish
+            // the frame's style and layout first. It moves 20 times a second (the same speed), and not before the page
+            // has loaded.
+            let acc = 0;
             const step = (t) => {
                 raf = 0;
                 if (touched || !inView || document.hidden) return;
-                const dt = last ? Math.min(64, t - last) : 16; last = t;
-                const max = track.scrollWidth - track.clientWidth;
+                if (document.readyState !== 'complete') { raf = requestAnimationFrame(step); return; }
+                const frameDt = last ? Math.min(64, t - last) : 16; last = t;
+                acc += frameDt;
+                if (acc < 50) { raf = requestAnimationFrame(step); return; }
+                const dt = Math.min(120, acc); acc = 0;
+                if (maxKept < 0) maxKept = track.scrollWidth - track.clientWidth;
+                const max = maxKept;
                 if (max <= 4) return;
                 // A float of its own: a browser rounds scrollLeft, and under a pixel a frame would never move.
-                if (pos < 0 || Math.abs(pos - track.scrollLeft) > 2) pos = track.scrollLeft;
+                if (pos < 0) pos = track.scrollLeft;
                 pos = Math.max(0, Math.min(max, pos + dir * dt * 0.028 * gentle()));
                 track.scrollLeft = pos;
                 if (pos >= max - 1) dir = -1; else if (pos <= 0) dir = 1;
