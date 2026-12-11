@@ -153,6 +153,7 @@
             features[name] = markup
                 .then(() => { emit(`${prefix}:phase`, { name, phase: 'code' }); return Promise.all((f.deps || []).map(load)); })
                 .then(() => Promise.all((f.js || []).map((p) => loadScript(p))))
+                .then(() => readyOrAgain(name, f))
                 .then(() => {
                     loaded[name] = true;
                     delete d.failed[name];
@@ -174,6 +175,20 @@
                     throw err;
                 });
             return features[name];
+        }
+
+        /**
+         * A feature that names `ready` (a global its scripts define): when it is still missing after they "loaded", they
+         * did not run (a tag the server sent counts as loaded even when it failed: Live, 12-11, "loadHome is not
+         * defined" after a dropped connection), so they are fetched once more; still missing is a failure the route
+         * shows with Try again, never a render against a missing script.
+         */
+        async function readyOrAgain(name, f) {
+            if (!f.ready || typeof G[f.ready] !== 'undefined') return;
+            d.retriedReady = (d.retriedReady || 0) + 1;
+            for (const p of f.js || []) delete scripts[assetKey(p)];
+            await Promise.all((f.js || []).map((p) => loadScript(p)));
+            if (typeof G[f.ready] === 'undefined') throw Object.assign(new Error(`${name} did not load (${f.ready} is missing)`), { code: 'feature.not_ready' });
         }
 
         /** The stylesheets of a feature and everything it depends on, in order, each once. */

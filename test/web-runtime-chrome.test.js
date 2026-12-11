@@ -24,14 +24,18 @@ const JS = {
     '/js/a3.js': 'window.order.push("a3");',
     '/js/ok.js': 'window.order.push("ok");',
     '/js/flaky.js': 'window.order.push("flaky"); window.flakyReady = function () { return "ready"; };',
+    '/js/home.js': 'window.order.push("home"); window.homeReady = function () {};',
 };
+let homeFails = 1;   // the server's own tag for home.js fails once (a dropped connection), then it is there
 const CSS = { '/css/a.css': 'body { --a: 1; }', '/css/g.css': 'body { --g: 1; }' };
 const FEATURES = {
     seq: { css: ['/css/a.css'], js: ['/js/server.js', '/js/a1.js', '/js/a2.js', '/js/a3.js'] },
     group: { css: ['/css/g.css'], js: ['/js/ok.js', '/js/flaky.js'], stubs: ['flakyReady'] },
+    home: { js: ['/js/home.js'], ready: 'homeReady' },
+    gone: { js: ['/js/gone.js'], ready: 'goneReady' },
 };
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>runtime</title><link rel="icon" href="data:,">
-<script>window.order = [];</script><script src="/js/server.js?v=1"></script><script src="/web-runtime.js"></script></head><body><p>runtime</p>
+<script>window.order = [];</script><script src="/js/server.js?v=1"></script><script src="/js/home.js?v=1"></script><script src="/js/gone.js?v=1"></script><script src="/web-runtime.js"></script></head><body><p>runtime</p>
 <script>window.rt = OVWebRuntime.create({ features: ${JSON.stringify(FEATURES)}, versions: { '/js/a1.js': 'h1' } }); rt.boot({ idle: false });</script></body></html>`;
 
 const server = http.createServer((req, res) => {
@@ -40,6 +44,7 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE); }
     if (u.pathname === '/web-runtime.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'web-runtime.js'))); }
     if (u.pathname === '/js/flaky.js' && flakyFails > 0) { flakyFails--; res.writeHead(404); return res.end(); }
+    if (u.pathname === '/js/home.js' && homeFails > 0) { homeFails--; res.writeHead(404); return res.end(); }
     if (u.pathname === '/slow') { setTimeout(() => { try { res.end('late'); } catch { /* */ } }, 3000); return undefined; }
     if (JS[u.pathname]) {
         const send = () => { res.writeHead(200, { 'content-type': 'application/javascript', 'cache-control': 'no-store' }); res.end(JS[u.pathname]); };
@@ -78,6 +83,14 @@ const server = http.createServer((req, res) => {
         assert.deepStrictEqual([hits['/js/ok.js'], hits['/js/flaky.js'], hits['/css/g.css']], [1, 2, 2]);
         assert.deepStrictEqual([v.leaks, v.dg.features.failed, v.dg.assets.duplicates], [[], [], []]);
 
+        // A server tag that failed counts as loaded; a feature that names `ready` is fetched once more and then runs
+        // (12-11, Live: "loadHome is not defined"); one whose script never comes is a failure, not a render.
+        v = await page.evaluate(`rt.load('home').then(() => ({ ready: typeof window.homeReady, order: window.order.slice(-1) }), (e) => ({ error: e.message }))`);
+        assert.deepStrictEqual(v, { ready: 'function', order: ['home'] }, 'fetched again and ran');
+        assert.strictEqual(hits['/js/home.js'], 2, 'the failed server tag, then one fetch');
+        v = await page.evaluate(`rt.load('gone').then(() => 'loaded', (e) => e.message)`);
+        assert.match(v, /gone\.js|gone did not load/, 'a script that never comes fails the feature');
+
         // Route scopes: the interval stops, the fetch is aborted.
         v = await page.evaluate(`new Promise((done) => {
             rt.nextRoute(); const s = rt.scope(); window.ticks = 0;
@@ -87,7 +100,7 @@ const server = http.createServer((req, res) => {
         })`);
         assert.ok(v.at > 0 && v.after === v.at, `ticks stop at nextRoute (${v.at} → ${v.after})`);
         assert.deepStrictEqual([v.fetch, v.late], ['AbortError', 0]);
-        const errors = page.state.errors.filter((e) => !/Failed to load resource|flaky\.js/.test(e.text));
+        const errors = page.state.errors.filter((e) => !/Failed to load resource|flaky\.js|home\.js|gone\.js/.test(e.text));
         assert.deepStrictEqual(errors, [], 'no page errors besides the planned 404');
     } finally {
         await browser.close().catch(() => {});
