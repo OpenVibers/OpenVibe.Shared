@@ -1075,6 +1075,11 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         input.addEventListener('focus', paintRecent);
         input.addEventListener('input', paintRecent);
         input.addEventListener('blur', () => { recentEl.hidden = true; });
+        // Back closes the search first (12-11): the box in use is a layer of the menu (layerOpen below).
+        // The box the menu opened on (a shortcut, a query) is the menu itself: one Back closes it. Only a box the person
+        // went to adds the layer.
+        input.addEventListener('focus', () => { if (!openFocus) pushLayer('search', closeSearchLayer, searchInUse); });
+        input.addEventListener('blur', () => setTimeout(() => { if (!searchInUse()) dropLayer('search'); }, 250));
         input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !recentEl.hidden) { recentEl.hidden = true; e.stopPropagation(); } }, true);
         input.addEventListener('keydown', onKey);
         listEl.addEventListener('click', (e) => {
@@ -1166,7 +1171,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             if (q && !moved && view !== 'results' && !exact(it, q)) { showResults(q); return; }
             if (it && it.kind === 'results') { showResults(q); return; }
             if (it && it.kind === 'recent') { input.value = it.title; paintGhost(); showResults(it.title); return; }
-            if (it) { remember(it); location.href = it.url; }
+            if (it) { remember(it); leaving = true; location.href = it.url; }
         }
     }
     const exact = (it, q) => !!it && ['site', 'family', 'tool', 'page'].includes(it.kind) && String(it.title).toLowerCase() === q.toLowerCase();
@@ -2429,7 +2434,12 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             title: 'Vibe', placeholder: 'Ask anything, or describe what to build',
             top: (slot) => lend(slot, { tab: 'agent', part: 'live' }),
             // 4.288.0: the page hears its sessions (an agent button waits for its answer: ov-agent.js).
-            onEvent: (type, data) => { try { root.dispatchEvent(new CustomEvent('ov:session', { detail: { type, data } })); } catch { /* */ } },
+            onEvent: (type, data) => {
+                // Back from a session goes to the sessions on a phone (12-11, the owner: "make back button go back in this GUI").
+                if (type === 'session.opened' && phoneSheet()) pushLayer('session', () => { if (runView) runView.drawer(true); }, () => !!runView);
+                if (type === 'session.drawer' && data && data.open) dropLayer('session');
+                try { root.dispatchEvent(new CustomEvent('ov:session', { detail: { type, data } })); } catch { /* */ }
+            },
         };
         doorHost.textContent = '';
         const body = document.createElement('div'); body.className = 'ovs-vibe-body';
@@ -2451,6 +2461,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         if (!doorEl || !canDoor()) return;
         if (door && door !== id) closeDoorBody();
         door = id;
+        pushLayer('door', () => { leaveDoor(); paintTabs(); }, () => !!door);
         listEl.hidden = true; doorEl.hidden = false; el.classList.add('ovs-in-door');
         el.classList.toggle('ovs-in-vibe', id === 'vibe');
         if (id === 'vibe') {
@@ -2474,6 +2485,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     function leaveDoor() {
         if (!door) return;
         door = null; shownTab = null;
+        dropLayer('door');
         closeDoorBody();
         watchActs(false);
         if (doorEl) doorEl.hidden = true;
@@ -3374,10 +3386,20 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         actorAt = 0; activeAt = 0; toggleYou(false); syncTools(); paintLead();
         // Back closes the menu first (the owner, 11-07: pressing Back on a phone left the page instead): opening adds one
         // history entry; Back pops it and only closes the menu.
-        try {
-            if (opts.restore) { history.replaceState(Object.assign({}, history.state || {}, { ovsMenu: true, ovsBack: null }), ''); pushed = true; }
-            else if (!(history.state && history.state.ovsMenu)) { history.pushState(Object.assign({}, history.state || {}, { ovsMenu: true }), ''); pushed = true; }
-        } catch { pushed = false; }
+        // 12-11 (the owner: "if you have one of these inputs focused and you try and go back, it should close the search …
+        // instead of going back a page"): the menu always gets an entry of its own. Reopened where a link had taken the
+        // person (restore) it replaced the page's entry, so Back left the page; an entry still marked open from before
+        // skipped the push the same way. The page's entry is cleared of both marks, and the menu's entry goes on top.
+        const entry = (deferred) => {
+            if (pushed || (deferred && !(el && el.classList.contains('is-open')))) return;
+            try {
+                if (history.state && (history.state.ovsMenu || history.state.ovsBack)) history.replaceState(Object.assign({}, history.state, { ovsMenu: false, ovsBack: null }), '');
+                history.pushState(Object.assign({}, history.state || {}, { ovsMenu: true }), '');
+                pushed = true;
+            } catch { pushed = false; }
+        };
+        // Closed a moment ago: its step back lands first, then the menu's entry goes on.
+        if (!pushed) { if (stepping()) afterStep(() => entry(true)); else entry(false); }
         if (opts.restore && opts.restore.scroll > 0) {
             // Its parts arrive a moment later (the home screen, the wall): the scroll is put back as they land.
             const want = opts.restore.scroll;
@@ -3439,7 +3461,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         // drops over the page until the person goes to the box.
         // Read after this turn: the shortcut's own keydown listener may run before the one that notes the key.
         // A phone keeps its 11-08 rule whatever opened it: the orb, never the keyboard, unless there is something to type.
-        setTimeout(() => { const li = root.__ovLastInput; const byKeys = li && li.at ? li.by === 'key' : lastKeyAt > lastPointerAt; if (opts.q || opts.search || (byKeys && !phoneSheet())) { input.focus(); return; }
+        setTimeout(() => { const li = root.__ovLastInput; const byKeys = li && li.at ? li.by === 'key' : lastKeyAt > lastPointerAt; if (opts.q || opts.search || (byKeys && !phoneSheet())) { openFocus = true; try { input.focus(); } finally { openFocus = false; } return; }
             // To look at: the close orb where it shows (a phone), else the panel itself, so Esc and Tab work from inside.
             if (orbEl && orbEl.isConnected && orbEl.getClientRects().length) { orbEl.focus({ preventScroll: true }); return; }
             const panel = el.querySelector('.ovs-panel');
@@ -3458,13 +3480,78 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     // ownBack: the history.back() a close made itself. Its popstate arrives later, and must not close a menu opened
     // again in between (a quick close-and-reopen on the picture lost the second open, 2026-11-10).
     let pushed = false, popping = false, surface = null, ownBack = false, wantDrawer = false;
+    /* Layers inside the menu (12-11, the owner: Back should "close the search or whatever instead of going back a page";
+       on Vibe: "make back button go back in this GUI"). The search in use, a door (Vibe, Chats) and, on a phone, a Vibe
+       session over its list each add a history entry while the menu is open; Back closes the top one and leaves the menu
+       open. A layer closed by a tap takes its entry back (layerSkip swallows that popstate); closing the menu takes back
+       its own entry and every layer's. A page that is leaving keeps its entries (no history.go under a navigation). */
+    const layers = [];
+    let layerSkip = 0, layerClosing = false, leaving = false, openFocus = false;
+    // A history step the menu started lands a moment later (history.go is asynchronous): a new entry pushed before it
+    // lands is stepped over, and a later close then goes too far back, off the page (found by menu-places-chrome). New
+    // entries wait for it, and run anyway after 700 ms in case its popstate never comes.
+    let waiting = [], waitTimer = 0;
+    const stepping = () => layerSkip > 0 || ownBack;
+    function afterStep(fn) {
+        if (!stepping()) { fn(); return; }
+        waiting.push(fn);
+        clearTimeout(waitTimer);
+        waitTimer = setTimeout(() => { layerSkip = 0; ownBack = false; flushSteps(); }, 700);
+    }
+    function flushSteps() {
+        if (stepping()) return;
+        clearTimeout(waitTimer);
+        const run = waiting;
+        waiting = [];
+        run.forEach((fn) => { try { fn(); } catch { /* */ } });
+    }
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { leaving = true; });
+    function pushLayer(name, closeFn, isOpen) {
+        if (stepping()) { afterStep(() => { if (!isOpen || isOpen()) pushLayer(name, closeFn, isOpen); }); return; }
+        if (!pushed || !el || !el.classList.contains('is-open') || layers.some((l) => l.name === name)) return;
+        try { history.pushState(Object.assign({}, history.state || {}, { ovsMenu: true, ovsLayer: name }), ''); } catch { return; }
+        layers.push({ name, close: closeFn, isOpen: isOpen || (() => true) });
+    }
+    function dropLayer(name) {
+        if (layerClosing || leaving) return;
+        const i = layers.findIndex((l) => l.name === name);
+        if (i < 0) return;
+        const n = layers.length - i;
+        layers.splice(i);
+        layerSkip++;
+        try { history.go(-n); } catch { layerSkip--; }
+    }
+    const recentBox = () => (el ? el.querySelector('.ovs-recent') : null);
+    function searchInUse() {
+        const rec = recentBox();
+        return !!input && (document.activeElement === input || (rec && !rec.hidden) || view === 'results');
+    }
+    function closeSearchLayer() {
+        if (view === 'results' && rtabsEl) leaveResults();
+        if (input) { input.value = ''; try { paintGhost(); } catch { /* */ } try { input.blur(); } catch { /* */ } }
+        const rec = recentBox();
+        if (rec) rec.hidden = true;
+    }
     if (typeof window !== 'undefined') window.addEventListener('popstate', () => {
         if (ownBack) return;
         if (!(el && el.classList.contains('is-open'))) {
             try { if (history.state && history.state.ovsBack) document.dispatchEvent(new CustomEvent('openvibe-menu-restore')); } catch { /* */ }
         }
     });
-    if (typeof window !== 'undefined') window.addEventListener('popstate', () => { if (ownBack) { ownBack = false; return; } if (el && el.classList.contains('is-open')) { popping = true; pushed = false; close(); popping = false; } });
+    if (typeof window !== 'undefined') window.addEventListener('popstate', () => {
+        if (ownBack) { ownBack = false; flushSteps(); return; }
+        if (layerSkip > 0) { layerSkip--; flushSteps(); return; }
+        if (!(el && el.classList.contains('is-open'))) return;
+        // Layers already closed by other means are passed over: this Back closes the next one that is open.
+        while (layers.length && !layers[layers.length - 1].isOpen()) layers.pop();
+        if (layers.length) {
+            const top = layers.pop();
+            layerClosing = true;
+            try { top.close(); } catch { /* */ } finally { layerClosing = false; }
+            return;
+        }
+        popping = true; pushed = false; close(); popping = false;
+    });
     // The bar's menu button as it is now (11-13, the owner: "the close button … goes into the users avatar drop-down spot
     // rather than where it should"). The orb is that button turned into the close, so it leaves from it and goes back
     // into it: the button that opened the menu when it is a visible bar button, else the bar's menu button (the burger
@@ -3509,6 +3596,9 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         }
     }
     function close({ navigating = false } = {}) {
+        // The layers' entries go with the menu's (taken back below, or kept when the page is leaving).
+        const extra = layers.length;
+        layers.length = 0;
         // The tab flies back into the bar button that opened it (not when a link was followed: the page is going).
         // Only while the menu still shows what the opener opened (11-14, the owner: "it goes to the user avatar instead of
         // … going to the right icon"): opened from the picture and moved to Community, the close is the menu's own.
@@ -3522,7 +3612,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         // Closed by the person (Close, Escape, a tap outside): take back the entry Back would have used.
         // The page stays where it is (11-14, the owner: closing "scrolls the page down"): the browser restores no scroll
         // for this Back, and focus returns without scrolling.
-        if (pushed && !popping) { pushed = false; try { if (history.state && history.state.ovsMenu) { ownBack = true; keepScroll(); history.back(); } } catch { /* */ } }
+        if (pushed && !popping) { pushed = false; try { if (history.state && history.state.ovsMenu) { ownBack = true; keepScroll(); if (extra) history.go(-(1 + extra)); else history.back(); } } catch { /* */ } }
         // A phone's menu folds back into the orb (its x turns back into dots) before it goes; elsewhere it closes at once.
         if (phoneSheet() && !calm() && el.classList.contains('is-open')) {
             el.classList.add('is-closing');

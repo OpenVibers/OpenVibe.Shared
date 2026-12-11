@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.403.0 - 2026-12-11
+
+- **Back steps out of the menu one layer at a time, and never leaves the page first** (the owner, 12-11: "if you have one
+  of these inputs focused and you try and go back, it should close the search or whatever instead of going back a page";
+  on Vibe: "make back button go back in this GUI").
+  - Inside the open menu, each layer adds a history entry, and Back closes the top one: the search in use, a door
+    (Vibe, Chats) and, on a phone, a Vibe session over its list (Back shows the sessions; `ov-session.js` now emits
+    `session.drawer`).
+  - A layer closed by a tap takes its entry back. Closing the menu takes back every layer's entry with its own.
+  - The menu always gets its own entry: reopened where a link had taken the person (restore), it used to replace the
+    page's entry, so Back left the page. An entry still marked open from before skipped the push the same way.
+  - A step back the menu started lands before any new entry goes on (`history.go` is asynchronous; found by
+    `menu-places-chrome`).
+  - The box the menu opened on (a shortcut, a query) is the menu itself: one Back closes it.
+  - Test: `menu-back-layers-chrome` (fails on 4.402.0).
+
 ## 4.402.0 - 2026-12-11
 
 - **No script runs twice when a feature loads before boot (web runtime).** Live's home threw "Identifier '_SWR_PREFIX'

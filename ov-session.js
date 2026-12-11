@@ -884,6 +884,8 @@
         function setDrawer(open) {
             if (wide) { collapsed = !open; try { localStorage.setItem('ov:session:drawer', collapsed ? 'closed' : 'open'); } catch { /* */ } }
             else state.drawer = !!open;
+            // 12-11: the host hears it (the menu's Back: the sessions shown is where a session's Back leads).
+            emit('session.drawer', { open: !!open, wide });
             fit();
             if (open) { loadRuns(); if (!wide) setTimeout(() => { try { findIn.focus({ preventScroll: true }); } catch { /* */ } }, 180); }
             else if (!wide) { try { (lead && document.getElementById('ovnav-lead') || menuB).focus({ preventScroll: true }); } catch { /* */ } }
