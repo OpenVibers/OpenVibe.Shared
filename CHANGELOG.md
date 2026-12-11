@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.399.0 - 2026-12-11
+
+- **Every card that is one thing can be replied to** (the owner, 12-11: "the feed also, you should be able to comment on
+  things, like if you can comment on shit on Facebook … interconnected with the openvibe.community and, like, the
+  forum"). A news story, a stream, a game, a wiki page, a job, a deal and a blog post (as a card or as a line) have the
+  reply and share row a post has; the thread is the item's own (Network #1337 opens it for any public item) and a thread
+  on the forum's Around OpenVibe board (Community #571). Numbers, member counts, a busy room and a run of deals have none
+  (`ov-home.js`, #735).
+- **One reader of browsers for every site and Report: `analytics/clients`** (the owner: "country and browser and other
+  metadata"). `clientOf(ua)` → browser and major version, system, device and the app whose built-in browser it is, with
+  labels; every site's `parseUserAgent` reads through it. The old reader counted every iPhone as a Mac, Chrome and Firefox
+  on an iPhone as Safari, Samsung Internet as Chrome and an Android tablet as a phone (#734).
+
 ## 4.398.0 - 2026-12-11
 
 - **The browser's optional parts, safe on every browser: `ov-compat.js`** (the owner, 12-11: "any other speech synthesis
