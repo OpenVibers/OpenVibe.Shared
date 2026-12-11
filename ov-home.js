@@ -2729,6 +2729,26 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         line.append(h('span', '', label));
         return line;
     }
+    /**
+     * One tile of the numbers card (12-11, the owner: "so which is it, 8 or 29 … what the hell is this even representing"):
+     * a Report title "Heading: number words" gives the heading over the number ("Most at once today", "Online now"), the
+     * number (the card's own count, else the first number in its words) and the words after it. The heading was dropped,
+     * so "29 people online at once" (today's peak) and "8 people on 6 sites" (now) read as two answers to one question.
+     */
+    function pulseTile(c, fmt) {
+        const n = c.counts && Number(c.counts.people);
+        const title = String(c.title || '');
+        const hm = /^([^:]{2,32}):\s*(.*)$/.exec(title);
+        const heading = hm ? hm[1].trim() : '';
+        const rest = hm ? hm[2] : title;
+        const m = /(\d[\d,.]*\s*[%×]?)/.exec(rest);
+        const own = Number.isFinite(n) && n > 0;
+        const big = own ? fmt(n) : m ? m[1].trim() : '';
+        // The count's own digits leave the words; another number in them (2.4× its views) stays.
+        const same = m && (!own || m[1].replace(/[^\d]/g, '') === String(Math.round(n)));
+        const words = (same ? rest.replace(m[1], '') : rest).replace(/\s+/g, ' ').replace(/^[\s,·-]+/, '').trim();
+        return { heading, big, words: (words || String(c.text || '')).slice(0, 80) };
+    }
     /** The network's numbers of one day as one card (4.334.0; four Report cards in a row were a third of the first page). */
     function pulseCard(items, o) {
         const top = items[0];
@@ -2739,16 +2759,12 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const meta = h('small', ''); meta.append(siteIcon(top.site || 'report', 18), document.createTextNode(` ${[String(top.site_name || 'Report'), when(top.at)].filter(Boolean).join(' · ')}`));
         who.append(meta); head.append(face, who); a.append(head);
         const grid = h('span', 'ovfd-pulse-grid');
-        items.slice(0, 6).forEach((c, i) => {
+        items.slice(0, 8).forEach((c, i) => {
             const cell = h('span', 'ovfd-pulse-c'); cell.style.setProperty('--i', String(i));
-            const n = c.counts && Number(c.counts.people);
-            const title = String(c.title || '');
-            // The number leads: the card's own count, else the first number in its words.
-            const m = /(\d[\d,.]*\s*%?)/.exec(title);
-            const big = Number.isFinite(n) && n > 0 ? num(n) : m ? m[1].trim() : '';
-            const words = (big && m && !Number.isFinite(n) ? title.replace(m[1], '').replace(/\s+/g, ' ') : title).replace(/^[^:]{0,24}:\s*/, (p) => (big ? '' : p)).trim();
-            if (big) cell.append(h('b', 'ovfd-pulse-n', big));
-            cell.append(h('small', 'ovfd-pulse-l', (words || String(c.text || '')).slice(0, 80)));
+            const tile = pulseTile(c, num);
+            if (tile.heading) cell.append(h('small', 'ovfd-pulse-h', tile.heading));
+            if (tile.big) cell.append(h('b', 'ovfd-pulse-n', tile.big));
+            cell.append(h('small', 'ovfd-pulse-l', tile.words));
             const t = c.trend && typeof c.trend === 'object' ? c.trend : null;
             if (t && ['up', 'down'].includes(t.direction) && Number.isFinite(Number(t.pct))) cell.append(h('span', `ovfd-trend is-${t.direction}`, `${t.direction === 'up' ? '▲' : '▼'} ${Math.round(Number(t.pct))}%`));
             grid.append(cell);
@@ -3135,6 +3151,7 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 html[data-ov-motion=off] .ovfd-sec-dot{animation:none}
 .ovfd-pulse-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .ovfd-pulse-c{display:grid;align-content:start;gap:2px;min-width:0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent);animation:ovfd-rise .35s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 50ms)}
+.ovfd-pulse-h{font-size:11px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted,#8793a3);line-height:1.25;overflow-wrap:anywhere}
 .ovfd-pulse-n{font-family:'OV Brand',Nunito,Inter,sans-serif;font-size:24px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .ovfd-pulse-l{font-size:12.5px;line-height:1.3;color:var(--text-secondary,#a8b3c4);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ovfd-pulse-c .ovfd-trend{justify-self:start}
