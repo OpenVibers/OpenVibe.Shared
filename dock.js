@@ -144,6 +144,10 @@
             .ovdk-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
             .ovdk-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
             .ovdk-panel[hidden] { display: none; }
+            .ovdk-chatapp { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+            .ovdk-chatapp iframe { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: transparent; }
+            .ovdk-chatapp > .ovdk-wait { position: absolute; inset: 0; pointer-events: none; transition: opacity var(--ov-dur-2, .2s) ease; }
+            .ovdk-chatapp.is-ready > .ovdk-wait { opacity: 0; }
             /* 4.332.0 (the owner's phone, 11-20, "never fixed"): hidden means hidden for everything in the Dock. Global's
                "1 new message · Mark read" pill sets display: flex, which beat the hidden attribute, so reading to the end
                and Mark read emptied the count while the pill stayed on screen. */
@@ -535,7 +539,7 @@
             vibe.api = root.OpenVibeDockVibe.mount(panel, { chatCall, active: () => panelActive('vibe'), state, save, wantList: () => { const v = vibeOnList; vibeOnList = false; return v; }, styles: () => document.getElementById('ovdk-styles'), icons: { vibe: G.vibe, send: G.send, clock: G.clock, bell: G.bell }, refresh: () => read() });
             return;
         }
-        if (id === 'chats') { chats.panel = panel; mounts.chats = mounts.chats || { refresh: null }; if (chats.draft) return chatList(); return state().chat && chats.open !== state().chat ? openChat(state().chat, false) : chats.open ? openChat(chats.open, false) : chatList(); }
+        if (id === 'chats') { chats.panel = panel; mounts.chats = mounts.chats || { refresh: null }; if (chats.draft) return chatList(); if (chatAppOk()) return chatApp(panel); return state().chat && chats.open !== state().chat ? openChat(state().chat, false) : chats.open ? openChat(chats.open, false) : chatList(); }
         // The Agent panel reads the step.
         if (mounts[id]) { if (mounts[id].refresh) mounts[id].refresh(); if (mounts[id + 'Timeline']) mounts[id + 'Timeline'].refresh(); return; }
         mounts[id] = { refresh: null };
@@ -670,6 +674,63 @@
     const scopes = () => Array.isArray(o.scopes) ? o.scopes : null;
     const canWriteChat = () => !scopes() || scopes().includes('chat.write');
     const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+    /*
+     * Chat is OpenVibe.Chat's own app (4.405.0; the owner, 12-11: "Just use openvibe.chat, like use the interface from
+     * there … make sure that it just uses the same code unified from openvibe.chat … the left sidebar … call people and
+     * all the other features"). The panel frames Chat's /embed/app (OpenVibe.Chat server/web/app-embed-pages.js); every
+     * page there says hello, and the answer is this person's token, posted only to Chat's origin and only to that frame,
+     * which keeps it as a Partitioned cookie. A frame that cannot keep it (a browser that keeps no cookie in a frame), or
+     * never answers, gives way to the list of conversations below, as before. opts.chatApp === false keeps the list.
+     */
+    const CHAT_APP_WAIT_MS = 12000;
+    const chatApp_ = { wrap: null, frame: null, origin: '', sent: false, failed: false, timer: 0, listening: false };
+    const chatAppOk = () => o.chatApp !== false && !chatApp_.failed && typeof window !== 'undefined' && typeof window.postMessage === 'function';
+    function chatApp(panel) {
+        if (chatApp_.wrap && chatApp_.wrap.isConnected && chatApp_.wrap.parentElement === panel) return;
+        let origin = '';
+        try { origin = new URL(chatBase()).origin; } catch { chatApp_.failed = true; return chatList(); }
+        // On OpenVibe.Chat itself the site is the app: the panel keeps the list.
+        if (origin === location.origin) { chatApp_.failed = true; return chatList(); }
+        const wrap = h('div', 'ovdk-chatapp');
+        const frame = document.createElement('iframe');
+        frame.title = 'OpenVibe.Chat';
+        frame.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
+        frame.referrerPolicy = 'origin';
+        const open = state().chat ? `/inbox/${encodeURIComponent(state().chat)}` : '/';
+        frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent(open)}`;
+        const wait = h('div', 'ovdk-wait'); wait.append(h('span'));
+        wrap.append(frame, wait);
+        panel.textContent = '';
+        panel.append(wrap);
+        Object.assign(chatApp_, { wrap, frame, origin, sent: false });
+        clearTimeout(chatApp_.timer);
+        chatApp_.timer = setTimeout(() => chatAppFallback('no answer'), CHAT_APP_WAIT_MS);
+        if (!chatApp_.listening) { chatApp_.listening = true; window.addEventListener('message', chatAppMessage); }
+    }
+    async function chatAppMessage(e) {
+        const c = chatApp_;
+        if (c.failed || !c.frame || e.origin !== c.origin || e.source !== c.frame.contentWindow || !e.data || typeof e.data !== 'object') return;
+        if (e.data.type === 'ov-chat-hello') {
+            clearTimeout(c.timer);
+            let token = null;
+            try { token = (await tokenOf()) || null; } catch { token = null; }
+            c.sent = !!token;
+            try { e.source.postMessage({ type: 'ov-chat-token', token }, c.origin); } catch { /* the frame went away */ }
+        } else if (e.data.type === 'ov-chat-ready') {
+            if (c.sent && !e.data.signed_in) return chatAppFallback('not signed in');
+            if (c.wrap) c.wrap.classList.add('is-ready');
+        }
+    }
+    function chatAppFallback() {
+        const c = chatApp_;
+        if (c.failed) return;
+        c.failed = true;
+        clearTimeout(c.timer);
+        if (c.wrap) c.wrap.remove();
+        c.wrap = null; c.frame = null;
+        if (chats.panel && chats.panel.isConnected) { chats.panel.textContent = ''; chatList(); }
+    }
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the data carries is what is used.
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
     const subjectOf = (data) => {

@@ -2510,7 +2510,9 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         if (tab !== 'feed') barOpen = false;
         const inUse = !!(input && input.value) || view === 'results' || document.activeElement === input;
         const feedTucked = !door && tab === 'feed' && !barOpen && !inUse;
-        el.classList.toggle('ovs-bar-tucked', feedTucked || door === 'vibe');
+        // 4.405.0: in Chat too, which is OpenVibe.Chat's own app with its own search (the owner, 12-11: "Delete the search at
+        // the top when you're in this chat tab").
+        el.classList.toggle('ovs-bar-tucked', feedTucked || door === 'vibe' || door === 'chats');
     }
     function revealBar() {
         barOpen = true;

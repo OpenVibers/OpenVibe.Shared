@@ -111,7 +111,11 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.querySelector('.ovs [data-tab="here"]') && document.querySelector('.ovs [data-tab="here"]').click(), true`);
         await wait(200);
         if (await p.evaluate(`!!document.querySelector('.ovs [data-tab="here"]')`)) assert.ok(await p.evaluate(barShown), 'the site tab keeps its box');
-        console.log('menu-search-tucked-chrome: the Feed tucks the box behind a search button that brings it, with its animation');
+        // 4.405.0, the owner: "Delete the search at the top when you're in this chat tab": Chat is OpenVibe.Chat's own app.
+        await p.evaluate(`document.querySelector('.ovs [data-tab="chats"]').click(), true`);
+        assert.ok(await until(p, `document.querySelector('.ovs').classList.contains('ovs-bar-tucked')`), 'the Chat door has no box at the top');
+        assert.strictEqual(await p.evaluate(barShown), false);
+        console.log('menu-search-tucked-chrome: the Feed tucks the box behind a search button that brings it, with its animation; the Chat door has none');
     } finally {
         await browser.close();
         server.close();
