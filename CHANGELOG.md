@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.395.0 - 2026-12-11
+
+- **The wallet sheet says what Vibes are** (the owner, 12-11: "a bit weird and confusing", and "people gotta know this
+  is a virtual account credit balance to be spent on our goods and services"). Vibes lead: "Your credit balance", the
+  amount, "$4.00 of credit", what they buy, Add Vibes, and a folded "What are Vibes?" (credit for OpenVibe's own goods
+  and services, not withdrawable; 1.00 Vibes is $1.00 of credit; not a bank account, no interest; creators can cash out
+  the tips they receive). OpenCoins sit beside it, smaller: "Free points", "No cash value", How to earn. Two columns on
+  a desktop, never a third left empty (`ov-wallet.js`, `ov-wallet.css`, #723).
+- **A Vibes line is drawn at its scale**: in Recent activity and What changed a 25-hundredths tip read "-25 Vibes"
+  (100x); it reads -0.25 Vibes. The activity mark is a square tile on a phone (the amount's 44 % cap drew it 16 px wide).
+  Words: "Your last five balance changes", "How Vibes work", notifications "Vibes & deals", the terms heading "Tips and
+  Vibes" (#723).
+- **The Codes sidebar leaves Working when a session ends** (`ov-session.js`): the list is read again when the open
+  session ends, and every 20 s while any row in it runs (not while the page is hidden) (#721).
+- **A feature that names `ready` is fetched again when its script did not run** (`web-runtime.js`): a script tag the
+  server sent that failed still counted as loaded; now a missing `ready` global means its scripts are fetched once
+  more, and still missing fails the feature (`feature.not_ready`) so the route shows its retry box (#722).
+
 ## 4.394.0 - 2026-12-11
 
 - **A computer picker with nothing to pick says so with its buttons** (UI note #473: Party said no computer can run
