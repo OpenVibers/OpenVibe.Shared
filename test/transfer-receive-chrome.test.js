@@ -71,6 +71,8 @@ const server = http.createServer((req, res) => {
     try {
         const page = await h.openPage(browser, await browser.newContext(), { width: 390, height: 800 });
         await page.goto(base + '/', { maxMs: 5000 });
+        // A browser that says it is online for cases 1-5 (CI's sandboxed Chrome says offline: case 6 is that one).
+        await page.evaluate(`(Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => true }), true)`);
         const pull = (url) => page.evaluate(`(async () => {
             const seen = [];
             const meter = OVUpload.progress(document.getElementById('meter'), { direction: 'down' });
