@@ -103,7 +103,10 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(v.placeholder, 'Search Chat, or ask Vibe', 'the site by its short name (4.48.0)');
         // The suggestion alone, no word before it (4.283.0; the owner, 11-16: "remove the text try").
         const ghostLine = await p.evaluate(`(() => { const l = document.querySelector('.ovs-input + .ovt-ghost .ovt-line:last-child'); return l ? l.textContent : ''; })()`);
-        assert.ok(!/^(Try|Find|Open|Ask|Again:) /.test(ghostLine), `no prefix word (${JSON.stringify(ghostLine)})`);
+        // 4.419.0 (the owner's shot on openvibe.actor, 12-12: the box said "Live" alone): the line says what Tab does,
+        // Open / Search / Ask <name>:, never the old "Try".
+        assert.ok(!/^(Try|Find|Again:) /.test(ghostLine), `no "Try" before it (${JSON.stringify(ghostLine)})`);
+        assert.ok(!ghostLine || /^(Open|Search|Ask [^:]+:) /.test(ghostLine), `it says what Tab does (${JSON.stringify(ghostLine)})`);
         // The box completes from this site's pages (and the person's searches, history and sites); Tab takes it.
         await p.evaluate(`(() => { const i = document.querySelector('.ovs-input'); i.value = 'Roo'; i.dispatchEvent(new Event('input')); return 1; })()`);
         await eventually(async () => assert.strictEqual(await p.evaluate('document.querySelector(".ovs-ghost").textContent'), 'Rooms', 'the completion shows behind the text'));

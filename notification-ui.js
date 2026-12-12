@@ -546,7 +546,11 @@
             .openvibe-notif-dock .openvibe-nv-bar .openvibe-nv-unread:hover { color: var(--text-primary, #ececf1); }
             .openvibe-notif-dock .openvibe-nv-bar { gap: 2px; min-height: 40px; padding: 0 0 4px; border-top: 0; }
             @media (pointer: coarse) { .openvibe-notif-dock .openvibe-nv-bar .openvibe-nv-unread { height: 40px !important; } }
-            @media (max-width: 400px) { .openvibe-notif-dock .openvibe-nv-bar .ovn-bar-b { padding: 0 8px; } .openvibe-notif-dock .openvibe-nv-bar [data-role="status"] { font-size: 12px; } }
+            @media (max-width: 400px) { .openvibe-notif-dock .openvibe-nv-bar .ovn-bar-b { padding: 0 8px; } .openvibe-notif-dock .openvibe-nv-bar [data-role="status"] { font-size: 12px; }
+/* 4.419.0: on a phone the bar holds the count, Unread, the read button and Inbox in one row (390 px): the button says
+   "Read all" there, its full words in its name and title. */
+.ovn-l-short { display: none; }
+@media (max-width: 440px) { .openvibe-nv-bar .ovn-l-long { display: none; } .openvibe-nv-bar .ovn-l-short { display: inline; } } }
             .ovn-ac-link { padding: 8px 12px; gap: 9px; align-items: baseline; flex-wrap: nowrap; white-space: nowrap; }
             .ovn-ac-link svg { align-self: center; }
             .ovn-ac-link span { flex: none; }
@@ -1237,7 +1241,7 @@
                 <div class="ovn-tabs-wrap"><div class="openvibe-nv-tabs" role="tablist" aria-label="Notifications">
                     ${TABS.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === 'all'}" tabindex="${id === 'all' ? '0' : '-1'}"><svg class="ovn-tab-ic" viewBox="0 0 24 24" aria-hidden="true">${GLYPH[TAB_GLYPH[id]] || GLYPH.bell}</svg>${esc(label)}<span class="n" data-n="${id}"></span></button>`).join('')}
                 </div><button type="button" class="ovn-tabs-go is-l" aria-label="Earlier tabs" hidden>${svg(ICON.go)}</button><button type="button" class="ovn-tabs-go is-r" aria-label="More tabs" hidden>${svg(ICON.go)}</button></div>
-                ${mode === 'dock' ? `<div class="openvibe-nv-bar"><span data-role="status"></span>${unreadHtml}<button type="button" class="ovn-bar-b" data-act="read-all-foot" title="Mark every alert read, on every tab">${svg(ICON.checkAll)}<span>Mark all read</span></button><a class="ovn-bar-b is-go" href="${esc(inboxUrl())}" title="Open the full inbox">${svg(ICON.open)}<span>Inbox</span></a></div>` : ''}
+                ${mode === 'dock' ? `<div class="openvibe-nv-bar"><span data-role="status"></span>${unreadHtml}<button type="button" class="ovn-bar-b" data-act="read-all-foot" title="Mark every alert read, on every tab" aria-label="Mark all read">${svg(ICON.checkAll)}<span class="ovn-l-long">Mark all read</span><span class="ovn-l-short" aria-hidden="true">Read all</span></button><a class="ovn-bar-b is-go" href="${esc(inboxUrl())}" title="Open the full inbox">${svg(ICON.open)}<span>Inbox</span></a></div>` : ''}
             </div>
             <div class="openvibe-nv-list" data-role="list" role="tabpanel" aria-label="All"></div>
             ${mode === 'panel' ? `<div class="openvibe-nv-foot"><span data-role="status"></span><a href="${esc(inboxUrl())}">Full inbox${svg(ICON.go)}</a></div>` : mode === 'dock' ? '' : '<div class="openvibe-nv-foot"><span data-role="status"></span></div>'}`;
