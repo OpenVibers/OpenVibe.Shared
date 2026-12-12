@@ -211,10 +211,14 @@ const server = http.createServer((req, res) => {
         await eventually(async () => assert.strictEqual(await p.evaluate('window.__clip'), 'https://video.test/v/1', 'Copy copies the whole link'));
         await eventually(async () => assert.ok(await p.evaluate("window.__sent.includes('copy https://video.test/v/1')"), 'and says so (ov-share:sent)'));
         await eventually(async () => assert.strictEqual(await p.evaluate(`${q('copy')}.textContent`), 'Copied'));
-        // No Dock on this page (signed out): no OpenVibe Chat tile.
-        await eventually(async () => assert.strictEqual(await p.evaluate(`!!${q('to-ovchat')}`), false, 'no OpenVibe Chat without the Dock'));
+        // No Dock on this page (signed out): the OpenVibe Chat tile opens Chat's own /share page (4.418.0), the link and
+        // the title filled in, so a conversation can still be picked there.
+        const chat = await p.evaluate(`(() => { const a = ${q('to-ovchat')}; return a ? { href: a.getAttribute('href'), text: a.textContent } : null; })()`);
+        assert.ok(chat, 'an OpenVibe Chat tile without the Dock');
+        assert.strictEqual(chat.text, 'OpenVibe Chat');
+        assert.strictEqual(chat.href, 'https://openvibe.chat/share?url=https%3A%2F%2Fvideo.test%2Fv%2F1&title=A%20robot%20%26%20a%20wave', chat.href);
         // OpenVibe Community is offered to everyone (4.179.0): a link to its new-topic form, the title and the link filled in.
-        const comm = await p.evaluate(`(() => { const a = ${q('to-ovcommunity')}; return a ? { href: a.getAttribute('href'), text: a.textContent, first: document.querySelector('dialog.ov-share .ov-share-grid .ov-share-tile') === a } : null; })()`);
+        const comm = await p.evaluate(`(() => { const a = ${q('to-ovcommunity')}; return a ? { href: a.getAttribute('href'), text: a.textContent, first: [...document.querySelectorAll('dialog.ov-share .ov-share-grid .ov-share-tile')].slice(0, 2).includes(a) } : null; })()`);
         assert.ok(comm, 'the Community tile');
         assert.strictEqual(comm.text, 'Community');
         assert.ok(comm.first, 'first-party places lead the grid');
@@ -249,11 +253,11 @@ const server = http.createServer((req, res) => {
         await wait(320);
         await eventually(async () => assert.deepStrictEqual(await p.evaluate('window.__docked'), [{ text: 'A robot & a wave https://video.test/v/1', title: 'A robot & a wave' }], 'the Dock gets the title and the link'));
         await eventually(async () => assert.strictEqual(await p.evaluate("!!document.querySelector('dialog.ov-share')"), false, 'the sheet closes'));
-        // A Dock that may not send (a read-only Dock token): no OpenVibe Chat.
+        // A Dock that may not send (a read-only Dock token): OpenVibe Chat opens Chat's /share page instead (4.418.0).
         await p.evaluate("window.OpenVibeDock = { share: () => {}, isOpen: () => false, canSend: () => false }");
         await p.evaluate("document.getElementById('send').click()");
         await wait(300);
-        await eventually(async () => assert.strictEqual(await p.evaluate(`!!${q('to-ovchat')}`), false, 'no OpenVibe Chat when the Dock cannot send'));
+        await eventually(async () => assert.ok(/^https:\/\/openvibe\.chat\/share\?url=/.test(await p.evaluate(`${q('to-ovchat')}.getAttribute('href') || ''`)), 'Chat\'s /share when the Dock cannot send'));
         await p.evaluate(`${q('close')}.click()`);
         await wait(320);
         await p.evaluate("delete window.OpenVibeDock");

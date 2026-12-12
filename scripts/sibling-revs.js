@@ -38,6 +38,8 @@ const FILES = ['ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov
     // 4.244.0 (§Z.3): what people wear on their names (items.js; items.css), loaded by the navbar the first time a page
     // draws a name that carries a subject.
     'items.js', 'items.css',
+    // 4.418.0: one-time confirmations, loaded when a page marks something behind a gate (or an 18+ label).
+    'ov-gate.js',
     // 4.316.0 (the owner's phone, 11-18: "Opening Vibe…", "loads insanely slow"): the menu's Vibe (350 KB) went out
     // without ?v=, kept five minutes, fetched only when Vibe was pressed.
     'ov-session.js',

@@ -58,6 +58,7 @@ const BROWSER = Object.freeze([
     'ov-wallet.js',
     'ov-share.js',          // the one Share sheet (plan track Q): who can open a thing, people by @name, transfer; navbar.js loads it on the first press of a [data-ov-share-sheet] button
     'ov-upload.js',         // shared file picker, upload queue and ov-progress
+    'ov-gate.js',           // one-time confirmations (18+, flashing lights, graphic, spoilers): covers and the prompt (4.418.0)
     'ov-transfer.js',       // one transfer engine: pieces, retries, resume, speed and time left (4.416.0)
     'messages.js',          // Chat's two views: room lines and texting bubbles (openvibe-shared/messages)
     'ov-thread.js',         // one conversation UI (L55 C4): the drawer, search, composer, copy, streaming turns; markup from openvibe-shared/thread, drawn with thread.css

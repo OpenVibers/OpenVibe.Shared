@@ -378,7 +378,10 @@
             sent(st, 'ovchat');
             close(st, true);
             dock.share({ text: o.title ? `${o.title} ${href}` : href, title: o.title || '' });
-        }]] : [];
+        }]] : /(^|\.)openvibe\.chat$/.test(String(root.location && root.location.hostname || '')) ? [] : [['ovchat', 'OpenVibe Chat', null,
+            // 4.418.0 (the owner 12-12: "interconnect the websites … chat, community, deals, pics, video"): with no Dock on the
+            // page (signed out, or a page without it) Chat's own /share still sends it: pick a conversation there.
+            `https://openvibe.chat/share?url=${E(href)}&title=${E(String(o.title || '').slice(0, 200))}`, null]];
         // OpenVibe Community (4.179.0): start a topic about it. The link opens Community's new-topic form with the title
         // and the link filled in; the person picks the forum, reads it over and posts it themselves. Not on Community's
         // own pages, which have their own Discuss.

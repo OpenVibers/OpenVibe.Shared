@@ -37,7 +37,8 @@
 .ov-labels-gate span{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28)}
 .ov-labels-gate:hover span,.ov-labels-gate:focus-visible span{background:rgba(255,255,255,.26)}
 .ov-labels-gate:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:-4px}
-html[data-ov-motion=off] .ov-labels-cover>:not(.ov-labels-gate){transform:none}`;
+html[data-ov-motion=off] .ov-labels-cover>:not(.ov-labels-gate){transform:none}
+.ov-gate-wait>*{filter:blur(24px) saturate(.65) brightness(.8)}`;
 
     function injectCSS() {
         if (document.getElementById('ov-labels-css')) return;
@@ -95,13 +96,49 @@ html[data-ov-motion=off] .ov-labels-cover>:not(.ov-labels-gate){transform:none}`
         if (gate) gate.remove();
     }
 
+    /** The viewer's own content: their labels never stand in their way. */
+    function isMine(el) {
+        const owner = el.getAttribute('data-ov-labels-owner');
+        return !!(owner && ((me && owner === me) || (meName && owner.charAt(0) === '@' && owner.toLowerCase() === meName)));
+    }
+    /**
+     * 4.418.0 (the owner 12-12): an 18+ label is the 18+ gate (ov-gate.js): blurred until the person confirms once that
+     * they are 18 or older, and the answer counts on every site. Until ov-gate.js arrives, a thing this device has not
+     * confirmed is blurred already (.ov-gate-wait), so nothing 18+ flashes clear on the way.
+     */
+    function gateFor(el) {
+        const kinds = String(el.getAttribute('data-ov-gate') || '').split(',').map((k) => k.trim()).filter(Boolean);
+        if (!kinds.includes('adult')) { kinds.push('adult'); el.setAttribute('data-ov-gate', kinds.join(',')); }
+        if (el.hasAttribute('data-ov-labels-opened')) el.setAttribute('data-ov-gate-opened', '');
+        if (!root.OVGate) {
+            let ok = false;
+            try { const g = JSON.parse(localStorage.getItem('ov_gates_v1') || 'null'); ok = !!(g && g.adult); } catch { /* */ }
+            if (!ok) (el.querySelector('[data-ov-labels-media]') || el).classList.add('ov-gate-wait');
+            loadGate();
+        }
+    }
+    function loadGate() {
+        if (root.OVGate || document.getElementById('ov-gate-loader')) return;
+        const N = root.OpenVibeNavbar;
+        let src = N && typeof N.sibling === 'function' ? N.sibling('ov-gate.js') : '';
+        if (!src) { const own = document.getElementById('ov-labels-loader') || document.currentScript || document.querySelector('script[src*="ov-labels.js"]'); src = own && own.src ? own.src.replace(/ov-labels\.js(\?[^#]*)?.*$/, 'ov-gate.js$1') : ''; }
+        if (!src) return;
+        const sc = document.createElement('script');
+        sc.id = 'ov-gate-loader'; sc.src = src; sc.async = true;
+        sc.addEventListener('load', () => { document.querySelectorAll('.ov-gate-wait').forEach((m) => m.classList.remove('ov-gate-wait')); });
+        document.head.appendChild(sc);
+    }
+
     /** Apply the choices to every marked element under root (the page by default). A revealed one stays revealed. */
     function apply(scope) {
         const base = scope && scope.querySelectorAll ? scope : document;
         const list = base.matches && base.matches(SEL) ? [base] : [...base.querySelectorAll(SEL)];
         for (const el of list) {
-            if (el.getAttribute('data-ov-labels-state') === 'shown') continue;
             const labels = parse(el);
+            if (labels.includes('18+') && !isMine(el)) gateFor(el);
+            // Behind a gate that is not passed yet, the gate covers it; the person's own choices apply once it opens.
+            if (el.getAttribute('data-ov-gate-state') === 'locked') { uncover(el); continue; }
+            if (el.getAttribute('data-ov-labels-state') === 'shown') continue;
             const state = decide(labels, el);
             el.setAttribute('data-ov-labels-state', state);
             if (state === 'blur') cover(el, labels); else uncover(el);
@@ -143,6 +180,8 @@ html[data-ov-motion=off] .ov-labels-cover>:not(.ov-labels-gate){transform:none}`
         const N = root.OpenVibeNavbar;
         const s = N && N.session;
         if (s && s.token) load(s); else apply();
+        // A gate passed (18+ confirmed): what it covered now follows the person's own label choices.
+        document.addEventListener('ov-gate:pass', () => apply());
         document.addEventListener('openvibe-navbar-auth', (e) => {
             const d = (e && e.detail) || {};
             try { sessionStorage.removeItem(CACHE); } catch { /* */ }
