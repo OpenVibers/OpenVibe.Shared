@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.417.0 - 2026-12-12
+
+- **Downloads get the transfer engine too** (the owner 12-12: "fast speeds and ETA features for downloads").
+  `OVTransfer.receive(url, { onProgress, headers, credentials, signal, type, retries })` → `{ done (a Blob), cancel,
+  progress }` reads a download into the page (a file to decrypt, unpack or show) with the upload meter's speed and time
+  left (2 s half-life) and the screen kept awake. A dropped connection picks up where it stopped with `Range` +
+  `If-Range` when the server offers ranges (Accept-Ranges, a strong ETag or Last-Modified, no Content-Encoding); when
+  the file changed meanwhile (200 to If-Range) or ranges are off it starts over. Offline it waits for the connection;
+  408/425/429/5xx are retried 1-2-4-8-15 s apart, Retry-After first; anything else fails at once with `status` and
+  `code` (`http.404`). `OVTransfer.save(blob, name)` hands the result to the browser as a saved file. A plain link
+  stays better for files the page does not need to read (receive holds the whole file in memory).
+- **The progress meter says what it moves.** `OVUpload.progress(el, { direction: 'down' })` reads Downloading,
+  Reconnecting, Downloaded and Download failed; the engine's `receiving` moves it like `sending`, and `retrying` gets
+  the paused look (stripes, an amber label) for uploads too.
+- Test: `test/transfer-receive-chrome.test.js` (real Chrome: a cut at 2 MiB resumed with Range + If-Range and exact
+  bytes, a changed file started over, no ranges started over, a 503 waited out, a 404 at once, the meter's words).
+
 ## 4.416.0 - 2026-12-12
 
 - **`ov-transfer.js`: one transfer engine under every file field** (`openvibe-shared/ov-transfer`, served at

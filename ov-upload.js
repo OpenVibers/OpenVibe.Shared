@@ -88,11 +88,14 @@
         hold.addEventListener('click', function () { if (options.onPause) options.onPause(current.state !== 'paused'); });
         el.replaceChildren(heading, track, detail, retry, hold);
         var current = { state: 'waiting', done: 0, total: 0, rate: 0, at: 0, lastBytes: 0, message: '', files: 0, filesDone: 0 };
+        // 4.417.0: the same meter for a download (OVTransfer.receive): its words say so; 'receiving' moves like 'sending'.
+        var down = options.direction === 'down';
         function render() {
             var state = current.state;
             var pct = current.total ? Math.min(100, Math.floor(current.done / current.total * 100)) : 0;
             el.dataset.state = state;
-            label.textContent = ({ waiting: 'Waiting', sending: 'Uploading', paused: 'Paused: no connection', processing: 'Processing: making it playable', done: 'Uploaded', failed: 'Upload failed' })[state] || state;
+            label.textContent = (down ? { waiting: 'Waiting', sending: 'Downloading', retrying: 'Reconnecting', paused: 'Paused: no connection', done: 'Downloaded', failed: 'Download failed' }
+                : { waiting: 'Waiting', sending: 'Uploading', retrying: 'Reconnecting', paused: 'Paused: no connection', processing: 'Processing: making it playable', done: 'Uploaded', failed: 'Upload failed' })[state] || state;
             if (state === 'done') percent.innerHTML = '<svg class="ov-progress__check" viewBox="0 0 24 24" role="img" aria-label="Done"><path d="M4 12l5 5L20 6"/></svg>';
             else percent.textContent = pct + '%';
             fill.style.width = (state === 'done' ? 100 : pct) + '%';
@@ -101,10 +104,11 @@
             var meta = current.total ? size(current.done) + ' of ' + size(current.total) : '';
             var count = current.files > 1 ? current.filesDone + ' of ' + current.files + ' files' : '';
             if (state === 'sending') detail.textContent = [count, meta, current.rate ? size(current.rate) + '/s' : '', timeLeft((current.total - current.done) / current.rate)].filter(Boolean).join(' · ');
-            else if (state === 'paused') detail.textContent = current.message || 'Your upload resumes when the connection returns.';
+            else if (state === 'paused') detail.textContent = current.message || (down ? 'Your download resumes when the connection returns.' : 'Your upload resumes when the connection returns.');
+            else if (state === 'retrying') detail.textContent = [current.message, meta].filter(Boolean).join(' · ');
             else if (state === 'processing') detail.textContent = current.message || 'Finishing your file';
-            else if (state === 'failed') detail.textContent = current.message || 'The upload did not go through.';
-            else if (state === 'done') detail.textContent = current.message || 'Your file is ready.';
+            else if (state === 'failed') detail.textContent = current.message || (down ? 'The download did not finish.' : 'The upload did not go through.');
+            else if (state === 'done') detail.textContent = current.message || (down ? 'Saved.' : 'Your file is ready.');
             else detail.textContent = meta || 'Ready when you are';
             retry.hidden = state !== 'failed';
             hold.hidden = !options.onPause || (state !== 'sending' && state !== 'paused');
@@ -118,7 +122,7 @@
             if (done > current.lastBytes && current.at) current.rate = rate(current.rate, done - current.lastBytes, (now - current.at) / 1000);
             if (done !== current.lastBytes) { current.lastBytes = done; current.at = now; }
             current.done = done; current.total = total;
-            if (next.state) current.state = next.state;
+            if (next.state) current.state = next.state === 'receiving' ? 'sending' : next.state;
             if (next.message !== undefined) current.message = next.message;
             if (next.files != null) current.files = Math.max(0, Number(next.files) || 0);
             if (next.filesDone != null) current.filesDone = Math.max(0, Number(next.filesDone) || 0);

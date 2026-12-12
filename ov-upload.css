@@ -70,8 +70,8 @@ html[data-ov-motion=off] .ov-progress__check path{stroke-dashoffset: 0}html[data
    the leading edge of a moving fill glows, a paused transfer rests (stripes, no sweep, the label in amber), and the
    Pause / Resume button sits quietly beside Retry's place. Motion off: the glow holds still. */
 .ov-progress[data-state="sending"] .ov-progress__fill::before { content: ''; position: absolute; right: 0; top: 0; width: 8px; height: 100%; border-radius: 50%; background: #fff; box-shadow: 0 0 10px 3px color-mix(in srgb, var(--accent, #3b82f6) 85%, transparent); opacity: .85; animation: ov-upload-edge 1.2s ease-in-out infinite; }
-.ov-progress[data-state="paused"] .ov-progress__fill { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent, #3b82f6) 75%, transparent) 0 8px, color-mix(in srgb, var(--accent, #3b82f6) 40%, transparent) 8px 16px); }
-.ov-progress[data-state="paused"] .ov-progress__label { color: var(--warning, #f5a524); }
+.ov-progress[data-state="paused"] .ov-progress__fill, .ov-progress[data-state="retrying"] .ov-progress__fill { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent, #3b82f6) 75%, transparent) 0 8px, color-mix(in srgb, var(--accent, #3b82f6) 40%, transparent) 8px 16px); }
+.ov-progress[data-state="paused"] .ov-progress__label, .ov-progress[data-state="retrying"] .ov-progress__label { color: var(--warning, #f5a524); }
 .ov-progress__hold { margin-left: 8px; }
 @keyframes ov-upload-edge { 50% { opacity: .4; transform: scaleY(.7); } }
 html[data-ov-motion=off] .ov-progress[data-state="sending"] .ov-progress__fill::before { animation: none; }

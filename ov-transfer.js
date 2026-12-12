@@ -24,6 +24,8 @@
      OVTransfer.parts(o)   one large file in numbered parts on any server (MediaHub videos, Media multipart).
      OVTransfer.form(o)    any upload endpoint, one file per request (multipart field `file`), for every other file field.
    And OVTransfer.untar(blob) reads a .tar / .tar.gz in the browser (DecompressionStream), so an archive can go as files.
+  4.417.0: OVTransfer.receive(url, { onProgress }) reads a download into the page with the same meter (speed, time left)
+  and picks a dropped download up where it stopped (Range + If-Range); OVTransfer.save(blob, name) saves it.
 */
 (function (root, factory) {
     var api = factory();
@@ -396,5 +398,131 @@
         return out;
     }
 
-    return { send: sendFiles, pieces: pieces, parts: parts, form: form, untar: untar, sha256: sha256, request: request };
+    /**
+     * A download read into the page (a file to decrypt, unpack or show), with the same meter as sending: bytes, a
+     * smoothed speed and time left (2 s half-life), the screen kept awake. A dropped connection resumes from the bytes
+     * already here with Range + If-Range when the server allows it (Accept-Ranges, a strong ETag or Last-Modified, no
+     * Content-Encoding); otherwise, or when the file changed meanwhile (the server answers 200), it starts over. Offline,
+     * it waits for the connection. Busy answers (408/425/429/5xx) are retried 1, 2, 4, 8, 15 s apart (Retry-After first).
+     * For files the browser can save on its own, a plain link is better: this holds the whole file in memory.
+     *
+     *   var job = OVTransfer.receive(url, { onProgress: function (p) { … p.done, p.total, p.speed, p.eta, p.state } });
+     *   var blob = await job.done;   OVTransfer.save(blob, 'name.ext');
+     */
+    function receive(url, opts) {
+        opts = opts || {};
+        var ctrl = new AbortController();
+        if (opts.signal) { if (opts.signal.aborted) ctrl.abort(); else opts.signal.addEventListener('abort', function () { ctrl.abort(); }, { once: true }); }
+        var chunks = [], got = 0, total = 0, phase = 'waiting', message = '', speed = 0, eta = null, lastT = 0, lastDone = 0;
+        var half = 2000, lock = null, validator = null, ranges = false, type = opts.type || '', attempt = 0, restarts = 0;
+        var tries = opts.retries == null ? RETRY_MS.length : Math.max(0, opts.retries);
+        var emit = function () {
+            if (typeof opts.onProgress !== 'function') return;
+            try { opts.onProgress({ state: phase, phase: phase, done: got, total: total, speed: speed, eta: eta, message: message, attempt: attempt, restarts: restarts }); } catch (e) { /* the page's own error */ }
+        };
+        var count = function (n) {
+            got += n;
+            if (total && got > total) total = 0;   // a size that was not the body's (an encoded length): unknown from here
+            var now = performance.now();
+            if (lastT && now > lastT) {
+                var dt = now - lastT, inst = Math.max(0, (got - lastDone) / dt * 1000), k = 1 - Math.pow(2, -dt / half);
+                speed = speed ? speed + (inst - speed) * k : inst;
+                var left = speed > 0 && total ? (total - got) / speed : null;
+                eta = left == null ? null : eta == null ? left : Math.max(0, eta - dt / 1000) + (left - Math.max(0, eta - dt / 1000)) * k;
+            }
+            lastT = now; lastDone = got;
+            emit();
+        };
+        var restart = function () { chunks = []; got = 0; lastDone = 0; lastT = 0; eta = null; restarts++; };
+        var cancelled = function () { var e = new Error('cancelled'); e.code = 'transfer.cancelled'; return e; };
+        var online = function () {
+            if (typeof navigator === 'undefined' || navigator.onLine !== false) return Promise.resolve();
+            phase = 'paused'; message = 'Waiting for the connection'; emit();
+            return new Promise(function (r) { addEventListener('online', function () { r(); }, { once: true }); });
+        };
+        var promise = (async function () {
+            try { if (navigator.wakeLock && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch (e) { lock = null; }
+            try {
+                for (;;) {
+                    if (ctrl.signal.aborted) throw cancelled();
+                    var headers = Object.assign({}, opts.headers || {});
+                    var resuming = got > 0 && ranges;
+                    if (got > 0 && !ranges) restart();
+                    if (resuming) { headers.Range = 'bytes=' + got + '-'; if (validator) headers['If-Range'] = validator; }
+                    var res = null, status = 0, retryAfter = 0, why = '';
+                    try {
+                        res = await fetch(url, { headers: headers, credentials: opts.credentials || 'same-origin', signal: ctrl.signal, cache: resuming ? 'no-store' : 'default' });
+                        status = res.status;
+                    } catch (e) { if (ctrl.signal.aborted) throw cancelled(); why = 'The connection dropped'; }
+                    if (res && resuming && status === 416 && total && got >= total) break;
+                    if (res && (status === 200 || status === 206)) {
+                        if (status === 200 && got > 0) restart();   // sent whole again: the file changed, or ranges are off
+                        if (status === 200) {
+                            var encoded = (res.headers.get('content-encoding') || 'identity').toLowerCase() !== 'identity';
+                            total = encoded ? 0 : Number(res.headers.get('content-length')) || 0;
+                            var tag = res.headers.get('etag') || '';
+                            validator = tag && !/^W\//.test(tag) ? tag : res.headers.get('last-modified') || null;
+                            ranges = !encoded && !!validator && /bytes/i.test(res.headers.get('accept-ranges') || '');
+                            if (!opts.type) type = res.headers.get('content-type') || type;
+                        } else {
+                            var cr = /\/(\d+)\s*$/.exec(res.headers.get('content-range') || '');
+                            if (cr) total = Number(cr[1]);
+                        }
+                        phase = 'receiving'; message = ''; emit();
+                        try {
+                            var reader = res.body.getReader();
+                            for (;;) {
+                                var step = await reader.read();
+                                if (step.done) break;
+                                chunks.push(step.value); count(step.value.byteLength);
+                            }
+                            if (total && got < total) throw new Error('short');
+                            break;
+                        } catch (e) {
+                            if (ctrl.signal.aborted) throw cancelled();
+                            status = 0; why = 'The connection dropped';
+                        }
+                    } else if (res) {
+                        retryAfter = Number(res.headers.get('retry-after')) || 0;
+                        why = status === 429 || status === 503 ? 'The server is busy' : 'The server said ' + status;
+                    }
+                    if (!retryable(status) || attempt >= tries) {
+                        var err = new Error(status ? why : 'The connection dropped and did not come back.');
+                        err.status = status; err.code = status ? 'http.' + status : 'transfer.network';
+                        throw err;
+                    }
+                    await online();
+                    var wait = retryAfter > 0 ? Math.min(retryAfter * 1000, 60000) : jitter(RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]);
+                    attempt++;
+                    phase = 'retrying'; message = why + (ranges && got ? '; picking up where it stopped' : '; trying again'); emit();
+                    await sleep(wait);
+                }
+                var blob = new Blob(chunks, { type: type });
+                chunks = [];
+                phase = 'done'; message = ''; eta = 0; emit();
+                return blob;
+            } catch (err) {
+                if (err && err.code !== 'transfer.cancelled') { phase = 'failed'; message = err.message; emit(); }
+                throw err;
+            } finally {
+                if (lock) { try { lock.release(); } catch (e) { /* */ } lock = null; }
+            }
+        })();
+        return {
+            done: promise,
+            cancel: function () { ctrl.abort(); },
+            progress: function () { return { phase: phase, done: got, total: total, speed: speed, eta: eta }; },
+        };
+    }
+
+    /** Hand a Blob to the browser as a saved file (the link is let go a minute later). */
+    function save(blob, name) {
+        var href = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = href; a.download = String(name || 'download'); a.rel = 'noopener'; a.style.display = 'none';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(href); }, 60000);
+    }
+
+    return { send: sendFiles, receive: receive, save: save, pieces: pieces, parts: parts, form: form, untar: untar, sha256: sha256, request: request };
 });
