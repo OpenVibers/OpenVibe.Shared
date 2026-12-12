@@ -19,6 +19,12 @@
  *   OVCapture.record(stream, { maxSeconds, mimeType })      → { stop() → Promise<Blob>, cancel(), seconds(), mimeType }.
  *   OVCapture.devices()                                     → the browser's cameras and microphones.
  *   OVCapture.meter(stream, onLevel)                        → stop(): the microphone's level, 0 to 1, each frame.
+ *   OVCapture.light(source, onLight, { everyMs, holdMs })   → stop(): how much the camera sees (12-12: a phone streamed
+ *                                                            five minutes of black, VOD 6908, and nobody was told).
+ *                                                            source: a stream or a playing <video>; each everyMs
+ *                                                            (1000) onLight({ luma 0–255, state, since }) where state is
+ *                                                            'black' (luma under 6), 'dark' (under 28) or 'ok', said
+ *                                                            only once it has held holdMs (3000); 'light' events too.
  *   OVCapture.network()                                     → 'offline' | 'weak' | 'good' | '' (unknown).
  *   OVCapture.can()                                         → { camera, screen, record, secure }: what this browser
  *                                                            allows here, so a page can hide what it cannot do.
@@ -46,7 +52,7 @@
  *   OVCapture.use(name, impl)   replaces a part and returns the one it replaced, so a wrapper can call through:
  *                               const before = OVCapture.use('constraints', (o) => ({ ...before(o), video: … }));
  *   OVCapture.part(name)        the part now in use. Parts: constraints, getUserMedia, getDisplayMedia, enumerate,
- *                               meter, network, still, recorder, mimeTypes, store, portable, explain, timeoutMs.
+ *                               meter, light, network, still, recorder, mimeTypes, store, portable, explain, timeoutMs.
  *   OVCapture.strategies        the ways to open a camera, in order: .list(), .add(strategy, { before, after }),
  *                               .remove(name), .replace(name, strategy), .reset(). A strategy is
  *                               { name, note?, timeoutMs?, open(options, capture) }.
@@ -60,7 +66,7 @@
  */
 (function (root) {
     'use strict';
-    const VERSION = 3;   // 3 (12-11): guard()
+    const VERSION = 4;   // 3 (12-11): guard(); 4 (12-12): light()
     if (!root || (root.OVCapture && Number(root.OVCapture.version) >= VERSION)) return;
     const nav = () => root.navigator || {};
     const doc = () => root.document || null;
@@ -81,6 +87,45 @@
         getUserMedia: (constraints) => nav().mediaDevices.getUserMedia(constraints),
         getDisplayMedia: (constraints) => nav().mediaDevices.getDisplayMedia(constraints),
         enumerate: () => nav().mediaDevices.enumerateDevices(),
+        /** The picture's mean brightness (0–255) from a 32 × 18 copy of the frame; null while there is no frame. */
+        luma(video, canvas) {
+            if (!video || !video.videoWidth || !canvas) return null;
+            const g = canvas.getContext('2d', { willReadFrequently: true });
+            if (!g) return null;
+            try { g.drawImage(video, 0, 0, canvas.width, canvas.height); } catch { return null; }
+            let px; try { px = g.getImageData(0, 0, canvas.width, canvas.height).data; } catch { return null; }
+            let sum = 0;
+            for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+            return sum / (px.length / 4);
+        },
+        light(source, onLight, o = {}) {
+            const d = doc();
+            if (!d || !source || typeof d.createElement !== 'function') return () => {};
+            const everyMs = Math.max(250, Number(o.everyMs) || 1000), holdMs = Math.max(0, o.holdMs == null ? 3000 : Number(o.holdMs) || 0);
+            let video = source && typeof source.getVideoTracks === 'function' ? null : source;
+            let own = null;
+            if (!video) {
+                const track = source.getVideoTracks()[0];
+                if (!track) return () => {};
+                own = d.createElement('video'); own.muted = true; own.playsInline = true; own.srcObject = new root.MediaStream([track]);
+                try { const pl = own.play(); if (pl && pl.catch) pl.catch(() => {}); } catch { /* it plays once it can */ }
+                video = own;
+            }
+            const canvas = d.createElement('canvas'); canvas.width = 32; canvas.height = 18;
+            let said = '', seen = '', seenAt = 0;
+            const tick = () => {
+                const luma = parts.luma(video, canvas);
+                if (luma == null) return;
+                const state = luma < 6 ? 'black' : luma < 28 ? 'dark' : 'ok';
+                const now = Date.now();
+                if (state !== seen) { seen = state; seenAt = now; }
+                if (state !== said && now - seenAt >= holdMs) { said = state; }
+                if (said) { const detail = { luma: Math.round(luma * 10) / 10, state: said, since: seenAt }; onLight(detail); emit('light', detail); }
+            };
+            const timer = root.setInterval(tick, everyMs);
+            tick();
+            return () => { root.clearInterval(timer); if (own) { try { own.srcObject = null; } catch { /* */ } } };
+        },
         meter(stream, onLevel) {
             const AC = root.AudioContext || root.webkitAudioContext;
             if (!AC || !stream || !stream.getAudioTracks().length) return () => {};
@@ -561,6 +606,7 @@
         record,
         devices: () => parts.enumerate(),
         meter: (stream, onLevel) => parts.meter(stream, onLevel),
+        light: (source, onLight, o) => parts.light(source, onLight, o),
         network: () => parts.network(),
         can() {
             const md = nav().mediaDevices || {};

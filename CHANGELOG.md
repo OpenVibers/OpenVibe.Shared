@@ -2,6 +2,11 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **`OVCapture.light()`: how much the camera sees** (12-12: a phone streamed five minutes of black, VOD 6908, brightness
+  0 to 1.3 of 255 with the server, recording and player all fine, and nobody was told). `light(stream | video, onLight,
+  { everyMs, holdMs })` reads a 32 × 18 copy of the frame each second and says `'black'` (luma under 6), `'dark'`
+  (under 28) or `'ok'` once a state has held 3 s, with the luma; `'light'` events too; parts `light` and `luma` can be
+  replaced. Capture core version 4. Test `capture-light-chrome`.
 - **An ended stream's card says its chat** (the owner's phone on an ended "Alex went live" card: "live chat data + add
   chat replay"). Network now points an ended stream's card at its replay (the recording, with the chat replaying beside
   it) and sends its chat's numbers; the card's row has a chat cell with the count ("83 chat messages from 6 people: the
