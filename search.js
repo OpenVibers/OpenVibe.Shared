@@ -500,7 +500,7 @@ html[data-ov-motion=off] .ovs-panel::before { animation: none; }
 .ovs-tab:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
 .ovs-typing .ovs-bar { border-bottom: 0; }
 /* Opening, the groups rise in one after another (not while typing: every key redraws the list). */
-.ovs:not(.ovs-typing) .ovs-list > li { animation: ovs-rise .32s cubic-bezier(.2, 1.2, .3, 1) both; }
+.ovs.ovs-fresh:not(.ovs-typing) .ovs-list > li { animation: ovs-rise .32s cubic-bezier(.2, 1.2, .3, 1) both; }   /* 4.411.0: a door's first paint only */
 .ovs-list > li:nth-child(2) { animation-delay: 25ms; } .ovs-list > li:nth-child(3) { animation-delay: 50ms; } .ovs-list > li:nth-child(4) { animation-delay: 75ms; }
 .ovs-list > li:nth-child(5) { animation-delay: 100ms; } .ovs-list > li:nth-child(6) { animation-delay: 125ms; } .ovs-list > li:nth-child(n+7) { animation-delay: 150ms; }
 @keyframes ovs-rise { from { opacity: 0; transform: translateY(6px); } }
@@ -847,7 +847,12 @@ html[data-ov-motion=off] .ovs-send, html[data-ov-motion=off] .ovs-mic.is-on { an
 /* 4.262.0: recent searches under the field while it is focused and empty: a small sheet of rows that rise in turn. */
 .ovs-bar { position: relative; }
 /* 12-11: the box tucked on the Feed (its search button brings it) and in Vibe (its composer is the box). */
-.ovs.ovs-bar-tucked .ovs-bar, .ovs.ovs-bar-tucked .ovs-recent { display: none; }
+.ovs.ovs-bar-tucked .ovs-recent { display: none; }
+/* 4.411.0: the box folds shut under the doors (height, then gone from the tab order), and opens the same way. */
+.ovs .ovs-bar { max-height: 96px; transition: max-height .3s cubic-bezier(.2, .9, .25, 1), opacity .22s ease, margin .3s cubic-bezier(.2, .9, .25, 1), padding .3s cubic-bezier(.2, .9, .25, 1), visibility 0s; }
+.ovs.ovs-bar-tucked .ovs-bar { max-height: 0; opacity: 0; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0; padding-bottom: 0; border-width: 0; overflow: hidden; pointer-events: none; visibility: hidden;
+  transition: max-height .26s cubic-bezier(.4, 0, .6, 1), opacity .16s ease, margin .26s ease, padding .26s ease, visibility 0s .26s; }
+html[data-ov-motion=off] .ovs .ovs-bar { transition: none; }
 .ovs-bar.is-revealed { animation: ovs-bar-in .26s cubic-bezier(.2,.8,.2,1) both; transform-origin: top center; }
 @keyframes ovs-bar-in { from { opacity: 0; transform: translateY(calc(-10px * var(--ov-move, 1))) scaleY(.9); } to { opacity: 1; transform: none; } }
 html[data-ov-motion="off"] .ovs-bar.is-revealed { animation: none; }
@@ -959,6 +964,42 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
      the Feed) they start 8 px down (the panel already clears a notch) and keep the
      close button's corner free: the doors share the width left of it. */
   .ovs.ovs-anchored.ovs-bar-tucked .ovs-starttabs { padding-top: 8px; padding-right: 64px; }
+  /* 4.411.0 (the owner, 12-12: the close "is kind of massive … more minimalist … redesign completely"): the doors are the
+     first row and the close is a quiet 40 px x at their end (a 48 px target), no disc, no glow; hover or a press shows it.
+     The box under the doors takes the full width. */
+  .ovs.ovs-anchored .ovs-starttabs, .ovs.ovs-anchored.ovs-bar-tucked .ovs-starttabs { padding-top: 8px; padding-right: calc(10px + var(--ovs-close-room, 42px)); }
+  .ovs.ovs-anchored .ovs-bar { margin-left: 10px; margin-right: 10px; margin-top: 2px; }
+  html body .ovs.ovs-anchored .ovs-orb.is-x { width: 40px; height: 40px; border-radius: 50%; color: var(--text-secondary, #a8b3c4); background: transparent; box-shadow: none; filter: none;
+    transition: transform .3s cubic-bezier(.2, 1.1, .3, 1), background-color .2s ease, color .2s ease; }
+  html body .ovs.ovs-anchored .ovs-orb.is-x::before { display: none; animation: none; }
+  html body .ovs.ovs-anchored .ovs-orb.is-x::after { inset: -4px; }
+  html body .ovs.ovs-anchored .ovs-orb.is-x svg { width: 20px; height: 20px; filter: none; }
+  @media (hover: hover) { html body .ovs.ovs-anchored .ovs-orb.is-x:hover { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 10%, transparent); box-shadow: none; filter: none; } }
+  html body .ovs.ovs-anchored .ovs-orb.is-x:active { transform: scale(.88); background: color-mix(in srgb, var(--text-primary, #e6edf7) 14%, transparent); box-shadow: none; }
+  html body .ovs.ovs-anchored .ovs-orb.is-x:focus-visible { box-shadow: 0 0 0 2px var(--accent-light, var(--accent, #60a5fa)); }
+  /* Opening (4.411.0, "comes out of the button in a more visual way"): the sheet grows from the button as before; a ring
+     of the accent leaves the button with it, and the doors follow one after another. Calm slows it, Off cuts it. */
+  .ovs.ovs-anchored.is-entering::before { content: ""; position: fixed; z-index: 4; left: var(--ovs-cx, 40px); top: var(--ovs-cy, 28px); width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+    border: 2px solid var(--accent-light, var(--accent, #60a5fa)); box-shadow: 0 0 24px color-mix(in srgb, var(--accent, #3b82f6) 60%, transparent); pointer-events: none;
+    animation: ovs-ripple .62s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes ovs-ripple { from { transform: scale(.5); opacity: .95; } to { transform: scale(16); opacity: 0; } }
+  .ovs.ovs-anchored.is-entering .ovs-starttabs > .ovs-tab { animation: ovs-door-in .42s cubic-bezier(.2, .9, .25, 1.12) both; }
+  .ovs.ovs-anchored.is-entering .ovs-starttabs > .ovs-tab:nth-child(1) { animation-delay: .06s; }
+  .ovs.ovs-anchored.is-entering .ovs-starttabs > .ovs-tab:nth-child(2) { animation-delay: .1s; }
+  .ovs.ovs-anchored.is-entering .ovs-starttabs > .ovs-tab:nth-child(3) { animation-delay: .14s; }
+  .ovs.ovs-anchored.is-entering .ovs-starttabs > .ovs-tab:nth-child(4) { animation-delay: .18s; }
+  .ovs.ovs-anchored.is-entering .ovs-starttabs > .ovs-tab:nth-child(n+5) { animation-delay: .22s; }
+  .ovs.ovs-anchored.is-entering .ovs-bar { animation: ovs-door-in .42s cubic-bezier(.2, .9, .25, 1) .2s both; }
+  @keyframes ovs-door-in { from { opacity: 0; transform: translateY(calc(-10px * var(--ov-move, 1))) scale(.94); } }
+  html[data-ov-motion=reduced] .ovs.ovs-anchored.is-entering::before { animation-duration: .9s; }
+  html[data-ov-motion=off] .ovs.ovs-anchored.is-entering::before { display: none; }
+  html[data-ov-motion=off] .ovs.ovs-anchored.is-entering .ovs-starttabs > .ovs-tab, html[data-ov-motion=off] .ovs.ovs-anchored.is-entering .ovs-bar { animation: none; }
+  /* This site's pages three across (the owner, 12-12: "3 across … make better use of the space"): each a tile with its
+     icon over its name. */
+  .ovs.ovs-anchored .ovs-links { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .ovs.ovs-anchored .ovs-links .ovs-link { flex-direction: column; justify-content: center; gap: 5px; min-height: 62px; padding: 8px 4px; text-align: center; font-size: 12.5px; line-height: 1.2; }
+  .ovs.ovs-anchored .ovs-links .ovs-link > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ovs.ovs-anchored .ovs-links .ovs-link > svg { width: 20px; height: 20px; flex: none; }
 }
 `;
         document.head.appendChild(st);
@@ -1001,6 +1042,10 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             + '<div class="ovs-youpanel" role="region" aria-label="You and your Actor" hidden></div><div class="ovs-tabs ovs-starttabs" hidden></div>'
             + `<div class="ovs-tabs ovs-rtabs" role="tablist" aria-label="Results from" hidden>${RTABS.map(([id, label]) => `<button type="button" class="ovs-tab" role="tab" data-rtab="${id}" aria-selected="false">${label}</button>`).join('')}</div>`
             + '<ul class="ovs-list" id="ovs-list" role="listbox"></ul><div class="ovs-foot" aria-hidden="true"><span><kbd>' + ICON.up + '</kbd><kbd>' + ICON.down + '</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Tab</kbd> complete</span><span><kbd>Esc</kbd> close</span></div></div>';
+        // 4.411.0 (the owner, 12-12: "the search box needs to be under the tabs … jarring when the tabs move from the very
+        // top to under the search bar"): the doors are the menu's first row everywhere; the box sits under them and folds
+        // away in place where a door has its own (the Feed, Vibe), so the doors never move.
+        { const pnl = el.querySelector('.ovs-panel'), dr = el.querySelector('.ovs-starttabs'), br = el.querySelector('.ovs-bar'); if (pnl && dr && br) pnl.insertBefore(dr, br); }
         input = el.querySelector('.ovs-input');
         watchPlaceholder();
         ghost = el.querySelector('.ovs-ghost');
@@ -1285,7 +1330,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         items = [];
         listEl.textContent = '';
         if (doorMount && !door) { try { doorMount.destroy(); } catch { /* */ } doorMount = null; }
-        groups.filter((g) => (g.items && g.items.length) || ['note', 'loading', 'route', 'fold', 'card', 'signin', 'display', 'feeds', 'home', 'walltop', 'wall', 'dock-activity', 'notifications'].includes(g.as)).forEach((g) => {
+        groups.filter((g) => (g.items && g.items.length) || ['note', 'loading', 'route', 'fold', 'card', 'signin', 'display', 'feeds', 'home', 'appshome', 'walltop', 'wall', 'dock-activity', 'notifications'].includes(g.as)).forEach((g) => {
             if (g.as === 'notifications') {
                 const li = document.createElement('li'); li.className = 'ovs-notifications'; li.setAttribute('role', 'presentation'); li.setAttribute('data-sec', 'notifications');
                 const host = document.createElement('div'); host.className = 'ovs-notifications-host'; li.appendChild(host);
@@ -1303,13 +1348,26 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
                 more.addEventListener('click', () => { if (compact) compact.showAll(); more.hidden = true; });
                 listEl.appendChild(li); return;
             }
+            if (g.as === 'appshome') {
+                const H = root.OpenVibeHome; if (!H) return;
+                const optsA = () => Object.assign({}, homeOpts(), { only: 'apps', startTab: 'apps' });
+                const keptA = homeViews.appshome;
+                if (keptA) { if (keptA.api && keptA.api.update) { try { keptA.api.update(optsA()); } catch { /* keep what shows */ } } listEl.appendChild(keptA.li); drawerIfAsked(keptA.api); return; }
+                const li = document.createElement('li'); li.setAttribute('role', 'presentation'); li.className = 'ovs-appshome';
+                let apiA = null;
+                try { apiA = H.home(li, optsA()); } catch { return; }
+                homeViews.appshome = { li, api: apiA };
+                listEl.appendChild(li);
+                drawerIfAsked(apiA);
+                return;
+            }
             if (g.as === 'home' || g.as === 'walltop' || g.as === 'wall') {
                 const H = root.OpenVibeHome; if (!H) return;
                 const kept = homeViews[g.as];
-                if (kept) { if (kept.api && kept.api.update) { try { kept.api.update(homeOpts()); } catch { /* keep what shows */ } } listEl.appendChild(kept.li); if (g.as === 'home') drawerIfAsked(kept.api); return; }
+                if (kept) { if (kept.api && kept.api.update) { try { kept.api.update(g.as === 'home' ? youOpts() : homeOpts()); } catch { /* keep what shows */ } } listEl.appendChild(kept.li); if (g.as === 'home') drawerIfAsked(kept.api); return; }
                 const li = document.createElement('li'); li.setAttribute('role', 'presentation');
                 let api = null;
-                try { api = (g.as === 'home' ? H.home : g.as === 'walltop' ? H.wallTop : (H.feed || H.timeline))(li, homeOpts()); } catch { return; }
+                try { api = (g.as === 'home' ? H.home : g.as === 'walltop' ? H.wallTop : (H.feed || H.timeline))(li, g.as === 'home' ? youOpts() : homeOpts()); } catch { return; }
                 homeViews[g.as] = { li, api };
                 listEl.appendChild(li);
                 if (g.as === 'home') drawerIfAsked(api);
@@ -1837,6 +1895,8 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         if (door === 'vibe') return VIBE_ASKS.map((q) => ({ pre: '', query: q }));
         if (tab === 'feed') return root.OVTrending && root.OVTrending.trending ? root.OVTrending.trending() : [];
         if (tab === 'you') return [];
+        // The first door's All apps (4.411.0): the pill is their finder, so no suggestions roll in it.
+        if (tab === 'here' && homeViews.appshome && homeViews.appshome.api && homeViews.appshome.api.view === 'drawer') return [];
         const again = recent.get().slice(0, 3).map((q) => ({ pre: '', query: q }));
         let places = [];
         // Never the site you are on (on Live, "Live" suggests nothing).
@@ -2216,13 +2276,19 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         else f.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${KIND_SVG[it.glyph] || KIND_SVG.spark}</svg>`;
         return f;
     }
+    const LEAD_YOU = false;
+    let openSeq = 0;   // each opening of the menu (a door's rows rise in once per opening, 4.411.0)
     async function paintLead() {
         const lead = el && el.querySelector('.ovs-lead'); if (!lead) return;
         const u = ctx && ctx.user && !ctx.user.is_anon ? ctx.user : null;
         lead.className = 'ovs-lead';
-        if (!u) {
+        // 4.411.0 (the owner, 12-12: "move [the active agents] into the U tab … too much reliance on the search bar … ugly
+        // and confusing"): the bar is for searching; your card and what runs for you are at the top of You.
+        if (!u || !LEAD_YOU) {
             lead.innerHTML = ICON.search; lead.tabIndex = -1; lead.setAttribute('aria-hidden', 'true');
             ['aria-expanded', 'aria-label', 'data-ov-tip'].forEach((k) => lead.removeAttribute(k));
+            // Still read what runs for you: Ask's suggestions wear your agents' faces, and You shows them.
+            if (u) { try { loadActive().catch(() => {}); } catch { /* optional */ } }
             return;
         }
         // You: your picture (or first letter) and the online dot.
@@ -2798,10 +2864,17 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         });
         if (best >= 0) pages[best].here = true;
         const fam = familyOf(location.hostname);
-        if (pages.length) groups.push({ title: `Pages on ${fam ? fam.name : here()}`, as: 'links', items: pages, section: 'here' });
+        // 4.411.0 (the owner, 12-12: "it should say pages on openvibe.live … the full domain"): the address you are on.
+        const hostName = String(root.location.hostname || '').replace(/^www\./, '');
+        // A family of addresses (Link's) keeps its family's name; an address that is a name people read (not an IP) is said.
+        const readable = /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(hostName);
+        if (pages.length) groups.push({ title: `Pages on ${fam ? fam.name : (readable ? hostName : here())}`, as: 'links', items: pages, section: 'here' });
         // Your recent searches (4.252.0, plan §AB.34): the account's on every site, then this browser's; Clear empties both.
         // Recent searches are under the field while it is focused and empty (4.262.0, the owner: "not a section on the site
         // tab"), never a section here.
+        // 4.411.0: the Apps (You's home screen, yours to arrange) follow the pages; the sites' sections only until it loads.
+        const HA = homeLib();
+        if (HA) { groups.push({ as: 'appshome', items: [], section: 'apps' }); return groups; }
         const fgroups = f && f.groups && f.groups.length ? f.groups.slice() : [{ id: '', name: 'OpenVibe' }];
         if (mineSite) fgroups.sort((a, b) => (b.id === mineSite.group) - (a.id === mineSite.group));
         const inGroup = (x, g) => !g.id || x.group === g.id || (!fgroups.some((y) => y.id === x.group) && g === fgroups[fgroups.length - 1]);
@@ -2929,8 +3002,12 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         // Signed in is the person the bar shows, not a token: a site that signs in by its own session cookie (Download) has
         // no token in the page, and the menu said "Sign in to make OpenVibe yours" under their avatar (11-14).
         if (!(ctx.user && !ctx.user.is_anon)) groups.push({ as: 'signin', items: [], section: 'signin' }, { title: 'Yours when you sign in', as: 'rows', items: lockedPlaces(), section: 'locked' });
-        if (H) {
+        if (H && ctx.user && !ctx.user.is_anon) {
             groups.push({ as: 'home', items: [], section: 'home' });
+            return groups;
+        }
+        if (H) {
+            // A guest: signing in (above) and Display; the Apps are in the first door.
             // Signed out, Display stays at the foot (a signed-in person has it beside their name, in ov-home).
             if (!(ctx.user && !ctx.user.is_anon) && typeof ctx.display === 'function') groups.push({ title: '', as: 'display', items: [], section: 'display' });
             return groups;
@@ -2954,13 +3031,20 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     // paints; until it arrives (or if it cannot), the tabs paint as before.
     // One view of each per opening: a repaint (history or the catalogue arriving) keeps edit mode, a drag, a half-typed post.
     let homeLoading = false, pulseReady = null, homeViews = {}, feedV2 = false;
+    /** You (4.411.0): Alerts and History, your card with what runs for you on top; the Apps moved to the first door. */
+    function youOpts() {
+        return Object.assign({}, homeOpts(), { tabs: ['notifications', 'recent'], youCard: true,
+            // Your card and what runs for you, as the pill's sheet drew them (Actor's card, then each running agent's row).
+            youTop: (box) => { const H = root.OpenVibeHome; if (!H || typeof H.youCard !== 'function') return; H.youCard(box, { token: ctx.token, user: ctx.user, me: ctx.me, look: ctx.look, actorBase: ctx.actorBase, close }); loadActive().then(() => { if (box.isConnected) activeRows(box); }); } });
+    }
     function homeLib() {
         if (root.OpenVibeHome) return root.OpenVibeHome;
         if (homeLoading || typeof ctx.sibling !== 'function') return null;
         homeLoading = true;
         try {
             const sc = document.createElement('script'); sc.src = ctx.sibling('ov-home.js'); sc.async = true;
-            sc.onload = () => { if (el && el.classList.contains('is-open') && !input.value && (tab === 'you' || tab === 'feed')) render(''); };
+            // The first door only redraws its list (the Apps arrive): the doors stay as they are, a roll in them too.
+            sc.onload = () => { if (el && el.classList.contains('is-open') && !input.value) { if (tab === 'you' || tab === 'feed') render(''); else if (tab === 'here' && !door) { try { renderTab(); } catch { render(''); } } } };
             document.head.appendChild(sc);
         } catch { /* the old tabs stand */ }
         return null;
@@ -2988,7 +3072,15 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     // with the menu's other state, above: the place link reads it.)
     function homeView(view, info) {
         const was = youTab;
-        if (info && info.tab) youTab = info.tab;
+        if (info && info.tab && tab === 'you') youTab = info.tab;
+        // The first door's Apps (4.411.0): its All apps makes the pill their finder; leaving it gives the pill back.
+        if (input && tab === 'here') {
+            const find = `Find among ${(info && info.apps) || ''} apps`.replace('  ', ' ');
+            const was = /^Find among /.test(input.placeholder) || input.hasAttribute('data-ovs-finder');
+            if (view === 'drawer') { input.setAttribute('data-ovs-finder', ''); hintsMoved(); input.placeholder = find; input.value = ''; setTimeout(() => { if (input.hasAttribute('data-ovs-finder')) input.placeholder = find; }, 60); }
+            else if (was) { input.removeAttribute('data-ovs-finder'); input.placeholder = askHint(); input.value = ''; hintsMoved(); }
+            paintCtx(); return;
+        }
         if (!input || tab !== 'you') return;
         if (was !== youTab) input.value = '';
         if (was !== youTab) { try { requestAnimationFrame(() => { try { mirrorActs(); } catch { /* */ } }); } catch { /* */ } }
@@ -3079,6 +3171,22 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         try { syncTools(); } catch { /* the menu is being built */ }
         q = String(q || '').trim();
         el.classList.toggle('ovs-typing', !!q);
+        // 4.411.0 (the owner, 12-12: "you switch to feed, you'll see everything pop in and then pop in again"): the list's
+        // rows rise in once, when a door first shows (or the menu opens); the redraws as its data arrives change them in
+        // place, without replaying the entrance.
+        const shownKey = `${tab}|${door || ''}|${el.classList.contains('is-open') ? openSeq : 0}`;
+        if (shownKey !== render.lastKey) {
+            // A door switch within one opening keeps the list's height for a moment, so the panel does not shrink and
+            // grow again while the next door draws.
+            const sameOpening = render.lastKey && render.lastKey.endsWith(`|${openSeq}`) && listEl;
+            if (sameOpening) {
+                listEl.style.minHeight = `${Math.round(listEl.getBoundingClientRect().height)}px`;
+                clearTimeout(render.holdT); render.holdT = setTimeout(() => { if (listEl) listEl.style.minHeight = ''; }, 450);
+            }
+            render.lastKey = shownKey;
+            el.classList.add('ovs-fresh'); clearTimeout(render.freshT);
+            render.freshT = setTimeout(() => { if (el) el.classList.remove('ovs-fresh'); }, 520);
+        }
         if (door === 'chats' && canDoor()) { try { root.OpenVibeDock.filterChats(q); } catch { /* */ } return; }
         // Vibe (4.284.0): the box searches your sessions in place; Enter still asks Vibe.
         if (door === 'vibe') { if (runView && typeof runView.search === 'function') { try { runView.search(q); } catch { /* */ } } return; }
@@ -3104,6 +3212,14 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             tabsEl.hidden = false;
             input.placeholder = `Find among ${homeApi.apps()} apps`;
             homeApi.filter(q);
+            return;
+        }
+        // 4.411.0: All apps opens in the first door now; typing finds among them there too.
+        const appsApi = homeViews.appshome && homeViews.appshome.api;
+        if (tab === 'here' && shownTab === 'here' && appsApi && appsApi.view === 'drawer') {
+            tabsEl.hidden = false;
+            input.placeholder = `Find among ${appsApi.apps()} apps`;
+            appsApi.filter(q);
             return;
         }
         if (tab === 'feed' && homeLib()) {
@@ -3419,9 +3535,13 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         // The tab the person last chose wins; else the one the opener asked for (old names kept: "sites" is this site's
         // tab, whose second half is every site; "tools" is You); else this site.
         // "sites" is a request for the list of every site (the legacy drawer's All sites): it opens this site's tab.
+        // 4.411.0: "sites" (the legacy drawer's All sites) is All apps now: every site, in the first door.
+        if (opts.tab === 'sites' && !opts.section) opts = Object.assign({}, opts, { section: 'apps' });
         const asked = { here: 'here', sites: 'here', feed: 'feed', you: 'you', tools: 'you' }[opts.tab];
         // The menu opens on this site's tab unless a tab was asked (the picture asks You): no tab is remembered (4.189.0).
         tab = asked || 'here';
+        // 4.411.0: the Apps are the first door's, so a request for them (you/apps, All apps) opens that door.
+        if (opts.section === 'apps') tab = 'here';
         fromTab = tab;   // what the opener opened: only that tab flies back into it
         allOpen = false; hereOpen = true; leadHere = false; discoverPick = null;
         drainCards();
@@ -3465,15 +3585,20 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         }
         try { document.dispatchEvent(new CustomEvent('openvibe-menu', { detail: { open: true } })); } catch { /* */ }
         if (closing) { clearTimeout(closing); closing = 0; el.classList.remove('is-closing'); }
+        // The opening's ring and the doors' entrance play once per opening, not on every door switch (4.411.0).
+        openSeq += 1;
+        el.classList.add('is-entering'); clearTimeout(open.enterT); open.enterT = setTimeout(() => { if (el) el.classList.remove('is-entering'); }, 900);
         if (orbEl) {
             orbEl.classList.remove('is-x', 'is-pop', 'is-gone');
             if (phoneSheet()) {
                 // From the button's centre to the pill's right end: the same orb, moving into the menu. When the pressed
                 // button flies into its tab instead, the orb is simply there as the close X.
                 const home = barButtonCentre();
-                const bar = el.querySelector('.ovs-bar'), br = bar ? bar.getBoundingClientRect() : null;
-                const tx = br ? br.right + 6 + 24 : innerWidth - 24, ty = br ? br.top + br.height / 2 : 28;
-                orbEl.style.setProperty('--orb-x', `${Math.round(tx - 24)}px`); orbEl.style.setProperty('--orb-y', `${Math.round(ty - 24)}px`);
+                // 4.411.0: into the doors' end (the first row), a 40 px close.
+                const dr = el.querySelector('.ovs-starttabs:not([hidden]) .ovs-tab') || el.querySelector('.ovs-bar'), br = dr ? dr.getBoundingClientRect() : null;
+                const tx = innerWidth - 10 - 20, ty = br && br.height ? br.top + br.height / 2 : 32;
+                orbEl.style.setProperty('--orb-size', '40px');
+                orbEl.style.setProperty('--orb-x', `${Math.round(tx - 20)}px`); orbEl.style.setProperty('--orb-y', `${Math.round(ty - 20)}px`);
                 settleOrb();
                 if (home) { orbEl.style.setProperty('--orb-dx', `${Math.round(home.cx - tx)}px`); orbEl.style.setProperty('--orb-dy', `${Math.round(home.cy - ty)}px`); }
                 // The button has flown to its tab, or no menu button is on screen: the close turns in at the pill.
@@ -3623,11 +3748,15 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     let orbWatch = null;
     function placeOrb() {
         if (!orbEl || !el || !el.classList.contains('is-open') || !phoneSheet()) return;
-        const bar = el.querySelector('.ovs-bar'); if (!bar) return;
+        // 4.411.0: the close sits at the end of the doors, the first row (the box under them when no doors show), 40 px.
+        const doorsRow = el.querySelector('.ovs-starttabs:not([hidden])');
+        const doorEl = doorsRow && doorsRow.querySelector('.ovs-tab');
+        const bar = doorEl || el.querySelector('.ovs-bar'); if (!bar) return;
         const r = bar.getBoundingClientRect(); if (!r.height) return;
-        const size = Math.max(44, Math.min(56, Math.round(r.height)));
+        const size = 40;
         orbEl.style.setProperty('--orb-size', `${size}px`);
         el.style.setProperty('--ovs-orb-room', `${size + 6}px`);
+        el.style.setProperty('--ovs-close-room', `${size + 6}px`);
         // Its right edge is the tabs' (their padding in from the sheet's edge), so the row lines up with the rows under it.
         const tabs = el.querySelector('.ovs-tabs');
         let right = innerWidth - 12;

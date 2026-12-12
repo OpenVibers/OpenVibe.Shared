@@ -89,7 +89,8 @@ const server = http.createServer((req, res) => {
     const browser = await h.launch({ tmpDir });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const until = async (p, expr, ms = 6000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v || Date.now() > end) return v; await wait(50); } };
-    const barShown = `(() => { const b = document.querySelector('.ovs .ovs-bar'); return !!b && b.getClientRects().length > 0; })()`;
+    // 4.411.0: a tucked box folds to no height under the doors (and leaves the tab order), rather than display: none.
+    const barShown = `(() => { const b = document.querySelector('.ovs .ovs-bar'); return !!b && b.getClientRects().length > 0 && b.getBoundingClientRect().height > 1 && getComputedStyle(b).visibility !== 'hidden'; })()`;
     try {
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });
         await p.goto(`${base}/?signed`, { maxMs: 6000 });
@@ -101,7 +102,7 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.querySelector('.ovs [data-tab="feed"]').click(), true`);
         assert.ok(await until(p, `!!document.querySelector('.ovfd-examples .ovfd-searchbtn')`), 'the Feed shows a search button');
         assert.ok(await until(p, `document.querySelector('.ovs').classList.contains('ovs-bar-tucked')`), 'and the box is tucked');
-        assert.strictEqual(await p.evaluate(barShown), false, 'so it takes no room');
+        assert.ok(await until(p, `!(${barShown})`), 'so it takes no room');
         assert.strictEqual(await p.evaluate(`document.querySelector('.ovfd-examples').firstElementChild.className`), 'ovfd-searchbtn', 'first among the suggestions');
         await p.evaluate(`document.querySelector('.ovfd-searchbtn').click(), true`);
         assert.ok(await until(p, barShown), 'the button brings the box');
@@ -114,7 +115,7 @@ const server = http.createServer((req, res) => {
         // 4.405.0, the owner: "Delete the search at the top when you're in this chat tab": Chat is OpenVibe.Chat's own app.
         await p.evaluate(`document.querySelector('.ovs [data-tab="chats"]').click(), true`);
         assert.ok(await until(p, `document.querySelector('.ovs').classList.contains('ovs-bar-tucked')`), 'the Chat door has no box at the top');
-        assert.strictEqual(await p.evaluate(barShown), false);
+        assert.ok(await until(p, `!(${barShown})`), 'and the box folds away');
         console.log('menu-search-tucked-chrome: the Feed tucks the box behind a search button that brings it, with its animation; the Chat door has none');
     } finally {
         await browser.close();

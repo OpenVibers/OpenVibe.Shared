@@ -47,19 +47,20 @@ const server = http.createServer((req, res) => {
             await p.goto(`${base}/`, { maxMs: 6000 });
             await until(p, `!!(document.getElementById('openvibe-burger') || document.getElementById('openvibe-search-btn'))`);
             await p.evaluate(`(document.getElementById('openvibe-burger') || document.getElementById('openvibe-search-btn')).click(), true`);
-            assert.ok(await until(p, `document.querySelectorAll('.ovs.is-open .ovs-grid.is-mini .ovs-tile').length >= 20`), `${w}px: the site list is drawn`);
+            // 4.411.0: the first door's long part is the Apps grid (it was every site as small tiles).
+            assert.ok(await until(p, `document.querySelectorAll('.ovs.is-open .ovs-appshome .ovh-grid > *').length >= 8`), `${w}px: the apps are drawn`);
             await wait(500);
             const head = () => p.evaluate(`(() => { const panel = document.querySelector('.ovs.is-open .ovs-panel'); const field = panel.querySelector('.ovs-input'); const tabs = panel.querySelector('.ovs-starttabs');
                 return { scroll: panel.scrollTop, field: Math.round(field.getBoundingClientRect().top), tabs: Math.round(tabs.getBoundingClientRect().top), overflow: getComputedStyle(panel).overflowY }; })()`);
             const before = await head();
             // What a focus deep in the list does: scroll the last tile into view, then focus it.
-            await p.evaluate(`(() => { const t = [...document.querySelectorAll('.ovs.is-open .ovs-grid.is-mini .ovs-tile')].pop(); t.scrollIntoView({ block: 'end' }); t.focus(); })(), true`);
+            await p.evaluate(`(() => { const t = [...document.querySelectorAll('.ovs.is-open .ovs-appshome .ovh-grid > *')].pop(); t.scrollIntoView({ block: 'end' }); t.focus(); })(), true`);
             await wait(300);
             const after = await head();
             assert.strictEqual(after.scroll, 0, `${w}px: the panel never scrolls as a whole (${JSON.stringify(after)})`);
             assert.strictEqual(after.overflow, 'clip', `${w}px: the panel clips, it is not a scroll container`);
             assert.deepStrictEqual([after.field, after.tabs], [before.field, before.tabs], `${w}px: the search field and the tabs stay where they were`);
-            assert.ok(after.field >= 0 && after.tabs > after.field, `${w}px: the field and the tabs are on the screen`);
+            assert.ok(after.tabs >= 0 && after.field > after.tabs, `${w}px: the doors, then the field under them, on the screen (4.411.0)`);
             await p.close();
         }
         console.log('menu-panel-still-chrome: a focus deep in the menu scrolls its list, never the panel; the field and the tabs stay on screen');

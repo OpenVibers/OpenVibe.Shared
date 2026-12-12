@@ -73,11 +73,13 @@ async function openMenu(p) {
         await eventually(async () => assert.strictEqual(await p.evaluate(`getComputedStyle(document.querySelector('.ovs.is-open .ovs-x')).display`), 'none', 'one close: the round x steps aside for the orb'));
         // 4.260.0 (the owner, 11-15: "the close button is offset which causes wasted space"): the close's right edge is the
         // tabs' (their gutter), the field ends one 6 px gap before it, and both are centred on one line.
+        // 4.411.0 (the owner, 12-12: the doors first, the box under them, a minimal close): the close is centred on the doors'
+        // row at its end (the 10 px gutter), clear of the last door; the field under the doors spans the gutter both sides.
         await eventually(async () => {
             const row = await p.evaluate(`(() => { const o = document.querySelector('.ovs.is-open .ovs-orb').getBoundingClientRect(), b = document.querySelector('.ovs.is-open .ovs-bar').getBoundingClientRect();
-                const t = document.querySelector('.ovs.is-open .ovs-tabs'); const tr = t.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(t).paddingRight) || 0;
-                return { right: Math.round(o.right - (tr.right - pad)), gap: Math.round(o.left - b.right), mid: Math.round((o.top + o.bottom) / 2 - (b.top + b.bottom) / 2), left: Math.round(b.left - (tr.left + (parseFloat(getComputedStyle(t).paddingLeft) || 0))) }; })()`);
-            assert.ok(Math.abs(row.right) <= 1 && Math.abs(row.gap - 6) <= 1 && Math.abs(row.mid) <= 1 && Math.abs(row.left) <= 1, `the field and its close line up with the tabs: ${JSON.stringify(row)}`);
+                const t = document.querySelector('.ovs.is-open .ovs-starttabs'); const tr = t.getBoundingClientRect(); const doors = [...t.querySelectorAll('.ovs-tab')]; const last = doors[doors.length - 1].getBoundingClientRect(), first = doors[0].getBoundingClientRect();
+                return { right: Math.round(tr.right - o.right), mid: Math.round((o.top + o.bottom) / 2 - (first.top + first.bottom) / 2), clear: Math.round(o.left - last.right), barL: Math.round(b.left - tr.left), barR: Math.round(tr.right - b.right), below: Math.round(b.top - first.bottom) }; })()`);
+            assert.ok(Math.abs(row.right - 10) <= 1 && Math.abs(row.mid) <= 1 && row.clear >= 4 && Math.abs(row.barL - 10) <= 1 && Math.abs(row.barR - 10) <= 1 && row.below >= 0, `the close at the doors' end, the field under them: ${JSON.stringify(row)}`);
         });
         const hit = await p.evaluate(`(() => { const b = document.querySelector('.ovs.is-open .ovs-orb').getBoundingClientRect(); const e = document.elementFromPoint(b.left - 2, b.top + b.height / 2); return !!e && !!e.closest('.ovs-orb'); })()`);
         assert.ok(hit, 'the hit area reaches past the circle');

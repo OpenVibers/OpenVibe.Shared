@@ -90,10 +90,11 @@ const server = http.createServer((req, res) => {
         assert.ok(await until(p, "!!document.querySelector('.ovh-tab[data-tab=\"notifications\"]')"), 'You, with its tabs');
         await p.evaluate("document.querySelector('.ovh-tab[data-tab=\"notifications\"]').click(), true");
         await scrolls(p, 'first visit');
-        await p.evaluate("document.querySelector('.ovh-tab[data-tab=\"apps\"]').click(), true");
-        assert.ok(await until(p, "!!document.querySelector('.ovh-grid .ovh-app')"), 'Apps');
+        // 4.411.0: You is Alerts and History (the Apps moved to the first door): away to History and back.
+        await p.evaluate("document.querySelector('.ovh-tab[data-tab=\"recent\"]').click(), true");
+        assert.ok(await until(p, "document.querySelector('.ovh-tab[data-tab=\"recent\"]').getAttribute('aria-selected') === 'true'"), 'History');
         await p.evaluate("document.querySelector('.ovh-tab[data-tab=\"notifications\"]').click(), true");
-        await scrolls(p, 'after Apps and back');
+        await scrolls(p, 'after History and back');
         await p.evaluate("document.querySelector('.ovh-tab[data-tab=\"recent\"]').click(), true");
         await wait(500);
         await p.evaluate("document.querySelector('.ovh-tab[data-tab=\"notifications\"]').click(), true");

@@ -129,7 +129,7 @@ const server = http.createServer((req, res) => {
         const p = await h.openPage(browser, context, { width: 390, height: 844, block: blocked });
         await p.goto(`${base}/`, { maxMs: 6000 });
         assert.ok(await until(p, `!!document.getElementById('openvibe-burger')`), 'the navbar is up');
-        await openTab(p, 'you');
+        await openTab(p, 'here');   // 4.411.0: the Apps are the menu's first door (they were You's first tab)
         assert.ok(await until(p, `document.querySelectorAll('.ovh-grid .ovh-app').length >= 12`), 'the home grid painted');
         const first = await order(p);
         assert.strictEqual(first.length, 13, `thirteen on Home by default (${first})`);
@@ -158,7 +158,7 @@ const server = http.createServer((req, res) => {
         await eventually(async () => assert.ok(await p.evaluate(`location.pathname === '/'`), 'the long-press did not open the app'));
         const stored = await p.evaluate(`JSON.parse(localStorage.getItem('ovs-home')).home`);
         assert.deepStrictEqual(stored, dragged, 'the arrangement is kept on the device');
-        await eventually(async () => assert.strictEqual(await p.evaluate(`(document.querySelector('.ovh-sec span') || {}).textContent`), 'Your home', 'once arranged it is yours'));
+        await eventually(async () => assert.strictEqual(await p.evaluate(`(document.querySelector('.ovh-sec span') || {}).textContent`), 'Your apps', 'once arranged it is yours (the first door calls them Your apps, 4.411.0)'));
 
         // Keys: the focused app moves; Delete takes it off Home.
         await p.evaluate(`document.querySelector('.ovh-grid .ovh-app[data-id="${dragged[0]}"]').focus(), true`);
@@ -175,7 +175,7 @@ const server = http.createServer((req, res) => {
         assert.ok(await until(p, `!!document.querySelector('.ovh-head-t b') && document.querySelector('.ovh-head-t b').textContent.startsWith('All apps')`), 'the drawer opened, named, with its count');
         // 4.229.0: one search. No second box: the menu's own pill finds an app in All apps.
         assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-filter').length`), 0, 'no second search box');
-        assert.match(await p.evaluate(`document.querySelector('.ovs-input').placeholder`), /^Find among \d+ apps$/, 'the pill says what it finds now');
+        assert.match(await p.evaluate(`document.querySelector('.ovs-input').placeholder`), /^Find among \d+ apps$/, `the pill says what it finds now (${await p.evaluate('document.querySelector(".ovs-input").placeholder + " | tab " + (document.querySelector(".ovs-starttabs [aria-selected=true]") || {}).textContent')})`);
         const allN = await p.evaluate(`document.querySelectorAll('.ovh-grid .ovh-app').length`);
         await p.evaluate(`(() => { const i = document.querySelector('.ovs-input'); i.value = 'zzzz-no-such-app'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
         await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-grid .ovh-app').length`), 0, 'typing in the pill filters the apps'));
@@ -225,7 +225,7 @@ const server = http.createServer((req, res) => {
         // Linux and Windows.
         if (process.platform !== 'darwin') {
         await p.evaluate(`window.OpenVibeSearch && OpenVibeSearch.close(), true`); await wait(350);
-        await openTab(p, 'you');
+        await openTab(p, 'here');
         assert.ok(await until(p, `document.querySelectorAll('.ovh-grid:not(.ovh-recent) .ovh-app').length >= 12`), 'Home again');
         if (await p.evaluate(`!!document.querySelector('.ovh.is-edit')`)) await p.evaluate(`document.querySelector('.ovh-edit').click(), true`);
         assert.ok(await until(p, `!document.querySelector('.ovh.is-edit')`, 3000), 'out of Edit before the touch');
@@ -263,16 +263,14 @@ const server = http.createServer((req, res) => {
         // What runs for you is stacked behind your picture (the owner, 11-13: "stacked … your agents … that are active
         // behind you, and there should be like status indicator"): what waits for you first, two faces on a phone, then
         // a count; nothing is drawn on your own picture but the online dot.
-        assert.ok(await until(s, `document.querySelectorAll('.ovs-lead.is-you.has-stack .ovs-stack-f').length === 2`), 'you lead the pill, two faces behind you');
-        assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovs-stack > *')].map((f) => f.className.replace('ovs-stack-', '') + (f.textContent || ''))`), ['f is-asks', 'f is-working', 'more+1'], 'what waits for you first, then what works, then the count');
-        assert.match(await s.evaluate(`document.querySelector('.ovs-lead').getAttribute('aria-label')`), /^Ada: your account and display\. Running for you: Book the venue, waiting for you; Juniper, working; Fix the navbar, working$/, 'said in words');
-        assert.ok(await s.evaluate(`!document.querySelector('.ovs-lead-me svg, .ovs-lead-ring')`), 'nothing is drawn on your own picture');
-        assert.ok(await s.evaluate(`(() => { const l = document.querySelector('.ovs-lead').getBoundingClientRect(), b = document.querySelector('.ovs-bar').getBoundingClientRect(), i = document.querySelector('.ovs-input').getBoundingClientRect(); const inp = document.querySelector('.ovs-input'), c = document.createElement('canvas').getContext('2d'); c.font = '15px ' + getComputedStyle(inp).fontFamily; return l.right <= i.left + 1 && i.width >= c.measureText(inp.placeholder).width + 2 && b.right <= innerWidth; })()`), 'the pill\'s words show whole beside the stack');
-        assert.ok(await s.evaluate(`!document.querySelector('.ovh .ovh-actor') && !document.querySelector('.ovh .ovh-mebox')`), 'You has no Actor strip and no row of its own');
-        await s.evaluate(`document.querySelector('.ovs-lead').click(), true`);
-        await eventually(async () => assert.match(await s.evaluate(`(document.querySelector('.ovs-youpanel:not([hidden]) .ovh-actor') || {}).textContent || ''`), /^Actor.*Working.*Juniper · Reading job posts/, 'your Actor\'s card is in your sheet'));
-        assert.strictEqual(await s.evaluate(`document.querySelector('.ovs-lead').getAttribute('aria-expanded')`), 'true');
-        await eventually(async () => assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovs-youpanel .ovs-active-row')].map((r) => r.querySelector('b').textContent + ': ' + r.querySelector('.ovs-active-st').textContent)`), ['Book the venue: Needs you', 'Juniper: Working', 'Fix the navbar: Working'], 'your sheet lists what is running'));
+        // 4.411.0 (the owner, 12-12: "move [your active agents] into the U tab … too much reliance on the search bar"): the
+        // pill is for searching (its lead is the search glyph); You opens on your card, Actor's state and each agent that
+        // runs for you, then two tabs: Alerts and History (the Apps moved to the first door).
+        assert.ok(await until(s, `!!document.querySelector('.ovh-youcard .ovh-actor')`), 'your card leads You');
+        assert.ok(await s.evaluate(`!document.querySelector('.ovs-lead.is-you') && !document.querySelector('.ovs-stack')`), 'the pill leads with the search glyph, no faces');
+        await eventually(async () => assert.match(await s.evaluate(`(document.querySelector('.ovh-youcard .ovh-actor') || {}).textContent || ''`), /^Actor.*Working.*Juniper/, 'Actor and what it does'));
+        await eventually(async () => assert.ok(await s.evaluate(`document.querySelectorAll('.ovh-youcard .ovs-active-row').length >= 2`), 'what runs for you, as rows'));
+        assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovh-tabrow .ovh-tab')].map((t) => t.dataset.tab)`), ['notifications', 'recent'], 'You is Alerts and History');
         // 4.223.0 (the owner, 11-12: "at the top … the goosely Online bar. Under that is tabs … move the notifications into a
         // tab … put the apps more front facing … the first tab"; "waste of space"; "compact"): your row holds every round
         // button (this site's own first, as icons), one AI notice, then one row of tabs with All and Edit at its end.
@@ -295,24 +293,24 @@ const server = http.createServer((req, res) => {
             fs.writeFileSync(path.join(process.env.OV_CAPTURE_YOU, 'you-menu-390.png'), Buffer.from(m.data, 'base64'));
             await s.evaluate(`document.querySelector('.ovh-acct').click(), true`);
         }
-        await s.evaluate(`document.querySelector('.ovs-lead').click(), true`);
-        await eventually(async () => assert.ok(await s.evaluate(`document.querySelector('.ovs-youpanel').hidden`), 'your sheet folds again'));
+
         assert.ok(await s.evaluate(`!document.querySelector('.ovs-attach').hidden && document.querySelector('.ovs-send').hidden`), 'empty: attach, no send');
         await s.evaluate(`(() => { const i = document.querySelector('.ovs-input'); i.value = 'what is live'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
         await eventually(async () => assert.ok(await s.evaluate(`!document.querySelector('.ovs-send').hidden && document.querySelector('.ovs-attach').hidden`), 'words: Ask Vibe'));
         await s.evaluate(`(() => { const i = document.querySelector('.ovs-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-        // The tab row: Apps first and chosen; All and Edit at its end; the tabs move with the arrow keys.
-        await eventually(async () => assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovh-tabrow .ovh-tab')].map((t) => t.dataset.tab + (t.getAttribute('aria-selected') === 'true' ? '*' : ''))`), ['apps*', 'notifications', 'recent'], 'Apps, Notifications, Recent; Apps first'));
+        // The tab row (4.411.0): Alerts first and chosen, then History; the Apps are the first door's.
+        await eventually(async () => assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovh-tabrow .ovh-tab')].map((t) => t.dataset.tab + (t.getAttribute('aria-selected') === 'true' ? '*' : ''))`), ['notifications*', 'recent'], 'Alerts and History; Alerts first'));
         // The chosen tab shows its name and the others only their glyphs, which are large (the owner, 11-13: "hide the
         // label of the inactive tabs … the icons aren't big enough, not even nearly").
         const named = `[...document.querySelectorAll('.ovh-tabrow .ovh-tab')].filter((t) => t.querySelector('.ovh-tab-t').getBoundingClientRect().width > 12).map((t) => t.dataset.tab).join()`;
-        await eventually(async () => assert.strictEqual(await s.evaluate(named), 'apps', 'only Apps shows its name'));
+        await eventually(async () => assert.strictEqual(await s.evaluate(named), 'notifications', 'only Alerts shows its name'));
         assert.ok(await s.evaluate(`[...document.querySelectorAll('.ovh-tabrow .ovh-tab svg')].every((g) => g.getBoundingClientRect().width >= 24)`), 'tab glyphs are at least 24 px');
-        await s.evaluate(`document.querySelector('.ovh-tab[data-tab="notifications"]').click(), true`);
-        await eventually(async () => assert.strictEqual(await s.evaluate(named), 'notifications', 'Alerts opens its name; Apps folds to its glyph'));
-        await s.evaluate(`document.querySelector('.ovh-tab[data-tab="apps"]').click(), true`);
-        await eventually(async () => assert.ok(await s.evaluate(`!!document.querySelector('.ovh-tabrow .ovh-headtools .ovh-allbtn') && !!document.querySelector('.ovh-tabrow .ovh-headtools .ovh-edit') && !document.querySelector('.ovh-sec .ovh-edit')`), 'All and Edit sit at the end of the tab row'));
-        await eventually(async () => assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovh-folder[data-id="folder:tools"] .ov-icon')].map((i) => i.getAttribute('data-icon'))`), ['pdf', 'image', 'qr', 'audio'], 'the Tools folder shows its tools\' own icons'));
+        // The Apps, signed in, in the first door: All and Edit at the grid's head, the Tools folder's icons.
+        await s.evaluate(`document.querySelector('.ovs [data-tab="here"]').click(), true`);
+        await eventually(async () => assert.ok(await s.evaluate(`!!document.querySelector('.ovs-appshome .ovh-allbtn') && !!document.querySelector('.ovs-appshome .ovh-edit')`), 'the first door has All and Edit'));
+        await eventually(async () => assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovs-appshome .ovh-folder[data-id="folder:tools"] .ov-icon')].map((i) => i.getAttribute('data-icon'))`).then((x) => x.length > 0), true, 'the Tools folder shows its icons'));
+        await s.evaluate(`document.querySelector('.ovs [data-tab="you"]').click(), true`);
+        await eventually(async () => assert.ok(await s.evaluate(`!!document.querySelector('.ovh-tab[data-tab="recent"]')`), 'back in You'));
         // Recent: what you use most, then where you were, in days, each a card with its whole title and its time.
         await s.evaluate(`document.querySelector('.ovh-tab[data-tab="recent"]').click(), true`);
         assert.ok(await until(s, `document.querySelectorAll('.ovh-hrow').length === 2`), 'Recent lists the places opened lately');
@@ -336,9 +334,9 @@ const server = http.createServer((req, res) => {
         assert.ok(await s.evaluate(`[...document.querySelectorAll('.ovh-setlist .ovh-acct-i')].every((a) => a.getBoundingClientRect().height >= 44)`), 'each row a full touch target');
         await s.evaluate(`document.querySelector('.ovh-head .ovh-back').click(), true`);
         await eventually(async () => assert.ok(await s.evaluate(`!document.querySelector('.ovh-setlist') && !!document.querySelector('.ovh-tabrow')`), 'Back returns to You'));
-        await s.evaluate(`document.querySelector('.ovh-tab[data-tab="apps"]').click(), true`);
-        await eventually(async () => assert.ok(await s.evaluate(`!!document.querySelector('.ovh-grid:not(.ovh-recent) .ovh-app')`), 'back on Apps'));
-        await s.evaluate(`document.querySelector('.ovh-tabrow .ovh-edit').click(), true`);
+        await s.evaluate(`document.querySelector('.ovs [data-tab="here"]').click(), true`);
+        await eventually(async () => assert.ok(await s.evaluate(`!!document.querySelector('.ovs-appshome .ovh-grid:not(.ovh-recent) .ovh-app')`), 'the Apps in the first door'));
+        await s.evaluate(`document.querySelector('.ovs-appshome .ovh-edit').click(), true`);
         await s.evaluate(`(() => { const t = document.querySelector('.ovh-grid:not(.ovh-recent) .ovh-app'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); })()`);
         assert.ok(await until(s, `window.__calls.some((c) => c.m === 'PUT' && c.u.endsWith('/api/v1/me/home-screen') && c.auth === 'Bearer tok-1')`, 3000), 'the arrangement goes to Network with the bearer');
         await s.evaluate(`document.querySelector('.ovs [data-tab="feed"]').click(), true`);

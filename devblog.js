@@ -182,19 +182,23 @@
     }
     const vars = (post, extra) => `--ovdb-h:${hueOf(post)};${extra || ''}`;
     const bgOf = (u) => (safeUrl(u) ? `--ovdb-bg:${cssUrl(safeUrl(u))};` : '');
+    // The post's own picture, crisp (12-12, the owner on a post page: "where's our custom hero BG"; Codex: the index drew
+    // title-only art over the published cover): framed under the art on the banner and the head, the card's picture itself.
+    const coverOf = (p, cls, eager) => (safeUrl(p.image) ? `<figure class="${cls}"><img src="${esc(safeUrl(p.image))}" alt="" decoding="async"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}></figure>` : '');
     const artOf = (post, kicker, decorative = false) => titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
 
     /** The newest post as the page's banner: art, date, summary, Read more. */
     function hero(post) {
         const p = post || {};
         const u = safeUrl(p.url);
-        return `<section class="ovdb ovdb-hero${p.image ? ' has-bg' : ''}" style="${vars(p, bgOf(p.image))}">
+        return `<section class="ovdb ovdb-hero${p.image ? ' has-bg has-cover' : ''}" style="${vars(p, bgOf(p.image))}">
 <div class="ovdb-hero-bg" aria-hidden="true"></div>
 <div class="ovdb-hero-in">
 ${u ? `<a class="ovdb-hero-art" href="${esc(u)}">${artOf(p)}</a>` : `<div class="ovdb-hero-art">${artOf(p)}</div>`}
 <p class="ovdb-hero-meta">${dateChip(p.date, true)}${tag(p.category)}</p>
 ${p.summary ? `<p class="ovdb-hero-sum">${esc(p.summary)}</p>` : ''}
 ${u ? `<p class="ovdb-hero-go"><a class="ovdb-btn" href="${esc(u)}">Read more</a></p>` : ''}
+${p.image ? (u ? `<a class="ovdb-cover-link" href="${esc(u)}" tabindex="-1" aria-hidden="true">${coverOf(p, 'ovdb-cover', true)}</a>` : coverOf(p, 'ovdb-cover', true)) : ''}
 </div>
 <svg class="ovdb-edge" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 C 120 10, 240 34, 380 20 S 640 6, 780 22 S 1040 36, 1200 16 V40 H0 Z"/></svg>
 </section>`;
@@ -203,7 +207,10 @@ ${u ? `<p class="ovdb-hero-go"><a class="ovdb-btn" href="${esc(u)}">Read more</a
     function card(post) {
         const p = post || {};
         const u = safeUrl(p.url);
-        const art = `<span class="ovdb-card-art${p.image ? ' has-bg' : ''}" style="${vars(p, bgOf(p.image))}">${artOf(p, '')}</span>`;
+        // With a picture the card shows it (the title is right under it); without one, the title art.
+        const art = safeUrl(p.image)
+            ? `<span class="ovdb-card-art is-cover" style="${vars(p)}"><img src="${esc(safeUrl(p.image))}" alt="" loading="lazy" decoding="async"></span>`
+            : `<span class="ovdb-card-art" style="${vars(p)}">${artOf(p, '')}</span>`;
         return `<li class="ovdb-card" style="${vars(p)}">
 ${u ? `<a class="ovdb-card-pic" href="${esc(u)}" tabindex="-1" aria-hidden="true">${art}</a>` : `<span class="ovdb-card-pic">${art}</span>`}
 <p class="ovdb-card-meta">${dateChip(p.date, false)}${tag(p.category)}</p>
@@ -216,12 +223,13 @@ ${p.summary ? `<p class="ovdb-card-s">${esc(p.summary)}</p>` : ''}
     /** A post page's banner: its art big, the summary, date and tag; the post's picture behind it. */
     function postHead(post) {
         const p = post || {};
-        return `<header class="ovdb ovdb-head${p.image ? ' has-bg' : ''}" style="${vars(p, bgOf(p.image))}">
+        return `<header class="ovdb ovdb-head${p.image ? ' has-bg has-cover' : ''}" style="${vars(p, bgOf(p.image))}">
 <div class="ovdb-hero-bg" aria-hidden="true"></div>
 <div class="ovdb-head-in">
 <h1 class="ovdb-head-art">${artOf(p, null, true)}<span class="ovdb-sr">${esc(p.title)}</span></h1>
 ${p.summary ? `<p class="ovdb-hero-sum">${esc(p.summary)}</p>` : ''}
 <p class="ovdb-hero-meta">${dateChip(p.date, false)}${tag(p.category)}${authorChip(p.author)}</p>
+${coverOf(p, 'ovdb-cover', true)}
 </div>
 </header>`;
     }
@@ -312,6 +320,13 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 55%)}
 .ovdb-card-art.has-bg::before{content:'';position:absolute;inset:-14px;z-index:-1;background:linear-gradient(rgb(8 10 14 / .3),rgb(8 10 14 / .7)),radial-gradient(70% 80% at 50% 45%,hsl(var(--ovdb-h) 70% 30% / .45),transparent 75%),var(--ovdb-bg) center/cover no-repeat;filter:blur(4px) saturate(1.2)}
 .ovdb-card-art .ovdb-art-svg{max-height:100%;filter:drop-shadow(0 10px 18px rgb(0 0 0 / .6))}
 .ovdb-card:hover .ovdb-card-art{transform:scale(1.045)}
+.has-cover>.ovdb-hero-bg{background:linear-gradient(rgb(10 12 16 / .28),rgb(10 12 16 / .7)),var(--ovdb-bg) center/cover no-repeat;filter:blur(26px) saturate(1.35)}
+.ovdb-cover{display:block;width:min(100%,920px);aspect-ratio:16/9;margin:4px auto 0;border-radius:14px;overflow:hidden;background:#0c0e12;box-shadow:0 30px 60px -24px rgb(0 0 0 / .8),0 0 0 1px rgb(255 255 255 / .09);animation:ovdb-in .8s .08s cubic-bezier(.2,.8,.2,1) both}
+.ovdb-cover img{display:block;width:100%;height:100%;object-fit:cover}
+.ovdb-cover-link{display:block;width:100%;border-radius:14px;outline-offset:4px}
+.has-cover .ovdb-head-art,.has-cover .ovdb-hero-art{width:min(100%,700px)}
+.ovdb-card-art.is-cover{padding:0;background:#0c0e12}
+.ovdb-card-art.is-cover img{display:block;width:100%;height:100%;object-fit:cover}
 .ovdb-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 0}
 .ovdb-card-t{margin:0;font:900 clamp(20px,2.4vw,26px)/1.15 var(--ovdb-face);letter-spacing:.01em;text-transform:uppercase;text-wrap:balance}
 .ovdb-card-t a{color:inherit;text-decoration:none}
@@ -334,7 +349,7 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 55%)}
 /* Motion: the art arrives once; Calm shortens, Off stops. */
 @keyframes ovdb-in{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
 .ovdb-hero-art,.ovdb-head-art{animation:ovdb-in .7s cubic-bezier(.2,.8,.2,1) both}
-html[data-ov-motion=reduced] .ovdb-hero-art,html[data-ov-motion=reduced] .ovdb-head-art{animation-duration:.25s}
+html[data-ov-motion=reduced] .ovdb-hero-art,html[data-ov-motion=reduced] .ovdb-head-art,html[data-ov-motion=reduced] .ovdb-cover{animation-duration:.25s}
 html[data-ov-motion=off] .ovdb *{animation:none!important;transition:none!important}
 @media (max-width:600px){.ovdb-sec-h .ovdb-author{margin:0 0 6px}.ovdb-sec-tag{padding:10px 14px 8px}}
 `;
