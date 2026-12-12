@@ -11,7 +11,7 @@ const vm = require('vm');
 
 // ── The composer's grow ──
 const comp = fs.readFileSync(path.join(__dirname, '..', 'ov-composer.js'), 'utf8');
-const a = comp.indexOf('            let grown = 0;');
+const a = comp.indexOf('            let grown = 0, lineH = 0;');
 const b = comp.indexOf('            text.addEventListener(\'input\', grow);', a);
 assert.ok(a > 0 && b > a, 'grow sits before its listener');
 const writes = [];
@@ -20,9 +20,9 @@ const text = { value: '', need: 40, style: {} };
 Object.defineProperty(text.style, 'height', { get: () => h, set: (v) => { writes.push(v); h = v; } });
 Object.defineProperty(text, 'scrollHeight', { get: () => text.need });
 Object.defineProperty(text, 'clientHeight', { get: () => (h && h !== 'auto' ? parseInt(h, 10) : 40) });
-const ctx = { text, root: { innerHeight: 800 }, Math };
+const ctx = { text, root: { innerHeight: 800 }, Math, form: { classList: { toggle() {}, remove() {} } }, getComputedStyle: () => ({ lineHeight: '23px' }), parseFloat };
 vm.createContext(ctx);
-vm.runInContext(comp.slice(a, b).replace('const grow =', 'var grow ='), ctx);
+vm.runInContext(comp.slice(a, b).replace('let grown = 0, lineH = 0;', 'var grown = 0, lineH = 0;').replace('const grow =', 'var grow ='), ctx);
 const grow = ctx.grow;
 text.value = 'h'; grow();
 assert.deepStrictEqual(writes, ['auto', '42px'], 'the first word: measured once');

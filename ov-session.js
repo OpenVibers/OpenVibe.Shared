@@ -3016,11 +3016,15 @@
             }
             ctxB.hidden = false; ctxInfo.hidden = true;
             const p = ctxParts();
-            const said = [p.agent === 'Auto' ? 'Any agent' : p.agent, p.way, p.model === 'Auto' ? '' : p.model, p.effort, p.where === 'Auto' ? '' : p.where, p.works].filter(Boolean);
+            const pieces = [['agent', p.agent === 'Auto' ? 'Any agent' : p.agent], ['way', p.way], ['model', p.model === 'Auto' ? '' : p.model], ['effort', p.effort], ['where', p.where === 'Auto' ? '' : p.where], ['works', p.works]].filter(([, w]) => w);
+            const said = pieces.map(([, w]) => w);
             // 4.412.0 (Codex's phone walk, UI note 546: "Cod…" for Codes · ov-node-01 at 390 px): each part its own piece, so
-            // a phone can leave out the agent's name, which the chip's glyph already says, and show where it runs.
+            // a phone can leave out the agent's name, which the chip's glyph already says. 4.415.0 (UI note 611: then "One…"
+            // for One model · ov-node-01): each piece names its kind, and a phone's chip that says where it runs says only
+            // that; the picker it opens says the rest.
             { const span = ctxB.querySelector('span'); span.textContent = '';
-                said.forEach((w, i) => { if (i) span.append(el('i', 'ovse-ctx-sep', ' · ')); span.append(el('em', i === 0 && said.length > 1 ? 'ovse-ctx-agent' : '', w)); }); }
+                ctxB.classList.toggle('has-where', pieces.some(([k]) => k === 'where'));
+                pieces.forEach(([k, w], i) => { if (i) span.append(el('i', 'ovse-ctx-sep', ' · ')); span.append(el('em', `ovse-ctx-${k}${k === 'agent' && pieces.length > 1 ? ' ovse-ctx-agent' : ''}`, w)); }); }
             // The chip wears the chosen agent's glyph (Codes' code, Actor's robot, Auto's spark), like its hello.
             { const k = chosen().kind, g = ctxB.querySelector('svg'); if (g) g.innerHTML = G[k === 'code' ? 'code' : k === 'actor' && pick.agent !== 'auto' ? 'robot' : 'spark'] || G.spark; }
             ctxB.setAttribute('aria-label', `How it runs: ${said.join(', ')}. Change it`);
@@ -3993,10 +3997,9 @@ html[data-ov-motion=off] .ovse-gm, html[data-ov-motion=off] .ovse-gsheet { anima
 .ovse-how-t { display: grid; min-width: 0; line-height: 1.15; }
 .ovse-how-t small { font-size: 12px; color: var(--ovse-mute); }
 .ovse-how-t b { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
-/* 4.412.0 (UI note 546: the hello's Runs on tile read "ov-node…" at 390 px): a tile's value takes two lines before it is cut. */
-.ovse-how.is-tiles .ovse-how-t b { max-width: none; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ovse-ctx span em, .ovse-ctx span i { font-style: normal; }
-@media (max-width: 430px) { .ovse-ctx .ovse-ctx-agent, .ovse-ctx .ovse-ctx-agent + .ovse-ctx-sep { display: none; } }
+@media (max-width: 430px) { .ovse-ctx .ovse-ctx-agent, .ovse-ctx .ovse-ctx-agent + .ovse-ctx-sep { display: none; }
+  .ovse-ctx.has-where em:not(.ovse-ctx-where), .ovse-ctx.has-where .ovse-ctx-sep { display: none; } }
 .ovse-how-c.is-own { border-style: dashed; }
 /* the setup card for a spent allowance */
 .ovse-setup { padding: 14px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--warning, #f5a524) 40%, var(--ovse-line)); background: color-mix(in srgb, var(--warning, #f5a524) 7%, var(--ovse-card)); animation: ovse-in .4s cubic-bezier(.2,.8,.2,1) both; }
@@ -4302,7 +4305,9 @@ a.ovse-out-row:hover { background: color-mix(in srgb, var(--ovse-acc) 11%, trans
 .ovse-how.is-tiles .ovse-how-i .ovse-g { width: 22px; height: 22px; }
 .ovse-how.is-tiles .ovse-how-t { gap: 2px; }
 .ovse-how.is-tiles .ovse-how-t small { font-size: 12.5px; color: var(--ovse-mute); }
-.ovse-how.is-tiles .ovse-how-t b { max-width: none; font-size: 16.5px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 4.415.0 (UI notes 546, 611: the hello's Runs on tile still read "ov-node-0…" at 390 px, 89 px of word in 83; 4.412.0's two
+   lines sat above this rule and lost to it): a tile's value takes two lines, broken where it can ("ov-" / "node-01"). */
+.ovse-how.is-tiles .ovse-how-t b { max-width: none; font-size: 16.5px; line-height: 1.2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ovse-how.is-tiles .ovse-how-c.is-own { border-style: dashed; }
 .ovse-how.is-tiles .ovse-how-c.is-own .ovse-how-i { background: transparent; border: 1px dashed var(--ovse-line); }
 html[data-ov-motion=off] .ovse-how.is-tiles .ovse-how-c { animation: none; transition: none; }

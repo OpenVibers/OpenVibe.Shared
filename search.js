@@ -438,6 +438,21 @@ html[data-ov-motion=off] .ovs-tab .ovs-roll { animation: none; }
   .ovs-starttabs.has-doors .ovs-tab .ovs-tab-ic .ov-icon svg { width: 54px; height: 54px; margin: -12px; }
 }
 @keyframes ovsLiveDot { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--live-red, #ef4444) 10%, transparent); } }
+/* 4.415.0 (the owner 12-12, the menu on a phone with "generic icons" over its top row and its pages): each place wears its
+   app's own tile (the squircle and steady hue it has in the grid), and each page of a site its own glyph. */
+.ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { position: relative; display: block; width: 100%; height: 100%; border-radius: 30%; overflow: hidden;
+  background: linear-gradient(150deg, hsl(var(--ovh-h, 215) 72% 58% / .4), hsl(var(--ovh-h, 215) 70% 38% / .2)); box-shadow: inset 0 0 0 1px hsl(var(--ovh-h, 215) 70% 64% / .3); }
+.ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile .ov-icon { position: absolute; inset: 0; width: 100%; height: 100%; display: block; --ovi-glyph: hsl(var(--ovh-h, 215) 90% 82%); color: hsl(var(--ovh-h, 215) 90% 82%); }
+.ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile .ov-icon svg { position: absolute; left: -13%; top: -13%; width: 126%; height: 126%; margin: 0; }
+:root[data-theme-mode="light"] .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile .ov-icon { --ovi-glyph: hsl(var(--ovh-h, 215) 70% 32%); color: hsl(var(--ovh-h, 215) 70% 32%); }
+.ovs-starttabs .ovs-tab[aria-selected="true"] .ovs-tab-ic .ovs-tab-tile { box-shadow: inset 0 0 0 1px hsl(var(--ovh-h, 215) 80% 70% / .6), 0 4px 12px hsl(var(--ovh-h, 215) 70% 30% / .35); }
+.ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { transition: transform .22s cubic-bezier(.2, 1.4, .4, 1); }
+.ovs-starttabs .ovs-tab:active .ovs-tab-ic .ovs-tab-tile { transform: scale(.9); }
+html[data-ov-motion=off] .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { transition: none; }
+.ovs-links .ovs-pg { flex: none; position: relative; display: block; width: 22px; height: 22px; color: var(--accent-light, var(--accent, #60a5fa)); }
+.ovs-links .ovs-pg .ov-icon { --ovi-glyph: currentColor; color: currentColor; position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ovs-links .ovs-pg .ov-icon svg { position: absolute; left: -40%; top: -40%; width: 180%; height: 180%; margin: 0; }
+.ovs-links .ovs-pg .ovi-ring, .ovs-links .ovs-pg .ovi-bg, .ovs-links .ovs-pg .ovi-comet, .ovs-links .ovs-pg .ovi-prog { display: none; }
 @keyframes ovsBadgeIn { from { transform: scale(.5); opacity: 0; } }
 html[data-ov-motion=off] .ovs-tab span > .ovs-tabdot, html[data-ov-motion=off] .ovs-tabnew { animation: none; }
 .ovs-grid.is-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 0 2px 4px; }
@@ -1502,7 +1517,11 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
                 }
                 if (as === 'links') {
                     const a = option('a', 'ovs-link', it);
-                    if (it.drawn && /^<svg[\s>]/.test(it.drawn)) a.insertAdjacentHTML('afterbegin', it.drawn); else a.insertAdjacentHTML('afterbegin', ICON.go);
+                    // 4.415.0 (the owner 12-12, "generic icons" over "Pages on openvibe.video": every page wore the same
+                    // chevron): a page's own drawing, else the glyph its name or address says (Upload, Record, Playlists…),
+                    // else the site's own mark.
+                    if (it.drawn && /^<svg[\s>]/.test(it.drawn)) a.insertAdjacentHTML('afterbegin', it.drawn);
+                    else { const pg = document.createElement('span'); pg.className = 'ovs-pg'; pg.setAttribute('aria-hidden', 'true'); const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', pageGlyph(it, ctx.service || 'ov')); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none'); pg.appendChild(g); a.prepend(pg); }
                     const t = document.createElement('span'); t.textContent = it.title; a.appendChild(t);
                     box.appendChild(a); return;
                 }
@@ -1867,6 +1886,34 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         let n = 0;
         for (const e of changesData) { const t = Date.parse(e.deployed_at || e.committed_at || ''); if (t > seen && !HOUSEKEEPING.test(String(e.subject || ''))) n++; }
         return n;
+    }
+    /** A steady hue per app, the same sum as the home screen's (ov-home.js hueOf), so a place's tile matches its app. */
+    function hueOf(id) { let x = 7; const t = String(id || 'ov'); let i = 0; while (i < t.length) { x = (x * 31 + t.charCodeAt(i)) % 360; i++; } return x; }
+    /** A place's tile in the tab row: its app's squircle and hue, with its glyph (4.415.0). */
+    function tabTile(icon, hueKey) {
+        const t = document.createElement('span'); t.className = 'ovs-tab-tile'; t.style.setProperty('--ovh-h', String(hueOf(hueKey || icon)));
+        const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', icon); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none');
+        t.appendChild(g);
+        return t;
+    }
+    /** The glyph a site's page wears, from its name and address; `fallback` (the site's mark) when nothing says. */
+    function pageGlyph(it, fallback) {
+        let path = '';
+        try { path = new URL(String(it.url || ''), location.href).pathname; } catch { path = ''; }
+        const t = `${it.title || ''} ${path}`.toLowerCase();
+        const rules = [
+            [/upload|publish|new post|create/, 'upload'], [/record|capture|\brec\b/, 'cam'], [/go live|broadcast|\blive\b/, 'live'],
+            [/stream/, 'stream'], [/playlist|queue|\blists?\b/, 'feeds'], [/clip/, 'clip'], [/\byour |\bmy |mine|account|profile|settings?/, 'account'],
+            [/video|watch|vod|movie/, 'video'], [/photo|\bpics?\b|image|gallery|album/, 'pics'], [/music|audio|sound|podcast|song/, 'audio'],
+            [/file|drive|storage|folder/, 'drive'], [/download/, 'download'], [/search|find|explore|discover|browse/, 'search'],
+            [/history|recent/, 'history'], [/saved|favou?rite|\blikes?\b/, 'heart'], [/notif|alert|inbox/, 'bell'], [/message|chat|\bdms?\b/, 'chat'],
+            [/communit|forum|group|people|friends/, 'community'], [/blog|\bposts?\b|news|article|stor(y|ies)/, 'news'], [/\bdocs?\b|\bapi\b|guide|learn/, 'docs'],
+            [/help|support|faq/, 'help'], [/wallet|billing|\bpay|vibes|money/, 'billing'], [/shop|store|market|\bbuy|\bsell/, 'markets'],
+            [/game|\bplay\b|quest/, 'games'], [/\bcode|\bdev/, 'code'], [/theme|\blooks?\b|style/, 'theme'], [/calendar|event|schedule/, 'calendar'],
+            [/\bmap|place/, 'map'], [/stat|analytic|dashboard|insight/, 'gauge'], [/privacy|security|password/, 'lock'], [/tool/, 'tools'], [/home|start/, 'home'],
+        ];
+        for (const [re, g] of rules) if (re.test(t)) return g;
+        return fallback;
     }
     const TAB_SVG = {
         feed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="2"/><path d="M4 15.5h16M4 19.5h10"/></svg>',
@@ -2643,7 +2690,10 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
                 // A place of the Dock. On a phone it opens here, inside the menu, and is then the chosen tab; on a computer
                 // it opens the floating Dock beside the page (it is kept beside the work there).
                 b.setAttribute('data-tab', id); b.setAttribute('data-dock', id); b.setAttribute('aria-selected', door === id ? 'true' : 'false');
-                const ic = document.createElement('span'); ic.className = 'ovs-tab-ic'; ic.innerHTML = BRIDGE_SVG[id]; b.appendChild(ic);
+                // 4.415.0 (the owner 12-12: "the icons at the top aren't customized"): the app's own tile, as in the grid.
+                const ic = document.createElement('span'); ic.className = 'ovs-tab-ic';
+                if (DOOR_TILE[id]) ic.appendChild(tabTile(DOOR_TILE[id])); else ic.innerHTML = BRIDGE_SVG[id];
+                b.appendChild(ic);
                 const t = document.createElement('span'); t.textContent = label; b.appendChild(t);
                 b.addEventListener('click', (e) => { e.stopPropagation(); if (canDoor()) { openDoor(id); return; } try { ctx.dock(id); } catch { /* not loaded yet: it opens the menu here when it is */ } });
                 tabsEl.appendChild(b);
@@ -2652,13 +2702,14 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             b.setAttribute('data-tab', id);
             b.setAttribute('aria-selected', !door && tab === id ? 'true' : 'false');
             const ic = document.createElement('span'); ic.className = 'ovs-tab-ic';
-            if (id === 'here' && siteId) { const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', siteId); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none'); ic.appendChild(g); }
+            if (id === 'here' && siteId) ic.appendChild(tabTile(siteId));   // 4.415.0: the site's app tile, as in the grid
             else if (id === 'you' && me && me.avatar_url && /^https:\/\//.test(me.avatar_url)) {
                 const img = document.createElement('img'); img.src = me.avatar_url; img.alt = ''; img.width = 22; img.height = 22; img.decoding = 'async'; img.className = 'ovs-tab-av';
                 img.onerror = () => { ic.innerHTML = TAB_SVG.you; };
                 ic.appendChild(img);
                 const on = document.createElement('i'); on.className = 'ovs-tab-on'; on.setAttribute('aria-hidden', 'true'); ic.appendChild(on);
-            } else if (TAB_SVG[id]) ic.innerHTML = TAB_SVG[id];
+            } else if (id === 'feed') ic.appendChild(tabTile('feeds'));
+            else if (TAB_SVG[id]) ic.innerHTML = TAB_SVG[id];
             if (ic.firstChild) b.appendChild(ic);
             const t = document.createElement('span'); t.textContent = id === 'here' ? (ctx.service === 'chat' && doors.length ? 'Rooms' : here()) : label; b.appendChild(t);
             // 4.237.0 (the owner, 11-13): the live dot after the word, a count on the icon's corner, never a third line.
@@ -2713,13 +2764,15 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         if (t.scrollWidth <= t.clientWidth + 1) return;
         b.classList.add('is-tighter');
     }
+    /** 4.415.0: a rolling place's tile takes each app's hue with its glyph. */
+    function tintTile(g, icon) { const tile = g.closest('.ovs-tab-tile'); if (tile) tile.style.setProperty('--ovh-h', String(hueOf(icon))); }
     function rollStop() {
         rollRun += 1;
         const b = tabsEl && tabsEl.querySelector('.ovs-tab[data-tab="here"].is-rolling');
         if (!b || !b.__ovsOwn) return;
         const t = b.querySelector(':scope > span:not(.ovs-tab-ic)'), g = b.querySelector('.ovs-tab-ic .ov-icon');
         if (t) t.textContent = b.__ovsOwn.label;
-        if (g && b.__ovsOwn.icon) { g.setAttribute('data-icon', b.__ovsOwn.icon); if (typeof ctx.icons === 'function') { try { ctx.icons(b); } catch { /* */ } } }
+        if (g && b.__ovsOwn.icon) { g.setAttribute('data-icon', b.__ovsOwn.icon); tintTile(g, b.__ovsOwn.icon); if (typeof ctx.icons === 'function') { try { ctx.icons(b); } catch { /* */ } } }
         b.classList.remove('is-rolling');
         fitDoor(b);
     }
@@ -2745,7 +2798,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             for (const x of [t, g]) if (x) x.classList.remove('ovs-roll');
             void t.offsetWidth;
             t.textContent = st.label;
-            if (g && st.icon) { g.setAttribute('data-icon', st.icon); if (typeof ctx.icons === 'function') { try { ctx.icons(b); } catch { /* */ } } }
+            if (g && st.icon) { g.setAttribute('data-icon', st.icon); tintTile(g, st.icon); if (typeof ctx.icons === 'function') { try { ctx.icons(b); } catch { /* */ } } }
             fitDoor(b);
             for (const x of [t, g]) if (x) x.classList.add('ovs-roll');
             if (i < seq.length) setTimeout(beat, 820); else setTimeout(() => { if (run === rollRun) b.classList.remove('is-rolling'); }, 420);
@@ -2766,6 +2819,8 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         }, 40000);
     }
     const bsvg = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    /** The app each door of the tab row is (its glyph and hue in the grid): Chat, Vibe. */
+    const DOOR_TILE = { chats: 'chat', vibe: 'vibe' };
     const BRIDGE_SVG = {
         vibe: bsvg('<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>'),
         code: bsvg('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/>'),
