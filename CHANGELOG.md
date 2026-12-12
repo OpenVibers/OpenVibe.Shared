@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.410.0 - 2026-12-12
+
+The owner's phone review of 12-12 (UI notes 567-595):
+- **The menu's Chat opens a remembered conversation** (`dock.js`): at Chat's `/messages/<id>`, not `/inbox/<id>` (a
+  support inbox), which said "Inbox not found". Chat also redirects the old address (Chat #784).
+- **Feed cards keep their own links** (`navbar.js`): the running-text link look (accent and a resting line) reached the
+  card's head line, a `<small>` of class-less links; the menu (`.ovs`) and feed cards (`.ovfd`) are left alone.
+- **A long hint gets smaller type before it slides** (`ov-trending.js`, `search.js`): on a 390 px phone the box's line is
+  184 px; a hint now shows whole at down to 14 px and only a longer one slides ("…ecklist" read as cut off).
+- **The latest shipped change is a small card** (`shipped.js`, `footer.js`): the rocket in a tinted tile, "Shipped · 7m ago"
+  above the change in plain words (no PR number), a chevron; one line wide, two on a phone. A home's shipped block
+  (`frame.shipped`) is the list only, without the pill above it.
+- **The last day reads "12 min ago" and "5 h ago"** (`kit.js`, `kit-web.js`): `kit.when` said a UTC clock ("00:02"),
+  read as a length of time and the wrong hour outside UTC; rows mark such times and kit-web keeps them current.
+- **Item pictures draw** (`ov-wallet.js`, `profile-panel.js`): Media's raster (`?w=96`) instead of the stored SVG, which
+  carried `xmlns` twice (openvibe-sdk 0.206.0 fixes the cleaner); a picture that still fails shows the item's emoji.
+- **Composer tools rest flat** (`ov-composer.js`): + and emoji are the accent glyph alone at rest, a size smaller, and
+  rise into the lit button on hover, focus, press or an open sheet; Send keeps its look; touch keeps 44 px.
+
 ## 4.409.0 - 2026-12-12
 
 - **Firefox records a still screen** (`ov-capture.js`; Codex on openvibe.video/record after 4.406.0: 0:49 and 0:22 of a
