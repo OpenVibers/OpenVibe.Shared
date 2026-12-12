@@ -16,6 +16,10 @@
   parts on any server: MediaHub videos, Media multipart), `OVTransfer.form` (any upload endpoint, one file a request).
   `OVTransfer.untar(blob)` opens a .tar / .tar.gz in the browser (DecompressionStream), its shared top folder taken
   off when it holds index.html. Test: transfer-chrome (a server that refuses what Space refuses).
+- **A site family leads its footer** (`footer.js`, plan 8.1): on an address of a family (openvibe.link and its
+  subdomains), the footer's first column is the family's pages (Home, Your machines, Share a port, Pair a computer, Add
+  a computer, Install Link), the one you are on marked; the same list as the menu's "Pages on …" (test/footer-family
+  keeps them equal).
 - **The upload meter** (`ov-upload.js`, `ov-upload.css`): counts files ("12 of 305 files · …"), offers Pause / Resume
   when the transfer can wait (`progress(el, { onPause })`), a glowing leading edge while bytes move and a paused
   transfer that looks paused (stripes, amber); motion off holds the glow still.
