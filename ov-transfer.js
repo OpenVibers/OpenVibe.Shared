@@ -215,7 +215,7 @@
                         if (!bySha.has(sha)) bySha.set(sha, f);
                         hashed++; if (hashed % 10 === 0 || hashed === files.length) job.note('Checking files: ' + hashed + ' of ' + files.length);
                     };
-                }), 2, job.signal);
+                }), files.some(function (f) { return f.size > 64 * MiB; }) ? 1 : 2, job.signal);   // a big file is read whole to hash it: one at a time
                 var upload = null;
                 if (env.resumeId) {
                     try { var s = await status(env.resumeId, job); upload = s.body && s.body.upload; if (!upload || upload.state === 'cancelled' || upload.state === 'done') upload = null; } catch (e) { upload = null; }
