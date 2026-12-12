@@ -1902,8 +1902,14 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         try { path = new URL(String(it.url || ''), location.href).pathname; } catch { path = ''; }
         const t = `${it.title || ''} ${path}`.toLowerCase();
         const rules = [
+            // 12-12 (the owner's shot of "Pages on openvibe.actor", "bad alignment": nine tiles wore a person, because "Your …"
+            // and the site's own mark answered for Agents, Memory, Skills, Settings …): what a page is comes before whose it is.
+            // (ov-icons.js's names: the tiles draw from its set.)
+            [/settings?|preferences/, 'tools'], [/\bagents?\b|\bbots?\b|robot/, 'bot'], [/memor/, 'ai'], [/\btasks?\b|to-?dos?\b/, 'check'],
+            [/\bskills?\b/, 'expert'], [/connection|integration|\bconnect\b/, 'plug'], [/compare|\bversus\b|\bvs\b/, 'bench'],
+            [/approv|permission|allowed/, 'shield'], [/spent|spend|\bcosts?\b|usage/, 'billing'],
             [/upload|publish|new post|create/, 'upload'], [/record|capture|\brec\b/, 'cam'], [/go live|broadcast|\blive\b/, 'live'],
-            [/stream/, 'stream'], [/playlist|queue|\blists?\b/, 'feeds'], [/clip/, 'clip'], [/\byour |\bmy |mine|account|profile|settings?/, 'account'],
+            [/stream/, 'stream'], [/playlist|queue|\blists?\b/, 'feeds'], [/clip/, 'clip'], [/\byour |\bmy |mine|account|profile/, 'account'],
             [/video|watch|vod|movie/, 'video'], [/photo|\bpics?\b|image|gallery|album/, 'pics'], [/music|audio|sound|podcast|song/, 'audio'],
             [/file|drive|storage|folder/, 'drive'], [/download/, 'download'], [/search|find|explore|discover|browse/, 'search'],
             [/history|recent/, 'history'], [/saved|favou?rite|\blikes?\b/, 'heart'], [/notif|alert|inbox/, 'bell'], [/message|chat|\bdms?\b/, 'chat'],
@@ -1946,11 +1952,12 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         if (tab === 'you') return [];
         // The first door's All apps (4.411.0): the pill is their finder, so no suggestions roll in it.
         if (tab === 'here' && homeViews.appshome && homeViews.appshome.api && homeViews.appshome.api.view === 'drawer') return [];
-        const again = recent.get().slice(0, 3).map((q) => ({ pre: '', query: q }));
+        // 12-12 (the owner circling "Live" alone in the box, the box looked typed in): each suggestion says what it does.
+        const again = recent.get().slice(0, 3).map((q) => ({ pre: 'Search ', query: q }));
         let places = [];
         // Never the site you are on (on Live, "Live" suggests nothing).
-        try { const on = String(here() || '').toLowerCase(); places = sites().filter((s) => s && s.name && String(s.name).toLowerCase() !== on && !(s.host && s.host === location.hostname)).slice(0, 8).map((s) => ({ pre: '', query: s.name })); } catch { /* */ }
-        const asks = VIBE_ASKS.slice(0, 4).map((q) => ({ pre: '', query: q }));
+        try { const on = String(here() || '').toLowerCase(); places = sites().filter((s) => s && s.name && String(s.name).toLowerCase() !== on && !(s.host && s.host === location.hostname)).slice(0, 8).map((s) => ({ pre: 'Open ', query: s.name })); } catch { /* */ }
+        const asks = VIBE_ASKS.slice(0, 4).map((q) => ({ pre: `Ask ${signedInTop() && canDoor() ? actorName() : 'Vibe'}: `, query: q }));
         const out = [];
         for (let i = 0; i < 8; i++) [again[i], places[i], asks[i]].forEach((x) => { if (x) out.push(x); });
         return out;
@@ -2857,6 +2864,10 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     /** A page's glyph from its name, for sites that name none (4.253.0): the first rule that fits, most specific first. */
     const PAGE_GLYPHS = [
         [/^(home|start|front page)$/i, 'fa-house'], [/^network$|openvibe network/i, 'fa-circle-nodes'], [/^link$|openvibe link/i, 'fa-link'], [/search|\bfind\b/i, 'fa-magnifying-glass'], [/clip/i, 'fa-scissors'],
+        // 12-12 (the owner's shot of "Pages on openvibe.actor", "bad alignment": six of Actor's pages drew the same page): what
+        // each is, in the bar's own set.
+        [/\btasks?\b|to-?dos?\b/i, 'fa-list-check'], [/memor/i, 'fa-brain'], [/connection|integration|\bconnect\b/i, 'fa-plug'], [/\bskills?\b/i, 'fa-bolt'],
+        [/compare|\bversus\b|\bvs\b/i, 'fa-circle-half-stroke'], [/spent|spend|\bcosts?\b|usage/i, 'fa-coins'], [/approv|permission|allowed/i, 'fa-user-shield'],
         [/watchlist/i, 'fa-eye'], [/camera/i, 'fa-camera'], [/album/i, 'fa-images'], [/dashboard/i, 'fa-gauge'], [/receipt/i, 'fa-receipt'],
         [/\blive\b|stream|broadcast/i, 'fa-tower-broadcast'], [/video|\bwatch\b|recording/i, 'fa-video'], [/flight/i, 'fa-plane'],
         [/\btrips?\b|\bstays?\b|travel/i, 'fa-suitcase'], [/filing|document/i, 'fa-file-lines'], [/\bsources?\b|\blinks?\b/i, 'fa-link'],

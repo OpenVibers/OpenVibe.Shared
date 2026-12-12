@@ -2,6 +2,11 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **The menu's page tiles draw what each page is** (the owner's shot of "Pages on openvibe.actor", "bad alignment": nine
+  tiles wore a person or a page): tasks a checklist, memory a brain, connections a plug, skills a bolt, compare a half
+  circle, spending coins, approvals a shield, settings a gear, agents the robot; what a page is wins over whose it is.
+- **The menu box's rolling suggestions say what they do** (the owner circling "Live" alone in the box, which looked
+  typed): "Open Live", "Search cats", "Ask Actor: Plan my week" (Vibe's own door keeps its bare questions).
 - **The Feed folds a run of a site's updates into one card** (the owner, 12-12, circling eight "Every site, 4.4xx.0"
   cards: "improve to be less spam somehow, consolidate"): three or more in a row from one site, without pictures, are
   "8 updates · OpenVibe.Design" with a row each (its version as a chip, its words, its views), four shown and "Show 4
