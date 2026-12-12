@@ -26,6 +26,9 @@
   to three models to answer side by side, refuses a fourth, names "3 models" on the chip, carries the list in the value
   and `ai-choice`'s `{ choices }`; `sources: ['openvibe']` (data-sources) shows only the lists the page can run. Kept:
   the maker marks, the four orders, Recommended, Your keys and machines, 18+ only once confirmed, "Use this for every …".
+- **Send it to OpenVibe Chat from every page** (`ov-share.js`; the owner 12-12: "interconnect the websites and services
+  between chat, community, deals, pics, video"): with no Dock on the page the sheet's OpenVibe Chat tile opens Chat's new
+  /share page (pick a conversation or someone new; sent as the person), beside the Community tile that starts a topic.
 - **A person's picture that does not load** (the owner's shot of openvibe.video, 12-12: "broken avatar images"): the
   navbar on every site tries an /avatar/ picture once more past the browser's cache (a stale cached redirect to a
   replaced picture), then draws the person's initial on a colour of their own, never an empty circle.
