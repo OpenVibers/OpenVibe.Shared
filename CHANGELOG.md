@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.411.0 - 2026-12-12
+
+The menu, redone from the owner's phone (12-12, UI notes 591-595: "the search box needs to be under the tabs … the close
+button … kind of fucking massive … be creative"):
+- **The doors come first** (`search.js`): the row of doors (Apps, Feed, You…) is the menu's first row on every door, and the
+  search box sits under it. On a door with no box the box folds shut in place (its height, then out of the tab order)
+  instead of the doors jumping above it.
+- **A quiet close**: a 40 px x at the end of the doors (a 48 px target), no disc, glow or sheen; the doors leave it room.
+- **Opening from the button**: the sheet still grows from the burger, an accent ring leaves the button with it, and the
+  doors follow one after another (Calm shortens it, Off stops it).
+- **No second pop-in**: a door's rows rise in once when it first shows; the redraws as its data arrives change them in
+  place, and a door switch holds the list's height for a moment so nothing jumps.
+- **"Pages on openvibe.live"**: this site's pages say the site's address (a family keeps its name), three across with
+  the icon over the name.
+- **The Apps live in the first door** (`ov-home.js`): You's home screen (your channel and Admin first, folders, Edit,
+  All apps) is the first door's Apps, kept in the browser for a guest and on your account when signed in, with a
+  default for guests; the box finds among them.
+- **You is lighter**: Alerts and History under your card, and what runs for you (Actor and each agent's row), which
+  was the pill in the search box.
+
 ## 4.410.0 - 2026-12-12
 
 The owner's phone review of 12-12 (UI notes 567-595):
