@@ -1,5 +1,29 @@
 # Changelog
 
+## 4.416.0 - 2026-12-12
+
+- **`ov-transfer.js`: one transfer engine under every file field** (`openvibe-shared/ov-transfer`, served at
+  /shared/ov-transfer.js; the owner: "a more powerful, modular, versatile, multi-purpose, shared system … chunking …
+  fast speeds and ETA … all file fields everywhere"). `OVTransfer.send(files, { adapter, onProgress, concurrency,
+  resumeKey })` → `{ done, pause, resume, cancel, progress }`. Every adapter gets the same layers: parallel requests
+  (4), each retried on its own (network errors, timeouts, 408/425/429/5xx; 1-2-4-8-15 s with jitter; Retry-After
+  honoured); byte-level progress (XHR upload events, a retried request gives its bytes back); speed and time left
+  smoothed with a 2 s half-life (Uppy's filter); pause / resume / cancel; the screen kept awake and a "leave this page?"
+  prompt while sending; resume after a reload (an upload id kept under a fingerprint of the files for a day, the
+  tus-js-client idea). Adapters: `OVTransfer.pieces` (Space's deploys in pieces: the list with sha256s, only what the
+  server lacks, small files together, large ones in numbered parts with their sha256, at most 64 MiB a request so
+  Cloudflare's 100 MB cap never bites, then finish, waiting out a 202), `OVTransfer.parts` (one large file in numbered
+  parts on any server: MediaHub videos, Media multipart), `OVTransfer.form` (any upload endpoint, one file a request).
+  `OVTransfer.untar(blob)` opens a .tar / .tar.gz in the browser (DecompressionStream), its shared top folder taken
+  off when it holds index.html. Test: transfer-chrome (a server that refuses what Space refuses).
+- **A site family leads its footer** (`footer.js`, plan 8.1): on an address of a family (openvibe.link and its
+  subdomains), the footer's first column is the family's pages (Home, Your machines, Share a port, Pair a computer, Add
+  a computer, Install Link), the one you are on marked; the same list as the menu's "Pages on …" (test/footer-family
+  keeps them equal).
+- **The upload meter** (`ov-upload.js`, `ov-upload.css`): counts files ("12 of 305 files · …"), offers Pause / Resume
+  when the transfer can wait (`progress(el, { onPause })`), a glowing leading edge while bytes move and a paused
+  transfer that looks paused (stripes, amber); motion off holds the glow still.
+
 ## 4.415.0 - 2026-12-12
 
 - **The menu like a phone** (`ov-home.js`, `search.js`; the owner, the menu on openvibe.video at 390 px: "generic icons"

@@ -37,6 +37,25 @@ if (process.env.OV_SKIP_BROWSER === '1' || !browserHarness.findChrome()) {
     assert.deepStrictEqual(result.labels, ['Open it', 'Use that one', 'Upload again']);
     assert.match(result.note, /^You already uploaded this on 10 Nov 2026\.$/, 'the day as a person would say it');
     assert.strictEqual(result.again, true);
+
+    // 4.416.0 (with ov-transfer): the meter counts files and offers Pause / Resume when the transfer can wait.
+    const meter = await page.evaluate(`(() => {
+      const el = document.createElement('div'); document.body.appendChild(el);
+      const asked = [];
+      const m = OVUpload.progress(el, { onPause: (p) => asked.push(p) });
+      m.update({ state: 'sending', done: 1048576, total: 4194304, files: 3, filesDone: 1 });
+      const detail = el.querySelector('.ov-progress__detail').textContent;
+      const hold = el.querySelector('.ov-progress__hold');
+      const shown = !hold.hidden, label1 = hold.textContent;
+      hold.click();
+      m.update({ state: 'paused', message: 'Paused' });
+      const label2 = hold.textContent;
+      hold.click();
+      m.update({ state: 'done' });
+      return { detail, shown, label1, label2, asked, hiddenWhenDone: hold.hidden };
+    })()`);
+    assert.match(meter.detail, /^1 of 3 files · 1\.0 MB of 4\.0 MB/, meter.detail);
+    assert.deepStrictEqual([meter.shown, meter.label1, meter.label2, meter.asked, meter.hiddenWhenDone], [true, 'Pause', 'Resume', [true, false], true]);
   } finally {
     if (page) await page.close();
     if (context) await context.dispose();

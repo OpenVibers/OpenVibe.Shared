@@ -349,6 +349,26 @@
         return fullBody(c, { network, popular, discover, brand, tagline });
     }
 
+    /**
+     * Site families (4.416.0, plan 8.1: "the footer and the site switcher showing the family first"): on any address of a
+     * family (openvibe.link and its subdomains are one product, Link) the footer's first column is the family's pages,
+     * the same list as the menu's "Pages on …" (search.js FAMILIES; test/footer-family.test.js keeps the two equal).
+     */
+    const FAMILIES = [
+        { name: 'Link', match: (h) => h === 'openvibe.link' || h.endsWith('.openvibe.link'), pages: [
+            ['Home', 'https://openvibe.link/'],
+            ['Your machines', 'https://openvibe.link/machines'],
+            ['Share a port', 'https://connect.openvibe.link/'],
+            ['Pair a computer', 'https://openvibe.link/pair'],
+            ['Add a computer', 'https://openvibe.link/add-computer'],
+            ['Install Link', 'https://openvibe.link/install'],
+        ] },
+    ];
+    function familyOf(host) {
+        const h = String(host || '').toLowerCase().replace(/^www\./, '');
+        return FAMILIES.find((f) => f.match(h)) || null;
+    }
+
     /** The multi-column footer: the brand, the site's own links, the network, popular tools, legal, the account row and the bar. */
     function fullBody(c, { network, popular, discover, brand, tagline, compact = false }) {
         // Each link column is a fold: open on a desktop (its heading reads and behaves as a heading), folded on a phone
@@ -362,6 +382,11 @@
         const cols = (c.links || []).filter(group => group && String(group.heading || '').trim() && Array.isArray(group.items) && group.items.length)
             .map(group => fold(group.heading, group.heading, group.items.map(linkTag).join(''), group.items.length)).join('');
         const networkLinks = network.slice(0, 8);
+        // The family's pages first, the one you are on marked (4.416.0).
+        const fam = typeof location !== 'undefined' ? familyOf(location.hostname) : null;
+        const here = typeof location !== 'undefined' ? String((location.origin || '') + (location.pathname || '')).replace(/\/+$/, '') : '';
+        const famCol = fam ? fold(`OpenVibe ${fam.name}`, `OpenVibe ${fam.name}`, fam.pages.map(([label, url]) =>
+            `<a href="${esc(url)}"${url.replace(/\/+$/, '') === here ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join(''), fam.pages.length) : '';
 
         return `<div class="ovf-inner${compact ? ' ovf-inner--expanded' : ''}">
             ${c.pulse === false ? '' : '<div class="ovf-pulse is-waiting" data-ovf-pulse aria-busy="true"></div>'}
@@ -374,7 +399,7 @@
                         <a href="${esc(c.sitemap)}" aria-label="Sitemap" title="Sitemap">${icon('sitemap')}</a>
                     </div>
                 </div>
-                ${cols}
+                ${famCol}${cols}
                 ${c.showNetwork ? fold('The OpenVibe network', 'Network', `${networkLinks.map(linkTag).join('')}
                     <a class="ovf-more" href="${NETWORK_URL}/sites" target="_blank" rel="noopener">Everything else ${icon('arrow')}</a>`, networkLinks.length + 1) : ''}
                 ${popular.length ? fold('Popular tools', 'Popular tools', `${popular.slice(0, 6).concat(discover.slice(0, 2)).map(linkTag).join('')}
