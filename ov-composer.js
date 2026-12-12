@@ -633,7 +633,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '55f98e14ef27', 'ov-capture.js': 'b485c6f9e1d0', 'ov-picker.js': '22958b13f9fc', 'ov-emotes.js': '8a9af7a779ad' };
+    const COMPOSER_REV = { 'ov-window.js': '55f98e14ef27', 'ov-capture.js': 'fe040b2d5f7a', 'ov-picker.js': '22958b13f9fc', 'ov-emotes.js': '8a9af7a779ad' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
