@@ -87,7 +87,24 @@
         if (on) { const first = sb.querySelector('.ovk-sidebar-link.is-here, .ovk-sidebar-action, a, input'); if (first && first.focus) first.focus({ preventScroll: true }); }
     }
 
+    // A row's "12 min ago" stays true while the page is open, and on a page a cache kept (kit.when's last-day words).
+    function agoNow(iso) {
+        const t = Date.parse(iso); if (!Number.isFinite(t)) return null;
+        const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
+        if (sec >= 86400) return 'Yesterday';
+        return sec < 60 ? 'just now' : sec < 3600 ? `${Math.floor(sec / 60)} min ago` : `${Math.floor(sec / 3600)} h ago`;
+    }
+    let agoTimer = 0;
+    function refreshAgo(scope) {
+        for (const el of (scope || document).querySelectorAll('time[data-ovk-ago][datetime]')) {
+            const words = agoNow(el.getAttribute('datetime'));
+            if (words && el.textContent !== words) el.textContent = words;
+            if (words === 'Yesterday') el.removeAttribute('data-ovk-ago');
+        }
+        if (!agoTimer && typeof setInterval === 'function') agoTimer = setInterval(() => refreshAgo(document), 60000);
+    }
     function enhance(rootEl) {
+        try { refreshAgo(rootEl); } catch { /* times stay as drawn */ }
         if (typeof document === 'undefined') return;
         const scope = rootEl || document;
         const all = (sel) => Array.prototype.slice.call(scope.querySelectorAll ? scope.querySelectorAll(sel) : []);

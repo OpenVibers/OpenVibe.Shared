@@ -343,7 +343,18 @@
     const DAY = 86400000;
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    /** A time people read at a glance: 14:05 today, Yesterday, Mon this week, Oct 20 this year, else 2025-10-20 (UTC). */
+    /** The last day in words that need no clock: "just now", "12 min ago", "5 h ago" (null past a day). kit-web.js keeps
+     *  them current on the page (<time data-ovk-ago>). */
+    function agoWords(t, now) {
+        const sec = Math.max(0, Math.round((now - t) / 1000));
+        if (now - t >= DAY) return null;
+        if (sec < 60) return 'just now';
+        if (sec < 3600) return `${Math.floor(sec / 60)} min ago`;
+        return `${Math.floor(sec / 3600)} h ago`;
+    }
+    /** A time people read at a glance: 12 min ago and 5 h ago within a day, Yesterday, Mon this week, Oct 20 this year,
+     *  else 2025-10-20 (UTC). 4.410.0: the last day was a UTC clock ("00:02"), which read as a length of time, and as the
+     *  wrong hour anywhere but UTC (the owner's phone, 12-12: "confusing timestamps"). */
     function when(ts, now = Date.now()) {
         const s = ts instanceof Date ? ts.toISOString() : typeof ts === 'number' ? new Date(ts).toISOString() : String(ts || '');
         const t = Date.parse(/[TZ]/.test(s) || !s.includes(' ') ? s : `${s.replace(' ', 'T')}Z`);
@@ -351,8 +362,9 @@
         const d = new Date(t), n = new Date(now);
         const today = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate());
         let text;
-        if (t >= today) text = d.toISOString().slice(11, 16);
-        else if (t >= today - DAY) text = 'Yesterday';
+        const ago = agoWords(t, now);
+        if (ago) return { iso: d.toISOString(), text: ago, ago: true };
+        if (t >= today - DAY) text = 'Yesterday';
         else if (t >= today - 6 * DAY) text = WEEKDAYS[d.getUTCDay()];
         else if (d.getUTCFullYear() === n.getUTCFullYear()) text = `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
         else text = d.toISOString().slice(0, 10);
@@ -537,7 +549,8 @@
      * rel ('nofollow ugc' for links people posted, 'noopener' off-site).
      */
     function row({ href = null, rel = '', mark: markHtml = '', title = '', titleHtml = null, badge: badgeHtml = '', meta = '', metaIso = '', sub = '', subHtml = null, trail = '', unread = 0, attrs: extra = null } = {}) {
-        const top = `<span class="ovk-row-top"><strong>${titleHtml != null ? titleHtml : esc(title)}</strong>${badgeHtml || ''}${meta ? (metaIso ? `<time datetime="${esc(metaIso)}">${esc(meta)}</time>` : `<span class="ovk-row-meta">${esc(meta)}</span>`) : ''}</span>`;
+        const live = metaIso && /^(just now|\d+ (min|h) ago)$/.test(String(meta)) ? ' data-ovk-ago' : '';
+        const top = `<span class="ovk-row-top"><strong>${titleHtml != null ? titleHtml : esc(title)}</strong>${badgeHtml || ''}${meta ? (metaIso ? `<time datetime="${esc(metaIso)}"${live}>${esc(meta)}</time>` : `<span class="ovk-row-meta">${esc(meta)}</span>`) : ''}</span>`;
         const subLine = subHtml != null || sub || unread ? `<span class="ovk-row-sub"><span>${subHtml != null ? subHtml : esc(sub)}</span>${dot(unread)}</span>` : '';
         const main = `${markHtml || ''}<span class="ovk-row-main">${top}${subLine}</span>`;
         const cls = `ovk-row${unread ? ' ovk-row--unread' : ''}`;
