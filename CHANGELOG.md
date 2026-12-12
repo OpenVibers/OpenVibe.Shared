@@ -2,6 +2,12 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **Every kit sidebar's button lives in the navbar on a phone** (the owner's phone on openvibe.actor/chat/settings,
+  circling the sidebar button left of the logo: "use navbar based left panel on sites that don't yet but have a left
+  sidebar"). Only a thread's head and a Codes session moved theirs; now kit-web.js puts any page's
+  `[data-ovk-sidebar-open]` into `OpenVibeNavbar.lead` (phones only), hides the page's own copy (`html.ovk-nav-lead`),
+  and takes the slot away when a page without a sidebar is swapped in. The navbar loads kit-web.js for a page that only
+  draws a sidebar. Test `kit-sidebar-nav-lead-chrome`.
 - **The menu's page tiles draw what each page is** (the owner's shot of "Pages on openvibe.actor", "bad alignment": nine
   tiles wore a person or a page): tasks a checklist, memory a brain, connections a plug, skills a bolt, compare a half
   circle, spending coins, approvals a shield, settings a gear, agents the robot; what a page is wins over whose it is.

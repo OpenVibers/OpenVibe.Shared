@@ -90,6 +90,27 @@
         if (on) { const first = sb.querySelector('.ovk-sidebar-link.is-here, .ovk-sidebar-action, a, input'); if (first && first.focus) first.focus({ preventScroll: true }); }
     }
 
+    // 12-12 (the owner's phone on openvibe.actor/chat/settings: "use navbar based left panel on sites that don't yet but
+    // have a left sidebar"): every kit sidebar's button goes into the navbar, before the brand, on a phone, as a thread's
+    // and a Codes session's already did (ov-thread.js, ov-session.js own those two and are left alone). The navbar may
+    // draw after this file: try for a few seconds. The slot goes when a page without a sidebar is swapped in.
+    let leadOn = false;
+    function sidebarLead(n) {
+        const nav = root.OpenVibeNavbar;
+        const btn = Array.prototype.find.call(document.querySelectorAll('[data-ovk-sidebar-open]'),
+            (b) => !b.closest('.openvibe-navbar, .ovnav-slot, [data-ovt] .ovt-head, .ovse'));
+        if (!btn) {
+            if (leadOn && nav && typeof nav.lead === 'function') nav.lead(null);
+            leadOn = false;
+            document.documentElement.classList.remove('ovk-nav-lead');
+            return;
+        }
+        if (!nav || typeof nav.lead !== 'function' || !nav.getElement || !nav.getElement()) { if ((n || 0) < 40) setTimeout(() => sidebarLead((n || 0) + 1), 125); return; }
+        nav.lead({ icon: 'sidebar', label: btn.getAttribute('aria-label') || 'Menu', sidebar: btn.getAttribute('aria-controls') || '', phoneOnly: true });
+        leadOn = true;
+        document.documentElement.classList.add('ovk-nav-lead');
+    }
+
     // A row's "12 min ago" stays true while the page is open, and on a page a cache kept (kit.when's last-day words).
     function agoNow(iso) {
         const t = Date.parse(iso); if (!Number.isFinite(t)) return null;
@@ -513,9 +534,9 @@
     root.OpenVibeKitWeb = api;
     if (typeof module === 'object' && module.exports) { module.exports = api; return; }
     if (typeof document !== 'undefined') {
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhance(document));
-        else enhance(document);
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { enhance(document); sidebarLead(0); });
+        else { enhance(document); sidebarLead(0); }
         // A boosted page swap (boost.js) brings new markup without a load: enhance it too (enhance is idempotent).
-        document.addEventListener('ov:boost:load', () => enhance(document));
+        document.addEventListener('ov:boost:load', () => { enhance(document); sidebarLead(0); });
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
