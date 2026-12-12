@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.413.0 - 2026-12-12
+
+- **The menu's first door fits a long name** (`search.js`; seen at 390 px on openvibe.live after 4.412.0: the roll's
+  "Community" clipped to "Communi" in a 104 px door): each time the name changes, one that does not fit takes a smaller
+  word, then the word without its glyph; a name that fits keeps both.
+- **One day line per day in the feed** (`ov-home.js`): a card dated a little ahead of the reader's clock (a release dated
+  later today) counts as now, so it no longer lands on tomorrow under "Today" and makes the next card draw a second
+  "Today".
+- **A card's views are never the part cut** (`ov-home.js`): a line card's meta words sit in one box that ellipsizes, so
+  "👁 26" at the end of the line stays whole at 390 px (bare text in a flex row could not shrink, and the count was cut).
+- **The shipped card's rocket fills its tile** (`shipped.js`): 20 px beside the words, as every glyph beside words.
+
 ## 4.412.0 - 2026-12-12
 
 - **A pulse tile's line leaves the pill's percentage to the pill** (`ov-home.js`; Codex's phone walk, UI note 566: the menu

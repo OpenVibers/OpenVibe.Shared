@@ -2140,7 +2140,11 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const meta = h('small', '');
         if (icon) meta.append(glyph(icon));
         meta.append(document.createTextNode(' '));
-        joinMeta(meta, [what, site ? siteNames(c) : '', when(c.at)]);
+        // The words in one box that ellipsizes, so the views at the end are never the part cut (4.413.0: "👁 2" lost its 2
+        // at 390 when the site's name was long; bare text in a flex row cannot shrink).
+        const words = h('span', 'ovfd-act-mt');
+        joinMeta(words, [what, site ? siteNames(c) : '', when(c.at)]);
+        meta.append(words);
         // A line's views too (4.259.0: every card in the feed says how many saw it), at the end of its meta line.
         const seenBy = countsRow(c.counts).querySelector('.ovfd-views, [aria-label$="watched"]');
         if (seenBy) { seenBy.classList.add('ovfd-act-views'); meta.append(seenBy); }
@@ -3044,7 +3048,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const dayStart = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
             const mark = (x) => {
                 if (glimpse) return;
-                const t = Date.parse(String((x && x.at) || ''));
+                // A time a little ahead of this clock (a release dated later today, a server's clock ahead) counts as now
+                // (4.413.0: the updates landed on tomorrow, labelled Today, and the next card drew a second Today).
+                const t = Math.min(Date.parse(String((x && x.at) || '')), Date.now());
                 if (!Number.isFinite(t)) return;
                 const d = dayStart(t);
                 if (lastDay !== '' && d >= Number(lastDay)) return;
@@ -3219,6 +3225,8 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 .ovfd-act-txt{min-width:0;display:grid;gap:3px;padding-top:1px}
 .ovfd-act-txt b{font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .ovfd-act-txt small{display:flex;align-items:center;gap:5px;min-width:0;font-size:12px;color:var(--text-muted,#93a0b4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovfd-act-txt small .ovfd-act-mt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovfd-act-txt small .ovfd-act-mt .ovfd-mp{margin-left:4px}
 .ovfd-act-txt small .ovfd-act-views{flex:none;display:inline-flex;align-items:center;gap:4px;margin-left:auto;padding-left:8px;font-weight:650;font-variant-numeric:tabular-nums}
 .ovfd-act-more{font-size:13px;line-height:1.45;color:var(--text-secondary,#a8b3c4);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .ovfd-tile{box-sizing:border-box;display:grid;place-items:center;border-radius:12px;font-variant-numeric:tabular-nums}
