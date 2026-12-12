@@ -120,9 +120,22 @@ const server = http.createServer((req, res) => {
             return { cards: cards.length, bare: cards.filter((c) => !c.querySelector('.ovfd-views, [aria-label$="watched"]')).map((c) => c.className), bumped: counted.length,
                 bumpOk: counted.every((v) => v.getAttribute('aria-label') === Number(v.dataset.n).toLocaleString('en-US') + ' views') }; })()`);
         assert.deepStrictEqual(views.bare, [], `every card shows its views (${views.cards} cards)`);
+        // 12-12 (the owner's phone: "use full width", "move views x comment share here"): a post's views, replies and share
+        // are one row under the card, its full width, and the views are said once.
+        const rows = await p.evaluate(`[...document.querySelectorAll('.ovfd-list > .ovfd-post')].slice(0, 6).map((post) => {
+            const card = post.firstElementChild.getBoundingClientRect(); const acts = post.querySelector(':scope > .ovfd-acts');
+            const r = acts && acts.getBoundingClientRect(); const box = post.getBoundingClientRect();
+            return { views: post.querySelectorAll('.ovfd-views').length, under: !!r && r.top >= card.bottom - 1, wide: !!r && r.width >= box.width * 0.85,
+                cells: acts ? acts.querySelectorAll('.ovfd-act-b').length : 0 }; })`);
+        assert.ok(rows.length >= 3, `posts to check (${rows.length})`);
+        rows.forEach((r, i) => {
+            assert.strictEqual(r.views, 1, `post ${i}: its views once`);
+            assert.ok(r.under && r.wide, `post ${i}: the row is under the card, its full width (${JSON.stringify(r)})`);
+            assert.ok(r.cells >= 3, `post ${i}: views, reply and share`);
+        });
         assert.ok(views.bumped >= 1 && views.bumpOk, `a seen card says one more view (${views.bumped})`);
         // 4.250.0 (§AA.21): Comment opens the thread in a sheet over the menu, never a new page; what people wrote is text.
-        await p.evaluate("document.querySelector('.ovfd-post .ovfd-acts .ovfd-act-b').click(), true");
+        await p.evaluate("document.querySelector('.ovfd-post .ovfd-acts a.ovfd-act-b').click(), true");
         assert.ok(await until(p, "document.querySelectorAll('.ovfd-sheet .ovfd-cm').length === 2"), 'the comments and their reply, in a sheet');
         const sheet = await p.evaluate(`({ url: location.pathname, ref: window.__resolved, text: document.querySelector('.ovfd-sheet .ovfd-cm-t').textContent, pwned: !!window.pwned,
             forum: document.querySelector('.ovfd-sheet-h a').href, reply: document.querySelector('.ovfd-sheet textarea').disabled, wide: document.documentElement.scrollWidth })`);

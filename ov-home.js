@@ -2332,7 +2332,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         if (kind === 'update') return actRow(c, { tile: faceOf({ site: c.site || 'ov' }), what: 'Update', text: c.text });
         if (kind === 'stream') {
             const t = title.replace(/^.{1,60}? went live:?\s*/i, '');
-            return actRow(c, { tile: faceOf(c), title: t || `${who} streamed`, what: who ? `${who} streamed` : 'Stream', icon: 'play' });
+            // 12-12 (the owner: "redundant"): a title that names the person needs no "Alex streamed" under it.
+            return actRow(c, { tile: faceOf(c), title: t || `${who} streamed`, what: who && !(t || '').includes(who) ? `${who} streamed` : '', icon: 'play' });
         }
         return null;
     }
@@ -2601,6 +2602,15 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     function actsOf(c, url, o = {}) {
         const n = c.counts || {};
         const row = h('div', 'ovfd-acts');
+        // 12-12 (the owner's phone: "use full width", "move views x comment share here", circling the icons in the corner):
+        // one row under the card, views first, then comments, likes and share, each a cell of the row.
+        // The views cell is the card's .ovfd-views (0 included, as every card says its views; bumpViews adds the person's
+        // own look to its last text), unless the card says who watched it live and nobody viewed it since.
+        const seen = Math.max(0, Number(n.views) || 0);
+        const live = Math.max(0, Number(n.watchers) || 0);
+        if (seen || !live) { const vw = h('span', 'ovfd-act-b is-static ovfd-act-views ovfd-views'); vw.dataset.n = String(seen); vw.append(glyph('eye'), document.createTextNode(count(seen))); vw.setAttribute('aria-label', `${num(seen)} views`); vw.title = `${num(seen)} views`; row.append(vw); }
+        // Who watched it live (a stream, its recording): its own cell and face, never a second eye beside the views.
+        if (live) { const wt = h('span', 'ovfd-act-b is-static ovfd-act-views'); wt.append(glyph('people'), document.createTextNode(count(live))); wt.setAttribute('aria-label', `${num(live)} watched`); wt.title = `${num(live)} watched it live`; row.append(wt); }
         // 12-11 (the owner: "just stick to just the icon and make it more compact in the corner"): an icon with the count
         // beside it, never a word; the card keeps its words for what it is.
         const reply = h('a', 'ovfd-act-b'); reply.href = `${url}#comments`; reply.append(glyph('reply'), h('span', 'ovfd-act-n', Number(n.comments) > 0 ? count(n.comments) : ''));
@@ -2634,6 +2644,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     const TALK = new Set(['news', 'live', 'game', 'wiki', 'work', 'poll', 'deal', 'update', 'stream']);
     function withTalk(el, c, url, o, kind) {
         if (!el || !TALK.has(kind) || !cardRef(c)) return el;
+        // Its views are the row's first cell now (12-12): not said again inside the card.
+        if (el.querySelectorAll) el.querySelectorAll('.ovfd-act-views, .ovfd-counts .ovfd-views, .ovfd-counts [aria-label$="watched"]').forEach((v) => { const box = v.parentElement; v.remove(); if (box && box.classList.contains('ovfd-counts') && !box.children.length) box.remove(); });
         const line = el.classList && el.classList.contains('ovfd-act');
         const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}`);
         post.append(el, actsOf(c, url, o));
@@ -2686,7 +2698,10 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const named = String(c.label && !/^system$/i.test(String(c.label)) ? c.label : c.site_name || '').trim().toLowerCase();
             const what = what0 && what0.toLowerCase() === named ? '' : what0;
             meta.append(siteIcon(c.site || 'ov', 18), document.createTextNode(' '));
-            joinMeta(meta, [siteNames(c), what, when(c.at)]);
+            // 12-12 (the owner circling "Community / OpenVibe.Community · Post · 10 h ago"): the bold name is the site's,
+            // so the line under it says what and when, not the site again.
+            const siteNamed = named && named === String(c.site_name || '').trim().toLowerCase();
+            joinMeta(meta, [siteNamed ? '' : siteNames(c), what, when(c.at)]);
             // The site's live line ("79 new deals today") lands here once the feed has it (siteLines, plan §AB.46).
             if (SITE_ID.test(String(c.site || ''))) meta.setAttribute('data-ovfd-site', String(c.site));
         }
@@ -2742,7 +2757,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         if (SOCIAL.has(kind)) {
             // 4.241.0: a post reads like a post: the card, then reply, likes and share under it (outside its link).
             if (people) { const row = h('span', 'ovfd-counts'); row.append(people); a.append(row); }
-            else { const row = h('span', 'ovfd-counts'); const v = counts.querySelector('.ovfd-views, [aria-label$="watched"]'); if (v) { row.append(v); a.append(row); } }
+            // Views and who watched live are cells of the row under the card (12-12), not a line inside it.
             const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}`);
             post.append(a, actsOf(c, url, o));
             return post;
@@ -3449,16 +3464,18 @@ html[data-ov-motion=off] .ovfd-pulse-c{animation:none}
 .ovfd-post .ovfd-face{width:42px;height:42px}
 .ovfd-post .ovfd-media{border-radius:14px}
 .ovfd-post>.ovfd-act,.ovfd-post>.ovfd-update{border-radius:18px 18px 0 0}
-.ovfd-post.is-line>.ovfd-acts{padding-left:58px}
+
 /* 12-11: reply and share are icons in the card's top corner, not a row of their own (the owner: "more compact in the corner"). */
 .ovfd-post{position:relative}
-.ovfd-post>.ovfd-acts{position:absolute;top:6px;right:4px;padding:0;gap:0;border:0;background:none;z-index:1}
-.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:40px;min-width:40px;padding:0 8px;justify-content:center;gap:4px;font-size:12.5px}
+.ovfd-post>.ovfd-acts{position:static;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px 6px 4px;margin:0 6px;border-top:1px solid color-mix(in srgb,var(--text-primary,#e8ecf3) 7%,transparent);background:none}
+.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:40px;min-width:0;padding:0 8px;justify-content:center;gap:6px;font-size:13px;margin:0}
+.ovfd-post.is-line>.ovfd-acts{padding-top:0;padding-bottom:2px}
+.ovfd-post>.ovfd-acts .ovfd-act-views{color:var(--text-muted,#93a0b4)}
 .ovfd-post>.ovfd-acts .ovfd-act-n:empty{display:none}
 .ovfd-post>.ovfd-acts .ovfd-act-b.is-done{color:var(--accent,#2dd4bf)}
-.ovfd-post>.ovfd-card .ovfd-head,.ovfd-post>.ovfd-act .ovfd-act-txt,.ovfd-post>.ovfd-update .ovfd-update-txt{padding-right:84px}
-.ovfd-post>.ovfd-card{border-radius:18px;padding:12px}
-.ovfd-post.is-line>.ovfd-acts{top:50%;transform:translateY(-50%)}
+/* 12-12: the head runs the card's full width (the icons left the corner for the row under it). */
+.ovfd-post>.ovfd-card{border-radius:18px 18px 0 0;padding:12px 12px 8px}
+
 .ovfd-post>.ovfd-act,.ovfd-post>.ovfd-update{border-radius:18px}
 /* The site's domain where the card has room, its short name where it does not (12-11). */
 .ovfd-card,.ovfd-act,.ovfd-update{container-type:inline-size}

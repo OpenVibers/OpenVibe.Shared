@@ -2,6 +2,12 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **The Feed's cards: views, replies and share are one row under the card, its full width** (the owner's phone, 12-12:
+  "use full width", "move views x comment share here", "fix align", "improve style"). Views are its first cell (said
+  once; a card the person saw still says one more), who watched it live its own cell with a people face (not a second
+  eye), then replies and share; the name and site line take the card's whole width (no room kept for icons in the
+  corner, so "OpenVibe.Live" is no longer cut). "4 people watched Alex live" no longer says "Alex streamed" under it,
+  and a site's own card (Community, Tools) says what and when under its name, not the site again.
 - **The Feed's comment button opens the comments again** (the owner's phone, 12-12: "doesn't work"). Network answers
   a thread's resolve as `{ created, thread: { id, … } }`; the sheet read the id from the top, found none and left for
   the item's page on every card (a live card's page has no comments, so the tap seemed to do nothing). The three tests'
