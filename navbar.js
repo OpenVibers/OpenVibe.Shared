@@ -760,7 +760,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'd40f7ca14bc4', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '0bcbaf356fa2', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '39c6f1d07e7f', 'ov-share.css': 'd609a71f611a', 'search.js': '73fca0be4ac4', 'dock.js': '8bddc28d9305', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '283667d1e6b3', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '025eb4760599', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'd293bc07f439', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'df77295f5b19', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'f29808a6ddeb', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '368d8785422c', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '1dfe863fef72', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-session.js': '5a845c3ddad4', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '0bcbaf356fa2', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '39c6f1d07e7f', 'ov-share.css': 'd609a71f611a', 'search.js': '73fca0be4ac4', 'dock.js': '8bddc28d9305', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '283667d1e6b3', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '025eb4760599', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'd293bc07f439', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'df77295f5b19', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'f29808a6ddeb', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '368d8785422c', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '1dfe863fef72', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-gate.js': 'fc205cecfc70', 'ov-session.js': '5a845c3ddad4', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -816,6 +816,23 @@
         if (!document.querySelector('[data-ov-labels]')) return false;
         try { const sc = document.createElement('script'); sc.id = 'ov-labels-loader'; sc.src = siblingV('ov-labels.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
         return true;
+    }
+    // ov-gate.js (4.418.0, one-time confirmations: 18+ and the rest), when a page marks something behind a gate.
+    let gateWatch = null;
+    function loadGate() {
+        if (root.OVGate || document.getElementById('ov-gate-loader')) return true;
+        if (!document.querySelector('[data-ov-gate]')) return false;
+        try { const sc = document.createElement('script'); sc.id = 'ov-gate-loader'; sc.src = siblingV('ov-gate.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
+        return true;
+    }
+    function watchGate() {
+        if (gateWatch || !document.querySelector || loadGate() || typeof MutationObserver !== 'function' || !document.body) return;
+        let soon = 0;
+        gateWatch = new MutationObserver(() => {
+            if (soon) return;
+            soon = setTimeout(() => { soon = 0; if (loadGate() && gateWatch) { gateWatch.disconnect(); gateWatch = true; } }, 250);
+        });
+        gateWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-gate'] });
     }
     function watchLabels() {
         if (labelWatch || !document.querySelector || loadLabels() || typeof MutationObserver !== 'function' || !document.body) return;
@@ -2920,7 +2937,7 @@
         // The network's own icons in place of Font Awesome's (ov-glyphs.js, L32) on a page that uses Font Awesome: now,
         // or the first time the page's own script adds one (L54 K4: a page with no icon at first pays nothing).
         loadCompat();
-        if (_config.glyphs !== false) watchGlyphs(); watchLabels(); watchEmotes(); watchKitWeb(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
+        if (_config.glyphs !== false) watchGlyphs(); watchLabels(); watchGate(); watchEmotes(); watchKitWeb(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
         if (!root.__ovShareClick) { root.__ovShareClick = true; document.addEventListener('click', shareClick); }
         watchOverlays(); warmLinks();
         nav.innerHTML = `
@@ -3483,6 +3500,8 @@
         /** 4.228.0: the person's Network token the site gave init() (or null), for Shared's own calls to the Network
          * (the composer's settings sync and Caption it). The site already put it in the page; this only reads it. */
         token() { return _config.token || null; },
+        /** A Shared file beside this one, at its content-hashed address (4.418.0: ov-labels loads ov-gate.js with it). */
+        sibling(name) { return siblingV(String(name || '')); },
         /** 4.310.0: the person's token renewed once after a product refused it (one renewal for everyone asking at once). → the new token, or null. */
         renewToken() { return renewToken(); },
         /** The mark works while something loads (an SPA's route, a long action): busy(true), then busy(false). */

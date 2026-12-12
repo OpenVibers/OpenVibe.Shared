@@ -1,5 +1,29 @@
 # Changelog
 
+## 4.418.0 - 2026-12-12
+
+- **`ov-gate.js`: one-time confirmations for anything that should ask first** (`openvibe-shared/ov-gate`, loaded by the
+  navbar when a page marks something; the owner 12-12: "show 18+ streams on homepage and elsewhere … just blur
+  thumbnail if user hasn't confirmed they are 18 … a one time confirmation … saves to your account and local device …
+  modular and reusable … sdk/api enabled … all sorts of things … a nice popover prompt … customized style, animations,
+  and effects"). Mark a thing `data-ov-gate="adult"` (or `flashing`, `graphic`, `spoilers`, or a kind of your own
+  from `OVGate.define`) and it is blurred under the gate's badge until the person passes it. Tapping it (the picture or
+  its title) asks once in a popover beside it, a sheet from the bottom on a phone: a badge with pulsing rings, the
+  gate's own words and colours, Yes / Not now, a check that draws itself on Yes, every covered thing behind that gate
+  dissolving into view, and the tap carrying on to the link. The answer is kept on the device at once and, signed in,
+  on the account (Network `PUT /api/v1/me/confirmations/<kind>`; until Network serves that, 18+ goes to the existing
+  `PUT /api/v1/me/adult` flag that OpenVibe.AI reads), read back on every site with the navbar's token, and followed
+  by other open tabs. Signed out it stays on that device; nothing is attached to an account later. Kinds remember on the
+  account (18+, flashing lights, graphic), on the device, for the tab, or one item at a time (spoilers).
+  `OVGate.need(kind, { target })` covers a player and asks at once; `data-ov-gate-opened` does it from markup.
+  Escape and the backdrop are Not now; focus stays on the two buttons; motion follows html[data-ov-motion].
+- **An 18+ label is the 18+ gate.** ov-labels.js marks anything labelled 18+ (not the viewer's own) as behind the
+  `adult` gate, blurs it already while ov-gate.js loads (no flash of the clear picture), and applies the person's
+  label choices once the gate opens. `OpenVibeNavbar.sibling(name)` gives a Shared file's content-hashed address.
+- Test: `test/gate-chrome.test.js` (real Chrome: covered from the label through the sibling address; Not now stays;
+  Yes saves to the account with the token and to the device, opens every 18+ thing, follows the link; the next page
+  knows; spoilers one at a time; signed out device-only; Escape; the older account flag; a sheet on phones).
+
 ## 4.417.0 - 2026-12-12
 
 - **Downloads get the transfer engine too** (the owner 12-12: "fast speeds and ETA features for downloads").
