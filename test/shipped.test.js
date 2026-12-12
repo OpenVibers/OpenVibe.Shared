@@ -59,7 +59,7 @@ const data = {
     shipped.renderLatest(pill, data, { service: 'live' });
     assert.strictEqual(pill.hidden, false);
     assert.strictEqual(pill.getAttribute('href'), '/updates');
-    assert.ok(/shipped/.test(pill.textContent) && pill.querySelector('b').textContent.startsWith('Fix <img'));
+    assert.ok(/Shipped · /.test(pill.textContent) && pill.querySelector('b').textContent.startsWith('Fix <img'));
     assert.strictEqual(pill.querySelectorAll('img').length, 0);
     assert.ok(pill.querySelector('time[data-ov-ago]'));
     shipped.renderLatest(pill, { entries: [] }, {});
@@ -153,7 +153,7 @@ const data = {
     globalThis.fetch = async (url) => ({ ok: true, json: async () => ({ entries: [{ service: new URL(url).searchParams.get('service') || 'all', subject: 's', deployed_at: new Date().toISOString() }] }) });
     const sat = document.createElement('a');
     await shipped.latest(sat, { service: 'dev', api: 'https://example.test/feed2' });
-    assert.ok(sat.textContent.includes('shipped') && !sat.textContent.includes('all shipped'), 'a satellite id resolves to tools by host');
+    assert.ok(/shipped/i.test(sat.textContent) && !/all shipped/i.test(sat.textContent), 'a satellite id resolves to tools by host');
     delete globalThis.location;
 
     // log(): pages with the cursor, and the "Load more" button disappears on the last page.
@@ -218,7 +218,7 @@ const data = {
     assert.ok(shipped.isHousekeeping(mixed.entries[0]) && shipped.isHousekeeping(mixed.entries[1]) && !shipped.isHousekeeping(mixed.entries[2]));
     const pill2 = document.createElement('a');
     shipped.renderLatest(pill2, mixed, { service: 'wiki' });
-    assert.ok(pill2.textContent.includes('Wiki: page history shows who changed what'), 'the newest real change, not a pin bump');
+    assert.ok(pill2.textContent.includes('Page history shows who changed what'), 'the newest real change, not a pin bump');
     const list2 = document.createElement('section');
     shipped.render(list2, mixed, { service: 'wiki', limit: 5 });
     assert.deepStrictEqual([...list2.querySelectorAll('li .ov-shipped-subject')].map((a) => a.textContent), ['Page history shows who changed what', 'Sitemaps: every entry carries an honest lastmod']);

@@ -31,7 +31,7 @@ const read = `(() => {
     const b = a.querySelector('b'); const ar = a.getBoundingClientRect(); const br = b.getBoundingClientRect();
     const line = parseFloat(getComputedStyle(b).lineHeight) || br.height;
     return { text: b.textContent, pillH: Math.round(ar.height), pillR: Math.round(ar.right), vw: innerWidth, bW: Math.round(br.width), aW: Math.round(ar.width),
-        clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1, lines: Math.round(br.height / line), below: br.top >= a.querySelector('svg').getBoundingClientRect().bottom - 2 };
+        clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1, lines: Math.round(br.height / line), below: br.top >= a.querySelector('.ov-shipped-when').getBoundingClientRect().bottom - 2, pr: /\(#\d+\)$/.test(b.textContent) };
 })()`;
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -53,9 +53,9 @@ const read = `(() => {
         await desk.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
         await h.eventually(async () => {
             const r = await desk.evaluate(read);
-            assert.ok(r && !r.below && r.lines === 1, `1280 px: still the one-line pill (${JSON.stringify(r)})`);
+            assert.ok(r && r.below && r.lines === 1 && !r.clipped, `1280 px: the change on one line under "Shipped · …" (${JSON.stringify(r)})`);
         });
-        console.log('footer-shipped-wraps-chrome: a phone shows the whole title under "shipped … ago"; a desktop keeps one line: passed');
+        console.log('footer-shipped-wraps-chrome: the shipped card: the whole change under "Shipped · … ago", two lines at most on a phone, one on a desktop: passed');
     } finally {
         await browser.close();
         server.close();
