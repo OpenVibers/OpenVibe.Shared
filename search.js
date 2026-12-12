@@ -1110,8 +1110,10 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             const b = e.target.closest && e.target.closest('[data-tab]'); if (!b) return;
             leaveDoor();
             const was = tab; tab = b.getAttribute('data-tab'); if (tab !== was) shownTab = null; if (tab === 'feed') markFeedSeen(); input.value = ''; render(''); listEl.scrollTop = 0;
-            let touch = false; try { touch = root.matchMedia('(pointer: coarse)').matches; } catch { /* */ }
-            if (touch) b.focus(); else input.focus();
+            // 12-12 (ui-note #635: You opened with the box focused and its recent searches unfolded above the profile and
+            // Alerts): a tab is a place to look at, as the menu itself is since 4.391.0; focus stays on the tab, and the box
+            // waits for a tap or a key.
+            b.focus({ preventScroll: true });
         });
         document.addEventListener('openvibe-notifications-count', () => { if (el && el.classList.contains('is-open')) paintTabs(); });
         input.addEventListener('input', () => { moved = false; if (view === 'results') leaveResults(); paintGhost(); schedule(input.value); });

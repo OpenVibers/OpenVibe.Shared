@@ -54,7 +54,7 @@ const server = http.createServer((req, res) => {
                 sticky: getComputedStyle(q('.openvibe-nv-tools')).position, side: getComputedStyle(q('.openvibe-notif-item.unread .ovn-row')).boxShadow }; })()`);
         assert.equal(top.tabIcons, top.tabs, 'every tab has its icon');
         assert.deepEqual([top.bar, top.clear, top.inbox, top.foot], [true, true, true, false], 'Clear all and Inbox in a bar at the top; no foot');
-        assert.equal(top.status, '30 of 95 unread');
+        assert.equal(top.status, 'Showing 30 of 95 unread');   // 12-12 (ui-note #636): said as shown
         assert.equal(top.sticky, 'sticky', 'the tabs and the bar stay at the top');
         assert.equal(top.button, false, 'no Load more button');
         assert.equal(top.side, 'none', 'unread is a dot, not a bar down the side');
@@ -84,7 +84,7 @@ const server = http.createServer((req, res) => {
         await until(p, "!document.querySelector('#host .openvibe-nv-more')", 'the end of the list');
         const after = await p.evaluate(`({ status: document.querySelector('#host .openvibe-nv-bar [data-role="status"]').textContent, more: !!document.querySelector('#host .openvibe-nv-more'),
             barTop: Math.round(document.querySelector('#host .openvibe-nv-tools').getBoundingClientRect().top), listTop: Math.round(document.querySelector('.ovs-list').getBoundingClientRect().top), wide: document.documentElement.scrollWidth })`);
-        assert.equal(after.status, '95 of 95 unread');
+        assert.equal(after.status, '95 unread');
         assert.equal(after.more, false, 'nothing left to load, nothing waiting at the end');
         assert.ok(Math.abs(after.barTop - after.listTop) <= 8, `scrolled down, the tabs and the bar are still at the top (${after.barTop} vs ${after.listTop})`);
         assert.equal(after.wide, 390, 'nothing runs off a phone');

@@ -1195,7 +1195,7 @@
             <div class="openvibe-nv-head">
                 <h3>Notifications <span class="count zero">0</span></h3>
                 <div class="openvibe-nv-actions">
-                    <button type="button" data-act="read-all" title="Mark every notification read">${svg(ICON.checkAll)}<span>Clear all</span></button>
+                    <button type="button" data-act="read-all" title="Mark every alert read, on every tab">${svg(ICON.checkAll)}<span>Mark all read</span></button>
                     <button type="button" data-act="push" title="Push alerts on this device">${svg(ICON.bellOff)}<span>Push alerts</span></button>
                     <a href="${esc(inboxUrl().replace(/\/notifications$/, '/notifications#prefs'))}" data-act="prefs" title="Notification settings">${svg(ICON.gear)}<span>Settings</span></a>
                     ${mode === 'panel' ? `<a href="${esc(inboxUrl())}" data-act="inbox" title="Open the full inbox">${svg(ICON.open)}<span>Open inbox</span></a><button type="button" data-act="close" title="Close">${svg(ICON.close)}<span>Close</span></button>` : ''}
@@ -1210,7 +1210,7 @@
                 <div class="ovn-tabs-wrap"><div class="openvibe-nv-tabs" role="tablist" aria-label="Notifications">
                     ${TABS.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === 'all'}" tabindex="${id === 'all' ? '0' : '-1'}"><svg class="ovn-tab-ic" viewBox="0 0 24 24" aria-hidden="true">${GLYPH[TAB_GLYPH[id]] || GLYPH.bell}</svg>${esc(label)}<span class="n" data-n="${id}"></span></button>`).join('')}
                 </div><button type="button" class="ovn-tabs-go is-l" aria-label="Earlier tabs" hidden>${svg(ICON.go)}</button><button type="button" class="ovn-tabs-go is-r" aria-label="More tabs" hidden>${svg(ICON.go)}</button></div>
-                ${mode === 'dock' ? `<div class="openvibe-nv-bar"><span data-role="status"></span>${unreadHtml}<button type="button" class="ovn-bar-b" data-act="read-all-foot" title="Mark every notification read">${svg(ICON.checkAll)}<span>Clear all</span></button><a class="ovn-bar-b is-go" href="${esc(inboxUrl())}" title="Open the full inbox">${svg(ICON.open)}<span>Inbox</span></a></div>` : ''}
+                ${mode === 'dock' ? `<div class="openvibe-nv-bar"><span data-role="status"></span>${unreadHtml}<button type="button" class="ovn-bar-b" data-act="read-all-foot" title="Mark every alert read, on every tab">${svg(ICON.checkAll)}<span>Mark all read</span></button><a class="ovn-bar-b is-go" href="${esc(inboxUrl())}" title="Open the full inbox">${svg(ICON.open)}<span>Inbox</span></a></div>` : ''}
             </div>
             <div class="openvibe-nv-list" data-role="list" role="tabpanel" aria-label="All"></div>
             ${mode === 'panel' ? `<div class="openvibe-nv-foot"><span data-role="status"></span><a href="${esc(inboxUrl())}">Full inbox${svg(ICON.go)}</a></div>` : mode === 'dock' ? '' : '<div class="openvibe-nv-foot"><span data-role="status"></span></div>'}`;
@@ -1568,7 +1568,9 @@
     function statusText(v) {
         if (v.total == null) return '';
         if (v.unread && v.earlier && v.earlier.total > 0) return `${v.total} unread · ${v.total + v.earlier.total} in all`;
-        return `${v.items.length} of ${v.total}${v.unread ? ' unread' : ''}`;
+        // 12-12 (ui-note #636: "30 of 77 unread" beside Clear all left its scope unclear): what is shown, said as shown.
+        if (v.items.length >= v.total) return `${v.total}${v.unread ? ' unread' : ''}`;
+        return `Showing ${v.items.length} of ${v.total}${v.unread ? ' unread' : ''}`;
     }
 
     /** The end of a list with more behind it (4.260.0; the owner, 11-15: "auto-load more as you scroll down … lazy load
