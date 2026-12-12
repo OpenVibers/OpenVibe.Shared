@@ -41,6 +41,7 @@ const FIX = {
 };
 let keeps = true;
 let silent = false;
+let remembered = null;   // a conversation the Dock remembers (12-12: it opened /inbox/<id>, "Inbox not found")
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://local');
     // The site (127.0.0.1) reads Chat's API (localhost) across origins, as openvibe.live reads openvibe.chat.
@@ -63,7 +64,7 @@ const server = http.createServer((req, res) => {
     const file = /^\/([a-z0-9-]+\.js)$/.exec(u.pathname);
     if (file && fs.existsSync(path.join(ROOT, file[1]))) { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(ROOT, file[1]))); }
     if (FIX[u.pathname]) return json(200, FIX[u.pathname]);
-    if (u.pathname === '/api/v1/me/dock') return json(200, { state: { open: false, tab: 'chats', pinned: true, place: { phone: {}, desktop: {} } }, counts: { unread: 0 } });
+    if (u.pathname === '/api/v1/me/dock') return json(200, { state: { open: false, tab: 'chats', pinned: true, place: { phone: {}, desktop: {} }, ...(remembered ? { chat: remembered } : {}) }, counts: { unread: 0 } });
     if (u.pathname === '/api/dm/unread') return json(200, { unread: 0 });
     return json(404, {});
 });
@@ -86,6 +87,15 @@ async function eventually(fn, ms = 6000, what = 'condition') {
         await p.goto(base, { maxMs: 6000 });
         const src = await eventually(() => p.evaluate("(() => { const f = document.querySelector('.ovdk-chatapp iframe'); return f && f.src; })()"), 6000, 'the frame');
         assert.strictEqual(src, `http://localhost:${port}/embed/app?path=%2F`);
+        {   // A remembered conversation opens at Chat's /messages/<id>, never /inbox/<id> (a support inbox).
+            remembered = '42';
+            const ctx2 = await browser.newContext();
+            const p2 = await h.openPage(browser, ctx2, { width: 390, height: 780 });
+            await p2.goto(base, { maxMs: 6000 });
+            const src2 = await eventually(() => p2.evaluate("(() => { const f = document.querySelector('.ovdk-chatapp iframe'); return f && f.src; })()"), 6000, 'the frame (remembered)');
+            assert.strictEqual(src2, `http://localhost:${port}/embed/app?path=%2Fmessages%2F42`);
+            remembered = null;
+        }
         await eventually(() => got.length > 0, 6000, 'the token');
         assert.deepStrictEqual(got[0].origin, `http://127.0.0.1:${port}`, 'the token came from the site');
         assert.strictEqual(got[0].token, 'person-token');

@@ -49,7 +49,9 @@
 
     // Running-text links (4.283.0): where they are, and where they are left alone (bars, menus, the footer).
     const LINK_IN = ':where(p, dd, blockquote, figcaption, label, small, .ov-prose, .prose, .markdown-body)';
-    const LINK_OUT = ':not(:where(nav, menu, [role="navigation"], [role="menu"], [role="tablist"], .openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer, .ovf) *)';
+    // The menu (.ovs) and feed cards (.ovfd) draw their own links: the card's head line is a <small> of class-less links,
+    // and the running-text line underlined @name, the site and the time there (the owner, 12-12, Community: "ugly").
+    const LINK_OUT = ':not(:where(nav, menu, [role="navigation"], [role="menu"], [role="tablist"], .openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer, .ovf, .ovs, .ovfd) *)';
     const LZ = `${LINK_IN} :where(a[href]:not([class]))${LINK_OUT}`, LB = `${LINK_IN} a[href]:not([class])${LINK_OUT}`;
     /**
      * The first Tab on every page goes to "Skip to content" (4.388.0; Codex's keyboard walk of 12-09, UI notes #365-#367:

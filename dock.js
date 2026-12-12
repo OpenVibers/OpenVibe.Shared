@@ -698,7 +698,9 @@
         frame.title = 'OpenVibe.Chat';
         frame.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
         frame.referrerPolicy = 'origin';
-        const open = state().chat ? `/inbox/${encodeURIComponent(state().chat)}` : '/';
+        // A remembered conversation is Chat's /messages/<id> (a whole number); /inbox/<id> is a support inbox, and the
+        // owner's Chat door said "Inbox not found" (12-12). Anything else opens Chat's start.
+        const open = /^\d{1,12}$/.test(String(state().chat || '')) ? `/messages/${state().chat}` : '/';
         // A site whose CSP leaves Chat out of frame-src refuses the frame before it is asked for (12-11: most sites); the
         // browser says so at once, and the list shows then, not after the 12-second wait.
         if (!chatApp_.csp) {
