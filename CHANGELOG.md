@@ -1,5 +1,28 @@
 # Changelog
 
+## 4.415.0 - 2026-12-12
+
+- **The menu like a phone** (`ov-home.js`, `search.js`; the owner, the menu on openvibe.video at 390 px: "generic icons"
+  over the tab row and "Pages on …", "why the plus" over All apps, "I miss the old groups … like a phone where you can
+  group things … an app drawer … weird and inconsistent … not intuitive … redo that"):
+  - **All apps is an app library.** Groups | A–Z. Each group is a card: its first apps one tap away, its corner (or its
+    name) opens the whole group, Back returns to All apps. The pill keeps finding apps, in a group too.
+  - **No badge unless you are arranging Home.** In Edit, + puts an app on Home; otherwise a long press does, and says so
+    ("Cam is on Home"). A long press never opens the app.
+  - **The tab row's places wear their app's own tile** (the grid's squircle and steady hue); the site's tile takes each
+    app's hue as it rolls through the family.
+  - **Each page of a site its own glyph** from its name and address (Upload, Record, Playlists, Your videos…), else the
+    site's mark: the chevron every page wore is gone.
+- **Composers, compact** (`ov-composer.js`; the owner's chat shot, "too much padding" circled round + and the emoji: "make
+  them a little more compact, and move them over a little bit … better use of the space … for typing … aligned properly"):
+  the chat and agent box's inset is 2 px and its tools sit flush, so the words start ~16 px sooner and the box is 4 px
+  lower; a finger still gets 44 px (UI note #391). A box past one line (a new line, a paste) rounds less, with its
+  buttons and Send on the last line of words. The line height is read once, not on every key.
+- **Codes on a phone** (`ov-session.js`, UI notes 546 and 611): the hello's Runs on tile wraps for real (4.412.0's two
+  lines sat above a later rule that set nowrap, and its test only looked for the words; the test now checks the rule a
+  390 px phone gets); the How it runs chip's pieces carry their kind, and on a phone a chip that says where it runs says
+  only that (its spoken label keeps every part).
+
 ## 4.414.0 - 2026-12-12
 
 - **How OpenVibe works, plainly** (`legal.js`, `footer.js`; the owner: "make sure we're clear, transparent … we are the
