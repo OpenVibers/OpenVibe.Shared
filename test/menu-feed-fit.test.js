@@ -42,4 +42,6 @@ assert.match(home, /const words = h\('span', 'ovfd-act-mt'\);\n\s+joinMeta\(word
 assert.match(home, /\.ovfd-act-txt small \.ovfd-act-mt\{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
 assert.match(home, /\.ovfd-act-txt small \.ovfd-act-views\{flex:none;/, 'the views never shrink');
 
+// A glimpse's chip bar and examples are hidden for real (4.414.0: display:flex beat [hidden], an empty 16 px strip over the cards).
+assert.match(home, /\n\.ovfd-chips\[hidden\],\.ovfd-examples\[hidden\]\{display:none\}\n/);
 console.log('menu and feed fit: the door fits its name, one Today, the views stay whole');
