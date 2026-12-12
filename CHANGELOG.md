@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.412.0 - 2026-12-12
+
+- **A pulse tile's line leaves the pill's percentage to the pill** (`ov-home.js`; Codex's phone walk, UI note 566: the menu
+  Feed's "Page views, 30 days" read "59 sites open · 597 accounts · +137% on th…", cut, with +137% in the pill under it):
+  with a trend pill, the clause that starts with a percentage leaves the line; the line takes three lines; the whole
+  sentence is the tile's tooltip.
+
 ## 4.411.0 - 2026-12-12
 
 The menu, redone from the owner's phone (12-12, UI notes 591-595: "the search box needs to be under the tabs … the close

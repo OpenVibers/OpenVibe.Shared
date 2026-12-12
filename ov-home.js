@@ -2832,9 +2832,15 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const tile = pulseTile(c, num);
             if (tile.heading) cell.append(h('small', 'ovfd-pulse-h', tile.heading));
             if (tile.big) cell.append(h('b', 'ovfd-pulse-n', tile.big));
-            cell.append(h('small', 'ovfd-pulse-l', tile.words));
             const t = c.trend && typeof c.trend === 'object' ? c.trend : null;
-            if (t && ['up', 'down'].includes(t.direction) && Number.isFinite(Number(t.pct))) cell.append(h('span', `ovfd-trend is-${t.direction}`, `${t.direction === 'up' ? '▲' : '▼'} ${Math.round(Number(t.pct))}%`));
+            const pill = t && ['up', 'down'].includes(t.direction) && Number.isFinite(Number(t.pct));
+            // 4.412.0 (Codex's phone walk, UI note 566: "59 sites open · 597 accounts · +137% on th…" cut off, and the
+            // +137% was the pill under it): with a pill, the line leaves out its percentage clause; it takes three lines,
+            // and the whole sentence is the cell's tooltip.
+            const line = pill ? tile.words.split(' · ').filter((part) => !/^[+\-−]?\d+(?:\.\d+)?%/.test(part.trim())).join(' · ') : tile.words;
+            cell.append(h('small', 'ovfd-pulse-l', line || tile.words));
+            if (c.text) cell.title = String(c.text).slice(0, 200);
+            if (pill) cell.append(h('span', `ovfd-trend is-${t.direction}`, `${t.direction === 'up' ? '▲' : '▼'} ${Math.round(Number(t.pct))}%`));
             grid.append(cell);
         });
         a.append(grid);
@@ -3235,7 +3241,7 @@ html[data-ov-motion=off] .ovfd-sec-dot{animation:none}
 .ovfd-pulse-c{display:grid;align-content:start;gap:2px;min-width:0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent);animation:ovfd-rise .35s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 50ms)}
 .ovfd-pulse-h{font-size:12px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted,#8793a3);line-height:1.25;overflow-wrap:anywhere}
 .ovfd-pulse-n{font-family:'OV Brand',Nunito,Inter,sans-serif;font-size:24px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
-.ovfd-pulse-l{font-size:12.5px;line-height:1.3;color:var(--text-secondary,#a8b3c4);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ovfd-pulse-l{font-size:12.5px;line-height:1.3;color:var(--text-secondary,#a8b3c4);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .ovfd-pulse-c .ovfd-trend{justify-self:start}
 @keyframes ovfd-rise{from{opacity:0;transform:translateY(calc(6px * var(--ov-move,1)))}to{opacity:1;transform:none}}
 html[data-ov-motion=off] .ovfd-pulse-c{animation:none}
