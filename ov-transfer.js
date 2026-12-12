@@ -416,6 +416,7 @@
         var chunks = [], got = 0, total = 0, phase = 'waiting', message = '', speed = 0, eta = null, lastT = 0, lastDone = 0;
         var half = 2000, lock = null, validator = null, ranges = false, type = opts.type || '', attempt = 0, restarts = 0;
         var tries = opts.retries == null ? RETRY_MS.length : Math.max(0, opts.retries);
+        var offlineWaits = 0;
         var emit = function () {
             if (typeof opts.onProgress !== 'function') return;
             try { opts.onProgress({ state: phase, phase: phase, done: got, total: total, speed: speed, eta: eta, message: message, attempt: attempt, restarts: restarts }); } catch (e) { /* the page's own error */ }
@@ -435,11 +436,17 @@
         };
         var restart = function () { chunks = []; got = 0; lastDone = 0; lastT = 0; eta = null; restarts++; };
         var cancelled = function () { var e = new Error('cancelled'); e.code = 'transfer.cancelled'; return e; };
-        var online = function () {
-            if (typeof navigator === 'undefined' || navigator.onLine !== false) return Promise.resolve();
-            phase = 'paused'; message = 'Waiting for the connection'; emit();
-            return new Promise(function (r) { addEventListener('online', function () { r(); }, { once: true }); });
+        // The wait before the next try. Offline (navigator.onLine false) it says so and does not use up a try, but it never
+        // waits on the browser's word alone: a sandboxed or captive browser can say offline while the server answers
+        // (CI's headless Chrome did, and hung here), so the backoff still ends it; coming back online ends it sooner.
+        var pause = function (ms) {
+            return new Promise(function (r) {
+                var done = function () { clearTimeout(t); removeEventListener('online', done); r(); };
+                var t = setTimeout(done, ms);
+                addEventListener('online', done);
+            });
         };
+        var offline = function () { return typeof navigator !== 'undefined' && navigator.onLine === false; };
         var promise = (async function () {
             try { if (navigator.wakeLock && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch (e) { lock = null; }
             try {
@@ -491,11 +498,11 @@
                         err.status = status; err.code = status ? 'http.' + status : 'transfer.network';
                         throw err;
                     }
-                    await online();
                     var wait = retryAfter > 0 ? Math.min(retryAfter * 1000, 60000) : jitter(RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]);
-                    attempt++;
-                    phase = 'retrying'; message = why + (ranges && got ? '; picking up where it stopped' : '; trying again'); emit();
-                    await sleep(wait);
+                    if (offline() && status === 0) { phase = 'paused'; message = 'Waiting for the connection'; offlineWaits++; if (offlineWaits > 40) attempt++; }
+                    else { attempt++; phase = 'retrying'; message = why + (ranges && got ? '; picking up where it stopped' : '; trying again'); }
+                    emit();
+                    await pause(wait);
                 }
                 var blob = new Blob(chunks, { type: type });
                 chunks = [];

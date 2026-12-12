@@ -22,7 +22,7 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const fileA = crypto.randomBytes(6 * MiB);
 const fileB = crypto.randomBytes(6 * MiB);
 
-const st = { log: [], cutA: 1, changed: 1, cutPlain: 1, busy: 1 };
+const st = { log: [], cutA: 1, changed: 1, cutPlain: 1, busy: 1, cutOff: 1 };
 function sendRange(req, res, body, tag, { cut = 0 } = {}) {
     const range = /^bytes=(\d+)-$/.exec(req.headers.range || '');
     const ifRange = req.headers['if-range'];
@@ -45,6 +45,7 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/ov-transfer.js' || u.pathname === '/ov-upload.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.pathname.slice(1)))); }
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<!doctype html><meta charset="utf-8"><body><div id="meter"></div><script src="/ov-transfer.js"></script><script src="/ov-upload.js"></script>'); }
     if (u.pathname === '/a.bin') { const cut = st.cutA-- > 0 ? 2 * MiB : 0; return sendRange(req, res, fileA, '"a1"', { cut }); }
+    if (u.pathname === '/off.bin') { const cut = st.cutOff-- > 0 ? MiB : 0; return sendRange(req, res, fileA, '"o1"', { cut }); }
     if (u.pathname === '/changes.bin') {
         // First answer: version 1, cut at 1 MiB. Then the file is version 2: If-Range "v1" no longer matches → 200 whole.
         if (st.changed-- > 0) return sendRange(req, res, fileA, '"v1"', { cut: MiB });
@@ -118,7 +119,13 @@ const server = http.createServer((req, res) => {
         assert.equal(r5.error.status, 404);
         assert.equal(r5.error.code, 'http.404');
         assert.ok(r5.labels.includes('Download failed'));
-        console.log('transfer-receive-chrome: resumed after a cut (Range + If-Range, exact, speed and time left), started over when the file changed or ranges are off, 503 waited out, 404 at once, the meter says Downloading');
+        // 6. A browser that says it is offline while the server answers (CI's sandboxed Chrome did, and the wait hung
+        //    there): the backoff still ends the wait, the download resumes and finishes; the meter says it waited.
+        await page.evaluate(`(Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false }), true)`);
+        const r6 = await pull('/off.bin');
+        assert.equal(r6.hex, sha(fileA), 'finished although the browser says offline');
+        assert.ok(r6.states.includes('paused'), r6.states.join(','));
+                console.log('transfer-receive-chrome: resumed after a cut (Range + If-Range, exact, speed and time left), started over when the file changed or ranges are off, 503 waited out, 404 at once, the meter says Downloading, a browser that wrongly says offline does not hang');
     } finally {
         await browser.close();
         server.close();
