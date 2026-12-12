@@ -91,6 +91,7 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'DELETE' && !rest) { up.state = 'cancelled'; return json(200, {}); }
     }
     if (req.method === 'POST' && u.pathname === '/form') { st.forms.push(body.length); return json(200, { ok: true, n: st.forms.length }); }
+    if (req.method === 'PUT' && (m = /^\/echo\/(\d+)$/.exec(u.pathname))) { (st.echo = st.echo || []).push(Number(m[1])); return json(200, { ok: true }); }
     if (req.method === 'POST' && u.pathname === '/v/start') { const size = Number(u.searchParams.get('size')); st.video = { id: 'v1', size, part_size: 5 * MiB, parts: new Map(), drops: 1 }; return json(201, { id: 'v1', part_size: 5 * MiB, parts_expected: Math.ceil(size / (5 * MiB)), parts_received: [] }); }
     if ((m = /^\/v\/v1\/parts\/(\d+)$/.exec(u.pathname)) && req.method === 'PUT') {
         const n = Number(m[1]);
@@ -186,6 +187,18 @@ function view(up) {
         assert.deepEqual(r4b, { id: 'v1', ready: true });
         assert.ok(st.most >= 2, `parts went several at once (${st.most})`);
         assert.equal(st.video.parts.size, 3);
+
+        // 4c. parts that already arrived are not sent again, whether the server says parts_received or `missing` (the drive).
+        const r4c = await page.evaluate(`(async () => {
+            const f = new File([new Uint8Array(13 * 1048576)], 'held.mp4');
+            return await OVTransfer.send([f], { resumeKey: false, adapter: OVTransfer.parts({
+                start: async () => ({ id: 'e1', part_size: 5 * 1048576, parts_expected: 3, missing: [2] }),
+                part: (id, n) => '/echo/' + n, headers: { 'X-OV-CSRF': 'tok' },
+                finish: async () => ({ ok: true }),
+            }) }).done;
+        })()`, 60000);
+        assert.deepEqual(r4c, { ok: true });
+        assert.deepEqual(st.echo, [2], 'only the missing part went');
 
         // 5. untar: a .tar.gz opened in the browser, its shared top folder taken off.
         const r5 = await page.evaluate(`(async () => { const blob = await (await fetch('/site.tgz')).blob(); const files = await OVTransfer.untar(blob); return await Promise.all(files.map(async (f) => f.path + '=' + (await f.blob.text()))); })()`, 30000);

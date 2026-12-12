@@ -299,7 +299,7 @@
 
     /**
      * One large file in numbered parts, any server's (MediaHub's videos, Media's multipart): o.start(blob) and o.status(id)
-     * -> { id, part_size, parts_expected?, parts_received: [n…] or a count }, o.part(id, n) -> the URL a part is PUT to,
+     * -> { id, part_size, parts_expected?, parts_received: [n…] or a count, or missing: [n…] }, o.part(id, n) -> the URL a part is PUT to,
      * o.finish(id) -> the answer; o.headers, o.credentials for the parts. Several parts at once, each retried; a reload
      * resumes from o.status when the same file is sent again.
      */
@@ -314,7 +314,10 @@
                 if (!up || !up.id) { job.phase('checking', 'Starting'); up = await o.start(f.blob); }
                 env.remember(up.id);
                 var size = Number(up.part_size), n = Number(up.parts_expected) || Math.max(1, Math.ceil(f.size / size));
-                var got = new Set(Array.isArray(up.parts_received) ? up.parts_received.map(Number) : Array.from({ length: Number(up.parts_received) || 0 }, function (_, i) { return i + 1; }));
+                // What arrived: parts_received (numbers or a count), or the parts still `missing` (Media's and the drive's answer).
+                var got = Array.isArray(up.missing)
+                    ? new Set(Array.from({ length: n }, function (_, i) { return i + 1; }).filter(function (k) { return up.missing.map(Number).indexOf(k) < 0; }))
+                    : new Set(Array.isArray(up.parts_received) ? up.parts_received.map(Number) : Array.from({ length: Number(up.parts_received) || 0 }, function (_, i) { return i + 1; }));
                 var tasks = [], left = 0;
                 for (var i = 1; i <= n; i++) {
                     if (got.has(i)) continue;
