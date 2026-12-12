@@ -102,6 +102,7 @@
     "./ov-share": "./ov-share.js",
     "./ov-compat": "./ov-compat.js",
     "./ov-upload": "./ov-upload.js",
+    "./ov-transfer": "./ov-transfer.js",
     "./ov-sync": "./ov-sync.js",
     "./ov-locker": "./ov-locker.js",
     "./ov-locker-core": "./ov-locker-core.js",
