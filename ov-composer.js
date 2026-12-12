@@ -509,6 +509,23 @@ html[data-ov-motion=off] .ovc-more::after { animation: none; }
 .ovc-v2 .ovt-c-tools > .ovt-btn:hover, .ovc-v2 .ovt-c-tools > .ovt-btn:focus-visible { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 16%, transparent); }
 .ovc-v2 .ovt-c-tools > .ovc-more[aria-expanded="true"], .ovc-v2 .ovt-c-tools > .ovt-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 22%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 45%, transparent); }
 .ovc-v2 .ovt-c-tools > .ovt-btn svg { width: 20px; height: 20px; }
+/* 4.410.0 (the owner's phone, 12-12: "+ and emoji stick out too much … transparent by default … the nicer style when you
+   hover or tap"): the tools rest flat and a size smaller, the accent glyph alone; hover, keyboard focus, a press or an open
+   sheet raises them into the lit button above. Send keeps its own look. Touch keeps 44 px targets (below). */
+.ovc-v2 .ovt-c-tools > .ovt-btn { width: 36px; min-width: 36px; height: 36px; background: transparent; box-shadow: none;
+  color: color-mix(in srgb, var(--accent-light, var(--ovt-accent, #60a5fa)) 82%, var(--text-secondary, #94a3b8));
+  transition: background-color .18s ease, box-shadow .18s ease, translate .15s ease, color .15s ease; }
+.ovc-v2 .ovt-c-tools > .ovt-btn > svg, .ovc-v2 .ovt-c-tools > .ovt-btn > .ovt-ic, .ovc-v2 .ovt-c-tools > .ovt-btn svg { width: 19px; height: 19px; }
+.ovc-v2 .ovt-c-tools > .ovt-btn:hover, .ovc-v2 .ovt-c-tools > .ovt-btn:focus-visible, .ovc-v2 .ovt-c-tools > .ovt-btn:active, .ovc-v2 .ovt-c-tools > .ovt-btn[aria-expanded="true"] {
+  color: var(--text-primary, #e6edf7);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.3), 0 6px 14px -7px rgba(0,0,0,.6); }
+.ovc-v2 .ovt-c-tools > .ovt-btn:active { box-shadow: inset 0 2px 5px rgba(0,0,0,.4); }
+html[data-theme-mode=light] .ovc-v2 .ovt-c-tools > .ovt-btn { background: transparent; box-shadow: none; color: var(--accent, #2563eb); }
+html[data-theme-mode=light] .ovc-v2 .ovt-c-tools > .ovt-btn:hover, html[data-theme-mode=light] .ovc-v2 .ovt-c-tools > .ovt-btn:focus-visible, html[data-theme-mode=light] .ovc-v2 .ovt-c-tools > .ovt-btn:active, html[data-theme-mode=light] .ovc-v2 .ovt-c-tools > .ovt-btn[aria-expanded="true"] {
+  background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--text-primary, #0f172a) 6%, #fff)); box-shadow: inset 0 -1px 0 rgba(15,23,42,.08), 0 1px 2px rgba(15,23,42,.12), 0 4px 10px -6px rgba(15,23,42,.25); }
+html[data-ov-motion=off] .ovc-v2 .ovt-c-tools > .ovt-btn { transition: none; }
+.ovc-v2 .ovt-c-tools > .ovc-more:not(:hover):not(:focus-visible):not(:active):not([aria-expanded="true"])::before { opacity: 0; }
 @container ovc (max-width: 460px) {
   .ovt-c-tools > .ovt-btn:not(.ovc-mic):not(.ovc-more) ~ .ovt-btn:not(.ovc-mic):not(.ovc-more):not([aria-pressed="true"]) { display: none; }
 }
