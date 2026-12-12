@@ -129,6 +129,11 @@
 /* preview: a text thing's first lines in its media, fading out at the bottom. */
 .ovk-card-pre { position: absolute; inset: 0; margin: 0; padding: 12px 14px; overflow: hidden; color: var(--ovk-text); background: var(--ovk-panel-2); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 .ovk-card-who { font-weight: 600; color: var(--text-secondary, var(--ovk-muted)); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 4.408.0 (12-11: Community's paste card read "Maticus · 60 views" / "· Nov 30", a separator starting a line): who it is
+   has its own line, and what and when follow on the next ("60 views · Nov 30"), the way video cards read. */
+.ovk-card-who { flex-basis: 100%; }
+.ovk-card-who + *::before { content: none; margin: 0; }
+.ovk-card-meta > * { white-space: nowrap; }
 .ovk-card .ovk-more { position: relative; z-index: 2; margin: -6px -8px 0 0; }
 @media (hover: hover) {
     .ovk-card:hover .ovk-card-media > img, .ovk-card:focus-within .ovk-card-media > img { transform: scale(1.05); }

@@ -791,16 +791,22 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
      * space for it … full names or the short names depending on the domain or circumstances"): the domain (openvibe.work)
      * and the short name (Work); the card shows the domain and, where it is narrow, the short name (a container query).
      */
+    /** A shown address reads as the brand (design rule addresses-read-as-the-brand): OpenVibe.Live, Search.OpenVibe.Network. */
+    const brandHost = (d) => String(d || '').split('.').map((x) => (x === 'openvibe' ? 'OpenVibe' : x === 'openre' ? 'OpenRe' : x.charAt(0).toUpperCase() + x.slice(1))).join('.');
     function siteNames(c) {
         let domain = '';
         try { domain = new URL(String(c.url || '')).hostname.replace(/^www\./, ''); } catch { domain = ''; }
         const short = String(c.site_name || c.site || '').slice(0, 40);
         const out = h('span', 'ovfd-sitename');
-        if (domain && /(^|\.)openvibe\.|^open\.shoes$|^openre\.stream$/.test(domain)) { out.append(h('span', 'ovfd-dom', domain), h('span', 'ovfd-sn', short || domain)); }
+        if (domain && /(^|\.)openvibe\.|^open\.shoes$|^openre\.stream$/.test(domain)) { out.append(h('span', 'ovfd-dom', brandHost(domain)), h('span', 'ovfd-sn', short || brandHost(domain))); }
         else out.append(h('span', '', short || domain));
         return out;
     }
-    const joinMeta = (el, parts) => { parts.filter(Boolean).forEach((p, i) => { if (i) el.append(document.createTextNode(' · ')); el.append(typeof p === 'string' ? document.createTextNode(p) : p); }); };
+    // A piece that is an element (the site's name) keeps its separator with it, so the two shrink or hide together (4.408.0).
+    const joinMeta = (el, parts) => { parts.filter(Boolean).forEach((p, i) => {
+        if (typeof p === 'string') { if (i) el.append(document.createTextNode(' · ')); el.append(document.createTextNode(p)); return; }
+        const w = h('span', 'ovfd-mp'); if (i) w.append(document.createTextNode('· ')); w.append(p); el.append(w);
+    }); };
     function siteIcon(site, size) {
         const s = h('span', 'ov-icon'); s.setAttribute('data-icon', site || 'ov'); s.setAttribute('data-size', String(size)); s.setAttribute('data-fx', 'none');
         return s;
@@ -2520,7 +2526,10 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         }
         who.append(meta);
         head.append(face, who);
-        if (kind === 'live' && c.live_now) { a.classList.add('is-on'); head.append(h('span', 'ovfd-livechip', 'LIVE')); }
+        // LIVE sits on the picture (12-11, the owner on a phone, "terrible design": in the head it squeezed the name and its
+        // line until "@alex · openvibe.live · 2 min ago" broke into three columns); with no picture, after the name.
+        let liveChip = null;
+        if (kind === 'live' && c.live_now) { a.classList.add('is-on'); liveChip = h('span', 'ovfd-livechip', 'LIVE'); }
         a.append(head);
         const media = c.media || {};
         const thumb = safe(media.thumb);
@@ -2542,6 +2551,11 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             mediaArt(box, c.site || 'live');
             if (c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
             a.append(box);
+        }
+        if (liveChip) {
+            const box = Array.prototype.find.call(a.children, (x) => x.classList && x.classList.contains('ovfd-media'));
+            const line = who.querySelector('.ovfd-nameline');
+            if (box) { liveChip.classList.add('is-over'); box.append(liveChip); } else if (line) line.append(liveChip); else head.append(liveChip);
         }
         let title = String(c.title || '');
         if (kind === 'post' && /^Status:\s*/.test(title) && c.text && String(c.text).startsWith(title.replace(/^Status:\s*/, '').replace(/…$/, '').slice(0, 40))) title = '';
@@ -3317,6 +3331,21 @@ html[data-ov-motion=off] .ovfd-pulse-c{animation:none}
 html[data-ov-motion=off] .ovfd-group.is-deals .ovfd-group-i{animation:none}
 :root[data-theme=light] .ovfd-lvl{color:#92400e} :root[data-theme=light] .ovfd-price b,:root[data-theme=light] .ovfd-price em{color:color-mix(in srgb,#22c55e 55%,var(--text-primary,#e6edf7))}
 html[data-ov-motion=off] :is(.ovfd-chip,.ovfd-act-b){transition:none}
+/* 4.408.0 (12-11, the owner on a phone: "terrible design", circling a live card's head): the line under the name is one
+   line, never a row of pieces that each break ("@alex ·" / "openvibe.live" / "· 2 min ago"): its pieces keep whole and
+   only the site's name gives way with "…"; LIVE sits on the picture's corner, out of the head. */
+.ovfd-who small{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;line-height:20px}
+.ovfd-who small .ov-icon{flex:none}
+.ovfd-who small .ovfd-mp{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+@container (max-width:300px){.ovfd-who small .ovfd-mp:has(.ovfd-sitename){display:none}}
+.ovfd-who small[data-ovfd-site]{flex-wrap:wrap;row-gap:3px}
+.ovfd-media>.ovfd-livechip.is-over{position:absolute;top:10px;left:10px;z-index:2;margin:0;box-shadow:0 6px 16px -8px rgba(0,0,0,.7)}
+.ovfd-nameline>.ovfd-livechip{flex:none;margin-left:2px;padding:1px 7px;font-size:11px}
+/* The filter rows run from screen edge to screen edge (they stopped 10 px short of the right edge, cutting a chip in the
+   air, and the sticky row let the cards show through a 10 px strip at its left); the first chip stays where it was. */
+.ovs-list .ovfd>.ovfd-examples,.ovs-list .ovfd>.ovfd-chips{margin-left:-10px;margin-right:-10px;padding-left:10px;padding-right:10px;scroll-padding-inline:10px}
+/* The sticky row sticks to the list's very top, over its 6 px padding (cards showed through that gap while scrolling). */
+.ovs-list .ovfd>.ovfd-chips{top:-6px}
 `;
         document.head.appendChild(st);
     }
