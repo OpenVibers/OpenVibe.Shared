@@ -82,8 +82,12 @@
         var retry = node('button', 'ov-progress__retry', 'Retry');
         retry.type = 'button'; retry.hidden = true;
         retry.addEventListener('click', function () { if (options.onRetry) options.onRetry(); });
-        el.replaceChildren(heading, track, detail, retry);
-        var current = { state: 'waiting', done: 0, total: 0, rate: 0, at: 0, lastBytes: 0, message: '' };
+        // 4.416.0 (with ov-transfer): a transfer that can wait offers Pause and Resume while it sends.
+        var hold = node('button', 'ov-progress__retry ov-progress__hold', 'Pause');
+        hold.type = 'button'; hold.hidden = true;
+        hold.addEventListener('click', function () { if (options.onPause) options.onPause(current.state !== 'paused'); });
+        el.replaceChildren(heading, track, detail, retry, hold);
+        var current = { state: 'waiting', done: 0, total: 0, rate: 0, at: 0, lastBytes: 0, message: '', files: 0, filesDone: 0 };
         function render() {
             var state = current.state;
             var pct = current.total ? Math.min(100, Math.floor(current.done / current.total * 100)) : 0;
@@ -95,13 +99,16 @@
             track.setAttribute('aria-valuenow', String(pct));
             track.setAttribute('aria-valuetext', label.textContent + ', ' + pct + '%');
             var meta = current.total ? size(current.done) + ' of ' + size(current.total) : '';
-            if (state === 'sending') detail.textContent = [meta, current.rate ? size(current.rate) + '/s' : '', timeLeft((current.total - current.done) / current.rate)].filter(Boolean).join(' · ');
-            else if (state === 'paused') detail.textContent = 'Your upload resumes when the connection returns.';
+            var count = current.files > 1 ? current.filesDone + ' of ' + current.files + ' files' : '';
+            if (state === 'sending') detail.textContent = [count, meta, current.rate ? size(current.rate) + '/s' : '', timeLeft((current.total - current.done) / current.rate)].filter(Boolean).join(' · ');
+            else if (state === 'paused') detail.textContent = current.message || 'Your upload resumes when the connection returns.';
             else if (state === 'processing') detail.textContent = current.message || 'Finishing your file';
             else if (state === 'failed') detail.textContent = current.message || 'The upload did not go through.';
             else if (state === 'done') detail.textContent = current.message || 'Your file is ready.';
             else detail.textContent = meta || 'Ready when you are';
             retry.hidden = state !== 'failed';
+            hold.hidden = !options.onPause || (state !== 'sending' && state !== 'paused');
+            hold.textContent = state === 'paused' ? 'Resume' : 'Pause';
         }
         function update(next) {
             next = next || {};
@@ -113,6 +120,8 @@
             current.done = done; current.total = total;
             if (next.state) current.state = next.state;
             if (next.message !== undefined) current.message = next.message;
+            if (next.files != null) current.files = Math.max(0, Number(next.files) || 0);
+            if (next.filesDone != null) current.filesDone = Math.max(0, Number(next.filesDone) || 0);
             render();
         }
         var timer = typeof window === 'undefined' ? null : window.setInterval(function () {
