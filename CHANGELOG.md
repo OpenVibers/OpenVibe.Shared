@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.419.0 - 2026-12-12
+
+- **The navbar loads what a page's markup asks for from one table and one observer** (ov-labels for `[data-ov-labels]`,
+  ov-gate for `[data-ov-gate]`, ov-emotes for `[data-ov-emotes]`, kit-web for the kit's strips, menus and sheets): each
+  had its own copy of the loader and its own MutationObserver over the whole page, four on every page; now one, and
+  navbar.js is 1.7 KB smaller. A file the page already has is never loaded beside it, as before.
+
 ## 4.418.0 - 2026-12-12
 
 - **`ov-gate.js`: one-time confirmations for anything that should ask first** (`openvibe-shared/ov-gate`, loaded by the

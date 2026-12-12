@@ -22,8 +22,8 @@ const GLOBAL = { emotes: [
     assert.ok(files.BROWSER.includes('ov-emotes.js'), 'a browser file every site serves');
     const navbar = fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8');
     assert.match(navbar, /'ov-emotes\.js': '[0-9a-f]{12}'/, 'navbar.js knows its content hash');
-    assert.match(navbar, /document\.querySelector\('\[data-ov-emotes\]'\)/, 'navbar.js loads it for a page with [data-ov-emotes]');
-    assert.match(navbar, /watchLabels\(\);( watchGate\(\);)?( avatarRescue\(\);)? watchEmotes\(\);/, 'and watches for one');
+    assert.match(navbar, /\{ id: 'ov-emotes-loader', file: 'ov-emotes\.js', sel: '\[data-ov-emotes\]'/, 'navbar.js loads it for a page with [data-ov-emotes]');
+    assert.match(navbar, /watchMarkup\(\);/, 'and watches for one');
     const composer = fs.readFileSync(path.join(ROOT, 'ov-composer.js'), 'utf8');
     assert.match(composer, /const COMPOSER_REV = \{[^}]*'ov-emotes\.js': '[0-9a-f]{12}'/, 'the composer knows its hash');
     assert.match(composer, /ctx\.insert\(`\$\{before && !\/\\s\$\/\.test\(before\) \? ' ' : ''\}\$\{e\.code\} `\)/, 'a picked emote goes in as a word');
