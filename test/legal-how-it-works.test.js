@@ -24,7 +24,8 @@ for (const must of [
     'every answer is labelled Community',
     'We do not sell or rent personal information',
     'github.com/OpenVibers',
-    'the hope is to make it a nonprofit',
+    'both a small company (an LLC) and a nonprofit, charitable side',
+    'paid for out of pocket',
     'A page never installs anything.',
 ]) assert.ok(text.includes(must), `says: ${must}`);
 assert.match(html, /<time datetime="2026-12-12">December 12, 2026<\/time>/);

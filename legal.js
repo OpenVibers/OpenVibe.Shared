@@ -230,7 +230,7 @@ function contact(site) {
  */
 function howItWorks() {
     const S = [];
-    S.push(['The short version', P(`OpenVibe is an independent, open-source project: live streaming, chat, tools, games and more, built in the open. All of its code is public at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. It is a community project, built and paid for out of pocket by the person who started it, not a company chasing growth, and the hope is to make it a nonprofit.`) + UL([
+    S.push(['The short version', P(`OpenVibe is an independent, open-source project: live streaming, chat, tools, games and more, built in the open. All of its code is public at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. It began as one developer\'s passion project and is still paid for out of pocket, built for the love of making things and for the people who use it rather than for growth. The plan is for it to become both a small company (an LLC) and a nonprofit, charitable side.`) + UL([
         '<b>Visiting a site never uses your computer for anyone else.</b> A page works like any website: it plays video, shows chat and runs in your tab. It does not compute for other people, mine anything, or pass anyone\'s traffic through your connection.',
         '<b>Nothing of yours is shared unless you turn it on.</b> Sharing a computer is only possible with OpenVibe Link, a separate app you install yourself, and every kind of sharing is its own switch that starts off.',
         '<b>Your information is not for sale.</b> We do not sell or rent personal information, we do not share it for advertising, and we do not run advertising trackers (see the <a href="/privacy">Privacy Policy</a>).',

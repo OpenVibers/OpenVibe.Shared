@@ -7,7 +7,7 @@
   (the network's copy on openvibe.network). What a page does on your device (plays the video, never computes for
   anyone else or relays anyone's traffic), where OpenVibe runs, what OpenVibe Link can share and only when you switch it
   on (a lent browser's visits use your connection; community AI sees prompts and is labelled), money, and that the code
-  is public and the project is community-run and self-funded. Every claim is backed by code, listed in the source.
+  is public and the project is a self-funded passion project meant to become an LLC with a nonprofit, charitable side. Every claim is backed by code, listed in the source.
 - **A glimpse's hidden chip bar is hidden** (`ov-home.js`): `.ovfd-chips{display:flex}` beat `[hidden]`, an empty
   16 px strip over the cards on Network's and Community's home glimpses.
 
