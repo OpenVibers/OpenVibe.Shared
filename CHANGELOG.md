@@ -2,6 +2,13 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **A menu tab never opens the keyboard** (the owner's shot of the Feed tab, 12-12: "make it not focus on search when you
+  first open the tab thats annoying and pops up keyboard on mobile"): a tab click keeps focus on the tab at every width,
+  mouse or touch; the box waits for a tap or a key. Test `menu-search-tucked-chrome` (Feed, the site tab, phone and desktop).
+- **The footer's strip says it scrolls** (UI note #643, Community at 390 px: "Share a paste" cut off mid-word): while more
+  of its row is out of sight the right edge fades; at the end, or open, it does not. Test `footer-pulse-tiles`.
+- **The Alerts bar fits a phone**: "Read all" there (its full words, Mark all read, in its name and title), so the count,
+  Unread, the button and Inbox stay in 390 px. Test `notifications-search-row-chrome`.
 - **A plain upload form needs only `data-ov-upload`** (plan 10b): the navbar loads `ov-upload.js` by its hash where a page
   has `form[data-ov-upload]`, so `OVUpload.enhance` (4.417.0: the meter, retries, the redirect followed, a refusal keeps
   the file) needs no script tag of the site's own. Test `navbar-markup-loads-chrome`.
