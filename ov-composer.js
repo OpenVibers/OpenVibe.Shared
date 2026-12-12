@@ -526,6 +526,8 @@ html[data-theme-mode=light] .ovc-v2 .ovt-c-tools > .ovt-btn:hover, html[data-the
   background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--text-primary, #0f172a) 6%, #fff)); box-shadow: inset 0 -1px 0 rgba(15,23,42,.08), 0 1px 2px rgba(15,23,42,.12), 0 4px 10px -6px rgba(15,23,42,.25); }
 html[data-ov-motion=off] .ovc-v2 .ovt-c-tools > .ovt-btn { transition: none; }
 .ovc-v2 .ovt-c-tools > .ovc-more:not(:hover):not(:focus-visible):not(:active):not([aria-expanded="true"])::before { opacity: 0; }
+/* A finger still gets 44 px (UI note #391): the quiet tools are smaller to the eye, not to the touch. */
+@media (pointer: coarse) { .ovc-v2 .ovt-c-tools > .ovt-btn { width: 44px; min-width: 44px; height: 44px; } }
 @container ovc (max-width: 460px) {
   .ovt-c-tools > .ovt-btn:not(.ovc-mic):not(.ovc-more) ~ .ovt-btn:not(.ovc-mic):not(.ovc-more):not([aria-pressed="true"]) { display: none; }
 }
