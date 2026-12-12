@@ -110,6 +110,7 @@
     "./ov-emotes": "./ov-emotes.js",
     "./ov-feed": "./ov-feed.js",
     "./ov-labels": "./ov-labels.js",
+    "./ov-related": "./ov-related.js",
     "./ov-look": "./ov-look.js",
     "./ov-fx": "./ov-fx.js",
     "./look-boot": "./look-boot.js",

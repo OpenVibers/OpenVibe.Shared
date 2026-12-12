@@ -2,6 +2,11 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **`ov-related.js`: an item's relatives on the other OpenVibe sites** (the owner: "interconnect the websites and
+  services … everything better"; plan 10r c). A page marks `<section data-ov-related data-q="…" data-site="…">` and the
+  navbar loads the file: one ask of Network's `/api/frame/query` (the Search Fabric, scope network) as the place nears
+  the screen, then "Elsewhere on OpenVibe": other OpenVibe sites only, once each, `data-limit` cards (6), pictures only
+  from openvibe.media, text as text; nothing found takes no room. `OVRelated.fill/scan/pick`. Test `related-chrome`.
 - **A link card says an OpenVibe item's numbers** (`ov-linkcard.js`; the owner: "interconnect the websites … everything
   better"): a deal (new kind `deal`) its price now and before, a video its length on the picture, a live stream its
   viewers beside LIVE, from `make()` and `html()` alike (Chat's previews send `price`, `was`, `duration`, `viewers`).
