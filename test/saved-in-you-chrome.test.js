@@ -56,9 +56,9 @@ const server = http.createServer((req, res) => {
             assert.match(box.text, /^Saved/);
             assert.ok(await page.evaluate(`(() => { const a = ${SAVED_ROW}, s = document.querySelector('.ovh-hist-list[aria-label="Where you were"]'); return !!(a && s && (a.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING)); })()`), `${width}: Saved leads, the places follow`);
             // Your row (Display, your account's menu) opens from your picture at the top of the menu (search.js toggleYou).
-            await page.evaluate(`(() => { const l = document.querySelector('.ovs-lead.is-you'); if (l) l.click(); return true; })()`);
-            assert.ok(await wait(`!!document.querySelector('.ovs-youpanel .ovh-acct')`), `${width}: your row opens`);
-            const menu = await page.evaluate(`(() => { const b = document.querySelector('.ovs-youpanel .ovh-acct'); if (!b) return null; b.click(); return [...document.querySelectorAll('.ovh-acct-menu .ovh-acct-i')].map((i) => i.textContent.trim() + ' ' + (i.getAttribute('href') || '')); })()`);
+            // 4.411.0: your row is your card at the top of You (it opened from your picture in the pill).
+            assert.ok(await wait(`!!document.querySelector('.ovh-youcard .ovh-acct')`), `${width}: your row shows`);
+            const menu = await page.evaluate(`(() => { const b = document.querySelector('.ovh-youcard .ovh-acct'); if (!b) return null; b.click(); return [...document.querySelectorAll('.ovh-acct-menu .ovh-acct-i')].map((i) => i.textContent.trim() + ' ' + (i.getAttribute('href') || '')); })()`);
             assert.ok(menu, `${width}: the account menu opens`);
             assert.ok(menu.includes('Saved https://openvibe.network/saved'), `${width}: Saved is in the account menu (${menu.join(' | ')})`);
             assert.ok(menu.indexOf('Saved https://openvibe.network/saved') === 1, `${width}: right under Your profile`);

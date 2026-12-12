@@ -90,7 +90,8 @@ const server = http.createServer((req, res) => {
         let v = await p.evaluate(`({ open: !!document.querySelector('.ovs.is-open'), focused: document.activeElement && document.activeElement.className,
             tabs: document.querySelectorAll('.ovs-tab[data-tab]').length,
             groups: [...document.querySelectorAll('.ovs-group')].map((g) => g.firstChild.textContent), links: [...document.querySelectorAll('.ovs-link span')].map((t) => t.textContent),
-            sites: [...document.querySelectorAll('.ovs-grid.is-mini .ovs-tile b')].map((t) => t.textContent),
+            // 4.411.0: every site is in the first door's Apps (their folders too) once ov-home.js is in, the small tiles before.
+            sites: [...document.querySelectorAll('.ovs-grid.is-mini .ovs-tile b, .ovs-appshome .ovh-app b, .ovs-appshome .ovh-app .ovh-name')].map((t) => t.textContent.trim()),
             // While the box shows its own suggestions (4.283.0) the placeholder gives way and stays its name.
             placeholder: document.querySelector('.ovs-input').placeholder || document.querySelector('.ovs-input').getAttribute('aria-label') })`);
         assert.ok(v.open && v.focused === 'ovs-input', '"/" opened the panel and focused the box');
@@ -110,7 +111,7 @@ const server = http.createServer((req, res) => {
         await eventually(async () => assert.strictEqual(await p.evaluate('document.querySelector(".ovs-input").value'), 'Rooms', 'Tab takes it'));
         await p.evaluate(`(() => { const i = document.querySelector('.ovs-input'); i.value = ''; i.dispatchEvent(new Event('input')); return 1; })()`);
         await wait(100);
-        await eventually(async () => assert.ok(await p.evaluate('!!document.querySelector(".ovs-grid.is-mini .ovs-tile") && !document.querySelector("[data-ovs-fold=all]")'), 'every site is in the tab itself, compact, with no fold'));
+        await eventually(async () => assert.ok(await p.evaluate('!!document.querySelector(".ovs-grid.is-mini .ovs-tile, .ovs-appshome .ovh-grid .ovh-app") && !document.querySelector("[data-ovs-fold=all]")'), 'every site is in the tab itself (the Apps, 4.411.0), with no fold'));
         // Typing: one request for the latest text (the earlier one cancelled), this site's results first.
         await p.evaluate(`(() => { const i = document.querySelector('.ovs-input'); i.value = 'slow'; i.dispatchEvent(new Event('input')); setTimeout(() => { i.value = 'night'; i.dispatchEvent(new Event('input')); }, 250); })(); 1`);
         await wait(1200);

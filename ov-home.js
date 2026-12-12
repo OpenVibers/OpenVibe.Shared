@@ -357,6 +357,7 @@ html[data-ov-motion=off] .ovh-plan-bar > i { animation: none; }
    holds All and Edit; from 520 px every tab says its name. It stays at the top while the apps scroll. */
 .ovh-tabrow { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px; margin: 8px 0 6px; padding: 4px;
   background: color-mix(in srgb, var(--bg-secondary, #121826) 90%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); border-radius: 16px; }
+.ovh-youcard { margin: 6px 0 8px; }
 /* 4.236.0 (the owner, 11-13: "more apparent that these are tabs … apps, then notifications, then history … the edit
    button twice … use the icon only"): the three tabs are one segmented track, each with its glyph and name, the chosen
    one lit; All and Edit are two round glyphs at the end (Edit turns into the check while you arrange). */
@@ -973,7 +974,13 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         el.setAttribute('data-sec', 'home');
         // 4.223.0: You is three tabs (Apps first); the one a person chose stays for this tab of the browser.
         let keptTab = null; try { keptTab = sessionStorage.getItem('ovh-you-tab'); } catch { /* */ }
-        const state = { view: 'home', edit: false, folder: null, filter: '', drag: null, suppress: 0, hedit: false, hsel: new Set(), hseen: new Set(), hfilter: '', nedit: false, tab: o.startTab || (['apps', 'notifications', 'recent'].includes(keptTab) ? keptTab : 'apps') };
+        // 4.411.0 (the owner, 12-12: "migrate … the apps into the first tab … then clean up the You tab"): o.only 'apps'
+        // draws the Apps alone (the menu's first door: no tabs, no name row); o.tabs picks You's tabs (Alerts, History);
+        // o.youCard puts your card with what runs for you at You's top (it was the search bar's lead).
+        const ALL_TABS = ['apps', 'notifications', 'recent'];
+        const allowed = () => (o.only === 'apps' ? ['apps'] : (Array.isArray(o.tabs) && o.tabs.length ? ALL_TABS.filter((t) => o.tabs.includes(t)) : ALL_TABS));
+        if (o.only !== 'apps' && keptTab && !allowed().includes(keptTab)) keptTab = null;
+        const state = { view: 'home', edit: false, folder: null, filter: '', drag: null, suppress: 0, hedit: false, hsel: new Set(), hseen: new Set(), hfilter: '', nedit: false, tab: (o.startTab && allowed().includes(o.startTab) ? o.startTab : null) || (allowed().includes(keptTab) ? keptTab : allowed()[0]) };
         let L = layoutOf(o);
         const save = () => { const keep = { home: L.home.slice(0, HOME_MAX), folders: L.folders.map((f) => ({ id: f.id, name: f.name, apps: f.apps.slice(0, 400) })) }; writeLocal(keep); pushRemote(o, keep); L.arranged = true; };
         const icons = () => { if (typeof o.mountIcons === 'function') { try { o.mountIcons(el); } catch { /* optional */ } } };
@@ -994,6 +1001,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
          * grid, not buttons here (ownApps below).
          */
         function me() { if (!meBox) meBox = meRow(o); return meBox; }
+        let cardEl = null;
+        function cardBox() { if (!cardEl) { cardEl = h('div', 'ovh-youcard'); try { if (typeof o.youTop === 'function') o.youTop(cardEl); else youCard(cardEl, o); } catch { cardEl.append(me()); } } return cardEl; }
 
         /** What this site gives you (your channel, Admin, moderation): apps at the start of the grid, by your rank. */
         function ownApps() {
@@ -1031,7 +1040,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
                 document.addEventListener('openvibe-notifications-count', onCount);
             }
             let unread = 0; try { unread = typeof o.unread === 'function' ? Number(o.unread()) || 0 : 0; } catch { unread = 0; }
-            [['apps', 'Apps', 'grid'], ['notifications', 'Notifications', 'bell', 'Alerts'], ['recent', 'History', 'history']].forEach(([id, label, ic, short]) => {
+            [['apps', 'Apps', 'grid'], ['notifications', 'Notifications', 'bell', 'Alerts'], ['recent', 'History', 'history']].filter(([id]) => allowed().includes(id)).forEach(([id, label, ic, short]) => {
                 const b = h('button', 'ovh-tab'); b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.tab = id;
                 b.setAttribute('aria-selected', String(state.tab === id));
                 const g = h('span', 'ovh-tab-g'); g.append(svgIcon(ic));
@@ -1309,15 +1318,21 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             // The account's block wherever the bar has a person (a site with its own session may have no token for
             // the network's reads yet: sign out and the rest must still be there); else the short bar.
             const top = h('div', 'ovh-top');
-            if (((o.user && !o.user.is_anon) || signedIn(o)) && !o.meInTop) top.append(calm(me()));
+            if (o.only === 'apps') { /* the first door's Apps: no name row */ }
+            else if (o.youCard && typeof youCard === 'function' && ((o.user && !o.user.is_anon) || signedIn(o))) { top.append(calm(cardBox())); }
+            else if (((o.user && !o.user.is_anon) || signedIn(o)) && !o.meInTop) top.append(calm(me()));
             if (top.childNodes.length) el.append(top);
             // 4.223.0 (the owner, 11-12: "at the top … the goosely Online bar. Under that is tabs … put the apps more front
             // facing … the first tab"; then "compact … waste of space"): one row of tabs, and on Apps the All and Edit
             // buttons at its end, so no head of its own. Edit stays pressable while the rest is quiet.
-            const tab = known(o) ? state.tab : 'apps';
+            let tab = known(o) ? state.tab : 'apps';
+            if (!allowed().includes(tab)) tab = allowed()[0];
             const tools = tab === 'apps' ? homeTools() : tab === 'recent' && typeof o.forget === 'function' && (o.back || []).some((x) => x && x.id != null) ? historyTools()
                 : tab === 'notifications' && o.token ? notesTools() : null;
-            if (known(o)) {
+            if (o.only === 'apps') {
+                // The first door's Apps: the grid's own heading below (yours, kept in this browser and on your account when
+                // you are signed in), with All and Edit at its end; no tab row.
+            } else if (known(o)) {
                 const row = h('div', 'ovh-tabrow');
                 row.append(calm(youTabs()));
                 // Settings, one tap from every part of You (the owner, 11-30: "we need to be able to access user settings
@@ -1348,9 +1363,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
                 if (!u && !b) { const e = h('div', 'ovh-empty'); e.append(svgIcon('history')); const w = h('div'); w.append(h('b', '', 'Nothing here yet'), h('span', '', 'The places you open and the apps you use most show up here.')); e.append(w); el.append(e); }
                 return later();
             }
-            if (!signedIn(o)) {
-                const head = sec(L.arranged ? 'Your home' : 'Popular on OpenVibe', 'home');
-                head.append(tools);
+            if (!signedIn(o) || o.only === 'apps') {
+                const head = sec(L.arranged ? (o.only === 'apps' ? 'Your apps' : 'Your home') : 'Popular on OpenVibe', 'home');
+                if (tools) head.append(tools);
                 el.append(head);
             }
             if (known(o)) { const own = ownApps(); if (own) el.append(calm(own)); }

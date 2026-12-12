@@ -61,14 +61,15 @@ const HREF = (word) => `(() => { const a = [...document.querySelectorAll('.ovs a
             const p = await h.openPage(browser, context, { width: 390, height: 844 });
             await p.goto(`${base}/?who=${who}`, { maxMs: 5000 });
             await wait(300);
-            await p.evaluate("OpenVibeNavbar.openMenu('you'); 1");
+            // 4.411.0: what this site gives you (your channel, Admin, moderation) leads the Apps, in the menu's first door.
+            await p.evaluate("OpenVibeNavbar.openMenu('here'); 1");
             const want = expect[who];
             if (want) {
                 await eventually(async () => assert.deepStrictEqual([...new Set(await p.evaluate(PLACES))], [want[0]], `${who} sees ${want[0]}`));
                 assert.strictEqual(await p.evaluate(HREF(want[0])), want[1], `${who}'s ${want[0]} opens ${want[1]}`);
             } else {
                 // Absence is checked once the You apps are drawn (their own first), never after a fixed sleep.
-                await eventually(async () => assert.ok(await p.evaluate("document.querySelectorAll('.ovs .ovh-app').length > 0"), 'the You apps are drawn'));
+                await eventually(async () => assert.ok(await p.evaluate("document.querySelectorAll('.ovs .ovh-app').length > 0"), 'the apps are drawn'));
                 assert.deepStrictEqual(await p.evaluate(PLACES), [], 'a member sees no staff place');
             }
             seen.push(`${who}: ${want ? want[0] : 'none'}`);

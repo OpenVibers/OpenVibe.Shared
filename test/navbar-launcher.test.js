@@ -64,26 +64,19 @@ const server = http.createServer((req, res) => {
         await wait(150);
         await eventually(async () => assert.strictEqual(await p.evaluate(`!!document.querySelector('.ovs-displayrow .ovnav-display')`), true, 'Display is on the You tab'));
         assert.strictEqual(first.expanded, 'true', 'the burger says the menu is open');
-        // The drawer's "All sites" (kept for sites that ask for the legacy drawer) opens the list of every site.
+        // The drawer's "All sites" (kept for sites that ask for the legacy drawer) opens All apps in the first door
+        // (4.411.0: the Apps took the place of the list of every site): every site of the Frame, the one you are on too.
         await p.evaluate(`document.querySelector('#openvibe-drawer [data-open-launcher]').click(), true`);
-        await p.evaluate(`new Promise((r) => { const t = setInterval(() => { if (document.querySelector('.ovs.is-open .ovs-grid.is-mini[data-sec="all"]')) { clearInterval(t); r(true); } }, 20); })`);
+        await eventually(async () => assert.ok(await p.evaluate(`(() => { const b = document.querySelector('.ovs.is-open .ovs-appshome .ovh-head-t b'); return !!b && b.textContent.startsWith('All apps'); })()`), 'All apps opened'));
+        const all = await p.evaluate(`[...document.querySelectorAll('.ovs-appshome .ovh-grid .ovh-app b, .ovs-appshome .ovh-grid .ovh-app .ovh-name')].map((b) => b.textContent.trim())`);
+        assert.ok(all.length >= 21, `every site of the Frame (${all.length})`);
+        assert.ok(all.includes('Pics') && all.includes('Network'), `a product on its own domain and one in an unknown group are there (${all.join(', ')})`);
+        // Back to the first door's home grid; then typing searches.
+        await p.evaluate(`(() => { const b = document.querySelector('.ovs-appshome .ovh-back'); if (b) b.click(); return true; })()`);
+        await wait(200);
         const read = () => p.evaluate(`(() => { const l = document.querySelector('.ovs-list'); return {
-            open: (l.querySelector('[data-ovs-fold="all"]') || { getAttribute: () => null }).getAttribute('aria-expanded'),
             heads: [...l.querySelectorAll('.ovs-group')].map((e) => e.firstChild.textContent.trim()),
-            listHeads: [...l.querySelectorAll('li.ovs-group[data-sec="all"]')].map((e) => e.firstChild.textContent.trim()).filter((h) => h !== 'Flagships'),
-            groups: (() => { const hs = [...l.querySelectorAll('li.ovs-group[data-sec="all"]')].map((e) => e.firstChild.textContent.trim()); return [...l.querySelectorAll('.ovs-grid.is-mini[data-sec="all"]')].filter((g, i) => hs[i] !== 'Flagships').map((g) => [...g.querySelectorAll('b')].map((x) => x.firstChild.textContent)); })(),
-            here: [...l.querySelectorAll('.ovs-grid.is-mini[data-sec="all"] .ovs-tile.is-here')].map((a) => a.querySelector('b').firstChild.textContent + '|' + a.getAttribute('aria-current')).filter((v, i, a) => a.indexOf(v) === i),
-            small: (l.querySelector('.ovs-grid.is-mini[data-sec="all"] .ovs-tile small') || {}).textContent,
             rows: [...l.querySelectorAll('.ovs-item .ovs-title')].map((t) => t.textContent) } })()`);
-        const r = await read();
-        assert.strictEqual(r.open, null, 'the list of every site is open, with no fold (4.149.0)');
-        assert.deepStrictEqual(r.listHeads.slice(0, 3), ['Talk & learn', 'Watch & stream', 'Your OpenVibe'], 'this site\'s group first, then the Frame\'s groups in its order');
-        assert.strictEqual(r.groups.flat().length, 21, 'every site of the Frame (21 here; the navbar used to keep 12)');
-        assert.deepStrictEqual(r.groups[1].slice(0, 2), ['Live', 'Watch 0'], 'most used first within a group');
-        assert.ok(r.groups[1].includes('Pics'), 'a product on its own domain sits in its group');
-        assert.deepStrictEqual(r.groups[2], ['Network', 'Mystery'], 'a site in a group the navbar does not know goes in the last one');
-        assert.deepStrictEqual(r.here, ['Here|page'], 'the page\'s own site is marked');
-        assert.strictEqual(r.small, undefined, 'the list is compact: a name and an icon, no tagline (4.149.0)');
         // Typing goes to a site by its name, first.
         await p.evaluate(`(() => { const q = document.querySelector('.ovs-input'); q.value = 'pic'; q.dispatchEvent(new Event('input')); return true; })()`);
         // The list redraws after a short debounce: wait for it (up to 5 s; macOS runners are slower than 500 ms).
