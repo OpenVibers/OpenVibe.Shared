@@ -1,5 +1,42 @@
 # Changelog
 
+## 4.418.0 - 2026-12-12
+
+- **`ov-gate.js`: one-time confirmations for anything that should ask first** (`openvibe-shared/ov-gate`, loaded by the
+  navbar when a page marks something; the owner 12-12: "show 18+ streams on homepage and elsewhere … just blur
+  thumbnail if user hasn't confirmed they are 18 … a one time confirmation … saves to your account and local device …
+  modular and reusable … sdk/api enabled … all sorts of things … a nice popover prompt … customized style, animations,
+  and effects"). Mark a thing `data-ov-gate="adult"` (or `flashing`, `graphic`, `spoilers`, or a kind of your own
+  from `OVGate.define`) and it is blurred under the gate's badge until the person passes it. Tapping it (the picture or
+  its title) asks once in a popover beside it, a sheet from the bottom on a phone: a badge with pulsing rings, the
+  gate's own words and colours, Yes / Not now, a check that draws itself on Yes, every covered thing behind that gate
+  dissolving into view, and the tap carrying on to the link. The answer is kept on the device at once and, signed in,
+  on the account (Network `PUT /api/v1/me/confirmations/<kind>`; until Network serves that, 18+ goes to the existing
+  `PUT /api/v1/me/adult` flag that OpenVibe.AI reads), read back on every site with the navbar's token, and followed
+  by other open tabs. Signed out it stays on that device; nothing is attached to an account later. Kinds remember on the
+  account (18+, flashing lights, graphic), on the device, for the tab, or one item at a time (spoilers).
+  `OVGate.need(kind, { target })` covers a player and asks at once; `data-ov-gate-opened` does it from markup.
+  Escape and the backdrop are Not now; focus stays on the two buttons; motion follows html[data-ov-motion].
+- **An 18+ label is the 18+ gate.** ov-labels.js marks anything labelled 18+ (not the viewer's own) as behind the
+  `adult` gate, blurs it already while ov-gate.js loads (no flash of the clear picture), and applies the person's
+  label choices once the gate opens. `OpenVibeNavbar.sibling(name)` gives a Shared file's content-hashed address.
+- **The one model picker, overhauled** (`ov-ai-choice.js`, `ai-choice.js`; the owner 12-12 on Vibe's: "model selector
+  sucks and needs complete overhaul and needs to function properly"; "always use shared systems"). A search field over
+  every list keeps the cursor while typing; `render({ compare: 3 })` (data-compare) adds a Compare switch that picks up
+  to three models to answer side by side, refuses a fourth, names "3 models" on the chip, carries the list in the value
+  and `ai-choice`'s `{ choices }`; `sources: ['openvibe']` (data-sources) shows only the lists the page can run. Kept:
+  the maker marks, the four orders, Recommended, Your keys and machines, 18+ only once confirmed, "Use this for every …".
+- **Send it to OpenVibe Chat from every page** (`ov-share.js`; the owner 12-12: "interconnect the websites and services
+  between chat, community, deals, pics, video"): with no Dock on the page the sheet's OpenVibe Chat tile opens Chat's new
+  /share page (pick a conversation or someone new; sent as the person), beside the Community tile that starts a topic.
+- **A person's picture that does not load** (the owner's shot of openvibe.video, 12-12: "broken avatar images"): the
+  navbar on every site tries an /avatar/ picture once more past the browser's cache (a stale cached redirect to a
+  replaced picture), then draws the person's initial on a colour of their own, never an empty circle.
+- Tests: `test/ai-choice-compare-chrome.test.js` (sources, search, compare up to 3, back to one) and
+  `test/gate-chrome.test.js` (real Chrome: covered from the label through the sibling address; Not now stays;
+  Yes saves to the account with the token and to the device, opens every 18+ thing, follows the link; the next page
+  knows; spoilers one at a time; signed out device-only; Escape; the older account flag; a sheet on phones).
+
 ## 4.417.0 - 2026-12-12
 
 - **Downloads get the transfer engine too** (the owner 12-12: "fast speeds and ETA features for downloads").
