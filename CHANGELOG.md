@@ -6,6 +6,9 @@
   Feed's "Page views, 30 days" read "59 sites open · 597 accounts · +137% on th…", cut, with +137% in the pill under it):
   with a trend pill, the clause that starts with a percentage leaves the line; the line takes three lines; the whole
   sentence is the tile's tooltip.
+- **Codes on a phone says where it runs** (`ov-session.js`; UI note 546: the hello's Runs on tile read "ov-node…" and the
+  How it runs chip "Cod…" for Codes · ov-node-01 at 390 px): a tile's value takes two lines before it is cut; the chip's
+  parts are pieces and, under 430 px, the agent's name (its glyph says it) gives way to where it runs.
 
 ## 4.411.0 - 2026-12-12
 
