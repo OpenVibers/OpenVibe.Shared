@@ -14,8 +14,18 @@
 - **The progress meter says what it moves.** `OVUpload.progress(el, { direction: 'down' })` reads Downloading,
   Reconnecting, Downloaded and Download failed; the engine's `receiving` moves it like `sending`, and `retrying` gets
   the paused look (stripes, an amber label) for uploads too.
-- Test: `test/transfer-receive-chrome.test.js` (real Chrome: a cut at 2 MiB resumed with Range + If-Range and exact
-  bytes, a changed file started over, no ranges started over, a 503 waited out, a 404 at once, the meter's words).
+- **Every plain upload form, better, with one attribute.** `form[data-ov-upload]` (or `OVUpload.enhance(form)`) sends
+  the same fields a normal submit would (FormData, the pressed button included) with the meter under the form (bytes,
+  speed, time left), the screen kept awake and "leave this page?" while it goes; a dropped connection or a busy answer
+  is retried 1-2-4-8-15 s apart (Retry-After first). It ends where a normal submit would (a redirect followed, an HTML
+  answer shown, a JSON answer as an `ov-upload:done` event with `{ redirect }` followed); a refusal keeps the person on
+  the form with the file still chosen and the server's own words in the meter; no file chosen submits natively. The
+  meter links ov-upload.css from beside the script when the page lacks it. `OVUpload.progress(el, { labels })`
+  overrides a state's words.
+- Tests: `test/transfer-receive-chrome.test.js` (real Chrome: a cut at 2 MiB resumed with Range + If-Range and exact
+  bytes, a changed file started over, no ranges started over, a 503 waited out, a 404 at once, the meter's words) and
+  `test/upload-form-enhance-chrome.test.js` (the same fields, a 503 waited out with the meter, the redirect followed, a
+  refusal keeps the file and shows why, no file submits natively).
 
 ## 4.416.0 - 2026-12-12
 

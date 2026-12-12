@@ -96,6 +96,7 @@
             el.dataset.state = state;
             label.textContent = (down ? { waiting: 'Waiting', sending: 'Downloading', retrying: 'Reconnecting', paused: 'Paused: no connection', done: 'Downloaded', failed: 'Download failed' }
                 : { waiting: 'Waiting', sending: 'Uploading', retrying: 'Reconnecting', paused: 'Paused: no connection', processing: 'Processing: making it playable', done: 'Uploaded', failed: 'Upload failed' })[state] || state;
+            if (options.labels && options.labels[state]) label.textContent = options.labels[state];
             if (state === 'done') percent.innerHTML = '<svg class="ov-progress__check" viewBox="0 0 24 24" role="img" aria-label="Done"><path d="M4 12l5 5L20 6"/></svg>';
             else percent.textContent = pct + '%';
             fill.style.width = (state === 'done' ? 100 : pct) + '%';
@@ -289,5 +290,117 @@
         pick.rows.before(totalRoot);   // the total sits between the picker and the files
         return { picker: pick, total: total, items: items };
     }
-        return { progress: progress, picker: picker, queue: queue, preflight: preflight, rate: rate, timeLeft: timeLeft, size: size, sha256: sha256 };
+    /**
+     * 4.417.0: a plain upload form, better. `OVUpload.enhance(form)` (every `form[data-ov-upload]` on load) sends the
+     * same fields the browser would (FormData, the pressed button included) with a meter under the form: bytes, speed,
+     * time left, the screen kept awake and "leave this page?" while it goes. A dropped connection or a busy server
+     * (408/425/429/5xx) is retried 1, 2, 4, 8, 15 s apart, Retry-After first. Then it ends where a normal submit would:
+     * a redirect is followed (the page the server sent you to), an HTML answer replaces the page, a JSON answer is an
+     * `ov-upload:done` event on the form (and `{ redirect }` or `{ location }` is followed). No file chosen: the form
+     * submits as it always did. Without JavaScript nothing changes. Behind Cloudflare a request stays under 100 MB:
+     * bigger files need a pieces or parts endpoint (OVTransfer).
+     */
+    var RETRY = [1000, 2000, 4000, 8000, 15000];
+    var SELF = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
+    /** The meter's look, linked from beside this file once (as ov-share.js does) unless the page already has it. */
+    function styled() {
+        if (!SELF || document.querySelector('link[href*="ov-upload.css"]')) return;
+        var ln = document.createElement('link');
+        ln.rel = 'stylesheet'; ln.href = SELF.replace(/ov-upload\.js(\?[^#]*)?.*$/, 'ov-upload.css$1');
+        document.head.appendChild(ln);
+    }
+    function enhance(form, options) {
+        if (!form || form.__ovUpload) return null;
+        options = options || {};
+        form.__ovUpload = true;
+        styled();
+        var busy = false, meterRoot = null, meter = null, submitter = null;
+        form.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('button, input[type=submit]'); if (b && b.form === form) submitter = b; });
+        form.addEventListener('submit', function (e) {
+            if (busy) { e.preventDefault(); return; }
+            var files = Array.prototype.slice.call(form.querySelectorAll('input[type=file]')).reduce(function (n, i) { return n + (i.files ? i.files.length : 0); }, 0);
+            if (!files || typeof XMLHttpRequest === 'undefined' || typeof FormData === 'undefined') return;   // nothing to carry: the browser's own submit
+            e.preventDefault();
+            var by = e.submitter || submitter;
+            var data;
+            try { data = by ? new FormData(form, by) : new FormData(form); } catch (err) { data = new FormData(form); if (by && by.name) data.append(by.name, by.value || ''); }
+            var total = 0;
+            data.forEach(function (v) { if (v && typeof v === 'object' && 'size' in v) total += v.size; });
+            if (!meterRoot) {
+                meterRoot = node('div', 'ov-upload-form__meter');
+                meterRoot.setAttribute('aria-live', 'polite');
+                (options.meterAfter || form.querySelector('[type=submit], button:not([type=button])') || form.lastElementChild || form).after(meterRoot);
+                meter = progress(meterRoot, { compact: true, labels: { processing: 'Sent' }, onRetry: function () { form.requestSubmit ? form.requestSubmit(by || undefined) : form.submit(); } });
+            }
+            var action = form.getAttribute('action') ? form.action : location.href;
+            var method = (form.getAttribute('method') || 'post').toUpperCase();
+            busy = true;
+            if (by) by.disabled = true;
+            var leave = function (ev) { ev.preventDefault(); ev.returnValue = ''; return ''; };
+            addEventListener('beforeunload', leave);
+            var lock = null;
+            try { if (navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').then(function (l) { lock = l; }, function () {}); } catch (err) { /* */ }
+            var finish = function () {
+                busy = false; if (by) by.disabled = false;
+                removeEventListener('beforeunload', leave);
+                if (lock) { try { lock.release(); } catch (err) { /* */ } lock = null; }
+            };
+            meter.update({ state: 'sending', done: 0, total: total, message: '' });
+            (function attempt(n) {
+                var x = new XMLHttpRequest();
+                x.open(method, action, true);
+                x.upload.onprogress = function (ev) { meter.update({ state: 'sending', done: Math.min(ev.loaded, total || ev.loaded), total: total || ev.total }); };
+                var again = function (why, after) {
+                    if (n >= RETRY.length) { finish(); meter.update({ state: 'failed', message: why + ' Try again.' }); return; }
+                    var ms = after > 0 ? Math.min(after * 1000, 60000) : Math.round(RETRY[n] * (0.75 + Math.random() * 0.5));
+                    meter.update({ state: 'retrying', done: 0, message: why + ' Trying again in ' + Math.ceil(ms / 1000) + ' s' });
+                    setTimeout(function () { attempt(n + 1); }, ms);
+                };
+                x.onerror = function () { again('The connection dropped.', 0); };
+                x.ontimeout = function () { again('The connection timed out.', 0); };
+                x.onload = function () {
+                    var st = x.status, type = (x.getResponseHeader('content-type') || '').toLowerCase();
+                    if (st === 0 || st === 408 || st === 425 || st === 429 || st >= 500) return again(st === 429 || st === 503 ? 'The server is busy.' : 'The server said ' + st + '.', Number(x.getResponseHeader('retry-after')) || 0);
+                    meter.update({ state: 'processing', done: total, total: total, message: 'Sent; opening the result' });
+                    var final = x.responseURL || action;
+                    var redirected = final && final.split('#')[0] !== action.split('#')[0];
+                    if (type.indexOf('json') !== -1) {
+                        var body = null; try { body = JSON.parse(x.responseText); } catch (err) { body = null; }
+                        finish();
+                        if (st >= 400) { meter.update({ state: 'failed', message: (body && (body.detail || body.error || body.message)) || 'The upload was refused (' + st + ').' }); return; }
+                        meter.update({ state: 'done', message: '' });
+                        form.dispatchEvent(new CustomEvent('ov-upload:done', { bubbles: true, detail: { status: st, body: body } }));
+                        var next = body && (body.redirect || body.location);
+                        if (next && typeof next === 'string' && new URL(next, location.href).origin === location.origin) location.assign(next);
+                        return;
+                    }
+                    if (st >= 400) {
+                        // Refused: stay on the form with the file still chosen, the server's own words in the meter.
+                        var said = '';
+                        try {
+                            var doc = new DOMParser().parseFromString(x.responseText || '', 'text/html');
+                            var el = doc.querySelector('[role=alert], .error, .problem, .notice, main h1, h1') || doc.querySelector('title');
+                            said = el ? el.textContent.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+                        } catch (err) { said = ''; }
+                        finish();
+                        meter.update({ state: 'failed', message: said || 'The upload was refused (' + st + ').' });
+                        return;
+                    }
+                    removeEventListener('beforeunload', leave);
+                    if (redirected && method === 'POST') { location.assign(final); return; }
+                    // The answer is the next page (as a normal submit would show it).
+                    try { if (method === 'POST' && final) history.replaceState(null, '', final); } catch (err) { /* */ }
+                    document.open(); document.write(x.responseText); document.close();
+                };
+                x.send(method === 'GET' ? null : data);
+            })(0);
+        });
+        return { form: form };
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        var auto = function () { Array.prototype.forEach.call(document.querySelectorAll('form[data-ov-upload]'), function (f) { enhance(f); }); };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', auto); else auto();
+    }
+
+        return { progress: progress, picker: picker, queue: queue, preflight: preflight, rate: rate, timeLeft: timeLeft, size: size, sha256: sha256, enhance: enhance };
 });
