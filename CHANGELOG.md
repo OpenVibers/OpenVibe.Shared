@@ -2,6 +2,12 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **`kit-web.js` pages: a server-drawn list goes on as the person scrolls** (the owner's shot of openvibe.video, 12-12:
+  "not all VODs and clips visible"). A list with an id and a plain next link, `<a data-ovk-next="#list" href="?…">`,
+  loads its next page in place as the link nears the screen: the same list on that page brings its items (a card the
+  list already shows is not added twice) and its own next link, until the last page; a short page brings the next one
+  at once; a page that fails leaves the link as the plain way on (and without JavaScript it is one). Same site only.
+  The navbar loads kit-web.js for such a link. Event `ovk:page` on the list.
 - **The navbar loads what a page's markup asks for from one table and one observer** (ov-labels for `[data-ov-labels]`,
   ov-gate for `[data-ov-gate]`, ov-emotes for `[data-ov-emotes]`, kit-web for the kit's strips, menus and sheets): each
   had its own copy of the loader and its own MutationObserver over the whole page, four on every page; now one, and

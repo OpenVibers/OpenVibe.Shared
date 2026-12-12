@@ -17,6 +17,9 @@
  *                  share sheet, else the link copied (the menu item says "Link copied")
  *   sidebars       kit.sidebar on a phone: [data-ovk-sidebar-open] opens the drawer; the scrim, its close button, Escape
  *                  and a page move close it (document-level, so boost-swapped pages need no wiring)
+ *   pages          a[data-ovk-next="#list"] (4.419.0): the list's next page loads in place as the link nears the screen:
+ *                  the same list on that page (by its id) brings its items and its own next link. Without JavaScript,
+ *                  or when a load fails, the link is the plain way on (same site only).
  *   card previews  .ovk-card video[data-src]: a muted loop while the card is hovered or focused (pointers only, never
  *                  under reduced motion; the file loads only then)
  *   hold           .ovk-btn[data-hold="1200"]: press and hold to confirm (the fill runs; letting go early cancels; Enter or
@@ -126,6 +129,51 @@
                     setTimeout(() => { b.innerHTML = was; b.classList.remove('is-done'); }, 1400);
                 }, () => {});
             });
+        });
+        // Pages (4.419.0; the owner's shot of openvibe.video, 12-12: "not all VODs and clips visible"): a server-drawn
+        // list goes on as the person scrolls, newest first, page after page, never a "Load more" to press.
+        all('a[data-ovk-next]').forEach((link) => {
+            if (!once(link, 'ovkNext') || typeof IntersectionObserver !== 'function' || typeof fetch !== 'function' || typeof DOMParser !== 'function') return;
+            const sel = link.getAttribute('data-ovk-next');
+            const list = sel && /^#[A-Za-z][\w-]*$/.test(sel) ? document.querySelector(sel) : null;
+            if (!list) return;
+            let busy = false;
+            const io = new IntersectionObserver((entries) => {
+                if (busy || !entries.some((e) => e.isIntersecting)) return;
+                let url;
+                try { url = new URL(link.getAttribute('href'), location.href); } catch (_) { return; }
+                if (url.origin !== location.origin) return;
+                busy = true;
+                link.setAttribute('aria-busy', 'true');
+                link.classList.add('is-loading');
+                fetch(url.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } })
+                    .then((res) => (res.ok ? res.text() : Promise.reject(new Error(String(res.status)))))
+                    .then((text) => {
+                        const next = new DOMParser().parseFromString(text, 'text/html');
+                        const more = next.querySelector(sel);
+                        if (!more) throw new Error('no list');
+                        const had = new Set(Array.prototype.map.call(list.querySelectorAll('a[href]'), (x) => x.getAttribute('href')));
+                        const added = [];
+                        Array.prototype.slice.call(more.children).forEach((child) => {
+                            const href = child.querySelector && (child.matches('a[href]') ? child : child.querySelector('a[href]'));
+                            if (href && had.has(href.getAttribute('href'))) return;   // a card the list already shows (a new item moved the pages)
+                            const node = document.importNode(child, true);
+                            list.appendChild(node);
+                            added.push(node);
+                        });
+                        const nextLink = next.querySelector(`a[data-ovk-next="${sel}"]`);
+                        if (nextLink && nextLink.getAttribute('href') && nextLink.getAttribute('href') !== link.getAttribute('href')) {
+                            link.setAttribute('href', nextLink.getAttribute('href'));
+                            // Still in view after a short page: observing again reports it at once, so the next one comes.
+                            setTimeout(() => { io.unobserve(link); io.observe(link); }, 0);
+                        } else { io.disconnect(); link.remove(); }
+                        added.forEach((node) => { try { enhance(node); } catch (_) { /* the card shows as drawn */ } });
+                        list.dispatchEvent(new CustomEvent('ovk:page', { bubbles: true, detail: { added: added.length, href: url.href } }));
+                    })
+                    .catch(() => { io.disconnect(); })   // the link stays: a press goes to the page itself
+                    .then(() => { busy = false; link.removeAttribute('aria-busy'); link.classList.remove('is-loading'); });
+            }, { rootMargin: '800px 0px' });
+            io.observe(link);
         });
         // Menus: one open at a time; a click elsewhere or Escape closes them.
         all('details.ovk-more').forEach((d) => {
