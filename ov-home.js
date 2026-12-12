@@ -2861,6 +2861,41 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
      * 11-30: a robot restarted four times drew "alex, alex and 6 more went live" over eight chips, each go-live and each
      * "N people watched" card its own). The chip says the titles once, the times, and the most who watched at once.
      */
+    /**
+     * A run of a site's updates (12-12, the owner circling eight "Every site, 4.4xx.0: …" cards: "improve to be less spam
+     * somehow, consolidate"): one card that says how many and from where, a row each (its version a chip, its words, its
+     * views), the first four shown and the rest a tap away. Each row opens its own update.
+     */
+    function updatesCard(items) {
+        const first = items[0];
+        const box = h('div', 'ovfd-card ovfd-updates');
+        const head = h('div', 'ovfd-head');
+        const face = h('span', 'ovfd-face is-site'); face.append(appFace(first.site || 'ov'));
+        const who = h('span', 'ovfd-who');
+        who.append(h('b', '', `${items.length} updates`));
+        const meta = h('small', ''); meta.append(siteIcon(first.site || 'ov', 18), document.createTextNode(' '));
+        joinMeta(meta, [siteNames(first), when(first.at)]);
+        who.append(meta); head.append(face, who); box.append(head);
+        const ol = h('ol', 'ovfd-ups');
+        items.forEach((x, i) => {
+            const li = h('li', i >= 4 ? 'is-more' : '');
+            const a = h('a', 'ovfd-up'); a.href = safe(x.url);
+            const t = String(x.title || '').replace(/\s+/g, ' ').trim();
+            const m = /^(.{0,40}?),?\s*v?(\d+\.\d+\.\d+):\s*(.+)$/.exec(t);
+            if (m) a.append(h('span', 'ovfd-up-v', m[2]));
+            a.append(h('span', 'ovfd-up-t', (m ? m[3] : t).slice(0, 160)));
+            const v = Number(x.counts && x.counts.views) || 0;
+            if (v) { const sv = h('span', 'ovfd-up-n'); sv.append(glyph('eye'), document.createTextNode(count(v))); sv.setAttribute('aria-label', `${num(v)} views`); a.append(sv); }
+            li.append(a); ol.append(li);
+        });
+        box.append(ol);
+        if (items.length > 4) {
+            const more = h('button', 'ovfd-ups-more', `Show ${items.length - 4} more`); more.type = 'button';
+            more.addEventListener('click', () => { box.classList.add('is-open'); more.remove(); });
+            box.append(more);
+        }
+        return box;
+    }
     function livesCard(items) {
         const box = h('div', 'ovfd-card ovfd-lives');
         const head = h('div', 'ovfd-head');
@@ -3199,7 +3234,12 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             // Back-to-back go-lives that are over fold into one card of faces (a wall of "X went live" was the whole feed).
             const past = (x) => x && (x.kind === 'stream' || (x.kind === 'live' && !x.live_now)) && safe(x.url);
             let run = [];
-            const flush = () => { if (run.length >= 2) list.append(livesCard(run)); else run.forEach((x) => add(x, feedCard(x, o))); run = []; decorate(); };
+            // A site's updates in a row, without pictures, fold into one card of rows (12-12: "less spam … consolidate").
+            const updateish = (x) => x && x.kind === 'update' && !(x.media && safe(x.media.thumb)) && safe(x.url);
+            let urun = [];
+            const flushUpdates = () => { if (urun.length >= 3) list.append(updatesCard(urun)); else urun.forEach((x) => add(x, feedCard(x, o))); urun = []; };
+            const flushLives = () => { if (run.length >= 2) list.append(livesCard(run)); else run.forEach((x) => add(x, feedCard(x, o))); run = []; };
+            const flush = () => { flushUpdates(); flushLives(); decorate(); };
             // Date by date (the owner, 11-09): a quiet day line where the day changes. The network's trending cards
             // (no time of their own) sit between, under the day they were woven into.
             // 4.334.0 (the owner, 11-21: "the way everything is organized and listed and ordered is … broken … It needs to be
@@ -3224,7 +3264,10 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             parts.rest.forEach((x) => {
                 if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); add(x.ovfdPulse[0], pulseCard(x.ovfdPulse, o)); return; }
                 if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); add(x.ovfdSame[0], sameCard(x.ovfdSame, o)); return; }
-                mark(x); if (past(x) && !kind) { run.push(x); return; } flush(); add(x, feedCard(x, o));
+                mark(x);
+                if (past(x) && !kind) { flushUpdates(); run.push(x); return; }
+                if (updateish(x) && !kind) { flushLives(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
+                flush(); add(x, feedCard(x, o));
             });
             flush();
             if (glimpse) { while (list.children.length > glimpse) list.lastElementChild.remove(); }
@@ -3368,6 +3411,19 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 @keyframes ovfd-onair{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--live,#ef4444) 25%,transparent)}}
 .ovfd-faces{display:flex;flex:none}.ovfd-faces .ovfd-face{width:30px;height:30px;box-shadow:0 0 0 2px var(--bg-secondary,#141a24)}.ovfd-faces .ovfd-face+.ovfd-face{margin-left:-9px}
 .ovfd-lives-row{display:flex;flex-wrap:wrap;gap:6px}
+.ovfd-updates{gap:6px}
+.ovfd-ups{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.ovfd-ups>li.is-more{display:none}.ovfd-updates.is-open .ovfd-ups>li.is-more{display:block;animation:ovfd-up-in .24s cubic-bezier(.2,.8,.2,1) both}
+.ovfd-up{display:flex;align-items:center;gap:10px;min-height:42px;padding:3px 8px;border-radius:12px;color:inherit;text-decoration:none;min-width:0}
+@media (hover:hover){.ovfd-up:hover{background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}}
+.ovfd-up:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:1px}
+.ovfd-up-v{flex:none;font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;padding:2px 7px;border-radius:999px;color:var(--accent-light,#93c5fd);background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent)}
+.ovfd-up-t{flex:1;min-width:0;font-size:13.5px;font-weight:650;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ovfd-up-n{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--text-muted,#93a0b4);font-variant-numeric:tabular-nums}
+.ovfd-up-n .ovfd-gl{width:15px;height:15px}
+.ovfd-ups-more{all:unset;box-sizing:border-box;justify-self:start;min-height:40px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:700;color:var(--accent-light,#93c5fd);cursor:pointer}
+.ovfd-ups-more:focus-visible{outline:2px solid var(--accent,#3b82f6)}
+@keyframes ovfd-up-in{from{opacity:0;transform:translateY(calc(-4px * var(--ov-move,1)))}to{opacity:1;transform:none}}
 .ovfd-lives .ovfd-who b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
 .ovfd-pill{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:36px;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent);color:inherit;text-decoration:none;font-size:13px;line-height:1.2}
 .ovfd-pill b{flex:none;font-weight:700}.ovfd-pill span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted,#93a0b4)}
@@ -3540,6 +3596,12 @@ html[data-ov-motion=off] :is(.ovfd-chip,.ovfd-act-b){transition:none}
 .ovs-list .ovfd>.ovfd-examples,.ovs-list .ovfd>.ovfd-chips{margin-left:-10px;margin-right:-10px;padding-left:10px;padding-right:10px;scroll-padding-inline:10px}
 /* The sticky row sticks to the list's very top, over its 6 px padding (cards showed through that gap while scrolling). */
 .ovs-list .ovfd>.ovfd-chips{top:-6px}
+/* 12-12 (the owner: "make taller, less margin top/bot"): the two rows above the cards sit close (they took 110 px of a
+   phone's screen before the first card); the cards start sooner. */
+.ovs-list .ovfd>.ovfd-examples{padding-top:0;padding-bottom:2px}
+.ovs-list .ovfd>.ovfd-chips{padding-top:4px;padding-bottom:4px}
+.ovs-list .ovfd .ovfd-list{padding-top:0}
+.ovs-list .ovfd .ovfd-day{margin-top:2px}
 `;
         document.head.appendChild(st);
     }

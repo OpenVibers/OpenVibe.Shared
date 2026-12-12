@@ -2,6 +2,10 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **The Feed folds a run of a site's updates into one card** (the owner, 12-12, circling eight "Every site, 4.4xx.0"
+  cards: "improve to be less spam somehow, consolidate"): three or more in a row from one site, without pictures, are
+  "8 updates · OpenVibe.Design" with a row each (its version as a chip, its words, its views), four shown and "Show 4
+  more"; each row opens its own update. The rows above the cards sit closer ("make taller, less margin top/bot").
 - **The Feed's cards: views, replies and share are one row under the card, its full width** (the owner's phone, 12-12:
   "use full width", "move views x comment share here", "fix align", "improve style"). Views are its first cell (said
   once; a card the person saw still says one more), who watched it live its own cell with a people face (not a second
