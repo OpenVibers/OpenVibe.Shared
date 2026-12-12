@@ -216,7 +216,8 @@
             setTimeout(() => { if (b) b.remove(); media.classList.remove('ov-gated', 'ov-gate-opening'); }, 520);
         } else { if (b) b.remove(); media.classList.remove('ov-gated', 'ov-gate-opening'); }
     }
-    const motionOff = () => doc.documentElement.getAttribute('data-ov-motion') === 'off' || (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches && !doc.documentElement.getAttribute('data-ov-motion'));
+    // Only Off stops motion; a device that asks for less gets Calm (the CSS above), never a cut.
+    const motionOff = () => doc.documentElement.getAttribute('data-ov-motion') === 'off';
     const asked = new WeakSet();
     function apply(scope, animate) {
         const base = scope && scope.querySelectorAll ? scope : doc;
@@ -427,7 +428,7 @@ html[data-ov-motion=calm] .ov-gate-pop{--ov-gate-from:4px}
 html[data-ov-motion=calm] .ov-gate-ring{animation-iteration-count:2}
 html[data-ov-motion=off] .ov-gate-pop,html[data-ov-motion=off] .ov-gate-scrim,html[data-ov-motion=off] .ov-gated>*{transition:none!important}
 html[data-ov-motion=off] .ov-gate-ring,html[data-ov-motion=off] .ov-gate-sigil{animation:none!important}
-@media (prefers-reduced-motion:reduce){html:not([data-ov-motion]) .ov-gate-ring{animation:none}html:not([data-ov-motion]) .ov-gate-pop{transition-duration:.01s}}
+@media (prefers-reduced-motion:reduce){html:not([data-ov-motion]) .ov-gate-ring{animation-iteration-count:2}html:not([data-ov-motion]) .ov-gate-pop{--ov-gate-from:4px}}
 @media (forced-colors:active){.ov-gate-pop{border:2px solid CanvasText}.ov-gate-yes{border:2px solid ButtonText}}`;
     function injectCSS() {
         if (doc.getElementById('ov-gate-css')) return;
