@@ -196,7 +196,11 @@
         function preview(art, name) {
             const p = el('div', 'ov-wallet-preview');
             if (art && /^med_[0-9A-HJKMNP-TV-Z]{26}$/.test(art.media_id || '')) {
-                const img = el('img'); img.src = `https://openvibe.media/o/${art.media_id}`; img.alt = name; img.loading = 'lazy'; p.append(img);
+                // The drawn picture as Media's 96 px raster (4.410.0): the stored SVGs carried xmlns twice (SDK 0.206.0 fixes the
+                // cleaner), which no browser draws; Media's renderer does. A picture that still fails shows the item's emoji.
+                const img = el('img'); img.src = `https://openvibe.media/o/${art.media_id}?w=96`; img.alt = ''; img.width = 48; img.height = 48; img.loading = 'lazy'; img.decoding = 'async';
+                img.onerror = () => { img.remove(); if (art.emoji) p.textContent = String(art.emoji).slice(0, 12); else p.append(el('span', 'ov-wallet-sample', name)); };
+                p.append(img);
             } else if (art && art.emoji) p.textContent = String(art.emoji).slice(0, 12);
             else { p.append(el('span', 'ov-wallet-sample', name)); if (art && /rainbow|neon|galaxy/.test(art.token || '')) p.classList.add('is-rainbow'); }
             return p;

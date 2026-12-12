@@ -25,4 +25,14 @@ names.forEach((name) => {
 const used = [...new Set([...src.matchAll(/\b(?:glyph|empty)\('([a-z]+)'/g), ...src.matchAll(/\bsection\('[^']*', '[^']*', '([a-z]+)'/g)].map((m) => m[1]))];
 assert.ok(used.length >= 6, `the sheet's marks in use (${used.length})`);
 used.forEach((name) => assert.ok(names.includes(name), `glyph('${name}') is in the set`));
+// 12-12 (the owner's phone, Your items: every picture broken): an item's drawn art is Media's raster (?w=96), never the
+// raw SVG (stored with xmlns twice before SDK 0.206.0, which no browser draws), and a failed picture shows the emoji.
+{
+    const fsx = require('fs'), px = require('path');
+    for (const f of ['ov-wallet.js', 'profile-panel.js']) {
+        const src = fsx.readFileSync(px.join(__dirname, '..', f), 'utf8');
+        require('assert').ok(/openvibe\.media\/o\/\$\{[a-z.]+media_id\}\?w=96`/.test(src), `${f}: the item picture is the raster`);
+        require('assert').ok(/img\.onerror = \(\) => \{ img\.remove\(\);/.test(src), `${f}: a failed picture falls back`);
+    }
+}
 console.log(`wallet-glyphs: ${names.length} marks, all the registry's; ${used.length} used`);

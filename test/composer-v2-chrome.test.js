@@ -206,6 +206,10 @@ window.reply = C.mount(document.getElementById('d'), { preset: 'comment', id: 'r
         assert.match(await page.evaluate(`document.querySelector('#g1 textarea').value`), /https:\/\/github\.com\/ada\/goal-bar $/, 'Enter puts the first one\'s address in the box');
         assert.equal(await page.evaluate(`document.querySelector('#g1 .ovc-repo').hidden`), true, 'and the panel goes');
 
+        // 12-12 (the owner: "+ and emoji stick out too much"): the tools rest flat (no fill, no shadow); Send keeps its own.
+        const rest = await page.evaluate(`(() => { const b = document.querySelector('.ovc-v2 .ovt-c-tools .ovt-btn'); const cs = b && getComputedStyle(b); const s = document.querySelector('.ovc-v2 .ovt-send'); return b ? { img: cs.backgroundImage, shadow: cs.boxShadow, send: s ? getComputedStyle(s).backgroundImage : null } : null; })()`);
+        assert.ok(rest && rest.img === 'none' && rest.shadow === 'none', `a tool at rest is flat (${JSON.stringify(rest)})`);
+        assert.ok(rest.send && rest.send !== 'none', 'Send keeps its lit look');
         // Nothing is wider than the phone.
         assert.equal(await page.evaluate(`document.documentElement.scrollWidth`), 390);
         await page.close();

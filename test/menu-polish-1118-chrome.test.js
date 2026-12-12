@@ -115,6 +115,12 @@ const server = http.createServer((req, res) => {
             const x = await p.evaluate("(() => { const l = document.querySelector('.ovs.is-open .ovt-line'); const r = l && l.querySelector('.ovt-run'); return l ? { long: l.classList.contains('is-long'), x: r ? new DOMMatrix(getComputedStyle(r).transform).m41 : 0, text: l.textContent } : null; })()");
             assert.ok(x && x.long && x.x < -8 && /^Deep dive/.test(x.text), `the long suggestion slides to show its end (${JSON.stringify(x)})`);
         }, { timeout: 9000 });
+        // 12-12 (Tips, "…ecklist"): a suggestion a little too long gets smaller type and shows whole, still.
+        await p.evaluate("(() => { const i = document.querySelector('.ovs.is-open .ovs-input'); window.OVTrending.attach(i, { items: [{ query: 'Make a weekly gym checklist', pre: '' }] }); window.OVTrending.update && window.OVTrending.update(i); return 1; })()");
+        await h.eventually(async () => {
+            const y = await p.evaluate("(() => { const l = document.querySelector('.ovs.is-open .ovt-line'); const r = l && l.querySelector('.ovt-run'); return l && r ? { cw: l.clientWidth, rw: Math.round(r.getBoundingClientRect().width), long: l.classList.contains('is-long'), text: l.textContent, fs: parseFloat(getComputedStyle(r).fontSize), fits: r.getBoundingClientRect().width <= l.clientWidth + 4 } : null; })()");
+            assert.ok(y && /checklist/.test(y.text) && !y.long && y.fits && y.fs >= 14, `a near-fit suggestion shows whole at 14 px or more (${JSON.stringify(y)})`);
+        }, { timeout: 9000 });
 
         // You → Alerts: one search, Unread on the slim bar, "AI", the severity in the meta line.
         await p.evaluate("document.querySelector('.ovs [data-tab=\"you\"]').click(), 1");

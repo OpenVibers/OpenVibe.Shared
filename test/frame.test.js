@@ -6,7 +6,7 @@ const frame = require('../frame');
 assert.throws(() => require('../chrome-ssr'), /Cannot find module/, 'the chrome-ssr alias is gone (2.0.0)');
 
 const home = frame.shipped({ service: 'wiki', title: 'Recently shipped on OpenVibe.Wiki <x>' });
-assert.ok(home.includes('data-ov-shipped="latest" data-service="wiki" href="/updates"'));
+assert.ok(!home.includes('data-ov-shipped="latest"'), 'no latest card above the list: its first row is the same change, and the footer has it (12-12)');
 assert.ok(home.includes('data-ov-shipped="list" data-service="wiki" data-limit="5" data-more="/updates"'));
 assert.ok(home.includes('data-title="Recently shipped on OpenVibe.Wiki &lt;x&gt;"'), 'title escaped');
 assert.ok(home.includes('<noscript><p><a href="/updates">'), 'a plain link without JavaScript');

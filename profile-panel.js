@@ -90,10 +90,11 @@
         const box = el('span', 'ovpp-art');
         if (a.media_id && MEDIA_ID.test(String(a.media_id))) {
             const img = el('img');
-            img.src = `https://openvibe.media/o/${a.media_id}`;
+            img.src = `https://openvibe.media/o/${a.media_id}?w=96`;   // the raster (4.410.0: the stored SVGs had xmlns twice)
             img.alt = '';
             img.loading = 'lazy';
             img.width = 28; img.height = 28;
+            img.onerror = () => { img.remove(); box.textContent = String(a.emoji || '\u25c6').slice(0, 8); };
             box.appendChild(img);
         } else box.textContent = String(a.emoji || '\u25c6').slice(0, 8);
         box.setAttribute('aria-hidden', 'true');

@@ -56,9 +56,17 @@
     const ACCENT = 'var(--accent-light,var(--accent,#3b82f6))';
     const BORDER = 'var(--border,rgba(127,127,127,.25))';
     const CSS = [
-        `.ov-shipped-latest{display:inline-flex;align-items:center;gap:7px;padding:6px 14px;border-radius:999px;font-size:.8rem;text-decoration:none;color:${MUTED};background:color-mix(in srgb,var(--bg-secondary,#111827) 70%,transparent);border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 22%,transparent);max-width:min(640px,100%);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}`,
-        `.ov-shipped-latest:hover{border-color:var(--accent,#3b82f6);color:${TEXT}}.ov-shipped-latest svg{flex:none;color:var(--accent,#3b82f6)}`,
-        `.ov-shipped-latest b{color:${TEXT};font-weight:600;overflow:hidden;text-overflow:ellipsis;min-width:0}`,
+        // 4.410.0 (the owner's phone, 12-12: "small and awkward pos and styles", "improve or redesign"): a small card, not a
+        // pill of loose words: the rocket in its tile, "Shipped · 7m ago" above the change in plain words (no "(#580)"),
+        // a chevron; one line for the change on a wide screen, up to two on a phone.
+        `.ov-shipped-latest{display:inline-grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:7px 12px 7px 7px;border-radius:14px;font-size:.8rem;line-height:1.3;text-decoration:none;text-align:left;color:${MUTED};background:color-mix(in srgb,var(--bg-secondary,#111827) 72%,transparent);border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 22%,transparent);max-width:min(560px,100%);min-width:0;box-sizing:border-box;white-space:normal;transition:border-color .2s ease,transform .2s ease,box-shadow .2s ease}`,
+        `.ov-shipped-latest:hover,.ov-shipped-latest:focus-visible{border-color:var(--accent,#3b82f6);color:${TEXT};box-shadow:0 6px 18px -10px color-mix(in srgb,var(--accent,#3b82f6) 60%,transparent)}`,
+        `@media (hover:hover){.ov-shipped-latest:hover{transform:translateY(-1px)}}html[data-ov-motion=off] .ov-shipped-latest{transition:none;transform:none}`,
+        `.ov-shipped-ic{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,var(--accent,#3b82f6) 15%,transparent);color:var(--accent-light,var(--accent,#3b82f6))}.ov-shipped-ic svg{width:16px;height:16px}`,
+        `.ov-shipped-txt{display:flex;flex-direction:column;min-width:0;gap:1px}.ov-shipped-when{font-size:.75rem;color:${MUTED};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
+        `.ov-shipped-latest b{color:${TEXT};font-weight:600;font-size:.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}`,
+        `.ov-shipped-go{flex:none;width:16px;height:16px;color:${MUTED};opacity:.75}`,
+        `@media (max-width:560px){.ov-shipped-latest{display:grid;width:100%}.ov-shipped-latest b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere}}`,
         '[data-ov-shipped][hidden],.ov-shipped[hidden],.ov-shipped-latest[hidden]{display:none!important}',
         '.ov-shipped-home{display:grid;gap:12px;justify-items:start;margin:16px 0;min-width:0}.ov-shipped-home>.ov-shipped{justify-self:stretch}',
         `.ov-shipped-n{margin-left:2px;white-space:pre;font-size:.78em;font-weight:600;font-variant-numeric:tabular-nums}`,
@@ -164,6 +172,15 @@
         t.addEventListener('focus', title, { once: true });
         return t;
     }
+    function chevron() {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        for (const [k, v] of Object.entries({ class: 'ov-shipped-go', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+        const p = document.createElementNS(ns, 'path');
+        p.setAttribute('d', 'M9 6l6 6-6 6');
+        svg.appendChild(p);
+        return svg;
+    }
     function rocket() {
         const ns = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(ns, 'svg');
@@ -264,12 +281,15 @@
         node.classList.add('ov-shipped-latest');
         const href = localHref(o.href) || (node.tagName === 'A' && node.getAttribute('href')) || null;
         if (node.tagName === 'A' && href) node.setAttribute('href', href);
-        node.appendChild(rocket());
-        node.appendChild(document.createTextNode(o.service ? ' shipped ' : ` ${siteName(e.service)} shipped `));
-        node.appendChild(timeEl(e.deployed_at));
-        node.appendChild(document.createTextNode(': '));
-        node.appendChild(el('b', {}, e.subject));
-        node.title = e.subject;
+        const subject = plainSubject(e) || String(e.subject);   // no "(#580)", no leading site name (4.410.0)
+        const ic = el('span', { class: 'ov-shipped-ic' });
+        ic.appendChild(rocket());
+        const when = el('span', { class: 'ov-shipped-when' }, o.service ? 'Shipped · ' : `${siteName(e.service)} shipped · `);
+        when.appendChild(timeEl(e.deployed_at));
+        const txt = el('span', { class: 'ov-shipped-txt' });
+        txt.append(when, el('b', {}, subject));
+        node.append(ic, txt, chevron());
+        node.title = subject;
         keepFocusPlace(() => {
             node.hidden = false;
             if (node.style && node.style.display === 'none') node.style.display = '';

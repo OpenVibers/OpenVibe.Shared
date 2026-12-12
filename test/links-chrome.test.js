@@ -32,6 +32,7 @@ const page = (motion) => `<!doctype html><html lang="en"${motion ? ` data-ov-mot
 <p class="site"><a id="site" href="/s">The site's own colour</a></p>
 <p class="cta"><a id="cta" href="/go">Start</a></p>
 <ul><li><a id="li" href="/l">A list link outside prose</a></li></ul>
+<article class="ovfd"><div class="ovfd-who"><small><a id="feedl" href="/@alex">@alex</a></small></div></article>
 </main>
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: [], networkLinks: false, countViews: false, notifications: false }); });</script>
 </body></html>`;
@@ -43,7 +44,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(404); return res.end();
 });
 
-const LOOK = `(() => Object.fromEntries(['prose', 'comp', 'navl', 'site', 'cta', 'li'].map((id) => { const c = getComputedStyle(document.getElementById(id));
+const LOOK = `(() => Object.fromEntries(['prose', 'comp', 'navl', 'site', 'cta', 'li', 'feedl'].map((id) => { const c = getComputedStyle(document.getElementById(id));
     return [id, { color: c.color, deco: c.textDecorationLine, layers: (c.backgroundImage.match(/linear-gradient/g) || []).length, size: c.backgroundSize, transition: c.transitionProperty, outline: c.outlineStyle }]; })))()`;
 
 (async () => {
@@ -62,7 +63,7 @@ const LOOK = `(() => Object.fromEntries(['prose', 'comp', 'navl', 'site', 'cta',
         assert.deepStrictEqual([s.prose.deco, s.prose.layers, s.prose.size], ['none', 3, '0% 2px, 100% 1px, 100% 0%'], `its own lines, resting (${JSON.stringify(s.prose)})`);
         assert.ok(/background-size/.test(s.prose.transition), 'the sweep moves');
         // Components, navs, list links outside prose: untouched.
-        for (const id of ['comp', 'navl', 'li']) assert.strictEqual(s[id].layers, 0, `${id} keeps its own look (${JSON.stringify(s[id])})`);
+        for (const id of ['comp', 'navl', 'li', 'feedl']) assert.strictEqual(s[id].layers, 0, `${id} keeps its own look (${JSON.stringify(s[id])})`);   // feedl: a feed card's head (12-12)
         // A site's own colour and a button-like link keep theirs: zero specificity.
         assert.strictEqual(s.site.color, 'rgb(1, 2, 3)', 'a site\'s own link colour wins');
         assert.deepStrictEqual([s.site.deco, s.site.layers], ['none', 3], 'and the lines are still ours');
