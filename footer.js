@@ -123,6 +123,8 @@
     // Tool subdomains have no site of their own; brandFor names them "<Sub>.OpenVibe.Tools".
     const TOOL_FAMILIES = new Set(['dev', 'net', 'img', 'audio', 'docs', 'text', 'yt']);
 
+    // How OpenVibe works, plainly (4.414.0): one page for the whole network, on openvibe.network.
+    const HOW = '<a href="https://openvibe.network/how-it-works">How OpenVibe works</a>';
     const LEGAL = [
         { key: 'terms', name: 'Terms of Service', path: '/tos', fallback: 'https://openvibe.live/tos' },
         { key: 'privacy', name: 'Privacy Policy', path: '/privacy', fallback: 'https://openvibe.live/privacy' },
@@ -336,7 +338,7 @@
                     ${(c.links[0] ? c.links[0].items.slice(0, 3) : []).map(linkTag).join('')}
                     <a href="${NETWORK_URL}" target="_blank" rel="noopener">Network</a>
                     ${c.shipped === false ? '' : `<a href="${esc(updatesHref(c))}">Updates</a>`}
-                    ${LEGAL.map(l => `<a href="${esc(legalHref(l, c))}">${esc(l.name.replace(' of Service', '').replace(' Policy', ''))}</a>`).join('')}
+                    ${HOW}${LEGAL.map(l => `<a href="${esc(legalHref(l, c))}">${esc(l.name.replace(' of Service', '').replace(' Policy', ''))}</a>`).join('')}
                     ${reportLink()}
                 </nav>
                 ${shippedLine(c)}
@@ -377,8 +379,8 @@
                     <a class="ovf-more" href="${NETWORK_URL}/sites" target="_blank" rel="noopener">Everything else ${icon('arrow')}</a>`, networkLinks.length + 1) : ''}
                 ${popular.length ? fold('Popular tools', 'Popular tools', `${popular.slice(0, 6).concat(discover.slice(0, 2)).map(linkTag).join('')}
                     <a class="ovf-more" href="https://openvibe.tools/all-tools">All tools ${icon('arrow')}</a>`, Math.min(popular.length, 6) + Math.min(discover.length, 2) + 1) : ''}
-                ${fold('Legal', 'Legal', `${LEGAL.map(l => `<a href="${esc(legalHref(l, c))}">${esc(l.name)}</a>`).join('')}
-                    ${reportLink()}`, LEGAL.length + 1)}
+                ${fold('Legal', 'Legal', `${HOW}${LEGAL.map(l => `<a href="${esc(legalHref(l, c))}">${esc(l.name)}</a>`).join('')}
+                    ${reportLink()}`, LEGAL.length + 2)}
             </div>
             ${compact ? '' : `<div class="ovf-account" id="ovf-account" hidden></div>
             <div class="ovf-bar">
@@ -386,7 +388,7 @@
                 ${shippedLine(c)}
                 <span class="ovf-legal-inline">
                     ${c.shipped === false ? '' : `<a href="${esc(updatesHref(c))}">Updates</a>`}
-                    ${LEGAL.map(l => `<a href="${esc(legalHref(l, c))}">${esc(l.name.replace(' of Service', '').replace(' Policy', ''))}</a>`).join('')}
+                    ${HOW}${LEGAL.map(l => `<a href="${esc(legalHref(l, c))}">${esc(l.name.replace(' of Service', '').replace(' Policy', ''))}</a>`).join('')}
                 </span>
             </div>`}
         </div>`;

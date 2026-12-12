@@ -7,7 +7,7 @@ const legal = require('../legal');
 const site = { id: 'network', service: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' };
 const text = (kind) => legal.article(kind, site).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-assert.deepStrictEqual(legal.PATHS, ['/terms', '/privacy', '/dmca', '/refunds', '/contact']);
+assert.deepStrictEqual(legal.PATHS, ['/terms', '/privacy', '/dmca', '/refunds', '/contact', '/how-it-works']);
 assert.strictEqual(legal.TITLES.refunds, 'Refund Policy');
 assert.strictEqual(legal.TITLES.contact, 'Contact');
 
