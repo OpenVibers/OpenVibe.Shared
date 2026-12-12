@@ -32,13 +32,13 @@ const UPDATED_TEXT = 'September 18, 2026';
 const PROFILE_UPDATED = { public: ['2026-11-03', 'November 3, 2026'], service: ['2026-11-03', 'November 3, 2026'] };
 const updatedOf = (profile, kind) => KIND_UPDATED[kind] || PROFILE_UPDATED[profile] || [UPDATED, UPDATED_TEXT];
 const CONTACT = 'dmca@openvibe.live';
-const PATHS = ['/terms', '/privacy', '/dmca', '/refunds', '/contact'];
-const TITLES = { terms: 'Terms of Service', privacy: 'Privacy Policy', dmca: 'DMCA & Copyright', refunds: 'Refund Policy', contact: 'Contact' };
+const PATHS = ['/terms', '/privacy', '/dmca', '/refunds', '/contact', '/how-it-works'];
+const TITLES = { terms: 'Terms of Service', privacy: 'Privacy Policy', dmca: 'DMCA & Copyright', refunds: 'Refund Policy', contact: 'Contact', 'how-it-works': 'How OpenVibe works' };
 // The one inbox for people, businesses and payment processors (12-05). The location is public at city level only.
 const CONTACT_EMAIL = 'Contact@OpenVibe.Network';
 const LOCATION = 'Arlington, Washington, United States';
 // Refunds and Contact were written on this day; the older documents keep their own dates.
-const KIND_UPDATED = { refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'] };
+const KIND_UPDATED = { refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-12', 'December 12, 2026'] };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const has = (site, ...profiles) => profiles.includes(site.profile);
@@ -217,14 +217,51 @@ function contact(site) {
     ];
 }
 
-const BUILDERS = { terms, privacy, dmca, refunds, contact };
+/**
+ * How OpenVibe works, plainly (4.414.0, the owner, 12-12: "make sure we're clear, transparent … not just look like, but
+ * we are the good guys", after a stream's chat called an opt-in feature "residential IP proxying" and asked whether a
+ * viewer was "opted into GPU sharing"). One page for the whole network, the same on every site: what a page does on
+ * your device, where OpenVibe runs, what OpenVibe Link can share and only when you choose to, and money.
+ * Every statement is backed by code: the browser side (no compute or relay code in any site), Link's sandboxes and
+ * their network (OpenVibe.Link docs/computer.md "desk_egress: public", docs/worker.md), the switches and their
+ * defaults (OpenVibe.Network public/js/my/machines.js, server/link/page.js "Use my computer's internet"), community AI
+ * (OpenVibe.Link docs/ai.md "Offer to the network": off by default, idle only, labelled Community, the machine sees
+ * the prompt), hosting (the privacy policy's "Who we share with").
+ */
+function howItWorks() {
+    const S = [];
+    S.push(['The short version', P(`OpenVibe is an independent, open-source project: live streaming, chat, tools, games and more, built in the open. All of its code is public at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. It is a community project, built and paid for out of pocket by the person who started it, not a company chasing growth, and the hope is to make it a nonprofit.`) + UL([
+        '<b>Visiting a site never uses your computer for anyone else.</b> A page works like any website: it plays video, shows chat and runs in your tab. It does not compute for other people, mine anything, or pass anyone\'s traffic through your connection.',
+        '<b>Nothing of yours is shared unless you turn it on.</b> Sharing a computer is only possible with OpenVibe Link, a separate app you install yourself, and every kind of sharing is its own switch that starts off.',
+        '<b>Your information is not for sale.</b> We do not sell or rent personal information, we do not share it for advertising, and we do not run advertising trackers (see the <a href="/privacy">Privacy Policy</a>).',
+        '<b>You can check all of this.</b> The code is public. Anything on this page that is ever not true is a bug, and we want to hear about it.',
+    ])]);
+    S.push(['What a page does on your device', P(
+        'Your browser downloads the page and runs it, as on any site. On a stream that means playing the video, which uses your graphics chip the same way any video site does, and stops when you close the tab. You can watch it yourself: in Chrome, the task manager (Shift+Esc on Windows and Linux) shows what each tab uses.',
+        'A page never installs anything. The only OpenVibe software that can share your computer with other people is OpenVibe Link, and only if you install it and switch sharing on.')]);
+    S.push(['Where OpenVibe runs', P(
+        'On computers the project runs itself: some at home and some rented in data centres (OVH, in the United States), with Cloudflare in front for security and delivery. Work goes wherever it runs best and cheapest, which keeps costs low and prices fair. People can also choose to add their own computers, as below.')]);
+    S.push(['Sharing your computer, only if you choose to', P(
+        'OpenVibe Link connects your own computers, phones and robots to your account: your robot drives on your stream, your coding tasks run on your own machine, your own AI models answer you. Out of the box it works for you alone. Every way of sharing a computer with other people is set up on that computer itself; running their tasks and lending browsers or desktops also need their switch on <a href="https://openvibe.link/">openvibe.link</a> (Your machines, For other people). Each can be switched off at any time.') + UL([
+        '<b>Run other people\'s coding tasks, agents and tools.</b> Each runs in a locked box of its own on your computer, as a separate user with its own files. It never sees your files, your sign-ins or your keys. Tasks and agents reach the public internet through your connection, never your home network; tools get no network at all.',
+        '<b>Lend browsers or desktops to other people\'s agents.</b> Each is a separate browser or desktop in its own locked box, never yours, with no way into your files or your home network. Its visits go out through your internet connection, so the websites it opens see your connection\'s address for those visits. Turn this on only if you are fine with that.',
+        '<b>Share your AI models.</b> Your computer answers only people who chose community computers for their request, and every answer is labelled Community. It sees their prompts and nothing of yours, it can earn you credits, and by default it pauses while you use the computer.',
+        '<b>Use your computer\'s internet for your own agents.</b> Not sharing at all: your own agents browse from your home connection instead of a data centre, so sites treat them more like you. It is off by default, with a monthly limit and a list of sites that always skip it.',
+    ]) + P('None of these turn on by themselves, and switching one off stops new work going to that computer from then on.')]);
+    S.push(['Money', P(
+        'Watching, chatting and most tools are free. Some things cost real money to run, like AI models and rented graphics cards; those are paid with credits (Vibes), priced to cover what they cost plus a small margin that goes to keeping OpenVibe running.')]);
+    S.push(['Questions', P(`Ask in any OpenVibe chat, open a ticket on <a href="https://openvibe.help/">openvibe.help</a>, or write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`)]);
+    return S;
+}
+
+const BUILDERS = { terms, privacy, dmca, refunds, contact, 'how-it-works': howItWorks };
 
 /** { title, description, sections: [[heading, html]], updated } for one document of one site. */
 function build(kind, site) {
     if (!BUILDERS[kind]) throw new Error('Unknown legal document: ' + kind);
     const s = Object.assign({ profile: 'info' }, site);
     return { kind, title: `${TITLES[kind]} — ${s.name}`, heading: TITLES[kind],
-        description: { terms: `The rules for using ${s.name}, in plain language.`, privacy: `What ${s.name} collects, why, and the choices you have.`, dmca: `How to report copyright infringement on ${s.name}, and how to respond to a report.`, refunds: `How refunds work for purchases on ${s.name} and every OpenVibe site.`, contact: `How to reach the people behind ${s.name}: support, business, security, abuse and copyright.` }[kind],
+        description: { 'how-it-works': 'What OpenVibe is, what a page does on your device, where it runs, and what can be shared, only if you choose to.', terms: `The rules for using ${s.name}, in plain language.`, privacy: `What ${s.name} collects, why, and the choices you have.`, dmca: `How to report copyright infringement on ${s.name}, and how to respond to a report.`, refunds: `How refunds work for purchases on ${s.name} and every OpenVibe site.`, contact: `How to reach the people behind ${s.name}: support, business, security, abuse and copyright.` }[kind],
         updated: updatedOf(s.profile, kind)[0], updatedText: updatedOf(s.profile, kind)[1], sections: BUILDERS[kind](s) };
 }
 

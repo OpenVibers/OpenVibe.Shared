@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.414.0 - 2026-12-12
+
+- **How OpenVibe works, plainly** (`legal.js`, `footer.js`; the owner: "make sure we're clear, transparent … we are the
+  good guys"): a page for the whole network at `/how-it-works` beside Terms and Privacy, linked from every footer
+  (the network's copy on openvibe.network). What a page does on your device (plays the video, never computes for
+  anyone else or relays anyone's traffic), where OpenVibe runs, what OpenVibe Link can share and only when you switch it
+  on (a lent browser's visits use your connection; community AI sees prompts and is labelled), money, and that the code
+  is public and the project is community-run and self-funded. Every claim is backed by code, listed in the source.
+- **A glimpse's hidden chip bar is hidden** (`ov-home.js`): `.ovfd-chips{display:flex}` beat `[hidden]`, an empty
+  16 px strip over the cards on Network's and Community's home glimpses.
+
 ## 4.413.0 - 2026-12-12
 
 - **The menu's first door fits a long name** (`search.js`; seen at 390 px on openvibe.live after 4.412.0: the roll's
