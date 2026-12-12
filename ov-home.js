@@ -3619,6 +3619,11 @@ html[data-ov-motion=off] :is(.ovfd-chip,.ovfd-act-b){transition:none}
 .ovs-list .ovfd>.ovfd-examples,.ovs-list .ovfd>.ovfd-chips{margin-left:-10px;margin-right:-10px;padding-left:10px;padding-right:10px;scroll-padding-inline:10px}
 /* The sticky row sticks to the list's very top, over its 6 px padding (cards showed through that gap while scrolling). */
 .ovs-list .ovfd>.ovfd-chips{top:-6px}
+/* 12-12 (ui-note #633, the menu Feed at 390 px: "the Videos chip extends past the right edge, cutting its label"): a row
+   that scrolls sideways says so. Its end fades into the panel (a sticky veil at the row's end, the row's own colour), so
+   a cut label reads as "more this way"; the veil takes no taps and no room. */
+.ovfd-chips::after{content:"";position:sticky;right:-4px;flex:0 0 28px;margin-left:-28px;align-self:stretch;pointer-events:none;background:linear-gradient(to right,transparent,var(--bg-secondary,#141a24) 85%)}
+.ovfd-examples{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
 /* 12-12 (the owner: "make taller, less margin top/bot"): the two rows above the cards sit close (they took 110 px of a
    phone's screen before the first card); the cards start sooner. */
 .ovs-list .ovfd>.ovfd-examples{padding-top:0;padding-bottom:2px}

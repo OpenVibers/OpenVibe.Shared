@@ -2,6 +2,9 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **The Feed's chip rows say they scroll** (ui-note #633: "the Videos chip extends past the right edge, cutting its
+  label"): the filter row ends in a veil of its own colour and the suggestions row fades out, so a cut label reads as
+  more this way.
 - **Alerts say what is shown and what Mark all read does; a tab click keeps the box closed** (Codex's menu audit,
   ui-notes #635 #636): "Showing 30 of 77 unread" while more load ("77 unread" once all are there); "Clear all" is "Mark
   all read" (every alert, every tab); a tab click keeps focus on the tab, so You opens on the profile and Alerts, not
