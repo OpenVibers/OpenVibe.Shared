@@ -4,7 +4,7 @@
 //   footer(cfg)        the full shared footer (HTML + CSS); the browser's footer.js renders into the same element
 //   noscriptNav(site)  a plain navigation bar inside <noscript>: the JavaScript navbar cannot exist without
 //                      scripts, so visitors who block them (and text browsers) still get the brand and the network
-//   shipped(opts)      a home page's "shipped" block: the "🚀 shipped X ago" pill and the recent changes,
+//   shipped(opts)      a home page's "shipped" block: the recent changes (4.410.0: no pill above them; the footer has it),
 //                      filled by shipped.js; without JavaScript, a link to the update log
 //   updatesBody(opts)  the body of a site's /updates page (the full log; openvibe.network's server-rendered
 //                      log is the no-JavaScript fallback)
@@ -39,8 +39,9 @@ const svc = (s) => (SERVICE_RE.test(String(s || '')) ? String(s) : '');
 function shipped({ service, updates = '/updates', title = null, limit = 5 } = {}) {
     const id = svc(service);
     const n = Math.min(Math.max(parseInt(limit, 10) || 5, 1), 20);
+    // 4.410.0: no "latest" card above the list (the owner, 12-12: "small and awkward pos"): the list's first row is the
+    // same change, and the footer shows it too.
     return `<section class="ov-shipped-home" aria-label="What shipped">`
-        + `<a data-ov-shipped="latest" data-service="${esc(id)}" href="${esc(updates)}" hidden></a>`
         + `<div data-ov-shipped="list" data-service="${esc(id)}" data-limit="${n}" data-more="${esc(updates)}"${title ? ` data-title="${esc(title)}"` : ''} hidden></div>`
         + `<noscript><p><a href="${esc(updates)}">What shipped recently</a></p></noscript>`
         + `</section>`;
