@@ -366,7 +366,16 @@
     function fitLine(line, b) {
         if (!line.isConnected || b.line !== line) return;
         const run = line.firstElementChild;
-        const over = run ? Math.ceil(run.getBoundingClientRect().width - line.clientWidth) : 0;
+        let over = run ? Math.ceil(run.getBoundingClientRect().width - line.clientWidth) : 0;
+        // 4.410.0: smaller type first. A line that fits at down to 14 px is shown whole and still; only a longer one slides
+        // (the owner's phone, 12-12, Tips: the slide's end "…ecklist" read as cut off).
+        for (let k = 0; k < 2 && over > 4 && run; k += 1) {
+            const cur = parseFloat(getComputedStyle(run).fontSize) || 16;   // scaled from what it is now (fitLine runs again on a resize)
+            const size = Math.max(14, Math.floor((cur * (line.clientWidth - 2) / run.getBoundingClientRect().width) * 10) / 10);
+            if (size >= cur) break;
+            run.style.fontSize = `${size}px`;
+            over = Math.ceil(run.getBoundingClientRect().width - line.clientWidth);
+        }
         if (over <= 4 || motion() === 'off') { line.classList.remove('is-long'); b.hold = 0; return; }
         const pass = Math.min(14, Math.max(3.2, (over / 42) / 0.56)) * (motion() === 'calm' ? 1.4 : 1);
         line.classList.add('is-long');

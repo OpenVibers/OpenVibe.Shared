@@ -338,6 +338,10 @@
   font: inherit; font-size: 17px; letter-spacing: normal; color: color-mix(in srgb, currentColor 62%, transparent);
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 18px), transparent); }
 .ovs-field.has-ph-slide .ovs-input::placeholder { color: transparent; }
+/* 4.410.0: a long hint first gets smaller type to fit (down to 14 px), and slides only if it still does not (the owner's
+   phone, 12-12: the slide's end "…ecklist" read as cut off). */
+.ovs-input::placeholder { font-size: var(--ovs-ph-fs, inherit); }
+.ovs-ph { font-size: var(--ovs-ph-fs, 17px); }
 .ovs-field.has-ph-slide .ovs-input:placeholder-shown ~ .ovs-ph { display: flex; }
 .ovs-ph-t { display: inline-block; padding-left: 0; will-change: transform; }
 .ovs-ph-t.is-go { animation: ovs-ph-slide var(--ovs-ph-dur, 8s) cubic-bezier(.45, 0, .55, 1) .9s infinite; }
@@ -1903,6 +1907,12 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         const room = input.clientWidth - padL - padR;
         let width = 0;
         try { phCanvas = phCanvas || document.createElement('canvas'); const g = phCanvas.getContext('2d'); g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; width = g.measureText(text).width; } catch { width = 0; }
+        // Smaller type first: the hint fits whole at down to 14 px (canvas width scales with the size).
+        const base = parseFloat(cs.fontSize) || 17;
+        let size = base;
+        if (text && room > 0 && width > room - 2) size = Math.max(14, Math.floor((base * (room - 2) / width) * 10) / 10);
+        if (size < base) { input.style.setProperty('--ovs-ph-fs', `${size}px`); ph.style.setProperty('--ovs-ph-fs', `${size}px`); width = width * size / base; }
+        else { input.style.removeProperty('--ovs-ph-fs'); ph.style.removeProperty('--ovs-ph-fs'); }
         const over = Math.ceil(width - room + 2);
         if (!text || room <= 0 || over <= 4) { field.classList.remove('has-ph-slide'); t.textContent = ''; t.classList.remove('is-go'); return; }
         ph.style.left = `${input.offsetLeft + padL}px`; ph.style.width = `${room}px`;
