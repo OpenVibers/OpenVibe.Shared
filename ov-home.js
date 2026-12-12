@@ -2621,6 +2621,16 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         if (seen || !live) { const vw = h('span', 'ovfd-act-b is-static ovfd-act-views ovfd-views'); vw.dataset.n = String(seen); vw.append(glyph('eye'), document.createTextNode(count(seen))); vw.setAttribute('aria-label', `${num(seen)} views`); vw.title = `${num(seen)} views`; row.append(vw); }
         // Who watched it live (a stream, its recording): its own cell and face, never a second eye beside the views.
         if (live) { const wt = h('span', 'ovfd-act-b is-static ovfd-act-views'); wt.append(glyph('people'), document.createTextNode(count(live))); wt.setAttribute('aria-label', `${num(live)} watched`); wt.title = `${num(live)} watched it live`; row.append(wt); }
+        // 12-12 (the owner's phone on an ended "went live" card: "live chat data + add chat replay"): its chat, from Network's
+        // ended-stream analytics, a cell that opens the replay (Network points an ended stream's card at /replay/<id>,
+        // where the chat replays beside the recording).
+        const chats = Math.max(0, Number(n.chats) || 0);
+        if (chats) {
+            const ppl = Math.max(0, Number(n.chatters) || 0);
+            const words = `${num(chats)} chat message${chats === 1 ? '' : 's'}${ppl ? ` from ${num(ppl)} ${ppl === 1 ? 'person' : 'people'}` : ''}`;
+            const ch = h('a', 'ovfd-act-b ovfd-act-chat'); ch.href = url; ch.append(glyph('chat'), document.createTextNode(count(chats)));
+            ch.setAttribute('aria-label', `${words}: the chat replay`); ch.title = `${words}: watch it with the chat`; row.append(ch);
+        }
         // 12-11 (the owner: "just stick to just the icon and make it more compact in the corner"): an icon with the count
         // beside it, never a word; the card keeps its words for what it is.
         const reply = h('a', 'ovfd-act-b'); reply.href = `${url}#comments`; reply.append(glyph('reply'), h('span', 'ovfd-act-n', Number(n.comments) > 0 ? count(n.comments) : ''));
@@ -2916,7 +2926,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const name = nameOf(x);
             const key = name.toLowerCase() || safe(x.url);
             let p = people.get(key);
-            if (!p) { p = { name, first: x, url: '', lives: 0, ended: 0, watched: 0, titles: [] }; people.set(key, p); }
+            if (!p) { p = { name, first: x, url: '', lives: 0, ended: 0, watched: 0, chats: 0, titles: [] }; people.set(key, p); }
+            // 12-12 ("live chat data"): an ended stream's chat, from Network's analytics, summed over the person's streams.
+            const said = Number(x.counts && x.counts.chats); if (Number.isFinite(said) && said > 0) p.chats += said;
             if (x.kind === 'live') {
                 p.lives++;
                 if (!p.url) p.url = safe(x.url);
@@ -2953,6 +2965,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const bits = [p.titles.slice(0, 2).join(', ')];
             if (sessions(p) > 1 && names.length > 1) bits.push(times(sessions(p)));
             if (p.watched > 0) bits.push(`${count(p.watched)} watched`);
+            if (p.chats > 0) bits.push(`${count(p.chats)} chat${p.chats === 1 ? '' : 's'}`);
             const words = bits.filter(Boolean).join(' · ');
             if (words) l.append(h('span', '', words));
             row.append(l);

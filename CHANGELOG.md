@@ -2,6 +2,11 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **An ended stream's card says its chat** (the owner's phone on an ended "Alex went live" card: "live chat data + add
+  chat replay"). Network now points an ended stream's card at its replay (the recording, with the chat replaying beside
+  it) and sends its chat's numbers; the card's row has a chat cell with the count ("83 chat messages from 6 people: the
+  chat replay") that opens it, and a folded run of streams says each person's chats on their pill. Test
+  `menu-feed-stream-chat-chrome`.
 - **The menu's Alerts on a computer** (the owner's desktop shot of You → Alerts: "improve desktop bad sizing and padding
   etc weird card outline"). Your row and Actor's invitation sit side by side across the width (a rule written for them
   as direct children split the top into two columns with one child, so both took half the menu with nothing beside

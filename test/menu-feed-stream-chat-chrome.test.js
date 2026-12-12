@@ -1,0 +1,81 @@
+'use strict';
+// An ended stream's card says its chat (12-12, the owner's phone on an ended "Alex went live" card: "live chat data + add
+// chat replay"). Network points an ended stream's card at /replay/<id> (the recording, where the chat replays beside it)
+// and sends its chat's numbers (counts.chats, counts.chatters); the card's row has a chat cell with the count that opens
+// that replay. A stream without chat numbers has no such cell. In a real headless Chrome at 390 px. Skipped without Chrome.
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const ROOT = path.join(__dirname, '..');
+const h = require('../browser-harness');
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('menu-feed-stream-chat-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
+
+const at = (m) => new Date(Date.now() - m * 60000).toISOString();
+const up = (i, site = 'design', media = {}) => ({ id: `f:${site}:release:${i}`, kind: 'update', url: `https://openvibe.${site}/changes/4.4${i}.0`, title: `Every site, 4.4${i}.0: Change number ${i}`,
+    text: 'What changed.', at: at(i), site, site_name: site.charAt(0).toUpperCase() + site.slice(1), actor: null, media, counts: { views: 10 + i } });
+const AT = (min) => new Date(Date.now() - min * 60000).toISOString();
+const POST = (n, min) => ({ id: `f:community:post:${n}`, kind: 'post', url: `https://openvibe.community/p/${n}`, title: `A post ${n}`, text: 'words', at: AT(min), site: 'community', site_name: 'Community', actor: { name: 'Cleo', avatar: null }, media: null, counts: { views: 3 } });
+const STREAM = (id, name, min, counts) => ({ id: `f:live:stream:${id}`, kind: 'stream', live_now: false, url: `https://openvibe.live/replay/${id}`, title: `${name} went live: a stream`, text: '', at: AT(min), site: 'live', site_name: 'Live', actor: { name, avatar: null }, media: null, counts });
+const ITEMS = [
+    STREAM(9, 'Alex', 30, { views: 4, chats: 83, chatters: 6 }), POST(1, 40),
+    STREAM(8, 'Ada', 50, { views: 2 }), POST(2, 60),
+    STREAM(7, 'Bo', 70, { views: 1, chats: 12, chatters: 3 }), STREAM(6, 'Cy', 80, { views: 1 }),
+];
+const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home</title><link rel="icon" href="data:,">
+<script>
+  const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b });
+  const realFetch = window.fetch;
+  window.fetch = (u, o) => {
+    const s = String(u);
+    if (s.startsWith('https://openvibe.network/api/frame/feed?')) return J({ items: ${JSON.stringify(ITEMS)}, next_cursor: null });
+    if (s.startsWith('https://')) return J({}, false, 404);
+    return realFetch(u, o);
+  };
+</script>
+<script src="/shared/navbar.js" defer></script></head><body><div id="navbar-mount"></div>
+<script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: null, token: null, links: [{ label: 'Rooms', href: '/rooms' }], countViews: false, notifications: false }); });</script>
+</body></html>`;
+const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
+    if (m) {
+        if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'content-type': m[1].endsWith('.js') ? 'application/javascript' : 'application/octet-stream' }); return res.end(fs.readFileSync(path.join(ROOT, m[1])));
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page);
+});
+
+(async () => {
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-feed-up-'));
+    const browser = await h.launch({ tmpDir });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const until = async (p, expr, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v || Date.now() > end) return v; await wait(50); } };
+    try {
+        const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844, block: ['*openvibe.media*', '*jsdelivr*'] });
+        await p.goto(`${base}/`, { maxMs: 6000 });
+        assert.ok(await until(p, `!!document.getElementById('openvibe-burger')`), 'the navbar is up');
+        await p.evaluate(`document.getElementById('openvibe-burger').click(), true`);
+        assert.ok(await until(p, `!!document.querySelector('.ovs.is-open [data-tab="feed"]')`), 'the menu opened');
+        await p.evaluate(`document.querySelector('.ovs [data-tab="feed"]').click(), true`);
+        assert.ok(await until(p, `!!document.querySelector('.ovfd-list .ovfd-lives') && document.querySelectorAll('.ovfd-list .ovfd-post').length >= 4`), 'the cards');
+        const cells = await p.evaluate(`[...document.querySelectorAll('.ovfd-list .ovfd-post.ovfd-k-stream')].map((post) => { const a = post.querySelector('.ovfd-act-chat'); return { title: post.textContent.includes('Alex') ? 'Alex' : 'Ada', chat: a && { href: a.getAttribute('href'), n: a.textContent.trim(), label: a.getAttribute('aria-label'), inRow: !!a.closest('.ovfd-acts') } }; })`);
+        const alex = cells.find((c) => c.title === 'Alex'), ada = cells.find((c) => c.title === 'Ada');
+        assert.ok(alex && ada, `two stream cards of their own (${JSON.stringify(cells)})`);
+        // Two in a row fold into one card; each person's pill says their chat, and opens their replay.
+        const pills = await p.evaluate(`[...document.querySelectorAll('.ovfd-lives .ovfd-pill')].map((a) => [a.querySelector('b').textContent, (a.querySelector('span') || {}).textContent || '', a.getAttribute('href')])`);
+        assert.deepStrictEqual(pills, [['Bo', '12 chats', 'https://openvibe.live/replay/7'], ['Cy', '', 'https://openvibe.live/replay/6']], 'the folded card\'s pills');
+        assert.deepStrictEqual(alex.chat, { href: 'https://openvibe.live/replay/9', n: '83', label: '83 chat messages from 6 people: the chat replay', inRow: true }, 'its chat, opening its replay');
+        assert.strictEqual(ada.chat, null, 'no chat numbers, no chat cell');
+        assert.ok(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll');
+        console.log('  ok  an ended stream says its chat and opens its replay');
+    } finally {
+        await browser.close().catch(() => {});
+        server.close();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+    process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
