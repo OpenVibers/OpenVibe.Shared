@@ -6,7 +6,8 @@
  *
  *   OpenVibeNavbar.init({ …, appBar: true })        the site's own links that carry an icon: the first four, and More
  *                                                   for the rest (it opens the navbar's drawer); five fit without More
- *   OpenVibeNavbar.init({ …, appBar: [{ label, href, icon, id, page, active, dot }] })   five at most
+ *   OpenVibeNavbar.init({ …, appBar: [{ label, short?, href, icon, id, page, active, dot }] })   five at most;
+ *   short (4.409.0) is the tab's word on a phone when the label is long ("Yours" for "Your videos"); the label stays its name
  *   OpenVibeNavbar.setAppBar(spec | false)          change it later (a single-page app's sections)
  *
  * It shows under 760 px only. html.ov-has-appbar and --ovnav-appbar-h keep the page's last lines above it (kit.css's
@@ -153,7 +154,7 @@
         bar.className = 'ovnav-appbar';
         bar.setAttribute('aria-label', 'App');
         bar.setAttribute('data-ab-key', keyOf(s));
-        bar.innerHTML = '<span class="ovnav-ab-pill" aria-hidden="true"></span>' + s.items.map((l) => `<a href="${escapeAttr(l.href)}" class="ovnav-ab${l.active ? ' is-here' : ''}"${l.active ? ' aria-current="page"' : ''}${l.id ? ` data-link-id="${escapeAttr(l.id)}"` : ''}${l.page ? ` data-page="${escapeAttr(l.page)}"` : ''}><span class="ovnav-ab-ic">${navIcon(l.icon || 'fa-circle')}${l.dot ? '<span class="ovnav-ab-dot" aria-label="new"></span>' : ''}</span><span class="ovnav-ab-l">${escapeHtml(l.label)}</span></a>`).join('')
+        bar.innerHTML = '<span class="ovnav-ab-pill" aria-hidden="true"></span>' + s.items.map((l) => `<a href="${escapeAttr(l.href)}" class="ovnav-ab${l.active ? ' is-here' : ''}"${l.active ? ' aria-current="page"' : ''}${l.id ? ` data-link-id="${escapeAttr(l.id)}"` : ''}${l.page ? ` data-page="${escapeAttr(l.page)}"` : ''}${l.short ? ` aria-label="${escapeAttr(l.label)}"` : ''}><span class="ovnav-ab-ic">${navIcon(l.icon || 'fa-circle')}${l.dot ? '<span class="ovnav-ab-dot" aria-label="new"></span>' : ''}</span><span class="ovnav-ab-l">${escapeHtml(l.short || l.label)}</span></a>`).join('')
             + (s.more ? `<button type="button" class="ovnav-ab" data-ab-more aria-haspopup="true"><span class="ovnav-ab-ic">${navIcon('fa-bars')}</span><span class="ovnav-ab-l">More</span></button>` : '');
         bar.addEventListener('click', (e) => {
             if (e.target.closest && e.target.closest('[data-ab-more]')) {

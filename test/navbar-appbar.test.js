@@ -102,6 +102,16 @@ const LINKS = [
     assert.strictEqual(barOf(body), null, 'gone');
     assert.ok(!html.classList.contains('ov-has-appbar'));
 }
+{   // A long label gives its short word on the tab and keeps the label as the tab's name (Video's "Your vide…", 12-11).
+    const { navbar, body } = load('/');
+    navbar.init({ service: 'video', links: [], appBar: [
+        { label: 'Home', href: '/', icon: 'fa-house' }, { label: 'Your videos', short: 'Yours', href: '/mine', icon: 'fa-film' },
+    ] });
+    const bar = barOf(body);
+    assert.ok(/aria-label="Your videos"[^>]*><span class="ovnav-ab-ic">/.test(bar.innerHTML), 'the label stays the name');
+    assert.ok(bar.innerHTML.includes('ovnav-ab-l">Yours<'), 'the short word shows');
+    assert.ok(!/href="\/"[^>]*aria-label/.test(bar.innerHTML), 'a tab without a short word needs no name of its own');
+}
 {   // Fewer than two places is no bar; links without icons do not make tabs (More holds them).
     const { navbar, body } = load('/');
     navbar.init({ service: 'x', links: [{ label: 'A', href: '/a' }, { label: 'B', href: '/b', icon: 'fa-star' }], appBar: true });

@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.409.0 - 2026-12-12
+
+- **Firefox records a still screen** (`ov-capture.js`; Codex on openvibe.video/record after 4.406.0: 0:49 and 0:22 of a
+  quiet OpenVibe.Help tab came back "No video was recorded"). Firefox's shared-screen track sends a frame only when the
+  surface changes, and its recorder writes nothing without frames. On Firefox a shared screen (a track with
+  `displaySurface`) is drawn onto a canvas 30 times a second and the canvas is recorded, with the stream's sound; the
+  pump stops with the recording. A camera, and every other browser, record the stream itself. Part `pump` is
+  replaceable (`{ stream, stop }` or null).
+- **An app bar tab can carry a short word** (`appbar.js`; Video's bar read "Your vide…" at 360 px): an item's `short`
+  ("Yours") is the word on the tab and its `label` stays the tab's accessible name. Older sites without it are
+  unchanged.
+- **A disabled button's words still read** (`ov-forms.css`; the owner's UI note #271: an empty draft's Post thread on
+  Community read 3.9:1 in dark). Not-now buttons fade to .72 (was .55), still desaturated, shadowless and with the
+  not-allowed pointer; a filled button's label keeps 4.5:1 or better.
+- **The menu Feed's report headings and the name-line LIVE chip at 12 px** (`ov-home.js`; were 11, under the house
+  floor).
+
 ## 4.408.0 - 2026-12-11
 
 - **A kit card's meta never starts a line with a separator** (`room.css`; Community's paste card read "Maticus · 60

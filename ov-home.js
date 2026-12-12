@@ -3218,7 +3218,7 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 html[data-ov-motion=off] .ovfd-sec-dot{animation:none}
 .ovfd-pulse-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .ovfd-pulse-c{display:grid;align-content:start;gap:2px;min-width:0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent);animation:ovfd-rise .35s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 50ms)}
-.ovfd-pulse-h{font-size:11px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted,#8793a3);line-height:1.25;overflow-wrap:anywhere}
+.ovfd-pulse-h{font-size:12px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted,#8793a3);line-height:1.25;overflow-wrap:anywhere}
 .ovfd-pulse-n{font-family:'OV Brand',Nunito,Inter,sans-serif;font-size:24px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .ovfd-pulse-l{font-size:12.5px;line-height:1.3;color:var(--text-secondary,#a8b3c4);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ovfd-pulse-c .ovfd-trend{justify-self:start}
@@ -3340,7 +3340,7 @@ html[data-ov-motion=off] :is(.ovfd-chip,.ovfd-act-b){transition:none}
 @container (max-width:300px){.ovfd-who small .ovfd-mp:has(.ovfd-sitename){display:none}}
 .ovfd-who small[data-ovfd-site]{flex-wrap:wrap;row-gap:3px}
 .ovfd-media>.ovfd-livechip.is-over{position:absolute;top:10px;left:10px;z-index:2;margin:0;box-shadow:0 6px 16px -8px rgba(0,0,0,.7)}
-.ovfd-nameline>.ovfd-livechip{flex:none;margin-left:2px;padding:1px 7px;font-size:11px}
+.ovfd-nameline>.ovfd-livechip{flex:none;margin-left:2px;padding:1px 7px;font-size:12px}
 /* The filter rows run from screen edge to screen edge (they stopped 10 px short of the right edge, cutting a chip in the
    air, and the sticky row let the cards show through a 10 px strip at its left); the first chip stays where it was. */
 .ovs-list .ovfd>.ovfd-examples,.ovs-list .ovfd>.ovfd-chips{margin-left:-10px;margin-right:-10px;padding-left:10px;padding-right:10px;scroll-padding-inline:10px}

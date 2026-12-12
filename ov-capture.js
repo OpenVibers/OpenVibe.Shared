@@ -131,6 +131,7 @@
         },
         /** A MediaRecorder for the stream. */
         recorder: (stream, options) => new root.MediaRecorder(stream, options),
+        pump: (stream) => framePump(stream),
         /** The recording formats to try, best first; the first this browser supports is used. */
         mimeTypes: {
             video: ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'],
@@ -268,11 +269,47 @@
         if (!MR || typeof MR.isTypeSupported !== 'function') return '';
         return list.find((t) => { try { return MR.isTypeSupported(t); } catch { return false; } }) || '';
     }
+    /**
+     * Firefox records nothing from a still shared tab or window (12-11, Codex on openvibe.video/record: 0:49 and 0:22 of a
+     * quiet tab came back "No video was recorded"): its display track sends a frame only when something on it changes,
+     * and its recorder writes no data without frames. A shared screen there is drawn onto a canvas at a steady rate and
+     * the canvas is recorded (with the stream's sound); anywhere else, or for a camera, the stream itself. Replaceable as
+     * the part 'pump' ({ stream, stop } or null).
+     */
+    function framePump(stream) {
+        const doc = root.document;
+        const v = stream.getVideoTracks()[0];
+        if (!v || !doc || typeof doc.createElement !== 'function' || !/Firefox/.test(nav().userAgent || '')) return null;
+        const set = typeof v.getSettings === 'function' ? v.getSettings() || {} : {};
+        if (!set.displaySurface && !/screen|window|monitor|tab/i.test(String(v.label || ''))) return null;
+        const canvas = doc.createElement('canvas');
+        if (!canvas || typeof canvas.captureStream !== 'function') return null;
+        const video = doc.createElement('video');
+        video.muted = true; video.playsInline = true; video.srcObject = new root.MediaStream([v]);
+        try { const pl = video.play(); if (pl && pl.catch) pl.catch(() => {}); } catch { /* it plays once it can */ }
+        canvas.width = Number(set.width) || 1280; canvas.height = Number(set.height) || 720;
+        const g = canvas.getContext('2d');
+        const out = canvas.captureStream(30);
+        const draw = () => {
+            if (video.videoWidth && (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight)) { canvas.width = video.videoWidth; canvas.height = video.videoHeight; }
+            if (video.videoWidth) g.drawImage(video, 0, 0, canvas.width, canvas.height);
+            else { g.fillStyle = '#000'; g.fillRect(0, 0, canvas.width, canvas.height); }
+        };
+        draw();
+        const tick = root.setInterval(draw, 1000 / 30);
+        stream.getAudioTracks().forEach((t) => out.addTrack(t));
+        return {
+            stream: out,
+            stop() { root.clearInterval(tick); out.getVideoTracks().forEach((t) => { try { t.stop(); } catch { /* */ } }); try { video.srcObject = null; } catch { /* */ } },
+        };
+    }
+
     function record(stream, o = {}) {
         if (!root.MediaRecorder) throw noApi('recorder');
         const kind = stream.getVideoTracks().length ? 'video' : 'audio';
         const mimeType = pickMime(kind, o.mimeType);
-        const rec = parts.recorder(stream, mimeType ? { mimeType } : undefined);
+        const pump = kind === 'video' ? parts.pump(stream) : null;
+        const rec = parts.recorder(pump ? pump.stream : stream, mimeType ? { mimeType } : undefined);
         const chunks = [];
         const max = Math.max(1, Number(o.maxSeconds) || 60);
         const started = Date.now();
@@ -283,13 +320,14 @@
                 if (settled) return;
                 settled = true;
                 root.clearInterval(ticker); root.clearTimeout(limit); root.clearTimeout(guard);
+                if (pump) pump.stop();
                 if (cancelled) { resolve(null); return; }
                 const blob = new root.Blob(chunks, { type: (mimeType || rec.mimeType || `${kind}/webm`).split(';')[0] });
                 emit('recorded', { blob, seconds: seconds() });
                 resolve(blob);
             };
             rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-            rec.onerror = (e) => { if (settled) return; settled = true; root.clearInterval(ticker); root.clearTimeout(limit); root.clearTimeout(guard); reject((e && e.error) || new Error('The recording failed')); };
+            rec.onerror = (e) => { if (settled) return; settled = true; root.clearInterval(ticker); root.clearTimeout(limit); root.clearTimeout(guard); if (pump) pump.stop(); reject((e && e.error) || new Error('The recording failed')); };
             rec.onstop = settle;
             // Firefox may never send 'stop' when the source sent no new frame for a while (a still tab or window shared:
             // 12-11, Stop froze at 0:20 on openvibe.video/record). Four seconds after a stop, what was recorded is the clip.
