@@ -131,7 +131,7 @@ const server = http.createServer((req, res) => {
                 const has = await d.evaluate(`!!document.querySelector('.ovs [data-tab="${tabKey}"]')`);
                 if (!has) continue;
                 await d.evaluate(`document.querySelector('.ovs [data-tab="${tabKey}"]').click(), true`);
-                await wait(250);
+                assert.ok(await until(d, `document.querySelector('.ovs [data-tab="${tabKey}"]').getAttribute('aria-selected') === 'true'`, 2000), `${width} px, the ${tabKey} tab is open`);
                 assert.strictEqual(await d.evaluate(inputFocused), false, `${width} px, the ${tabKey} tab: the box is not focused`);
                 assert.strictEqual(await d.evaluate(recentShown), false, `${width} px, the ${tabKey} tab: no recent searches unfold`);
             }
