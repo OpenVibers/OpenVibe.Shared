@@ -402,6 +402,8 @@ html[data-ov-motion=off] .ovs-field.has-ph-slide .ovs-input:placeholder-shown ~ 
 /* 4.236.0, the tab's nudge: this site's tab rolls its glyph and name through the places in its section, and back. */
 .ovs-tab .ovs-roll { animation: ovsRoll .38s cubic-bezier(.2, .9, .25, 1); }
 @keyframes ovsRoll { from { opacity: 0; transform: translateY(65%); } 60% { opacity: 1; } }
+.ovs-starttabs .ovs-tab.is-tight > span:not(.ovs-tab-ic) { font-size: .86em; letter-spacing: -.01em; }
+.ovs-starttabs .ovs-tab.is-tighter .ovs-tab-ic { display: none; }
 .ovs-tab.is-rolling > span:not(.ovs-tab-ic) { color: var(--accent-light, var(--accent, #60a5fa)); transition: color .3s; }
 html[data-ov-motion=off] .ovs-tab .ovs-roll { animation: none; }
 /* The site's tab wears its glyph like Feed and You (owner, 11-09): no disc and no ring, the glyph at their weight and in
@@ -2697,6 +2699,20 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             return pool.slice(0, 6).map((x) => ({ label: x.name, icon: x.icon || x.id }));
         } catch { return []; }
     }
+    /**
+     * A long name in a narrow door (4.413.0, seen at 390 on openvibe.live: the roll's "Community" clipped to "Communi" in
+     * a 104 px door): first a smaller word, then the word without its glyph; a name that fits wears both as before.
+     * Measured each time the name changes (no observer: the door's own size never feeds back).
+     */
+    function fitDoor(b) {
+        const t = b && b.querySelector(':scope > span:not(.ovs-tab-ic)');
+        if (!t || !t.clientWidth) return;
+        b.classList.remove('is-tight', 'is-tighter');
+        if (t.scrollWidth <= t.clientWidth + 1) return;
+        b.classList.add('is-tight');
+        if (t.scrollWidth <= t.clientWidth + 1) return;
+        b.classList.add('is-tighter');
+    }
     function rollStop() {
         rollRun += 1;
         const b = tabsEl && tabsEl.querySelector('.ovs-tab[data-tab="here"].is-rolling');
@@ -2705,6 +2721,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         if (t) t.textContent = b.__ovsOwn.label;
         if (g && b.__ovsOwn.icon) { g.setAttribute('data-icon', b.__ovsOwn.icon); if (typeof ctx.icons === 'function') { try { ctx.icons(b); } catch { /* */ } } }
         b.classList.remove('is-rolling');
+        fitDoor(b);
     }
     function rollHere() {
         // The roll stays (the owner, 11-14: "keep that randomized roll, I like that"); a site can turn it off with
@@ -2729,12 +2746,14 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             void t.offsetWidth;
             t.textContent = st.label;
             if (g && st.icon) { g.setAttribute('data-icon', st.icon); if (typeof ctx.icons === 'function') { try { ctx.icons(b); } catch { /* */ } } }
+            fitDoor(b);
             for (const x of [t, g]) if (x) x.classList.add('ovs-roll');
             if (i < seq.length) setTimeout(beat, 820); else setTimeout(() => { if (run === rollRun) b.classList.remove('is-rolling'); }, 420);
         };
         beat();
     }
     function rollSchedule() {
+        try { requestAnimationFrame(() => fitDoor(tabsEl && tabsEl.querySelector('.ovs-tab[data-tab="here"]'))); } catch { /* */ }
         if (rolledOpen) return;
         rolledOpen = true;
         setTimeout(() => { if (el && el.classList.contains('is-open') && !input.value) rollHere(); }, 1400);

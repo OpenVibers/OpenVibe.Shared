@@ -226,5 +226,6 @@ const data = {
     const list3 = document.createElement('section');
     shipped.render(list3, onlyBumps, { service: 'wiki', limit: 5 });
     assert.strictEqual(list3.querySelectorAll('li').length, 2, 'only pin bumps shipped: shown anyway, never an empty block');
-    console.log('shipped: all checks passed');
+    assert.ok(require('fs').readFileSync(require('path').join(__dirname, '..', 'shipped.js'), 'utf8').includes('.ov-shipped-ic svg{width:20px;height:20px}'), 'a 20 px rocket in its 32 px tile (12-12)');
+console.log('shipped: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });
