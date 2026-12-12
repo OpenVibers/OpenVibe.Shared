@@ -31,9 +31,26 @@ for (const html of [D.hero(evil), D.card(evil), D.postHead(evil), D.section({ he
     assert.ok(!/javascript:|data:image/.test(html), 'only http(s) and same-site addresses');
 }
 assert.ok(D.section({ heading: 'H', html: '<p>trusted</p>' }, {}).includes('<p>trusted</p>'), 'a part\'s body is the site\'s own rendered HTML');
-const quoted = D.card({ title: 'Q', url: '/p/q', image: "/pic/a'b\"c(d).png" });
-const style = /<span class="ovdb-card-art has-bg" style="([^"]*)"/.exec(quoted);
+const quoted = D.postHead({ title: 'Q', url: '/p/q', image: "/pic/a'b\"c(d).png" });
+const style = /<header class="ovdb ovdb-head has-bg has-cover" style="([^"]*)"/.exec(quoted);
 assert.ok(style && style[1].includes("url('/pic/a%27b%22c%28d%29.png')"), `a picture's address stays inside its style attribute: ${style && style[1]}`);
+assert.ok(/<img src="\/pic\/a&#39;b&quot;c\(d\)\.png"/.test(D.card({ title: 'Q', url: '/p/q', image: "/pic/a'b\"c(d).png" })), 'and inside the card picture\'s src');
+
+// A post's own picture, crisp (12-12, the owner: "where's our custom hero BG"; Codex: the index drew title-only art
+// over the published cover): framed under the art on the banner and the head; the card's picture is the cover itself.
+{
+    const withCover = { title: 'The frame fills the page', url: '/@openvibe/frame', summary: 'S', date: '2026-12-11', image: 'https://openvibe.media/o/med_01M9KE666BWDAKA7RWWTP5B3J2' };
+    const head = D.postHead(withCover);
+    assert.match(head, /<figure class="ovdb-cover"><img src="https:\/\/openvibe\.media\/o\/med_01M9KE666BWDAKA7RWWTP5B3J2" alt="" decoding="async" fetchpriority="high"><\/figure>\n<\/div>\n<\/header>/, 'the head shows the cover, last');
+    assert.match(D.hero(withCover), /<a class="ovdb-cover-link" href="\/@openvibe\/frame" tabindex="-1" aria-hidden="true"><figure class="ovdb-cover">/, 'the banner\'s cover opens the post');
+    const card = D.card(withCover);
+    assert.match(card, /<span class="ovdb-card-art is-cover" style="--ovdb-h:\d+;"><img src="https:\/\/openvibe\.media\/o\/med_01M9KE666BWDAKA7RWWTP5B3J2" alt="" loading="lazy" decoding="async"><\/span>/);
+    assert.ok(!/ovdb-art-svg|<svg/.test(card), 'no title art over a cover on a card (the title is right under it)');
+    const bare = D.card({ title: 'No picture', url: '/p/n' });
+    assert.ok(/<span class="ovdb-card-art" style=/.test(bare) && /<svg/.test(bare), 'without one, the title art');
+    assert.ok(!/ovdb-cover/.test(D.postHead({ title: 'No picture' })), 'and no empty frame on the head');
+    assert.ok(D.CSS.includes('.ovdb-cover{display:block;width:min(100%,920px);aspect-ratio:16/9;'), 'the cover is a framed 16:9 picture');
+}
 
 // The pieces carry what a reader needs.
 const post = { title: 'Quinn learns to host', url: '/@quinn/hosting', summary: 'Memories that last.', date: '2026-11-28', site: 'quinn', category: { name: 'Bots', url: '/category/bots' }, author: { name: 'Quinn', url: '/@quinn' } };

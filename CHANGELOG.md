@@ -19,6 +19,9 @@ button … kind of fucking massive … be creative"):
   default for guests; the box finds among them.
 - **You is lighter**: Alerts and History under your card, and what runs for you (Actor and each agent's row), which
   was the pill in the search box.
+- **A post's cover shows** (`devblog.js`; the owner on a post page, 12-12: "where's our custom hero BG"; UI notes 569,
+  599): the head and the index banner show the post's picture crisp and framed under the title art (the blurred copy
+  behind is lighter), and a card's picture is the cover itself; a post without one keeps its title art.
 
 ## 4.410.0 - 2026-12-12
 
