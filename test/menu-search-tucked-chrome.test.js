@@ -116,7 +116,27 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.querySelector('.ovs [data-tab="chats"]').click(), true`);
         assert.ok(await until(p, `document.querySelector('.ovs').classList.contains('ovs-bar-tucked')`), 'the Chat door has no box at the top');
         assert.ok(await until(p, `!(${barShown})`), 'and the box folds away');
-        console.log('menu-search-tucked-chrome: the Feed tucks the box behind a search button that brings it, with its animation; the Chat door has none');
+        // 4.419.0 (the owner's shot of the Feed tab, 12-12: "make it not focus on search when you first open the tab thats
+        // annoying and pops up keyboard on mobile"): a tab click leaves the box alone at every width, mouse or touch, so no
+        // keyboard comes up and no recent searches unfold; the box waits for a tap or a key.
+        const inputFocused = `document.activeElement === document.querySelector('.ovs input')`;
+        const recentShown = `(() => { const r = document.querySelector('.ovs .ovs-recent'); return !!r && !r.hidden && r.getClientRects().length > 0; })()`;
+        for (const [width, height] of [[390, 844], [1280, 900]]) {
+            const d = await h.openPage(browser, await browser.newContext(), { width, height, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });
+            await d.goto(`${base}/?signed`, { maxMs: 6000 });
+            assert.ok(await until(d, `!!document.getElementById('openvibe-burger')`), 'the navbar is up');
+            await d.evaluate(`document.getElementById('openvibe-burger').click(), true`);
+            assert.ok(await until(d, `!!document.querySelector('.ovs.is-open')`), 'the menu opened');
+            for (const tabKey of ['feed', 'here', 'feed']) {
+                const has = await d.evaluate(`!!document.querySelector('.ovs [data-tab="${tabKey}"]')`);
+                if (!has) continue;
+                await d.evaluate(`document.querySelector('.ovs [data-tab="${tabKey}"]').click(), true`);
+                await wait(250);
+                assert.strictEqual(await d.evaluate(inputFocused), false, `${width} px, the ${tabKey} tab: the box is not focused`);
+                assert.strictEqual(await d.evaluate(recentShown), false, `${width} px, the ${tabKey} tab: no recent searches unfold`);
+            }
+        }
+        console.log('menu-search-tucked-chrome: the Feed tucks the box behind a search button that brings it, with its animation; the Chat door has none; a tab click never focuses the box (phone or desktop)');
     } finally {
         await browser.close();
         server.close();
