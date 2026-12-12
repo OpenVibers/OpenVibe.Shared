@@ -65,6 +65,40 @@
 .ovh-grid:not(.ovh-recent) .ovh-app { min-height: 0; padding: 6px 0 8px; gap: 7px; }
 .ovh-grid:not(.ovh-recent) .ovh-ic, .ovh-own-apps .ovh-ic { width: min(100% - 12px, 72px); height: auto; aspect-ratio: 1; border-radius: var(--ov-app-corner, 22.5%); }
 .ovh-ic > .ov-icon { --ovi-size: 74.4%; display: grid; place-items: center; }
+/* 4.415.0: All apps as an app library (the owner 12-12: "like a phone where you can group things … an app drawer"; "why
+   the plus"): Groups | A–Z, each group a card with its first apps one tap away, no badge unless arranging Home. */
+.ovh-libbar { display: flex; gap: 6px; margin: 2px 4px 12px; }
+.ovh-libbar button { flex: 1 1 0; min-height: 38px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: none; color: var(--text-secondary, #a8b3c4); font: 650 13.5px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: background .18s, color .18s, border-color .18s; }
+.ovh-libbar button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); border-color: color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); color: var(--text-primary, #e6edf7); }
+.ovh-lib-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 4px 6px; }
+@media (min-width: 720px) { .ovh-lib-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ovh-lib-card { display: grid; gap: 6px; min-width: 0; padding: 8px 8px 6px; border-radius: 20px; background: color-mix(in srgb, var(--text-primary, #e8ecf3) 5%, transparent); box-shadow: inset 0 0 0 1px var(--border, rgba(255,255,255,.08));
+  animation: ovh-lib-in .34s cubic-bezier(.2, .9, .3, 1.12) both; animation-delay: calc(var(--i, 0) * 32ms); }
+@keyframes ovh-lib-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+html[data-ov-motion=off] .ovh-lib-card { animation: none; }
+.ovh-lib-head { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; padding: 0 4px; border: 0; border-radius: 10px; background: none; color: var(--text-primary, #e6edf7); font: 700 13.5px/1.2 Inter, system-ui, sans-serif; cursor: pointer; text-align: left; }
+.ovh-lib-head:hover, .ovh-lib-head:focus-visible { background: color-mix(in srgb, var(--text-primary, #e8ecf3) 7%, transparent); }
+.ovh-lib-head b { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovh-lib-head .ovh-sec-ic { flex: none; }
+.ovh-lib-n { flex: none; font-size: 12px; font-weight: 650; color: var(--text-muted, #7386a3); font-variant-numeric: tabular-nums; }
+.ovh-lib-cells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 2px; }
+.ovh-lib-cells .ovh-app { min-width: 0; padding: 4px 0; }
+.ovh-lib-cells .ovh-ic { width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(150deg, hsl(var(--ovh-h, 215) 72% 58% / .34), hsl(var(--ovh-h, 215) 70% 38% / .18)); box-shadow: inset 0 0 0 1px hsl(var(--ovh-h, 215) 70% 64% / .28), 0 4px 14px hsl(var(--ovh-h, 215) 70% 30% / .18); overflow: hidden; }
+.ovh-lib-cells .ovh-name { font-size: 11.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovh-lib-more { display: grid; justify-items: center; align-content: start; gap: 4px; border: 0; background: none; color: var(--text-secondary, #a8b3c4); cursor: pointer; font: inherit; }
+.ovh-lib-mini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; width: 52px; height: 52px; padding: 5px; box-sizing: border-box; border-radius: 16px; background: color-mix(in srgb, var(--text-primary, #e8ecf3) 6%, transparent); box-shadow: inset 0 0 0 1px var(--border, rgba(255,255,255,.1)); }
+.ovh-lib-mini > span { position: relative; overflow: hidden; border-radius: 6px; background: linear-gradient(150deg, hsl(var(--ovh-h, 215) 72% 58% / .45), hsl(var(--ovh-h, 215) 70% 38% / .22)); }
+.ovh-lib-mini .ov-icon { position: absolute; inset: 0; width: 100%; height: 100%; display: block; --ovi-glyph: hsl(var(--ovh-h, 215) 90% 84%); color: hsl(var(--ovh-h, 215) 90% 84%); }
+.ovh-lib-mini .ov-icon svg { position: absolute; left: -13%; top: -13%; width: 126%; height: 126%; margin: 0; }
+.ovh-lib-mini .ovi-ring, .ovh-lib-mini .ovi-bg, .ovh-lib-mini .ovi-comet, .ovh-lib-mini .ovi-prog { display: none; }
+.ovh-lib-cells .ovh-ic .ovi-ring, .ovh-lib-cells .ovh-ic .ovi-bg, .ovh-lib-cells .ovh-ic .ovi-comet, .ovh-lib-cells .ovh-ic .ovi-prog { display: none; }
+.ovh-lib .ovh-app { -webkit-touch-callout: none; user-select: none; }
+.ovh-app.is-added .ovh-ic { animation: ovh-added .5s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes ovh-added { 40% { transform: scale(.86); } 100% { transform: scale(1); } }
+html[data-ov-motion=off] .ovh-app.is-added .ovh-ic { animation: none; }
+.ovh-toast { position: sticky; bottom: 10px; z-index: 5; width: max-content; max-width: calc(100% - 24px); margin: 8px auto 0; padding: 10px 16px; border-radius: 999px; background: color-mix(in srgb, var(--bg-card, #131c2e) 92%, var(--accent, #3b82f6)); color: var(--text-primary, #e6edf7); font: 600 13.5px/1.3 Inter, system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 40%, transparent); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .2s, transform .25s cubic-bezier(.2, 1.3, .4, 1); }
+.ovh-toast.is-on { opacity: 1; transform: none; }
+html[data-ov-motion=off] .ovh-toast { transition: none; }
 .ovh-ic > .ov-icon svg { width: 100%; height: 100%; }
 .ovh-grid:not(.ovh-recent) .ovh-folder .ovh-ic { grid-template-columns: repeat(2, 36%); grid-auto-rows: 36%; gap: 7%; place-content: center; }
 .ovh-grid:not(.ovh-recent) .ovh-folder .ovh-ic > span { width: 100%; height: 100%; border-radius: var(--ov-app-corner, 22.5%); }
@@ -1640,58 +1674,161 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             icons();
         }
 
+        /**
+         * All apps as a phone's app library (4.415.0; the owner 12-12, All apps on a phone with "why the plus" over it: "I
+         * don't think I clicked on edit mode … I still see plus buttons … I miss the old groups … like a phone where you can
+         * group things … an app drawer … weird and inconsistent … not intuitive"). Groups are cards: their first apps one
+         * tap away, the card's corner (or its name) opens the whole group. A–Z is every app in one grid; typing in the pill
+         * finds one. No badge unless you are arranging Home (Edit, where + puts an app on it); otherwise a long press puts
+         * the app on Home and says so.
+         */
+        function libSets(q) {
+            const groups = (o.groups && o.groups.length ? o.groups : [{ id: '', name: 'OpenVibe' }]).slice();
+            const all = [...L.byId.values()].filter((a) => !q || a.title.toLowerCase().includes(q)).sort((a, b) => a.title.localeCompare(b.title));
+            const sets = [];
+            const yours = all.filter((a) => a.id.startsWith('you:'));
+            if (yours.length) sets.push({ key: 'yours', name: 'Yours', list: yours });
+            groups.forEach((g, gi) => {
+                const list = all.filter((a) => !a.id.startsWith('you:') && (g.id ? a.group === g.id : true));
+                if (list.length) sets.push({ key: `g:${g.id || gi}`, name: g.name, list });
+            });
+            const placed = new Set(sets.flatMap((x) => x.list.map((a) => a.id)));
+            const rest = all.filter((a) => !placed.has(a.id));
+            if (rest.length) sets.push({ key: 'more', name: 'More', list: rest });
+            L.folders.forEach((f) => {
+                const list = f.apps.map((id) => L.byId.get(id)).filter(Boolean).filter((a) => !q || a.title.toLowerCase().includes(q));
+                if (list.length) sets.push({ key: `f:${f.id}`, name: f.name, list, folder: true });
+            });
+            return { sets, all };
+        }
+        /** An app in the library: opens on a tap; a long press puts it on Home; in Edit, + does. */
+        function libTile(a, { small = false } = {}) {
+            const t = appTile(o, a, { small });
+            const onHome = L.home.includes(a.id);
+            if (state.edit && !onHome && L.home.length < HOME_MAX) {
+                const add = h('button', 'ovh-badge is-add', '+'); add.type = 'button';
+                add.setAttribute('aria-label', `Put ${a.title} on Home`);
+                add.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); L.home.push(a.id); save(); add.remove(); libToast(`${a.title} is on Home`); });
+                t.append(add);
+            } else if (!state.edit) {
+                let timer = 0, x0 = 0, y0 = 0;
+                const cancel = () => { clearTimeout(timer); timer = 0; };
+                t.addEventListener('pointerdown', (e) => {
+                    if (e.button > 0) return;
+                    x0 = e.clientX; y0 = e.clientY; cancel();
+                    timer = setTimeout(() => {
+                        timer = 0;
+                        t.__ovhHeld = Date.now() + 700;   // this tile's own: Home's taps are not held
+                        if (navigator.vibrate) try { navigator.vibrate(12); } catch { /* not every phone */ }
+                        if (L.home.includes(a.id)) { libToast(`${a.title} is already on Home`); return; }
+                        if (L.home.length >= HOME_MAX) { libToast(`Home is full (${HOME_MAX}): take something off first`); return; }
+                        L.home.push(a.id); save(); t.classList.add('is-added'); libToast(`${a.title} is on Home`);
+                    }, LONG_MS);
+                });
+                t.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) cancel(); });
+                t.addEventListener('pointerup', cancel); t.addEventListener('pointercancel', cancel); t.addEventListener('pointerleave', cancel);
+                t.addEventListener('contextmenu', (e) => e.preventDefault());
+                t.addEventListener('click', (e) => { if (Date.now() < (t.__ovhHeld || 0)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+            }
+            return t;
+        }
+        let toastTimer = 0;
+        function libToast(text) {
+            let t = el.querySelector('.ovh-toast');
+            if (!t) { t = h('div', 'ovh-toast'); t.setAttribute('role', 'status'); el.append(t); }
+            t.textContent = text;
+            t.classList.remove('is-on'); void t.offsetWidth; t.classList.add('is-on');
+            clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('is-on'), 1800);
+        }
+        function libCard(set, i) {
+            const card = h('section', 'ovh-lib-card'); card.style.setProperty('--i', String(i));
+            card.setAttribute('aria-label', `${set.name}, ${set.list.length} apps`);
+            const head = h('button', 'ovh-lib-head'); head.type = 'button';
+            const gi = h('i', 'ovh-sec-ic'); gi.append(svgIcon(set.folder ? 'home' : groupGlyph(set.name)));
+            head.append(gi, h('b', '', set.name), h('span', 'ovh-lib-n', String(set.list.length)));
+            head.setAttribute('aria-label', `Open ${set.name}: ${set.list.length} apps`);
+            head.addEventListener('click', () => { state.view = 'group'; state.group = set.key; paint(); });
+            const cells = h('div', 'ovh-lib-cells');
+            const many = set.list.length > 4;
+            (many ? set.list.slice(0, 3) : set.list.slice(0, 4)).forEach((a) => cells.append(libTile(a, { small: true })));
+            if (many) {
+                const more = h('button', 'ovh-app ovh-lib-more'); more.type = 'button';
+                more.setAttribute('aria-label', `All ${set.list.length} apps in ${set.name}`);
+                const mini = h('span', 'ovh-lib-mini');
+                set.list.slice(3, 7).forEach((a) => { const c = h('span'); c.style.setProperty('--ovh-h', String(hueOf(a.site || a.id))); c.append(siteIcon(a.site, 22)); mini.append(c); });
+                more.append(mini, h('span', 'ovh-name', `${set.list.length - 3} more`));
+                more.addEventListener('click', () => { state.view = 'group'; state.group = set.key; paint(); });
+                cells.append(more);
+            }
+            card.append(head, cells);
+            return card;
+        }
+
         function paintDrawer() {
             el.textContent = '';
             // 4.229.0 (the owner, 11-12: "confusing"): one search. The menu's own pill reads "Find among 64 apps" and
             // filters this list as you type (OpenVibeHome's filter()); the head is the place's name and its count.
-            const head = backHead('All apps', { count: L.byId.size, hint: typeof o.onView === 'function' ? 'Type above to find one' : '' });
+            const head = backHead('All apps', { count: L.byId.size });
             el.append(head);
             let field = null;
             if (typeof o.onView !== 'function') {   // a host without the menu's pill keeps the box of its own
                 field = h('input', 'ovh-filter'); field.type = 'search'; field.placeholder = `Find among ${L.byId.size} apps`; field.setAttribute('aria-label', 'Find an app'); field.value = state.filter;
                 head.append(field);
             }
-            const body = h('div');
+            const bar = h('div', 'ovh-libbar'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Show apps');
+            const seg = (label, az) => {
+                const b = h('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', String(Boolean(state.az) === az));
+                b.addEventListener('click', () => { state.az = az; bar.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); draw(); });
+                return b;
+            };
+            bar.append(seg('Groups', false), seg('A–Z', true));
+            el.append(bar);
+            if (state.edit) el.append(h('p', 'ovh-hint', 'Arranging Home: + puts an app on it. Tap Done on Home when you are finished.'));
+            const body = h('div', 'ovh-lib');
             el.append(body);
-            const groups = (o.groups && o.groups.length ? o.groups : [{ id: '', name: 'OpenVibe' }]).slice();
             const draw = () => {
                 body.textContent = '';
                 const q = state.filter.trim().toLowerCase();
-                const all = [...L.byId.values()].filter((a) => !q || a.title.toLowerCase().includes(q)).sort((a, b) => a.title.localeCompare(b.title));
-                const yours = all.filter((a) => a.id.startsWith('you:'));
-                const sets = [];
-                if (yours.length) sets.push(['Yours', yours]);
-                groups.forEach((g, gi) => {
-                    const list = all.filter((a) => !a.id.startsWith('you:') && (g.id ? a.group === g.id : true) && (g.id || gi === groups.length - 1 || true));
-                    if (list.length) sets.push([g.name, list]);
-                });
-                const placed = new Set(sets.flatMap(([, list]) => list.map((a) => a.id)));
-                const rest = all.filter((a) => !placed.has(a.id));
-                if (rest.length) sets.push(['More', rest]);
-                L.folders.forEach((f) => { if (!q || f.name.toLowerCase().includes(q)) sets.push([`${f.name} folder`, [{ folder: f }]]); });
-                if (!sets.length) { body.append(h('p', 'ovh-note', 'No app has that name.')); return; }
-                sets.forEach(([name, list]) => {
-                    body.append(sec(name, groupGlyph(name), list.length));
-                    const grid = h('div', 'ovh-grid');
-                    list.forEach((a) => {
-                        const id = a.folder ? `folder:${a.folder.id}` : a.id;
-                        const t = a.folder ? folderTile(o, a.folder, L.byId, 'a') : appTile(o, a);
-                        if (a.folder) t.addEventListener('click', (e) => { e.preventDefault(); state.view = 'folder'; state.folder = a.folder.id; paint(); });
-                        if (!L.home.includes(id) && L.home.length < HOME_MAX) {
-                            const add = h('button', 'ovh-badge is-add', '+'); add.type = 'button';
-                            add.setAttribute('aria-label', `Put ${a.folder ? a.folder.name : a.title} on Home`);
-                            add.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); L.home.push(id); save(); draw(); icons(); });
-                            t.append(add);
-                        }
-                        grid.append(t);
-                    });
+                const { sets, all } = libSets(q);
+                if (!all.length && !sets.length) { body.append(h('p', 'ovh-note', 'No app has that name.')); return; }
+                if (q || state.az) {
+                    const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', q ? `Apps named like ${q}` : 'Every app, A to Z');
+                    all.forEach((a) => grid.append(libTile(a)));
                     body.append(grid);
-                });
+                    if (!state.edit) body.append(h('p', 'ovh-hint', 'Hold an app to put it on Home.'));
+                    icons();
+                    return;
+                }
+                const lib = h('div', 'ovh-lib-grid');
+                sets.forEach((set, i) => lib.append(libCard(set, i)));
+                body.append(lib);
+                if (!state.edit) body.append(h('p', 'ovh-hint', 'Tap a group to see all of it. Hold an app to put it on Home.'));
                 icons();
             };
             if (field) field.addEventListener('input', () => { state.filter = field.value; draw(); });
             drawerDraw = draw;
             draw();
+        }
+        /** One group of the library, whole: its apps in a grid, Back to All apps. */
+        function paintGroup() {
+            const { sets } = libSets('');
+            const set = sets.find((x) => x.key === state.group);
+            if (!set) { state.view = 'drawer'; return paintDrawer(); }
+            el.textContent = '';
+            const head = backHead(set.name, { count: set.list.length });
+            const back = head.querySelector('.ovh-back');
+            if (back) {
+                const fresh = back.cloneNode(true);
+                fresh.setAttribute('aria-label', 'Back to all apps'); fresh.setAttribute('data-ov-tip', 'All apps');
+                fresh.addEventListener('click', () => { state.view = 'drawer'; state.group = null; paint(); });
+                back.replaceWith(fresh);
+            }
+            el.append(head);
+            const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', set.name);
+            set.list.forEach((a) => grid.append(libTile(a)));
+            el.append(grid);
+            if (!state.edit) el.append(h('p', 'ovh-hint', 'Hold an app to put it on Home.'));
+            icons();
         }
         let drawerDraw = null;
 
@@ -1719,8 +1856,10 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
 
         function paint() {
             // The menu hears which view shows, so its pill can search inside it (All apps) or go back to searching OpenVibe.
-            if (typeof o.onView === 'function') { try { o.onView(state.view, { apps: L.byId.size, tab: known(o) ? state.tab : 'apps' }); } catch { /* the menu's own */ } }
+            // A group of All apps is still All apps to the pill (its words, its finder).
+            if (typeof o.onView === 'function') { try { o.onView(state.view === 'group' ? 'drawer' : state.view, { apps: L.byId.size, tab: known(o) ? state.tab : 'apps' }); } catch { /* the menu's own */ } }
             if (state.view === 'folder') return paintFolder(); if (state.view === 'drawer') return paintDrawer();
+            if (state.view === 'group') return paintGroup();
             if (state.view === 'settings') return paintSettings();
             return paintHome();
         }
@@ -1738,14 +1877,18 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         return {
             repaint: paint,
             /** 4.229.0: which view shows ('home', 'drawer' for All apps, 'folder'), and the pill's words for All apps. */
-            get view() { return state.view; },
+            get view() { return state.view === 'group' ? 'drawer' : state.view; },   // 4.415.0: a group of All apps is All apps to the menu
             apps: () => L.byId.size,
-            filter(q) { state.filter = String(q || ''); if (state.view === 'drawer' && drawerDraw) drawerDraw(); },
+            filter(q) {
+                state.filter = String(q || '');
+                if (state.view === 'group' && state.filter.trim()) { state.view = 'drawer'; state.group = null; paint(); return; }
+                if (state.view === 'drawer' && drawerDraw) drawerDraw();
+            },
             /** 4.284.0: the menu's box, on History, filters the places you were. */
             filterRecent(q) { state.hfilter = String(q || '').slice(0, 80); if (histDraw) histDraw(); },
             get tab() { return state.tab; },
             /** Show 'drawer' (All apps) or 'home' from outside: a menu address (you/apps) opens All apps. */
-            show(view) { if (view !== 'drawer' && view !== 'home') return; state.view = view; state.folder = null; state.filter = ''; paint(); },
+            show(view) { if (view !== 'drawer' && view !== 'home') return; state.view = view; state.folder = null; state.group = null; state.filter = ''; paint(); },
             /** The menu learned more (history, the catalogue): redraw with it, unless the person is arranging. */
             update(next) { o = next; L = layoutOf(o); if (!state.drag && !state.edit && state.view === 'home') paint(); },
         };

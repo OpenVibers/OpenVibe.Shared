@@ -2,7 +2,8 @@
 // The menu's You and Feed tabs, redone (plan 2026-11-09, ov-home.js), in a real headless Chrome:
 //   You: the home grid of the most popular places until the person arranges it, the Tools and Build folders; a
 //   long-press starts Edit and the same press drags an app to a new place; in Edit the arrow keys move the focused
-//   app and − takes it off Home; All apps (N) puts it back with +; the Tools folder shows tools with their own icons
+//   app and − takes it off Home; All apps (N), an app library of group cards, puts it back with a long press (+ only
+//   while arranging); the Tools folder shows tools with their own icons
 //   and the count of all; the arrangement is kept on the device and sent to Network (PUT /api/v1/me/home-screen);
 //   signed in, the Actor strip is on top (or the invitation) and Recent shows the last places opened.
 //   Feed: today's numbers when Network answers, the wall from Community's pulse with back-to-back "went live" items in
@@ -176,13 +177,27 @@ const server = http.createServer((req, res) => {
         // 4.229.0: one search. No second box: the menu's own pill finds an app in All apps.
         assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-filter').length`), 0, 'no second search box');
         assert.match(await p.evaluate(`document.querySelector('.ovs-input').placeholder`), /^Find among \d+ apps$/, `the pill says what it finds now (${await p.evaluate('document.querySelector(".ovs-input").placeholder + " | tab " + (document.querySelector(".ovs-starttabs [aria-selected=true]") || {}).textContent')})`);
-        const allN = await p.evaluate(`document.querySelectorAll('.ovh-grid .ovh-app').length`);
+        // 4.415.0 (the owner 12-12, "why the plus" over All apps, "I miss the old groups … like a phone … an app drawer"):
+        // All apps is an app library. Its groups are cards, nothing wears + outside Edit, A–Z is every app, a group opens
+        // whole, and a long press puts an app on Home.
+        assert.ok(await until(p, `document.querySelectorAll('.ovh-lib-card').length > 0`), 'the groups are cards');
+        assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-badge.is-add').length`), 0, 'no + outside Edit');
+        await p.evaluate(`document.querySelector('.ovh-lib-head').click(), true`);
+        assert.ok(await until(p, `document.querySelector('.ovh-back') && document.querySelector('.ovh-back').getAttribute('aria-label') === 'Back to all apps' && document.querySelectorAll('.ovh-grid .ovh-app').length > 0`), 'a group opens whole, Back goes to All apps');
+        await p.evaluate(`document.querySelector('.ovh-back').click(), true`);
+        assert.ok(await until(p, `document.querySelectorAll('.ovh-lib-card').length > 0`), 'and back');
+        await p.evaluate(`[...document.querySelectorAll('.ovh-libbar button')].find((b) => /A–Z/.test(b.textContent)).click(), true`);
+        assert.ok(await until(p, `document.querySelectorAll('.ovh-lib .ovh-grid .ovh-app').length > 0`), 'A–Z: every app in one grid');
+        const allN = await p.evaluate(`document.querySelectorAll('.ovh-lib .ovh-grid .ovh-app').length`);
         await p.evaluate(`(() => { const i = document.querySelector('.ovs-input'); i.value = 'zzzz-no-such-app'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-        await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-grid .ovh-app').length`), 0, 'typing in the pill filters the apps'));
+        await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-lib .ovh-grid .ovh-app').length`), 0, 'typing in the pill filters the apps'));
         assert.ok(await p.evaluate(`!!document.querySelector('.ovh-head-t')`), 'and the apps stay in place (not search results)');
         await p.evaluate(`(() => { const i = document.querySelector('.ovs-input'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-        await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-grid .ovh-app').length`), allN, 'clearing it shows them all'));
-        await p.evaluate(`document.querySelector('.ovh-grid .ovh-app[data-id="${keyed[0]}"] .ovh-badge.is-add').click(), true`);
+        await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ovh-lib .ovh-grid .ovh-app').length`), allN, 'clearing it shows them all'));
+        await p.evaluate(`document.querySelector('.ovh-lib .ovh-app[data-id="${keyed[0]}"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 20, button: 0, pointerType: 'touch' })), true`);
+        await new Promise((r) => setTimeout(r, 650));
+        await p.evaluate(`document.querySelector('.ovh-lib .ovh-app[data-id="${keyed[0]}"]').dispatchEvent(new PointerEvent('pointerup', { bubbles: true })), true`);
+        assert.ok(await until(p, `!!document.querySelector('.ovh-toast.is-on') && /is on Home/.test(document.querySelector('.ovh-toast').textContent)`), 'a long press puts it on Home and says so');
         await p.evaluate(`document.querySelector('.ovh-back').click(), true`);
         assert.ok((await order(p)).includes(keyed[0]), 'All apps put it back on Home');
         assert.doesNotMatch(await p.evaluate(`document.querySelector('.ovs-input').placeholder`), /^Find among/, 'back on Home, the pill searches OpenVibe again');

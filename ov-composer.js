@@ -162,7 +162,18 @@ html[data-ov-motion=off] .ovc-file, html[data-ov-motion=off] .ovc-pop, html[data
 .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovc-body > textarea:placeholder-shown { height: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-row > .ovc-ring { order: 52; flex: none; align-self: center; }
 .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-row > .ovt-send { order: 53; flex: none; }
-.ovc-v2.ovt-composer:is([data-preset=chat], [data-preset=agent]) { padding: 6px 6px 6px 8px; border-radius: 24px; }
+.ovc-v2.ovt-composer:is([data-preset=chat], [data-preset=agent]) { padding: 4px 4px 4px 2px; border-radius: 24px; transition: border-radius .2s ease; }
+/* 4.415.0 (the owner 12-12, a chat shot with "too much padding" circled round + and the emoji: "reduce the padding, make
+   them a little more compact, and move them over a little bit … better use of the space … for typing"): the buttons sit
+   flush at the box's edge with no gaps between them, and the words start ~25 px sooner; a finger still gets 44 px (UI
+   note #391). A box that grows past one line (a new line, a paste) rounds less, and its buttons and Send stay on the
+   last line of the words. */
+.ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovc-body { gap: 4px; }   /* the tools' own -4 px margin takes the 4 px back */
+.ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-row { gap: 0; }
+.ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovt-c-tools { gap: 0; }
+.ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovc-body > textarea { padding-left: 2px; padding-right: 6px; }
+.ovc-v2.ovt-composer.is-tall:is([data-preset=chat], [data-preset=agent]) { border-radius: 20px; }
+html[data-ov-motion=off] .ovc-v2.ovt-composer:is([data-preset=chat], [data-preset=agent]) { transition: none; }
 /* 4.310.0 (the owner's phone, 11-18: "Anywhere" cut at the box's edge, a scroller with its bar hidden): the chips wrap. */
 .ovc-v2 .ovc-run { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; overflow: visible; padding: 2px 2px 0; }
 .ovc-v2 .ovc-run::-webkit-scrollbar { display: none; }
@@ -387,7 +398,7 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 .ovc-v2 .ovc-note:empty { display: none; }
 .ovc-v2.is-busy { opacity: .8; }
 /* chat: one line that grows, the tools beside it, the send round. */
-.ovc-v2[data-preset=chat].ovt-composer { padding: 6px 6px 6px 10px; border-radius: var(--ovc-radius, 26px); }
+.ovc-v2[data-preset=chat].ovt-composer { padding: 4px 4px 4px 2px; border-radius: var(--ovc-radius, 26px); }   /* 4.415.0: was 6 6 6 10 ("too much padding") */
 .ovc-v2[data-preset=chat] .ovc-body { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px; }
 .ovc-v2[data-preset=chat] .ovc-files, .ovc-v2[data-preset=chat] .ovc-bar { grid-column: 1 / -1; }   /* a line of their own above the one-line box */
 .ovc-v2[data-preset=chat] textarea { font-size: 16px; padding: 9px 2px; }
@@ -620,7 +631,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
    narrow box the tools tighten into quiet discs, and in a very narrow one they go under the words. */
 .ovc-v2 textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container ovc (max-width: 340px) {
-  .ovc-v2[data-preset=chat].ovt-composer { padding: 4px 4px 4px 10px; }
+  .ovc-v2[data-preset=chat].ovt-composer { padding: 4px 4px 4px 2px; }
   .ovc-v2[data-preset=chat] .ovt-c-row { gap: 2px; }
   .ovc-v2[data-preset=chat] .ovt-c-tools { gap: 0; }
   .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 36px; height: 36px; min-width: 36px; }
@@ -1240,14 +1251,17 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             // Empty, the box is its rows (4.260.0: a long placeholder wrapped in a one-line box made it four lines tall).
             // 4.344.0: setting the height to auto lays the whole page out again, on every key (a phone's live channel page on
             // Live: ~25 ms per key at 4x CPU). While the words still fit and nothing was taken away, nothing is measured.
-            let grown = 0;
+            let grown = 0, lineH = 0;
             const grow = () => {
                 const len = text.value.length, before = grown;
                 grown = len;
-                if (!text.value) { text.style.height = ''; return; }
+                if (!text.value) { text.style.height = ''; form.classList.remove('is-tall'); return; }
                 if (len >= before && text.style.height && text.scrollHeight <= text.clientHeight) return;
                 text.style.height = 'auto';
                 text.style.height = `${Math.min(text.scrollHeight + 2, Math.round((root.innerHeight || 800) * 0.4))}px`;
+                // 4.415.0: more than one line of words (a new line, a paste): the box rounds less (CSS .is-tall).
+                if (!lineH) lineH = parseFloat(getComputedStyle(text).lineHeight) || 23;
+                form.classList.toggle('is-tall', text.clientHeight > 1.6 * lineH + 18);
             };
             text.addEventListener('input', grow);
             requestAnimationFrame(grow);
