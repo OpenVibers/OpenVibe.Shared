@@ -69,6 +69,13 @@ const server = http.createServer((req, res) => {
         await new Promise((r) => setTimeout(r, 700));
         assert.deepEqual(files.map(count), [1, 1, 1, 1], 'each file once');
 
+        // 2b. 4.419.0 (plan 10b): a plain upload form marked data-ov-upload gets ov-upload.js by its hash, once, and is
+        // enhanced (OVUpload.enhance runs on load even when the file comes after the page).
+        await p.evaluate(`document.getElementById('main').insertAdjacentHTML('beforeend', '<form id="up" data-ov-upload method="post" action="/x" enctype="multipart/form-data"><input type="file" name="f"><button>Send</button></form>')`);
+        await until(p, `!!document.getElementById('ov-upload-loader') && !!window.OVUpload && document.getElementById('up').__ovUpload === true`);
+        assert.match(await p.evaluate(`document.getElementById('ov-upload-loader').getAttribute('src')`), /\/shared\/ov-upload\.js\?v=[0-9a-f]{12}$/, 'ov-upload.js beside navbar.js by its hash');
+        assert.equal(count('ov-upload.js'), 1, 'once');
+
         // 3. A page with its own kit-web.js: no second copy.
         const own = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
         served.length = 0;

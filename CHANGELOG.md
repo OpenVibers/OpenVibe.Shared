@@ -2,6 +2,9 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **A plain upload form needs only `data-ov-upload`** (plan 10b): the navbar loads `ov-upload.js` by its hash where a page
+  has `form[data-ov-upload]`, so `OVUpload.enhance` (4.417.0: the meter, retries, the redirect followed, a refusal keeps
+  the file) needs no script tag of the site's own. Test `navbar-markup-loads-chrome`.
 - **A notice's sound from the network's set, a made chime where it cannot load** (Codex's capture: GET
   /assets/sounds/notification.mp3 404 on Actor and Chat): `soundBase` defaults to openvibe.live's sound set; a file that
   cannot load gives way to a short Web Audio chime; an autoplay refusal is not a failure. Test `notification-sound`.
