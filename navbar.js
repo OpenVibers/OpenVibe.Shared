@@ -817,6 +817,29 @@
         try { const sc = document.createElement('script'); sc.id = 'ov-labels-loader'; sc.src = siblingV('ov-labels.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
         return true;
     }
+    // 4.418.0 (the owner's shot of openvibe.video, 12-12: "broken avatar images"): a person's picture that does not load
+    // (most often the browser's cached redirect to a picture since replaced) tries once more past that cache, then shows
+    // their initial in a colour of their own, never an empty circle. Every site, any /avatar/ address or avatar box.
+    function avatarRescue() {
+        if (avatarRescue.on) return;
+        avatarRescue.on = true;
+        document.addEventListener('error', (e) => {
+            const img = e.target;
+            if (!img || img.tagName !== 'IMG') return;
+            const src = img.currentSrc || img.src || '';
+            const m = /\/avatar\/([A-Za-z0-9_.-]{1,64})/.exec(src);
+            if (!m && !(img.closest && img.closest('[class*="avatar"], [class*="-av"]'))) return;
+            const tries = Number(img.dataset.ovAvTry || 0);
+            if (tries === 0 && /^https:/.test(src) && !/^data:/.test(src)) { img.dataset.ovAvTry = '1'; img.src = src + (src.includes('?') ? '&' : '?') + 'r=' + Date.now().toString(36); return; }
+            if (tries >= 2) return;
+            img.dataset.ovAvTry = '2';
+            const who = (m && m[1]) || img.getAttribute('alt') || img.closest('a')?.textContent || '?';
+            const ch = String(who).replace(/^@/, '').trim().charAt(0).toUpperCase() || '?';
+            let h = 0; for (const c of String(who)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="hsl(${h % 360} 42% 42%)"/><text x="20" y="26" font-family="system-ui,sans-serif" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">${ch.replace(/[<&>"]/g, '')}</text></svg>`;
+            img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+        }, true);
+    }
     // ov-gate.js (4.418.0, one-time confirmations: 18+ and the rest), when a page marks something behind a gate.
     let gateWatch = null;
     function loadGate() {
@@ -2937,7 +2960,7 @@
         // The network's own icons in place of Font Awesome's (ov-glyphs.js, L32) on a page that uses Font Awesome: now,
         // or the first time the page's own script adds one (L54 K4: a page with no icon at first pays nothing).
         loadCompat();
-        if (_config.glyphs !== false) watchGlyphs(); watchLabels(); watchGate(); watchEmotes(); watchKitWeb(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
+        if (_config.glyphs !== false) watchGlyphs(); watchLabels(); watchGate(); avatarRescue(); watchEmotes(); watchKitWeb(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
         if (!root.__ovShareClick) { root.__ovShareClick = true; document.addEventListener('click', shareClick); }
         watchOverlays(); warmLinks();
         nav.innerHTML = `

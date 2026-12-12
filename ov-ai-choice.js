@@ -1,92 +1,192 @@
-/* One task's model chip and choice sheet. Server rendering keeps the control named before hydration. */
+/* One task's model chip and choice sheet. Server rendering (ai-choice.js) keeps the control named before hydration.
+ *
+ * 4.419.0 (the owner 12-12 on Vibe's picker: "model selector sucks and needs complete overhaul and needs to function
+ * properly"; "always use shared systems"): every site's model picker is this one. Added:
+ *   search        a field over every list (name, model, maker), the cursor kept while typing;
+ *   compare       data-compare="3": a Compare switch; on, a tap adds or removes a model (up to 3), the chip says
+ *                 "3 models", the value is a JSON list and 'ai-choice' carries { choices: […] };
+ *   sources       data-sources="openvibe" shows only the lists the page can run (openvibe, keys, machines).
+ * Kept: the maker marks, one list in the order the person picks (Recommended, Fastest, Cheapest, Best quality), the
+ * owner's recommendation badged, Your keys, Your machines, Uncensored 18+ only where the person confirmed, each row's
+ * cost and speed, "Use this for every <task>" (single choice), an outside tap closes.
+ */
 (function (root, factory) {
     root.OpenVibeAiChoice = factory(); root.OpenVibeAiChoice.init();
 }(typeof window === 'undefined' ? globalThis : window, function () {
     'use strict';
+    const MAKERS = [[/anthropic|claude/i, 'Anthropic'], [/gpt|openai/i, 'OpenAI'], [/gemini|google/i, 'Google'], [/deepseek/i, 'DeepSeek'], [/qwen/i, 'Qwen'],
+        [/llama|meta/i, 'Meta'], [/mistral/i, 'Mistral'], [/minimax/i, 'MiniMax'], [/kimi|moonshot/i, 'Kimi'], [/glm|zai/i, 'GLM']];
+    const makerOf = (model) => (MAKERS.find(([re]) => re.test(String(model || ''))) || [null, 'Other'])[1];
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
     function init(scope) {
-        (scope || document).querySelectorAll('[data-ai-choice]').forEach(host => {
+        (scope || document).querySelectorAll('[data-ai-choice]').forEach((host) => {
             if (host.dataset.ready) return; host.dataset.ready = '1';
             const chip = host.querySelector('[data-ai-open]'), value = host.querySelector('[data-ai-value]');
-            let selected = value.value ? JSON.parse(value.value) : null, data = null, dialog = null, oldOverflow = '';
-            const same = (a,b) => a && b && a.model === b.model && a.source === b.source && a.machine === b.machine;
+            const max = Math.max(1, Math.min(3, Number(host.dataset.compare) || 1));
+            const sources = String(host.dataset.sources || 'openvibe,keys,machines').split(',').map((x) => x.trim());
+            let parsed = null;
+            try { parsed = value.value ? JSON.parse(value.value) : null; } catch { parsed = null; }
+            let picked = Array.isArray(parsed) ? parsed.slice(0, max) : [];
+            let selected = Array.isArray(parsed) ? (parsed[0] || null) : parsed;
+            let compare = max > 1 && picked.length > 1;
+            let data = null, dialog = null, oldOverflow = '', order = 'recommended', query = '';
+            const same = (a, b) => a && b && a.model === b.model && a.source === b.source && a.machine === b.machine;
+            const slim = (row) => ({ model: row.model, source: row.source, ...(row.machine ? { machine: row.machine } : {}) });
+            const isPicked = (row) => (compare ? picked.some((p) => same(p, row)) : same(selected, row));
+            const nameOf = (c) => { const all = data ? [...(data.options.openvibe || []), ...(data.options.keys || []), ...(data.options.machines || [])] : []; const r = all.find((x) => same(x, c)); return (r && (r.name || r.model)) || (c && (c.name || c.model)) || ''; };
+
             function mark(model) {
-                const family = /anthropic|claude/i.test(model) ? 'Anthropic' : /gpt|openai/i.test(model) ? 'OpenAI' : /gemini|google/i.test(model) ? 'Google' : /deepseek/i.test(model) ? 'DeepSeek' : /qwen/i.test(model) ? 'Qwen' : /llama|meta/i.test(model) ? 'Meta' : /mistral/i.test(model) ? 'Mistral' : /minimax/i.test(model) ? 'MiniMax' : /kimi|moonshot/i.test(model) ? 'Kimi' : /glm|zai/i.test(model) ? 'GLM' : 'Other';
                 // The server render carries one template per maker. A page that placed the chip by hand has none: the
                 // chip still names the model, with a neutral mark, rather than breaking on the first click.
-                const template = host.querySelector(`template[data-maker="${family}"]`) || host.querySelector('template[data-maker="Other"]');
+                const template = host.querySelector(`template[data-maker="${makerOf(model)}"]`) || host.querySelector('template[data-maker="Other"]');
                 if (template) return template.content.cloneNode(true);
-                const span = document.createElement('span');
-                span.className = 'ov-aim ov-aim--other';
-                span.setAttribute('aria-hidden', 'true');
-                return span;
+                const span = el('span', 'ov-aim ov-aim--other'); span.setAttribute('aria-hidden', 'true'); return span;
             }
-            function choose(row, picked = true) {
-                selected = {model:row.model,source:row.source,...(row.machine ? {machine:row.machine}: {})};
-                if (picked) value.value = JSON.stringify(selected);
-                host.querySelector('[data-ai-label]').textContent = row.name || row.model;
-                chip.querySelector('.ov-aim')?.remove(); chip.prepend(mark(row.model));
-                if (picked) host.dispatchEvent(new CustomEvent('ai-choice', {bubbles:true,detail:selected}));
+            function paintChip() {
+                const label = host.querySelector('[data-ai-label]');
+                chip.querySelector('.ov-aim')?.remove();
+                if (compare && picked.length > 1) { label.textContent = `${picked.length} models`; chip.prepend(mark(picked[0].model)); return; }
+                const one = compare ? picked[0] : selected;
+                if (one) { label.textContent = nameOf(one); chip.prepend(mark(one.model)); }
+            }
+            function emit() {
+                value.value = JSON.stringify(compare ? picked : selected);
+                host.dispatchEvent(new CustomEvent('ai-choice', { bubbles: true, detail: compare ? { choices: picked.slice() } : selected }));
+            }
+            function choose(row, fromPerson = true) {
+                if (compare && fromPerson) {
+                    const i = picked.findIndex((p) => same(p, row));
+                    if (i >= 0) { if (picked.length > 1) picked.splice(i, 1); }
+                    else if (picked.length < max) picked.push(slim(row));
+                    selected = picked[0] || null;
+                } else selected = slim(row);
+                paintChip();
+                if (fromPerson) emit();
             }
             async function load() {
-                const response = await fetch(`${host.dataset.endpoint}?task=${encodeURIComponent(host.dataset.task)}`, {credentials:'same-origin',headers:{Accept:'application/json'}});
-                const body = await response.json(); if (!response.ok) throw new Error(body.detail || 'Models are unavailable. Try again.');
-                data = body; const opts = data.options || {}; const known = [...(opts.openvibe || []), ...(opts.keys || []), ...(opts.machines || [])].find(r => same(r, selected || data.choice)); if (known) choose(known, false); else if (!selected && data.choice) choose(data.choice, false); return body;
+                const response = await fetch(`${host.dataset.endpoint}?task=${encodeURIComponent(host.dataset.task)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error || 'Models are unavailable. Try again.');
+                data = body; data.options = data.options || {};
+                if (!selected && data.choice) selected = slim(data.choice);
+                if (compare && !picked.length && selected) picked = [selected];
+                paintChip();
+                return body;
             }
-            function close() { if (!dialog) return; dialog.close(); dialog.remove(); dialog=null; document.documentElement.style.overflow=oldOverflow; chip.focus(); }
+            function close() { if (!dialog) return; dialog.close(); dialog.remove(); dialog = null; document.documentElement.style.overflow = oldOverflow; chip.focus(); }
+            const matches = (row) => !query || `${row.name || ''} ${row.model || ''} ${row.maker || makerOf(row.model)}`.toLowerCase().includes(query);
             function rows(parent, title, list, empty, rec) {
-                const section=document.createElement('section'), h=document.createElement('h3');h.textContent=title;section.append(h);
-                if (!list.length) {const p=document.createElement('p');p.className='ov-ai-muted';p.textContent=empty || 'No measured options yet.';section.append(p);}
-                list.forEach(row=>{
-                    const b=document.createElement('button');b.type='button';b.className='ov-ai-option';b.setAttribute('aria-pressed',String(same(selected,row)));b.append(mark(row.maker || row.model));
-                    const text=document.createElement('span'), name=document.createElement('strong'), detail=document.createElement('small');name.textContent=row.name || row.model;
-                    detail.textContent=[row.price_estimate_usd == null ? 'Price not measured' : row.price_estimate_usd === 0 ? row.source === 'openvibe' ? 'Free' : 'Your capacity' : `$${row.price_estimate_usd.toFixed(4)} estimated per run`,row.speed_ms ? `${Math.round(row.speed_ms/1000)} s` : 'Speed not measured',row.machine_name].filter(Boolean).join(' · ');
-                    if(rec && same(rec,row)){const badge=document.createElement('em');badge.className='ov-ai-rec';badge.textContent='Recommended';name.append(' ',badge);}text.append(name,detail);b.append(text);const tick=document.createElement('span');tick.textContent=same(selected,row) ? '✓' : '';tick.setAttribute('aria-hidden','true');b.append(tick);
-                    b.addEventListener('click',()=>{choose(row);draw();});section.append(b);
-                });parent.append(section);
+                const shown = list.filter(matches);
+                if (!shown.length && query) return;
+                const section = el('section'); section.append(el('h3', null, title));
+                if (!shown.length) section.append(el('p', 'ov-ai-muted', empty || 'No measured options yet.'));
+                shown.forEach((row) => {
+                    const on = isPicked(row);
+                    const full = compare && !on && picked.length >= max;
+                    const b = el('button', 'ov-ai-option'); b.type = 'button'; b.setAttribute('aria-pressed', String(on));
+                    if (full) b.setAttribute('aria-disabled', 'true');
+                    b.append(mark(row.maker || row.model));
+                    const text = el('span'), name = el('strong', null, row.name || row.model);
+                    const detail = el('small', null, [row.price_estimate_usd == null ? 'Price not measured' : row.price_estimate_usd === 0 ? row.source === 'openvibe' ? 'Free' : 'Your capacity' : `$${row.price_estimate_usd.toFixed(4)} estimated per run`,
+                        row.speed_ms ? `${Math.max(1, Math.round(row.speed_ms / 1000))} s` : 'Speed not measured', row.machine_name].filter(Boolean).join(' · '));
+                    if (rec && same(rec, row)) { name.append(' ', el('em', 'ov-ai-rec', 'Recommended')); }
+                    text.append(name, detail); b.append(text);
+                    const tick = el('span', compare ? 'ov-ai-tick ov-ai-tick--box' : 'ov-ai-tick', on ? '✓' : ''); tick.setAttribute('aria-hidden', 'true'); b.append(tick);
+                    b.addEventListener('click', () => { if (full) return; choose(row); drawList(); });
+                    section.append(b);
+                });
+                parent.append(section);
             }
-            // One list of the models, in the order the person picks (Recommended, Fastest, Cheapest, Best quality),
-            // then their own keys and machines; the owner's recommendation carries a badge. Opus's design, 11-09: the
-            // first version listed the same models four times over.
-            let order = 'recommended';
-            const ORDERS = [['recommended', 'Recommended'], ['fastest', 'Fastest'], ['cheapest', 'Cheapest'], ['quality', 'Best quality']];
             function ordered(list) {
-                const known = (k, desc) => { const a = list.filter(x => x[k] != null).sort((x, y) => desc ? y[k] - x[k] : x[k] - y[k]); return a.concat(list.filter(x => x[k] == null)); };
+                const known = (k, desc) => { const a = list.filter((x) => x[k] != null).sort((x, y) => (desc ? y[k] - x[k] : x[k] - y[k])); return a.concat(list.filter((x) => x[k] == null)); };
                 if (order === 'fastest') return known('speed_ms');
                 if (order === 'cheapest') return known('price_estimate_usd');
                 if (order === 'quality') return known('quality', true);
-                const rec = list.find(x => same(x, data.recommended || data.choice));
-                return rec ? [rec, ...list.filter(x => x !== rec)] : list;
+                const rec = list.find((x) => same(x, data.recommended || data.choice));
+                return rec ? [rec, ...list.filter((x) => x !== rec)] : list;
+            }
+            let content = null, footer = null;
+            function drawList() {
+                if (!dialog || !content) return;
+                const scrollTop = content.scrollTop;
+                content.replaceChildren();
+                const all = data.options.openvibe || [], standard = all.filter((x) => !x.adult);
+                if (sources.includes('openvibe')) rows(content, 'Models', ordered(standard), 'No models are available right now.', data.recommended || data.choice);
+                if (sources.includes('keys')) rows(content, 'Your keys', data.options.keys || [], 'Add your own provider key on Exchange.');
+                if (sources.includes('machines')) rows(content, 'Your machines', data.options.machines || [], 'Connect a computer with OpenVibe Link.');
+                if (data.adult && sources.includes('openvibe')) rows(content, 'Uncensored 18+', all.filter((x) => x.adult));
+                if (!content.children.length) content.append(el('p', 'ov-ai-muted ov-ai-none', 'Nothing matches that.'));
+                content.scrollTop = scrollTop;
+                drawFooter();
+            }
+            function drawFooter() {
+                if (!footer) return;
+                footer.replaceChildren();
+                if (compare) {
+                    footer.append(el('p', 'ov-ai-count', `${picked.length} of ${max} chosen · answers side by side`));
+                    const done = el('button', 'ovk-btn ovk-btn--primary', 'Done'); done.type = 'button'; done.addEventListener('click', close); footer.append(done);
+                    return;
+                }
+                const save = el('button', 'ovk-btn ovk-btn--primary', `Use this for every ${host.dataset.taskLabel || 'task'}`), manage = el('a', null, 'Manage on Exchange'), status = el('p');
+                status.setAttribute('role', 'status'); save.type = 'button'; save.disabled = !selected; manage.href = 'https://openvibe.exchange/console';
+                save.addEventListener('click', async () => {
+                    save.disabled = true;
+                    try {
+                        const r = await fetch(`${host.dataset.saveEndpoint}/${encodeURIComponent(host.dataset.task)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selected) });
+                        if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || e.error || 'Sign in on Exchange to save your choice.'); }
+                        status.textContent = 'Saved for this task.';
+                    } catch (e) { status.textContent = e.message; } finally { save.disabled = false; }
+                });
+                footer.append(save, manage, status);
             }
             function draw() {
-                const scrollTop = dialog.querySelector('.ov-ai-options') ? dialog.querySelector('.ov-ai-options').scrollTop : 0;
                 dialog.replaceChildren();
-                const header = document.createElement('header'), titles = document.createElement('div'), title = document.createElement('h2'), sub = document.createElement('p'), x = document.createElement('button');
-                title.textContent = 'Choose a model'; title.id = 'ov-ai-title';
-                sub.textContent = `For ${host.dataset.taskLabel || 'this task'}`; sub.className = 'ov-ai-sub';
+                const header = el('header'), titles = el('div'), title = el('h2', null, 'Choose a model'), sub = el('p', 'ov-ai-sub', `For ${host.dataset.taskLabel || 'this task'}`), x = el('button', 'ov-ai-x', '×');
+                title.id = 'ov-ai-title';
                 titles.append(title, sub);
-                x.type = 'button'; x.className = 'ov-ai-x'; x.setAttribute('aria-label', 'Close'); x.textContent = '×'; x.addEventListener('click', close);
+                x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', close);
                 header.append(titles, x); dialog.append(header); dialog.setAttribute('aria-labelledby', title.id);
-                const sorter = document.createElement('div'); sorter.className = 'ov-ai-order'; sorter.setAttribute('role', 'group'); sorter.setAttribute('aria-label', 'Order the models');
-                ORDERS.forEach(([id, label]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.setAttribute('aria-pressed', String(order === id)); b.addEventListener('click', () => { order = id; draw(); }); sorter.append(b); });
+                // The tools: search, then Compare (where the page allows it), then the order.
+                const tools = el('div', 'ov-ai-tools');
+                const find = el('input', 'ov-ai-find'); find.type = 'search'; find.placeholder = 'Search models'; find.setAttribute('aria-label', 'Search models'); find.autocomplete = 'off'; find.value = query;
+                find.addEventListener('input', () => { query = find.value.trim().toLowerCase(); drawList(); });
+                tools.append(find);
+                if (max > 1) {
+                    const sw = el('button', 'ov-ai-switch'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(compare));
+                    sw.append(el('span', 'ov-ai-switch-track'), el('span', 'ov-ai-switch-label', `Compare up to ${max}`));
+                    sw.addEventListener('click', () => {
+                        compare = !compare;
+                        if (compare) picked = selected ? [selected] : [];
+                        else { selected = picked[0] || selected; picked = []; }
+                        sw.setAttribute('aria-checked', String(compare));
+                        paintChip(); emit(); drawList();
+                    });
+                    tools.append(sw);
+                }
+                dialog.append(tools);
+                const sorter = el('div', 'ov-ai-order'); sorter.setAttribute('role', 'group'); sorter.setAttribute('aria-label', 'Order the models');
+                [['recommended', 'Recommended'], ['fastest', 'Fastest'], ['cheapest', 'Cheapest'], ['quality', 'Best quality']].forEach(([id, label]) => {
+                    const b = el('button', null, label); b.type = 'button'; b.setAttribute('aria-pressed', String(order === id));
+                    b.addEventListener('click', () => { order = id; sorter.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === b))); drawList(); });
+                    sorter.append(b);
+                });
                 dialog.append(sorter);
-                const content = document.createElement('div'); content.className = 'ov-ai-options'; dialog.append(content);
-                const all = data.options.openvibe || [], standard = all.filter(x => !x.adult);
-                rows(content, 'Models', ordered(standard), 'No models are available right now.', data.recommended || data.choice);
-                rows(content, 'Your keys', data.options.keys || [], 'Add your own provider key on Exchange.');
-                rows(content, 'Your machines', data.options.machines || [], 'Connect a computer with OpenVibe Link.');
-                if (data.adult) rows(content, 'Uncensored 18+', all.filter(x => x.adult));
-                content.scrollTop = scrollTop;
-                const footer=document.createElement('footer'), save=document.createElement('button'), manage=document.createElement('a'), status=document.createElement('p');status.setAttribute('role','status');save.type='button';save.className='ovk-btn ovk-btn--primary';save.textContent=`Use this for every ${host.dataset.taskLabel}`;save.disabled=!selected;manage.href='https://openvibe.exchange/console';manage.textContent='Manage on Exchange';
-                save.addEventListener('click',async()=>{save.disabled=true;try {const r=await fetch(`${host.dataset.saveEndpoint}/${encodeURIComponent(host.dataset.task)}`,{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(selected)});if(!r.ok) {const e=await r.json();throw new Error(e.detail || 'Sign in on Exchange to save your choice.');}status.textContent='Saved for this task.';}catch(e){status.textContent=e.message;}finally{save.disabled=false;}});
-                footer.append(save,manage,status);dialog.append(footer);
+                content = el('div', 'ov-ai-options'); dialog.append(content);
+                footer = el('footer'); dialog.append(footer);
+                drawList();
+                setTimeout(() => { try { find.focus({ preventScroll: true }); } catch { /* */ } }, 30);
             }
-            chip.addEventListener('click',async()=>{
-                if(dialog) return;dialog=document.createElement('dialog');dialog.className='ov-ai-sheet';dialog.innerHTML='<div class="ov-ai-skeleton" role="status" aria-label="Loading models"></div>';document.body.append(dialog);oldOverflow=document.documentElement.style.overflow;document.documentElement.style.overflow='hidden';dialog.showModal();
-                dialog.addEventListener('cancel',e=>{e.preventDefault();close();});dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) close();}});
-                try {await load();if(dialog) draw();}catch(e){if(dialog){dialog.textContent=e.message;const b=document.createElement('button');b.type='button';b.textContent='Close';b.className='ovk-btn ovk-btn--quiet';b.addEventListener('click',close);dialog.append(b);}}
+            chip.addEventListener('click', async () => {
+                if (dialog) return;
+                dialog = el('dialog', 'ov-ai-sheet'); dialog.innerHTML = '<div class="ov-ai-skeleton" role="status" aria-label="Loading models"></div>';
+                document.body.append(dialog); oldOverflow = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; dialog.showModal();
+                dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+                dialog.addEventListener('click', (e) => { if (e.target === dialog) { const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); } });
+                try { await load(); if (dialog) draw(); }
+                catch (e) { if (dialog) { dialog.textContent = e.message; const b = el('button', 'ovk-btn ovk-btn--quiet', 'Close'); b.type = 'button'; b.addEventListener('click', close); dialog.append(b); } }
             });
-            load().catch(()=>{});
+            load().catch(() => {});
         });
     }
-    return {init};
+    return { init };
 }));

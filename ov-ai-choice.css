@@ -13,3 +13,22 @@
 .ov-ai-option>span:last-child{flex:none;width:20px;text-align:center;color:var(--accent,#87b8ff);font-weight:800}
 .ov-ai-sheet footer .ovk-btn{flex:none}
 @media(max-width:420px){.ov-ai-order{margin:0 14px 8px}.ov-ai-order button{padding:0 8px;font-size:12.5px}}
+
+/* 4.419.0: search, Compare (up to N) as a switch, the tick a box while comparing, a full list says so. */
+.ov-ai-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 20px 10px}
+.ov-ai-find{flex:1 1 220px;min-width:0;min-height:42px;box-sizing:border-box;padding:0 14px;border-radius:999px;border:1px solid var(--border,#687080);background:color-mix(in srgb,var(--text-primary,#edf0f5) 5%,transparent);color:inherit;font:inherit;font-size:14px}
+.ov-ai-find:focus{outline:2px solid var(--accent,#87b8ff);outline-offset:1px}
+.ov-ai-switch{display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:0 4px;border:0;background:none;color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.ov-ai-switch-track{position:relative;flex:none;width:40px;height:24px;border-radius:999px;background:color-mix(in srgb,var(--text-primary,#edf0f5) 18%,transparent);transition:background-color .18s ease}
+.ov-ai-switch-track::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s cubic-bezier(.3,1.4,.5,1)}
+.ov-ai-switch[aria-checked=true] .ov-ai-switch-track{background:var(--accent,#87b8ff)}
+.ov-ai-switch[aria-checked=true] .ov-ai-switch-track::after{transform:translateX(16px)}
+.ov-ai-switch:focus-visible{outline:2px solid var(--accent,#87b8ff);outline-offset:2px;border-radius:8px}
+.ov-ai-tick{flex:none;width:20px;text-align:center;color:var(--accent,#87b8ff);font-weight:800}
+.ov-ai-tick--box{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;border:2px solid color-mix(in srgb,var(--text-primary,#edf0f5) 35%,transparent);font-size:13px;line-height:1}
+.ov-ai-option[aria-pressed=true] .ov-ai-tick--box{background:var(--accent,#87b8ff);border-color:var(--accent,#87b8ff);color:var(--bg-primary,#0b1220)}
+.ov-ai-option[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+.ov-ai-count{margin:0;flex:1;color:var(--text-secondary,#aab2c0);font-size:13px}
+.ov-ai-none{margin:16px 20px}
+html[data-ov-motion=off] .ov-ai-switch-track,html[data-ov-motion=off] .ov-ai-switch-track::after{transition:none}
+@media(max-width:420px){.ov-ai-tools{margin:0 14px 8px}}

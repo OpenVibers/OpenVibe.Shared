@@ -19,7 +19,7 @@ const ICONS = require('../nav-icons');
 // same-site links are prefetched on hover.
 // 57.4 KB (4.260.0, 2026-11-15): the bar keeps a renewed sign-in and renews a refused one (the owner: "All my chat
 // messages disappeared").
-const NAVBAR_BROTLI_BUDGET = 67.4 * 1024;   // 67.4 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations) and hands out sibling addresses; measured 67.2; budgets grow for a feature)
+const NAVBAR_BROTLI_BUDGET = 67.8 * 1024;   // 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 67.0 * 1024;   // 67.0 KB (4.393.0, 2026-12-11: Vibes keep their cents in the folded pill at par, 4.00 never 4; CI measured 66.7; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 66.6 * 1024;   // 66.6 KB (4.388.0, 2026-12-09: "Skip to content" as the first Tab on every page (UI notes #365-#367); measured 66.2; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 65.6 * 1024;   // 65.6 KB (4.383.0, 2026-12-09: navbar.js loads kit-web.js for kit markup and ov-emotes.js for emote words; measured 65.1; budgets grow for a feature)
