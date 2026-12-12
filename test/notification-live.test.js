@@ -532,7 +532,9 @@ const created = (subject, over = {}) => ({
     // (the owner's phone: "make a bit more compact", "update improve"); measured 37.18; budgets grow for a feature.
     // 37.9 KB (4.419.0, 2026-12-12): the menu's list on the menu's own colour, the swipe hint only for a finger (the owner's
     // desktop shot of Alerts: "bad sizing and padding etc weird card outline"); measured 37.73; budgets grow for a fix.
-    assert.ok(size('notification-ui.js') <= 37.9 * 1024, `notification-ui.js is ${(size('notification-ui.js') / 1024).toFixed(2)} KB brotli, budget 37.9 KB`);
+    // 38.4 KB (4.419.0, 2026-12-12, later): the network's sound set and a made chime where it cannot load (Codex's
+    // capture: GET /assets/sounds/notification.mp3 404 on Actor and Chat); measured 38.32; budgets grow for a fix.
+    assert.ok(size('notification-ui.js') <= 38.4 * 1024, `notification-ui.js is ${(size('notification-ui.js') / 1024).toFixed(2)} KB brotli, budget 38.4 KB`);
 
     console.log('notification live: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });

@@ -102,7 +102,7 @@
         agents: ['No agent work yet', 'When an agent needs your approval or finishes a task, it shows here.'],
     };
 
-    let _config = { token: null, apiBase: 'https://openvibe.network', scopes: null, soundBase: '/assets/sounds', swPath: '/openvibe-sw.js', onAction: null, inboxUrl: null };
+    let _config = { token: null, apiBase: 'https://openvibe.network', scopes: null, soundBase: 'https://openvibe.live/assets/sounds', swPath: '/openvibe-sw.js', onAction: null, inboxUrl: null };
     let _pollTimer = null;
     let _lastSeenAt = null;       // newest created_at we have toasted / seen
     let _unreadCount = 0;
@@ -852,15 +852,42 @@
     }
 
     // ── Sound ───────────────────────────────────────────────
+    // 12-12 (Codex's capture on openvibe.actor and openvibe.chat: GET /assets/sounds/notification.mp3 404): only Live keeps
+    // these files, and every other site asked its own address for them. The sound set is the network's, on openvibe.live
+    // (a site may still pass its own soundBase); where it cannot load (a site's media-src, offline) a short chime is made
+    // here instead, so a notice is never silent by mistake.
+    const _soundFailed = new Set();
+    function chime(priority) {
+        try {
+            const AC = root.AudioContext || root.webkitAudioContext; if (!AC) return;
+            const ctx = chime.ctx || (chime.ctx = new AC());
+            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            const notes = priority === 'critical' ? [880, 660, 880] : priority === 'high' ? [784, 988] : [659, 880];
+            const t0 = ctx.currentTime + 0.01;
+            notes.forEach((f, i) => {
+                const o = ctx.createOscillator(); const g = ctx.createGain();
+                o.type = 'sine'; o.frequency.value = f;
+                const at = t0 + i * 0.13;
+                g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(priority === 'critical' ? 0.22 : 0.14, at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+                o.connect(g); g.connect(ctx.destination); o.start(at); o.stop(at + 0.24);
+            });
+        } catch { /* no sound */ }
+    }
     function playSound(priority) {
         if (!_preferences.sound) return;
         if (priority !== 'critical' && inQuiet()) return;
         const file = SOUNDS[priority]; if (!file) return;
         const url = `${_config.soundBase}/${file}`;
+        if (_soundFailed.has(url)) { chime(priority); return; }
         try {
-            if (!_audioCache[url]) _audioCache[url] = new Audio(url);
-            const a = _audioCache[url]; a.currentTime = 0; a.volume = priority === 'critical' ? 0.8 : 0.5; a.play().catch(() => {});
-        } catch { /* */ }
+            if (!_audioCache[url]) {
+                const a = new Audio(url);
+                a.addEventListener('error', () => { _soundFailed.add(url); }, { once: true });
+                _audioCache[url] = a;
+            }
+            const a = _audioCache[url]; a.currentTime = 0; a.volume = priority === 'critical' ? 0.8 : 0.5;
+            a.play().catch((err) => { if (!err || err.name !== 'NotAllowedError') { _soundFailed.add(url); chime(priority); } });
+        } catch { chime(priority); }
     }
 
     // ── Layers: toasts never draw over an open menu, panel or dialog ─────────

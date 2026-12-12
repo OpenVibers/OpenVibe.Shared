@@ -2,6 +2,9 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **A notice's sound from the network's set, a made chime where it cannot load** (Codex's capture: GET
+  /assets/sounds/notification.mp3 404 on Actor and Chat): `soundBase` defaults to openvibe.live's sound set; a file that
+  cannot load gives way to a short Web Audio chime; an autoplay refusal is not a failure. Test `notification-sound`.
 - **The Feed's chip rows say they scroll** (ui-note #633: "the Videos chip extends past the right edge, cutting its
   label"): the filter row ends in a veil of its own colour and the suggestions row fades out, so a cut label reads as
   more this way.
