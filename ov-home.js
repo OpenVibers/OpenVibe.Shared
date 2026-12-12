@@ -2552,7 +2552,11 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             try {
                 const r = await fetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ ref }) });
                 if (!r.ok) return fallback();
-                thread = await r.json();
+                // Network answers { created, thread: { id, … } } (Community's resolve). Read it there: the old read took the
+                // id from the top, found none and left for the item's page on every card (the owner's phone, 12-12: the
+                // comment button "doesn't work"; the tests' fakes answered a shape Network never sends).
+                const got = await r.json();
+                thread = got && got.thread && typeof got.thread === 'object' ? got.thread : null;
                 if (!thread || !/^cth_/.test(String(thread.id || ''))) return fallback();
                 const t = await fetch(`${base}/threads/${encodeURIComponent(thread.id)}?sort=old&limit=50`, { credentials: 'omit', headers: { Accept: 'application/json', ...auth() } });
                 if (!t.ok) return fallback();

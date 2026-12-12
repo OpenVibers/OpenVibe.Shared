@@ -2,6 +2,10 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **The Feed's comment button opens the comments again** (the owner's phone, 12-12: "doesn't work"). Network answers
+  a thread's resolve as `{ created, thread: { id, … } }`; the sheet read the id from the top, found none and left for
+  the item's page on every card (a live card's page has no comments, so the tap seemed to do nothing). The three tests'
+  fakes now answer Network's own shape, and fail the old read.
 - **`kit-web.js` pages: a server-drawn list goes on as the person scrolls** (the owner's shot of openvibe.video, 12-12:
   "not all VODs and clips visible"). A list with an id and a plain next link, `<a data-ovk-next="#list" href="?…">`,
   loads its next page in place as the link nears the screen: the same list on that page brings its items (a card the
