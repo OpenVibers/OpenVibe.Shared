@@ -432,6 +432,11 @@
             .ovdk-text { padding: 8px 12px; border-radius: 16px; font-size: 14px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere;
                 background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); }
             .ovdk-msg.is-mine .ovdk-text { color: var(--on-accent-strong, var(--on-accent, #fff)); background: var(--accent-strong, var(--accent, #3472d8)); }
+            /* 12-12 (the owner's phone on a DM in the menu: "font improve, colorize, revamp"): white on a bright accent (Actor's teal) was
+               1.9:1. With no strong accent from the theme, your bubbles are the accent with its lightness capped (OKLCH, hue and
+               chroma kept): white reads at 4.5:1 or more on every built-in theme's accent (test menu-colour-readable). */
+            .ovdk-msg.is-mine .ovdk-text { background: var(--accent-strong, linear-gradient(160deg, color-mix(in oklab, var(--accent, #3472d8) 50%, #031018), color-mix(in oklab, var(--accent, #3472d8) 42%, #031018))); letter-spacing: .005em; }
+            @supports (color: oklch(from red l c h)) { .ovdk-msg.is-mine .ovdk-text { background: var(--accent-strong, linear-gradient(160deg, oklch(from var(--accent, #3472d8) min(l, 0.51) c h), oklch(from var(--accent, #3472d8) min(l, 0.45) c h))); } }
             .ovdk-links { display: grid; gap: 4px; width: min(100%, 340px); min-width: 0; }
             .ovdk-send { flex: none; display: flex; align-items: flex-end; gap: 8px; margin: 8px 10px 10px; padding: 4px 4px 4px 12px; border-radius: 16px;
                 border: 1px solid var(--border-light, var(--border, rgba(255,255,255,.14))); background: var(--bg-primary, #12141b); }

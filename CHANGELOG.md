@@ -2,6 +2,14 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **The menu's row of places in colour, and your own bubbles readable** (the owner's phone, circling Live · Feed · Chat ·
+  Vibe · You over a DM: "font improve, colorize, revamp"). The see-through tiles read as olive and grey on the dark menu:
+  each place's tile is now its full hue with a white glyph; Chat and Vibe, which hashed to two yellows, wear their own
+  (warm and magenta, apart from Feed's purple); the words are bolder; the chosen place is tinted in its own hue (the
+  light theme's chosen word was pale teal on teal). In the Dock, your bubbles were white on the theme's accent (1.9:1 on
+  Actor's teal): with no strong accent from the theme they are the accent with its OKLCH lightness capped, 4.5:1 or more
+  on every built-in theme (an OKLab-deepened fallback without relative colours). Test `menu-colour-readable`; the Dock's
+  budget is 38500 bytes (37.48 KB measured).
 - **Every kit sidebar's button lives in the navbar on a phone** (the owner's phone on openvibe.actor/chat/settings,
   circling the sidebar button left of the logo: "use navbar based left panel on sites that don't yet but have a left
   sidebar"). Only a thread's head and a Codes session moved theirs; now kit-web.js puts any page's
