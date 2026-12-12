@@ -329,7 +329,12 @@ html[data-ov-motion=off] .ovh-tab-n { animation: none; }
 .ovh-top > * { min-width: 0; }
 .ovh-top .ovh-me, .ovh-top .ovh-notice .ovh-actor { margin: 0; width: 100%; }
 @container ovh (min-width: 600px) {
-  .ovh-top:has(.ovh-notice > *) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }
+  /* 12-12 (the owner's desktop shot of You: "bad sizing and padding"): your row and the notice now sit inside
+     .ovh-youcard, so the old rule (any .ovh-notice below .ovh-top) split .ovh-top into two columns with one child in
+     them, and your row and Actor's notice took 1.25fr, half the menu, with nothing beside them. The two columns are
+     the card's own now, side by side. */
+  .ovh-top:has(> .ovh-notice > *) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }
+  .ovh-youcard:has(> .ovh-notice > *) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 6px; align-items: stretch; }
   .ovh-top .ovh-notice > .ovh-actor { height: 100%; }
 }
 .ovh-notice:empty { display: none; }
@@ -640,6 +645,11 @@ html[data-ov-motion=off] .ovh-face.is-glyph:has(.is-working) { animation: none; 
 
 /* 4.223.1: the notice's name stays on one line ("Your own AI", not "Your own / AI"); its sentence takes the wrap. */
 .ovh-notice .ovh-actor.is-invite .ovh-actor-txt b { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+/* 12-12 (the owner's desktop shot of You, "bad sizing"): in the notice the invitation is a flex row (a rule above), but its
+   words kept the grid's placements (name in column 2, the sentence across 2 to 5), so they made a grid of four implicit
+   columns of 32 px and "Your own AI" was cut to "Your". In the notice the words are one plain column. */
+.ovh-notice .ovh-actor.is-invite .ovh-actor-txt { display: grid; grid-template-columns: minmax(0, 1fr); }
+.ovh-notice .ovh-actor.is-invite .ovh-actor-txt > * { grid-column: auto; grid-row: auto; }
 @container ovh (max-width: 400px) { .ovh-notice .ovh-actor.is-invite .ovh-go { padding: 0 12px; font-size: 13px; } }
 
 /* 4.238.0, the last word (later than every rule above): the round buttons' glyphs fill more of them (the owner, 11-13:

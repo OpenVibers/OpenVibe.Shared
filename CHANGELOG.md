@@ -2,6 +2,13 @@
 
 ## 4.419.0 - 2026-12-12
 
+- **The menu's Alerts on a computer** (the owner's desktop shot of You → Alerts: "improve desktop bad sizing and padding
+  etc weird card outline"). Your row and Actor's invitation sit side by side across the width (a rule written for them
+  as direct children split the top into two columns with one child, so both took half the menu with nothing beside
+  them); the invitation's name shows whole ("Your own AI" was cut to "Your": in the notice's flex row its words kept
+  grid places and made four 32 px columns); the list's sticky tools, day labels and rows are on the menu's own colour, not
+  a second grey band; the swipe hint, a finger's lesson, no longer slides a row aside under a mouse. Test
+  `menu-alerts-desktop-chrome`; notification-ui.js budget 37.9 KB (37.73 measured).
 - **The menu's row of places in colour, and your own bubbles readable** (the owner's phone, circling Live · Feed · Chat ·
   Vibe · You over a DM: "font improve, colorize, revamp"). The see-through tiles read as olive and grey on the dark menu:
   each place's tile is now its full hue with a white glyph; Chat and Vibe, which hashed to two yellows, wear their own

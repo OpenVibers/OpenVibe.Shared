@@ -530,7 +530,9 @@ const created = (subject, over = {}) => ({
     // owner's phone: "These dates don't clear when you swipe everything away"); measured 35.96; budgets grow for a fix.
     // 37.6 KB (4.317.0, 2026-11-18): Unread on the slim bar, an operator alert's severity in its meta line, the AI label
     // (the owner's phone: "make a bit more compact", "update improve"); measured 37.18; budgets grow for a feature.
-    assert.ok(size('notification-ui.js') <= 37.6 * 1024, `notification-ui.js is ${(size('notification-ui.js') / 1024).toFixed(2)} KB brotli, budget 37.6 KB`);
+    // 37.9 KB (4.419.0, 2026-12-12): the menu's list on the menu's own colour, the swipe hint only for a finger (the owner's
+    // desktop shot of Alerts: "bad sizing and padding etc weird card outline"); measured 37.73; budgets grow for a fix.
+    assert.ok(size('notification-ui.js') <= 37.9 * 1024, `notification-ui.js is ${(size('notification-ui.js') / 1024).toFixed(2)} KB brotli, budget 37.9 KB`);
 
     console.log('notification live: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });

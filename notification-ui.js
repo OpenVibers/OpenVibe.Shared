@@ -209,6 +209,9 @@
                 border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.45); animation: ovn-panel-in .2s cubic-bezier(.2,.8,.2,1); font-family: inherit; }
             .openvibe-notif-panel.open { display: flex; }
             .openvibe-notif-panel, .openvibe-notif-inbox, .openvibe-notif-dock { --ovn-bg: var(--bg-elevated, var(--bg-secondary, #1d1f27)); }
+            /* 12-12 (the owner's desktop shot of the menu's Alerts): in the menu the list is on the menu's own panel, so its
+               sticky tools, its day labels and its rows take that colour, not a second grey band (#1d1f27) across it. */
+            .ovs-notifications-host.openvibe-notif-dock { --ovn-bg: var(--bg-secondary, #121826); }
             .openvibe-notif-dock { display: flex; flex-direction: column; min-height: 0; flex: 1; color: var(--text-primary, #ececf1); }
             .openvibe-notif-dock .openvibe-nv-head { display: none; }
             /* 4.225.0 (the owner, 11-12: "scrolling is very buggy … on mobile … especially in notifications"): inside the menu
@@ -1350,6 +1353,9 @@
     function swipeHint(v) {
         try {
             if (localStorage.getItem('ovn-swiped') === '1') return;
+            // 12-12 (the owner's desktop shot of Alerts, "weird card outline"): the hint teaches a finger's swipe, so it plays
+            // only where a finger is the pointer; with a mouse the row sliding aside showed its Clear edge for nothing.
+            if (typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches) return;
             const n = Number(localStorage.getItem('ovn-hint') || 0); if (n >= 2) return;
             if (document.documentElement.getAttribute('data-ov-motion') === 'off') return;
             setTimeout(() => {
