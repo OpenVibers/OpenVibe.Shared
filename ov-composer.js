@@ -645,14 +645,22 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
   /* A finger still gets 44 px (4.388.0, UI note #391): the narrow chat keeps its tight row, not its small buttons. */
   @media (pointer: coarse) { .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 44px; height: 44px; min-width: 44px; } }
 }
-/* 4.420.0 (the owner's phone, 12-13: "reduce space between" + and emoji): the glyphs 34 px apart, every button still its
-   whole 44 px (a finger) or 40 px target; the later one overlaps only the earlier one's empty edge. */
-.ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn + .ovt-btn { margin-left: -6px; }
+/* 4.420.0 (the owner's phone, 12-13: "reduce space between" + and emoji): on a phone the first two tools' glyphs sit 34 px
+   apart (44 before). Each button keeps its whole 44 px target, none overlaps another and none is padded: the first's glyph
+   and its lit disc lean 5 px right, the second's 5 px left, the disc a 36 px circle behind the glyph. */
 @media (pointer: coarse) {
-  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn + .ovt-btn { margin-left: -10px; }
-  /* Its lit disc is 36 px inside the 44 px target, so an open Emoji does not touch the + beside it. */
-  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn { padding: 4px; background-clip: content-box; }
-  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:is(:hover, :focus-visible, :active, [aria-expanded="true"]) { box-shadow: none; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn { --ovc-lean: 0px; position: relative; isolation: isolate; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:first-child { --ovc-lean: 5px; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:nth-child(2) { --ovc-lean: -5px; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn > :is(svg, .ovt-ic) { translate: var(--ovc-lean) 0; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn,
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:is(:hover, :focus-visible, :active, [aria-expanded="true"], [aria-pressed="true"]) { background: transparent; box-shadow: none; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn::before { content: ""; position: absolute; z-index: -1; top: calc(50% - 18px); left: calc(50% - 18px + var(--ovc-lean));
+    width: 36px; height: 36px; border-radius: 50%; pointer-events: none; opacity: 0; scale: .85; transition: opacity .18s ease, scale .2s cubic-bezier(.3, 1.4, .4, 1);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.3); }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:is(:hover, :focus-visible, :active, [aria-expanded="true"], [aria-pressed="true"])::before { opacity: 1; scale: 1; }
+  html[data-ov-motion=off] .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn::before { transition: none; }
 }
 @container ovc (max-width: 240px) {
   .ovc-v2[data-preset=chat] .ovc-body { grid-template-columns: minmax(0, 1fr); }

@@ -38,7 +38,8 @@ window.box = OpenVibeComposer.mount(document.getElementById('d'), { preset: 'cha
         assert.ok(await until(`!!document.querySelector('#d .ovt-c-tools > .ovc-t-emoji') && document.querySelectorAll('#d .ovt-c-tools > .ovt-btn').length >= 2`), 'the chat box has its tools and Emoji');
         const tools = await page.evaluate(`(() => {
             const [plus, emo] = [...document.querySelectorAll('#d .ovt-c-tools > .ovt-btn')].filter((b) => b.getBoundingClientRect().width > 0);
-            const c = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, w: r.width, h: r.height }; };
+            // The glyph's centre (what the eye measures), the button's size (the target).
+            const c = (e) => { const r = e.getBoundingClientRect(), g = (e.querySelector('svg, .ovt-ic') || e).getBoundingClientRect(); return { x: g.left + g.width / 2, w: r.width, h: r.height }; };
             return { plus: c(plus), emo: c(emo) };
         })()`);
         assert.ok(tools.emo.x - tools.plus.x <= 36, `+ and Emoji at most 36 px apart (${JSON.stringify(tools)})`);
