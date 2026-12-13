@@ -16,7 +16,11 @@ const ROOT = path.join(__dirname, '..');
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('menu-feed-updates-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
-const at = (m) => new Date(Date.now() - m * 60000).toISOString();
+// The run is one day's: a run that straddles midnight is rightly two (CI at 00:05 UTC saw "4 updates"), so in the first half
+// hour of a day the six are dated in the hour before it.
+const sinceMidnight = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+const base = Date.now() - (sinceMidnight < 30 ? (sinceMidnight + 45) * 60000 : 0);
+const at = (m) => new Date(base - m * 60000).toISOString();
 const up = (i, site = 'design', media = {}) => ({ id: `f:${site}:release:${i}`, kind: 'update', url: `https://openvibe.${site}/changes/4.4${i}.0`, title: `Every site, 4.4${i}.0: Change number ${i}`,
     text: 'What changed.', at: at(i), site, site_name: site.charAt(0).toUpperCase() + site.slice(1), actor: null, media, counts: { views: 10 + i } });
 const ITEMS = [
