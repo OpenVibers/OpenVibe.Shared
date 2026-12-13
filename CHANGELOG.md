@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.424.0 - 2026-12-13
+
+- **Open numbers on every site** (the owner: Network's and Report's /stats "should these not just be unified?", then
+  "keep the .network one, just make them use the same data source … maybe even have each site have its own that's all
+  pulling from the same data resource"): `open-stats.js` is one renderer over OpenVibe.Network's `/api/v1/stats` (held
+  five minutes; Network's own page moved here, its classes `ovst-`), and every site that mounts `legal.PATHS` now answers
+  `/stats` with it: the tiles with their trend chips, page views a day, every site, Live, new accounts, OpenCoins, the
+  busiest routes, how they are counted, the JSON and CSV. A mirror's canonical is OpenVibe.Report's page; Network and
+  Report name their own. Test `open-stats`.
+
 ## 4.423.0 - 2026-12-13
 
 - **Send sends at phone size** (Send did nothing on Chat's Vibe and Actor's chat; Codex's traces send-events-1213 and

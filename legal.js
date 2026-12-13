@@ -32,7 +32,8 @@ const UPDATED_TEXT = 'September 18, 2026';
 const PROFILE_UPDATED = { public: ['2026-11-03', 'November 3, 2026'], service: ['2026-11-03', 'November 3, 2026'] };
 const updatedOf = (profile, kind) => KIND_UPDATED[kind] || PROFILE_UPDATED[profile] || [UPDATED, UPDATED_TEXT];
 const CONTACT = 'dmca@openvibe.live';
-const PATHS = ['/terms', '/privacy', '/dmca', '/refunds', '/contact', '/how-it-works'];
+// 12-13: and /stats, every site's own page of the network's open numbers (./open-stats.js: one renderer, Network's numbers).
+const PATHS = ['/terms', '/privacy', '/dmca', '/refunds', '/contact', '/how-it-works', '/stats'];
 const TITLES = { terms: 'Terms of Service', privacy: 'Privacy Policy', dmca: 'DMCA & Copyright', refunds: 'Refund Policy', contact: 'Contact', 'how-it-works': 'How OpenVibe works' };
 // The one inbox for people, businesses and payment processors (12-05). The location is public at city level only.
 const CONTACT_EMAIL = 'Contact@OpenVibe.Network';
@@ -365,8 +366,10 @@ try{OpenVibeFooter.init({service:${JSON.stringify(site.service || site.id || 'ne
 /** Express handler for legal.PATHS. */
 function handler(site) {
     const cache = new Map();
+    const stats = require('./open-stats').handler(site);
     return function ovLegal(req, res, next) {
         const kind = String(req.path || '').replace(/^\/+|\/+$/g, '');
+        if (kind === 'stats') return stats(req, res, next);
         if (!BUILDERS[kind]) return next();
         if (kind === 'how-it-works') {
             machineFacts().then((machines) => {
