@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.420.0 - 2026-12-13
+
+- **The chat box on a phone** (the owner's phone, 12-13, Chat in the menu's door: "misalign", "reduce space between",
+  "improve design"): Emoji opens on the box's left edge and as wide as the box (at most 380 px), its emoji and OpenVibe's
+  emotes in the same even columns (it sat 9 px in, 70 px short, in 7 columns of 38 px); the tools beside the words sit
+  closer, their glyphs 34 px apart (44 before) with every button its whole target and, on a phone, a 36 px lit disc; a
+  file that did not upload takes the row and its whole reason wraps, with no Caption it. Test `composer-emoji-fits-chrome`.
+- **Your card sits under the menu's search bar** (the owner's phone, 12-13, the You tab: "too much space"): 24 px of
+  margins on nested boxes became 14, and the card is as wide as the cards under it.
+- **The session box on a phone** (UI note #639): the chosen mode shows its glyph while the chip says where it runs.
+  Test `session-chip-phone`.
+
 ## 4.419.0 - 2026-12-12
 
 - **A menu tab never opens the keyboard** (the owner's shot of the Feed tab, 12-12: "make it not focus on search when you

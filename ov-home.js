@@ -325,7 +325,7 @@ html[data-ov-motion=off] .ovh-tab-n { animation: none; }
    pull it off centre; a folder's four sit in an even 2×2 with their glyphs at two thirds. Names wrap to two balanced
    lines and never end in "…". */
 .ovh { container: ovh / inline-size; }
-.ovh-top { display: grid; gap: 6px; margin: 2px 4px 0; }
+.ovh-top { display: grid; gap: 6px; margin: 0 4px; }
 .ovh-top > * { min-width: 0; }
 .ovh-top .ovh-me, .ovh-top .ovh-notice .ovh-actor { margin: 0; width: 100%; }
 @container ovh (min-width: 600px) {
@@ -396,7 +396,10 @@ html[data-ov-motion=off] .ovh-plan-bar > i { animation: none; }
    holds All and Edit; from 520 px every tab says its name. It stays at the top while the apps scroll. */
 .ovh-tabrow { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px; margin: 8px 0 6px; padding: 4px;
   background: color-mix(in srgb, var(--bg-secondary, #121826) 90%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); border-radius: 16px; }
-.ovh-youcard { margin: 6px 0 8px; }
+/* 4.420.0 (the owner's phone, 12-13: "too much space" between the search bar and your card): 24 px of margins on nested
+   boxes became 12, and the card is as wide as the cards under it (it sat 4 px in on each side). */
+.ovh-youcard { margin: 0 0 8px; }
+.ovh-youcard > .ovh-mebox { margin: 0 0 8px; }
 /* 4.236.0 (the owner, 11-13: "more apparent that these are tabs … apps, then notifications, then history … the edit
    button twice … use the icon only"): the three tabs are one segmented track, each with its glyph and name, the chosen
    one lit; All and Edit are two round glyphs at the end (Edit turns into the check while you arrange). */
