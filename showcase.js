@@ -602,7 +602,10 @@ function apps({ id: sid, title = '', lede = '', groups = null, items = null, mor
     if (!sets.length) return '';
     const h = `sc-${slug(title || 'apps')}`;
     const glyph = (x) => { const k = String(x.icon || 'ov:spark'); return k.startsWith('ov:') ? appIcon(k.slice(3), 56) : `<span class="sc-ic">${icon(k, 22)}</span>`; };
-    const tile = (x) => `<li><a href="${esc(safeHref(x.href))}">${glyph(x)}<span class="sc-app-t"><b>${esc(x.name)}</b>${x.text ? `<small>${esc(x.text)}</small>` : ''}</span></a></li>`;
+    // 4.427.0 (Codex's note #715): a name takes two lines rather than an ellipsis ("OpenRestr…" at 390 px), and breaks
+    // where a reader would: after a dot and at a capital inside a word (Open·Restream, OpenVibe.·Network).
+    const nameBreaks = (name) => esc(name).replace(/([a-z])(?=[A-Z])/g, '$1<wbr>').replace(/\.(?=[A-Za-z])/g, '.<wbr>');
+    const tile = (x) => `<li><a href="${esc(safeHref(x.href))}">${glyph(x)}<span class="sc-app-t"><b>${nameBreaks(x.name)}</b>${x.text ? `<small>${esc(x.text)}</small>` : ''}</span></a></li>`;
     // Six or nine are three a row (4.46.1): four columns left one tile alone on the last row.
     const cols = (n) => (n >= 2 && n <= 4 ? n : n % 4 === 0 ? 4 : n % 3 === 0 ? 3 : 0);
     const body = sets.map((g) => `${g.name ? `<h3 class="sc-apps-group">${esc(g.name)}</h3>` : ''}<ul class="sc-apps${cols(g.items.length) ? ` sc-apps--c${cols(g.items.length)}` : ''}">${g.items.map(tile).join('')}</ul>`).join('');
@@ -886,7 +889,7 @@ a.sc-stat:hover{border-color:var(--accent,#3b82f6)}
 .sc-apps a:hover,.sc-apps a:focus-visible{background:color-mix(in srgb,var(--accent,#3b82f6) 10%,transparent);outline:0}
 .sc-apps a:focus-visible{box-shadow:0 0 0 2px var(--accent,#3b82f6)}
 .sc-app-t{min-width:0;max-width:100%}
-.sc-apps b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:700}
+.sc-apps b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;font-size:13px;font-weight:700;line-height:1.2}
 .sc-apps small{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sc-apps-more{margin:14px 0 0;font-weight:700}
 .sc-apps-more a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent-light,#60a5fa);text-decoration:none}

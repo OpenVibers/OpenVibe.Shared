@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.427.0 - 2026-12-13
+
+- **The Feed offers "Share what's new" where a site cannot post for you.** A site whose browser never holds a Network
+  token (OpenVibe.Watch keeps its own session by design, Run too) showed a signed-in person no post box at all (UI note
+  #680). `OpenVibeHome.wallTop` now draws a row, "Share what's new, <first name>", that opens OpenVibe.Community's Feed,
+  whose composer posts to the same network feed (`o.shareUrl` names another place). With a token the composer is as
+  before; a guest, and a person the network says cannot post, get neither. Test `feed-share-row-chrome`.
+- **The phone app bar lights one tab, the most specific.** Every tab whose address started the page's matched and the
+  first won, so on openvibe.my "Yours" (/inventory) stayed lit on the Workshop (Codex's note #712); a tab written with a
+  trailing slash never lit at all. A site's own `active` or `page` answer is kept. Test `appbar-one-lit`.
+- **A site's name in the launcher takes two lines instead of an ellipsis** ("OpenRestr…" at 390 px, note #715), breaking
+  after a dot and at a capital inside a word (Open·Restream, OpenVibe.·Network).
+- **The balance chip in the navbar is a 44 px place to tap on a touch screen** (it was 30-32 px tall; note #703), like
+  the menu orb beside it.
+
 ## 4.426.0 - 2026-12-13
 
 - **`OVCapture.light` reads nothing while the page is hidden.** A background tab may stop painting the frames it reads,

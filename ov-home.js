@@ -53,6 +53,13 @@
 .ovh { list-style: none; padding: 2px 4px 6px; }
 .ovh-sec { display: flex; align-items: center; gap: 8px; padding: 10px 6px 4px; font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted, #93a0b4); }
 .ovh-sec > span { flex: 1; }
+.ovh-share { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; margin: 0 0 12px; border: 1px solid var(--border, #1f2d47); border-radius: 16px; background: var(--bg-card, #0f1729); color: var(--text-primary, inherit); text-decoration: none; transition: border-color var(--ov-dur-2, .15s), transform var(--ov-dur-2, .15s); }
+.ovh-share:hover, .ovh-share:focus-visible { border-color: var(--accent, #3b82f6); }
+.ovh-share:active { transform: scale(.99); }
+.ovh-share [data-ov-icon] { --ovi-size: 20px; color: var(--accent, #3b82f6); flex: none; }
+.ovh-share-w { display: grid; gap: 2px; min-width: 0; }
+.ovh-share-w b { font-weight: 650; }
+.ovh-share-w small { font-size: 12px; color: var(--text-secondary, #96a7c2); }
 .ovh-sec button, .ovh-link { min-height: 36px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--accent, #3b82f6); font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0; text-transform: none; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
 .ovh-sec button.is-done { background: var(--accent-strong, var(--accent, #2563eb)); color: var(--on-accent-strong, #fff); }
 .ovh-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; }
@@ -1999,9 +2006,29 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         // 4.423.0 (Codex's notes #664/#665, 12-13): it waited for pulse viewer.can_post, which Community stopped sending
         // when the pulse moved onto Network's one feed (Community #402), so the Feed had no box on any site. A post that
         // would be refused still says so in words (Network's /api/frame/status answers why).
-        o.pulseReady.then((p) => { const can = !(p && p.viewer && p.viewer.can_post === false); if (can && signedIn(o) && compose.isConnected) composer(compose, o); });
+        // 4.427.0 (UI note #680, 12-13): a site whose browser never holds a Network token (Watch keeps its own session
+        // by design, Run too) showed a signed-in person no box at all; it now offers a row to where posting works.
+        o.pulseReady.then((p) => {
+            const can = !(p && p.viewer && p.viewer.can_post === false);
+            if (!can || !compose.isConnected) return;
+            if (signedIn(o)) composer(compose, o);
+            else if (known(o)) shareRow(compose, o);
+        });
         fetch(`${o.apiBase || 'https://openvibe.network'}/api/v1/frame/today`, { credentials: 'omit', headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : null)).then((t) => { if (t && today.isConnected) paintToday(today, t); }).catch(() => {});
+    }
+    // "Share what's new" where this site cannot post for the person: a row that opens OpenVibe.Community's Feed, whose
+    // composer posts to the same network feed. The person's first name, a pen, and where it goes.
+    function shareRow(box, o) {
+        const first = String((o.user && (o.user.display_name || o.user.username)) || '').split(/\s+/)[0];
+        const a = h('a', 'ovh-share');
+        a.href = o.shareUrl || 'https://openvibe.community/feed';
+        const pen = h('i'); pen.setAttribute('data-ov-icon', 'pen'); pen.setAttribute('aria-hidden', 'true');
+        const words = h('span', 'ovh-share-w');
+        words.append(h('b', '', first ? `Share what's new, ${first}` : "Share what's new"), h('small', '', 'Opens OpenVibe.Community, where your post goes to the feed'));
+        a.append(pen, words);
+        box.append(a);
+        if (typeof o.mountIcons === 'function') { try { o.mountIcons(box); } catch { /* */ } }
     }
     // A picture for a post: scaled to at most 2560 px on its long side (phone photos are often 12 MB; Community takes 8 MB),
     // and a small preview drawn to a data: address (every site's img-src allows data:, not all allow blob:).
