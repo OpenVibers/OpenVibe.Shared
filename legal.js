@@ -38,7 +38,7 @@ const TITLES = { terms: 'Terms of Service', privacy: 'Privacy Policy', dmca: 'DM
 const CONTACT_EMAIL = 'Contact@OpenVibe.Network';
 const LOCATION = 'Arlington, Washington, United States';
 // Refunds and Contact were written on this day; the older documents keep their own dates.
-const KIND_UPDATED = { refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-12', 'December 12, 2026'] };
+const KIND_UPDATED = { refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-13', 'December 13, 2026'] };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const has = (site, ...profiles) => profiles.includes(site.profile);
@@ -228,8 +228,46 @@ function contact(site) {
  * (OpenVibe.Link docs/ai.md "Offer to the network": off by default, idle only, labelled Community, the machine sees
  * the prompt), hosting (the privacy policy's "Who we share with").
  */
-function howItWorks() {
+/**
+ * The machines that serve everyone, live (12-13): OpenVibe.Bot's public list (GET /api/v1/nodes, official ones by name,
+ * community ones never with their owner or name), read by each site's server and cached a minute; never fetched from the
+ * visitor's browser. null in tests and when Bot does not answer: the page then says it without the live numbers.
+ */
+const NODES_URL = process.env.OV_NODES_URL || 'https://openvibe.bot/api/v1/nodes';
+const machinesCache = { at: 0, value: null, pending: null };
+function machineFacts({ fetchImpl = globalThis.fetch, now = Date.now, maxAgeMs = 60_000 } = {}) {
+    if (process.env.NODE_ENV === 'test' && !process.env.OV_NODES_URL) return Promise.resolve(null);
+    if (machinesCache.value && now() - machinesCache.at < maxAgeMs) return Promise.resolve(machinesCache.value);
+    if (machinesCache.pending) return machinesCache.pending;
+    if (typeof fetchImpl !== 'function') return Promise.resolve(machinesCache.value);
+    machinesCache.pending = (async () => {
+        try {
+            const r = await fetchImpl(NODES_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(1500) });
+            if (!r.ok) throw new Error(String(r.status));
+            const j = await r.json();
+            if (!j || !Array.isArray(j.nodes)) throw new Error('shape');
+            machinesCache.at = now(); machinesCache.value = j;
+        } catch { /* the last answer, or none */ }
+        machinesCache.pending = null;
+        return machinesCache.value;
+    })();
+    return machinesCache.pending;
+}
+
+/** One machine in a sentence: its name, size and what it does for everyone, and whether it is up. */
+function machineLine(n) {
+    const s = n.specs || {};
+    const size = [s.cores ? `${s.cores} core${s.cores === 1 ? '' : 's'}${s.threads && s.threads !== s.cores ? ` (${s.threads} threads)` : ''}` : '',
+        s.memory_gb ? `${s.memory_gb} GB of memory` : '', s.disk_gb ? `${Math.round(s.disk_gb)} GB of disk` : ''].filter(Boolean).join(', ');
+    const cpu = s.cpu ? String(s.cpu).replace(/\((R|TM)\)/g, '').replace(/\s+CPU\b/, '').replace(/\s*@\s*[\d.]+\s*GHz/i, '').replace(/\s+/g, ' ').trim() : '';
+    const vm = s.virtual && typeof s.virtual === 'object' && s.virtual.guest ? 'a rented virtual server' : 'a computer';
+    const what = (n.lends || []).length ? `; it runs ${n.lends.join(', ').replace(/, ([^,]*)$/, ' and $1')} for everyone` : '';
+    return `<b>${esc(n.name)}</b>, ${vm}${cpu ? ` (${esc(cpu)}${size ? `, ${esc(size)}` : ''})` : size ? ` (${esc(size)})` : ''}${esc(what)}. ${n.online ? '<span class="ov-legal-up">Online now.</span>' : 'Offline right now.'}`;
+}
+
+function howItWorks(site = {}) {
     const S = [];
+    const live = site.machines && Array.isArray(site.machines.nodes) ? site.machines : null;
     S.push(['The short version', P(`OpenVibe is an independent, open-source project: live streaming, chat, tools, games and more, built in the open. All of its code is public at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. It began as one developer\'s passion project and is still paid for out of pocket, built for the love of making things and for the people who use it rather than for growth. The plan is for it to become both a small company (an LLC) and a nonprofit, charitable side.`) + UL([
         '<b>Visiting a site never uses your computer for anyone else.</b> A page works like any website: it plays video, shows chat and runs in your tab. It does not compute for other people, mine anything, or pass anyone\'s traffic through your connection.',
         '<b>Nothing of yours is shared unless you turn it on.</b> Sharing a computer is only possible with OpenVibe Link, a separate app you install yourself, and every kind of sharing is its own switch that starts off.',
@@ -239,8 +277,19 @@ function howItWorks() {
     S.push(['What a page does on your device', P(
         'Your browser downloads the page and runs it, as on any site. On a stream that means playing the video, which uses your graphics chip the same way any video site does, and stops when you close the tab. You can watch it yourself: in Chrome, the task manager (Shift+Esc on Windows and Linux) shows what each tab uses.',
         'A page never installs anything. The only OpenVibe software that can share your computer with other people is OpenVibe Link, and only if you install it and switch sharing on.')]);
+    // 12-13: the machines, live, and official versus community.
+    const official = live ? live.nodes.filter((n) => n.official) : [];
+    const community = live ? live.nodes.filter((n) => !n.official) : [];
     S.push(['Where OpenVibe runs', P(
-        'On computers the project runs itself: some at home and some rented in data centres (OVH, in the United States), with Cloudflare in front for security and delivery. Work goes wherever it runs best and cheapest, which keeps costs low and prices fair. People can also choose to add their own computers, as below.')]);
+        'The sites themselves run on a server OpenVibe rents at OVH in the United States, with Cloudflare in front for security and delivery. Heavier work (coding tasks, agents\' browsers, AI models, checks) runs on other machines, listed below, so the sites stay quick. Work goes wherever it runs best and cheapest, which keeps costs low and prices fair.')
+        + (live ? P(`Right now ${official.length} official machine${official.length === 1 ? '' : 's'} ${official.length === 1 ? 'serves' : 'serve'} everyone${community.length ? `, and ${community.length} community machine${community.length === 1 ? ' is' : 's are'} lent by people for those who chose them` : ', and no community machine is lent yet'}. This list is read live from <a href="https://openvibe.bot/api/v1/nodes">the public machine list</a>:`)
+            + (official.length ? `<ul class="ov-legal-machines">${official.map((n) => `<li>${machineLine(n)}</li>`).join('')}</ul>` : '')
+            : P('Which machines those are, and whether they are up, is in <a href="https://openvibe.bot/api/v1/nodes">the public machine list</a>, read live.'))]);
+    S.push(['Official and community machines', P(
+        '<b>Official machines</b> are OpenVibe\'s own, and the companies it rents from. Only OpenVibe\'s owner can mark a machine official, and every machine that does work for other people is listed above. <b>Community machines</b> are other people\'s computers, lent through OpenVibe Link (below).',
+        '<b>Everyone starts on official machines only.</b> Your work goes to a community machine only if you turn that on for yourself, in Your machines on <a href="https://openvibe.network/my/machines">openvibe.network</a>. A service\'s own work never goes to one.',
+        '<b>Why it is your choice:</b> on a community machine your job runs in a sandbox of its own, as a separate user, with none of the owner\'s sign-ins and none of yours, but the person who owns that computer could still look inside it. Use community machines for work where that would not matter to you (public pages, open code, tests), never for anything private.',
+        '<b>Why they exist at all:</b> they add room when OpenVibe\'s own machines are busy, and they let people who have a spare computer help out, and earn credits for it.')]);
     S.push(['Sharing your computer, only if you choose to', P(
         'OpenVibe Link connects your own computers, phones and robots to your account: your robot drives on your stream, your coding tasks run on your own machine, your own AI models answer you. Out of the box it works for you alone. Every way of sharing a computer with other people is set up on that computer itself; running their tasks and lending browsers or desktops also need their switch on <a href="https://openvibe.link/">openvibe.link</a> (Your machines, For other people). Each can be switched off at any time.') + UL([
         '<b>Run other people\'s coding tasks, agents and tools.</b> Each runs in a locked box of its own on your computer, as a separate user with its own files. It never sees your files, your sign-ins or your keys. Tasks and agents reach the public internet through your connection, never your home network; tools get no network at all.',
@@ -248,6 +297,8 @@ function howItWorks() {
         '<b>Share your AI models.</b> Your computer answers only people who chose community computers for their request, and every answer is labelled Community. It sees their prompts and nothing of yours, it can earn you credits, and by default it pauses while you use the computer.',
         '<b>Use your computer\'s internet for your own agents.</b> Not sharing at all: your own agents browse from your home connection instead of a data centre, so sites treat them more like you. It is off by default, with a monthly limit and a list of sites that always skip it.',
     ]) + P('None of these turn on by themselves, and switching one off stops new work going to that computer from then on.')]);
+    S.push(['Everything is open', P(
+        'The code is public at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. So are the numbers: <a href="https://openvibe.report/traffic">openvibe.report</a> shows every request OpenVibe\'s sites answer, people and bots apart, which bots and AI crawlers visit and how much, and what the sites cost to run. The machines are the live list above. Nothing here is a press release: it is the same data we look at.')]);
     S.push(['Money', P(
         'Watching, chatting and most tools are free. Some things cost real money to run, like AI models and rented graphics cards; those are paid with credits (Vibes), priced to cover what they cost plus a small margin that goes to keeping OpenVibe running.')]);
     S.push(['Questions', P(`Ask in any OpenVibe chat, open a ticket on <a href="https://openvibe.help/">openvibe.help</a>, or write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`)]);
@@ -256,7 +307,7 @@ function howItWorks() {
 
 const BUILDERS = { terms, privacy, dmca, refunds, contact, 'how-it-works': howItWorks };
 
-/** { title, description, sections: [[heading, html]], updated } for one document of one site. */
+/** { title, description, sections: [[heading, html]], updated } for one document of one site (site.machines: machineFacts()). */
 function build(kind, site) {
     if (!BUILDERS[kind]) throw new Error('Unknown legal document: ' + kind);
     const s = Object.assign({ profile: 'info' }, site);
@@ -280,6 +331,7 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-legal h1{font-size:clamp(28px,4.5vw,40px);letter-spacing:-.03em;line-height:1.1;margin:6px 0 4px}.ov-legal-date{color:var(--text-muted,#7d8aa0);font-size:14px;margin:0 0 28px}
 .ov-legal-toc{margin:0 0 8px;padding:14px 18px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:12px;background:var(--bg-secondary,#111826)}.ov-legal-toc ol{margin:0;padding-left:20px;columns:2 220px;column-gap:28px}.ov-legal-toc li{margin:3px 0;font-size:14px;break-inside:avoid}.ov-legal-toc a{text-decoration:none}.ov-legal section{scroll-margin-top:80px}
 .ov-legal h2{font-size:19px;margin:30px 0 8px;letter-spacing:-.01em}.ov-legal p,.ov-legal li{color:var(--text-secondary,#a8b3c4)}.ov-legal li{margin:6px 0}.ov-legal b{color:var(--text-primary,#e6edf7)}
+.ov-legal-machines{padding-left:20px}.ov-legal-up{color:var(--success,#34d399);font-weight:600}
 .ov-legal a{color:var(--accent-light,var(--accent,#60a5fa))}.ov-legal code{font-size:13.5px;background:var(--bg-secondary,#111826);padding:1px 6px;border-radius:5px}
 .ov-legal-more{display:flex;flex-wrap:wrap;gap:10px;margin-top:40px;padding-top:20px;border-top:1px solid var(--border,rgba(255,255,255,.1))}.ov-legal-more a{padding:8px 14px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:10px;text-decoration:none;font-weight:600;font-size:14px}`;
 
@@ -316,6 +368,16 @@ function handler(site) {
     return function ovLegal(req, res, next) {
         const kind = String(req.path || '').replace(/^\/+|\/+$/g, '');
         if (!BUILDERS[kind]) return next();
+        if (kind === 'how-it-works') {
+            machineFacts().then((machines) => {
+                const key = `how-it-works@${machines ? machinesCache.at : 0}`;
+                if (!cache.has(key)) { for (const k of cache.keys()) if (k.startsWith('how-it-works@')) cache.delete(k); cache.set(key, page(kind, { ...site, machines })); }
+                res.set('Content-Type', 'text/html; charset=utf-8');
+                res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
+                res.send(cache.get(key));
+            }, next);
+            return;
+        }
         if (!cache.has(kind)) cache.set(kind, page(kind, site));
         res.set('Content-Type', 'text/html; charset=utf-8');
         res.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
@@ -325,4 +387,4 @@ function handler(site) {
 
 const PROFILES = ['streaming', 'tools', 'ugc', 'games', 'hosting', 'account', 'info', 'public', 'service'];
 
-module.exports = { PATHS, TITLES, UPDATED, CONTACT, CONTACT_EMAIL, PROFILES, build, article, page, handler, CSS };
+module.exports = { PATHS, TITLES, UPDATED, CONTACT, CONTACT_EMAIL, PROFILES, build, article, page, handler, CSS, machineFacts };

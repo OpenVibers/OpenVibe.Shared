@@ -69,10 +69,12 @@
      * ("PRINTED AND / POLISHED" reads as a mistake).
      */
     function lines(title) {
-        const words = String(title || '').toUpperCase().replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).slice(0, 16);
+        const words = String(title || '').toUpperCase().replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).slice(0, 24);
         if (!words.length) return [''];
         const total = words.join(' ').length;
-        const n = Math.min(words.length, total <= 12 ? 1 : total <= 28 ? 2 : 3);
+        // 4.421.0 (the owner, 12-13: "prevent dots … title is long af"): as many lines as the title needs, up to five, and a
+        // line is never cut short with an ellipsis; the letters get smaller instead (titleArt sizes them by the longest line).
+        const n = Math.min(words.length, total <= 12 ? 1 : total <= 28 ? 2 : total <= 48 ? 3 : total <= 72 ? 4 : 5);
         const len = (a, b) => words.slice(a, b).join(' ').length;
         let best = null;
         const score = (cuts) => {
@@ -92,7 +94,7 @@
         const b = [0, ...(best ? best.cuts : []), words.length];
         const out = [];
         for (let i = 0; i < b.length - 1; i++) out.push(words.slice(b[i], b[i + 1]).join(' '));
-        return out.map((l) => (l.length > 26 ? `${l.slice(0, 25)}…` : l));
+        return out;
     }
     const hsl = (h, s, l, a) => (a == null ? `hsl(${h} ${s}% ${l}%)` : `hsl(${h} ${s}% ${l}% / ${a})`);
 
@@ -108,7 +110,7 @@
         const ls = lines(o.title);
         const W = 1200;
         const longest = Math.max(...ls.map((l) => l.length), 4);
-        const size = Math.max(96, Math.min(210, Math.round(1900 / Math.max(longest, 7))));
+        const size = Math.max(60, Math.min(210, Math.round(1900 / Math.max(longest, 7))));
         const gap = Math.round(size * 0.94);
         const kicker = o.kicker ? String(o.kicker).toUpperCase().slice(0, 40) : '';
         const top = kicker ? 96 : 40;
