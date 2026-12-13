@@ -7,6 +7,11 @@
   #680). `OpenVibeHome.wallTop` now draws a row, "Share what's new, <first name>", that opens OpenVibe.Community's Feed,
   whose composer posts to the same network feed (`o.shareUrl` names another place). With a token the composer is as
   before; a guest, and a person the network says cannot post, get neither. Test `feed-share-row-chrome`.
+- **The phone app bar lights one tab, the most specific.** Every tab whose address started the page's matched and the
+  first won, so on openvibe.my "Yours" (/inventory) stayed lit on the Workshop (Codex's note #712); a tab written with a
+  trailing slash never lit at all. A site's own `active` or `page` answer is kept. Test `appbar-one-lit`.
+- **The balance chip in the navbar is a 44 px place to tap on a touch screen** (it was 30-32 px tall; note #703), like
+  the menu orb beside it.
 
 ## 4.426.0 - 2026-12-13
 

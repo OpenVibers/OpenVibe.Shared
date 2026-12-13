@@ -30,14 +30,29 @@
         const cfg = ctx.config.appBar;
         if (!cfg) return null;
         const path = (typeof location !== 'undefined' && location.pathname) || '/';
+        // A trailing slash on either side is the same place (4.427.0: a tab written /inventory/workshop/ never lit).
+        const trim = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+        const now = trim(path);
         const here = (l) => (l.active !== undefined ? !!l.active : ctx.activePage && l.page ? l.page === ctx.activePage
-            : l.href === path || (l.href.length > 1 && l.href.startsWith('/') && path.startsWith(`${l.href.replace(/\/$/, '')}/`)));
+            : trim(l.href) === now || (l.href.length > 1 && l.href.startsWith('/') && now.startsWith(`${trim(l.href)}/`)));
         const usable = (l) => l && typeof l.href === 'string' && l.label && !l.hidden && !l.external;
-        if (Array.isArray(cfg)) return { items: cfg.filter(usable).slice(0, 5).map((l) => Object.assign({}, l, { active: here(l) })), more: false };
+        // 4.427.0 (Codex's note #712): one tab lit, the most specific. Every tab whose address starts the page's matched,
+        // and the first won, so a section home (/inventory) stayed lit on /inventory/workshop. A tab that says (active)
+        // or names its page keeps its own answer.
+        const lightOne = (list) => {
+            const lit = list.map((l) => Object.assign({}, l, { active: here(l) }));
+            const guessed = lit.filter((l, i) => l.active && list[i].active === undefined && !(ctx.activePage && list[i].page));
+            if (guessed.length > 1) {
+                const keep = guessed.reduce((a, b) => (b.href.replace(/\/$/, '').length > a.href.replace(/\/$/, '').length ? b : a));
+                guessed.forEach((l) => { if (l !== keep) l.active = false; });
+            }
+            return lit;
+        };
+        if (Array.isArray(cfg)) return { items: lightOne(cfg.filter(usable).slice(0, 5)), more: false };
         const all = ctx.links.filter(usable);
         const withIcon = all.filter((l) => l.icon);
         const items = withIcon.slice(0, withIcon.length > 5 || all.length > withIcon.length ? 4 : 5);
-        return { items: items.map((l) => Object.assign({}, l, { active: here(l) })), more: all.length > items.length };
+        return { items: lightOne(items), more: all.length > items.length };
     }
 
     function styles() {
