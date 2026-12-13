@@ -44,7 +44,7 @@ const ROW = `Array.from(document.querySelectorAll('.ovs-starttabs .ovs-tab')).ma
             await wait(350);
             const row = await page.evaluate(ROW);
             // You wears the red unread count (437), so the count is stripped before comparing places.
-            assert.deepEqual(row.map((t) => t.label.replace(/\d+$/, '') + (t.chosen ? '*' : '') + (t.door ? `>${t.door}` : '')), ['Rooms*', 'Feed', 'Chat>chats', 'Vibe>vibe', 'You'], `${name}: this site, Feed, Messages (Chat's own site keeps the word: its tab is Chat), Vibe, You, in that order`);
+            assert.deepEqual(row.map((t) => t.label.replace(/\d+$/, '') + (t.chosen ? '*' : '') + (t.door ? `>${t.door}` : '')), ['Rooms*', 'Feed', 'Chat>chats', 'Vibe>vibe', 'My'], `${name}: this site, Feed, Messages (Chat's own site keeps the word: its tab is Chat), Vibe, You, in that order`);
             if (width <= 640) {
                 // On another site the door is called Chat (ask 336).
                 await page.evaluate('OpenVibeSearch.close()'); await wait(300);
@@ -141,7 +141,7 @@ const ROW = `Array.from(document.querySelectorAll('.ovs-starttabs .ovs-tab')).ma
             // A visitor: three places, as before.
             await page.evaluate(OPEN(false));
             assert.ok(await until(`document.querySelectorAll('.ovs.is-open .ovs-starttabs .ovs-tab').length === 3`), `${name}: a visitor has this site, Feed and You`);
-            await eventually(async () => assert.deepEqual((await page.evaluate(ROW)).map((t) => t.label), ['Chat', 'Feed', 'You'].map((x, i) => x), `${name}: in that order`));
+            await eventually(async () => assert.deepEqual((await page.evaluate(ROW)).map((t) => t.label), ['Chat', 'Feed', 'My'].map((x, i) => x), `${name}: in that order`));
             await page.close();
         }
         for (const width of [390, 1280]) {

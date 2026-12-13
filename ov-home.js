@@ -1073,7 +1073,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         /** The three tabs under your row; Notifications carries how many wait. */
         let countBound = false, tabWas = null;
         function youTabs() {
-            const bar = h('div', 'ovh-tabs'); bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'You');
+            const bar = h('div', 'ovh-tabs'); bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'My');
             if (!countBound && typeof document !== 'undefined') {
                 countBound = true;
                 const onCount = () => {

@@ -67,7 +67,8 @@
     // The menu's three tabs (the owner, 11-08: "we should have tabs at the top … a feed tab … remember whichever tab the
     // user last had open … the main tab should just show links that exist on that site, and under that the full list
     // of sites"). The first is labelled with this site's own name.
-    const TABS = [['here', ''], ['feed', 'Feed'], ['you', 'You']];
+    // 12-13 (the owner): "You" is "My", to match OpenVibe.My.
+    const TABS = [['here', ''], ['feed', 'Feed'], ['you', 'My']];
     // When the Feed was last looked at, for its "new since" count (11-09, the owner: "if there's anything new in the feed
     // since last time you've looked… a badge").
     const FEED_SEEN = 'ovs-feed-seen';
@@ -2387,7 +2388,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         const name = u.display_name || u.username || 'You';
         lead.setAttribute('aria-label', `${name}: your account and display`);
         lead.setAttribute('aria-expanded', String(!!(el && el.classList.contains('ovs-you-open'))));
-        lead.setAttribute('data-ov-tip', 'You');
+        lead.setAttribute('data-ov-tip', 'My');
         // Behind you: what is running for you, newest asks first; two faces on a phone, three on a computer, then a count.
         const list = await loadActive();
         if (!el || !lead.isConnected || !lead.classList.contains('is-you') || !list.length) return;
