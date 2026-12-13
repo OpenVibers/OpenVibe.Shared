@@ -1995,9 +1995,11 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         el.textContent = '';
         const compose = h('div'); const today = h('div');
         el.append(compose, today);
-        // The composer shows when Community says this person can post (pulse viewer.can_post), so it never offers a
-        // post that would be refused.
-        o.pulseReady.then((p) => { if (p && p.viewer && p.viewer.can_post && signedIn(o) && compose.isConnected) composer(compose, o); });
+        // The composer shows for a signed-in person unless an answer says they cannot post (viewer.can_post === false).
+        // 4.423.0 (Codex's notes #664/#665, 12-13): it waited for pulse viewer.can_post, which Community stopped sending
+        // when the pulse moved onto Network's one feed (Community #402), so the Feed had no box on any site. A post that
+        // would be refused still says so in words (Network's /api/frame/status answers why).
+        o.pulseReady.then((p) => { const can = !(p && p.viewer && p.viewer.can_post === false); if (can && signedIn(o) && compose.isConnected) composer(compose, o); });
         fetch(`${o.apiBase || 'https://openvibe.network'}/api/v1/frame/today`, { credentials: 'omit', headers: { Accept: 'application/json' } })
             .then((r) => (r.ok ? r.json() : null)).then((t) => { if (t && today.isConnected) paintToday(today, t); }).catch(() => {});
     }

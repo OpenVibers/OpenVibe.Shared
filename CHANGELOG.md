@@ -8,6 +8,9 @@
   landed on the page and nothing was sent. A field left during a press now keeps the page still until the press is over
   (its click has run); then the bar comes back. Test `appbar-send-press-chrome` (a real press and release on a box above
   the bar sends; it failed before).
+- **The Feed's post box is back** (Codex's notes #664/#665): it waited for the pulse's `viewer.can_post`, which Community
+  stopped sending when the pulse moved onto Network's one feed (Community #402), so no site showed it. It now shows for a
+  signed-in person unless an answer says they cannot post; a refused post still says why. Test `menu-home-screen-chrome` (its wall answer now has no viewer, as production's).
 
 ## 4.422.0 - 2026-12-13
 
