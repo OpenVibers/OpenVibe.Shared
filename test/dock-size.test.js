@@ -25,7 +25,8 @@ const DOCK_PATH = path.join(ROOT, 'dock.js');
 // budgets may grow (the owner), so 22800 holds it with room for a platform's few bytes.
 // 4.267.0: 24033 bytes with files in the Chat tab's DMs (the paperclip, the chips, a message's pictures, players and
 // files); budgets may grow (the owner), so 24400.
-const DOCK_BROTLI_BUDGET = 38500;   // 4.419.0 (2026-12-12): your own bubbles readable on every theme's accent (the owner's phone on a DM in the menu: "font improve, colorize, revamp"); measured 37.48 KB here. Budgets may grow (the owner).
+const DOCK_BROTLI_BUDGET = 38800;   // 4.422.0 (2026-12-13): Vibe inside the Chat door opens the menu's own Vibe tab (the owner: "vibe chat and vibe chat tab… should be merged"); measured 37.70 KB on CI. Budgets may grow (the owner).
+// Before: 38500;   // 4.419.0 (2026-12-12): your own bubbles readable on every theme's accent (the owner's phone on a DM in the menu: "font improve, colorize, revamp"); measured 37.48 KB here. Budgets may grow (the owner).
 // Before: 38200;   // 4.405.0 (2026-12-11): Chat is OpenVibe.Chat's own app in the panel (the owner: "Just use openvibe.chat"); measured 36.87 KB on CI. Budgets may grow (the owner).
 // Before: 37000;   // 4.316.0 (2026-11-18): Global's pill clears at the end and on Mark read (the owner: "doesn't work or clear on scroll"); measured 35.65 KB on CI. Budgets may grow (the owner).
 // Before: 36200;   // 4.312.0 (2026-11-18): a name opens its person, the jump bar in words (the owner: "tap don't open user menu"); measured 35.18 KB. Before: 4.295.0 (2026-11-17): the menu button's waiting count and the bubble that says it once (the owner: "What is this yellow dot trying to indicate?"); measured 33.99 KB; budgets grow for a feature.
