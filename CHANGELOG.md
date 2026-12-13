@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.421.0 - 2026-12-13
+
+- **How OpenVibe works, live** (the owner, 12-13: "official vs community … the page that describes … what host we use to use
+  data directly from our current config and nodes … touch on how everything is hella open"): Where OpenVibe runs reads
+  OpenVibe.Bot's public machine list on the site's server (cached a minute, never from the visitor's browser) and names
+  each official machine with its size, what it runs for everyone and whether it is online, and counts the community
+  machines without naming them. New sections: Official and community machines (only the owner marks a machine official,
+  everyone starts on official machines only, the risk of a community machine said plainly) and Everything is open (the
+  code, openvibe.report's traffic and costs, the live machine list). `legal.machineFacts()`; without the list the page
+  still reads. Test `legal-how-it-works`.
+- **A blog banner never cuts its title** (the owner: "prevent dots … title is long af"): `OVDevblog.titleArt` uses as
+  many lines as the title needs, up to five, and smaller letters instead of an ellipsis. Test `devblog`.
+
 ## 4.420.0 - 2026-12-13
 
 - **The chat box on a phone** (the owner's phone, 12-13, Chat in the menu's door: "misalign", "reduce space between",
