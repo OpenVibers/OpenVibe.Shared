@@ -95,12 +95,40 @@
         const de = document.documentElement;
         if (de && de.classList && de.classList.contains('ov-typing') !== !!typingEl) de.classList.toggle('ov-typing', !!typingEl);
     }
+    // 4.423.0 (12-13; Send did nothing on Chat's Vibe and Actor's chat at phone size, Codex's traces send-events/-moves-1213):
+    // pressing Send moves the focus off the box on the press, the bar came back at once and the page above it rose 58 px,
+    // so the release (and so the click) landed on the page under the button and nothing was sent. A field left during a
+    // press now keeps the page still until the press is over (its click has run); then the bar comes back.
+    let pressing = false, leftDuringPress = false;
+    function endPress() {
+        if (!pressing) return;
+        pressing = false;
+        if (!leftDuringPress) return;
+        leftDuringPress = false;
+        const a = document.activeElement;
+        setTyping(isTypingField(a) ? a : null);
+    }
     function watchTyping() {
         if (typingBound || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
         typingBound = true;
-        document.addEventListener('focusin', (e) => setTyping(isTypingField(e.target) ? e.target : null), true);
-        document.addEventListener('focusout', (e) => setTyping(isTypingField(e.relatedTarget) ? e.relatedTarget : null), true);
-        document.addEventListener('pointerdown', () => { if (typingEl && (!typingEl.isConnected || document.activeElement !== typingEl)) setTyping(null); }, { capture: true, passive: true });
+        document.addEventListener('focusin', (e) => {
+            const field = isTypingField(e.target) ? e.target : null;
+            if (!field && pressing && typingEl) { leftDuringPress = true; return; }
+            setTyping(field);
+        }, true);
+        document.addEventListener('focusout', (e) => {
+            const next = isTypingField(e.relatedTarget) ? e.relatedTarget : null;
+            if (!next && pressing && typingEl) { leftDuringPress = true; return; }
+            setTyping(next);
+        }, true);
+        document.addEventListener('pointerdown', () => {
+            pressing = true; leftDuringPress = false;
+            if (typingEl && (!typingEl.isConnected || document.activeElement !== typingEl)) setTyping(null);
+        }, { capture: true, passive: true });
+        // The press is over once its click has run (pointerup, mouseup and click come in one go; a timer runs after them).
+        const later = () => setTimeout(endPress, 0);
+        document.addEventListener('pointerup', later, { capture: true, passive: true });
+        document.addEventListener('pointercancel', later, { capture: true, passive: true });
         if (isTypingField(document.activeElement)) setTyping(document.activeElement);
     }
 

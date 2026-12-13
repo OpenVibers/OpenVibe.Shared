@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.423.0 - 2026-12-13
+
+- **Send sends at phone size** (Send did nothing on Chat's Vibe and Actor's chat; Codex's traces send-events-1213 and
+  send-moves-1213): typing puts the phone's app bar aside (html.ov-typing). Pressing Send moved the focus off the box on
+  the press, the bar came back at once, and the page above it rose 58 px under the pointer, so the release and the click
+  landed on the page and nothing was sent. A field left during a press now keeps the page still until the press is over
+  (its click has run); then the bar comes back. Test `appbar-send-press-chrome` (a real press and release on a box above
+  the bar sends; it failed before).
+
 ## 4.422.0 - 2026-12-13
 
 - **The footer's online panel, compact and alive** (the owner's phone, 12-13: "takes up hella space … compact and
