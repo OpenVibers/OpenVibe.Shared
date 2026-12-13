@@ -19,6 +19,9 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 
 const FRAME = { nav: [{ id: 'chat', name: 'Chat', url: 'https://openvibe.chat/', icon: 'chat', group: 'talk' }], groups: [{ id: 'talk', name: 'Talk' }], soon: [], footer: {} };
 const LINKS = [{ label: 'Vibe', href: '/' }, { label: 'Global chat', href: '/global' }, { label: 'Messages', href: '/messages' }, { label: 'Message settings', href: '/messages/settings' }, { label: 'Elsewhere', href: 'https://example.test/messages/abc' }];
+// Actor's pages (12-12, the owner's shot of "Pages on openvibe.actor", "bad alignment": nine wore a person).
+const ACTOR = ['Your tasks', 'Agents', 'Settings', 'Your agents', 'Memory', 'Connections', 'Skills', 'Compare', 'What you spent']
+    .map((label) => ({ label, href: `/${label.toLowerCase().replace(/\s+/g, '-')}` }));
 const PAGE_OF = (links) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Here</title><link rel="icon" href="data:,">
 <script>
   const realFetch = window.fetch;
@@ -38,7 +41,7 @@ const server = http.createServer((req, res) => {
     const NET = [{ label: 'Network', href: '/' }, { label: 'Link', href: 'https://openvibe.link/', icon: 'fa-desktop' }, { label: 'Wallet', href: '/wallet' }];
     // Live's own links (4.262.0): icons the menu's set does not have (fa-film, fa-comment) and one nobody knows.
     const LIVE = [{ label: 'Home', href: '/', icon: 'fa-house' }, { label: 'Content', href: '/content', icon: 'fa-film' }, { label: 'Chat', href: '/chat', icon: 'fa-comment' }, { label: 'Zzq', href: '/zzq', icon: 'fa-nothing-like-this' }];
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE_OF(u.searchParams.has('live') ? LIVE : u.searchParams.has('net') ? NET : u.searchParams.has('nohome') ? LINKS.filter((l) => l.href !== '/') : LINKS));
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE_OF(u.searchParams.has('actor') ? ACTOR : u.searchParams.has('live') ? LIVE : u.searchParams.has('net') ? NET : u.searchParams.has('nohome') ? LINKS.filter((l) => l.href !== '/') : LINKS));
 });
 const HERE = `[...document.querySelectorAll('.ovs-links .ovs-link')].filter((a) => a.classList.contains('is-here') || a.getAttribute('aria-current')).map((a) => a.textContent + ':' + a.getAttribute('aria-current'))`;
 
@@ -87,6 +90,12 @@ const HERE = `[...document.querySelectorAll('.ovs-links .ovs-link')].filter((a) 
         const net = marks.find(([n]) => n === 'Network'), link = marks.find(([n]) => n === 'Link'), wallet = marks.find(([n]) => n === 'Wallet');
         assert.ok(net && link && wallet, JSON.stringify(marks.map(([n]) => n)));
         assert.ok(net[1] && link[1] && net[1] !== link[1] && link[1] !== wallet[1], 'Network, Link and Wallet each draw their own icon');
+        // What a page is comes before whose it is: Actor's nine pages draw nine different icons (a gear, a robot, memory …).
+        await visit(p, '/settings?actor=1');
+        const act = await p.evaluate(`[...document.querySelectorAll('.ovs-links .ovs-link')].filter((a) => a.textContent !== 'Home').map((a) => [a.textContent, (a.querySelector('svg') || {}).innerHTML || ''])`);
+        // Agents and Your agents are both agents (the same robot); the seven others each their own, none the site's mark.
+        const kinds = new Set(act.filter(([n]) => n !== 'Your agents').map(([, d]) => d));
+        assert.strictEqual(kinds.size, act.length - 1, `each kind of page has its own icon (${JSON.stringify(act.map(([n, d]) => [n, d.slice(0, 30)]))})`);
         await visit(p, '/content?live=1');
         const live = await p.evaluate(`[...document.querySelectorAll('.ovs-links .ovs-link')].map((a) => [a.textContent, (a.querySelector('svg') || {}).innerHTML || ''])`);
         const arrow = (live.find(([n]) => n === 'Home') || [])[1];

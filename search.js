@@ -449,6 +449,16 @@ html[data-ov-motion=off] .ovs-tab .ovs-roll { animation: none; }
 .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { transition: transform .22s cubic-bezier(.2, 1.4, .4, 1); }
 .ovs-starttabs .ovs-tab:active .ovs-tab-ic .ovs-tab-tile { transform: scale(.9); }
 html[data-ov-motion=off] .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { transition: none; }
+/* 12-12 (the owner's phone, circling Live · Feed · Chat · Vibe · You: "font improve, colorize, revamp"): the see-through
+   tiles read as olive and grey on the dark menu. Each place's tile is now its full hue with a white glyph, as an app's
+   icon is; the words are bolder; the chosen place is tinted in its own hue, not the site's accent. */
+.ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile { background: linear-gradient(150deg, hsl(var(--ovh-h, 215) 74% 54%), hsl(var(--ovh-h, 215) 70% 37%)); box-shadow: inset 0 0 0 1px hsl(var(--ovh-h, 215) 85% 75% / .35), 0 2px 6px hsl(var(--ovh-h, 215) 70% 18% / .35); }
+.ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile .ov-icon, :root[data-theme-mode="light"] .ovs-starttabs .ovs-tab .ovs-tab-ic .ovs-tab-tile .ov-icon { --ovi-glyph: #fff; color: #fff; }
+.ovs-starttabs .ovs-tab > span:not(.ovs-tab-ic) { font-weight: 650; letter-spacing: .005em; }
+.ovs-starttabs .ovs-tab:not([aria-selected="true"]) > span:not(.ovs-tab-ic) { color: var(--text-secondary, #a8b3c4); }
+.ovs-starttabs .ovs-tab.has-hue[aria-selected="true"] { background: hsl(var(--ovh-h, 215) 72% 52% / .17); color: hsl(var(--ovh-h, 215) 90% 76%); box-shadow: inset 0 0 0 1px hsl(var(--ovh-h, 215) 72% 60% / .28); }
+:root[data-theme-mode="light"] .ovs-starttabs .ovs-tab.has-hue[aria-selected="true"] { background: hsl(var(--ovh-h, 215) 72% 50% / .13); color: hsl(var(--ovh-h, 215) 72% 30%); }
+@media (hover: hover) { .ovs-starttabs .ovs-tab.has-hue:not([aria-selected="true"]):hover { background: hsl(var(--ovh-h, 215) 60% 50% / .09); } }
 .ovs-links .ovs-pg { flex: none; position: relative; display: block; width: 22px; height: 22px; color: var(--accent-light, var(--accent, #60a5fa)); }
 .ovs-links .ovs-pg .ov-icon { --ovi-glyph: currentColor; color: currentColor; position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ovs-links .ovs-pg .ov-icon svg { position: absolute; left: -40%; top: -40%; width: 180%; height: 180%; margin: 0; }
@@ -1100,8 +1110,10 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             const b = e.target.closest && e.target.closest('[data-tab]'); if (!b) return;
             leaveDoor();
             const was = tab; tab = b.getAttribute('data-tab'); if (tab !== was) shownTab = null; if (tab === 'feed') markFeedSeen(); input.value = ''; render(''); listEl.scrollTop = 0;
-            let touch = false; try { touch = root.matchMedia('(pointer: coarse)').matches; } catch { /* */ }
-            if (touch) b.focus(); else input.focus();
+            // 12-12 (ui-note #635: You opened with the box focused and its recent searches unfolded above the profile and
+            // Alerts): a tab is a place to look at, as the menu itself is since 4.391.0; focus stays on the tab, and the box
+            // waits for a tap or a key.
+            b.focus({ preventScroll: true });
         });
         document.addEventListener('openvibe-notifications-count', () => { if (el && el.classList.contains('is-open')) paintTabs(); });
         input.addEventListener('input', () => { moved = false; if (view === 'results') leaveResults(); paintGhost(); schedule(input.value); });
@@ -1890,8 +1902,12 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     /** A steady hue per app, the same sum as the home screen's (ov-home.js hueOf), so a place's tile matches its app. */
     function hueOf(id) { let x = 7; const t = String(id || 'ov'); let i = 0; while (i < t.length) { x = (x * 31 + t.charCodeAt(i)) % 360; i++; } return x; }
     /** A place's tile in the tab row: its app's squircle and hue, with its glyph (4.415.0). */
-    function tabTile(icon, hueKey) {
-        const t = document.createElement('span'); t.className = 'ovs-tab-tile'; t.style.setProperty('--ovh-h', String(hueOf(hueKey || icon)));
+    function tabTile(icon, hueKey, tab) {
+        // hueKey: a name to hash, or a hue itself (the row's Chat and Vibe, which hash to the same yellow).
+        const hue = typeof hueKey === 'number' ? hueKey : hueOf(hueKey || icon);
+        const t = document.createElement('span'); t.className = 'ovs-tab-tile'; t.style.setProperty('--ovh-h', String(hue));
+        // 12-12: the tab wears its tile's hue too, so the chosen one is tinted in its own colour (search.js CSS, has-hue).
+        if (tab) { tab.style.setProperty('--ovh-h', String(hue)); tab.classList.add('has-hue'); }
         const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', icon); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none');
         t.appendChild(g);
         return t;
@@ -1902,8 +1918,14 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         try { path = new URL(String(it.url || ''), location.href).pathname; } catch { path = ''; }
         const t = `${it.title || ''} ${path}`.toLowerCase();
         const rules = [
+            // 12-12 (the owner's shot of "Pages on openvibe.actor", "bad alignment": nine tiles wore a person, because "Your …"
+            // and the site's own mark answered for Agents, Memory, Skills, Settings …): what a page is comes before whose it is.
+            // (ov-icons.js's names: the tiles draw from its set.)
+            [/settings?|preferences/, 'tools'], [/\bagents?\b|\bbots?\b|robot/, 'bot'], [/memor/, 'ai'], [/\btasks?\b|to-?dos?\b/, 'check'],
+            [/\bskills?\b/, 'expert'], [/connection|integration|\bconnect\b/, 'plug'], [/compare|\bversus\b|\bvs\b/, 'bench'],
+            [/approv|permission|allowed/, 'shield'], [/spent|spend|\bcosts?\b|usage/, 'billing'],
             [/upload|publish|new post|create/, 'upload'], [/record|capture|\brec\b/, 'cam'], [/go live|broadcast|\blive\b/, 'live'],
-            [/stream/, 'stream'], [/playlist|queue|\blists?\b/, 'feeds'], [/clip/, 'clip'], [/\byour |\bmy |mine|account|profile|settings?/, 'account'],
+            [/stream/, 'stream'], [/playlist|queue|\blists?\b/, 'feeds'], [/clip/, 'clip'], [/\byour |\bmy |mine|account|profile/, 'account'],
             [/video|watch|vod|movie/, 'video'], [/photo|\bpics?\b|image|gallery|album/, 'pics'], [/music|audio|sound|podcast|song/, 'audio'],
             [/file|drive|storage|folder/, 'drive'], [/download/, 'download'], [/search|find|explore|discover|browse/, 'search'],
             [/history|recent/, 'history'], [/saved|favou?rite|\blikes?\b/, 'heart'], [/notif|alert|inbox/, 'bell'], [/message|chat|\bdms?\b/, 'chat'],
@@ -1946,11 +1968,12 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         if (tab === 'you') return [];
         // The first door's All apps (4.411.0): the pill is their finder, so no suggestions roll in it.
         if (tab === 'here' && homeViews.appshome && homeViews.appshome.api && homeViews.appshome.api.view === 'drawer') return [];
-        const again = recent.get().slice(0, 3).map((q) => ({ pre: '', query: q }));
+        // 12-12 (the owner circling "Live" alone in the box, the box looked typed in): each suggestion says what it does.
+        const again = recent.get().slice(0, 3).map((q) => ({ pre: 'Search ', query: q }));
         let places = [];
         // Never the site you are on (on Live, "Live" suggests nothing).
-        try { const on = String(here() || '').toLowerCase(); places = sites().filter((s) => s && s.name && String(s.name).toLowerCase() !== on && !(s.host && s.host === location.hostname)).slice(0, 8).map((s) => ({ pre: '', query: s.name })); } catch { /* */ }
-        const asks = VIBE_ASKS.slice(0, 4).map((q) => ({ pre: '', query: q }));
+        try { const on = String(here() || '').toLowerCase(); places = sites().filter((s) => s && s.name && String(s.name).toLowerCase() !== on && !(s.host && s.host === location.hostname)).slice(0, 8).map((s) => ({ pre: 'Open ', query: s.name })); } catch { /* */ }
+        const asks = VIBE_ASKS.slice(0, 4).map((q) => ({ pre: `Ask ${signedInTop() && canDoor() ? actorName() : 'Vibe'}: `, query: q }));
         const out = [];
         for (let i = 0; i < 8; i++) [again[i], places[i], asks[i]].forEach((x) => { if (x) out.push(x); });
         return out;
@@ -2692,7 +2715,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
                 b.setAttribute('data-tab', id); b.setAttribute('data-dock', id); b.setAttribute('aria-selected', door === id ? 'true' : 'false');
                 // 4.415.0 (the owner 12-12: "the icons at the top aren't customized"): the app's own tile, as in the grid.
                 const ic = document.createElement('span'); ic.className = 'ovs-tab-ic';
-                if (DOOR_TILE[id]) ic.appendChild(tabTile(DOOR_TILE[id])); else ic.innerHTML = BRIDGE_SVG[id];
+                if (DOOR_TILE[id]) ic.appendChild(tabTile(DOOR_TILE[id], DOOR_HUE[id], b)); else ic.innerHTML = BRIDGE_SVG[id];
                 b.appendChild(ic);
                 const t = document.createElement('span'); t.textContent = label; b.appendChild(t);
                 b.addEventListener('click', (e) => { e.stopPropagation(); if (canDoor()) { openDoor(id); return; } try { ctx.dock(id); } catch { /* not loaded yet: it opens the menu here when it is */ } });
@@ -2702,13 +2725,13 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             b.setAttribute('data-tab', id);
             b.setAttribute('aria-selected', !door && tab === id ? 'true' : 'false');
             const ic = document.createElement('span'); ic.className = 'ovs-tab-ic';
-            if (id === 'here' && siteId) ic.appendChild(tabTile(siteId));   // 4.415.0: the site's app tile, as in the grid
+            if (id === 'here' && siteId) ic.appendChild(tabTile(siteId, '', b));   // 4.415.0: the site's app tile, as in the grid
             else if (id === 'you' && me && me.avatar_url && /^https:\/\//.test(me.avatar_url)) {
                 const img = document.createElement('img'); img.src = me.avatar_url; img.alt = ''; img.width = 22; img.height = 22; img.decoding = 'async'; img.className = 'ovs-tab-av';
                 img.onerror = () => { ic.innerHTML = TAB_SVG.you; };
                 ic.appendChild(img);
                 const on = document.createElement('i'); on.className = 'ovs-tab-on'; on.setAttribute('aria-hidden', 'true'); ic.appendChild(on);
-            } else if (id === 'feed') ic.appendChild(tabTile('feeds'));
+            } else if (id === 'feed') ic.appendChild(tabTile('feeds', '', b));
             else if (TAB_SVG[id]) ic.innerHTML = TAB_SVG[id];
             if (ic.firstChild) b.appendChild(ic);
             const t = document.createElement('span'); t.textContent = id === 'here' ? (ctx.service === 'chat' && doors.length ? 'Rooms' : here()) : label; b.appendChild(t);
@@ -2821,6 +2844,9 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     const bsvg = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
     /** The app each door of the tab row is (its glyph and hue in the grid): Chat, Vibe. */
     const DOOR_TILE = { chats: 'chat', vibe: 'vibe' };
+    // 12-12 ("colorize"): Chat and Vibe hash to 63 and 69, two yellows side by side; in the row they wear their own hues,
+    // warm for people and magenta for the AI, apart from Feed's purple.
+    const DOOR_HUE = { chats: 22, vibe: 326 };
     const BRIDGE_SVG = {
         vibe: bsvg('<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>'),
         code: bsvg('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/>'),
@@ -2857,6 +2883,10 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     /** A page's glyph from its name, for sites that name none (4.253.0): the first rule that fits, most specific first. */
     const PAGE_GLYPHS = [
         [/^(home|start|front page)$/i, 'fa-house'], [/^network$|openvibe network/i, 'fa-circle-nodes'], [/^link$|openvibe link/i, 'fa-link'], [/search|\bfind\b/i, 'fa-magnifying-glass'], [/clip/i, 'fa-scissors'],
+        // 12-12 (the owner's shot of "Pages on openvibe.actor", "bad alignment": six of Actor's pages drew the same page): what
+        // each is, in the bar's own set.
+        [/\btasks?\b|to-?dos?\b/i, 'fa-list-check'], [/memor/i, 'fa-brain'], [/connection|integration|\bconnect\b/i, 'fa-plug'], [/\bskills?\b/i, 'fa-bolt'],
+        [/compare|\bversus\b|\bvs\b/i, 'fa-circle-half-stroke'], [/spent|spend|\bcosts?\b|usage/i, 'fa-coins'], [/approv|permission|allowed/i, 'fa-user-shield'],
         [/watchlist/i, 'fa-eye'], [/camera/i, 'fa-camera'], [/album/i, 'fa-images'], [/dashboard/i, 'fa-gauge'], [/receipt/i, 'fa-receipt'],
         [/\blive\b|stream|broadcast/i, 'fa-tower-broadcast'], [/video|\bwatch\b|recording/i, 'fa-video'], [/flight/i, 'fa-plane'],
         [/\btrips?\b|\bstays?\b|travel/i, 'fa-suitcase'], [/filing|document/i, 'fa-file-lines'], [/\bsources?\b|\blinks?\b/i, 'fa-link'],

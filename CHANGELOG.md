@@ -1,5 +1,97 @@
 # Changelog
 
+## 4.419.0 - 2026-12-12
+
+- **A menu tab never opens the keyboard** (the owner's shot of the Feed tab, 12-12: "make it not focus on search when you
+  first open the tab thats annoying and pops up keyboard on mobile"): a tab click keeps focus on the tab at every width,
+  mouse or touch; the box waits for a tap or a key. Test `menu-search-tucked-chrome` (Feed, the site tab, phone and desktop).
+- **The footer's strip says it scrolls** (UI note #643, Community at 390 px: "Share a paste" cut off mid-word): while more
+  of its row is out of sight the right edge fades; at the end, or open, it does not. Test `footer-pulse-tiles`.
+- **The Alerts bar fits a phone**: "Read all" there (its full words, Mark all read, in its name and title), so the count,
+  Unread, the button and Inbox stay in 390 px. Test `notifications-search-row-chrome`.
+- **A plain upload form needs only `data-ov-upload`** (plan 10b): the navbar loads `ov-upload.js` by its hash where a page
+  has `form[data-ov-upload]`, so `OVUpload.enhance` (4.417.0: the meter, retries, the redirect followed, a refusal keeps
+  the file) needs no script tag of the site's own. Test `navbar-markup-loads-chrome`.
+- **A notice's sound from the network's set, a made chime where it cannot load** (Codex's capture: GET
+  /assets/sounds/notification.mp3 404 on Actor and Chat): `soundBase` defaults to openvibe.live's sound set; a file that
+  cannot load gives way to a short Web Audio chime; an autoplay refusal is not a failure. Test `notification-sound`.
+- **The Feed's chip rows say they scroll** (ui-note #633: "the Videos chip extends past the right edge, cutting its
+  label"): the filter row ends in a veil of its own colour and the suggestions row fades out, so a cut label reads as
+  more this way.
+- **Alerts say what is shown and what Mark all read does; a tab click keeps the box closed** (Codex's menu audit,
+  ui-notes #635 #636): "Showing 30 of 77 unread" while more load ("77 unread" once all are there); "Clear all" is "Mark
+  all read" (every alert, every tab); a tab click keeps focus on the tab, so You opens on the profile and Alerts, not
+  on recent searches.
+- **`ov-related.js`: an item's relatives on the other OpenVibe sites** (the owner: "interconnect the websites and
+  services … everything better"; plan 10r c). A page marks `<section data-ov-related data-q="…" data-site="…">` and the
+  navbar loads the file: one ask of Network's `/api/frame/query` (the Search Fabric, scope network) as the place nears
+  the screen, then "Elsewhere on OpenVibe": other OpenVibe sites only, once each, `data-limit` cards (6), pictures only
+  from openvibe.media, text as text; nothing found takes no room. `OVRelated.fill/scan/pick`. Test `related-chrome`.
+- **A link card says an OpenVibe item's numbers** (`ov-linkcard.js`; the owner: "interconnect the websites … everything
+  better"): a deal (new kind `deal`) its price now and before, a video its length on the picture, a live stream its
+  viewers beside LIVE, from `make()` and `html()` alike (Chat's previews send `price`, `was`, `duration`, `viewers`).
+  Test `linkcard-chrome`.
+- **`OVCapture.light()`: how much the camera sees** (12-12: a phone streamed five minutes of black, VOD 6908, brightness
+  0 to 1.3 of 255 with the server, recording and player all fine, and nobody was told). `light(stream | video, onLight,
+  { everyMs, holdMs })` reads a 32 × 18 copy of the frame each second and says `'black'` (luma under 6), `'dark'`
+  (under 28) or `'ok'` once a state has held 3 s, with the luma; `'light'` events too; parts `light` and `luma` can be
+  replaced. Capture core version 4. Test `capture-light-chrome`.
+- **An ended stream's card says its chat** (the owner's phone on an ended "Alex went live" card: "live chat data + add
+  chat replay"). Network now points an ended stream's card at its replay (the recording, with the chat replaying beside
+  it) and sends its chat's numbers; the card's row has a chat cell with the count ("83 chat messages from 6 people: the
+  chat replay") that opens it, and a folded run of streams says each person's chats on their pill. Test
+  `menu-feed-stream-chat-chrome`.
+- **The menu's Alerts on a computer** (the owner's desktop shot of You → Alerts: "improve desktop bad sizing and padding
+  etc weird card outline"). Your row and Actor's invitation sit side by side across the width (a rule written for them
+  as direct children split the top into two columns with one child, so both took half the menu with nothing beside
+  them); the invitation's name shows whole ("Your own AI" was cut to "Your": in the notice's flex row its words kept
+  grid places and made four 32 px columns); the list's sticky tools, day labels and rows are on the menu's own colour, not
+  a second grey band; the swipe hint, a finger's lesson, no longer slides a row aside under a mouse. Test
+  `menu-alerts-desktop-chrome`; notification-ui.js budget 37.9 KB (37.73 measured).
+- **The menu's row of places in colour, and your own bubbles readable** (the owner's phone, circling Live · Feed · Chat ·
+  Vibe · You over a DM: "font improve, colorize, revamp"). The see-through tiles read as olive and grey on the dark menu:
+  each place's tile is now its full hue with a white glyph; Chat and Vibe, which hashed to two yellows, wear their own
+  (warm and magenta, apart from Feed's purple); the words are bolder; the chosen place is tinted in its own hue (the
+  light theme's chosen word was pale teal on teal). In the Dock, your bubbles were white on the theme's accent (1.9:1 on
+  Actor's teal): with no strong accent from the theme they are the accent with its OKLCH lightness capped, 4.5:1 or more
+  on every built-in theme (an OKLab-deepened fallback without relative colours). Test `menu-colour-readable`; the Dock's
+  budget is 38500 bytes (37.48 KB measured).
+- **Every kit sidebar's button lives in the navbar on a phone** (the owner's phone on openvibe.actor/chat/settings,
+  circling the sidebar button left of the logo: "use navbar based left panel on sites that don't yet but have a left
+  sidebar"). Only a thread's head and a Codes session moved theirs; now kit-web.js puts any page's
+  `[data-ovk-sidebar-open]` into `OpenVibeNavbar.lead` (phones only), hides the page's own copy (`html.ovk-nav-lead`),
+  and takes the slot away when a page without a sidebar is swapped in. The navbar loads kit-web.js for a page that only
+  draws a sidebar. Test `kit-sidebar-nav-lead-chrome`.
+- **The menu's page tiles draw what each page is** (the owner's shot of "Pages on openvibe.actor", "bad alignment": nine
+  tiles wore a person or a page): tasks a checklist, memory a brain, connections a plug, skills a bolt, compare a half
+  circle, spending coins, approvals a shield, settings a gear, agents the robot; what a page is wins over whose it is.
+- **The menu box's rolling suggestions say what they do** (the owner circling "Live" alone in the box, which looked
+  typed): "Open Live", "Search cats", "Ask Actor: Plan my week" (Vibe's own door keeps its bare questions).
+- **The Feed folds a run of a site's updates into one card** (the owner, 12-12, circling eight "Every site, 4.4xx.0"
+  cards: "improve to be less spam somehow, consolidate"): three or more in a row from one site, without pictures, are
+  "8 updates · OpenVibe.Design" with a row each (its version as a chip, its words, its views), four shown and "Show 4
+  more"; each row opens its own update. The rows above the cards sit closer ("make taller, less margin top/bot").
+- **The Feed's cards: views, replies and share are one row under the card, its full width** (the owner's phone, 12-12:
+  "use full width", "move views x comment share here", "fix align", "improve style"). Views are its first cell (said
+  once; a card the person saw still says one more), who watched it live its own cell with a people face (not a second
+  eye), then replies and share; the name and site line take the card's whole width (no room kept for icons in the
+  corner, so "OpenVibe.Live" is no longer cut). "4 people watched Alex live" no longer says "Alex streamed" under it,
+  and a site's own card (Community, Tools) says what and when under its name, not the site again.
+- **The Feed's comment button opens the comments again** (the owner's phone, 12-12: "doesn't work"). Network answers
+  a thread's resolve as `{ created, thread: { id, … } }`; the sheet read the id from the top, found none and left for
+  the item's page on every card (a live card's page has no comments, so the tap seemed to do nothing). The three tests'
+  fakes now answer Network's own shape, and fail the old read.
+- **`kit-web.js` pages: a server-drawn list goes on as the person scrolls** (the owner's shot of openvibe.video, 12-12:
+  "not all VODs and clips visible"). A list with an id and a plain next link, `<a data-ovk-next="#list" href="?…">`,
+  loads its next page in place as the link nears the screen: the same list on that page brings its items (a card the
+  list already shows is not added twice) and its own next link, until the last page; a short page brings the next one
+  at once; a page that fails leaves the link as the plain way on (and without JavaScript it is one). Same site only.
+  The navbar loads kit-web.js for such a link. Event `ovk:page` on the list.
+- **The navbar loads what a page's markup asks for from one table and one observer** (ov-labels for `[data-ov-labels]`,
+  ov-gate for `[data-ov-gate]`, ov-emotes for `[data-ov-emotes]`, kit-web for the kit's strips, menus and sheets): each
+  had its own copy of the loader and its own MutationObserver over the whole page, four on every page; now one, and
+  navbar.js is 1.7 KB smaller. A file the page already has is never loaded beside it, as before.
+
 ## 4.418.0 - 2026-12-12
 
 - **`ov-gate.js`: one-time confirmations for anything that should ask first** (`openvibe-shared/ov-gate`, loaded by the

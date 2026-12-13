@@ -617,6 +617,8 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 @media (min-width:900px){.ovf-who[open] .ovf-split-l{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .ovf-tiles{display:flex;gap:6px;margin:0 -14px;padding:0 14px 2px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
 .ovf-tiles::-webkit-scrollbar{display:none}
+.ovf-tiles.ovf-more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles.ovf-more{-webkit-mask-image:none;mask-image:none}
 .ovf-tile{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:0 12px 0 10px;border-radius:999px;white-space:nowrap;font-weight:500!important;color:var(--text-secondary,#b6bdd2);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 5%,transparent);transition:background-color .15s,transform .12s}
 a.ovf-tile:hover{color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--accent,#3b82f6) 15%,transparent)}
 a.ovf-tile:active{transform:scale(.96)}
@@ -891,8 +893,15 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
             if (wasOpen) { const d = el.querySelector('details.ovf-who'); if (d) d.open = true; }
             el.querySelectorAll('[data-grow]').forEach((seg) => { seg.style.flexGrow = String(Number(seg.getAttribute('data-grow')) || 1); });
             try { const L = typeof window !== 'undefined' && window.OpenVibeThemeLoader; if (L && L.time) L.time.upgrade(el); } catch { /* the UTC fallback stays */ }
-            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => keepPulseHeight(el));
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { keepPulseHeight(el); el.querySelectorAll('.ovf-tiles').forEach(moreRight); });
         }
+    }
+    // 4.419.0 (UI note #643, Codex at 390 px on Community, 12-12: "Share a paste" cut off mid-word at the edge of the row,
+    // with nothing saying it scrolls): while more of the row is out of sight its right edge fades; at the end it does not.
+    function moreRight(row) {
+        const mark = () => row.classList.toggle('ovf-more', row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
+        mark();
+        if (!row._ovfMore) { row._ovfMore = true; row.addEventListener('scroll', mark, { passive: true }); }
     }
     function readPulse() {
         if (typeof fetch === 'undefined' || (typeof document !== 'undefined' && document.hidden)) return;

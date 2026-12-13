@@ -102,7 +102,7 @@
         agents: ['No agent work yet', 'When an agent needs your approval or finishes a task, it shows here.'],
     };
 
-    let _config = { token: null, apiBase: 'https://openvibe.network', scopes: null, soundBase: '/assets/sounds', swPath: '/openvibe-sw.js', onAction: null, inboxUrl: null };
+    let _config = { token: null, apiBase: 'https://openvibe.network', scopes: null, soundBase: 'https://openvibe.live/assets/sounds', swPath: '/openvibe-sw.js', onAction: null, inboxUrl: null };
     let _pollTimer = null;
     let _lastSeenAt = null;       // newest created_at we have toasted / seen
     let _unreadCount = 0;
@@ -209,6 +209,9 @@
                 border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.45); animation: ovn-panel-in .2s cubic-bezier(.2,.8,.2,1); font-family: inherit; }
             .openvibe-notif-panel.open { display: flex; }
             .openvibe-notif-panel, .openvibe-notif-inbox, .openvibe-notif-dock { --ovn-bg: var(--bg-elevated, var(--bg-secondary, #1d1f27)); }
+            /* 12-12 (the owner's desktop shot of the menu's Alerts): in the menu the list is on the menu's own panel, so its
+               sticky tools, its day labels and its rows take that colour, not a second grey band (#1d1f27) across it. */
+            .ovs-notifications-host.openvibe-notif-dock { --ovn-bg: var(--bg-secondary, #121826); }
             .openvibe-notif-dock { display: flex; flex-direction: column; min-height: 0; flex: 1; color: var(--text-primary, #ececf1); }
             .openvibe-notif-dock .openvibe-nv-head { display: none; }
             /* 4.225.0 (the owner, 11-12: "scrolling is very buggy … on mobile … especially in notifications"): inside the menu
@@ -543,7 +546,11 @@
             .openvibe-notif-dock .openvibe-nv-bar .openvibe-nv-unread:hover { color: var(--text-primary, #ececf1); }
             .openvibe-notif-dock .openvibe-nv-bar { gap: 2px; min-height: 40px; padding: 0 0 4px; border-top: 0; }
             @media (pointer: coarse) { .openvibe-notif-dock .openvibe-nv-bar .openvibe-nv-unread { height: 40px !important; } }
-            @media (max-width: 400px) { .openvibe-notif-dock .openvibe-nv-bar .ovn-bar-b { padding: 0 8px; } .openvibe-notif-dock .openvibe-nv-bar [data-role="status"] { font-size: 12px; } }
+            @media (max-width: 400px) { .openvibe-notif-dock .openvibe-nv-bar .ovn-bar-b { padding: 0 8px; } .openvibe-notif-dock .openvibe-nv-bar [data-role="status"] { font-size: 12px; }
+/* 4.419.0: on a phone the bar holds the count, Unread, the read button and Inbox in one row (390 px): the button says
+   "Read all" there, its full words in its name and title. */
+.ovn-l-short { display: none; }
+@media (max-width: 440px) { .openvibe-nv-bar .ovn-l-long { display: none; } .openvibe-nv-bar .ovn-l-short { display: inline; } } }
             .ovn-ac-link { padding: 8px 12px; gap: 9px; align-items: baseline; flex-wrap: nowrap; white-space: nowrap; }
             .ovn-ac-link svg { align-self: center; }
             .ovn-ac-link span { flex: none; }
@@ -849,15 +856,42 @@
     }
 
     // ── Sound ───────────────────────────────────────────────
+    // 12-12 (Codex's capture on openvibe.actor and openvibe.chat: GET /assets/sounds/notification.mp3 404): only Live keeps
+    // these files, and every other site asked its own address for them. The sound set is the network's, on openvibe.live
+    // (a site may still pass its own soundBase); where it cannot load (a site's media-src, offline) a short chime is made
+    // here instead, so a notice is never silent by mistake.
+    const _soundFailed = new Set();
+    function chime(priority) {
+        try {
+            const AC = root.AudioContext || root.webkitAudioContext; if (!AC) return;
+            const ctx = chime.ctx || (chime.ctx = new AC());
+            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            const notes = priority === 'critical' ? [880, 660, 880] : priority === 'high' ? [784, 988] : [659, 880];
+            const t0 = ctx.currentTime + 0.01;
+            notes.forEach((f, i) => {
+                const o = ctx.createOscillator(); const g = ctx.createGain();
+                o.type = 'sine'; o.frequency.value = f;
+                const at = t0 + i * 0.13;
+                g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(priority === 'critical' ? 0.22 : 0.14, at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+                o.connect(g); g.connect(ctx.destination); o.start(at); o.stop(at + 0.24);
+            });
+        } catch { /* no sound */ }
+    }
     function playSound(priority) {
         if (!_preferences.sound) return;
         if (priority !== 'critical' && inQuiet()) return;
         const file = SOUNDS[priority]; if (!file) return;
         const url = `${_config.soundBase}/${file}`;
+        if (_soundFailed.has(url)) { chime(priority); return; }
         try {
-            if (!_audioCache[url]) _audioCache[url] = new Audio(url);
-            const a = _audioCache[url]; a.currentTime = 0; a.volume = priority === 'critical' ? 0.8 : 0.5; a.play().catch(() => {});
-        } catch { /* */ }
+            if (!_audioCache[url]) {
+                const a = new Audio(url);
+                a.addEventListener('error', () => { _soundFailed.add(url); }, { once: true });
+                _audioCache[url] = a;
+            }
+            const a = _audioCache[url]; a.currentTime = 0; a.volume = priority === 'critical' ? 0.8 : 0.5;
+            a.play().catch((err) => { if (!err || err.name !== 'NotAllowedError') { _soundFailed.add(url); chime(priority); } });
+        } catch { chime(priority); }
     }
 
     // ── Layers: toasts never draw over an open menu, panel or dialog ─────────
@@ -1192,7 +1226,7 @@
             <div class="openvibe-nv-head">
                 <h3>Notifications <span class="count zero">0</span></h3>
                 <div class="openvibe-nv-actions">
-                    <button type="button" data-act="read-all" title="Mark every notification read">${svg(ICON.checkAll)}<span>Clear all</span></button>
+                    <button type="button" data-act="read-all" title="Mark every alert read, on every tab">${svg(ICON.checkAll)}<span>Mark all read</span></button>
                     <button type="button" data-act="push" title="Push alerts on this device">${svg(ICON.bellOff)}<span>Push alerts</span></button>
                     <a href="${esc(inboxUrl().replace(/\/notifications$/, '/notifications#prefs'))}" data-act="prefs" title="Notification settings">${svg(ICON.gear)}<span>Settings</span></a>
                     ${mode === 'panel' ? `<a href="${esc(inboxUrl())}" data-act="inbox" title="Open the full inbox">${svg(ICON.open)}<span>Open inbox</span></a><button type="button" data-act="close" title="Close">${svg(ICON.close)}<span>Close</span></button>` : ''}
@@ -1207,7 +1241,7 @@
                 <div class="ovn-tabs-wrap"><div class="openvibe-nv-tabs" role="tablist" aria-label="Notifications">
                     ${TABS.map(([id, label]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === 'all'}" tabindex="${id === 'all' ? '0' : '-1'}"><svg class="ovn-tab-ic" viewBox="0 0 24 24" aria-hidden="true">${GLYPH[TAB_GLYPH[id]] || GLYPH.bell}</svg>${esc(label)}<span class="n" data-n="${id}"></span></button>`).join('')}
                 </div><button type="button" class="ovn-tabs-go is-l" aria-label="Earlier tabs" hidden>${svg(ICON.go)}</button><button type="button" class="ovn-tabs-go is-r" aria-label="More tabs" hidden>${svg(ICON.go)}</button></div>
-                ${mode === 'dock' ? `<div class="openvibe-nv-bar"><span data-role="status"></span>${unreadHtml}<button type="button" class="ovn-bar-b" data-act="read-all-foot" title="Mark every notification read">${svg(ICON.checkAll)}<span>Clear all</span></button><a class="ovn-bar-b is-go" href="${esc(inboxUrl())}" title="Open the full inbox">${svg(ICON.open)}<span>Inbox</span></a></div>` : ''}
+                ${mode === 'dock' ? `<div class="openvibe-nv-bar"><span data-role="status"></span>${unreadHtml}<button type="button" class="ovn-bar-b" data-act="read-all-foot" title="Mark every alert read, on every tab" aria-label="Mark all read">${svg(ICON.checkAll)}<span class="ovn-l-long">Mark all read</span><span class="ovn-l-short" aria-hidden="true">Read all</span></button><a class="ovn-bar-b is-go" href="${esc(inboxUrl())}" title="Open the full inbox">${svg(ICON.open)}<span>Inbox</span></a></div>` : ''}
             </div>
             <div class="openvibe-nv-list" data-role="list" role="tabpanel" aria-label="All"></div>
             ${mode === 'panel' ? `<div class="openvibe-nv-foot"><span data-role="status"></span><a href="${esc(inboxUrl())}">Full inbox${svg(ICON.go)}</a></div>` : mode === 'dock' ? '' : '<div class="openvibe-nv-foot"><span data-role="status"></span></div>'}`;
@@ -1350,6 +1384,9 @@
     function swipeHint(v) {
         try {
             if (localStorage.getItem('ovn-swiped') === '1') return;
+            // 12-12 (the owner's desktop shot of Alerts, "weird card outline"): the hint teaches a finger's swipe, so it plays
+            // only where a finger is the pointer; with a mouse the row sliding aside showed its Clear edge for nothing.
+            if (typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches) return;
             const n = Number(localStorage.getItem('ovn-hint') || 0); if (n >= 2) return;
             if (document.documentElement.getAttribute('data-ov-motion') === 'off') return;
             setTimeout(() => {
@@ -1562,7 +1599,9 @@
     function statusText(v) {
         if (v.total == null) return '';
         if (v.unread && v.earlier && v.earlier.total > 0) return `${v.total} unread · ${v.total + v.earlier.total} in all`;
-        return `${v.items.length} of ${v.total}${v.unread ? ' unread' : ''}`;
+        // 12-12 (ui-note #636: "30 of 77 unread" beside Clear all left its scope unclear): what is shown, said as shown.
+        if (v.items.length >= v.total) return `${v.total}${v.unread ? ' unread' : ''}`;
+        return `Showing ${v.items.length} of ${v.total}${v.unread ? ' unread' : ''}`;
     }
 
     /** The end of a list with more behind it (4.260.0; the owner, 11-15: "auto-load more as you scroll down … lazy load

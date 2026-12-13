@@ -113,6 +113,25 @@ const server = http.createServer((req, res) => {
         await h.eventually(async () => assert.strictEqual(await p.evaluate("(() => { const c = [...document.querySelectorAll('.ovlc')].find((x) => x.querySelector('.ovlc-title').textContent === 'Same card' && x.querySelector('[data-ovlc-pic], .ovlc-pic') === null); return !!(c && c.classList.contains('ovlc-plain')); })()"), true,
             'a server-drawn card whose picture does not load keeps its words'), { timeout: 8000 });
 
+        // 12-12 ("interconnect the websites … everything better"): an OpenVibe item says its numbers, the same from make()
+        // and html(): a deal its price now and before, a video its length on the picture, a live stream its viewers.
+        const items = await p.evaluate(`(() => {
+            const M = window.OVLinkCard;
+            const deal = { url: 'https://openvibe.deals/d/boots', title: 'Trail boots', description: 'at Shop', site_name: 'OpenVibe.Deals', kind: 'deal', price: '$89.00', was: '$120.00' };
+            const video = { url: 'https://openvibe.video/watch?v=x', title: 'A long ride', site_name: 'OpenVibe.Video', kind: 'video', image: 'https://openvibe.media/i/abc.png', duration: 3720 };
+            const live = { url: 'https://openvibe.live/@ana', title: 'Ana', site_name: 'OpenVibe.Live', kind: 'live', live: true, viewers: 1234 };
+            const shape = (c) => ({ kind: c.dataset.kind, price: (c.querySelector('.ovlc-price b') || {}).textContent || '', was: (c.querySelector('.ovlc-price s') || {}).textContent || '',
+                len: (c.querySelector('.ovlc-len') || {}).textContent || '', site: c.querySelector('.ovlc-site').textContent });
+            const both = (e) => { const host = document.createElement('div'); host.innerHTML = M.html(e); return [shape(M.make(e)), shape(host.firstElementChild)]; };
+            const short = both({ ...video, duration: 754 })[0].len;
+            return { deal: both(deal), video: both(video), live: both(live), short, none: both({ ...video, duration: 0 })[0].len, notLive: both({ ...live, live: false })[0].site };
+        })()`);
+        for (const k of ['deal', 'video', 'live']) assert.deepStrictEqual(items[k][0], items[k][1], `${k}: html() draws make()'s card`);
+        assert.deepStrictEqual([items.deal[0].kind, items.deal[0].price, items.deal[0].was], ['deal', '$89.00', '$120.00'], 'a deal: its price now and before');
+        assert.deepStrictEqual([items.video[0].len, items.short, items.none], ['1:02:00', '12:34', ''], 'a video: its length on the picture');
+        assert.strictEqual(items.live[0].site, 'LIVEOpenVibe.Live · 1,234 watching', 'a live stream: its viewers beside LIVE');
+        assert.strictEqual(items.notLive, 'OpenVibe.Live', 'no viewers once it is not live');
+
         // Motion Off: no entrance animation.
         const off = await p.evaluate(`(() => { document.documentElement.setAttribute('data-ov-motion', 'off'); const c = window.OVLinkCard.make({ url: 'https://example.com/z', title: 'Still' }); document.body.appendChild(c); return getComputedStyle(c).animationName; })()`);
         assert.strictEqual(off, 'none');

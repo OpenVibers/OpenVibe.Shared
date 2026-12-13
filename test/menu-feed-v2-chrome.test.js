@@ -59,7 +59,7 @@ const page = (signed) => `<!doctype html><html lang="en"><head><meta charset="ut
       const kinds = kind ? [kind] : ['live', 'clip', 'pic', 'post', 'update'];
       const pageOut = J({ items: Array.from({ length: 12 }, (_, i) => mk(i, kinds[i % kinds.length])), next_cursor: page === 1 ? 'c2' : null });
       return page === 1 && window.__slowFirst ? new Promise((r) => setTimeout(() => r(pageOut), window.__slowFirst)) : pageOut; }
-    if (s === 'https://openvibe.network/api/frame/comments/resolve') { window.__resolved = JSON.parse(o.body).ref; return J({ id: 'cth_AbCdEfGhIjKlMnOpQrStUv', comment_count: 2 }); }
+    if (s === 'https://openvibe.network/api/frame/comments/resolve') { window.__resolved = JSON.parse(o.body).ref; return J({ created: false, thread: { id: 'cth_AbCdEfGhIjKlMnOpQrStUv', access_id: 'cth_AbCdEfGhIjKlMnOpQrStUv', comment_count: 2, visibility: 'public' } }); }   // Network's own shape
     if (s.startsWith('https://openvibe.network/api/frame/comments/threads/cth_AbCdEfGhIjKlMnOpQrStUv')) return J({ thread: { id: 'cth_AbCdEfGhIjKlMnOpQrStUv', comment_count: 2, forum_url: '/forum/pastes/item-7' },
       comments: [{ id: 1, display_name: 'Ada', message: '<img src=x onerror="window.pwned=1"> so good', created_at: new Date(Date.now() - 60e3).toISOString(), upvotes: 3, my_vote: 0, replies: [{ id: 2, display_name: 'Bo', message: 'agreed', created_at: new Date().toISOString(), upvotes: 0 }] }], next_cursor: null });
     if (s.startsWith('https://openvibe.network/api/frame/wall')) return J(Object.assign({}, ${JSON.stringify(PULSE)}, s.includes('after=c2') ? { items: [{ title: 'An older post', url: 'https://openvibe.community/p/0', occurred_at: new Date(Date.now() - 86400e3).toISOString(), ref: { service: 'community' } }], next_cursor: null } : {}, ${signed ? "{ viewer: { can_post: true } }" : '{}'}));
@@ -120,9 +120,22 @@ const server = http.createServer((req, res) => {
             return { cards: cards.length, bare: cards.filter((c) => !c.querySelector('.ovfd-views, [aria-label$="watched"]')).map((c) => c.className), bumped: counted.length,
                 bumpOk: counted.every((v) => v.getAttribute('aria-label') === Number(v.dataset.n).toLocaleString('en-US') + ' views') }; })()`);
         assert.deepStrictEqual(views.bare, [], `every card shows its views (${views.cards} cards)`);
+        // 12-12 (the owner's phone: "use full width", "move views x comment share here"): a post's views, replies and share
+        // are one row under the card, its full width, and the views are said once.
+        const rows = await p.evaluate(`[...document.querySelectorAll('.ovfd-list > .ovfd-post')].slice(0, 6).map((post) => {
+            const card = post.firstElementChild.getBoundingClientRect(); const acts = post.querySelector(':scope > .ovfd-acts');
+            const r = acts && acts.getBoundingClientRect(); const box = post.getBoundingClientRect();
+            return { views: post.querySelectorAll('.ovfd-views').length, under: !!r && r.top >= card.bottom - 1, wide: !!r && r.width >= box.width * 0.85,
+                cells: acts ? acts.querySelectorAll('.ovfd-act-b').length : 0 }; })`);
+        assert.ok(rows.length >= 3, `posts to check (${rows.length})`);
+        rows.forEach((r, i) => {
+            assert.strictEqual(r.views, 1, `post ${i}: its views once`);
+            assert.ok(r.under && r.wide, `post ${i}: the row is under the card, its full width (${JSON.stringify(r)})`);
+            assert.ok(r.cells >= 3, `post ${i}: views, reply and share`);
+        });
         assert.ok(views.bumped >= 1 && views.bumpOk, `a seen card says one more view (${views.bumped})`);
         // 4.250.0 (§AA.21): Comment opens the thread in a sheet over the menu, never a new page; what people wrote is text.
-        await p.evaluate("document.querySelector('.ovfd-post .ovfd-acts .ovfd-act-b').click(), true");
+        await p.evaluate("document.querySelector('.ovfd-post .ovfd-acts a.ovfd-act-b').click(), true");
         assert.ok(await until(p, "document.querySelectorAll('.ovfd-sheet .ovfd-cm').length === 2"), 'the comments and their reply, in a sheet');
         const sheet = await p.evaluate(`({ url: location.pathname, ref: window.__resolved, text: document.querySelector('.ovfd-sheet .ovfd-cm-t').textContent, pwned: !!window.pwned,
             forum: document.querySelector('.ovfd-sheet-h a').href, reply: document.querySelector('.ovfd-sheet textarea').disabled, wide: document.documentElement.scrollWidth })`);

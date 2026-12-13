@@ -329,7 +329,12 @@ html[data-ov-motion=off] .ovh-tab-n { animation: none; }
 .ovh-top > * { min-width: 0; }
 .ovh-top .ovh-me, .ovh-top .ovh-notice .ovh-actor { margin: 0; width: 100%; }
 @container ovh (min-width: 600px) {
-  .ovh-top:has(.ovh-notice > *) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }
+  /* 12-12 (the owner's desktop shot of You: "bad sizing and padding"): your row and the notice now sit inside
+     .ovh-youcard, so the old rule (any .ovh-notice below .ovh-top) split .ovh-top into two columns with one child in
+     them, and your row and Actor's notice took 1.25fr, half the menu, with nothing beside them. The two columns are
+     the card's own now, side by side. */
+  .ovh-top:has(> .ovh-notice > *) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }
+  .ovh-youcard:has(> .ovh-notice > *) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 6px; align-items: stretch; }
   .ovh-top .ovh-notice > .ovh-actor { height: 100%; }
 }
 .ovh-notice:empty { display: none; }
@@ -640,6 +645,11 @@ html[data-ov-motion=off] .ovh-face.is-glyph:has(.is-working) { animation: none; 
 
 /* 4.223.1: the notice's name stays on one line ("Your own AI", not "Your own / AI"); its sentence takes the wrap. */
 .ovh-notice .ovh-actor.is-invite .ovh-actor-txt b { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+/* 12-12 (the owner's desktop shot of You, "bad sizing"): in the notice the invitation is a flex row (a rule above), but its
+   words kept the grid's placements (name in column 2, the sentence across 2 to 5), so they made a grid of four implicit
+   columns of 32 px and "Your own AI" was cut to "Your". In the notice the words are one plain column. */
+.ovh-notice .ovh-actor.is-invite .ovh-actor-txt { display: grid; grid-template-columns: minmax(0, 1fr); }
+.ovh-notice .ovh-actor.is-invite .ovh-actor-txt > * { grid-column: auto; grid-row: auto; }
 @container ovh (max-width: 400px) { .ovh-notice .ovh-actor.is-invite .ovh-go { padding: 0 12px; font-size: 13px; } }
 
 /* 4.238.0, the last word (later than every rule above): the round buttons' glyphs fill more of them (the owner, 11-13:
@@ -2332,7 +2342,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         if (kind === 'update') return actRow(c, { tile: faceOf({ site: c.site || 'ov' }), what: 'Update', text: c.text });
         if (kind === 'stream') {
             const t = title.replace(/^.{1,60}? went live:?\s*/i, '');
-            return actRow(c, { tile: faceOf(c), title: t || `${who} streamed`, what: who ? `${who} streamed` : 'Stream', icon: 'play' });
+            // 12-12 (the owner: "redundant"): a title that names the person needs no "Alex streamed" under it.
+            return actRow(c, { tile: faceOf(c), title: t || `${who} streamed`, what: who && !(t || '').includes(who) ? `${who} streamed` : '', icon: 'play' });
         }
         return null;
     }
@@ -2552,7 +2563,11 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             try {
                 const r = await fetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...auth() }, body: JSON.stringify({ ref }) });
                 if (!r.ok) return fallback();
-                thread = await r.json();
+                // Network answers { created, thread: { id, … } } (Community's resolve). Read it there: the old read took the
+                // id from the top, found none and left for the item's page on every card (the owner's phone, 12-12: the
+                // comment button "doesn't work"; the tests' fakes answered a shape Network never sends).
+                const got = await r.json();
+                thread = got && got.thread && typeof got.thread === 'object' ? got.thread : null;
                 if (!thread || !/^cth_/.test(String(thread.id || ''))) return fallback();
                 const t = await fetch(`${base}/threads/${encodeURIComponent(thread.id)}?sort=old&limit=50`, { credentials: 'omit', headers: { Accept: 'application/json', ...auth() } });
                 if (!t.ok) return fallback();
@@ -2597,6 +2612,25 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     function actsOf(c, url, o = {}) {
         const n = c.counts || {};
         const row = h('div', 'ovfd-acts');
+        // 12-12 (the owner's phone: "use full width", "move views x comment share here", circling the icons in the corner):
+        // one row under the card, views first, then comments, likes and share, each a cell of the row.
+        // The views cell is the card's .ovfd-views (0 included, as every card says its views; bumpViews adds the person's
+        // own look to its last text), unless the card says who watched it live and nobody viewed it since.
+        const seen = Math.max(0, Number(n.views) || 0);
+        const live = Math.max(0, Number(n.watchers) || 0);
+        if (seen || !live) { const vw = h('span', 'ovfd-act-b is-static ovfd-act-views ovfd-views'); vw.dataset.n = String(seen); vw.append(glyph('eye'), document.createTextNode(count(seen))); vw.setAttribute('aria-label', `${num(seen)} views`); vw.title = `${num(seen)} views`; row.append(vw); }
+        // Who watched it live (a stream, its recording): its own cell and face, never a second eye beside the views.
+        if (live) { const wt = h('span', 'ovfd-act-b is-static ovfd-act-views'); wt.append(glyph('people'), document.createTextNode(count(live))); wt.setAttribute('aria-label', `${num(live)} watched`); wt.title = `${num(live)} watched it live`; row.append(wt); }
+        // 12-12 (the owner's phone on an ended "went live" card: "live chat data + add chat replay"): its chat, from Network's
+        // ended-stream analytics, a cell that opens the replay (Network points an ended stream's card at /replay/<id>,
+        // where the chat replays beside the recording).
+        const chats = Math.max(0, Number(n.chats) || 0);
+        if (chats) {
+            const ppl = Math.max(0, Number(n.chatters) || 0);
+            const words = `${num(chats)} chat message${chats === 1 ? '' : 's'}${ppl ? ` from ${num(ppl)} ${ppl === 1 ? 'person' : 'people'}` : ''}`;
+            const ch = h('a', 'ovfd-act-b ovfd-act-chat'); ch.href = url; ch.append(glyph('chat'), document.createTextNode(count(chats)));
+            ch.setAttribute('aria-label', `${words}: the chat replay`); ch.title = `${words}: watch it with the chat`; row.append(ch);
+        }
         // 12-11 (the owner: "just stick to just the icon and make it more compact in the corner"): an icon with the count
         // beside it, never a word; the card keeps its words for what it is.
         const reply = h('a', 'ovfd-act-b'); reply.href = `${url}#comments`; reply.append(glyph('reply'), h('span', 'ovfd-act-n', Number(n.comments) > 0 ? count(n.comments) : ''));
@@ -2630,6 +2664,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     const TALK = new Set(['news', 'live', 'game', 'wiki', 'work', 'poll', 'deal', 'update', 'stream']);
     function withTalk(el, c, url, o, kind) {
         if (!el || !TALK.has(kind) || !cardRef(c)) return el;
+        // Its views are the row's first cell now (12-12): not said again inside the card.
+        if (el.querySelectorAll) el.querySelectorAll('.ovfd-act-views, .ovfd-counts .ovfd-views, .ovfd-counts [aria-label$="watched"]').forEach((v) => { const box = v.parentElement; v.remove(); if (box && box.classList.contains('ovfd-counts') && !box.children.length) box.remove(); });
         const line = el.classList && el.classList.contains('ovfd-act');
         const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}`);
         post.append(el, actsOf(c, url, o));
@@ -2682,7 +2718,10 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const named = String(c.label && !/^system$/i.test(String(c.label)) ? c.label : c.site_name || '').trim().toLowerCase();
             const what = what0 && what0.toLowerCase() === named ? '' : what0;
             meta.append(siteIcon(c.site || 'ov', 18), document.createTextNode(' '));
-            joinMeta(meta, [siteNames(c), what, when(c.at)]);
+            // 12-12 (the owner circling "Community / OpenVibe.Community · Post · 10 h ago"): the bold name is the site's,
+            // so the line under it says what and when, not the site again.
+            const siteNamed = named && named === String(c.site_name || '').trim().toLowerCase();
+            joinMeta(meta, [siteNamed ? '' : siteNames(c), what, when(c.at)]);
             // The site's live line ("79 new deals today") lands here once the feed has it (siteLines, plan §AB.46).
             if (SITE_ID.test(String(c.site || ''))) meta.setAttribute('data-ovfd-site', String(c.site));
         }
@@ -2738,7 +2777,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         if (SOCIAL.has(kind)) {
             // 4.241.0: a post reads like a post: the card, then reply, likes and share under it (outside its link).
             if (people) { const row = h('span', 'ovfd-counts'); row.append(people); a.append(row); }
-            else { const row = h('span', 'ovfd-counts'); const v = counts.querySelector('.ovfd-views, [aria-label$="watched"]'); if (v) { row.append(v); a.append(row); } }
+            // Views and who watched live are cells of the row under the card (12-12), not a line inside it.
             const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}`);
             post.append(a, actsOf(c, url, o));
             return post;
@@ -2842,6 +2881,41 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
      * 11-30: a robot restarted four times drew "alex, alex and 6 more went live" over eight chips, each go-live and each
      * "N people watched" card its own). The chip says the titles once, the times, and the most who watched at once.
      */
+    /**
+     * A run of a site's updates (12-12, the owner circling eight "Every site, 4.4xx.0: …" cards: "improve to be less spam
+     * somehow, consolidate"): one card that says how many and from where, a row each (its version a chip, its words, its
+     * views), the first four shown and the rest a tap away. Each row opens its own update.
+     */
+    function updatesCard(items) {
+        const first = items[0];
+        const box = h('div', 'ovfd-card ovfd-updates');
+        const head = h('div', 'ovfd-head');
+        const face = h('span', 'ovfd-face is-site'); face.append(appFace(first.site || 'ov'));
+        const who = h('span', 'ovfd-who');
+        who.append(h('b', '', `${items.length} updates`));
+        const meta = h('small', ''); meta.append(siteIcon(first.site || 'ov', 18), document.createTextNode(' '));
+        joinMeta(meta, [siteNames(first), when(first.at)]);
+        who.append(meta); head.append(face, who); box.append(head);
+        const ol = h('ol', 'ovfd-ups');
+        items.forEach((x, i) => {
+            const li = h('li', i >= 4 ? 'is-more' : '');
+            const a = h('a', 'ovfd-up'); a.href = safe(x.url);
+            const t = String(x.title || '').replace(/\s+/g, ' ').trim();
+            const m = /^(.{0,40}?),?\s*v?(\d+\.\d+\.\d+):\s*(.+)$/.exec(t);
+            if (m) a.append(h('span', 'ovfd-up-v', m[2]));
+            a.append(h('span', 'ovfd-up-t', (m ? m[3] : t).slice(0, 160)));
+            const v = Number(x.counts && x.counts.views) || 0;
+            if (v) { const sv = h('span', 'ovfd-up-n'); sv.append(glyph('eye'), document.createTextNode(count(v))); sv.setAttribute('aria-label', `${num(v)} views`); a.append(sv); }
+            li.append(a); ol.append(li);
+        });
+        box.append(ol);
+        if (items.length > 4) {
+            const more = h('button', 'ovfd-ups-more', `Show ${items.length - 4} more`); more.type = 'button';
+            more.addEventListener('click', () => { box.classList.add('is-open'); more.remove(); });
+            box.append(more);
+        }
+        return box;
+    }
     function livesCard(items) {
         const box = h('div', 'ovfd-card ovfd-lives');
         const head = h('div', 'ovfd-head');
@@ -2852,7 +2926,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const name = nameOf(x);
             const key = name.toLowerCase() || safe(x.url);
             let p = people.get(key);
-            if (!p) { p = { name, first: x, url: '', lives: 0, ended: 0, watched: 0, titles: [] }; people.set(key, p); }
+            if (!p) { p = { name, first: x, url: '', lives: 0, ended: 0, watched: 0, chats: 0, titles: [] }; people.set(key, p); }
+            // 12-12 ("live chat data"): an ended stream's chat, from Network's analytics, summed over the person's streams.
+            const said = Number(x.counts && x.counts.chats); if (Number.isFinite(said) && said > 0) p.chats += said;
             if (x.kind === 'live') {
                 p.lives++;
                 if (!p.url) p.url = safe(x.url);
@@ -2889,6 +2965,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const bits = [p.titles.slice(0, 2).join(', ')];
             if (sessions(p) > 1 && names.length > 1) bits.push(times(sessions(p)));
             if (p.watched > 0) bits.push(`${count(p.watched)} watched`);
+            if (p.chats > 0) bits.push(`${count(p.chats)} chat${p.chats === 1 ? '' : 's'}`);
             const words = bits.filter(Boolean).join(' · ');
             if (words) l.append(h('span', '', words));
             row.append(l);
@@ -3180,7 +3257,12 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             // Back-to-back go-lives that are over fold into one card of faces (a wall of "X went live" was the whole feed).
             const past = (x) => x && (x.kind === 'stream' || (x.kind === 'live' && !x.live_now)) && safe(x.url);
             let run = [];
-            const flush = () => { if (run.length >= 2) list.append(livesCard(run)); else run.forEach((x) => add(x, feedCard(x, o))); run = []; decorate(); };
+            // A site's updates in a row, without pictures, fold into one card of rows (12-12: "less spam … consolidate").
+            const updateish = (x) => x && x.kind === 'update' && !(x.media && safe(x.media.thumb)) && safe(x.url);
+            let urun = [];
+            const flushUpdates = () => { if (urun.length >= 3) list.append(updatesCard(urun)); else urun.forEach((x) => add(x, feedCard(x, o))); urun = []; };
+            const flushLives = () => { if (run.length >= 2) list.append(livesCard(run)); else run.forEach((x) => add(x, feedCard(x, o))); run = []; };
+            const flush = () => { flushUpdates(); flushLives(); decorate(); };
             // Date by date (the owner, 11-09): a quiet day line where the day changes. The network's trending cards
             // (no time of their own) sit between, under the day they were woven into.
             // 4.334.0 (the owner, 11-21: "the way everything is organized and listed and ordered is … broken … It needs to be
@@ -3205,7 +3287,10 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             parts.rest.forEach((x) => {
                 if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); add(x.ovfdPulse[0], pulseCard(x.ovfdPulse, o)); return; }
                 if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); add(x.ovfdSame[0], sameCard(x.ovfdSame, o)); return; }
-                mark(x); if (past(x) && !kind) { run.push(x); return; } flush(); add(x, feedCard(x, o));
+                mark(x);
+                if (past(x) && !kind) { flushUpdates(); run.push(x); return; }
+                if (updateish(x) && !kind) { flushLives(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
+                flush(); add(x, feedCard(x, o));
             });
             flush();
             if (glimpse) { while (list.children.length > glimpse) list.lastElementChild.remove(); }
@@ -3349,6 +3434,19 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 @keyframes ovfd-onair{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--live,#ef4444) 25%,transparent)}}
 .ovfd-faces{display:flex;flex:none}.ovfd-faces .ovfd-face{width:30px;height:30px;box-shadow:0 0 0 2px var(--bg-secondary,#141a24)}.ovfd-faces .ovfd-face+.ovfd-face{margin-left:-9px}
 .ovfd-lives-row{display:flex;flex-wrap:wrap;gap:6px}
+.ovfd-updates{gap:6px}
+.ovfd-ups{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.ovfd-ups>li.is-more{display:none}.ovfd-updates.is-open .ovfd-ups>li.is-more{display:block;animation:ovfd-up-in .24s cubic-bezier(.2,.8,.2,1) both}
+.ovfd-up{display:flex;align-items:center;gap:10px;min-height:42px;padding:3px 8px;border-radius:12px;color:inherit;text-decoration:none;min-width:0}
+@media (hover:hover){.ovfd-up:hover{background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}}
+.ovfd-up:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:1px}
+.ovfd-up-v{flex:none;font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;padding:2px 7px;border-radius:999px;color:var(--accent-light,#93c5fd);background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent)}
+.ovfd-up-t{flex:1;min-width:0;font-size:13.5px;font-weight:650;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ovfd-up-n{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--text-muted,#93a0b4);font-variant-numeric:tabular-nums}
+.ovfd-up-n .ovfd-gl{width:15px;height:15px}
+.ovfd-ups-more{all:unset;box-sizing:border-box;justify-self:start;min-height:40px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:700;color:var(--accent-light,#93c5fd);cursor:pointer}
+.ovfd-ups-more:focus-visible{outline:2px solid var(--accent,#3b82f6)}
+@keyframes ovfd-up-in{from{opacity:0;transform:translateY(calc(-4px * var(--ov-move,1)))}to{opacity:1;transform:none}}
 .ovfd-lives .ovfd-who b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
 .ovfd-pill{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:36px;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent);color:inherit;text-decoration:none;font-size:13px;line-height:1.2}
 .ovfd-pill b{flex:none;font-weight:700}.ovfd-pill span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted,#93a0b4)}
@@ -3445,16 +3543,18 @@ html[data-ov-motion=off] .ovfd-pulse-c{animation:none}
 .ovfd-post .ovfd-face{width:42px;height:42px}
 .ovfd-post .ovfd-media{border-radius:14px}
 .ovfd-post>.ovfd-act,.ovfd-post>.ovfd-update{border-radius:18px 18px 0 0}
-.ovfd-post.is-line>.ovfd-acts{padding-left:58px}
+
 /* 12-11: reply and share are icons in the card's top corner, not a row of their own (the owner: "more compact in the corner"). */
 .ovfd-post{position:relative}
-.ovfd-post>.ovfd-acts{position:absolute;top:6px;right:4px;padding:0;gap:0;border:0;background:none;z-index:1}
-.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:40px;min-width:40px;padding:0 8px;justify-content:center;gap:4px;font-size:12.5px}
+.ovfd-post>.ovfd-acts{position:static;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px 6px 4px;margin:0 6px;border-top:1px solid color-mix(in srgb,var(--text-primary,#e8ecf3) 7%,transparent);background:none}
+.ovfd-post>.ovfd-acts .ovfd-act-b{min-height:40px;min-width:0;padding:0 8px;justify-content:center;gap:6px;font-size:13px;margin:0}
+.ovfd-post.is-line>.ovfd-acts{padding-top:0;padding-bottom:2px}
+.ovfd-post>.ovfd-acts .ovfd-act-views{color:var(--text-muted,#93a0b4)}
 .ovfd-post>.ovfd-acts .ovfd-act-n:empty{display:none}
 .ovfd-post>.ovfd-acts .ovfd-act-b.is-done{color:var(--accent,#2dd4bf)}
-.ovfd-post>.ovfd-card .ovfd-head,.ovfd-post>.ovfd-act .ovfd-act-txt,.ovfd-post>.ovfd-update .ovfd-update-txt{padding-right:84px}
-.ovfd-post>.ovfd-card{border-radius:18px;padding:12px}
-.ovfd-post.is-line>.ovfd-acts{top:50%;transform:translateY(-50%)}
+/* 12-12: the head runs the card's full width (the icons left the corner for the row under it). */
+.ovfd-post>.ovfd-card{border-radius:18px 18px 0 0;padding:12px 12px 8px}
+
 .ovfd-post>.ovfd-act,.ovfd-post>.ovfd-update{border-radius:18px}
 /* The site's domain where the card has room, its short name where it does not (12-11). */
 .ovfd-card,.ovfd-act,.ovfd-update{container-type:inline-size}
@@ -3519,6 +3619,17 @@ html[data-ov-motion=off] :is(.ovfd-chip,.ovfd-act-b){transition:none}
 .ovs-list .ovfd>.ovfd-examples,.ovs-list .ovfd>.ovfd-chips{margin-left:-10px;margin-right:-10px;padding-left:10px;padding-right:10px;scroll-padding-inline:10px}
 /* The sticky row sticks to the list's very top, over its 6 px padding (cards showed through that gap while scrolling). */
 .ovs-list .ovfd>.ovfd-chips{top:-6px}
+/* 12-12 (ui-note #633, the menu Feed at 390 px: "the Videos chip extends past the right edge, cutting its label"): a row
+   that scrolls sideways says so. Its end fades into the panel (a sticky veil at the row's end, the row's own colour), so
+   a cut label reads as "more this way"; the veil takes no taps and no room. */
+.ovfd-chips::after{content:"";position:sticky;right:-4px;flex:0 0 28px;margin-left:-28px;align-self:stretch;pointer-events:none;background:linear-gradient(to right,transparent,var(--bg-secondary,#141a24) 85%)}
+.ovfd-examples{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+/* 12-12 (the owner: "make taller, less margin top/bot"): the two rows above the cards sit close (they took 110 px of a
+   phone's screen before the first card); the cards start sooner. */
+.ovs-list .ovfd>.ovfd-examples{padding-top:0;padding-bottom:2px}
+.ovs-list .ovfd>.ovfd-chips{padding-top:4px;padding-bottom:4px}
+.ovs-list .ovfd .ovfd-list{padding-top:0}
+.ovs-list .ovfd .ovfd-day{margin-top:2px}
 `;
         document.head.appendChild(st);
     }

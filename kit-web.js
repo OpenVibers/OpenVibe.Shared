@@ -17,6 +17,9 @@
  *                  share sheet, else the link copied (the menu item says "Link copied")
  *   sidebars       kit.sidebar on a phone: [data-ovk-sidebar-open] opens the drawer; the scrim, its close button, Escape
  *                  and a page move close it (document-level, so boost-swapped pages need no wiring)
+ *   pages          a[data-ovk-next="#list"] (4.419.0): the list's next page loads in place as the link nears the screen:
+ *                  the same list on that page (by its id) brings its items and its own next link. Without JavaScript,
+ *                  or when a load fails, the link is the plain way on (same site only).
  *   card previews  .ovk-card video[data-src]: a muted loop while the card is hovered or focused (pointers only, never
  *                  under reduced motion; the file loads only then)
  *   hold           .ovk-btn[data-hold="1200"]: press and hold to confirm (the fill runs; letting go early cancels; Enter or
@@ -87,6 +90,27 @@
         if (on) { const first = sb.querySelector('.ovk-sidebar-link.is-here, .ovk-sidebar-action, a, input'); if (first && first.focus) first.focus({ preventScroll: true }); }
     }
 
+    // 12-12 (the owner's phone on openvibe.actor/chat/settings: "use navbar based left panel on sites that don't yet but
+    // have a left sidebar"): every kit sidebar's button goes into the navbar, before the brand, on a phone, as a thread's
+    // and a Codes session's already did (ov-thread.js, ov-session.js own those two and are left alone). The navbar may
+    // draw after this file: try for a few seconds. The slot goes when a page without a sidebar is swapped in.
+    let leadOn = false;
+    function sidebarLead(n) {
+        const nav = root.OpenVibeNavbar;
+        const btn = Array.prototype.find.call(document.querySelectorAll('[data-ovk-sidebar-open]'),
+            (b) => !b.closest('.openvibe-navbar, .ovnav-slot, [data-ovt] .ovt-head, .ovse'));
+        if (!btn) {
+            if (leadOn && nav && typeof nav.lead === 'function') nav.lead(null);
+            leadOn = false;
+            document.documentElement.classList.remove('ovk-nav-lead');
+            return;
+        }
+        if (!nav || typeof nav.lead !== 'function' || !nav.getElement || !nav.getElement()) { if ((n || 0) < 40) setTimeout(() => sidebarLead((n || 0) + 1), 125); return; }
+        nav.lead({ icon: 'sidebar', label: btn.getAttribute('aria-label') || 'Menu', sidebar: btn.getAttribute('aria-controls') || '', phoneOnly: true });
+        leadOn = true;
+        document.documentElement.classList.add('ovk-nav-lead');
+    }
+
     // A row's "12 min ago" stays true while the page is open, and on a page a cache kept (kit.when's last-day words).
     function agoNow(iso) {
         const t = Date.parse(iso); if (!Number.isFinite(t)) return null;
@@ -126,6 +150,51 @@
                     setTimeout(() => { b.innerHTML = was; b.classList.remove('is-done'); }, 1400);
                 }, () => {});
             });
+        });
+        // Pages (4.419.0; the owner's shot of openvibe.video, 12-12: "not all VODs and clips visible"): a server-drawn
+        // list goes on as the person scrolls, newest first, page after page, never a "Load more" to press.
+        all('a[data-ovk-next]').forEach((link) => {
+            if (!once(link, 'ovkNext') || typeof IntersectionObserver !== 'function' || typeof fetch !== 'function' || typeof DOMParser !== 'function') return;
+            const sel = link.getAttribute('data-ovk-next');
+            const list = sel && /^#[A-Za-z][\w-]*$/.test(sel) ? document.querySelector(sel) : null;
+            if (!list) return;
+            let busy = false;
+            const io = new IntersectionObserver((entries) => {
+                if (busy || !entries.some((e) => e.isIntersecting)) return;
+                let url;
+                try { url = new URL(link.getAttribute('href'), location.href); } catch (_) { return; }
+                if (url.origin !== location.origin) return;
+                busy = true;
+                link.setAttribute('aria-busy', 'true');
+                link.classList.add('is-loading');
+                fetch(url.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } })
+                    .then((res) => (res.ok ? res.text() : Promise.reject(new Error(String(res.status)))))
+                    .then((text) => {
+                        const next = new DOMParser().parseFromString(text, 'text/html');
+                        const more = next.querySelector(sel);
+                        if (!more) throw new Error('no list');
+                        const had = new Set(Array.prototype.map.call(list.querySelectorAll('a[href]'), (x) => x.getAttribute('href')));
+                        const added = [];
+                        Array.prototype.slice.call(more.children).forEach((child) => {
+                            const href = child.querySelector && (child.matches('a[href]') ? child : child.querySelector('a[href]'));
+                            if (href && had.has(href.getAttribute('href'))) return;   // a card the list already shows (a new item moved the pages)
+                            const node = document.importNode(child, true);
+                            list.appendChild(node);
+                            added.push(node);
+                        });
+                        const nextLink = next.querySelector(`a[data-ovk-next="${sel}"]`);
+                        if (nextLink && nextLink.getAttribute('href') && nextLink.getAttribute('href') !== link.getAttribute('href')) {
+                            link.setAttribute('href', nextLink.getAttribute('href'));
+                            // Still in view after a short page: observing again reports it at once, so the next one comes.
+                            setTimeout(() => { io.unobserve(link); io.observe(link); }, 0);
+                        } else { io.disconnect(); link.remove(); }
+                        added.forEach((node) => { try { enhance(node); } catch (_) { /* the card shows as drawn */ } });
+                        list.dispatchEvent(new CustomEvent('ovk:page', { bubbles: true, detail: { added: added.length, href: url.href } }));
+                    })
+                    .catch(() => { io.disconnect(); })   // the link stays: a press goes to the page itself
+                    .then(() => { busy = false; link.removeAttribute('aria-busy'); link.classList.remove('is-loading'); });
+            }, { rootMargin: '800px 0px' });
+            io.observe(link);
         });
         // Menus: one open at a time; a click elsewhere or Escape closes them.
         all('details.ovk-more').forEach((d) => {
@@ -465,9 +534,9 @@
     root.OpenVibeKitWeb = api;
     if (typeof module === 'object' && module.exports) { module.exports = api; return; }
     if (typeof document !== 'undefined') {
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhance(document));
-        else enhance(document);
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { enhance(document); sidebarLead(0); });
+        else { enhance(document); sidebarLead(0); }
         // A boosted page swap (boost.js) brings new markup without a load: enhance it too (enhance is idempotent).
-        document.addEventListener('ov:boost:load', () => enhance(document));
+        document.addEventListener('ov:boost:load', () => { enhance(document); sidebarLead(0); });
     }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -59,7 +59,7 @@ const page = (signed) => `<!doctype html><html lang="en"><head><meta charset="ut
       const kinds = kind ? [kind] : ['live', 'clip', 'pic', 'post', 'update'];
       const pageOut = J({ items: Array.from({ length: 12 }, (_, i) => mk(i, kinds[i % kinds.length])), next_cursor: page === 1 ? 'c2' : null });
       return page === 1 && window.__slowFirst ? new Promise((r) => setTimeout(() => r(pageOut), window.__slowFirst)) : pageOut; }
-    if (s === 'https://openvibe.network/api/frame/comments/resolve') { window.__resolved = JSON.parse(o.body).ref; return J({ id: 'cth_AbCdEfGhIjKlMnOpQrStUv', comment_count: 2 }); }
+    if (s === 'https://openvibe.network/api/frame/comments/resolve') { window.__resolved = JSON.parse(o.body).ref; return J({ created: false, thread: { id: 'cth_AbCdEfGhIjKlMnOpQrStUv', access_id: 'cth_AbCdEfGhIjKlMnOpQrStUv', comment_count: 2, visibility: 'public' } }); }   // Network's own shape
     if (s.startsWith('https://openvibe.network/api/frame/comments/threads/cth_AbCdEfGhIjKlMnOpQrStUv')) return J({ thread: { id: 'cth_AbCdEfGhIjKlMnOpQrStUv', comment_count: 2, forum_url: '/forum/pastes/item-7' },
       comments: [{ id: 1, display_name: 'Ada', message: '<img src=x onerror="window.pwned=1"> so good', created_at: new Date(Date.now() - 60e3).toISOString(), upvotes: 3, my_vote: 0, replies: [{ id: 2, display_name: 'Bo', message: 'agreed', created_at: new Date().toISOString(), upvotes: 0 }] }], next_cursor: null });
     if (s.startsWith('https://openvibe.network/api/frame/wall')) return J(Object.assign({}, ${JSON.stringify(PULSE)}, s.includes('after=c2') ? { items: [{ title: 'An older post', url: 'https://openvibe.community/p/0', occurred_at: new Date(Date.now() - 86400e3).toISOString(), ref: { service: 'community' } }], next_cursor: null } : {}, ${signed ? "{ viewer: { can_post: true } }" : '{}'}));
@@ -116,7 +116,27 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.querySelector('.ovs [data-tab="chats"]').click(), true`);
         assert.ok(await until(p, `document.querySelector('.ovs').classList.contains('ovs-bar-tucked')`), 'the Chat door has no box at the top');
         assert.ok(await until(p, `!(${barShown})`), 'and the box folds away');
-        console.log('menu-search-tucked-chrome: the Feed tucks the box behind a search button that brings it, with its animation; the Chat door has none');
+        // 4.419.0 (the owner's shot of the Feed tab, 12-12: "make it not focus on search when you first open the tab thats
+        // annoying and pops up keyboard on mobile"): a tab click leaves the box alone at every width, mouse or touch, so no
+        // keyboard comes up and no recent searches unfold; the box waits for a tap or a key.
+        const inputFocused = `document.activeElement === document.querySelector('.ovs input')`;
+        const recentShown = `(() => { const r = document.querySelector('.ovs .ovs-recent'); return !!r && !r.hidden && r.getClientRects().length > 0; })()`;
+        for (const [width, height] of [[390, 844], [1280, 900]]) {
+            const d = await h.openPage(browser, await browser.newContext(), { width, height, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });
+            await d.goto(`${base}/?signed`, { maxMs: 6000 });
+            assert.ok(await until(d, `!!document.getElementById('openvibe-burger')`), 'the navbar is up');
+            await d.evaluate(`document.getElementById('openvibe-burger').click(), true`);
+            assert.ok(await until(d, `!!document.querySelector('.ovs.is-open')`), 'the menu opened');
+            for (const tabKey of ['feed', 'here', 'feed']) {
+                const has = await d.evaluate(`!!document.querySelector('.ovs [data-tab="${tabKey}"]')`);
+                if (!has) continue;
+                await d.evaluate(`document.querySelector('.ovs [data-tab="${tabKey}"]').click(), true`);
+                assert.ok(await until(d, `document.querySelector('.ovs [data-tab="${tabKey}"]').getAttribute('aria-selected') === 'true'`, 2000), `${width} px, the ${tabKey} tab is open`);
+                assert.strictEqual(await d.evaluate(inputFocused), false, `${width} px, the ${tabKey} tab: the box is not focused`);
+                assert.strictEqual(await d.evaluate(recentShown), false, `${width} px, the ${tabKey} tab: no recent searches unfold`);
+            }
+        }
+        console.log('menu-search-tucked-chrome: the Feed tucks the box behind a search button that brings it, with its animation; the Chat door has none; a tab click never focuses the box (phone or desktop)');
     } finally {
         await browser.close();
         server.close();

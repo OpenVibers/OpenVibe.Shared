@@ -16,7 +16,9 @@
  *   OVLinkCard.KINDS, OVLinkCard.CSS                 (ov-linkcard.css is the same stylesheet as a file, for pages that
  *                                                     draw cards on the server; the script injects it otherwise)
  *
- *   embed: { url, title, description?, site_name?, image?, kind?, by?, live? }   (link-previews.js's shape)
+ *   embed: { url, title, description?, site_name?, image?, kind?, by?, live?, viewers?, duration?, price?, was? }
+ *          (link-previews.js's shape; 12-12: a deal's price now and before, a video's length on its picture, a live
+ *          stream's viewers beside LIVE; the owner: "interconnect the websites … everything better")
  *
  * Everything is data: text goes in as text, a link must be https, and a picture must already be on OpenVibe.Media
  * (Chat brings a page's picture there first; a page's own picture is never loaded from the page's site). The whole card
@@ -28,7 +30,10 @@
 (function (root) {
     'use strict';
     if (!root || root.OVLinkCard) return;
-    const KINDS = ['link', 'video', 'image', 'live', 'picture', 'design', 'post', 'profile', 'game'];
+    const KINDS = ['link', 'video', 'image', 'live', 'picture', 'design', 'post', 'profile', 'game', 'deal'];
+    /** 754 → "12:34", 3720 → "1:02:00"; '' for anything that is not a positive number of seconds. */
+    const lengthOf = (v) => { const s = Math.round(Number(v)); if (!Number.isFinite(s) || s <= 0 || s > 360000) return ''; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+    const viewersOf = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? `${n.toLocaleString('en-US')} watching` : ''; };
     const MEDIA = /^https:\/\/openvibe\.media\/[^\s"'<>]+$/;
     const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
     const text = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -57,6 +62,10 @@ html[data-theme-mode="light"] .ovlc { --ovlc-bg: var(--bg-card, var(--surface, #
 .ovlc-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; pointer-events: none; }
 .ovlc-play > svg { width: 22px; height: 22px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .6)); }
 .ovlc-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ovlc-len { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 4px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.ovlc-price { margin: 1px 0 0; display: flex; align-items: baseline; gap: 6px; font-size: 14px; line-height: 1.3; }
+.ovlc-price b { color: var(--success, #22c55e); font-weight: 800; }
+.ovlc-price s { color: var(--ovlc-muted); font-size: 12.5px; }
 .ovlc-site { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ovlc-muted); font-size: 12px; line-height: 1.3; }
 .ovlc-site > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovlc-live { flex: 0 0 auto; padding: 1px 6px; border-radius: 999px; background: var(--ovlc-live); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .04em; }
@@ -114,6 +123,8 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
             img.addEventListener('error', () => { box.remove(); card.classList.add('ovlc-plain'); }, { once: true });
             box.appendChild(img);
             if (kind === 'video' || kind === 'live') { const play = el('span', 'ovlc-play'); play.innerHTML = PLAY; box.appendChild(play); }
+            const len = kind === 'video' ? lengthOf(e.duration) : '';
+            if (len) box.appendChild(el('span', 'ovlc-len', len));
             card.appendChild(box);
         } else {
             card.classList.add('ovlc-plain');
@@ -122,11 +133,13 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
         const site = el('span', 'ovlc-site');
         if (e.live === true) site.appendChild(el('span', 'ovlc-live', 'LIVE'));
         const by = text(e.by, 60);
-        site.appendChild(el('span', '', [siteOf(e, href), by ? `by ${by}` : ''].filter(Boolean).join(' · ')));
+        site.appendChild(el('span', '', [siteOf(e, href), by ? `by ${by}` : '', e.live === true ? viewersOf(e.viewers) : ''].filter(Boolean).join(' · ')));
         body.appendChild(site);
         const link = el('a', 'ovlc-title', title);
         link.href = href; link.target = '_blank'; link.rel = 'noopener nofollow ugc';
         body.appendChild(link);
+        const price = text(e.price, 24);
+        if (price) { const pr = el('p', 'ovlc-price'); pr.appendChild(el('b', '', price)); const was = text(e.was, 24); if (was) pr.appendChild(el('s', '', was)); body.appendChild(pr); }
         const line = text(e.description, 300);
         if (line) body.appendChild(el('p', 'ovlc-line', line));
         card.appendChild(body);
@@ -167,16 +180,19 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
         const kind = KINDS.includes(e.kind) ? e.kind : 'link';
         const pic = typeof e.image === 'string' && MEDIA.test(e.image) ? httpsUrl(e.image) : '';
         const by = text(e.by, 60);
-        const site = [siteOf(e, href), by ? `by ${by}` : ''].filter(Boolean).join(' · ');
+        const site = [siteOf(e, href), by ? `by ${by}` : '', e.live === true ? viewersOf(e.viewers) : ''].filter(Boolean).join(' · ');
         const line = text(e.description, 300);
+        const len = kind === 'video' ? lengthOf(e.duration) : '';
+        const price = text(e.price, 24), was = price ? text(e.was, 24) : '';
         const hide = typeof o.hideAction === 'string' && /^\/[^/\\]/.test(o.hideAction) ? o.hideAction : '';
         const label = text(o.hideLabel, 60) || 'Hide this preview';
         return `<div class="ovlc${pic ? '' : ' ovlc-plain'}" data-kind="${kind}">`
             + (pic ? `<span class="ovlc-pic"><img src="${escHtml(pic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-ovlc-pic>`
-                + (kind === 'video' || kind === 'live' ? `<span class="ovlc-play">${PLAY}</span>` : '') + '</span>' : '')
+                + (kind === 'video' || kind === 'live' ? `<span class="ovlc-play">${PLAY}</span>` : '') + (len ? `<span class="ovlc-len">${escHtml(len)}</span>` : '') + '</span>' : '')
             + '<span class="ovlc-body"><span class="ovlc-site">'
             + (e.live === true ? '<span class="ovlc-live">LIVE</span>' : '') + `<span>${escHtml(site)}</span></span>`
             + `<a class="ovlc-title" href="${escHtml(href)}" target="_blank" rel="noopener nofollow ugc">${escHtml(title)}</a>`
+            + (price ? `<p class="ovlc-price"><b>${escHtml(price)}</b>${was ? `<s>${escHtml(was)}</s>` : ''}</p>` : '')
             + (line ? `<p class="ovlc-line">${escHtml(line)}</p>` : '') + '</span>'
             + (hide ? `<form class="ovlc-hide-form" method="post" action="${escHtml(hide)}"><input type="hidden" name="hidden" value="1">`
                 + `<button type="submit" class="ovlc-hide" title="${escHtml(label)}" aria-label="${escHtml(label)}">×</button></form>` : '')

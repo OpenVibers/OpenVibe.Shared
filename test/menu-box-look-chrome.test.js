@@ -61,7 +61,8 @@ const LOOK = `(() => {
     const place = ovs.querySelector('a.ovs-ctx'); const pc = place ? getComputedStyle(place) : null;
     const disc = pc ? (pc.backgroundColor !== 'rgba(0, 0, 0, 0)' && pc.backgroundColor !== 'transparent') || pc.borderTopWidth !== '0px' : false;
     if (ghost) {
-        const term = ghost.querySelector('.ovt-term'); const c = getComputedStyle(ghost); const rg = document.createRange(); rg.selectNodeContents(term || ghost);
+        // The line's first letter, its verb included since 12-12 ("Ask Actor: …", "Open Live"), starts where typing starts.
+        const term = ghost.querySelector('.ovt-run') || ghost.querySelector('.ovt-term'); const c = getComputedStyle(ghost); const rg = document.createRange(); rg.selectNodeContents(term || ghost);
         return { kind: 'line', words: ghost.textContent.trim(), x: Math.round(rg.getBoundingClientRect().left), start, size: c.fontSize, weight: c.fontWeight, color: rgba(c.color, Number(c.opacity)), disc };
     }
     const c = getComputedStyle(input); const p = getComputedStyle(input, '::placeholder');

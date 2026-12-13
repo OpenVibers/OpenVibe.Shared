@@ -94,7 +94,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '0f08ffef9e14', 'ov-tabs.js': '0e8a449da361', 'dock-vibe.js': '048ac332ebbf', 'dock-code.js': 'ff5ce01c6933', 'dock-mount.js': 'fb07dccadb8c', 'dock-runs.js': 'b2b62ef6a125', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '4b98cbf639ce', 'dock-timeline.js': 'c0e39a41c483', 'dock-actor.js': 'd5a4224a8dfa', 'dock-agent.js': '1b90d8b71401', 'dock-timer.js': 'f662843a28ca', 'dock-share.js': 'e83b2e27b3ef', 'dock-card.js': '2643c20b0016', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '98fed0262c87' };
+    const DOCK_REV = { 'ov-chat-cards.js': '0f08ffef9e14', 'ov-tabs.js': '0e8a449da361', 'dock-vibe.js': '19042fe65f92', 'dock-code.js': 'ff5ce01c6933', 'dock-mount.js': 'fb07dccadb8c', 'dock-runs.js': 'b2b62ef6a125', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '4b98cbf639ce', 'dock-timeline.js': 'c0e39a41c483', 'dock-actor.js': 'd5a4224a8dfa', 'dock-agent.js': '1b90d8b71401', 'dock-timer.js': 'f662843a28ca', 'dock-share.js': 'e83b2e27b3ef', 'dock-card.js': '2643c20b0016', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': 'b4d15a7f6149' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -432,6 +432,11 @@
             .ovdk-text { padding: 8px 12px; border-radius: 16px; font-size: 14px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere;
                 background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); }
             .ovdk-msg.is-mine .ovdk-text { color: var(--on-accent-strong, var(--on-accent, #fff)); background: var(--accent-strong, var(--accent, #3472d8)); }
+            /* 12-12 (the owner's phone on a DM in the menu: "font improve, colorize, revamp"): white on a bright accent (Actor's teal) was
+               1.9:1. With no strong accent from the theme, your bubbles are the accent with its lightness capped (OKLCH, hue and
+               chroma kept): white reads at 4.5:1 or more on every built-in theme's accent (test menu-colour-readable). */
+            .ovdk-msg.is-mine .ovdk-text { background: var(--accent-strong, linear-gradient(160deg, color-mix(in oklab, var(--accent, #3472d8) 50%, #031018), color-mix(in oklab, var(--accent, #3472d8) 42%, #031018))); letter-spacing: .005em; }
+            @supports (color: oklch(from red l c h)) { .ovdk-msg.is-mine .ovdk-text { background: var(--accent-strong, linear-gradient(160deg, oklch(from var(--accent, #3472d8) min(l, 0.51) c h), oklch(from var(--accent, #3472d8) min(l, 0.45) c h))); } }
             .ovdk-links { display: grid; gap: 4px; width: min(100%, 340px); min-width: 0; }
             .ovdk-send { flex: none; display: flex; align-items: flex-end; gap: 8px; margin: 8px 10px 10px; padding: 4px 4px 4px 12px; border-radius: 16px;
                 border: 1px solid var(--border-light, var(--border, rgba(255,255,255,.14))); background: var(--bg-primary, #12141b); }

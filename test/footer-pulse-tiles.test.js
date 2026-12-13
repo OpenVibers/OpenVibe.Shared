@@ -25,4 +25,9 @@ assert.match(src, /@media \(max-width:480px\)\{\.ovf-now:has\(>\.ovf-who\[open\]
 
 assert.match(src, /<summary>\$\{head\}<\/summary><div class="ovf-who-facts">\$\{when\}\$\{today\}<\/div>/, 'the two facts in one row');
 assert.match(rule('.ovf-who-facts'), /display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between/, 'one at each end, stacking when narrow');
+// 4.419.0 (UI note #643, Codex at 390 px on Community, 12-12): the closed strip's row cut "Share a paste" off at the edge with
+// nothing saying it scrolls. Its right edge fades while more is out of sight (none once open, or at the end).
+assert.match(src, /\.ovf-tiles\.ovf-more\{-webkit-mask-image:linear-gradient\(90deg,#000 calc\(100% - 44px\),transparent\)/, 'the edge fades');
+assert.match(src, /\.ovf-now:has\(>\.ovf-who\[open\]\)>\.ovf-tiles\.ovf-more\{-webkit-mask-image:none/, 'not once open');
+assert.match(src, /function moreRight\(row\)[\s\S]{0,200}row\.scrollLeft \+ row\.clientWidth < row\.scrollWidth - 4/, 'only while more is out of sight');
 console.log('footer-pulse-tiles: the open box fills its row with cards; today sits beside the last half hour when there is room: passed');

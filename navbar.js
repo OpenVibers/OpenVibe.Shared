@@ -760,7 +760,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': '0bcbaf356fa2', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': '73fca0be4ac4', 'dock.js': '8bddc28d9305', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': '283667d1e6b3', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '025eb4760599', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'd293bc07f439', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'df77295f5b19', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'f29808a6ddeb', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '368d8785422c', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '1dfe863fef72', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '5a845c3ddad4', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '289b90605ce2', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': 'aec87d2b22b5', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': '04a6f5d2c869', 'dock.js': 'ffabdcc031bb', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '025eb4760599', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': '444b972c5af0', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'df77295f5b19', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'f29808a6ddeb', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '368d8785422c', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'ddec8cb741d9', 'ov-composer.js': '9cc15f5c99ff', 'items.js': '321850a5bd67', 'items.css': '878d14f44519', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '5a845c3ddad4', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -809,14 +809,6 @@
         });
         glyphWatch.observe(document.body, { childList: true, subtree: true });
     }
-    // ov-labels.js (content labels, L1), when a page shows something labelled: now, or the first time one appears.
-    let labelWatch = null;
-    function loadLabels() {
-        if (root.OVLabels || document.getElementById('ov-labels-loader')) return true;
-        if (!document.querySelector('[data-ov-labels]')) return false;
-        try { const sc = document.createElement('script'); sc.id = 'ov-labels-loader'; sc.src = siblingV('ov-labels.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
-        return true;
-    }
     // 4.418.0 (the owner's shot of openvibe.video, 12-12: "broken avatar images"): a person's picture that does not load
     // (most often the browser's cached redirect to a picture since replaced) tries once more past that cache, then shows
     // their initial in a colour of their own, never an empty circle. Every site, any /avatar/ address or avatar box.
@@ -840,68 +832,43 @@
             img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
         }, true);
     }
-    // ov-gate.js (4.418.0, one-time confirmations: 18+ and the rest), when a page marks something behind a gate.
-    let gateWatch = null;
-    function loadGate() {
-        if (root.OVGate || document.getElementById('ov-gate-loader')) return true;
-        if (!document.querySelector('[data-ov-gate]')) return false;
-        try { const sc = document.createElement('script'); sc.id = 'ov-gate-loader'; sc.src = siblingV('ov-gate.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
-        return true;
-    }
-    function watchGate() {
-        if (gateWatch || !document.querySelector || loadGate() || typeof MutationObserver !== 'function' || !document.body) return;
-        let soon = 0;
-        gateWatch = new MutationObserver(() => {
-            if (soon) return;
-            soon = setTimeout(() => { soon = 0; if (loadGate() && gateWatch) { gateWatch.disconnect(); gateWatch = true; } }, 250);
-        });
-        gateWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-gate'] });
-    }
-    function watchLabels() {
-        if (labelWatch || !document.querySelector || loadLabels() || typeof MutationObserver !== 'function' || !document.body) return;
-        let soon = 0;
-        labelWatch = new MutationObserver(() => {
-            if (soon) return;
-            soon = setTimeout(() => { soon = 0; if (loadLabels() && labelWatch) { labelWatch.disconnect(); labelWatch = true; } }, 250);
-        });
-        labelWatch.observe(document.body, { childList: true, subtree: true });
-    }
-    // ov-emotes.js (plan 2.4, 12-09): OpenVibe's emotes drawn where a page shows people's words ([data-ov-emotes]), now
-    // or the first time such an element appears.
-    let emoteWatch = null;
-    function loadEmotes() {
-        if (root.OVEmotes || document.getElementById('ov-emotes-loader')) return true;
-        if (!document.querySelector('[data-ov-emotes]')) return false;
-        try { const sc = document.createElement('script'); sc.id = 'ov-emotes-loader'; sc.src = siblingV('ov-emotes.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
-        return true;
-    }
-    function watchEmotes() {
-        if (emoteWatch || !document.querySelector || loadEmotes() || typeof MutationObserver !== 'function' || !document.body) return;
-        let soon = 0;
-        emoteWatch = new MutationObserver(() => {
-            if (soon) return;
-            soon = setTimeout(() => { soon = 0; if (loadEmotes() && emoteWatch) { emoteWatch.disconnect(); emoteWatch = true; } }, 250);
-        });
-        emoteWatch.observe(document.body, { childList: true, subtree: true });
-    }
     // kit-web.js (4.382.0, UI notes #266 #267): a page that draws the kit's strips, menus or sheets but never loaded their
     // behaviour (Quest's and Food's tab strips scrolled with nothing saying more was there): loaded beside this file, once.
-    const KIT_MARKUP = '.ovk-tabs, [data-ovk-strip], .ovk-rail, details.ovk-more, [data-ovk-copy], [data-ovk-sheet], [data-ovk-share]';
-    let kitWatch = null;
-    function loadKitWeb() {
-        if (root.OpenVibeKitWeb || document.getElementById('ov-kitweb-loader') || document.querySelector('script[src*="kit-web.js"]')) return true;
-        if (!document.querySelector(KIT_MARKUP)) return false;
-        try { const sc = document.createElement('script'); sc.id = 'ov-kitweb-loader'; sc.src = siblingV('kit-web.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
-        return true;
+    const KIT_MARKUP = '.ovk-tabs, [data-ovk-strip], .ovk-rail, details.ovk-more, [data-ovk-copy], [data-ovk-sheet], [data-ovk-share], a[data-ovk-next], [data-ovk-sidebar-open]';
+    // What a page asks for by its markup (4.419.0: one table and one observer, where each had its own copy watching the
+    // whole page): each file loads beside this one, by its content hash, the first time its markup is on the page, now
+    // or later, and never beside a copy already there.
+    //   ov-labels.js   content labels (L1)                    [data-ov-labels]
+    //   ov-gate.js     one-time confirmations (4.418.0)       [data-ov-gate]
+    //   ov-emotes.js   OpenVibe's emotes in people's words    [data-ov-emotes]   (plan 2.4, 12-09)
+    //   kit-web.js     the kit's strips, menus and sheets     KIT_MARKUP          (4.382.0, UI notes #266 #267)
+    const ON_MARKUP = [
+        { id: 'ov-labels-loader', file: 'ov-labels.js', sel: '[data-ov-labels]', has: () => root.OVLabels },
+        { id: 'ov-gate-loader', file: 'ov-gate.js', sel: '[data-ov-gate]', has: () => root.OVGate },
+        { id: 'ov-emotes-loader', file: 'ov-emotes.js', sel: '[data-ov-emotes]', has: () => root.OVEmotes },
+        { id: 'ov-kitweb-loader', file: 'kit-web.js', sel: KIT_MARKUP, has: () => root.OpenVibeKitWeb || document.querySelector('script[src*="kit-web.js"]') },
+        // 4.419.0 (12-12, plan 10r c): an item's relatives on the other sites, where a page marks the place.
+        { id: 'ov-related-loader', file: 'ov-related.js', sel: '[data-ov-related]', has: () => root.OVRelated },
+        // 4.419.0 (12-12, plan 10b): a plain upload form marked data-ov-upload gets the meter, retries and kept file
+        // (OVUpload.enhance, 4.417.0) with no script tag of the site's own; a site that loads ov-upload.js itself keeps it.
+        { id: 'ov-upload-loader', file: 'ov-upload.js', sel: 'form[data-ov-upload]', has: () => root.OVUpload || document.querySelector('script[src*="ov-upload.js"]') },
+    ];
+    function loadOnMarkup(m) {
+        if (m.done || m.has() || document.getElementById(m.id)) return (m.done = true);
+        if (!document.querySelector(m.sel)) return false;
+        try { const sc = document.createElement('script'); sc.id = m.id; sc.src = siblingV(m.file); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
+        return (m.done = true);
     }
-    function watchKitWeb() {
-        if (kitWatch || !document.querySelector || loadKitWeb() || typeof MutationObserver !== 'function' || !document.body) return;
+    const loadAllOnMarkup = () => ON_MARKUP.filter((m) => !loadOnMarkup(m)).length === 0;
+    let markupWatch = null;
+    function watchMarkup() {
+        if (markupWatch || !document.querySelector || loadAllOnMarkup() || typeof MutationObserver !== 'function' || !document.body) return;
         let soon = 0;
-        kitWatch = new MutationObserver(() => {
+        markupWatch = new MutationObserver(() => {
             if (soon) return;
-            soon = setTimeout(() => { soon = 0; if (loadKitWeb() && kitWatch) { kitWatch.disconnect(); kitWatch = true; } }, 250);
+            soon = setTimeout(() => { soon = 0; if (loadAllOnMarkup()) markupWatch.disconnect(); }, 250);
         });
-        kitWatch.observe(document.body, { childList: true, subtree: true });
+        markupWatch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-labels', 'data-ov-gate', 'data-ov-emotes'] });
     }
     // ov-forms.js and ov-forms.css (4.109.0, the owner 2026-11-03: "a custom system for those select inputs … shared
     // across the network and all websites rather than using default stuff"): OpenVibe's own select and form controls,
@@ -2960,7 +2927,7 @@
         // The network's own icons in place of Font Awesome's (ov-glyphs.js, L32) on a page that uses Font Awesome: now,
         // or the first time the page's own script adds one (L54 K4: a page with no icon at first pays nothing).
         loadCompat();
-        if (_config.glyphs !== false) watchGlyphs(); watchLabels(); watchGate(); avatarRescue(); watchEmotes(); watchKitWeb(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
+        if (_config.glyphs !== false) watchGlyphs(); watchMarkup(); avatarRescue(); watchScrollers(); if (_config.forms !== false) { watchForms(); watchTrending(); watchRings(); } if (_config.agents !== false) watchAgents();
         if (!root.__ovShareClick) { root.__ovShareClick = true; document.addEventListener('click', shareClick); }
         watchOverlays(); warmLinks();
         nav.innerHTML = `
