@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.423.0 - 2026-12-13
+
+- **Send sends at phone size** (Send did nothing on Chat's Vibe and Actor's chat; Codex's traces send-events-1213 and
+  send-moves-1213): typing puts the phone's app bar aside (html.ov-typing). Pressing Send moved the focus off the box on
+  the press, the bar came back at once, and the page above it rose 58 px under the pointer, so the release and the click
+  landed on the page and nothing was sent. A field left during a press now keeps the page still until the press is over
+  (its click has run); then the bar comes back. Test `appbar-send-press-chrome` (a real press and release on a box above
+  the bar sends; it failed before).
+- **The Feed's post box is back** (Codex's notes #664/#665): it waited for the pulse's `viewer.can_post`, which Community
+  stopped sending when the pulse moved onto Network's one feed (Community #402), so no site showed it. It now shows for a
+  signed-in person unless an answer says they cannot post; a refused post still says why. Test `menu-home-screen-chrome` (its wall answer now has no viewer, as production's).
+- **The Feed's updates card** (the owner's shot: "one missing", "improve"): every row has its count in one column (a
+  release minutes old had none, so the column broke; one under a day old with no views says New) and its time under its
+  title. Test `menu-feed-updates-chrome`.
+- **"You" is "My"** (the owner, 12-13: to match OpenVibe.My): the menu's tab, its tip and its tab list's label.
+
 ## 4.422.0 - 2026-12-13
 
 - **The footer's online panel, compact and alive** (the owner's phone, 12-13: "takes up hella space … compact and
