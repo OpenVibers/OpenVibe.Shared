@@ -53,6 +53,16 @@ assert.ok(/<img src="\/pic\/a&#39;b&quot;c\(d\)\.png"/.test(D.card({ title: 'Q',
 }
 
 // The pieces carry what a reader needs.
+// 4.421.0 (the owner, 12-13: "prevent dots"): a long title keeps every word, on as many lines as it needs (up to five).
+{
+    const long = 'Covers that hold their text, badges at full size, exports that start before they finish';
+    const svg = D.titleArt({ title: long, style: 'chrome' });
+    assert.ok(!svg.includes('…'), 'no line is cut short');
+    const shown = [...svg.matchAll(/<text[^>]*textLength[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+    const unique = [...new Set(shown)];
+    assert.strictEqual(unique.join(' '), long.toUpperCase(), 'every word, in order');
+    assert.ok(unique.length >= 3 && unique.length <= 5, String(unique.length));
+}
 const post = { title: 'Quinn learns to host', url: '/@quinn/hosting', summary: 'Memories that last.', date: '2026-11-28', site: 'quinn', category: { name: 'Bots', url: '/category/bots' }, author: { name: 'Quinn', url: '/@quinn' } };
 const hero = D.hero(post);
 assert.ok(hero.includes('Saturday, 28 November 2026') && hero.includes('href="/@quinn/hosting"') && hero.includes('Read more') && hero.includes('>Bots</a>'));
