@@ -657,7 +657,34 @@ html[data-ov-motion=off] .ovf-col a:hover,html[data-ov-motion=off] .ovf-social a
 .ovf{-webkit-tap-highlight-color:transparent}
 :where(.ovf) :where(a):active, :where(.ovf) :where(button):active{scale:.97}
 :where(.ovf) :where(a,button):focus-visible{outline:2px solid var(--accent-light,var(--accent,#3b82f6));outline-offset:2px;border-radius:4px}
-html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off] :where(.ovf) :where(button):active{scale:none;opacity:.82}`;
+html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off] :where(.ovf) :where(button):active{scale:none;opacity:.82}
+/* 4.422.0 (the owner's phone, 12-13: "compact and consolidate … transitions to all on expanded, add anims and effects"):
+   the box glides open, its parts rise in turn and the guests' bar grows in; the stats are one compact row of three; each
+   guest is folded under one line. Calm moves less, Off not at all. */
+.ovf-who::details-content{block-size:0;overflow:clip;transition:block-size .38s cubic-bezier(.2,.8,.2,1),content-visibility .38s allow-discrete}
+.ovf-who[open]::details-content{block-size:auto}
+@supports (interpolate-size:allow-keywords){.ovf-now{interpolate-size:allow-keywords}}
+.ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each){animation:ovf-rise .44s cubic-bezier(.2,.9,.3,1) both}
+.ovf-who[open] .ovf-split{animation-delay:.04s}.ovf-who[open] .ovf-split-l{animation-delay:.08s}.ovf-who[open] .ovf-who-list{animation-delay:.12s}.ovf-who[open] .ovf-who-each{animation-delay:.16s}
+@keyframes ovf-rise{from{opacity:0;transform:translateY(calc(8px * var(--ov-move,1)))}}
+.ovf-who[open] .ovf-split-s{transform-origin:left center;animation:ovf-grow .7s cubic-bezier(.2,.9,.3,1) both}
+@keyframes ovf-grow{from{transform:scaleX(0);opacity:.4}}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles{animation:ovf-rise .44s .18s cubic-bezier(.2,.9,.3,1) both;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{min-height:52px;padding:8px 10px;column-gap:8px;transition:transform .2s ease,background-color .2s ease}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile:hover{transform:translateY(calc(-2px * var(--ov-move,1)))}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>b{font-size:1.12rem;font-variant-numeric:tabular-nums}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>span{font-size:12px}
+@media (max-width:440px){.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{grid-template-columns:minmax(0,1fr)}.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-ic,.ovf-dot,b,span,small){grid-column:1;grid-row:auto}}
+.ovf-who-each{margin:8px 0 0}
+.ovf-who-each>summary{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;cursor:pointer;list-style:none;font-size:13px;color:var(--text-secondary,#b4bfcf);background:color-mix(in srgb,var(--text-primary,#fff) 6%,transparent);transition:background-color .2s ease}
+.ovf-who-each>summary::-webkit-details-marker{display:none}
+.ovf-who-each>summary:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent)}
+.ovf-who-each>summary small{color:var(--text-muted,#8793a3)}
+.ovf-who-each[open]>summary{background:color-mix(in srgb,var(--accent,#3b82f6) 18%,transparent)}
+.ovf-who-each[open] .ovf-who-guests{animation:ovf-rise .36s cubic-bezier(.2,.9,.3,1) both}
+html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each),html[data-ov-motion=reduced] .ovf-now:has(>.ovf-who[open])>.ovf-tiles{animation-duration:.24s}
+html[data-ov-motion=off] .ovf-who::details-content{transition:none}
+html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each,.ovf-split-s),html[data-ov-motion=off] .ovf-now:has(>.ovf-who[open])>.ovf-tiles,html[data-ov-motion=off] .ovf-who-each[open] .ovf-who-guests{animation:none}`;
 
     function injectCSS() {
         if (typeof document === 'undefined' || document.getElementById('ovf-css')) return;
@@ -827,10 +854,12 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
             const when = `<p class="ovf-who-when">In the last 30 minutes${parts ? ` · ${parts}` : ''}</p>`;
             // Guests by number, after the members (12-11): a chip each, opening the site they are on.
             const gl = o.guestsList || [];
-            const guestChips = gl.length ? `<p class="ovf-who-gh">${fmtN(o.guests)} guest${o.guests === 1 ? '' : 's'}${gl.length < o.guests ? `, the newest ${fmtN(gl.length)}` : ''}</p><ul class="ovf-who-guests">${gl.map((g) => {
+            // 4.422.0 (the owner, 12-13: "takes up hella space … compact and consolidate"): folded under one line; the bar and its
+            // legend above already say where the guests are and what they do.
+            const guestChips = gl.length ? `<details class="ovf-who-each"><summary>See each guest <b>${fmtN(o.guests)}</b>${gl.length < o.guests ? ` <small>the newest ${fmtN(gl.length)}</small>` : ''}</summary><ul class="ovf-who-guests">${gl.map((g) => {
                 const inner = `<b>${esc(g.label.replace(/^Guest /, '#'))}</b><span>${esc(g.site || 'OpenVibe')}</span><small>${esc(g.doing)}</small>`;
                 return `<li>${g.url ? `<a href="${esc(g.url)}" aria-label="${esc(`${g.label}, ${g.doing} on ${g.site || 'OpenVibe'}`)}">${inner}</a>` : `<span>${inner}</span>`}</li>`;
-            }).join('')}</ul>` : '';
+            }).join('')}</ul></details>` : '';
             const list = o.people.map((p) => `<li${p.live ? ' class="is-live"' : ''}><a href="${p.live && p.liveUrl ? esc(p.liveUrl) : `${NETWORK_URL}/@${encodeURIComponent(p.username)}`}">${face(p, 26)}<span${subjectAttr(p)}>${esc(p.name)}</span>${p.live ? `<em class="ovf-who-live">Live${p.viewers > 0 ? ` · ${fmtN(p.viewers)}` : ''}</em>` : p.site ? `<small>${esc(p.site)}</small>` : ''}</a></li>`).join('');
             // Today so far: the day's people and its peak, the peak's time in the reader's clock (theme-loader time).
             const t = o.today;
@@ -890,11 +919,33 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
             // Keep an open box open across the 60 s repaint (it used to snap shut under a reading finger).
             const wasOpen = !!el.querySelector('details.ovf-who[open]');
             el.innerHTML = html; el.hidden = false; el.classList.remove('is-waiting'); el.removeAttribute('aria-busy');
-            if (wasOpen) { const d = el.querySelector('details.ovf-who'); if (d) d.open = true; }
+            if (wasOpen) { const d = el.querySelector('details.ovf-who'); if (d) { d.dataset.counted = '1'; d.open = true; } }
+            const box = el.querySelector('details.ovf-who');
+            if (box) box.addEventListener('toggle', () => { if (!box.open) { delete box.dataset.counted; return; } if (box.dataset.counted) return; box.dataset.counted = '1'; countUp(el); });
             el.querySelectorAll('[data-grow]').forEach((seg) => { seg.style.flexGrow = String(Number(seg.getAttribute('data-grow')) || 1); });
             try { const L = typeof window !== 'undefined' && window.OpenVibeThemeLoader; if (L && L.time) L.time.upgrade(el); } catch { /* the UTC fallback stays */ }
             if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { keepPulseHeight(el); el.querySelectorAll('.ovf-tiles').forEach(moreRight); });
         }
+    }
+    /**
+     * 4.422.0 (the owner, 12-13: "needs anim numbers"): the numbers in the open box count up from zero once, quick and
+     * eased (Calm half as long, Off not at all). A number keeps its own form ("1,043", "60k").
+     */
+    function countUp(root) {
+        const motion = (typeof document !== 'undefined' && document.documentElement.getAttribute('data-ov-motion')) || '';
+        if (motion === 'off' || typeof requestAnimationFrame !== 'function') return;
+        const ms = motion === 'reduced' ? 350 : 750;
+        root.querySelectorAll('.ovf-who-facts b, .ovf-split-l b, .ovf-tiles .ovf-tile > b').forEach((b, i) => {
+            const m = /^([\d,]+(?:\.\d+)?)([kKmM]?)$/.exec(String(b.textContent || '').trim());
+            if (!m) return;
+            const end = Number(m[1].replace(/,/g, '')), suffix = m[2], dec = (m[1].split('.')[1] || '').length, comma = m[1].includes(',');
+            if (!(end > 0)) return;
+            const show = (v) => { const n = dec ? v.toFixed(dec) : String(Math.round(v)); b.textContent = (comma ? Number(n).toLocaleString('en-US') : n) + suffix; };
+            const start = performance.now() + i * 40;
+            show(0);
+            const step = (now) => { const p = Math.min(1, Math.max(0, (now - start) / ms)); show(end * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); else b.textContent = m[1] + suffix; };
+            requestAnimationFrame(step);
+        });
     }
     // 4.419.0 (UI note #643, Codex at 390 px on Community, 12-12: "Share a paste" cut off mid-word at the edge of the row,
     // with nothing saying it scrolls): while more of the row is out of sight its right edge fades; at the end it does not.

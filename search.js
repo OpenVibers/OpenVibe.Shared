@@ -665,6 +665,14 @@ html[data-ov-motion=off] .ovs-place .ovs-place-from { display: none; }
 .ovs-link.is-here svg { color: var(--accent, #3b82f6); }
 .ovs-livebar { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 8px 6px 2px; }
 .ovs-livebar::-webkit-scrollbar { display: none; }
+/* 4.422.0 (the owner's phone, 12-13, the Feed tab: "reduce space … reduce height + padding"): the bar sits right under
+   the tabs (an empty home item above it drew 8 px of nothing) and its pills are lower and tighter. */
+.ovs-list > .ovh:empty, .ovs-list > .ovh[data-sec="wall-top"]:not(:has(> :not(:empty))) { display: none; }
+/* The My tab (the owner: "bad spacing" between Ask Actor and Your apps): the first section of the home sits closer. */
+.ovs-list > .ovs-appshome > .ovh-sec:first-child { padding-top: 4px; }
+.ovs-list > .ovs-livebar { padding-top: 2px; }
+.ovs-livebar .ovs-live { height: 36px; padding: 0 12px; gap: 6px; font-size: 13px; }
+.ovs-livebar .ovs-live small { font-size: 11.5px; }
 .ovs-live { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); color: inherit; text-decoration: none; font-size: 13.5px; font-weight: 650; }
 .ovs-live.is-count { border-color: color-mix(in srgb, var(--danger, #ef4444) 45%, transparent); background: color-mix(in srgb, var(--danger, #ef4444) 10%, transparent); }
 .ovs-live small { color: var(--text-muted, #93a0b4); font-size: 12px; font-weight: 600; }
