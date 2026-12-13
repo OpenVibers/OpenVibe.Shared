@@ -56,6 +56,10 @@
 .ovc-file { position: relative; flex: none; display: flex; align-items: center; gap: 9px; max-width: 230px; height: 52px; padding: 5px 30px 5px 5px; box-sizing: border-box; border-radius: 14px;
     border: 1px solid var(--ovt-line, var(--border, rgba(148, 163, 184, .18))); background: color-mix(in srgb, var(--text-primary, #fff) 4%, transparent); overflow: hidden; animation: ovc-in .2s cubic-bezier(.2, .9, .3, 1) both; }
 .ovc-file.is-bad { border-color: color-mix(in srgb, var(--live-red, #ef4444) 70%, transparent); }
+/* 4.420.0 (the owner's phone, 12-13: "The file did not upload. The" cut off, a sparkle over it): a failed file takes the
+   row and its whole reason wraps under its name. */
+.ovc-file.is-bad { max-width: 100%; height: auto; min-height: 52px; align-items: flex-start; }
+.ovc-file.is-bad .ovc-file-s { white-space: normal; line-height: 1.3; }
 .ovc-file.is-up::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p, 0) * 100%); background: var(--ovt-accent, var(--accent, #3b82f6)); transition: width .2s; }
 .ovc-file-th { flex: none; width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: #0b1220; }
 .ovc-file-ic { display: grid; place-items: center; background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 16%, transparent); color: var(--ovt-accent, var(--accent, #3b82f6)); font-size: 11px; font-weight: 750; letter-spacing: .02em; }
@@ -413,8 +417,9 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 .ovc-v2[data-preset=comment] textarea { font-size: 15px; }
 /* A comment's box is a finger's target (4.388.0; UI note #397, Codex's walk of 12-09: Add a comment hit at 302 x 35 on Pics). */
 @media (pointer: coarse) { .ovc-v2[data-preset=comment] textarea { min-height: 44px; } }
-/* Emoji: a small panel above the box. */
-.ovc-emoji { position: absolute; z-index: 41; left: 8px; bottom: calc(100% + 8px); display: grid; grid-template-columns: repeat(8, 38px); gap: 2px; max-width: calc(100% - 16px); max-height: 232px; overflow: auto; padding: 8px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
+/* Emoji: a small panel above the box, on its left edge and as wide as the box on a phone, its columns filling it (4.420.0,
+   the owner's phone of 12-13: "misalign", the panel 9 px in from the box and 70 px short of its right edge). */
+.ovc-emoji { position: absolute; z-index: 41; left: 0; bottom: calc(100% + 8px); box-sizing: border-box; width: min(100%, 380px); display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); justify-items: center; gap: 2px; max-height: 232px; overflow: auto; padding: 8px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
 .ovc-emoji[hidden] { display: none; }
 /* GIFs (4.364.0): search KLIPY through OpenVibe.Chat; a pick goes with the message as a picture. */
 .ovc-gif { position: absolute; z-index: 41; left: 8px; right: 8px; bottom: calc(100% + 8px); display: flex; flex-direction: column; gap: 8px; max-height: min(420px, 60vh); padding: 10px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
@@ -471,10 +476,10 @@ textarea.ovc-tools-in { min-height: 64px; padding: 8px 12px; resize: vertical; }
 .ovc-tools-out { margin: 0; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: 12px; background: var(--bg-primary, rgba(0, 0, 0, .2)); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 html[data-ov-motion=off] .ovc-tools-switch, html[data-ov-motion=off] .ovc-tools-switch::after { transition: none; }
 .ovc-emoji button { width: 38px; height: 38px; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
-.ovc-emotes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.ovc-emotes { grid-column: 1 / -1; justify-self: stretch; display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); justify-items: center; gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .ovc-emotes img { width: 26px; height: 26px; object-fit: contain; display: block; margin: auto; }
 .ovc-emoji button:hover, .ovc-emoji button:focus-visible { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 14%, transparent); }
-@media (max-width: 480px) { .ovc-v2.ovt-composer { padding: 12px 12px 8px; } .ovc-emoji { grid-template-columns: repeat(7, 38px); } .ovc-v2 .ovt-send { padding: 0 16px; } }
+@media (max-width: 480px) { .ovc-v2.ovt-composer { padding: 12px 12px 8px; } .ovc-v2 .ovt-send { padding: 0 16px; } }
 html[data-ov-motion=off] .ovc-emoji { animation: none; }
 
 /* 4.223.0: the + sheet, the mic first, the examples' fade, the round send. */
@@ -639,6 +644,23 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
   .ovc-v2[data-preset=chat] textarea { padding: 7px 2px; }
   /* A finger still gets 44 px (4.388.0, UI note #391): the narrow chat keeps its tight row, not its small buttons. */
   @media (pointer: coarse) { .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 44px; height: 44px; min-width: 44px; } }
+}
+/* 4.420.0 (the owner's phone, 12-13: "reduce space between" + and emoji): on a phone the first two tools' glyphs sit 34 px
+   apart (44 before). Each button keeps its whole 44 px target, none overlaps another and none is padded: the first's glyph
+   and its lit disc lean 5 px right, the second's 5 px left, the disc a 36 px circle behind the glyph. */
+@media (pointer: coarse) {
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn { --ovc-lean: 0px; position: relative; isolation: isolate; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:first-child { --ovc-lean: 5px; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:nth-child(2) { --ovc-lean: -5px; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn > :is(svg, .ovt-ic) { translate: var(--ovc-lean) 0; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn,
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:is(:hover, :focus-visible, :active, [aria-expanded="true"], [aria-pressed="true"]) { background: transparent; box-shadow: none; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn::before { content: ""; position: absolute; z-index: -1; top: calc(50% - 18px); left: calc(50% - 18px + var(--ovc-lean));
+    width: 36px; height: 36px; border-radius: 50%; pointer-events: none; opacity: 0; scale: .85; transition: opacity .18s ease, scale .2s cubic-bezier(.3, 1.4, .4, 1);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.3); }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:is(:hover, :focus-visible, :active, [aria-expanded="true"], [aria-pressed="true"])::before { opacity: 1; scale: 1; }
+  html[data-ov-motion=off] .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn::before { transition: none; }
 }
 @container ovc (max-width: 240px) {
   .ovc-v2[data-preset=chat] .ovc-body { grid-template-columns: minmax(0, 1fr); }
@@ -1087,7 +1109,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             chip.innerHTML = `${thumb}<span class="ovc-file-t"><span class="ovc-file-n"></span><span class="ovc-file-s"></span></span>`
                 + (f.pasted ? `<button type="button" class="ovc-file-b" data-ovc-back aria-label="Put the text back in the box" title="Put it back in the box">${svg(IC.back)}</button>` : '')
                 + (f.error && uploader() ? `<button type="button" class="ovc-file-r" data-ovc-retry aria-label="Try the upload again" title="Try again">${svg(IC.retry)}<span class="ovc-file-r-t">Try again</span></button>` : '')
-                + (kind === 'image' && !f.pasted && captionOn() ? `<button type="button" class="ovc-file-ai${f.captioning ? ' is-busy' : ''}" data-ovc-caption aria-label="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}" title="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}"${f.captioning ? ' aria-busy="true"' : ''}>${svg(IC.spark)}</button>` : '')
+                + (kind === 'image' && !f.pasted && !f.error && captionOn() ? `<button type="button" class="ovc-file-ai${f.captioning ? ' is-busy' : ''}" data-ovc-caption aria-label="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}" title="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}"${f.captioning ? ' aria-busy="true"' : ''}>${svg(IC.spark)}</button>` : '')
                 + `<button type="button" class="ovc-file-x" data-ovc-x aria-label="Remove">${svg(IC.x)}</button>`;
             chip.querySelector('.ovc-file-n').textContent = f.pasted ? 'Pasted text' : f.file.name || 'File';
             // 4.311.0 (the owner's phone, 11-18: a broken picture in the chip): a page whose policy refuses blob: pictures gets
