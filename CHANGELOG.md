@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.422.0 - 2026-12-13
+
+- **The footer's online panel, compact and alive** (the owner's phone, 12-13: "takes up hella space … compact and
+  consolidate"; "improve the overall design, transitions to all on expanded, add anims and effects"; "needs anim numbers"):
+  each guest is folded under one line (See each guest N; the split bar and its legend already say where guests are), the
+  stats are one compact row, and the open box glides open, its parts rise in turn, the guests' bar grows in and the
+  numbers count up once (Calm shorter, Off still). At 390 px the open panel went from 966 to 428 px. Test `footer-online`.
+- **One Vibe in the menu** (the owner: "vibe chat and then vibe chat tab in the same menu … should just bring you to
+  the vibe tab … it's missing shit like codes"): when Chat's own Vibe page opens in the menu's Chat door, the menu shows
+  its Vibe tab instead (the session surface with Codes and Actor) and the frame goes back to Chat's start.
+- **The Feed tab's live bar sits under the tabs** ("reduce space … reduce height + padding"): an empty wall item no
+  longer draws 8 px of nothing, the bar's top padding is 2 px and its pills are 36 px with tighter padding; the My tab's
+  first section (Your apps) sits 8 px closer to Ask Actor. Test `menu-one-vibe`.
+
 ## 4.421.0 - 2026-12-13
 
 - **How OpenVibe works, live** (the owner, 12-13: "official vs community … the page that describes … what host we use to use

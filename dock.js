@@ -730,6 +730,15 @@
         if (c.failed || !c.frame || e.origin !== c.origin || e.source !== c.frame.contentWindow || !e.data || typeof e.data !== 'object') return;
         if (e.data.type === 'ov-chat-hello') {
             clearTimeout(c.timer);
+            // 4.422.0 (the owner, 12-13: "Why do we have vibe chat and then vibe chat tab in the same menu … it should just
+            // bring you to the vibe tab"): Chat's own Vibe page opened in the frame is the menu's Vibe instead (the one
+            // session surface, with Codes and Actor), and the frame goes back to Chat's start.
+            if (/^\/vibe(\/|$)/.test(String(e.data.path || ''))) {
+                let moved = false;
+                try { moved = !!(root.OpenVibeSearch && typeof root.OpenVibeSearch.door === 'function' && root.OpenVibeSearch.door('vibe')); } catch { moved = false; }
+                if (!moved) { try { setTab('vibe', true); moved = true; } catch { moved = false; } }
+                if (moved && c.frame) { try { c.frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent('/')}`; } catch { /* it stays */ } return; }
+            }
             let token = null;
             try { token = (await tokenOf()) || null; } catch { token = null; }
             c.sent = !!token;

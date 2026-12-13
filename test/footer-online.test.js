@@ -79,7 +79,9 @@ assert.ok(!f.onlineHTML(f.cleanOnline({ ...read, live: { channels: 0, watching: 
         { label: '<b>x</b>', site: 'Evil', doing: 'x', url: 'javascript:alert(1)' },
     ] }));
     assert.ok(g.includes('<span class="ovf-who-g"> · <b>7</b> guests</span>'), 'the head: 10 online · 7 guests');
-    assert.ok(g.includes('<p class="ovf-who-gh">7 guests, the newest 2</p>'), 'the guests heading says how many it lists');
+    // 4.422.0 (the owner, 12-13: "compact and consolidate"): folded under one line that says how many it lists.
+    assert.ok(g.includes('<details class="ovf-who-each"><summary>See each guest <b>7</b> <small>the newest 2</small></summary><ul class="ovf-who-guests">'), 'each guest folded, the line says how many');
+    assert.ok(/<\/ul><\/details>/.test(g));
     assert.ok(g.includes('<a href="https://openvibe.deals/" aria-label="Guest 4821, browsing deals on Deals"><b>#4821</b><span>Deals</span><small>browsing deals</small></a>'), 'a guest by number, opening their site');
     assert.ok(g.includes('<span><b>#0193</b><span>OpenVibe</span><small>looking around</small></span>'), 'no site: a chip that opens nothing');
     assert.ok(!g.includes('javascript:') && !g.includes('<b>x</b>'), 'only labels that are a guest number');
