@@ -11,6 +11,9 @@
 - **The Feed's post box is back** (Codex's notes #664/#665): it waited for the pulse's `viewer.can_post`, which Community
   stopped sending when the pulse moved onto Network's one feed (Community #402), so no site showed it. It now shows for a
   signed-in person unless an answer says they cannot post; a refused post still says why. Test `menu-home-screen-chrome` (its wall answer now has no viewer, as production's).
+- **The Feed's updates card** (the owner's shot: "one missing", "improve"): every row has its count in one column (a
+  release minutes old had none, so the column broke; one under a day old with no views says New) and its time under its
+  title. Test `menu-feed-updates-chrome`.
 - **"You" is "My"** (the owner, 12-13: to match OpenVibe.My): the menu's tab, its tip and its tab list's label.
 
 ## 4.422.0 - 2026-12-13

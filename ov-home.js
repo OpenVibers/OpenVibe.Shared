@@ -2908,9 +2908,20 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const t = String(x.title || '').replace(/\s+/g, ' ').trim();
             const m = /^(.{0,40}?),?\s*v?(\d+\.\d+\.\d+):\s*(.+)$/.exec(t);
             if (m) a.append(h('span', 'ovfd-up-v', m[2]));
-            a.append(h('span', 'ovfd-up-t', (m ? m[3] : t).slice(0, 160)));
+            // 4.423.0 (the owner's shot of this card: "one missing", "improve"): each row says when it landed under its
+            // title, and every row has its count in one column (a release minutes old had none, so the column broke);
+            // one under a day old with no views yet says New.
+            const words = h('span', 'ovfd-up-w');
+            words.append(h('span', 'ovfd-up-t', (m ? m[3] : t).slice(0, 160)));
+            const at = when(x.at);
+            if (at) words.append(h('small', 'ovfd-up-at', at));
+            a.append(words);
             const v = Number(x.counts && x.counts.views) || 0;
-            if (v) { const sv = h('span', 'ovfd-up-n'); sv.append(glyph('eye'), document.createTextNode(count(v))); sv.setAttribute('aria-label', `${num(v)} views`); a.append(sv); }
+            const young = Date.now() - Date.parse(String(x.at || '')) < 86400000;
+            const sv = h('span', `ovfd-up-n${!v && young ? ' is-new' : ''}`);
+            if (!v && young) sv.textContent = 'New';
+            else { sv.append(glyph('eye'), document.createTextNode(count(v))); sv.setAttribute('aria-label', `${num(v)} views`); }
+            a.append(sv);
             li.append(a); ol.append(li);
         });
         box.append(ol);
@@ -3446,8 +3457,8 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 @media (hover:hover){.ovfd-up:hover{background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}}
 .ovfd-up:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:1px}
 .ovfd-up-v{flex:none;font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;padding:2px 7px;border-radius:999px;color:var(--accent-light,#93c5fd);background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent)}
-.ovfd-up-t{flex:1;min-width:0;font-size:13.5px;font-weight:650;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ovfd-up-n{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--text-muted,#93a0b4);font-variant-numeric:tabular-nums}
+.ovfd-up-w{flex:1;min-width:0;display:grid;gap:1px}.ovfd-up-t{min-width:0;font-size:13.5px;font-weight:650;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.ovfd-up-at{font-size:11.5px;color:var(--text-muted,#93a0b4)}
+.ovfd-up-n{flex:none;display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;min-width:46px;font-size:12px;color:var(--text-muted,#93a0b4);font-variant-numeric:tabular-nums}.ovfd-up-n.is-new{justify-content:center;min-width:0;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.02em;color:var(--success,#22c55e);background:color-mix(in srgb,var(--success,#22c55e) 14%,transparent)}
 .ovfd-up-n .ovfd-gl{width:15px;height:15px}
 .ovfd-ups-more{all:unset;box-sizing:border-box;justify-self:start;min-height:40px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:700;color:var(--accent-light,#93c5fd);cursor:pointer}
 .ovfd-ups-more:focus-visible{outline:2px solid var(--accent,#3b82f6)}
