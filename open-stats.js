@@ -205,7 +205,7 @@ const CSS = `
 .ovst-table table,.ovst-busy{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
 .ovst-table td,.ovst-table th,.ovst-busy td,.ovst-busy th{padding:6px 10px;border-bottom:1px solid var(--border);text-align:left}
 .ovst-table td:last-child,.ovst-busy td:last-child,.ovst-busy th:last-child{text-align:right}
-.ovst-scroll{overflow-x:auto;border-radius:14px;border:1px solid var(--border);background:var(--bg-card)}
+.ovst-scroll{overflow-x:auto;overflow-y:hidden;border-radius:14px;border:1px solid var(--border);background:var(--bg-card)}
 .ovst-busy code{font-size:.82rem;overflow-wrap:anywhere}
 .ovst-busy th{font-size:.76rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
 .ovst-how{padding-top:6px;border-top:1px solid var(--border)}
