@@ -41,4 +41,18 @@ h({ path: '/refunds' }, { set() {}, send(b) { sent = b; } }, () => {});
 assert.ok(sent && sent.includes('<h1>Refund Policy</h1>'));
 h({ path: '/elsewhere' }, { set() {}, send() {} }, () => { nexted = true; });
 assert.ok(nexted);
+// 4.425.0: each path is a document with its title, as every site that lists PATHS (a full-text map, the twins) expects.
+// 4.424.0 added /stats with neither, and Tips' /llms-full.txt answered 500 (legal.article('stats') threw).
+{
+    const site = { id: 'tips', service: 'tips', host: 'openvibe.tips', name: 'OpenVibe.Tips', profile: 'ugc' };
+    legal.PATHS.forEach((p) => {
+        const kind = p.slice(1);
+        assert.ok(legal.TITLES[kind], `${p} has a title`);
+        assert.match(legal.article(kind, site), new RegExp(`<h1>${legal.TITLES[kind].replace('&', '&amp;')}</h1>`), `${p} has a document`);
+    });
+    const words = legal.article('stats', site);
+    assert.match(words, /<a href="\/stats">OpenVibe\.Tips's open numbers<\/a>/, 'the words point at the live page');
+    assert.match(words, /https:\/\/openvibe\.network\/api\/v1\/stats/, 'and at the open JSON');
+    assert.match(legal.build('stats', site).updated, /^2026-12-13$/);
+}
 console.log('legal-refunds-contact: ok');

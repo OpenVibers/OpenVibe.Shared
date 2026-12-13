@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.425.0 - 2026-12-13
+
+- **Every legal path is a document again:** 4.424.0 added `/stats` to `legal.PATHS` with no title and no document.
+  A site that lists `PATHS` with `TITLES` and `article()` therefore answered 500: Tips' `/llms-full.txt`, whose pin
+  failed. `/stats` now has a title ("Open numbers") and a short document. It says what the numbers are, where they
+  come from, and that they are open as JSON and CSV, and it links the live page. The handler still serves the live
+  numbers at `/stats`, and the other policies list "Open numbers" beside them.
+  Test `legal-refunds-contact`: every path has a title and a document.
+
 ## 4.424.0 - 2026-12-13
 
 - **Open numbers on every site** (the owner: Network's and Report's /stats "should these not just be unified?", then

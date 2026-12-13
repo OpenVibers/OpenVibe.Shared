@@ -34,12 +34,15 @@ const updatedOf = (profile, kind) => KIND_UPDATED[kind] || PROFILE_UPDATED[profi
 const CONTACT = 'dmca@openvibe.live';
 // 12-13: and /stats, every site's own page of the network's open numbers (./open-stats.js: one renderer, Network's numbers).
 const PATHS = ['/terms', '/privacy', '/dmca', '/refunds', '/contact', '/how-it-works', '/stats'];
-const TITLES = { terms: 'Terms of Service', privacy: 'Privacy Policy', dmca: 'DMCA & Copyright', refunds: 'Refund Policy', contact: 'Contact', 'how-it-works': 'How OpenVibe works' };
+// 4.425.0: every path has its title and its document. 4.424.0 added /stats to PATHS with neither, so a site that lists
+// PATHS with TITLES and article() (Tips' llms-full.txt) answered 500. /stats is served live by open-stats (handler below);
+// its document is the words around those numbers, for a site's twins and full-text maps.
+const TITLES = { terms: 'Terms of Service', privacy: 'Privacy Policy', dmca: 'DMCA & Copyright', refunds: 'Refund Policy', contact: 'Contact', 'how-it-works': 'How OpenVibe works', stats: 'Open numbers' };
 // The one inbox for people, businesses and payment processors (12-05). The location is public at city level only.
 const CONTACT_EMAIL = 'Contact@OpenVibe.Network';
 const LOCATION = 'Arlington, Washington, United States';
 // Refunds and Contact were written on this day; the older documents keep their own dates.
-const KIND_UPDATED = { refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-13', 'December 13, 2026'] };
+const KIND_UPDATED = { refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-13', 'December 13, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const has = (site, ...profiles) => profiles.includes(site.profile);
@@ -306,14 +309,25 @@ function howItWorks(site = {}) {
     return S;
 }
 
-const BUILDERS = { terms, privacy, dmca, refunds, contact, 'how-it-works': howItWorks };
+/** The open numbers, in words: what the live page at /stats shows, where it comes from, and how to reuse it. */
+function stats(site) {
+    const n = esc(site.name);
+    const api = 'https://openvibe.network/api/v1/stats';
+    return [
+        ['What the numbers are', P(`<a href="/stats">${n}'s open numbers</a> are every OpenVibe site's page views, people, streams, OpenCoins and traffic, side by side, over the last 7, 30 or 90 days. Each site shows the same numbers on its own /stats page.`)],
+        ['Where they come from', P('OpenVibe.Network counts them and publishes them every five minutes. Page views are counted on the page without cookies; accounts and OpenCoins come from the network\'s own records; requests, speed and errors from the servers. Nothing identifies a person.')],
+        ['Use them yourself', P(`The same numbers are open as JSON at <a href="${api}"><code>${api}</code></a> (add <code>?days=7</code>, <code>30</code> or <code>90</code>), and the daily page views as CSV at <a href="${api}/pageviews.csv"><code>${api}/pageviews.csv</code></a>. They are free to reuse; say where they came from.`)],
+    ];
+}
+
+const BUILDERS = { terms, privacy, dmca, refunds, contact, 'how-it-works': howItWorks, stats };
 
 /** { title, description, sections: [[heading, html]], updated } for one document of one site (site.machines: machineFacts()). */
 function build(kind, site) {
     if (!BUILDERS[kind]) throw new Error('Unknown legal document: ' + kind);
     const s = Object.assign({ profile: 'info' }, site);
     return { kind, title: `${TITLES[kind]} — ${s.name}`, heading: TITLES[kind],
-        description: { 'how-it-works': 'What OpenVibe is, what a page does on your device, where it runs, and what can be shared, only if you choose to.', terms: `The rules for using ${s.name}, in plain language.`, privacy: `What ${s.name} collects, why, and the choices you have.`, dmca: `How to report copyright infringement on ${s.name}, and how to respond to a report.`, refunds: `How refunds work for purchases on ${s.name} and every OpenVibe site.`, contact: `How to reach the people behind ${s.name}: support, business, security, abuse and copyright.` }[kind],
+        description: { 'how-it-works': 'What OpenVibe is, what a page does on your device, where it runs, and what can be shared, only if you choose to.', stats: `Every OpenVibe site's page views, people, streams, OpenCoins and traffic, open to everyone and free to reuse as JSON or CSV.`, terms: `The rules for using ${s.name}, in plain language.`, privacy: `What ${s.name} collects, why, and the choices you have.`, dmca: `How to report copyright infringement on ${s.name}, and how to respond to a report.`, refunds: `How refunds work for purchases on ${s.name} and every OpenVibe site.`, contact: `How to reach the people behind ${s.name}: support, business, security, abuse and copyright.` }[kind],
         updated: updatedOf(s.profile, kind)[0], updatedText: updatedOf(s.profile, kind)[1], sections: BUILDERS[kind](s) };
 }
 
