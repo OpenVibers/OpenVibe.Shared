@@ -197,6 +197,14 @@ assert.ok(/@container \(min-width:520px\) and \(max-width:1035px\)\{\.sc-grid:ha
     assert.ok(h.includes('<h3 class="sc-apps-group">Watch &lt;and&gt; stream</h3>') && !h.includes('>Empty<'), 'groups are escaped; an empty one is left out');
     assert.ok(h.includes('<b>Live &lt;x&gt;</b><small>Go live from your browser</small>') && h.includes('href="https://openvibe.live/"'), 'a tile: icon, name, text');
     assert.ok(!h.includes('javascript:') && !h.includes('>Bad<'), 'a tile with an unsafe link is dropped');
+    // 4.427.0 (Codex's note #715): a name takes two lines rather than an ellipsis, breaking after a dot and at a
+    // capital inside a word ("OpenRestr…" at 390 px).
+    {
+        const names = sc.apps({ id: 'n', title: 'Sites', groups: [{ title: 'G', items: [{ name: 'OpenRestream', href: 'https://openrestream.com/', icon: 'live' }, { name: 'OpenVibe.Network', href: 'https://openvibe.network/', icon: 'live' }] }] });
+        assert.ok(names.includes('<b>Open<wbr>Restream</b>') && names.includes('<b>Open<wbr>Vibe.<wbr>Network</b>'), 'break points where a reader would break');
+        const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'showcase.css'), 'utf8');
+        assert.ok(/\.sc-apps b ?\{ ?display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;/.test(css), 'two lines, never an ellipsis on one');
+    }
     assert.ok(h.includes('<span class="ov-appicon" data-icon="live" data-ova="live" data-size="56"'), 'an app is its app icon (design rule 142), 56 px on a phone');
     assert.ok(sc.CSS.includes('.sc-apps .ov-appicon{--ova-size:44px!important}'), 'and the row size from 600 px');
     // pick() (4.228.0): the pick block twenty-five sites copied, one in Shared: a heading, then tabs on a phone.
