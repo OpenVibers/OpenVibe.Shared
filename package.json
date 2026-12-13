@@ -186,6 +186,7 @@
     "./ov-metrics": "./ov-metrics.js",
     "./ov-capture": "./ov-capture.js",
     "./ov-ai-choice": "./ai-choice.js",
+    "./open-stats": "./open-stats.js",
     "./ov-ai-choice.js": "./ov-ai-choice.js",
     "./ov-wallet": "./ov-wallet.js",
     "./sw": "./sw.js",
