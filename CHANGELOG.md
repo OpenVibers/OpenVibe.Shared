@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.426.0 - 2026-12-13
+
+- **`OVCapture.light` reads nothing while the page is hidden.** A background tab may stop painting the frames it reads,
+  and a frame never drawn reads as black. Live's studio told viewers "the camera shows only black" over the owner's
+  picture (stream 3321; Live #1317 fixed the stale flags on its side). A hidden page now makes no reading, and black is
+  said only once it has held again after the page is back.
+  Test `capture-light-chrome`: hidden, a black picture says nothing; back, black is said once it holds.
+
 ## 4.425.0 - 2026-12-13
 
 - **Every legal path is a document again:** 4.424.0 added `/stats` to `legal.PATHS` with no title and no document.

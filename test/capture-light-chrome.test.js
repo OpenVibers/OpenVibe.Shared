@@ -56,6 +56,13 @@ const server = http.createServer((req, res) => {
         const fromVideo = await p.evaluate(`new Promise((ok) => { const v = document.getElementById('v'); v.srcObject = window.stream; v.play().catch(() => {});
             const stop = OVCapture.light(v, (d) => { stop(); ok(d.state); }, { everyMs: 250, holdMs: 0 }); setTimeout(() => ok('none'), 4000); })`);
         assert.strictEqual(fromVideo, 'ok', 'from a <video> too');
+        // 4.426.0: nothing is read while the page is hidden (a background tab may stop painting: a frame never drawn reads
+        // black), and black is said only once it has held again after the page is back.
+        await p.evaluate(`window.__hidden = true; Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden }); window.paint(0); window.n1 = window.said.length; true`);
+        // Longer than the 3 s hold: a reading while hidden would have said black by then.
+        assert.ok(!(await until(p, 'window.said.length > window.n1', 4000)), 'hidden: nothing said, though the picture went black');
+        await p.evaluate('window.__hidden = false, true');
+        assert.ok(await until(p, "window.said.length > window.n1 && window.said[window.said.length - 1].state === 'black'"), 'back: black is said once it holds');
         // stop() ends it.
         await p.evaluate('window.stopLight(), window.n0 = window.events, true');
         await wait(800);

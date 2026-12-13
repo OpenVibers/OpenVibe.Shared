@@ -25,6 +25,7 @@
  *                                                            (1000) onLight({ luma 0–255, state, since }) where state is
  *                                                            'black' (luma under 6), 'dark' (under 28) or 'ok', said
  *                                                            only once it has held holdMs (3000); 'light' events too.
+ *                                                            Nothing is read while the page is hidden (4.426.0).
  *   OVCapture.network()                                     → 'offline' | 'weak' | 'good' | '' (unknown).
  *   OVCapture.can()                                         → { camera, screen, record, secure }: what this browser
  *                                                            allows here, so a page can hide what it cannot do.
@@ -114,6 +115,10 @@
             const canvas = d.createElement('canvas'); canvas.width = 32; canvas.height = 18;
             let said = '', seen = '', seenAt = 0;
             const tick = () => {
+                // 4.426.0: a hidden page may stop painting the frames this reads (a studio tab behind another one), and a
+                // frame it never drew reads as black: no reading while hidden, and the hold starts again on return
+                // (12-13, Live: viewers were told "only black" over the owner's picture).
+                if (d.hidden) { seen = ''; return; }
                 const luma = parts.luma(video, canvas);
                 if (luma == null) return;
                 const state = luma < 6 ? 'black' : luma < 28 ? 'dark' : 'ok';
