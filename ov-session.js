@@ -820,6 +820,8 @@
         const modes = el('div', 'ovse-modes'); modes.setAttribute('role', 'radiogroup'); modes.setAttribute('aria-label', 'Mode');
         MODES.forEach(([id, label, glyph]) => {
             const m = btn('ovse-mode', null, glyph, label); m.dataset.mode = id; m.setAttribute('role', 'radio');
+            // Its name when only its glyph shows (the others always, the chosen one on a narrow phone).
+            m.setAttribute('aria-label', label); m.title = label;
             m.addEventListener('click', () => setMode(id));
             modes.append(m);
         });
@@ -4461,6 +4463,9 @@ html[data-ov-motion="off"] .ovse-road { animation: none; transition: none; }
 .ovse-ctxrow > .ovse-ctx { flex: 0 1 auto; min-width: 0; }
 .ovse-ctxrow > .ovse-ctxinfo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 480px) { .ovse-ctxrow > .ovse-cost { display: none; } }
+/* 4.420.0 (UI note #639, Codex at 390 px on Codes: the chip said "ov-…" in 42 px): on a narrow phone, while the chip says where
+   it runs, the chosen mode shows its glyph only, so the chip has the room to say ov-node-01. */
+@media (max-width: 430px) { .ovse-ctxrow:has(> .ovse-ctx.has-where:not([hidden])) .ovse-mode[aria-checked="true"] span { display: none; } }
 /* 4.311.0: the hello's card, a row per choice with what it means. */
 .ovse-how.is-list { display: grid; gap: 0; width: min(520px, 100%); box-sizing: border-box; margin: 4px auto 14px; padding: 4px 4px 6px; border: 1px solid var(--ovse-line); border-radius: 18px; background: var(--ovse-card); justify-content: stretch; }
 .ovse-how-h { margin: 8px 12px 4px; font-size: 12px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--ovse-mute); text-align: left; }

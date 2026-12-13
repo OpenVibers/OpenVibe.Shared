@@ -30,4 +30,8 @@ assert.match(src, /ctxB\.classList\.toggle\('has-where', pieces\.some\(\(\[k\]\)
 assert.match(src, /span\.append\(el\('em', `ovse-ctx-\$\{k\}\$\{k === 'agent' && pieces\.length > 1 \? ' ovse-ctx-agent' : ''\}`, w\)\);/);
 assert.match(src, /@media \(max-width: 430px\) \{ \.ovse-ctx \.ovse-ctx-agent, \.ovse-ctx \.ovse-ctx-agent \+ \.ovse-ctx-sep \{ display: none; \}\n\s+\.ovse-ctx\.has-where em:not\(\.ovse-ctx-where\), \.ovse-ctx\.has-where \.ovse-ctx-sep \{ display: none; \} \}/);
 assert.match(src, /ctxB\.setAttribute\('aria-label', `How it runs: \$\{said\.join\(', '\)\}\. Change it`\);/, 'the chip still says all of it aloud');
+// 4.420.0 (UI note #639, Codes at 390 px: "ov-…" in 42 px beside the mode tabs): while the chip says where it runs, the chosen
+// mode shows its glyph only on a narrow phone; every mode keeps its name for a screen reader.
+assert.match(src, /@media \(max-width: 430px\) \{ \.ovse-ctxrow:has\(> \.ovse-ctx\.has-where:not\(\[hidden\]\)\) \.ovse-mode\[aria-checked="true"\] span \{ display: none; \} \}/, 'the chosen mode gives way');
+assert.match(src, /m\.setAttribute\('aria-label', label\); m\.title = label;/, 'every mode has its name');
 console.log('session chip on a phone: the tile wraps (the last rule wins), the chip shows where it runs');
