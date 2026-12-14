@@ -6,7 +6,10 @@
   thread, metrics, link card, arrange, legal, offers) coloured words with `--success`, `--danger` or `--warning`, the
   colours made for fills and dots, 2.1:1 to 3.5:1 on light themes (Codex's Bright and Gruvbox Light sweeps). They read
   `--success-text`/`--danger-text`/`--warning-text` (4.5:1 or better on every theme's page and cards) with the fill as the
-  fallback. Test `status-ink-words`.
+  fallback. 31 more drew words in fixed greens, reds and ambers made for dark pages (`#4ade80`, `#f87171`,
+  `#fbbf24`…: agent session and sheet, dock, items, messages, the menu's Vibes and wallet, composer, home feed trends,
+  run, user menu, search); they read the same inks with the old colour as the fallback (UI note #920: Community's ▲ 69%
+  was 1.9:1 in Bright). The player's error sign stays: it is drawn over the video. Test `status-ink-words`.
 
 - **Read more stays readable on every post's hue.** The devblog banner's button is white on the post's own hue at
   hsl(h 80% 48%): 45 of 72 hues were under 4.5:1, a yellow post 1.47:1 (UI notes #904 #911). Where relative colour

@@ -66,8 +66,8 @@
             .ovdc-s::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
             .ovdc-s[data-s="running"], .ovdc-s[data-s="queued"] { color: var(--accent-light, #93c5fd); }
             .ovdc-s[data-s="running"]::before { animation: ovdc-beat 1.2s ease-in-out infinite; }
-            .ovdc-s[data-s="needs-you"] { color: #fbbf24; }
-            .ovdc-s[data-s="done"] { color: #4ade80; }
+            .ovdc-s[data-s="needs-you"] { color: var(--warning-text, #fbbf24); }
+            .ovdc-s[data-s="done"] { color: var(--success-text, #4ade80); }
             .ovdc-s[data-s="failed"] { color: var(--live-red, #f87171); }
             .ovdc-s[data-s="stopped"] { color: var(--text-muted, #8b8b96); }
             .ovdc-stop { display: grid; place-items: center; width: 36px; height: 36px; margin-right: 4px; border: 0; border-radius: 10px; background: none; color: var(--text-secondary, #a8b3c4); cursor: pointer; }

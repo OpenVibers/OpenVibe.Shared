@@ -435,7 +435,7 @@ html[data-theme-mode="light"] .name-fx-twofat { background-image: linear-gradien
 .px-sparkle .ov-px-p { color: #ffd700; }
 .px-hearts .ov-px-p { color: #ff6b9d; }
 .px-flames .ov-px-p { color: #ff6600; }
-.px-stars .ov-px-p { color: #fbbf24; }
+.px-stars .ov-px-p { color: var(--warning-text, #fbbf24); }
 .px-void .ov-px-p { color: #9900ff; }
 .px-vegas .ov-px-p { color: #ffcf3f; text-shadow: 0 0 4px rgba(255, 61, 127, .75); }
 .px-twofat .ov-px-p { color: #ff2fd6; text-shadow: 0 0 4px rgba(61, 224, 255, .8); }

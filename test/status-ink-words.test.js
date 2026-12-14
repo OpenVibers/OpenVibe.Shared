@@ -26,6 +26,17 @@ for (const f of files) {
 }
 assert.deepStrictEqual(bad, [], `words in a status fill colour:\n${bad.slice(0, 20).join('\n')}`);
 
+// Nor in a fixed bright green, red or amber made for dark pages (12-13, UI note #920: Community's trend badge ▲ 69% was
+// #34d399 on its pale green, 1.9:1 in Bright). The player's error sign is drawn over the video and keeps its amber.
+const fixed = /(?<![-\w])color:\s*#(34d399|4ade80|22c55e|10b981|16a34a|86efac|f87171|ef4444|dc2626|fca5a5|f59e0b|fbbf24|f5a524)\b/g;
+const hexes = [];
+for (const f of files) {
+    if (/player\.css$/.test(f)) continue;
+    const src = fs.readFileSync(f, 'utf8');
+    for (const m of src.matchAll(fixed)) hexes.push(`${path.relative(root, f)}: …${src.slice(Math.max(0, m.index - 50), m.index + 30).replace(/\s+/g, ' ')}`);
+}
+assert.deepStrictEqual(hexes, [], `words in a fixed status colour made for dark pages:\n${hexes.slice(0, 20).join('\n')}`);
+
 // Every built-in theme's inks read on its page and card.
 const { BUILTIN_THEMES } = require('../builtin-themes');
 const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
@@ -44,4 +55,4 @@ for (const t of BUILTIN_THEMES) {
     }
 }
 assert.deepStrictEqual(low, [], `a theme's status ink under 4.5:1:\n${low.join('\n')}`);
-console.log(`status ink words: ${files.length} files colour no words in a status fill; ${BUILTIN_THEMES.length} themes' inks read at 4.5:1`);
+console.log(`status ink words: ${files.length} files colour no words in a status fill or a fixed dark-page status colour; ${BUILTIN_THEMES.length} themes' inks read at 4.5:1`);
