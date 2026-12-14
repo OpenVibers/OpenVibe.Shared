@@ -546,9 +546,7 @@
         const bar = document.createElement('div');
         bar.id = 'ov-try-bar';
         bar.setAttribute('role', 'status');
-        // 4.428.0 (Codex's UI notes #736 #743 and Actor's /chat, 12-13): at the bottom the bar sat over every composer and
-        // sticky action (a tap on Chat's message field landed on Use it). It sits under the navbar now, where a page keeps
-        // its title, not the thing you type into.
+        // Under the navbar, clear of composers (4.429.0, UI notes #736 #743).
         bar.style.cssText = 'position:fixed;left:0;right:0;margin:0 auto;width:max-content;top:calc(env(safe-area-inset-top,0px) + var(--ovnav-h,56px) + 8px);z-index:2147483000;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:4px 4px 4px 16px;border-radius:999px;border:1px solid var(--border-light,var(--border,#2c3d5c));background:var(--bg-card,#131c2e);color:var(--text-primary,#e6edf7);box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 14px/1.3 var(--ov-font,system-ui,sans-serif)';
         const label = document.createElement('span');
         label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0';
