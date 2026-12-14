@@ -146,7 +146,7 @@ ${busy ? `<section class="ovst-sec" aria-labelledby="h-busy"><h2 id="h-busy">Bus
 }
 
 const CSS = `
-.ovst{--up:#22c55e;--down:#f87171;--bg-card:var(--bg-secondary,#0f1729);--border:var(--border-color,#1f2d47)}.ovst{max-width:1180px;margin:0 auto;padding:28px 20px 56px}
+.ovst{--up:#22c55e;--down:#f87171;--bg-card:var(--bg-secondary,#0f1729);--border:var(--border-color,var(--border,#1f2d47))}.ovst{max-width:1180px;margin:0 auto;padding:28px 20px 56px}
 .ovst-head{margin-bottom:22px}
 .ovst-kicker{margin:0 0 6px;font-size:.78rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
 .ovst h1{margin:0 0 8px;font-size:clamp(1.6rem,4vw,2.3rem);letter-spacing:-.02em}

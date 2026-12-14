@@ -23,7 +23,7 @@
     const MAX_BLOCKS = 60;
     const CSS = `
 .ovc { --ovc-bg: var(--bg-secondary, #111a2c); --ovc-panel: var(--bg-tertiary, #16213a); --ovc-text: var(--text-primary, #e6edf7);
-  --ovc-muted: var(--text-secondary, #9fb0c8); --ovc-line: var(--border-color, rgba(255, 255, 255, .12)); --ovc-accent: var(--accent, #60a5fa);
+  --ovc-muted: var(--text-secondary, #9fb0c8); --ovc-line: var(--border-color, var(--border, rgba(255, 255, 255, .12))); --ovc-accent: var(--accent, #60a5fa);
   --ovc-on-accent: var(--on-accent-strong, var(--on-accent, #0a0f1c)); --ovc-c1: var(--ovc-accent); --ovc-c2: #22d3ee; --ovc-c3: #f59e0b; --ovc-c4: #a78bfa;
   display: grid; gap: 12px; min-width: 0; padding: 14px; border-radius: 14px; background: var(--ovc-bg); border: 1px solid var(--ovc-line);
   color: var(--ovc-text); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
