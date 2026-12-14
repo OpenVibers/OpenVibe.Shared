@@ -41,7 +41,7 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 55%)}
 .ovdb-card-art.is-cover{padding:0;background:#0c0e12}
 .ovdb-card-art.is-cover img{display:block;width:100%;height:100%;object-fit:cover}
 .ovdb-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 0}
-.ovdb-card-t{margin:0;font:900 clamp(20px,2.4vw,26px)/1.15 var(--ovdb-face);letter-spacing:.01em;text-transform:uppercase;text-wrap:balance}
+.ovdb-card-t{margin:0;color:var(--text-primary,var(--ovdb-ink));font:900 clamp(20px,2.4vw,26px)/1.15 var(--ovdb-face);letter-spacing:.01em;text-transform:uppercase;text-wrap:balance}
 .ovdb-card-t a{color:inherit;text-decoration:none}
 .ovdb-card-t a:hover{color:hsl(var(--ovdb-h) 85% 72%)}
 .ovdb-card-s{margin:0;color:var(--text-secondary,var(--ovdb-dim));font-size:15px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
