@@ -52,6 +52,13 @@ assert.ok(code.includes('class="language-js"') && code.includes('&lt;script&gt;x
 const d = sc.demo({ title: 'Try it', iframe: { src: 'https://x.example/?a=1&b=2', height: 5000 } });
 assert.ok(d.includes('loading="lazy"') && d.includes('height:900px') && d.includes('&amp;b=2'), 'a demo frame is lazy and bounded');
 assert.ok(typeof sc.CSS === 'string' && sc.CSS.includes('.sc-card') && sc.CSS.includes('data-ov-motion=off'));
+// UI note #823 (12-13, Run's Runtime classes at 390 px): two columns or fewer keep their headers level on a phone; only a
+// wide table turns them on their side.
+assert.ok(c.includes('<table class="sc-table sc-few">'), 'two columns: sc-few');
+const wide = sc.compare({ title: 'Wide', columns: ['Us', 'A', 'B', 'C'], rows: [{ label: 'Open', values: [true, false, true, false] }] });
+assert.ok(wide.includes('<table class="sc-table">'), 'four columns: headers may turn');
+const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'showcase.css'), 'utf8');
+assert.ok(css.includes('.sc-table:not(.sc-few) thead th:not(:first-child){writing-mode:vertical-rl;'), 'only a wide table turns its headers');
 const { execFileSync } = require('child_process');
 execFileSync(process.execPath, [require('path').join(__dirname, '..', 'scripts', 'build-styles.js'), '--check'], { stdio: 'inherit' });
 const files = require('../files');
