@@ -198,15 +198,15 @@
         const L = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
         return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? '#0b0d10' : '#ffffff';
     }
-    // Names some sites read but no theme sets (12-13, Codex's Bright sweep: var(--text, #e8ecf3) left Experts, Markets and
-    // Finance at 1.18:1 on light themes; --text, --muted and --surface were read 290 times on 19 sites). A zero-specificity
-    // rule makes them the theme's own: a site that defines them keeps its own, and with no theme their fallbacks stand.
+    // --text, --muted and --surface: read on 19 sites, set by no theme (12-13: 1.18:1 in Bright). Zero specificity, so a
+    // site's own definition wins and with no theme the fallbacks stand.
     function ensureAliases() {
-        if (typeof document === 'undefined' || !document.head || document.getElementById('ov-theme-aliases')) return;
-        const st = document.createElement('style');
+        const d = typeof document !== 'undefined' ? document : null;
+        if (!d || !d.head || !d.createElement || (d.getElementById && d.getElementById('ov-theme-aliases'))) return;
+        const st = d.createElement('style');
         st.id = 'ov-theme-aliases';
         st.textContent = ':where(:root){--text:var(--text-primary);--muted:var(--text-secondary);--surface:var(--bg-card)}';
-        document.head.prepend(st);
+        try { if (typeof d.head.prepend === 'function') d.head.prepend(st); else d.head.appendChild(st); } catch { /* no styles to add to */ }
     }
     function applyVars(vars) {
         if (!vars || typeof vars !== 'object') return;

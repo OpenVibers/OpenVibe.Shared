@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.432.0 - 2026-12-13
+
+- **`--text`, `--muted` and `--surface` follow the theme.** Sites read them 290 times on 19 sites, but no theme sets them,
+  so their dark-theme fallbacks (`#e8ecf3` text) showed in every light theme. Codex's Bright sweep measured 1.18:1 on
+  Experts, Markets and Finance (UI notes #924 #925 #930). theme-loader.js adds
+  `:where(:root){--text:var(--text-primary);--muted:var(--text-secondary);--surface:var(--bg-card)}`. It has no
+  specificity, so a site that defines them keeps its own, and with no theme the fallbacks stand. Test
+  `theme-alias-tokens-chrome`.
+- **A devblog card's title follows the theme.** Blog's older-post titles kept the component's light ink on Bright's white
+  page (UI notes #895 #905). `.ovdb-card-t` reads `--text-primary`; the light ink stays on the dark panels. Test
+  `devblog-card-ink`.
+
 ## 4.431.0 - 2026-12-13
 
 - **Abyss and Bright stop glaring.** Their accent, which sites draw lines and selected states in, was pure white
