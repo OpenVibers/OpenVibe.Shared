@@ -311,7 +311,7 @@ html.ovt-sheet-open, html.ovt-sheet-open body { overflow: hidden; }
 /* Answers' actions are icon buttons (11-09): 32 px, the word as tooltip; a copy shows a tick for a moment. */
 .ovt-acts .ovt-act { width: 32px; padding: 0; justify-content: center; }
 .ovt-acts .ovt-act .ovt-ic { width: 17px; height: 17px; }
-.ovt-act.is-done { color: var(--success, #22c55e); }
+.ovt-act.is-done { color: var(--success-text, var(--success, #22c55e)); }
 
 /* Attach: one + button; with a menu, the choices in a small pop-over above it (a sheet's look on a phone). */
 .ovt-attach { display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 14px; cursor: pointer; color: var(--text-secondary, #96a7c2); transition: background-color .15s, color .15s, transform .18s cubic-bezier(.2, 1.4, .3, 1); }

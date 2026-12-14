@@ -44,7 +44,7 @@
 .ovu-more a, .ovu-more button { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer; font-size: 13.5px; font-weight: 650; color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); }
 .ovu-more .is-main { color: var(--on-accent, #fff); background: var(--accent, #3b82f6); }
 .ovu-more .is-quiet { color: var(--text-secondary, #a8b3c4); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #e6edf7) 14%, transparent); }
-.ovu-more .is-danger { color: #fca5a5; }
+.ovu-more .is-danger { color: var(--danger-text, #fca5a5); }
 .ovu-more button:disabled { opacity: .55; cursor: default; }
 .ovu-more :is(a, button):focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .ovu-acts a { flex: 1; display: grid; place-items: center; min-height: 42px; border-radius: 12px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); color: inherit; font-weight: 650; text-decoration: none; }

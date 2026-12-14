@@ -41,11 +41,11 @@
 .ov-progress[data-state="sending"] .ov-progress__fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 25%, rgba(255,255,255,.3) 45%, transparent 65%); animation: ov-upload-sheen 1.8s linear infinite; }
 .ov-progress[data-state="processing"] .ov-progress__fill { width: 100% !important; animation: ov-upload-pulse 1.8s ease-in-out infinite; }
 .ov-progress[data-state="done"] .ov-progress__fill { background: var(--success, #22c55e); }
-.ov-progress[data-state="done"] .ov-progress__percent { color: var(--success, #22c55e); animation: ov-upload-check .38s ease-out both; }
+.ov-progress[data-state="done"] .ov-progress__percent { color: var(--success-text, var(--success, #22c55e)); animation: ov-upload-check .38s ease-out both; }
 .ov-progress__check { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .ov-progress__check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: ov-upload-draw .45s ease-out forwards; }
 .ov-progress[data-state="failed"] .ov-progress__fill { background: var(--danger, #ef4444); }
-.ov-progress[data-state="failed"] .ov-progress__label { color: var(--danger, #ef4444); }
+.ov-progress[data-state="failed"] .ov-progress__label { color: var(--danger-text, var(--danger, #ef4444)); }
 .ov-progress__detail { min-height: 1.4em; margin: 0; font-size: 12.5px; color: var(--text-muted, #93a0b4); font-variant-numeric: tabular-nums; }
 .ov-progress__retry { justify-self: start; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text-primary, #e8ecf3) 9%, transparent); color: inherit; font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; }
 /* Inside a file's row: one line of state and percent, a thin bar, the numbers. */
@@ -71,7 +71,7 @@ html[data-ov-motion=off] .ov-progress__check path{stroke-dashoffset: 0}html[data
    Pause / Resume button sits quietly beside Retry's place. Motion off: the glow holds still. */
 .ov-progress[data-state="sending"] .ov-progress__fill::before { content: ''; position: absolute; right: 0; top: 0; width: 8px; height: 100%; border-radius: 50%; background: #fff; box-shadow: 0 0 10px 3px color-mix(in srgb, var(--accent, #3b82f6) 85%, transparent); opacity: .85; animation: ov-upload-edge 1.2s ease-in-out infinite; }
 .ov-progress[data-state="paused"] .ov-progress__fill, .ov-progress[data-state="retrying"] .ov-progress__fill { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent, #3b82f6) 75%, transparent) 0 8px, color-mix(in srgb, var(--accent, #3b82f6) 40%, transparent) 8px 16px); }
-.ov-progress[data-state="paused"] .ov-progress__label, .ov-progress[data-state="retrying"] .ov-progress__label { color: var(--warning, #f5a524); }
+.ov-progress[data-state="paused"] .ov-progress__label, .ov-progress[data-state="retrying"] .ov-progress__label { color: var(--warning-text, var(--warning, #f5a524)); }
 .ov-progress__hold { margin-left: 8px; }
 @keyframes ov-upload-edge { 50% { opacity: .4; transform: scaleY(.7); } }
 html[data-ov-motion=off] .ov-progress[data-state="sending"] .ov-progress__fill::before { animation: none; }

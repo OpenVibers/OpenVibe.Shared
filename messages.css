@@ -41,7 +41,7 @@
 .ovm-act { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted, #93a0b4); cursor: pointer; }
 .ovm-act:hover, .ovm-act:focus-visible { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }
 .ovm-act:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #60a5fa)); outline-offset: -2px; }
-.ovm-act-delete:hover { color: #fca5a5; background: color-mix(in srgb, #ef4444 20%, transparent); }
+.ovm-act-delete:hover { color: var(--danger-text, #fca5a5); background: color-mix(in srgb, #ef4444 20%, transparent); }
 @media (hover: none) {
     .ovm-has-actions:hover:not(.is-acting):not(:focus-within) > .ovm-actions { display: none; }
     .ovm-actions { right: 4px; border-radius: 12px; }

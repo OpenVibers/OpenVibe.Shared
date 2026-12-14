@@ -80,7 +80,7 @@ html[data-ov-motion=off] .ov-wallet-body.is-first > *, html[data-ov-motion=off] 
 .ov-wallet-change-t{min-width:0;display:grid;gap:1px}.ov-wallet-change-t strong{font-size:14.5px}
 .ov-wallet-change-t small{color:var(--wallet-muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ov-wallet-change-n{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
-.ov-wallet-change-n.is-gain{color:var(--success,#22a06b)}.ov-wallet-change-n.is-loss{color:var(--danger,#d14343)}
+.ov-wallet-change-n.is-gain{color:var(--success-text,var(--success,#22a06b))}.ov-wallet-change-n.is-loss{color:var(--danger-text,var(--danger,#d14343))}
 .ov-wallet-change-more{grid-column:1/-1;margin:2px 0 0}
 .ov-wallet-change-more summary{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 4px;color:var(--accent-light,var(--accent,#60a5fa));font-size:13px;font-weight:650;cursor:pointer;list-style:none}
 .ov-wallet-change-more summary::-webkit-details-marker{display:none}
@@ -88,7 +88,7 @@ html[data-ov-motion=off] .ov-wallet-body.is-first > *, html[data-ov-motion=off] 
 .ov-wallet-change-more[open] .ov-wallet-chev{transform:rotate(180deg)}
 .ov-wallet-change-more ul{list-style:none;margin:4px 0 2px;padding:0;display:grid;gap:4px}
 .ov-wallet-change-more li{display:flex;align-items:center;gap:10px;min-height:36px;padding:4px 8px;border-radius:10px;background:color-mix(in srgb,var(--wallet-text) 4%,transparent);font-size:13.5px}
-.ov-wallet-change-more li>span:not(.ov-wallet-glyph){flex:1;min-width:0}.ov-wallet-change-more li b{font-variant-numeric:tabular-nums;font-size:13px}.ov-wallet-change-more li b.is-gain{color:var(--success,#22a06b)}.ov-wallet-change-more li b.is-loss{color:var(--danger,#d14343)}
+.ov-wallet-change-more li>span:not(.ov-wallet-glyph){flex:1;min-width:0}.ov-wallet-change-more li b{font-variant-numeric:tabular-nums;font-size:13px}.ov-wallet-change-more li b.is-gain{color:var(--success-text,var(--success,#22a06b))}.ov-wallet-change-more li b.is-loss{color:var(--danger-text,var(--danger,#d14343))}
 .ov-wallet-change-more li .ov-wallet-glyph{width:26px;height:26px;border-radius:8px}.ov-wallet-change-more li .ov-wallet-glyph svg{width:15px;height:15px}
 /* Recent activity, as rows in the same hand */
 .ov-wallet-pair .ov-wallet-event{padding:10px 2px}
@@ -104,14 +104,14 @@ html[data-ov-motion=off] .ov-wallet-chev{transition:none}
 .ov-wallet-act-t>a{display:grid!important;align-content:center;gap:1px;min-height:44px!important;border:0!important;min-width:0}
 .ov-wallet-act-t strong::first-letter{text-transform:uppercase}
 .ov-wallet-act-t>a{color:inherit;text-decoration:none}.ov-wallet-act-t>a:hover strong{color:var(--accent-light,var(--accent,#60a5fa))}
-.ov-wallet-act-n{font-weight:750;font-size:13.5px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;max-width:none!important;overflow-wrap:normal!important}.ov-wallet-act-n.is-gain{color:var(--success,#22a06b)}.ov-wallet-act-n.is-loss{color:var(--wallet-text)}
+.ov-wallet-act-n{font-weight:750;font-size:13.5px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;max-width:none!important;overflow-wrap:normal!important}.ov-wallet-act-n.is-gain{color:var(--success-text,var(--success,#22a06b))}.ov-wallet-act-n.is-loss{color:var(--wallet-text)}
 /* Store: a smaller picture, the name and its maker close together, the prices as pills with their currency's mark */
 .ov-wallet-item{gap:4px;padding:8px 8px 10px}.ov-wallet-item .ov-wallet-preview{height:88px;margin-bottom:4px}.ov-wallet-item h4{font-size:14.5px;padding:0 2px}.ov-wallet-item>.ov-wallet-muted{font-size:12.5px;padding:0 2px}
 .ov-wallet-prices{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .ov-wallet-price{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px 0 8px;border-radius:999px;border:1px solid var(--wallet-line);background:color-mix(in srgb,var(--wallet-text) 4%,transparent);color:var(--wallet-text);font:inherit;font-size:13.5px;font-weight:750;font-variant-numeric:tabular-nums;cursor:pointer}
 .ov-wallet-price:hover:not(:disabled){border-color:var(--accent,#3b82f6);background:color-mix(in srgb,var(--accent,#3b82f6) 12%,transparent)}
 .ov-wallet-price-ic{display:grid;place-items:center;width:22px;height:22px}.ov-wallet-price-ic svg{width:18px;height:18px}
-.ov-wallet-owned{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px 0 6px!important;border-radius:999px;font-weight:650;color:var(--success,#22a06b)!important;background:color-mix(in srgb,var(--success,#22a06b) 12%,transparent)}
+.ov-wallet-owned{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px 0 6px!important;border-radius:999px;font-weight:650;color:var(--success-text,var(--success,#22a06b))!important;background:color-mix(in srgb,var(--success,#22a06b) 12%,transparent)}
 .ov-wallet-tick{display:grid;place-items:center;width:22px;height:22px}.ov-wallet-tick svg{width:15px;height:15px}
 @media(pointer:coarse){.ov-wallet-price{min-height:44px}}
 

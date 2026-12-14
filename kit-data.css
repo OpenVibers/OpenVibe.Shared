@@ -289,5 +289,5 @@ a.ovk-tool-crumb:hover { color: var(--ovk-text); }
 .ov-offer-price small { color: var(--ovk-dim, var(--text-secondary, #96a7c2)); font-size: .8rem; }
 .ov-offer-fresh { grid-column: 1 / -1; margin: 6px 0 0; color: var(--ovk-faint, var(--text-muted, #7386a3)); font-size: .78rem; }
 .ov-offer.is-stale { opacity: .85; }
-.ov-offer-stale { color: var(--warning, #f59f00); }
+.ov-offer-stale { color: var(--warning-text, var(--warning, #f59f00)); }
 @media (max-width: 420px) { .ov-offer { grid-template-columns: minmax(0, 1fr); } .ov-offer-price { justify-items: start; text-align: left; } }

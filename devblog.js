@@ -301,7 +301,7 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 55%)}
 .ovdb-author .ovdb-face{display:grid;place-items:center;background:hsl(var(--ovdb-h) 70% 42%);color:#fff;font-size:13px}
 .ovdb-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;background:hsl(var(--ovdb-h) 80% 48%);color:#fff;font:900 16px/1 var(--ovdb-face);letter-spacing:.08em;text-transform:uppercase;text-decoration:none;border-radius:3px;box-shadow:0 10px 30px -12px hsl(var(--ovdb-h) 90% 40%);transition:transform .18s cubic-bezier(.2,1.4,.3,1),background-color .15s}
 .ovdb-btn:hover{background:hsl(var(--ovdb-h) 85% 56%);transform:translateY(-2px)}
-.ovdb-btn:active{transform:scale(.97)}
+.ovdb-btn:active{transform:scale(.97)}@supports (color:oklch(from red l c h)){.ovdb-btn{background:oklch(from hsl(var(--ovdb-h) 80% 48%) min(l,.5) c h)}.ovdb-btn:hover{background:oklch(from hsl(var(--ovdb-h) 85% 56%) min(l,.52) c h)}}
 /* The banner: the post's picture blurred and dimmed behind its art; no picture, a field in its hue. */
 .ovdb-hero,.ovdb-head{position:relative;isolation:isolate;overflow:hidden;background:#0d0f13;padding:clamp(40px,8vw,96px) max(16px,env(safe-area-inset-left,0px)) clamp(56px,9vw,110px)}
 .ovdb-hero-bg,.ovdb-sec-bg{position:absolute;inset:-40px;z-index:-1;background:radial-gradient(60% 70% at 50% 30%,hsl(var(--ovdb-h) 70% 28% / .55),transparent 70%),radial-gradient(40% 50% at 15% 80%,hsl(calc(var(--ovdb-h) + 40) 70% 25% / .45),transparent 70%),repeating-linear-gradient(135deg,rgb(255 255 255 / .025) 0 2px,transparent 2px 14px),#0d0f13}
