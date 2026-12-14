@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.433.0 - 2026-12-13
+
+- **Words in a status colour wear the theme's ink.** 47 rules in 13 components (session, wallet, upload, home, feed,
+  thread, metrics, link card, arrange, legal, offers) coloured words with `--success`, `--danger` or `--warning`, the
+  colours made for fills and dots, 2.1:1 to 3.5:1 on light themes (Codex's Bright and Gruvbox Light sweeps). They read
+  `--success-text`/`--danger-text`/`--warning-text` (4.5:1 or better on every theme's page and cards) with the fill as the
+  fallback. Test `status-ink-words`.
+
 ## 4.432.0 - 2026-12-13
 
 - **`--text`, `--muted` and `--surface` follow the theme.** Sites read them 290 times on 19 sites, but no theme sets them,

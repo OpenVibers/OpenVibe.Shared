@@ -27,8 +27,8 @@
 .ovfeed-count.is-bump { animation: ovfeed-bump calc(.36s * var(--ovfeed-pace, 1)) cubic-bezier(.3, 1.6, .5, 1); }
 .ovfeed-extra { display: inline-flex; gap: 6px; align-items: center; justify-self: end; }
 .ovfeed-extra:empty { display: none; }
-.ovfeed-item[data-tone="good"] .ovfeed-what { color: var(--success, #22c55e); }
-.ovfeed-item[data-tone="bad"] .ovfeed-what { color: var(--danger, #ef4444); }
+.ovfeed-item[data-tone="good"] .ovfeed-what { color: var(--success-text, var(--success, #22c55e)); }
+.ovfeed-item[data-tone="bad"] .ovfeed-what { color: var(--danger-text, var(--danger, #ef4444)); }
 .ovfeed-item[data-tone="muted"] { opacity: .6; }
 .ovfeed-empty { padding: 10px 8px; color: var(--text-muted, #8b98ad); }
 @keyframes ovfeed-in { from { opacity: 0; transform: translateY(calc(-8px * var(--ov-move, 1))); } to { opacity: 1; transform: none; } }
@@ -40,7 +40,7 @@ html[data-ov-motion="off"] .ovfeed-item, html[data-ov-motion="off"] .ovfeed-coun
     // 4.384.0: the look is ov-feed.css beside this file (Codex 12-09: Bot's pages send default-src 'self' with no
     // 'unsafe-inline', so the injected <style> was refused and nothing slid in or bumped). A page that loaded this file
     // from somewhere we cannot tell gets the inline <style>, as before.
-    const FEED_REV = { 'ov-feed.css': '8efe67f8be66' };
+    const FEED_REV = { 'ov-feed.css': '08bd433042b0' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles() {
         if (typeof document === 'undefined' || document.getElementById('ovfeed-css')) return;

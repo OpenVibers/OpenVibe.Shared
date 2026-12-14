@@ -58,7 +58,7 @@
 .ov-arrange-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ov-arrange-actions .ovk-btn, .ov-arrange-bar form .ovk-btn { min-height: 38px; }
 .ov-arrange-status { margin: 0; min-height: 1.2em; color: var(--muted, #9aa6b6); font-size: 12.5px; }
-.ov-arrange-status[data-tone="bad"] { color: var(--danger, #e5484d); }
+.ov-arrange-status[data-tone="bad"] { color: var(--danger-text, var(--danger, #e5484d)); }
 .ov-arrange-status[data-tone="ok"] { color: var(--ok, #3fb950); }
 .ov-arrange-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); }
 .ov-arrange-preview p { margin: 0; flex: 1 1 14rem; }
