@@ -205,6 +205,12 @@
             /* all: unset took the focus ring too (4.388.0; UI note #445, Codex's light-theme walk of 12-09: Tab reached Your
                balances with no indicator, focused and blurred pixel-identical). */
             .openvibe-navbar .ovnav-chip:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+            /* Every other control here that unsets itself lost its ring the same way (4.434.0; UI note #964, Codex's keyboard walk
+               of 12-13: Git's Menu button, focused and blurred identical). Each gets it back, one step more specific than its unset. */
+            .openvibe-navbar .openvibe-navbar-brand a:focus-visible, :where(.openvibe-navbar-brand) button.flame:focus-visible,
+            .openvibe-navbar-dropdown .ovnav-chip--menu:focus-visible, .openvibe-navbar .ovnav-burger:focus-visible, .openvibe-navbar .ovnav-orb:focus-visible,
+            .ovnav-drawer-net .ovnav-net-all:focus-visible, .ovnav-display .ovnav-seg button:focus-visible, .ovnav-chips-pop button:focus-visible,
+            .openvibe-navbar-dropdown .ud-hbtn.ud-out:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #3b82f6)); outline-offset: 2px; }
             .ovnav-chip[data-tone="gold"] { --chip-c: #fbbf24; } .ovnav-chip[data-tone="green"] { --chip-c: #4ade80; } .ovnav-chip[hidden] { display: none !important; }
             /* A single balance chip (computers): the same calm surface, the icon in its colour, the number in the text's. */
             .openvibe-navbar .ovnav-chip[data-tone] { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); border-color: color-mix(in srgb, var(--text-primary, #e6edf7) 13%, transparent); }
@@ -3120,7 +3126,10 @@
             if (mount.replaceChildren) mount.replaceChildren(nav);
             else { while (mount.firstChild) mount.removeChild(mount.firstChild); mount.appendChild(nav); }
         } else {
-            document.body.prepend(nav);
+            // Behind the skip link, never in front of it (4.434.0; UI note #963: a re-render prepended the bar again, and
+            // Skip to content became the 6th Tab on Connect's /privacy).
+            const skip = document.body.firstElementChild && document.body.firstElementChild.classList.contains('ovnav-skip') ? document.body.firstElementChild : null;
+            if (skip) skip.after(nav); else document.body.prepend(nav);
         }
         _navEl = nav;
         paintSlots();

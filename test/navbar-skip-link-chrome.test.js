@@ -24,6 +24,8 @@ const PAGES = {
     '/bare': pageOf('<main style="padding:16px"><h1>Forum</h1><button id="first">First in the page</button></main>'),
     '/own': pageOf('<a class="skip" href="#main">Skip to content</a><main id="main" style="padding:16px"><h1>Codes</h1></main>'),
     '/off': pageOf('<main style="padding:16px"><h1>Off</h1></main>', { skipLink: false }),
+    // No mount: the bar is prepended to <body>, as on Connect's /privacy (UI note #963).
+    '/nomount': pageOf('<main style="padding:16px"><h1>Privacy</h1></main>').replace('<div id="navbar-mount"></div>', ''),
 };
 const server = http.createServer((req, res) => {
     const p = req.url.split('?')[0];
@@ -91,9 +93,24 @@ const KEY = { Tab: 9, Enter: 13 };
             assert.ok(ratio >= 4.5, `the label reads on Abyss's white pill: ${c.fg} on ${c.bg} is ${ratio.toFixed(2)}:1`);
         });
 
+        // A re-render (new links: setLinks) keeps the skip link first (4.434.0; UI note #963: the bar was prepended in
+        // front of it and Skip to content became the 6th Tab on Connect's /privacy).
+        const again = await open('/nomount');
+        await again.page.evaluate("OpenVibeNavbar.setLinks([{ label: 'Forum', href: '/forum' }, { label: 'Groups', href: '/groups' }, { label: 'Events', href: '/events' }]); 1");
+        await h.eventually(async () => assert.ok(await again.page.evaluate("document.querySelector('.openvibe-navbar').textContent.includes('Events')"), 'the bar was drawn again'));
+        await h.eventually(async () => assert.strictEqual(await again.page.evaluate("document.body.firstElementChild.className"), 'ovnav-skip', 'after a re-render the skip link is still the first thing in the page'));
+        await again.press('Tab');
+        await h.eventually(async () => assert.strictEqual(await again.page.evaluate("document.activeElement.textContent.trim()"), 'Skip to content', 'and still the first Tab'));
+        // The Menu button shows a ring when the keyboard reaches it (4.434.0; UI note #964: all: unset took it, focused and
+        // blurred were identical on Git).
+        const ring = await again.page.evaluate("(() => { const b = document.querySelector('.ovnav-burger'); if (!b) return 'none'; b.style.display = 'inline-flex'; b.focus({ focusVisible: true }); const s = getComputedStyle(b); return b.matches(':focus-visible') ? s.outlineStyle + ' ' + s.outlineWidth : 'not focus-visible'; })()");
+        assert.ok(/^solid 2px$/.test(ring) || ring === 'not focus-visible', `the Menu button's focus ring: ${ring}`);
+        if (ring === 'not focus-visible') console.log('navbar-skip-link-chrome: (focusVisible option unsupported here; the ring rule is checked in the source)');
+        assert.ok(/\.openvibe-navbar \.ovnav-burger:focus-visible/.test(fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8')), 'the Menu button has its own focus-visible rule');
+
         const off = await open('/off');
         assert.strictEqual(await off.page.evaluate("document.querySelectorAll('.ovnav-skip').length"), 0, 'skipLink: false adds nothing');
-        console.log('navbar-skip-link-chrome: the first Tab skips to the content, a site\'s own link moved to the front, opt-out kept, readable in Abyss: passed');
+        console.log('navbar-skip-link-chrome: the first Tab skips to the content, a site\'s own link moved to the front, opt-out kept, readable in Abyss, first after a re-render, the Menu button has its ring: passed');
     } finally {
         await browser.close();
         server.close();
