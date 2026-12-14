@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.431.0 - 2026-12-13
+
+- **Abyss and Bright stop glaring.** Their accent, which sites draw lines and selected states in, was pure white
+  (#ffffff, 21:1 on Abyss's black) and near-black (#111, 18.9:1 on Bright's white). The owner found Abyss's white borders
+  ugly, and Codex's sweeps found pure-white or black outlines on ten sites. Abyss's accent is now a soft silver (#a3a9b1)
+  and Bright's a graphite (#4a4f57). Both stay monochrome, and a button's label is the derived `--on-accent`. Test
+  `theme-monochrome-accents`: 3:1 to 12:1 against the page, and labels at 4.5:1.
+
 ## 4.430.0 - 2026-12-13
 
 - **The wallet's lines are the theme's own.** In Abyss its borders were near-white (the owner's shot, 12-13: "the bright

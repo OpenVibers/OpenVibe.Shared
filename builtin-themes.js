@@ -409,7 +409,10 @@ const RAW_BUILTIN_THEMES = [
         name: 'Abyss',
         slug: 'abyss',
         mode: 'dark',
-        description: 'Nearly black; the interface is the light.',
+        // 12-13 (the owner on the Wallet in Abyss: "the bright white borders on this theme are kinda ugly"; Codex's sweep
+        // found pure-white outlines and selected states on ten sites): the accent is a soft silver, not #ffffff. Lines and
+        // selected states drawn in it stop glaring, and a button's label is the derived dark ink.
+        description: 'Nearly black; the interface glows in soft silver.',
         tags: ['minimal', 'ultra-dark', 'oled'],
         variables: {
             '--bg-primary': '#000000',
@@ -421,9 +424,9 @@ const RAW_BUILTIN_THEMES = [
             '--text-primary': '#cccccc',
             '--text-secondary': '#888888',
             '--text-muted': '#7a7a7a',
-            '--accent': '#ffffff',
-            '--accent-light': '#ffffff',
-            '--accent-dark': '#aaaaaa',
+            '--accent': '#a3a9b1',
+            '--accent-light': '#c5cad1',
+            '--accent-dark': '#7c828a',
             '--border': '#1a1a1a',
             '--border-light': '#252525',
         },
@@ -1188,7 +1191,8 @@ const RAW_BUILTIN_THEMES = [
         name: 'Bright',
         slug: 'bright',
         mode: 'light',
-        description: 'Abyss turned inside out: pure white, ink black, nothing else.',
+        // 12-13: the twin of Abyss's softer accent; near-black (#111) outlines read as heavy stripes on white (Codex's sweep).
+        description: 'Abyss turned inside out: white, ink and soft graphite.',
         tags: ['minimal', 'monochrome', 'clean'],
         variables: {
             '--bg-primary': '#ffffff',
@@ -1200,9 +1204,9 @@ const RAW_BUILTIN_THEMES = [
             '--text-primary': '#0a0a0a',
             '--text-secondary': '#3d3d3d',
             '--text-muted': '#5c5c5c',
-            '--accent': '#111111',
-            '--accent-light': '#333333',
-            '--accent-dark': '#000000',
+            '--accent': '#4a4f57',
+            '--accent-light': '#6b7079',
+            '--accent-dark': '#2c3036',
             '--border': '#e2e2e2',
             '--border-light': '#d0d0d0',
             '--shadow': '0 2px 12px rgba(0,0,0,0.07)',
