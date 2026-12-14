@@ -4399,8 +4399,9 @@ html[data-ov-motion=off] .ovse-how.is-tiles .ovse-how-c { animation: none; trans
 html[data-ov-motion="off"] .ovse-road { animation: none; transition: none; }
 /* A finger's target (4.428.0; Codex's 390 px walk of Actor /chat, UI note #727): on a touch screen Chat, Agent and Code
    (glyph-only on a phone) were 33 x 36 px, the "how it runs" chip 45 x 34, the free AI ring 36 x 34. Each is 44 x 44 now;
-   the row still fits one line at 390 px and wraps rather than squeezing. */
+   the modes' frame loses 2 px of padding so the row stays one 48 px line at 390 px (session-organized-chrome). */
 @media (pointer: coarse) {
+  .ovse-ctxrow .ovse-modes { padding: 1px; }
   .ovse-ctxrow .ovse-mode { min-height: 44px; min-width: 44px; justify-content: center; }
   .ovse-ctxrow :is(.ovse-ctx, .ovse-road, .ovse-level) { min-height: 44px; min-width: 44px; justify-content: center; }
 .ovse-cost { flex: none; color: var(--ovse-mute); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
