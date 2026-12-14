@@ -267,11 +267,12 @@ const cell = (v) => (v === true ? '<span class="sc-yes" aria-label="yes">✓</sp
 // (axe scrollable-region-focusable, WCAG 2.1.1): focusable, and labelled by the section's heading.
 const tableWrap = (title, h) => `<div class="sc-table-wrap" tabindex="0" role="region" ${title ? `aria-labelledby="${h}"` : 'aria-label="Table"'}>`;
 
-/** How the product compares, feature by feature. The first column is this product. */
+/** How the product compares, feature by feature. The first column is this product. Two columns or fewer (sc-few) keep
+ *  their headers level on a phone: only a wide table turns them on their side (UI note #823, Run's Runtime classes). */
 function compare({ id: sid, title, lede, columns, rows, icon: secIcon } = {}) {
     if (!has(rows) || !has(columns)) return '';
     const h = `sc-${slug(title)}`;
-    return `<section class="sc-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'chart')}${tableWrap(title, h)}<table class="sc-table"><thead><tr><th scope="col"><span class="sr-only">Feature</span></th>${columns.map((c, i) => `<th scope="col"${i === 0 ? ' class="sc-us"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th>${columns.map((_, i) => `<td${i === 0 ? ' class="sc-us"' : ''}>${cell((r.values || [])[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+    return `<section class="sc-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'chart')}${tableWrap(title, h)}<table class="sc-table${columns.length <= 2 ? ' sc-few' : ''}"><thead><tr><th scope="col"><span class="sr-only">Feature</span></th>${columns.map((c, i) => `<th scope="col"${i === 0 ? ' class="sc-us"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th>${columns.map((_, i) => `<td${i === 0 ? ' class="sc-us"' : ''}>${cell((r.values || [])[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
 }
 
 /** Plans side by side. A price of 0 reads "Free". */
@@ -787,7 +788,7 @@ a.sc-card:hover .sc-ic,a.sc-card:focus-visible .sc-ic{scale:1.06}.sc-ic{transiti
 .sc-table .sc-us{background:color-mix(in srgb,var(--accent,#3b82f6) 7%,transparent)}
 /* 4.345.0: on a phone the names over the columns stand on their side and read upwards, whole: five columns across a phone
    broke them inside words ("OP / EN / VIB / E.A / CT / OR", Actor's home, 11-28). */
-@media (max-width:560px){.sc-table thead th:not(:first-child){writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;vertical-align:bottom;text-align:left;padding:12px 8px;letter-spacing:.3px}.sc-table th,.sc-table td{padding:10px 8px}}
+@media (max-width:560px){.sc-table:not(.sc-few) thead th:not(:first-child){writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;vertical-align:bottom;text-align:left;padding:12px 8px;letter-spacing:.3px}.sc-table th,.sc-table td{padding:10px 8px}}
 .sc-yes{color:var(--success-text,var(--success,#22c55e));font-weight:800}.sc-no{color:var(--text-muted,#7386a3)}
 .sc-tiers{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .sc-tier{display:flex;flex-direction:column;padding:18px;border-radius:16px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828)}
