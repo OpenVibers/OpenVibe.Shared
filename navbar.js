@@ -130,6 +130,10 @@
             /* The bar is sticky, but a #navbar-mount wrapper exactly its height gave it no room to stick in: the wrapper sticks. */
             #navbar-mount { position: sticky; top: 0; z-index: 10000; }
             body.ov-nav-overlay .openvibe-navbar.ovnav-top::before { opacity: 1; }
+            /* 4.429.0 (Codex's UI note #758 on Computer, 12-13): a link to a part of the page (#start) scrolled its heading
+               under the fixed bar. Every site with this bar now stops such a scroll below it; :where keeps a site's own
+               scroll-padding the winner. */
+            :where(html) { scroll-padding-top: calc(var(--ovnav-h, 56px) + 12px); }
             body.ov-nav-overlay > #navbar-mount, body.ov-nav-overlay > .openvibe-navbar { margin-bottom: calc(-1 * var(--ovnav-real-h, 52px)); }
             body.ov-panel-open .openvibe-navbar.ovnav-top { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
             /* Names: the brand face (ov-brand.woff2: Nunito, Latin, 700-900). */
