@@ -71,9 +71,29 @@ const KEY = { Tab: 9, Enter: 13 };
             assert.deepStrictEqual([f.text, f.href], ['Skip to content', '#main'], `the site's own skip link comes first (${JSON.stringify(f)})`);
         });
 
+        // UI note #862 (12-13, Codex's recheck in Abyss): the focused pill was white on white. Its label is the theme's
+        // --on-accent (derived for every theme), never a fixed white: Abyss's accent is white and its ink near-black.
+        const { BUILTIN_THEMES } = require('../builtin-themes');
+        const abyss = BUILTIN_THEMES.find((t) => t.slug === 'abyss').variables;
+        const dark = await open('/bare');
+        await dark.page.evaluate(`(() => { const v = ${JSON.stringify(abyss)}; for (const k in v) document.documentElement.style.setProperty(k, v[k]); return 1; })()`);
+        await dark.press('Tab');
+        const lum = (rgb) => {
+            const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(rgb) || [];
+            const c = [m[1], m[2], m[3]].map((x) => Number(x) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        };
+        await h.eventually(async () => {
+            const c = await dark.page.evaluate("(() => { const s = getComputedStyle(document.activeElement); return { fg: s.color, bg: s.backgroundColor, cls: document.activeElement.className }; })()");
+            assert.ok(/ovnav-skip/.test(c.cls), 'the skip link has focus');
+            const [a, b] = [lum(c.fg), lum(c.bg)].sort((x, y) => y - x);
+            const ratio = (a + 0.05) / (b + 0.05);
+            assert.ok(ratio >= 4.5, `the label reads on Abyss's white pill: ${c.fg} on ${c.bg} is ${ratio.toFixed(2)}:1`);
+        });
+
         const off = await open('/off');
         assert.strictEqual(await off.page.evaluate("document.querySelectorAll('.ovnav-skip').length"), 0, 'skipLink: false adds nothing');
-        console.log('navbar-skip-link-chrome: the first Tab skips to the content, a site\'s own link moved to the front, opt-out kept: passed');
+        console.log('navbar-skip-link-chrome: the first Tab skips to the content, a site\'s own link moved to the front, opt-out kept, readable in Abyss: passed');
     } finally {
         await browser.close();
         server.close();

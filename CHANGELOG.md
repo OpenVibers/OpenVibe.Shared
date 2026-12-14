@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.430.0 - 2026-12-13
+
+- **The wallet's lines are the theme's own.** In Abyss its borders were near-white (the owner's shot, 12-13: "the bright
+  white borders on this theme are kinda ugly"): `--wallet-line` read only `--border-color`, which no theme sets, so a
+  light-mode device drew `#d7dee4` on black. It reads `--border-light` / `--border` first; open-stats and the canvas fall
+  back to `--border` the same way. Test `wallet-theme-lines-chrome`.
+- **"Skip to content" is readable in every theme.** In Abyss the focused pill was white on white (UI note #862, 1:1):
+  its label read `--accent-contrast`, which no theme sets. It reads `--on-accent`, which the loader derives for every
+  theme. `navbar-skip-link-chrome` measures it in Abyss.
+- **A compare table of two columns keeps its headers level on a phone.** The vertical column headers are for wide
+  tables only (`.sc-table:not(.sc-few)`); a compare of two or fewer adds `sc-few`.
+
 ## 4.429.0 - 2026-12-13
 
 - **The "Trying <theme>" bar sits under the navbar, clear of every composer.** At the bottom it covered Chat's message
