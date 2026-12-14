@@ -3802,6 +3802,7 @@ html[data-ov-motion=off] .ovse-agents.is-turning > .ovse-actor, html[data-ov-mot
 .ovse-mode[aria-checked="true"] { color: var(--on-accent, #fff); background: var(--ovse-acc); box-shadow: 0 6px 16px -10px var(--ovse-acc); }
 .ovse-mode:active { transform: scale(.95); }
 @media (max-width: 420px) { .ovse-mode { padding: 0 9px; } .ovse-mode[aria-checked="false"] span { display: none; } }
+}
 /* 4.296.0: Your AI, the one setup menu */
 .ovse-ai-row { margin-top: 6px; border-style: dashed; }
 .ovse-ai-face { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--accent-light, var(--accent, #3b82f6));
@@ -4396,6 +4397,12 @@ html[data-ov-motion=off] .ovse-how.is-tiles .ovse-how-c { animation: none; trans
 @container ovse-foot (max-width: 480px) { .ovse-road { gap: 0; padding: 0 5px; } .ovse-road > span { display: none; } }
 @keyframes ovse-road-in { from { opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))) scale(.96); } }
 html[data-ov-motion="off"] .ovse-road { animation: none; transition: none; }
+/* A finger's target (4.428.0; Codex's 390 px walk of Actor /chat, UI note #727): on a touch screen Chat, Agent and Code
+   (glyph-only on a phone) were 33 x 36 px, the "how it runs" chip 45 x 34, the free AI ring 36 x 34. Each is 44 x 44 now;
+   the row still fits one line at 390 px and wraps rather than squeezing. */
+@media (pointer: coarse) {
+  .ovse-ctxrow .ovse-mode { min-height: 44px; min-width: 44px; justify-content: center; }
+  .ovse-ctxrow :is(.ovse-ctx, .ovse-road, .ovse-level) { min-height: 44px; min-width: 44px; justify-content: center; }
 .ovse-cost { flex: none; color: var(--ovse-mute); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ovse-ctxinfo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ovse-mute); font-size: 12.5px; padding-left: 4px; }
 .ovse-plainbox { display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 22px; border: 1px solid var(--ovse-line); background: var(--ovse-card); }
