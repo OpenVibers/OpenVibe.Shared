@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.429.0 - 2026-12-13
+
+- **The "Trying <theme>" bar sits under the navbar, clear of every composer.** At the bottom it covered Chat's message
+  field (a tap at its centre landed on Use it), the sticky Sign in on /r/food and Actor's composer (Codex's UI notes #736
+  #743). theme-loader.js places it under the bar. Test `theme-try-bar-clear-chrome`.
+- **A link to a part of the page stops below the fixed navbar, on every site.** Computer's #start scrolled its heading
+  under the bar (note #758). The bar's styles set `:where(html) { scroll-padding-top }` (bar + 12 px); a site's own value
+  still wins. Test `navbar-anchor-clear-chrome`.
+
 ## 4.428.0 - 2026-12-13
 
 - **The session's mode row is a finger's target on a touch screen.** On Actor's chat at 390 px (Codex's UI note #727)
