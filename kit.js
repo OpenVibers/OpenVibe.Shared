@@ -684,19 +684,53 @@
     const empty = ({ title = '', text = '', action: act = null, icon: ic = '' } = {}) => `<div class="ovk-empty">${ic ? icon(ic) : ''}${title ? `<p class="ovk-empty-title">${esc(title)}</p>` : ''}${text ? `<p>${esc(text)}</p>` : ''}${act ? button({ href: act.href, label: act.label, kind: act.kind || 'primary', icon: act.icon || '' }) : ''}</div>`;
     /**
      * A thing that is not here: a missing page, stream, video or post (4.386.0; the owner, 12-09, on OpenRestream's
-     * "Stream not found": "improve how error pages are … just improve the page overall"). One card centred in the room
-     * the page has: the mark, the heading, what happened in plain words, and the ways on (the first is the primary
-     * button). The page answers 404 itself; this is its body, inside the site's own layout (bar and footer).
-     *   kit.gone({ title: 'Stream not found', text: 'It was deleted, or it is another account's.',
-     *              actions: [{ href: '/streams', label: 'Your streams' }, { href: '/', label: 'Home' }] })
+     * "Stream not found": "improve how error pages are … just improve the page overall"). Its body, inside the site's own
+     * layout (bar and footer); the page answers the status itself.
+     * 4.434.0 (the owner, 12-13, of Community's "Paste not found" on a phone: "the button styles are lame, need icons, and
+     * the overall layout and design for these kinda pages needs overhaul"): the mark in a lit ring, the status as a chip
+     * ("404 · Not found"), every way on with its icon (the first is the primary; on a phone they stack full width, the
+     * primary nearest the thumb), a search of the site, a short list of things worth opening instead, and a quiet
+     * "Report a broken link". Everything after the title is optional; the call of 4.386.0 draws as before, with icons.
+     *   kit.gone({ status: 404, title: 'Paste not found', text: 'It may have been deleted…', icon: 'link-off',
+     *              actions: [{ href: '/new', label: 'New paste', icon: 'plus' }, { href: '/pastes', label: 'Browse pastes' }],
+     *              search: { action: '/pastes', placeholder: 'Search pastes' },
+     *              more: { title: 'New on Community', items: [{ href, title, meta }] },
+     *              report: { href: 'https://openvibe.network/report?url=…' } })
      */
-    const gone = ({ title = 'Not found', text = '', actions = [], icon: ic = 'help', headingLevel = 1 } = {}) => {
+    const GONE_STATUS = { 400: 'Bad request', 401: 'Sign in needed', 403: 'Not yours to open', 404: 'Not found', 410: 'Gone for good', 429: 'Too many tries', 500: 'Something broke', 502: 'Not answering', 503: 'Down for a moment' };
+    // A way on with no icon of its own gets one from its words (12-13: three bare words read as plain buttons).
+    const wayIcon = (label) => {
+        const l = String(label || '').toLowerCase();
+        if (/\bhome\b/.test(l)) return 'home';
+        if (/^(new|create|write|start|make|add|upload)\b/.test(l)) return 'plus';
+        if (/\b(back|return)\b/.test(l)) return 'back';
+        if (/\bsearch|find\b/.test(l)) return 'search';
+        if (/\bsign ?in|log ?in\b/.test(l)) return 'user';
+        if (/\b(browse|all|explore|list|see)\b|s$/.test(l)) return 'list';
+        return 'chevron';
+    };
+    const gone = ({ title = 'Not found', text = '', actions = [], icon: ic = 'help', headingLevel = 1, status = null, search = null, more = null, report = null } = {}) => {
         const h = headingLevel === 2 ? 'h2' : 'h1';
         const ways = (Array.isArray(actions) ? actions : []).filter((a) => a && a.href && a.label).slice(0, 3)
-            .map((a, i) => button({ href: a.href, label: a.label, kind: a.kind || (i === 0 ? 'primary' : 'ghost') })).join('');
-        return `<section class="ovk-gone" aria-labelledby="ovk-gone-h"><div class="ovk-gone-card"><span class="ovk-gone-mark" aria-hidden="true">${icon(ic)}</span>`
+            .map((a, i) => button({ href: a.href, label: a.label, icon: a.icon || wayIcon(a.label), kind: a.kind || (i === 0 ? 'primary' : 'quiet') })).join('');
+        const code = Number(status) || 0;
+        const chip = code ? `<p class="ovk-gone-code"><b>${code}</b><span>${esc(GONE_STATUS[code] || (code >= 500 ? 'Something broke' : 'Not here'))}</span></p>` : '';
+        const find = search && search.action
+            ? `<form class="ovk-gone-find" role="search" action="${esc(url(search.action))}" method="get"><label class="ovk-gone-find-box">${icon('search')}`
+              + `<span class="ovk-sr">${esc(search.label || 'Search')}</span><input type="search" name="${esc(search.name || 'q')}" placeholder="${esc(search.placeholder || 'Search')}" autocomplete="off" enterkeyhint="search"></label>`
+              + `<button class="ovk-btn ovk-btn--quiet" type="submit">${icon('search')}<span>Search</span></button></form>`
+            : '';
+        const items = more && Array.isArray(more.items) ? more.items.filter((x) => x && x.href && x.title).slice(0, 4) : [];
+        const list = items.length
+            ? `<div class="ovk-gone-more"><h2 class="ovk-gone-more-h">${esc(more.title || 'Worth a look')}</h2><ul>`
+              + items.map((x) => `<li><a href="${esc(url(x.href))}">${icon(x.icon || 'chevron')}<span class="ovk-gone-more-t">${esc(x.title)}</span>${x.meta ? `<small>${esc(x.meta)}</small>` : ''}</a></li>`).join('')
+              + '</ul></div>'
+            : '';
+        const foot = report && report.href ? `<p class="ovk-gone-foot"><a href="${esc(url(report.href))}">${icon('flag')}<span>${esc(report.label || 'Report a broken link')}</span></a></p>` : '';
+        return `<section class="ovk-gone${code ? ` is-${code >= 500 ? 'error' : 'missing'}` : ''}" aria-labelledby="ovk-gone-h"><div class="ovk-gone-card">`
+            + `<span class="ovk-gone-mark" aria-hidden="true"><span class="ovk-gone-ring"></span>${icon(ic)}</span>${chip}`
             + `<${h} id="ovk-gone-h" class="ovk-gone-title">${esc(title)}</${h}>${text ? `<p class="ovk-gone-text">${esc(text)}</p>` : ''}`
-            + `${ways ? `<p class="ovk-gone-ways">${ways}</p>` : ''}</div></section>`;
+            + `${ways ? `<p class="ovk-gone-ways">${ways}</p>` : ''}${find}${list}${foot}</div></section>`;
     };
     /** A notice in the page: kind 'ok' | 'error' | 'info' | 'warn'; errors are announced (role=alert). */
     const notice = ({ kind = 'info', text = '', html = null } = {}) => `<p class="ovk-notice ovk-notice--${esc(kind)}" role="${kind === 'error' ? 'alert' : 'status'}">${icon(kind === 'ok' ? 'check' : kind === 'error' || kind === 'warn' ? 'alert' : 'info')}<span>${html != null ? html : esc(text)}</span></p>`;

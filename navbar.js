@@ -205,6 +205,12 @@
             /* all: unset took the focus ring too (4.388.0; UI note #445, Codex's light-theme walk of 12-09: Tab reached Your
                balances with no indicator, focused and blurred pixel-identical). */
             .openvibe-navbar .ovnav-chip:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+            /* Every other control here that unsets itself lost its ring the same way (4.434.0; UI note #964, Codex's keyboard walk
+               of 12-13: Git's Menu button, focused and blurred identical). Each gets it back, one step more specific than its unset. */
+            .openvibe-navbar .openvibe-navbar-brand a:focus-visible, :where(.openvibe-navbar-brand) button.flame:focus-visible,
+            .openvibe-navbar-dropdown .ovnav-chip--menu:focus-visible, .openvibe-navbar .ovnav-burger:focus-visible, .openvibe-navbar .ovnav-orb:focus-visible,
+            .ovnav-drawer-net .ovnav-net-all:focus-visible, .ovnav-display .ovnav-seg button:focus-visible, .ovnav-chips-pop button:focus-visible,
+            .openvibe-navbar-dropdown .ud-hbtn.ud-out:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #3b82f6)); outline-offset: 2px; }
             .ovnav-chip[data-tone="gold"] { --chip-c: #fbbf24; } .ovnav-chip[data-tone="green"] { --chip-c: #4ade80; } .ovnav-chip[hidden] { display: none !important; }
             /* A single balance chip (computers): the same calm surface, the icon in its colour, the number in the text's. */
             .openvibe-navbar .ovnav-chip[data-tone] { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); border-color: color-mix(in srgb, var(--text-primary, #e6edf7) 13%, transparent); }
@@ -765,7 +771,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '289b90605ce2', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': 'aec87d2b22b5', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': '28d1150751b6', 'dock.js': 'ba1d0e07a8d4', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': '2e7c7b9b2d59', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'f29808a6ddeb', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'b5a13b126175', 'ov-composer.js': 'c1f23d9be37e', 'items.js': '321850a5bd67', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '289b90605ce2', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': 'aec87d2b22b5', 'ov-forms.js': 'df32b583f0b8', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': '28d1150751b6', 'dock.js': 'ba1d0e07a8d4', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'dd2aff77e67a', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': 'f29808a6ddeb', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'b5a13b126175', 'ov-composer.js': 'c1f23d9be37e', 'items.js': '321850a5bd67', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -3120,7 +3126,10 @@
             if (mount.replaceChildren) mount.replaceChildren(nav);
             else { while (mount.firstChild) mount.removeChild(mount.firstChild); mount.appendChild(nav); }
         } else {
-            document.body.prepend(nav);
+            // Behind the skip link, never in front of it (4.434.0; UI note #963: a re-render prepended the bar again, and
+            // Skip to content became the 6th Tab on Connect's /privacy).
+            const skip = document.body.firstElementChild && document.body.firstElementChild.classList.contains('ovnav-skip') ? document.body.firstElementChild : null;
+            if (skip) skip.after(nav); else document.body.prepend(nav);
         }
         _navEl = nav;
         paintSlots();
