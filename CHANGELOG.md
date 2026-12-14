@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.428.0 - 2026-12-13
+
+- **The session's mode row is a finger's target on a touch screen.** On Actor's chat at 390 px (Codex's UI note #727)
+  Chat, Agent and Code (glyph-only on a phone) measured 33 x 36 px, the "how it runs" chip 45 x 34 and the free AI ring
+  36 x 34. On `(pointer: coarse)` each mode, that chip, the ring and the approval chip are at least 44 x 44 px; the row
+  still fits at 390 px, and a mouse keeps the compact row. Test `session-touch-targets-chrome` (fails on 4.427.0: Auto
+  71 x 36).
+
 ## 4.427.0 - 2026-12-13
 
 - **The Feed offers "Share what's new" where a site cannot post for you.** A site whose browser never holds a Network
