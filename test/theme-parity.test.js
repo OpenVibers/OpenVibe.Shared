@@ -61,8 +61,9 @@ assert.ok(LT.arctic['--success'], 'loader entries carry the full token set');
 // 76,700 (4.369.0, 12-06: a crawler is not asked for an account's look, about 0.3 KB; was 76,200).
 // 77,400 (4.381.0, 12-09: the served tab icon keeps its fetchable address and the theme's tile is a second icon, about
 // 0.6 KB with its note; was 76,700).
-// 78,200 (4.432.0, 12-13: --text, --muted and --surface follow the theme on 19 sites, about 0.8 KB; was 77,400).
-assert.ok(loader.length < 78200, `theme-loader.js stays small for first paint (${loader.length} characters)`);
+// 77,600 (4.432.0, 12-13: --text, --muted and --surface follow the theme on 19 sites, in the alias style, about 0.2 KB;
+// was 77,400).
+assert.ok(loader.length < 77600, `theme-loader.js stays small for first paint (${loader.length} characters)`);
 assert.ok(loader.includes('KNOWN_PROPS'), 'loader clears tokens the new theme does not set');
 
 // 5. Derived tokens: text on the accent always reads, on every theme.

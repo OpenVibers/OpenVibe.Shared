@@ -198,19 +198,8 @@
         const L = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
         return (L + 0.05) / 0.05 >= 1.05 / (L + 0.05) ? '#0b0d10' : '#ffffff';
     }
-    // --text, --muted and --surface: read on 19 sites, set by no theme (12-13: 1.18:1 in Bright). Zero specificity, so a
-    // site's own definition wins and with no theme the fallbacks stand.
-    function ensureAliases() {
-        const d = typeof document !== 'undefined' ? document : null;
-        if (!d || !d.head || !d.createElement || (d.getElementById && d.getElementById('ov-theme-aliases'))) return;
-        const st = d.createElement('style');
-        st.id = 'ov-theme-aliases';
-        st.textContent = ':where(:root){--text:var(--text-primary);--muted:var(--text-secondary);--surface:var(--bg-card)}';
-        try { if (typeof d.head.prepend === 'function') d.head.prepend(st); else d.head.appendChild(st); } catch { /* no styles to add to */ }
-    }
     function applyVars(vars) {
         if (!vars || typeof vars !== 'object') return;
-        ensureAliases();
         // A theme without its own text-on-accent colours (custom and older server themes) gets readable ones derived.
         if (vars['--accent'] && !vars['--on-accent']) {
             const on = onColor(vars['--accent']);
@@ -405,7 +394,8 @@
     const BARE_CSS = ':where(button,input:is([type=submit],[type=button],[type=reset]))' + BARE + FACE + 'var(--bg-hover,var(--bg-card,color-mix(in srgb,currentColor 8%,transparent)))}'
         + ':where(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=image],[type=submit],[type=button],[type=reset],[type=hidden]),select,textarea)' + BARE + FACE + 'var(--bg-input,var(--bg-primary,transparent))}'
         + ':where(input:is([type=checkbox],[type=radio],[type=range]),progress)' + BARE + '{accent-color:var(--accent,auto)}';
-    const ALIAS_CSS = ':where(html){--error:var(--danger);--error-text:var(--danger-text);--ok:var(--success-text);--warn:var(--warning-text);--accent-text:var(--accent-strong)}';
+    const ALIAS_CSS = ':where(html){--error:var(--danger);--error-text:var(--danger-text);--ok:var(--success-text);--warn:var(--warning-text);--accent-text:var(--accent-strong);--text:var(--text-primary);--muted:var(--text-secondary);--surface:var(--bg-card)}';
+    // --text, --muted and --surface (4.432.0): read on 19 sites, set by no theme (12-13: 1.18:1 in Bright).
     // Comfort (4.45.0): one <html> attribute each, !important over the inline theme (Okabe-Ito colours, OLED black).
     const COMFORT_CSS = 'html[data-ov-contrast=more]{--text-secondary:color-mix(in srgb,var(--text-primary) 88%,var(--bg-primary))!important;--text-muted:color-mix(in srgb,var(--text-primary) 76%,var(--bg-primary))!important;--border:color-mix(in srgb,var(--text-primary) 40%,var(--bg-primary))!important;--border-light:color-mix(in srgb,var(--text-primary) 55%,var(--bg-primary))!important}'
         + 'html[data-ov-contrast=more] :is(p,dd,td) a:not([class]){text-decoration-line:underline;text-underline-offset:2px}html[data-ov-contrast=more] :focus-visible{outline:3px solid var(--accent-strong,var(--accent))!important;outline-offset:2px}'
