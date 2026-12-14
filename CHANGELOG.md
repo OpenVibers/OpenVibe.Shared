@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.434.0 - 2026-12-13
+
+- **A page that is not here, redesigned (`kit.gone`).** The owner, of Community's "Paste not found" on a phone: "the
+  button styles are lame, need icons, and the overall layout and design for these kinda pages needs overhaul". The mark
+  sits in a lit ring that turns slowly; the status is a chip ("404 · Not found"); every way on has its icon (taken from
+  its words when the site gives none: Home, New…, Browse…, Back, Search, Sign in). On a phone the primary is full width
+  and the others share a row under it; from 560 px they sit in a row. New, all optional: `status`, `search` (a search of
+  the site), `more` (a few things worth opening) and `report` (a quiet "Report a broken link"). It rises in once; the
+  ring and the float follow the motion setting. A 5xx wears the error tone. The 4.386.0 call draws as before, with icons.
+  Every grid in it has a `minmax(0, 1fr)` column, so long words never push the page wider. Test `kit-gone`.
+- **Keyboard: the skip link stays first after a redraw; every unset control keeps a focus ring.** UI note #963: on a page
+  with no bar mount (Connect's /privacy) a redraw once the signed-in state arrived prepended the bar in front of Skip to
+  content (the 6th Tab); a new bar now goes right after it. UI note #964: `all: unset` took the Menu button's ring (Git:
+  focused and blurred identical); it, the brand link, the flame, the menu chip, All sites, the display segments, the
+  chips pop-up and Sign out each get one, one step more specific than their unset. Test `navbar-skip-link-chrome`.
+- **The feed's trend pills read on light themes.** Their ink leans 30 % toward the theme's text colour on an 8 % wash (it
+  was 16 %): 4.52:1 or better on every built-in theme (Community's ▲ 69 % was 4.0:1 in Bright).
+
 ## 4.433.0 - 2026-12-13
 
 - **Words in a status colour wear the theme's ink.** 47 rules in 13 components (session, wallet, upload, home, feed,

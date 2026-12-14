@@ -484,14 +484,58 @@ html[data-ov-motion=off] .ovk-switch, html[data-ov-motion=off] .ovk-switch::afte
 .ovk-empty > .ovk-i { width: 28px; height: 28px; }
 .ovk-empty.ovk-empty p { margin: 0; max-width: 46ch; }
 .ovk-empty .ovk-empty-title { color: var(--ovk-text); font-weight: 750; }
-/* kit.gone (4.386.0): a missing thing, one card centred in the room the page has, never a bare heading. */
-.ovk-gone { display: grid; place-items: center; min-height: min(62vh, 560px); padding: 24px 0; text-align: center; }
-.ovk-gone-card { display: grid; justify-items: center; gap: 12px; max-width: 520px; min-width: 0; }
-.ovk-gone-mark { display: grid; place-items: center; width: 64px; height: 64px; border-radius: var(--ovk-radius); color: var(--ovk-accent); background: color-mix(in srgb, var(--ovk-accent) 14%, transparent); }
-.ovk-gone-mark > .ovk-i { width: 34px; height: 34px; }
-.ovk-gone .ovk-gone-title { margin: 4px 0 0; font-size: clamp(22px, 4vw, 30px); line-height: 1.2; text-wrap: balance; color: var(--ovk-text); }
-.ovk-gone .ovk-gone-text { margin: 0; max-width: 46ch; color: var(--ovk-muted); line-height: 1.55; }
-.ovk-gone .ovk-gone-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 10px 0 0; }
+/* kit.gone (4.386.0; 4.434.0, the owner of Community's "Paste not found": "the button styles are lame, need icons, and the
+   overall layout and design for these kinda pages needs overhaul"). One card centred in the room the page has: the mark in a
+   lit ring that turns slowly, the status chip, the words, the ways on with their icons, the site's search, a few things
+   worth opening and a quiet report link. On a phone the primary way is full width and the others share a row under it; from
+   560 px they sit in a row. It rises in once; the ring and the float follow the motion setting (Off stops them). */
+.ovk-gone { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: min(72vh, 680px); padding: clamp(28px, 7vh, 64px) 0; text-align: center; }
+.ovk-gone-card { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 14px; width: min(100%, 560px); max-width: 100%; min-width: 0; box-sizing: border-box; animation: ovk-gone-in var(--ov-dur-4, .6s) var(--ov-ease-out, ease) both; }
+.ovk-gone-mark { position: relative; display: grid; place-items: center; width: 92px; height: 92px; margin-bottom: 6px; border-radius: 50%; color: var(--ovk-accent);
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--ovk-accent) 24%, transparent), color-mix(in srgb, var(--ovk-accent) 6%, transparent) 72%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovk-accent) 30%, transparent), 0 18px 46px -20px color-mix(in srgb, var(--ovk-accent) 70%, transparent); }
+.ovk-gone-mark > .ovk-i { width: 42px; height: 42px; animation: ovk-gone-float 6s ease-in-out infinite; }
+.ovk-gone-ring { position: absolute; inset: -11px; border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--ovk-accent) 36%, transparent); animation: ovk-gone-turn 30s linear infinite; }
+.ovk-gone.is-error .ovk-gone-mark { color: var(--ovk-bad-text); background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--ovk-bad) 22%, transparent), color-mix(in srgb, var(--ovk-bad) 6%, transparent) 72%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovk-bad) 30%, transparent), 0 18px 46px -20px color-mix(in srgb, var(--ovk-bad) 70%, transparent); }
+.ovk-gone.is-error .ovk-gone-ring { border-color: color-mix(in srgb, var(--ovk-bad) 36%, transparent); }
+@keyframes ovk-gone-in { from { opacity: 0; translate: 0 calc(16px * var(--ov-move, 1)); } }
+@keyframes ovk-gone-float { 50% { translate: 0 calc(-4px * var(--ov-move, 1)); } }
+@keyframes ovk-gone-turn { to { rotate: 360deg; } }
+html[data-ov-motion=off] .ovk-gone-card, html[data-ov-motion=off] .ovk-gone-ring, html[data-ov-motion=off] .ovk-gone-mark > .ovk-i { animation: none; }
+.ovk-gone-code { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 3px 12px 3px 3px; border-radius: 999px; font-size: 13px; font-weight: 650; color: var(--ovk-muted);
+  border: 1px solid var(--ovk-line); background: color-mix(in srgb, var(--ovk-text) 5%, transparent); }
+.ovk-gone-code b { padding: 2px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; letter-spacing: .04em; color: var(--ovk-text); background: color-mix(in srgb, var(--ovk-accent) 22%, transparent); }
+.ovk-gone .ovk-gone-title { margin: 2px 0 0; font-size: clamp(24px, 5vw, 34px); line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; color: var(--ovk-text); }
+.ovk-gone .ovk-gone-text { margin: 0; max-width: 44ch; color: var(--ovk-muted); line-height: 1.55; text-wrap: pretty; }
+.ovk-gone .ovk-gone-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; margin: 10px 0 0; }
+.ovk-gone .ovk-gone-ways > .ovk-btn { width: 100%; min-height: 48px; min-width: 0; padding-inline: 12px; white-space: nowrap; }
+.ovk-gone .ovk-gone-ways > .ovk-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ovk-gone .ovk-gone-ways > .ovk-btn:first-child, .ovk-gone .ovk-gone-ways > .ovk-btn:nth-child(2):last-child { grid-column: 1 / -1; }
+@media (min-width: 560px) {
+  .ovk-gone .ovk-gone-ways { display: flex; flex-wrap: wrap; justify-content: center; width: auto; }
+  .ovk-gone .ovk-gone-ways > .ovk-btn { width: auto; min-height: var(--ovk-tap); }
+}
+.ovk-gone-find { display: flex; gap: 8px; width: 100%; margin: 8px 0 0; }
+.ovk-gone-find-box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border-radius: calc(var(--ovk-radius) + 4px);
+  border: 1px solid var(--ovk-line); background: var(--ovk-input, color-mix(in srgb, var(--ovk-text) 5%, transparent)); color: var(--ovk-muted); transition: border-color var(--ov-dur-2, .2s), box-shadow var(--ov-dur-2, .2s); }
+.ovk-gone-find-box:focus-within { border-color: color-mix(in srgb, var(--ovk-accent) 60%, var(--ovk-line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovk-accent) 22%, transparent); }
+.ovk-gone-find-box input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ovk-text); font: inherit; font-size: 16px; }
+.ovk-gone-find > .ovk-btn { flex: none; min-height: 48px; }
+@media (max-width: 420px) { .ovk-gone-find > .ovk-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .ovk-gone-find > .ovk-btn { padding-inline: 14px; } }
+.ovk-gone-more { width: 100%; min-width: 0; margin: 14px 0 0; text-align: start; }
+.ovk-gone-more-h { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ovk-muted); }
+.ovk-gone-more ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ovk-gone-more a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border-radius: var(--ovk-radius); border: 1px solid var(--ovk-line); color: var(--ovk-text); text-decoration: none;
+  background: color-mix(in srgb, var(--ovk-text) 3%, transparent); transition: background var(--ov-dur-2, .2s), border-color var(--ov-dur-2, .2s), translate var(--ov-dur-2, .2s) var(--ov-ease-out, ease); }
+.ovk-gone-more a:hover, .ovk-gone-more a:focus-visible { border-color: color-mix(in srgb, var(--ovk-accent) 45%, var(--ovk-line)); background: color-mix(in srgb, var(--ovk-accent) 8%, transparent); translate: calc(2px * var(--ov-move, 1)) 0; }
+.ovk-gone-more a > .ovk-i { flex: none; width: 18px; height: 18px; color: var(--ovk-accent); }
+.ovk-gone-more-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ovk-gone-more small { flex: none; color: var(--ovk-muted); font-size: 12.5px; }
+.ovk-gone-foot { margin: 10px 0 0; }
+.ovk-gone-foot a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; color: var(--ovk-muted); font-size: 14px; text-decoration: none; }
+.ovk-gone-foot a:hover, .ovk-gone-foot a:focus-visible { color: var(--ovk-text); text-decoration: underline; text-underline-offset: 3px; }
+.ovk-gone-foot .ovk-i { width: 16px; height: 16px; }
 /* A tone is a lean and a glow, never a coloured bar (4.196.0; the owner, 2026-11-10: "instead of just like this red and
    crappy border … shadow, glow … something nice. Also add some icons"). A notice leans toward its tone from the side its
    icon is on, carries a hairline tinted with it and a soft glow in it; its icon sits in a round chip of the tone. The same
