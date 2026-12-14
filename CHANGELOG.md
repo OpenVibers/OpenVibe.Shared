@@ -8,6 +8,10 @@
   `--success-text`/`--danger-text`/`--warning-text` (4.5:1 or better on every theme's page and cards) with the fill as the
   fallback. Test `status-ink-words`.
 
+- **Read more stays readable on every post's hue.** The devblog banner's button is white on the post's own hue at
+  hsl(h 80% 48%): 45 of 72 hues were under 4.5:1, a yellow post 1.47:1 (UI notes #904 #911). Where relative colour
+  works, the colour keeps its hue but no more than OKLCH lightness .5 (.52 on hover): every hue 4.64:1 or better.
+
 ## 4.432.0 - 2026-12-13
 
 - **`--text`, `--muted` and `--surface` follow the theme.** Sites read them 290 times on 19 sites, but no theme sets them,
