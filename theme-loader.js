@@ -575,9 +575,8 @@
         const bar = document.createElement('div');
         bar.id = 'ov-try-bar';
         bar.setAttribute('role', 'status');
-        // Under the navbar, in the page's flow (4.439.0: floating, it covered each page's first row on a phone).
         const LOOK = 'display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:4px 4px 4px 16px;border-radius:999px;border:1px solid var(--border-light,var(--border,#2c3d5c));background:var(--bg-card,#131c2e);color:var(--text-primary,#e6edf7);box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 14px/1.3 var(--ov-font,system-ui,sans-serif)';
-        bar.style.cssText = 'position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--ovnav-h,56px) + 8px);margin:8px auto;width:max-content;z-index:2147483000;' + LOOK;
+        bar.style.cssText = LOOK;
         const label = document.createElement('span');
         label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0';
         label.textContent = 'Trying ' + t.name;
@@ -593,19 +592,65 @@
         const use = btn('Use it', true);
         const stop = btn('Stop', false);
         use.addEventListener('click', function () {
+            const inNav = bar.getAttribute('data-place') === 'nav';
             stopTry(false);
             save(t.id, t.vars);
             const done = document.createElement('div');
             done.setAttribute('role', 'status');
-            done.style.cssText = 'position:fixed;left:0;right:0;margin:0 auto;width:max-content;top:calc(env(safe-area-inset-top,0px) + var(--ovnav-h,56px) + 8px);z-index:2147483000;' + LOOK + ';padding:12px 18px';
+            done.style.cssText = LOOK + ';padding:10px 18px';
             done.textContent = t.name + ' is your theme now, on every OpenVibe site.';
-            document.body.appendChild(done);
+            placeTry(done, LOOK + ';padding:10px 18px', inNav);
             setTimeout(function () { done.remove(); }, 3500);
         });
         stop.addEventListener('click', function () { stopTry(true); });
         bar.append(label, use, stop);
-        const mount = document.getElementById('navbar-mount');
-        if (mount && mount.parentNode === document.body) mount.after(bar); else document.body.prepend(bar);
+        placeTry(bar, LOOK, null);
+        // Kept in place while trying: a resize, or a navbar drawn again (sign-in), moves it where it fits.
+        const keep = setInterval(function () { if (_trying !== t) clearInterval(keep); else placeTry(bar, LOOK, null); }, 1500);
+        window.addEventListener('resize', function () { if (_trying === t) placeTry(bar, LOOK, null); });
+    }
+    // 4.442.0 (the owner, 12-15: "why so much empty/wasted space at the top of a lot of websites"): the bar takes no row of
+    // its own (4.439.0's row under the navbar was 70 px). It sits in the navbar's empty middle when that is wide enough
+    // (most desktop widths), centred over it without changing the navbar's layout; otherwise it floats at the bottom,
+    // above a phone's app bar (floating at the top, it covered each page's first row on a phone). nav: true/false forces.
+    function placeTry(el, look, nav) {
+        const sp = document.querySelector('nav.openvibe-navbar .openvibe-navbar-spacer');
+        const small = function (on) { el.querySelectorAll('button').forEach(function (b) { b.style.minHeight = on ? '36px' : '44px'; }); };
+        if (!el.isConnected) { el.style.cssText = look + ';position:fixed;visibility:hidden;top:0;left:0'; small(true); document.body.appendChild(el); }
+        const w = el.offsetWidth;
+        const room = sp && sp.offsetParent !== null ? sp.clientWidth : 0;
+        const inNav = nav == null ? room >= w + 24 : nav && room > 0;
+        const where = inNav ? 'nav' : 'float';
+        if (where === 'nav' && el.getAttribute('data-place') === 'nav' && el.parentNode === sp) return;
+        if (where === 'float' && el.getAttribute('data-place') === 'float' && el.parentNode === document.body) { el.style.bottom = tryFloor(el); return; }
+        el.setAttribute('data-place', where);
+        if (inNav) {
+            sp.style.position = 'relative';
+            small(true);
+            el.style.cssText = look + ';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;padding:2px 2px 2px 14px;box-shadow:none;z-index:1';
+            sp.appendChild(el);
+        } else {
+            small(false);
+            el.style.cssText = look + ';position:fixed;left:0;right:0;top:auto;margin:0 auto;width:max-content;z-index:2147483000';
+            document.body.appendChild(el);
+            el.style.bottom = tryFloor(el);
+        }
+    }
+    // 12 px above whatever is fixed along the screen's bottom edge (an app bar, a chat composer, a sticky sign-in): 4.428.0,
+    // at the very bottom it lay over Chat's message field and a tap there landed on Use it.
+    function tryFloor(el) {
+        let top = innerHeight;
+        [0.1, 0.5, 0.9].forEach(function (fx) {
+            const stack = document.elementsFromPoint(innerWidth * fx, innerHeight - 3);
+            for (let i = 0; i < stack.length; i++) {
+                if (el.contains(stack[i])) continue;
+                for (let a = stack[i]; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+                    const pos = getComputedStyle(a).position;
+                    if (pos === 'fixed' || pos === 'sticky') { const r = a.getBoundingClientRect(); if (r.height < innerHeight / 2) top = Math.min(top, r.top); break; }
+                }
+            }
+        });
+        return top < innerHeight ? Math.round(innerHeight - top + 12) + 'px' : 'calc(env(safe-area-inset-bottom,0px) + 12px)';
     }
 
     // ── The look travels (4.64.0): each domain keeps its own copy, so a click to another OpenVibe site carries ?ov_look=
