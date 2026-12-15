@@ -63,6 +63,16 @@ const server = http.createServer((req, res) => {
         assert.ok(!(await until(p, 'window.said.length > window.n1', 4000)), 'hidden: nothing said, though the picture went black');
         await p.evaluate('window.__hidden = false, true');
         assert.ok(await until(p, "window.said.length > window.n1 && window.said[window.said.length - 1].state === 'black'"), 'back: black is said once it holds');
+        // 4.435.0 (12-14, Live: "black" after a camera flip): a switch swaps the track inside the same stream and stops
+        // the old one. light() follows the new track and says what it sees.
+        await p.evaluate(`(() => { const c2 = document.createElement('canvas'); c2.width = 320; c2.height = 180; const g2 = c2.getContext('2d');
+            const fill = () => { g2.fillStyle = 'rgb(170,170,170)'; g2.fillRect(0, 0, c2.width, c2.height); }; fill(); setInterval(fill, 50);
+            const old = window.stream.getVideoTracks()[0], fresh = c2.captureStream(20).getVideoTracks()[0];
+            window.stream.removeTrack(old); window.stream.addTrack(fresh); old.stop(); window.n2 = window.said.length; return true; })()`);
+        assert.ok(await until(p, "window.said.length > window.n2 && window.said[window.said.length - 1].state === 'ok'"), 'after a switch: the new track is read (ok), not the stopped one');
+        // An ended track sends nothing to judge: no black from it.
+        await p.evaluate('window.stream.getVideoTracks()[0].stop(), window.n3 = window.said.length, true');
+        assert.ok(!(await until(p, "window.said.length > window.n3 && window.said[window.said.length - 1].state !== 'ok'", 4000)), 'an ended track: nothing said');
         // stop() ends it.
         await p.evaluate('window.stopLight(), window.n0 = window.events, true');
         await wait(800);

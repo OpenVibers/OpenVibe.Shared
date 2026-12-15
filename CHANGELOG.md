@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.435.0 - 2026-12-14
+
+- **`OVCapture.light()` follows the camera that is live now, and never calls a missing frame black.** The owner, on
+  Live: "it says the stream's black when it isn't", right after flipping the camera. A camera switch swaps the track
+  inside the same stream and stops the old one; light() had bound a copy of the first track once, so it kept reading the
+  stopped one, and a frame it never drew read as black. From a stream, each reading now looks at the stream's current
+  video track and follows it (the hold starts again); nothing is read from an ended or muted track, and `luma()` gives
+  null for a video that has its size but no frame yet (readyState under 2) instead of 0. Live #1345 guarded its own
+  caller; this fixes it for every site. Tests `capture-light-chrome` (a switch inside the stream, then an ended track)
+  and `capture-core`.
+
 ## 4.434.0 - 2026-12-13
 
 - **A page that is not here, redesigned (`kit.gone`).** The owner, of Community's "Paste not found" on a phone: "the

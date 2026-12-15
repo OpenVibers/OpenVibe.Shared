@@ -113,6 +113,9 @@ const tick = () => new Promise((r) => setImmediate(r));
     for (const p of ['constraints', 'getUserMedia', 'getDisplayMedia', 'enumerate', 'meter', 'light', 'luma', 'network', 'still', 'recorder', 'pump', 'mimeTypes', 'store', 'portable', 'explain', 'timeoutMs']) {
         assert.ok(t.capture.parts().includes(p), `the ${p} part can be replaced`);
     }
+    // 4.435.0: a video with its size but no frame yet draws nothing, which read as black: no reading at all.
+    const neverDrawn = { getContext: () => { throw new Error('drawn before the first frame'); } };
+    assert.strictEqual(t.capture.part('luma')({ videoWidth: 640, videoHeight: 360, readyState: 1 }, neverDrawn), null, 'no luma before the first frame');
     t = load({ gum: async (c) => both(c) });
     same(t.capture.strategies.list().map((x) => x.name), ['preferred', 'separately', 'basic']);
     let ran = '';
