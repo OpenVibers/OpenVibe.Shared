@@ -389,7 +389,7 @@
             `<a href="${esc(url)}"${url.replace(/\/+$/, '') === here ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join(''), fam.pages.length) : '';
 
         return `<div class="ovf-inner${compact ? ' ovf-inner--expanded' : ''}">
-            ${c.pulse === false ? '' : '<div class="ovf-pulse is-waiting" data-ovf-pulse aria-busy="true"></div>'}
+            ${c.pulse === false ? '' : '<div class="ovf-pulse is-waiting" data-ovf-pulse></div>'}
             <div class="ovf-cols">
                 <div class="ovf-col ovf-col--brand">
                     <a class="ovf-brand" href="/"><span class="ov-mark" data-size="38" data-wide></span><span>${esc(brand)}</span></a>
@@ -987,12 +987,17 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
         { const h = keptPulseHeight(); if (h) for (const el of _mounted.querySelectorAll('[data-ovf-pulse].is-waiting')) el.style.setProperty('--ovf-pulse-h', `${h}px`); }
         if (_online || _pulse) paintPulse();
         if (_pulseObserver) return;
-        if (typeof IntersectionObserver !== 'function') { readNetwork(); return; }
+        // 4.439.0: the slot says it is busy only while it is being read. It waits below the fold until the reader nears
+        // it, and said aria-busy from the first paint: a screen reader heard a loading region that was not loading, and
+        // the desk agent's "is the page ready" check waited out every page (143 of 400 page loads held 5 s).
+        const reading = () => { for (const el of _mounted.querySelectorAll('[data-ovf-pulse].is-waiting')) el.setAttribute('aria-busy', 'true'); };
+        if (typeof IntersectionObserver !== 'function') { reading(); readNetwork(); return; }
         _pulseObserver = new IntersectionObserver((entries) => {
             const seen = entries.some(e => e.isIntersecting);
             clearInterval(_pulseTimer);
             _pulseTimer = null;
             if (!seen) return;
+            reading();
             readNetwork();
             _pulseTimer = setInterval(readNetwork, PULSE_MS);
         }, { rootMargin: '200px 0px' });
