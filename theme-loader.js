@@ -416,7 +416,8 @@
     const MOTION_CSS = ':where(html){--ov-move:1}html[data-ov-motion=reduced]{--ov-move:' + CALM_MOVE + ';scroll-behavior:auto!important}html[data-ov-motion=off]{--ov-move:0}'
         + 'html[data-ov-motion=off] *:not([data-fx-demo] *),html[data-ov-motion=off] *:not([data-fx-demo] *)::before,html[data-ov-motion=off] *:not([data-fx-demo] *)::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}'
         + 'html[data-ov-motion=off]::view-transition-group(*),html[data-ov-motion=off]::view-transition-old(*),html[data-ov-motion=off]::view-transition-new(*){animation-duration:.001ms!important}'
-        + 'html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}';
+        + 'html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}'
+        + '[data-ov-offscreen],[data-ov-offscreen]::before,[data-ov-offscreen]::after{animation-play-state:paused!important}';
     const _paced = typeof WeakSet === 'function' ? new WeakSet() : null;
     let _pacedN = 0;
     function paceLoops(scope) {
@@ -437,6 +438,33 @@
     if (typeof document !== 'undefined' && document.addEventListener) {
         document.addEventListener('animationstart', function (e) { if (document.documentElement.getAttribute('data-ov-motion') === 'reduced') paceLoops(e.target); }, true);
     }
+    // 4.441.0 (the owner, 12-15: "improve resource usage overall on any pages"): an endless CSS animation off screen
+    // pauses until it is 200 px from view. Chrome runs only what it paints on the GPU, so each loop off screen (a rail's
+    // loading tail, a name effect lower down, a glow below the fold) made the page restyle every frame: Live's phone
+    // home, 452 restyled frames in 8 s, 87 with them paused. Nobody sees a paused one. Listed now and then, not per
+    // frame (listing costs a style pass); a gone element is let go.
+    (function offscreenLoops() {
+        if (typeof document === 'undefined' || typeof IntersectionObserver !== 'function' || typeof document.getAnimations !== 'function') return;
+        const A = 'data-ov-offscreen', watched = new Set();
+        const io = new IntersectionObserver(function (es) {
+            es.forEach(function (e) { if (e.isIntersecting) e.target.removeAttribute(A); else e.target.setAttribute(A, ''); });
+        }, { rootMargin: '200px 0px' });
+        let n = 0;
+        function scan() {
+            if (!document.hidden) {
+                try {
+                    watched.forEach(function (t) { if (!t.isConnected) { io.unobserve(t); watched.delete(t); } });
+                    document.getAnimations().forEach(function (a) {
+                        const fx = a.effect, t = fx && fx.target;
+                        if (!t || watched.has(t) || !a.animationName || a.playState !== 'running' || fx.getTiming().iterations !== Infinity) return;
+                        watched.add(t); io.observe(t);
+                    });
+                } catch (e) { /* no Web Animations here */ }
+            }
+            setTimeout(scan, ++n < 2 ? 3500 : 10000);
+        }
+        setTimeout(scan, 1500);
+    })();
     function readDisplay() {
         const out = { motion: 'auto', text: '100', seasonal: 'on', scheme: 'manual', contrast: 'normal', font: 'default', colors: 'default', oled: 'off', icons: 'auto', window: 'glass', clock: 'auto', tz: 'auto' };
         try { const d = JSON.parse(localStorage.getItem(DISPLAY_KEY) || 'null') || {}; for (const k in DISPLAY_OPTS) if (okDisplay(k, d[k])) out[k] = String(d[k]); } catch (e) { /* */ }
