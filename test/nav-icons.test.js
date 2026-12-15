@@ -23,7 +23,8 @@ const ICONS = require('../nav-icons');
 // redraw (UI notes #963 #964); measured 68.2.
 // 68.0 KB (4.430.0, 2026-12-13): the skip link's theme ink and the regenerated sibling hashes (ov-wallet.css changed);
 // CI's brotli measured just over 67.9. Was 67.9 KB (4.426.0, 2026-12-13: ov-capture.js's hashes).
-const NAVBAR_BROTLI_BUDGET = 68.3 * 1024;   // was 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)
+// 68.7 KB (4.437.0, 2026-12-15): the bar solid while a menu is open (4.436.0) and the site word 2 px from the mark on a phone; CI measured 68.3.
+const NAVBAR_BROTLI_BUDGET = 68.7 * 1024;   // was 68.3 KB (4.434.0); before that 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 67.0 * 1024;   // 67.0 KB (4.393.0, 2026-12-11: Vibes keep their cents in the folded pill at par, 4.00 never 4; CI measured 66.7; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 66.6 * 1024;   // 66.6 KB (4.388.0, 2026-12-09: "Skip to content" as the first Tab on every page (UI notes #365-#367); measured 66.2; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 65.6 * 1024;   // 65.6 KB (4.383.0, 2026-12-09: navbar.js loads kit-web.js for kit markup and ov-emotes.js for emote words; measured 65.1; budgets grow for a feature)
