@@ -13,11 +13,18 @@
     and a separator never outlives the site name a narrow card hides (it left "· 12 min ago");
   - the site mark in a card's head is 22 px on its tile (18 px, without the tile, was hard to see);
   - a stream reads "Alex went live" with the OV mark, its time apart on the right, and wraps rather than cutting "…";
-  - a video, clip or stream's people say "watched".
+  - a video, clip or stream's people say "watched";
+  - a run of videos, clips or pictures ("Alex posted 2 videos") is its pictures two a row, each with its length, instead
+    of the first one large and then every one again as a row; one shared title is said once; pointing at a picture
+    points the card's link at it, so each opens its own page;
+  - "OpenVibe right now" in a narrow card is a column of rows (heading and words left, the number and its trend right),
+    not two tiles a row with every heading broken over two lines; its head shows Report's mark once;
+  - a run of deals is two columns by the card's own width (it was the screen's: a 260 px column showed "Ne…" four
+    times), each name on up to two lines.
 - **A section's heading never sits on what it heads** (Cam's Questions: "bad spacing cluttered"): what follows a
   heading with no lede, or a heading row, keeps 16 px of its own, whatever a site does to its headings' margins.
   openvibe.design rule section-heading-room.
-- Tests `feed-cards-names-chrome`, `showcase-heading-room`; `menu-feed-fit` follows the wrapping line.
+- Tests `feed-cards-names-chrome`, `feed-cards-compact-chrome`, `showcase-heading-room`; `menu-feed-fit` follows the wrapping line.
 
 ## 4.437.0 - 2026-12-15
 
