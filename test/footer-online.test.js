@@ -97,7 +97,10 @@ assert.ok(!f.onlineHTML(f.cleanOnline({ ...read, counts: [], items: [] })).inclu
 // The slot stays in the footer; the strip is read from /api/frame/online, with the old line as the fallback.
 // The slot keeps its place while it waits (11-28: it appeared under a reader's eyes and pushed the footer down, the Live
 // home's narrow-window CLS ~0.39): a waiting box, not hidden; a failed read takes it away; a painted strip keeps its height.
-assert.ok(f.buildHTML({ service: 'live', variant: 'full' }).includes('<div class="ovf-pulse is-waiting" data-ovf-pulse aria-busy="true"></div>'), 'the strip slot, waiting in its place');
+assert.ok(f.buildHTML({ service: 'live', variant: 'full' }).includes('<div class="ovf-pulse is-waiting" data-ovf-pulse></div>'), 'the strip slot, waiting in its place');
+// 4.439.0: busy only while it is read (it waits below the fold; a loading region that is not loading held agents' ready checks).
+assert.ok(!/data-ovf-pulse aria-busy/.test(f.buildHTML({ service: 'live', variant: 'full' })), 'not busy before it is read');
+assert.ok(/reading\(\);\s*readNetwork\(\);/.test(SRC) && SRC.includes("el.setAttribute('aria-busy', 'true')"), 'busy once the reader nears it and the read starts');
 assert.ok(SRC.includes('.ovf-pulse.is-waiting{min-height:var(--ovf-pulse-h,96px)'), 'its height is kept while it waits');
 assert.ok(SRC.includes("}).catch(() => { pulseFailed(); });") && SRC.includes("if (!p || typeof p !== 'object') { pulseFailed(); return; }"), 'a failed read takes the box away');
 assert.ok(/requestAnimationFrame\(\(\) => \{? ?keepPulseHeight\(el\)/.test(SRC) && SRC.includes("sessionStorage.setItem(PULSE_H_KEY"), 'the painted height is remembered for the next page');

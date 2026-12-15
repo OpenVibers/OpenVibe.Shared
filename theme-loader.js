@@ -547,8 +547,12 @@
         const bar = document.createElement('div');
         bar.id = 'ov-try-bar';
         bar.setAttribute('role', 'status');
-        // Under the navbar, clear of composers (4.429.0, UI notes #736 #743).
-        bar.style.cssText = 'position:fixed;left:0;right:0;margin:0 auto;width:max-content;top:calc(env(safe-area-inset-top,0px) + var(--ovnav-h,56px) + 8px);z-index:2147483000;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:4px 4px 4px 16px;border-radius:999px;border:1px solid var(--border-light,var(--border,#2c3d5c));background:var(--bg-card,#131c2e);color:var(--text-primary,#e6edf7);box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 14px/1.3 var(--ov-font,system-ui,sans-serif)';
+        // Under the navbar, clear of composers (4.429.0, UI notes #736 #743). 4.439.0 (Codex's UI notes 12-13..15: on a phone
+        // the floating bar lay over each page's first row, Design's "Change your theme" among them, and a tap there
+        // pressed Use it): the bar takes its own room in the page, right after the navbar, and stays stuck under the
+        // navbar as the page scrolls. Nothing starts under it.
+        const LOOK = 'display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:4px 4px 4px 16px;border-radius:999px;border:1px solid var(--border-light,var(--border,#2c3d5c));background:var(--bg-card,#131c2e);color:var(--text-primary,#e6edf7);box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 14px/1.3 var(--ov-font,system-ui,sans-serif)';
+        bar.style.cssText = 'position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--ovnav-h,56px) + 8px);margin:8px auto;width:max-content;z-index:2147483000;' + LOOK;
         const label = document.createElement('span');
         label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0';
         label.textContent = 'Trying ' + t.name;
@@ -568,14 +572,15 @@
             save(t.id, t.vars);
             const done = document.createElement('div');
             done.setAttribute('role', 'status');
-            done.style.cssText = bar.style.cssText + ';padding:12px 18px';
+            done.style.cssText = 'position:fixed;left:0;right:0;margin:0 auto;width:max-content;top:calc(env(safe-area-inset-top,0px) + var(--ovnav-h,56px) + 8px);z-index:2147483000;' + LOOK + ';padding:12px 18px';
             done.textContent = t.name + ' is your theme now, on every OpenVibe site.';
             document.body.appendChild(done);
             setTimeout(function () { done.remove(); }, 3500);
         });
         stop.addEventListener('click', function () { stopTry(true); });
         bar.append(label, use, stop);
-        document.body.appendChild(bar);
+        const mount = document.getElementById('navbar-mount');
+        if (mount && mount.parentNode === document.body) mount.after(bar); else document.body.prepend(bar);
     }
 
     // ── The look travels (4.64.0): each domain keeps its own copy, so a click to another OpenVibe site carries ?ov_look=

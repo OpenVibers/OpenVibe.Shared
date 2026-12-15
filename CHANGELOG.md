@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.439.0 - 2026-12-15
+
+- **The "Trying <theme>" bar takes its own room** (Codex's UI notes, 12-13..15: on a phone the floating bar lay over each
+  page's first row, Design's "Change your theme" among them, and a tap there pressed Use it). It is now in the page, right
+  after the navbar (`#navbar-mount`, else the top of the page), sticky under the navbar as the page scrolls; nothing starts
+  under it. Its "is your theme now" note still floats for 3.5 s.
+- **The footer's network strip says it is busy only while it is read.** It waits below the fold until the reader nears
+  it, and said `aria-busy="true"` from the first paint: a screen reader heard a loading region that was not loading, and
+  the desk agent's "is the page ready" check waited out every page (143 of 400 page loads held 5 s).
+- Tests: `theme-try-bar-clear-chrome` (the page's first line starts under the bar, with a fixed navbar and an in-flow
+  one), `footer-online`.
+
 ## 4.438.0 - 2026-12-15
 
 - **The feed's people and streams, on every site and in the menu's Feed** (the owner on Live's home feed: "add name
