@@ -27,6 +27,18 @@
         const m = /^openvibe\.([a-z]+)$/.exec(h);
         return m ? `OpenVibe.${m[1].charAt(0).toUpperCase()}${m[1].slice(1)}` : h;
     };
+    // A result's type as a word (Search's document types).
+    const KIND = { paste: 'Paste', thread: 'Thread', post: 'Post', vod: 'Video', video: 'Video', clip: 'Clip', tld: 'Domain', place: 'Place', product: 'Product', deal: 'Deal', page: 'Page', channel: 'Channel', game: 'Game', job: 'Job', recipe: 'Recipe', pic: 'Picture', meme: 'Meme', track: 'Song', episode: 'Episode' };
+    const ago = (t) => {
+        if (!t) return '';
+        const d = (Date.now() - t) / 86400000;
+        if (d < 1) return 'today';
+        if (d < 2) return 'yesterday';
+        if (d < 30) return `${Math.floor(d)} days ago`;
+        if (d < 365) return `${Math.floor(d / 30)} mo ago`;
+        return `${Math.floor(d / 365)} y ago`;
+    };
+    const count = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K` : String(n));
     const CSS = `
 .ovrl[hidden], .ovrl:empty { display: none; }
 .ovrl { margin: 18px 0 6px; }
@@ -38,8 +50,18 @@
 .ovrl-card:focus-visible { outline: 2px solid var(--accent, #4f8cff); outline-offset: 2px; }
 .ovrl-pic { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--accent, #4f8cff) 12%, transparent); color: var(--text-secondary, #96a7c2); font-size: 12px; font-weight: 700; }
 .ovrl-pic > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ovrl-pic { position: relative; }
+.ovrl-pic.is-text { place-items: center start; padding: 10px 12px; box-sizing: border-box; text-align: left; background: color-mix(in srgb, var(--accent, #4f8cff) 9%, var(--bg-secondary, #182235)); }
+.ovrl-quote { font-size: 12.5px; line-height: 1.35; color: var(--text-primary, #e6edf7); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ovrl-quote::before { content: '\\201C'; color: var(--accent-light, var(--accent, #4f8cff)); font-weight: 800; margin-right: 2px; }
+.ovrl-big { justify-self: center; font-size: 15px; font-weight: 800; letter-spacing: .02em; color: var(--accent-light, var(--accent, #6ea8ff)); }
+.ovrl-kind { position: absolute; left: 6px; bottom: 6px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; background: rgb(0 0 0 / .62); }
+.ovrl-pic.is-text .ovrl-kind { display: none; }
+.ovrl-by { display: flex; align-items: center; gap: 6px; padding: 0 2px; min-width: 0; font-size: 12px; font-weight: 650; color: var(--text-primary, #e6edf7); }
+.ovrl-by > img { width: 18px; height: 18px; border-radius: 50%; flex: none; object-fit: cover; }
+.ovrl-by > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovrl-t { padding: 0 2px; font-size: 13.5px; font-weight: 650; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.ovrl-s { padding: 0 2px; font-size: 12px; color: var(--text-secondary, #96a7c2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovrl-s { padding: 0 2px; font-size: 12px; line-height: 1.35; color: var(--text-secondary, #96a7c2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 @keyframes ovrl-in { from { opacity: 0; transform: translateY(calc(6px * var(--ov-move, 1))); } }
 html[data-ov-motion="off"] .ovrl-card { animation: none; transition: none; }
 `;
@@ -62,7 +84,15 @@ html[data-ov-motion="off"] .ovrl-card { animation: none; transition: none; }
             const host = u.hostname.toLowerCase().replace(/^www\./, '');
             if (!/(^|\.)openvibe\.[a-z]+$/.test(host) || (own && host === own) || u.href === here || seen.has(u.href)) continue;
             seen.add(u.href);
-            out.push({ url: u.href, title: r.title.replace(/\s+/g, ' ').trim().slice(0, 140), site: SITE_NAME(host), image: typeof r.image === 'string' && MEDIA.test(r.image) ? r.image : '' });
+            const title = r.title.replace(/\s+/g, ' ').trim().slice(0, 140);
+            const snippet = typeof r.snippet === 'string' ? r.snippet.replace(/\s+/g, ' ').trim().slice(0, 180) : '';
+            // 4.440.0: what it is, when, and (once the index carries them) who posted it and how many saw it.
+            const author = r.author && typeof r.author === 'object' && typeof r.author.name === 'string' && r.author.name.trim()
+                ? { name: r.author.name.trim().slice(0, 60), avatar: typeof r.author.avatar === 'string' && MEDIA.test(r.author.avatar) ? r.author.avatar : '' } : null;
+            const views = r.views != null && Number.isFinite(Number(r.views)) && Number(r.views) >= 0 ? Math.round(Number(r.views)) : null;
+            out.push({ url: u.href, title, site: SITE_NAME(host), image: typeof r.image === 'string' && MEDIA.test(r.image) ? r.image : '',
+                kind: KIND[String(r.type || '')] || '', snippet: snippet.toLowerCase() === title.toLowerCase() ? '' : snippet,
+                at: Date.parse(String(r.published_at || '')) || 0, author, views });
             if (out.length >= limit) break;
         }
         return out;
@@ -80,12 +110,28 @@ html[data-ov-motion="off"] .ovrl-card { animation: none; transition: none; }
             const li = el('li');
             const a = el('a', 'ovrl-card'); a.href = it.url; a.rel = 'noopener';
             const pic = el('span', 'ovrl-pic');
+            // 4.440.0 (the owner, 12-15: "previews don't work"): no picture is a text preview, the result's own words (or
+            // what it is, large), not its site's name in an empty box.
+            const textPreview = () => {
+                pic.classList.add('is-text');
+                pic.textContent = '';
+                pic.appendChild(it.snippet ? el('span', 'ovrl-quote', it.snippet) : el('span', 'ovrl-big', it.kind || it.site));
+            };
             if (it.image) {
                 const img = document.createElement('img'); img.src = it.image; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
-                img.addEventListener('error', () => { img.remove(); pic.textContent = it.site; }, { once: true });
+                img.addEventListener('error', () => { img.remove(); textPreview(); }, { once: true });
                 pic.appendChild(img);
-            } else pic.textContent = it.site;
-            a.append(pic, el('span', 'ovrl-t', it.title), el('span', 'ovrl-s', it.site));
+                if (it.kind) pic.appendChild(el('span', 'ovrl-kind', it.kind));
+            } else textPreview();
+            a.append(pic, el('span', 'ovrl-t', it.title));
+            if (it.author) {
+                const by = el('span', 'ovrl-by');
+                if (it.author.avatar) { const f = document.createElement('img'); f.src = it.author.avatar; f.alt = ''; f.loading = 'lazy'; f.referrerPolicy = 'no-referrer'; f.addEventListener('error', () => f.remove(), { once: true }); by.appendChild(f); }
+                by.appendChild(el('span', '', it.author.name));
+                a.appendChild(by);
+            }
+            const meta = [it.kind && !it.image ? it.kind : '', it.site, it.views != null ? `${count(it.views)} view${it.views === 1 ? '' : 's'}` : '', ago(it.at)].filter(Boolean);
+            a.appendChild(el('span', 'ovrl-s', meta.join(' · ')));
             li.appendChild(a); row.appendChild(li);
         }
         place.appendChild(row);

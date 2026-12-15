@@ -471,7 +471,9 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
     // discussion's own page is a quiet icon button in the head, not a line with a text arrow under everything.
     // The same discussion as a forum thread on OpenVibe.Community, named so people see there is one (the owner, 12-05:
     // "interconnected with the forum … go on to the forum thread version"); it was an unlabeled icon.
-    const community = threadUrl && forumLink ? `<a class="ovc-open" href="${esc(threadUrl)}" title="Open this discussion on OpenVibe.Community"><i class="ovg-fill" data-ov-icon="open" aria-hidden="true"></i><span>Forum thread</span></a>` : '';
+    // 4.440.0 (the owner, 12-15, on a phone: "icon only"): a round icon button; its words stay for screen readers and as
+    // its tooltip.
+    const community = threadUrl && forumLink ? `<a class="ovc-open" href="${esc(threadUrl)}" title="Open this discussion on OpenVibe.Community" aria-label="Open this discussion as a forum thread on OpenVibe.Community"><i class="ovg-fill" data-ov-icon="open" aria-hidden="true"></i><span class="ovc-sr">Forum thread</span></a>` : '';
     return `<section class="ovc-thread${forum ? ' ovc-thread--forum' : ''}" id="comments" data-ovc-thread><div class="ovc-head"><h2>Comments${count ? ` <span class="ovc-count">${count.toLocaleString('en-US')}</span>` : ''}</h2>${order}${community}</div>${error ? `<p role="alert">${esc(error)}</p>` : ''}${!hasReplySlot ? `<div data-ovc-composer-slot>${composer_html()}</div>` : ''}${comments.length ? `<div class="ovc-list">${comments.map((c, i) => comment(c, null, forum ? String(i + 1) : '')).join('')}</div>` : (signedIn ? `<p class="ovc-none">${EMPTY_MARK}<span>No comments yet. Say the first thing.</span></p>` : '')}${next}</section>`;
 }
 
