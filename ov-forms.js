@@ -97,26 +97,37 @@
         };
     }
 
-    function enhanceOne(s) {
-        if (done.has(s) || skip(s)) return;
-        const st = { s, id: `ov-sel-${++uid}` };
-        done.set(s, st);
+    // 4.443.0 (the owner, 12-15: "improve resource usage overall on any pages"): what a select's button copies is read
+    // for every new select first, then the buttons are built, so a batch costs one layout, not one per select. Live's
+    // phone channel page holds five hidden selects; each read after the previous button went in forced a full layout of
+    // a 5,700-element page (about 350 ms each on a mid phone), and phones logged hangs of seconds inside this file.
+    const KEEP = ['margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'flex', 'flex-basis', 'flex-grow', 'flex-shrink', 'align-self', 'justify-self',
+        'grid-column', 'grid-row', 'order', 'max-width', 'vertical-align', 'font-size', 'border-radius'];
+    function measure(s) {
         const cs = root.getComputedStyle(s);
+        const keep = {};
+        for (const p of KEEP) keep[p] = cs.getPropertyValue(p);
         const parent = s.parentElement;
+        const pcs = parent ? root.getComputedStyle(parent) : null;
+        return { keep, display: cs.display, pw: parent ? parent.clientWidth - parseFloat(pcs.paddingLeft || 0) - parseFloat(pcs.paddingRight || 0) : 0, ow: s.offsetWidth, oh: s.offsetHeight };
+    }
+
+    function enhanceOne(s, m) {
+        if (done.has(s) || skip(s)) return;
+        if (!m) m = measure(s);
+        const st = { s, id: `ov-sel-${++uid}`, display: m.display };
+        done.set(s, st);
         // The button takes the select's place in the layout: its box, its margins, its share of a row or a grid.
         const btn = el('button', 'ov-sel', { type: 'button', id: `${st.id}-btn`, 'aria-haspopup': 'listbox', 'aria-expanded': 'false' });
         btn.innerHTML = `<span class="ov-sel-value"></span><span class="ov-sel-chev">${CHEVRON}</span>`;
-        const keep = ['margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'flex', 'flex-basis', 'flex-grow', 'flex-shrink', 'align-self', 'justify-self',
-            'grid-column', 'grid-row', 'order', 'max-width', 'vertical-align', 'font-size', 'border-radius'];
-        for (const p of keep) { const v = cs.getPropertyValue(p); if (v && v !== 'auto' && v !== 'normal' && v !== '0px' && v !== 'none') btn.style.setProperty(p, v); }
-        if (cs.display === 'block' || cs.display === 'flex' || cs.display === 'grid') btn.classList.add('is-block');
+        for (const p of KEEP) { const v = m.keep[p]; if (v && v !== 'auto' && v !== 'normal' && v !== '0px' && v !== 'none') btn.style.setProperty(p, v); }
+        if (m.display === 'block' || m.display === 'flex' || m.display === 'grid') btn.classList.add('is-block');
         const bare = s.dataset.ovSelect === 'bare';
         if (bare) btn.classList.add('is-bare');
-        const pw = parent ? parent.clientWidth - parseFloat(root.getComputedStyle(parent).paddingLeft || 0) - parseFloat(root.getComputedStyle(parent).paddingRight || 0) : 0;
-        if (s.offsetWidth && pw && s.offsetWidth >= pw - 1 && !bare) btn.classList.add('is-full');
-        else if (s.offsetWidth && !bare) btn.style.minWidth = `${s.offsetWidth}px`;
+        if (m.ow && m.pw && m.ow >= m.pw - 1 && !bare) btn.classList.add('is-full');
+        else if (m.ow && !bare) btn.style.minWidth = `${m.ow}px`;
         // Inside an .ov-field the field's own height rules (44 px, the same as its text inputs); elsewhere the select's.
-        if (s.offsetHeight && !s.closest('.ov-field') && !bare) btn.style.minHeight = `${s.offsetHeight}px`;
+        if (m.oh && !s.closest('.ov-field') && !bare) btn.style.minHeight = `${m.oh}px`;
         if (s.className) btn.dataset.from = s.className.slice(0, 120);
         s.insertAdjacentElement('afterend', btn);
         s.classList.add('ov-sel-native');
@@ -183,7 +194,10 @@
             btn.classList.toggle('is-empty', !it || it.value === '');
         }
         btn.disabled = s.disabled;
-        btn.hidden = s.hidden || root.getComputedStyle(s).display === 'none';
+        // The first sync uses the display measured with the batch; later ones ask the page.
+        const display = st.display != null ? st.display : root.getComputedStyle(s).display;
+        st.display = null;
+        btn.hidden = s.hidden || display === 'none';
         if (s.validity && s.validity.valid) { btn.classList.remove('is-invalid'); btn.removeAttribute('aria-invalid'); btn.removeAttribute('title'); }
         if (s.required) btn.setAttribute('aria-required', 'true'); else btn.removeAttribute('aria-required');
     }
@@ -427,7 +441,10 @@
     function enhance(scope) {
         const base = scope && scope.querySelectorAll ? scope : doc;
         if (base.tagName === 'SELECT') { enhanceOne(base); return; }
-        Array.prototype.forEach.call(base.querySelectorAll('select'), enhanceOne);
+        // Read every new select, then build: one layout for the batch.
+        const todo = Array.prototype.filter.call(base.querySelectorAll('select'), (s) => !done.has(s) && !skip(s));
+        const measured = todo.map(measure);
+        todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
     }
     /** A slider's track is filled up to its thumb (4.259.0): --ov-fill, 0 to 1, which ov-forms.css reads. */

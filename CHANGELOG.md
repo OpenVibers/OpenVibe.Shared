@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.443.0 - 2026-12-15
+
+- **Custom selects cost one layout per batch, not one per select** (the owner: "improve resource usage overall on any
+  pages"). ov-forms.js read each select's size after the previous select's button had gone in, so every select forced
+  a full layout of the page. Live's phone channel page holds five hidden selects; on a 5,700-element page one layout
+  is about 350 ms at a mid phone's speed, and phones logged hangs of several seconds inside this file. It now reads
+  what every new select's button copies first (styles, display, widths), then builds the buttons; the first sync uses
+  the display it read. Test `ov-forms-one-layout-chrome` (every read before the first insert; it fails on 4.442.0).
+
 ## 4.442.0 - 2026-12-15
 
 - **Pages start close under the navbar** (the owner: "why so much empty/wasted space at the top of a lot of websites").
