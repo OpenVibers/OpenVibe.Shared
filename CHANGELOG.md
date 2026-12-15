@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.441.0 - 2026-12-15
+
+- **Endless animations off screen pause** (the owner: "improve resource usage overall on any pages"). The browser runs
+  on the graphics chip only what it draws, so every loop off screen (a rail's loading tail, a name effect lower down, a
+  glow below the fold) made the page restyle itself every frame. On Live's phone home that was 452 restyled frames in
+  8 seconds; with them paused, 87, and a third less time spent restyling. theme-loader.js marks such an element
+  `data-ov-offscreen` while it is more than 200 px from view, which pauses it and its `::before`/`::after`, and lets
+  it go when it leaves the page. On screen nothing changes, in any motion setting. Test `offscreen-loops-chrome`.
+- **The camera's darkness warning needs the picture to be dark all over** (the owner on Go Live: "too sensitive and
+  imprecise", then "still way too sensitive"). `OVCapture.light()` judged the average brightness alone, so a dim room
+  with a lit face or a window read "very dark". It now reads the brightest parts too (the 90th and 95th percentiles):
+  black only when even the brightest twentieth is under 12 of 255, dark only when the average is under 20 and the
+  brightest twentieth under 36. The rule is `OVCapture.lightOf()`, the same one Live's studio uses. Test
+  `capture-light-rule`.
+
 ## 4.440.0 - 2026-12-15
 
 - **"Elsewhere on OpenVibe" says what each card is** (the owner on openvibe.video: "previews don't work, add views + user

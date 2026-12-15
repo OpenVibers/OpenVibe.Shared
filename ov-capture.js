@@ -22,8 +22,10 @@
  *   OVCapture.light(source, onLight, { everyMs, holdMs })   → stop(): how much the camera sees (12-12: a phone streamed
  *                                                            five minutes of black, VOD 6908, and nobody was told).
  *                                                            source: a stream or a playing <video>; each everyMs
- *                                                            (1000) onLight({ luma 0–255, state, since }) where state is
- *                                                            'black' (luma under 6), 'dark' (under 28) or 'ok', said
+ *                                                            (1000) onLight({ luma 0–255, p90, state, since }) where
+ *                                                            state is OVCapture.lightOf's (4.441.0: black, its brightest
+ *                                                            twentieth under 12; dark, average under 20 and brightest
+ *                                                            twentieth under 36; else ok), said
  *                                                            only once it has held holdMs (3000); 'light' events too.
  *                                                            Nothing is read while the page is hidden (4.426.0), from
  *                                                            an ended or muted track, or before the first frame; from
@@ -93,6 +95,11 @@
         enumerate: () => nav().mediaDevices.enumerateDevices(),
         /** The picture's mean brightness (0–255) from a 32 × 18 copy of the frame; null while there is no frame. */
         luma(video, canvas) {
+            const st = parts.lumaStats(video, canvas);
+            return st ? st.mean : null;
+        },
+        /** The same copy as { mean, p90, p95 } (0–255): its average and how bright its brightest tenth and twentieth are. */
+        lumaStats(video, canvas) {
             if (!video || !video.videoWidth || !canvas) return null;
             // 4.435.0: a video that has its size but no frame yet (readyState under HAVE_CURRENT_DATA) draws nothing,
             // and nothing reads as black.
@@ -101,9 +108,27 @@
             if (!g) return null;
             try { g.drawImage(video, 0, 0, canvas.width, canvas.height); } catch { return null; }
             let px; try { px = g.getImageData(0, 0, canvas.width, canvas.height).data; } catch { return null; }
-            let sum = 0;
-            for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
-            return sum / (px.length / 4);
+            const v = [];
+            for (let i = 0; i < px.length; i += 4) v.push(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]);
+            if (!v.length) return null;
+            const mean = v.reduce((a, b) => a + b, 0) / v.length;
+            v.sort((a, b) => a - b);
+            const at = (q) => v[Math.min(v.length - 1, Math.floor(q * v.length))];
+            return { mean, p90: at(0.9), p95: at(0.95) };
+        },
+        /**
+         * Black, dark or ok (4.441.0; the owner on Live's Go Live: "dark detector is too sensitive and imprecise": a dim room
+         * with his face and a lit wall plainly visible averaged under 28 and was called very dark). What is lit decides,
+         * not the average alone: black when the brightest twentieth is still under 12 (a covered lens), dark when the
+         * average is under 20 and the brightest twentieth under 36 (nothing lit, not even a face). A plain number is an
+         * average only.
+         */
+        lightOf(v) {
+            const st = typeof v === 'number' ? { mean: v, p90: null, p95: null } : (v || {});
+            if (!Number.isFinite(st.mean)) return 'ok';
+            if (st.p95 != null ? st.p95 < 12 : st.mean < 6) return 'black';
+            if (st.mean < 20 && (st.p95 == null || st.p95 < 36)) return 'dark';
+            return 'ok';
         },
         light(source, onLight, o = {}) {
             const d = doc();
@@ -146,13 +171,14 @@
                 }
                 if (fromStream && !cur) { seen = ''; return; }
                 if (cur && (cur.readyState !== 'live' || cur.muted)) { seen = ''; return; }
-                const luma = parts.luma(video, canvas);
-                if (luma == null) return;
-                const state = luma < 6 ? 'black' : luma < 28 ? 'dark' : 'ok';
+                const st = parts.lumaStats(video, canvas);
+                if (st == null) return;
+                const luma = st.mean;
+                const state = parts.lightOf(st);
                 const now = Date.now();
                 if (state !== seen) { seen = state; seenAt = now; }
                 if (state !== said && now - seenAt >= holdMs) { said = state; }
-                if (said) { const detail = { luma: Math.round(luma * 10) / 10, state: said, since: seenAt }; onLight(detail); emit('light', detail); }
+                if (said) { const detail = { luma: Math.round(luma * 10) / 10, p90: Math.round(st.p90), state: said, since: seenAt }; onLight(detail); emit('light', detail); }
             };
             const timer = root.setInterval(tick, everyMs);
             tick();
@@ -639,6 +665,7 @@
         devices: () => parts.enumerate(),
         meter: (stream, onLevel) => parts.meter(stream, onLevel),
         light: (source, onLight, o) => parts.light(source, onLight, o),
+        lightOf: (v) => parts.lightOf(v),
         network: () => parts.network(),
         can() {
             const md = nav().mediaDevices || {};
