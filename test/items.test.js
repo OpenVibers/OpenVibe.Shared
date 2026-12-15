@@ -63,7 +63,7 @@ const subjectOf = (i) => `usr_01JZ${String(i).padStart(22, '0')}`;
         const el = dd.getElementById('h');
         items.apply(el, { 'live.hat:hat': { definition_id: 'itd_2' } }, new Map(DEFS.map((d) => [d.id, { art: d.art, attributes: d.attributes }])));
         const img = el.previousElementSibling;
-        assert.ok(img && img.tagName === 'IMG' && img.className === 'ov-hat ov-hat-pulse ov-hat-art' && /\/o\/med_01M7HRYT3EGGC44SXYJBND319C$/.test(img.getAttribute('src')), `the crown is drawn (${img && img.outerHTML})`);
+        assert.ok(img && img.tagName === 'IMG' && img.className === 'ov-hat ov-hat-pulse ov-hat-art' && /\/o\/med_01M7HRYT3EGGC44SXYJBND319C\?w=64&fmt=webp$/.test(img.getAttribute('src')), `the crown is drawn, Media's 64 px WebP (4.439.0: the stored SVGs name xmlns twice) (${img && img.outerHTML})`);
     }
     delete DEFS[0].art.media_id;
     const cleo = document.getElementById('p');
@@ -71,7 +71,7 @@ const subjectOf = (i) => `usr_01JZ${String(i).padStart(22, '0')}`;
     assert.strictEqual(cleo.dataset.ovPxChars, '✦✧⋆');
     const dee = document.getElementById('d');
     const b = dee.previousElementSibling;
-    assert.ok(b && b.tagName === 'IMG' && b.className === 'ov-badge' && b.getAttribute('src') === 'https://openvibe.media/o/med_01JZ00000000000000000000B1' && b.getAttribute('alt') === '', 'Dee\'s community badge before her name');
+    assert.ok(b && b.tagName === 'IMG' && b.className === 'ov-badge' && b.getAttribute('src') === 'https://openvibe.media/o/med_01JZ00000000000000000000B1?w=64&fmt=webp' && b.getAttribute('alt') === '', 'Dee\'s community badge before her name');
     items.apply(dee, { 'network.badge:badge': { media_id: 'javascript:alert(1)' } });
     assert.ok(!(dee.previousElementSibling && dee.previousElementSibling.classList.contains('ov-badge')), 'a bad media id draws nothing, and the old badge is gone');
     items.burst(cleo);

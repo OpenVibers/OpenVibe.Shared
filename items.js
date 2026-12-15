@@ -125,7 +125,7 @@
         if (badge && MEDIA_ID.test(String(badge.media_id || '')) && el.parentNode) {
             const b = el.ownerDocument.createElement('img');
             b.className = 'ov-badge';
-            b.src = `${String((root.OpenVibeItemsConfig && root.OpenVibeItemsConfig.media) || 'https://openvibe.media').replace(/\/+$/, '')}/o/${badge.media_id}`;
+            b.src = `${String((root.OpenVibeItemsConfig && root.OpenVibeItemsConfig.media) || 'https://openvibe.media').replace(/\/+$/, '')}/o/${badge.media_id}?w=64&fmt=webp`;
             b.alt = '';
             b.width = 16; b.height = 16;
             b.setAttribute('loading', 'lazy');
@@ -147,7 +147,9 @@
             if (hatArt) {
                 h = el.ownerDocument.createElement('img');
                 h.className = `${cls} ov-hat-art`;
-                h.src = `${String((root.OpenVibeItemsConfig && root.OpenVibeItemsConfig.media) || 'https://openvibe.media').replace(/\/+$/, '')}/o/${hatArt}`;
+                // 4.439.0: Media's 64 px WebP of the drawing, never its own SVG: 120 of Live's item drawings name xmlns twice
+                // on <svg>, which a browser refuses to draw (every hat fell back to its emoji); Media's copies are repaired.
+                h.src = `${String((root.OpenVibeItemsConfig && root.OpenVibeItemsConfig.media) || 'https://openvibe.media').replace(/\/+$/, '')}/o/${hatArt}?w=64&fmt=webp`;
                 h.alt = '';
                 h.width = 16; h.height = 16;
                 h.setAttribute('loading', 'lazy');

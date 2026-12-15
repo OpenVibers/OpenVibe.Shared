@@ -9,8 +9,11 @@
 - **The footer's network strip says it is busy only while it is read.** It waits below the fold until the reader nears
   it, and said `aria-busy="true"` from the first paint: a screen reader heard a loading region that was not loading, and
   the desk agent's "is the page ready" check waited out every page (143 of 400 page loads held 5 s).
+- **Hats and badges beside names are drawn again** (the owner: "Broken icons"). 120 of Live's item drawings in Media name
+  `xmlns` twice on `<svg>`, which a browser refuses to draw, so every hat fell back to its emoji. items.js asks for
+  Media's 64 px WebP of the drawing (Media repairs the attribute when it makes one), for hats and community badges.
 - Tests: `theme-try-bar-clear-chrome` (the page's first line starts under the bar, with a fixed navbar and an in-flow
-  one), `footer-online`.
+  one), `footer-online`, `items`.
 
 ## 4.438.0 - 2026-12-15
 
