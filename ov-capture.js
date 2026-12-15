@@ -25,7 +25,10 @@
  *                                                            (1000) onLight({ luma 0–255, state, since }) where state is
  *                                                            'black' (luma under 6), 'dark' (under 28) or 'ok', said
  *                                                            only once it has held holdMs (3000); 'light' events too.
- *                                                            Nothing is read while the page is hidden (4.426.0).
+ *                                                            Nothing is read while the page is hidden (4.426.0), from
+ *                                                            an ended or muted track, or before the first frame; from
+ *                                                            a stream it follows the current video track, which a
+ *                                                            camera switch swaps (4.435.0).
  *   OVCapture.network()                                     → 'offline' | 'weak' | 'good' | '' (unknown).
  *   OVCapture.can()                                         → { camera, screen, record, secure }: what this browser
  *                                                            allows here, so a page can hide what it cannot do.
@@ -91,6 +94,9 @@
         /** The picture's mean brightness (0–255) from a 32 × 18 copy of the frame; null while there is no frame. */
         luma(video, canvas) {
             if (!video || !video.videoWidth || !canvas) return null;
+            // 4.435.0: a video that has its size but no frame yet (readyState under HAVE_CURRENT_DATA) draws nothing,
+            // and nothing reads as black.
+            if (typeof video.readyState === 'number' && video.readyState < 2) return null;
             const g = canvas.getContext('2d', { willReadFrequently: true });
             if (!g) return null;
             try { g.drawImage(video, 0, 0, canvas.width, canvas.height); } catch { return null; }
@@ -103,14 +109,23 @@
             const d = doc();
             if (!d || !source || typeof d.createElement !== 'function') return () => {};
             const everyMs = Math.max(250, Number(o.everyMs) || 1000), holdMs = Math.max(0, o.holdMs == null ? 3000 : Number(o.holdMs) || 0);
-            let video = source && typeof source.getVideoTracks === 'function' ? null : source;
-            let own = null;
-            if (!video) {
-                const track = source.getVideoTracks()[0];
-                if (!track) return () => {};
-                own = d.createElement('video'); own.muted = true; own.playsInline = true; own.srcObject = new root.MediaStream([track]);
+            const fromStream = typeof source.getVideoTracks === 'function';
+            let video = fromStream ? null : source;
+            let own = null, track = null;
+            // 4.435.0 (12-14, Live: "the stream's black when it isn't" after a camera flip): a camera switch swaps the
+            // track inside the same stream and stops the old one, so a copy bound once kept reading a stopped track, and
+            // a frame it never drew read as black. Each reading looks at the stream's current track and follows it.
+            const bind = (t) => {
+                track = t;
+                if (!own) { own = d.createElement('video'); own.muted = true; own.playsInline = true; }
+                own.srcObject = new root.MediaStream([t]);
                 try { const pl = own.play(); if (pl && pl.catch) pl.catch(() => {}); } catch { /* it plays once it can */ }
                 video = own;
+            };
+            if (fromStream) {
+                const first = source.getVideoTracks()[0];
+                if (!first) return () => {};
+                bind(first);
             }
             const canvas = d.createElement('canvas'); canvas.width = 32; canvas.height = 18;
             let said = '', seen = '', seenAt = 0;
@@ -119,6 +134,18 @@
                 // frame it never drew reads as black: no reading while hidden, and the hold starts again on return
                 // (12-13, Live: viewers were told "only black" over the owner's picture).
                 if (d.hidden) { seen = ''; return; }
+                // 4.435.0: the track it reads now; a new one starts the hold again, and an ended or muted one sends no
+                // frames to judge.
+                let cur = track;
+                if (fromStream) {
+                    cur = source.getVideoTracks()[0] || null;
+                    if (cur && cur !== track) { bind(cur); seen = ''; return; }
+                } else {
+                    const so = video.srcObject;
+                    cur = so && typeof so.getVideoTracks === 'function' ? so.getVideoTracks()[0] || null : null;
+                }
+                if (fromStream && !cur) { seen = ''; return; }
+                if (cur && (cur.readyState !== 'live' || cur.muted)) { seen = ''; return; }
                 const luma = parts.luma(video, canvas);
                 if (luma == null) return;
                 const state = luma < 6 ? 'black' : luma < 28 ? 'dark' : 'ok';
