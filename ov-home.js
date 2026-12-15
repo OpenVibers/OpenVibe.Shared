@@ -859,9 +859,16 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     }
     // A piece that is an element (the site's name) keeps its separator with it, so the two shrink or hide together (4.408.0).
     const joinMeta = (el, parts) => { parts.filter(Boolean).forEach((p, i) => {
-        if (typeof p === 'string') { if (i) el.append(document.createTextNode(' · ')); el.append(document.createTextNode(p)); return; }
+        // A separator is its own element (4.438.0), so it goes with a site name a narrow card hides (it was left: "· 12 min ago").
+        if (typeof p === 'string') { if (i) el.append(h('span', 'ovfd-sep', ' · ')); el.append(document.createTextNode(p)); return; }
         const w = h('span', 'ovfd-mp'); if (i) w.append(document.createTextNode('· ')); w.append(p); el.append(w);
     }); };
+    /** The OV mark at a size (ov-mark.js draws it when the feed is decorated), or the site's icon where the page has no ov-mark.js. */
+    function ovMarkEl(size, site) {
+        if (!root.OVMark || typeof root.OVMark.mount !== 'function') return siteIcon(site || 'ov', size);
+        const m = h('span', 'ov-mark ovfd-ovmark'); m.setAttribute('data-size', String(size)); m.setAttribute('aria-hidden', 'true');
+        return m;
+    }
     function siteIcon(site, size) {
         const s = h('span', 'ov-icon'); s.setAttribute('data-icon', site || 'ov'); s.setAttribute('data-size', String(size)); s.setAttribute('data-fx', 'none');
         return s;
@@ -2318,18 +2325,21 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
      * (a video, a picture, a post) stays a card; a busy room, people joining, a badge, a calendar entry, a wiki edit
      * and a stream that is over read better as a line.
      */
-    function actRow(c, { tile, title, what, icon, text, site = true }) {
+    function actRow(c, { tile, title, what, icon, mark, text, site = true }) {
         const a = h('a', `ovfd-act ovfd-k-${String(c.kind || '').replace(/[^a-z]/g, '')}`); a.href = safe(c.url);
         const body = h('span', 'ovfd-act-txt');
         body.append(h('b', '', String(title || c.title || '').slice(0, 200)));
         const meta = h('small', '');
-        if (icon) meta.append(glyph(icon));
+        if (mark) meta.append(mark); else if (icon) meta.append(glyph(icon));
         meta.append(document.createTextNode(' '));
-        // The words in one box that ellipsizes, so the views at the end are never the part cut (4.413.0: "👁 2" lost its 2
-        // at 390 when the site's name was long; bare text in a flex row cannot shrink).
+        // The words in one box that wraps, so the views at the end are never the part cut (4.413.0: "👁 2" lost its 2 at 390
+        // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting), and the
+        // time apart from them (the owner: "put time separate from the streamed text").
         const words = h('span', 'ovfd-act-mt');
-        joinMeta(words, [what, site ? siteNames(c) : '', when(c.at)]);
+        joinMeta(words, [what, site ? siteNames(c) : '']);
         meta.append(words);
+        const t = when(c.at);
+        if (t) meta.append(h('span', 'ovfd-act-when', t));
         // A line's views too (4.259.0: every card in the feed says how many saw it), at the end of its meta line.
         const seenBy = countsRow(c.counts).querySelector('.ovfd-views, [aria-label$="watched"]');
         if (seenBy) { seenBy.classList.add('ovfd-act-views'); meta.append(seenBy); }
@@ -2375,7 +2385,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         if (kind === 'stream') {
             const t = title.replace(/^.{1,60}? went live:?\s*/i, '');
             // 12-12 (the owner: "redundant"): a title that names the person needs no "Alex streamed" under it.
-            return actRow(c, { tile: faceOf(c), title: t || `${who} streamed`, what: who && !(t || '').includes(who) ? `${who} streamed` : '', icon: 'play' });
+            // 4.438.0 (the owner: "icon is too tiny … using lil OV logo icon … went OV Live"): the site's own mark and
+            // "went live", the site's name not again beside its mark.
+            return actRow(c, { tile: faceOf(c), title: t || `${who} went live`, what: who && !(t || '').includes(who) ? `${who} went live` : 'Went live', mark: ovMarkEl(16, c.site || 'live'), site: false });
         }
         return null;
     }
@@ -2485,8 +2497,42 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     const personOf = (c) => (c.actor && c.actor.name && !/^system$/i.test(String(c.actor.name)) ? c.actor : null);
     const FX = /^name-fx-[a-z]{2,24}$/;
     let itemsCss = false;
+    let itemsJs = null;
+    // Where this file came from, so a page that passes no o.sibling (Live's home feed) still finds items.js beside it.
+    const SELF_SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    const besideMe = (o, name) => {
+        if (o && typeof o.sibling === 'function') return o.sibling(name);
+        if (!SELF_SRC) return null;
+        try { return new URL(name, SELF_SRC).href; } catch { return null; }
+    };
+    /**
+     * openvibe-shared items.js (and items.css) beside this file, once a page (4.438.0, the owner: "add name effects to
+     * everything in feed across all websites and also the feed seen within the navbar menu, same universal … shared
+     * system"): the feed's names carry data-ov-subject, but only a page that had loaded items.js itself drew what people
+     * wear (Live's home did; the menu's Feed on every other site did not). → a promise that settles when it is there or not.
+     */
+    function loadItems(o) {
+        if (itemsJs) return itemsJs;
+        itemsJs = new Promise((done) => {
+            const js = typeof document !== 'undefined' ? besideMe(o, 'items.js') : null;
+            if (!js) { done(); return; }
+            if (!itemsCss && !document.querySelector('link[data-ov-items-css]')) {
+                itemsCss = true;
+                const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = besideMe(o, 'items.css'); l.setAttribute('data-ov-items-css', ''); document.head.append(l);
+            }
+            const prev = document.querySelector('script[data-ov-items]');
+            if (prev) { prev.addEventListener('load', () => done(), { once: true }); setTimeout(done, 5000); return; }
+            const sc = document.createElement('script'); sc.src = js; sc.async = true; sc.setAttribute('data-ov-items', '');
+            sc.onload = () => done(); sc.onerror = () => done();
+            document.head.append(sc);
+        });
+        return itemsJs;
+    }
     function nameOf(c, actor, o) {
         const name = h('b', 'ovfd-name', String(actor.name || '').slice(0, 60));
+        // 4.438.0 (the owner: "no need for the lowercase '@alex' under … have it use/read their display name formatting"):
+        // the name as they set it; their @handle is its tooltip, not a second line.
+        if (actor.handle && /^[A-Za-z0-9_.-]{1,40}$/.test(String(actor.handle))) name.title = `@${actor.handle}`;
         if (c.subject && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(String(c.subject))) name.setAttribute('data-ov-subject', String(c.subject));
         if (actor.fx && FX.test(String(actor.fx))) {
             name.classList.add('ov-fx', String(actor.fx));
@@ -2738,8 +2784,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         } else if (personOf(c)) {
             const p = personOf(c);
             who.append(nameOf(c, p, o));
-            meta.append(siteIcon(c.site || 'ov', 18), document.createTextNode(' '));
-            joinMeta(meta, [p.handle ? `@${String(p.handle).slice(0, 40)}` : '', siteNames(c), when(c.at)]);
+            meta.append(siteIcon(c.site || 'ov', 22), document.createTextNode(' '));
+            const sn = siteNames(c);
+            joinMeta(meta, [sn.textContent.trim() ? sn : '', when(c.at)]);
         } else {
             // Nobody behind it (a site's own card, or a picture whose author the feed does not know yet): the site's name,
             // then what it is and when, never "Community · Community".
@@ -2902,7 +2949,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     function peopleOf(kind, c) {
         const n = c.counts && Number(c.counts.people);
         if (!Number.isFinite(n) || n <= 0 || kind === 'report') return null;
-        const word = kind === 'work' ? (n === 1 ? 'job' : 'jobs') : kind === 'poll' ? 'voted' : kind === 'deal' ? (n === 1 ? 'deal' : 'deals') : kind === 'member' ? 'joined' : 'people';
+        // 4.438.0 (the owner, of "2 people": "improve the labeling, like 2 people what?"): a video, clip or stream says watched.
+        const word = kind === 'work' ? (n === 1 ? 'job' : 'jobs') : kind === 'poll' ? 'voted' : kind === 'deal' ? (n === 1 ? 'deal' : 'deals') : kind === 'member' ? 'joined'
+            : /^(video|clip|live|stream)$/.test(kind) ? 'watched' : 'people';
         const sp = h('span', ''); sp.setAttribute('aria-label', `${num(n)} ${word}`); sp.title = `${num(n)} ${word}`;
         sp.append(glyph(kind === 'work' ? 'briefcase' : kind === 'poll' ? 'check' : 'user'), document.createTextNode(`${count(n)} ${word}`));
         return sp;
@@ -3211,7 +3260,14 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const seen = seenCounter(o, el);
         const add = (x, card) => { if (!card) return; list.append(card); seen.watch(card, x && x.id); };
         // Names wear what their people wear (OpenVibe.Inventory through items.js, where the page has it).
-        const decorate = () => { wearSiteLines(list, o); try { if (root.OpenVibeItems && typeof root.OpenVibeItems.decorate === 'function') root.OpenVibeItems.decorate(list); } catch { /* names stay plain */ } };
+        const decorate = () => {
+            wearSiteLines(list, o);
+            try { if (root.OVMark && typeof root.OVMark.mount === 'function') root.OVMark.mount(list); } catch { /* the marks stay empty */ }
+            const run = () => { try { if (root.OpenVibeItems && typeof root.OpenVibeItems.decorate === 'function') root.OpenVibeItems.decorate(list); } catch { /* names stay plain */ } };
+            if (root.OpenVibeItems) { run(); return; }
+            // A page without items.js gets it, once, when the feed has someone to dress (loadItems, 4.438.0).
+            if (list.querySelector && list.querySelector('[data-ov-subject]')) loadItems(o).then(run);
+        };
         let query = '', searchSeq = 0;
         const loaded = [];
         const feedBase = `${o.frameBase || FRAME}/feed`;
@@ -3509,8 +3565,10 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 .ovfd-act .ovfd-face.is-site{border-radius:12px}
 .ovfd-act-txt{min-width:0;display:grid;gap:3px;padding-top:1px}
 .ovfd-act-txt b{font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.ovfd-act-txt small{display:flex;align-items:center;gap:5px;min-width:0;font-size:12px;color:var(--text-muted,#93a0b4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ovfd-act-txt small .ovfd-act-mt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovfd-act-txt small{display:flex;align-items:center;gap:5px;min-width:0;font-size:12px;color:var(--text-muted,#93a0b4)}
+.ovfd-act-txt small .ovfd-act-mt{min-width:0;flex:1 1 auto;overflow-wrap:anywhere;line-height:1.35}
+.ovfd-act-txt small .ovfd-act-when{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ovfd-act-txt small>.ov-icon{flex:none;width:18px;height:18px;overflow:hidden;border-radius:5px}
 .ovfd-act-txt small .ovfd-act-mt .ovfd-mp{margin-left:4px}
 .ovfd-act-txt small .ovfd-act-views{flex:none;display:inline-flex;align-items:center;gap:4px;margin-left:auto;padding-left:8px;font-weight:650;font-variant-numeric:tabular-nums}
 .ovfd-act-more{font-size:13px;line-height:1.45;color:var(--text-secondary,#a8b3c4);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -3551,8 +3609,8 @@ html[data-ov-motion=off] .ovfd-pulse-c{animation:none}
    site's face drawn as an app icon; lengths read as times. The Rundown has its own card: its mark, whom it is about, a
    ribbon on its picture, and the picture graded so it never reads as the stream's own card above it. */
 .ovfd-who small{gap:6px;font-size:12.5px}
-.ovfd-who small .ov-icon{position:relative;flex:none;width:18px;height:18px;overflow:hidden;border-radius:5px}
-.ovfd-who small .ov-icon .ovi-ring,.ovfd-who small .ov-icon .ovi-bg,.ovfd-who small .ov-icon .ovi-comet,.ovfd-who small .ov-icon .ovi-prog{display:none}
+.ovfd-who small .ov-icon{position:relative;flex:none;width:22px;height:22px;overflow:hidden;border-radius:6px}
+.ovfd-who small .ov-icon .ovi-ring,.ovfd-who small .ov-icon .ovi-comet,.ovfd-who small .ov-icon .ovi-prog{display:none}
 .ovfd-who small .ov-icon svg{position:absolute;left:-26%;top:-26%;width:152%;height:152%;transform:none!important}
 .ovfd-face{width:36px;height:36px}
 .ovfd-face.is-site{position:relative}
@@ -3653,7 +3711,8 @@ html[data-ov-motion=off] :is(.ovfd-chip,.ovfd-act-b){transition:none}
 .ovfd-who small{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;line-height:20px}
 .ovfd-who small .ov-icon{flex:none}
 .ovfd-who small .ovfd-mp{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-@container (max-width:300px){.ovfd-who small .ovfd-mp:has(.ovfd-sitename){display:none}}
+@container (max-width:300px){.ovfd-who small .ovfd-mp:has(.ovfd-sitename){display:none}.ovfd-who small .ovfd-mp:has(.ovfd-sitename)+.ovfd-sep{display:none}}
+.ovfd-sep{white-space:pre}
 .ovfd-who small[data-ovfd-site]{flex-wrap:wrap;row-gap:3px}
 .ovfd-media>.ovfd-livechip.is-over{position:absolute;top:10px;left:10px;z-index:2;margin:0;box-shadow:0 6px 16px -8px rgba(0,0,0,.7)}
 .ovfd-nameline>.ovfd-livechip{flex:none;margin-left:2px;padding:1px 7px;font-size:12px}

@@ -37,9 +37,11 @@ assert.match(home, /const t = Math\.min\(Date\.parse\(String\(\(x && x\.at\) \|\
     assert.strictEqual(dayStart(ahead), dayStart(now - 60 * 1000));
 }
 
-// The views stay whole: the words are one box that gives way.
-assert.match(home, /const words = h\('span', 'ovfd-act-mt'\);\n\s+joinMeta\(words, \[what, site \? siteNames\(c\) : '', when\(c\.at\)\]\);\n\s+meta\.append\(words\);/);
-assert.match(home, /\.ovfd-act-txt small \.ovfd-act-mt\{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
+// The views stay whole: the words are one box that gives way; since 4.438.0 it wraps rather than cutting with "…" (the
+// owner: "avoid '...' truncation"), and the time stands apart from it ("put time separate").
+assert.match(home, /const words = h\('span', 'ovfd-act-mt'\);\n\s+joinMeta\(words, \[what, site \? siteNames\(c\) : ''\]\);\n\s+meta\.append\(words\);\n\s+const t = when\(c\.at\);\n\s+if \(t\) meta\.append\(h\('span', 'ovfd-act-when', t\)\);/);
+assert.match(home, /\.ovfd-act-txt small \.ovfd-act-mt\{min-width:0;flex:1 1 auto;overflow-wrap:anywhere;line-height:1\.35\}/);
+assert.match(home, /\.ovfd-act-txt small \.ovfd-act-when\{flex:none;white-space:nowrap;/);
 assert.match(home, /\.ovfd-act-txt small \.ovfd-act-views\{flex:none;/, 'the views never shrink');
 
 // A glimpse's chip bar and examples are hidden for real (4.414.0: display:flex beat [hidden], an empty 16 px strip over the cards).

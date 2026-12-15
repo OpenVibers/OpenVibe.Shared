@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.438.0 - 2026-12-15
+
+- **The feed's people and streams, on every site and in the menu's Feed** (the owner on Live's home feed: "add name
+  effects to everything in feed across all websites and also the feed seen within the navbar menu", "no need for the
+  lowercase '@alex' under", "icon is too tiny … lil OV logo icon … went OV Live", "put time separate", "avoid '...'
+  truncation", "2 people what?"):
+  - items.js and items.css load beside ov-home.js, once, when the feed shows names with a subject, so every page dresses
+    them (before, only a page that had loaded items.js itself did); a page that passes no `o.sibling` finds them beside
+    the script;
+  - a card's head is the name as set (the @handle is its tooltip), then the site and the time: no second @handle line,
+    and a separator never outlives the site name a narrow card hides (it left "· 12 min ago");
+  - the site mark in a card's head is 22 px on its tile (18 px, without the tile, was hard to see);
+  - a stream reads "Alex went live" with the OV mark, its time apart on the right, and wraps rather than cutting "…";
+  - a video, clip or stream's people say "watched".
+- **A section's heading never sits on what it heads** (Cam's Questions: "bad spacing cluttered"): what follows a
+  heading with no lede, or a heading row, keeps 16 px of its own, whatever a site does to its headings' margins.
+  openvibe.design rule section-heading-room.
+- Tests `feed-cards-names-chrome`, `showcase-heading-room`; `menu-feed-fit` follows the wrapping line.
+
 ## 4.437.0 - 2026-12-15
 
 - **On a phone the site's word sits beside the mark.** The owner on Live: "move closer to OV logo". At 480 px and under,
