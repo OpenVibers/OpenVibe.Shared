@@ -5,6 +5,9 @@
 // the bottom, ?ov-try=abyss shows the bar under the navbar, the composer's field and button answer a tap at their centres,
 // and the bar's own buttons are 44 px targets. 4.439.0 (Codex's UI notes: the bar lay over each page's first row): the bar
 // takes its own room, so the page's first line answers a tap at its centre, with a fixed navbar and with an in-flow one.
+// 4.442.0 (the owner, 12-15: "why so much empty/wasted space at the top of a lot of websites"): it takes no room. Where
+// the navbar's middle is wide enough it sits there; otherwise it floats 12 px above whatever is fixed at the bottom (the
+// composer here), so the first line is neither covered nor pushed down and the composer still answers its taps.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -27,9 +30,11 @@ const pageFixed = `<!doctype html><html><head><meta charset="utf-8"><meta name="
 // A site whose navbar is in the page's flow (Shared's #navbar-mount, sticky), its first row right under it.
 const pageFlow = pageFixed.replace('#nav{position:fixed;top:0;left:0;right:0;height:56px;background:#141a26}', '#navbar-mount{position:sticky;top:0;height:56px;background:#141a26;z-index:5}')
     .replace('#feed{padding:72px 16px 120px}', '#feed{padding:8px 16px 120px}').replace('<div id="nav"></div>', '<div id="navbar-mount"></div>');
+// Shared's navbar markup with a wide empty middle (a desktop width): the bar sits in it.
+const pageNav = pageFlow.replace('<div id="navbar-mount"></div>', '<div id="navbar-mount"><nav class="openvibe-navbar" style="display:flex;align-items:center;height:56px;padding:0 16px"><div style="width:140px">Brand</div><div class="openvibe-navbar-spacer" style="flex:1"></div><div style="width:90px">Me</div></nav></div>');
 const server = http.createServer((req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
-    if (p === '/' || p === '/flow') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(p === '/flow' ? pageFlow : pageFixed); }
+    if (p === '/' || p === '/flow' || p === '/nav') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(p === '/nav' ? pageNav : p === '/flow' ? pageFlow : pageFixed); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(404); res.end();
 });
@@ -42,7 +47,9 @@ const look = `(() => {
     const buttons = [...bar.querySelectorAll('button')].map((b) => { const x = b.getBoundingClientRect(); return [b.textContent, Math.round(x.width), Math.round(x.height)]; });
     const first = document.querySelector('#feed p'); const f = first.getBoundingClientRect(); const fat = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2);
     return { top: Math.round(r.top), bottom: Math.round(r.bottom), text: bar.textContent, field: hit('msg'), send: hit('send'), buttons, width: document.documentElement.scrollWidth,
-        firstTop: Math.round(f.top), firstShown: fat === first, nextToNav: bar.previousElementSibling ? bar.previousElementSibling.id : '' };
+        firstTop: Math.round(f.top), firstShown: fat === first, place: bar.getAttribute('data-place'),
+        composerTop: document.getElementById('composer') ? Math.round(document.getElementById('composer').getBoundingClientRect().top) : null,
+        inSpacer: !!bar.closest('.openvibe-navbar-spacer') };
 })()`;
 
 (async () => {
@@ -57,22 +64,29 @@ const look = `(() => {
             assert.ok(m, 'the bar is shown');
             assert.match(m.text, /Trying Abyss/);
         }, { timeout: 6000 });
-        assert.ok(m.top >= 56, `the bar sits under the navbar (top ${m.top})`);
-        assert.ok(m.bottom < 844 - 120, `and well above the composer (bottom ${m.bottom})`);
+        assert.strictEqual(m.place, 'float', 'no navbar middle at 390 px: it floats');
+        assert.ok(m.top > 56 && m.bottom <= m.composerTop - 8, `above the composer, under the navbar (bar ${m.top}-${m.bottom}, composer at ${m.composerTop})`);
         assert.strictEqual(m.field, true, 'a tap at the message field\'s centre reaches the field');
         assert.strictEqual(m.send, true, 'and at Send\'s centre reaches Send');
         assert.ok(m.buttons.every(([, , hgt]) => hgt >= 44), `the bar's buttons are 44 px tall: ${JSON.stringify(m.buttons)}`);
         assert.strictEqual(m.width, 390, 'no sideways scroll');
-        assert.ok(m.firstShown && m.firstTop >= m.bottom, `the page's first line starts under the bar, not beneath it (line at ${m.firstTop}, bar ends ${m.bottom})`);
-        // The same with a navbar in the page's flow: the bar comes right after it.
+        assert.ok(m.firstShown, `the page's first line answers a tap at its centre (line at ${m.firstTop})`);
+        // A navbar in the page's flow: the first line is where it would be without the bar (no row of its own).
         await p.goto(`http://127.0.0.1:${server.address().port}/flow?ov-try=abyss`, { maxMs: 8000 });
         let n;
-        await h.eventually(async () => { n = await p.evaluate(look); assert.ok(n, 'the bar is shown'); }, { timeout: 6000 });
-        assert.strictEqual(n.nextToNav, 'navbar-mount', 'right after the navbar');
-        assert.ok(n.top >= 56, `under it (top ${n.top})`);
-        assert.ok(n.firstShown && n.firstTop >= n.bottom, `the first line starts under the bar (line at ${n.firstTop}, bar ends ${n.bottom})`);
+        await h.eventually(async () => { n = await p.evaluate(look); assert.ok(n && n.place, 'the bar is shown'); }, { timeout: 6000 });
+        assert.strictEqual(n.firstTop, 64, `the first line is not pushed down (at ${n.firstTop}: 56 px navbar + 8 px)`);
+        assert.ok(n.firstShown && n.bottom <= n.composerTop - 8, `clear of the first line and of the composer (bar ${n.top}-${n.bottom})`);
         assert.strictEqual(n.width, 390, 'no sideways scroll');
-        console.log(`theme-try-bar-clear-chrome: the bar sits at ${m.top}–${m.bottom} px, clear of the composer and of the page's first line: passed`);
+        // A desktop width with the shared navbar's wide middle: the bar sits in it, the page does not move.
+        const d = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800 });
+        await d.goto(`http://127.0.0.1:${server.address().port}/nav?ov-try=abyss`, { maxMs: 8000 });
+        let q;
+        await h.eventually(async () => { q = await d.evaluate(look); assert.ok(q && q.place === 'nav', `in the navbar (${q && q.place})`); }, { timeout: 6000 });
+        assert.ok(q.inSpacer && q.top >= 0 && q.bottom <= 56, `inside the navbar's row (${q.top}-${q.bottom})`);
+        assert.strictEqual(q.firstTop, 64, 'the first line has not moved');
+        assert.ok(q.buttons.every(([, , hgt]) => hgt >= 36), `buttons fit the navbar and stay easy targets: ${JSON.stringify(q.buttons)}`);
+        console.log(`theme-try-bar-clear-chrome: floats at ${m.top}–${m.bottom} px over a phone's composer, sits in a wide navbar, takes no room: passed`);
     } finally {
         await browser.close();
         server.close();

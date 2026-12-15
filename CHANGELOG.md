@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.442.0 - 2026-12-15
+
+- **Pages start close under the navbar** (the owner: "why so much empty/wasted space at the top of a lot of websites").
+  The showcase hero (`.sc-hero`) started 56 px under the navbar and the room hero (`.sc-room-hero`) up to 56 px, and a
+  site's own section margin often added more: 68 to 100 px of nothing on about forty sites (Domains and Report 100,
+  Food 88, Codes 87, News 86). Both now start 24 px down (20 px under 860 px wide, 14 px on a phone) and never take a
+  site's section margin. Measured again on every site with these files: 26 to 56 px.
+- **"Trying a theme" takes no row of its own** (the same screenshot: the bar's own 70 px row under the navbar). Where
+  the navbar's middle is wide enough it sits there, centred, without changing the navbar's layout; otherwise (a
+  phone, or a navbar full of links) it floats 12 px above whatever is fixed at the bottom of the screen (an app bar, a
+  chat composer, a sticky sign-in), so it never covers the first row (4.439.0) or the message field (4.428.0). "is
+  your theme now" appears where the bar was. Test `theme-try-bar-clear-chrome`; theme-loader budget 82,900 (measured
+  82,765).
+
 ## 4.441.0 - 2026-12-15
 
 - **Endless animations off screen pause** (the owner: "improve resource usage overall on any pages"). The browser runs
