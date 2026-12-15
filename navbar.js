@@ -364,6 +364,9 @@
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined) .b-core,
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined) .b-dot { display: none; }
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand .b-tag { display: none; }
+                /* Only the site's word beside the mark (4.437.0, the owner on Live: "move closer to OV logo"): 2 px, not 9. */
+                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined) .ovnav-brand { gap: 2px; }
+                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined) .ovnav-brand .flame { padding-right: 0; }
             }
             .openvibe-navbar-links a .icon { margin-right: 5px; opacity: .8; }
             .openvibe-navbar-dropdown-menu .ud-label { padding: 8px 10px 3px; font-size: 12px; font-weight: 800; letter-spacing: .9px; text-transform: uppercase; color: var(--text-muted, #7d8aa0); }

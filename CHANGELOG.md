@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.437.0 - 2026-12-15
+
+- **On a phone the site's word sits beside the mark.** The owner on Live: "move closer to OV logo". At 480 px and under,
+  where the brand is the mark and one word ("Live"), the two were 9 px apart (a 7 px gap and the mark's 2 px padding);
+  now 2 px. Test `navbar-brand-tight`.
+
 ## 4.436.0 - 2026-12-15
 
 - **The bar is solid while one of its menus is open.** The owner, on Live with the OpenVibe menu open at the top of the
