@@ -134,6 +134,12 @@
             :where(html) { scroll-padding-top: calc(var(--ovnav-h, 56px) + 12px); }
             body.ov-nav-overlay > #navbar-mount, body.ov-nav-overlay > .openvibe-navbar { margin-bottom: calc(-1 * var(--ovnav-real-h, 52px)); }
             body.ov-panel-open .openvibe-navbar.ovnav-top { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
+            /* While one of the bar's menus is open the bar is solid (4.436.0, the owner on Live with the OpenVibe menu open:
+               "weird overly clear transparency bg"): at the top of a page the bar is clear, and the page's words showed
+               through it beside the open menu. The OpenVibe menu (.ovs) hangs off <body>; the bar's own menus mark their
+               button aria-expanded. */
+            body:has(.ovs.is-open) .openvibe-navbar, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"]) { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
+            body:has(.ovs.is-open) .openvibe-navbar::before, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"])::before { opacity: 0; }
             /* Names: the brand face (ov-brand.woff2: Nunito, Latin, 700-900). */
             @font-face { font-family: 'OV Brand'; src: url(${siblingV('ov-brand.woff2')}) format('woff2'); font-weight: 700 900; font-style: normal; font-display: swap; unicode-range: U+0020-007E, U+00A0, U+00B7, U+00E9, U+2013-2014, U+2018-2019, U+201C-201D, U+2026; }
             .openvibe-navbar-brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; margin-right: 8px; min-width: 0; }

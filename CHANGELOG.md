@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.436.0 - 2026-12-15
+
+- **The bar is solid while one of its menus is open.** The owner, on Live with the OpenVibe menu open at the top of the
+  home: "weird overly clear transparency bg". At the top of a page the bar is clear (`ovnav-top`), and the page's words
+  showed through it beside the open menu (production: a background of `rgba(0, 0, 0, 0)` with `.ovs.is-open`). While
+  the OpenVibe menu (`.ovs.is-open`, on `<body>`) or one of the bar's own menus (`[aria-expanded="true"]`) is open, the
+  bar takes `--bg-secondary` and its border, and an overlay page's scrim steps aside. Test `navbar-solid-menu-open`.
+
 ## 4.435.0 - 2026-12-14
 
 - **`OVCapture.light()` follows the camera that is live now, and never calls a missing frame black.** The owner, on
