@@ -93,7 +93,9 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(rich[0].meta, 'Paste · OpenVibe.Community · 3 days ago');
         assert.ok(rich[1].text && /^Which boots held up/.test(rich[1].quote), 'a thread: its own words as the preview');
         assert.strictEqual(rich[1].meta, 'Thread · OpenVibe.Community · today');
-        assert.deepStrictEqual([rich[2].kind, rich[2].by], ['Deal', 'Ann'], 'a picture wears what it is; the poster by name (their face too, when it loads)');
+        // What it is: in the picture's corner, or large when the picture does not load (a runner without the network).
+        assert.ok(rich[2].kind === 'Deal' || (rich[2].text && rich[2].big === 'Deal'), `a picture wears what it is: ${JSON.stringify(rich[2])}`);
+        assert.strictEqual(rich[2].by, 'Ann', 'the poster by name (their face too, when it loads)');
         assert.strictEqual(rich[2].meta, 'OpenVibe.Deals · 1.2K views');
         // Nothing found: the place takes no room.
         await p.goto(`${base}/?q=nothing`, { maxMs: 6000 });
