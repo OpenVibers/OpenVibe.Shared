@@ -63,7 +63,8 @@ assert.ok(LT.arctic['--success'], 'loader entries carry the full token set');
 // 0.6 KB with its note; was 76,700).
 // 77,600 (4.432.0, 12-13: --text, --muted and --surface follow the theme on 19 sites, in the alias style, about 0.2 KB;
 // was 77,400).
-assert.ok(loader.length < 77600, `theme-loader.js stays small for first paint (${loader.length} characters)`);
+// 77,950 (4.439.0, 12-15: the theme-preview bar in the page's flow after the navbar, measured 77,912; was 77,600).
+assert.ok(loader.length < 77950, `theme-loader.js stays small for first paint (${loader.length} characters)`);
 assert.ok(loader.includes('KNOWN_PROPS'), 'loader clears tokens the new theme does not set');
 
 // 5. Derived tokens: text on the accent always reads, on every theme.
