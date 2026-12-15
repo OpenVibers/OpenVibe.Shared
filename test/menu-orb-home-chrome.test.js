@@ -61,6 +61,11 @@ const LANDS = `(() => { const o = document.querySelector('.ovs .ovs-orb'); if (!
             const home = await p.evaluate(BURGER);
             await p.evaluate(how === 'burger' ? "document.getElementById('openvibe-burger').click(); 1" : "OpenVibeNavbar.openMenu('you'); 1");
             await eventually(async () => assert.ok(await p.evaluate("!!document.querySelector('.ovs.is-open .ovs-orb.is-x')"), 'the menu is open with its close'));
+            // Where it lands is taken the moment its flight home starts (a busy runner's first look could come after the
+            // flight ended, and the flight's class with it: 12-15, two forge runs).
+            await p.evaluate(`(() => { window.__landed = null; const o = document.querySelector('.ovs .ovs-orb');
+                const take = () => { if (window.__landed == null) window.__landed = ${LANDS}; };
+                new MutationObserver(take).observe(o, { attributes: true, attributeFilter: ['class', 'style'] }); return 1; })()`);
             await p.evaluate("document.querySelector('.ovs .ovs-orb').click(); 1");
             if (how === 'burger') {
                 // The pressed button's own face flies back into it, so the close turns away where it is (never two things
@@ -70,7 +75,7 @@ const LANDS = `(() => { const o = document.querySelector('.ovs .ovs-orb'); if (!
                 return;
             }
             await eventually(async () => {
-                const at = await p.evaluate(LANDS);
+                const at = await p.evaluate(`window.__landed || ${LANDS}`);
                 assert.ok(at, 'the orb glides home');
                 assert.ok(Math.abs(at.x - home.x) <= 2 && Math.abs(at.y - home.y) <= 2, `opened from ${how}: lands ${JSON.stringify(at)}, the menu button is at ${JSON.stringify(home)}`);
             });
