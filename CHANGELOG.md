@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.440.0 - 2026-12-15
+
+- **"Elsewhere on OpenVibe" says what each card is** (the owner on openvibe.video: "previews don't work, add views + user
+  details"). A result with no picture is a text preview: its own words as a quote, or what it is ("Paste", "Thread",
+  "Domain") large when its words only repeat its title, never the site's name in an empty box. Under the title: what it
+  is, the site and when ("Paste · OpenVibe.Community · 3 days ago"), on up to two lines, never cut with "…". A picture
+  wears what it is in its corner. The poster (name and face) and the views show as soon as Search's results carry
+  `author` and `views` (they do not yet: the index has no field for either, or for most pictures).
+- **The comments' forum button is an icon** (the owner: "icon only"): a 40 px round button in the head, its words for
+  screen readers and as its tooltip.
+- Tests: `related-chrome` (text previews, what and when, a picture's corner, the poster and views), `thread-inline`.
+
 ## 4.439.0 - 2026-12-15
 
 - **The "Trying <theme>" bar takes its own room** (Codex's UI notes, 12-13..15: on a phone the floating bar lay over each

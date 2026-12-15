@@ -48,7 +48,9 @@ assert.match(signedOut, /&lt;picture&gt;/);
 assert.match(signedOut, /<img src="https:\/\/openvibe.media\/o\/med_/);
 assert.match(signedOut, /notes.pdf/);
 assert.match(signedOut, /%2Fwatch%3Fv%3D12345678901%26sort%3Dtop/);
-assert.match(signedOut, /<a class="ovc-open" href="https:\/\/openvibe.community\/c\/cth_1234567890123456789012" title="Open this discussion on OpenVibe.Community"><i class="ovg-fill" data-ov-icon="open" aria-hidden="true"><\/i><span>Forum thread<\/span><\/a>/, 'the forum thread is a named button in the head (12-05)');
+// 4.440.0 (the owner, 12-15: "icon only"): an icon button in the head, named for screen readers and in its tooltip.
+assert.match(signedOut, /<a class="ovc-open" href="https:\/\/openvibe.community\/c\/cth_1234567890123456789012" title="Open this discussion on OpenVibe.Community" aria-label="Open this discussion as a forum thread on OpenVibe.Community"><i class="ovg-fill" data-ov-icon="open" aria-hidden="true"><\/i><span class="ovc-sr">Forum thread<\/span><\/a>/, 'the forum thread is an icon button in the head, named for screen readers');
+assert.match(require('fs').readFileSync(require('path').join(__dirname, '..', 'thread-inline.css'), 'utf8'), /\.ovc-open \{ justify-content: center; width: 40px; padding: 0;/, 'a 40 px round button');
 assert.doesNotMatch(signedOut, /ovc-community|\u2192/, 'no text arrow');
 
 // Top and Newest appear only when there is something to order.
