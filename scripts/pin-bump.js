@@ -145,8 +145,9 @@ function updateSecurityPins(dir, sha) {
 function lockFor(dir, file) {
     // A package with its own npm lock inside a pnpm repository (Tools' apps/gateway) refreshes that one: pnpm at the root
     // never touches it, so it fell behind every pin from v4.286.0 and npm ci refused it (12-16; Tools #399 on 11-16 too).
-    for (let rel = path.dirname(file); rel !== '.' && rel !== '/' && rel !== ''; rel = path.dirname(rel)) {
-        if (fs.existsSync(path.join(dir, rel, 'package-lock.json'))) return { tool: 'npm', cwd: rel, lock: path.join(rel, 'package-lock.json') };
+    // Repository paths are posix (git's), on Windows too.
+    for (let rel = path.posix.dirname(String(file).replace(/\\/g, '/')); rel !== '.' && rel !== '/' && rel !== ''; rel = path.posix.dirname(rel)) {
+        if (fs.existsSync(path.join(dir, rel, 'package-lock.json'))) return { tool: 'npm', cwd: rel, lock: path.posix.join(rel, 'package-lock.json') };
     }
     if (fs.existsSync(path.join(dir, 'pnpm-lock.yaml'))) return { tool: 'pnpm', cwd: '.', lock: 'pnpm-lock.yaml' };
     if (fs.existsSync(path.join(dir, 'package-lock.json'))) return { tool: 'npm', cwd: '.', lock: 'package-lock.json' };
