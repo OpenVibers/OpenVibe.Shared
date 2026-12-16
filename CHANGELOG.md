@@ -10,6 +10,12 @@
   chips' box), places the lines; the box's `data-ovt-on` is written only when missing. Test
   `trending-own-scrolls-chrome` (a strip measures the box 6 times a second, from the line's own check, against 126; a
   scroller that holds it still places the line).
+- **Sideways strips say they scroll on every site with the kit** (UI note #1200, Live's AI Moments in Bright at
+  390 px: its filters cut "Recaps" off mid-word with nothing saying the row scrolls). The edge fades kit-web.js asks for
+  (`is-more-start` / `is-more-end` on `.ovk-rail-track` and `[data-ovk-scroll]`) were only in room.css, so a site with
+  the kit but not the room shell drew no cue. kit.css now carries them: masks only, nothing moves (the bar and the
+  strip's own overflow stay room.css's). Test `kit-scroll-fade-chrome` (the right edge, both, the left; a strip that
+  fits has none; the sizes stay).
 
 ## 4.443.0 - 2026-12-15
 
