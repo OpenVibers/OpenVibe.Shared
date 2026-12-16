@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.445.0 - 2026-12-16
+
+- **The kit's page head on a phone keeps its line under the title readable** (Codex's UI notes #1349 and #1350,
+  Exchange at 390 px). A worded button beside the title took 171 of 358 px and cut the line at "beside what each
+  mod…"; a two-sentence line was cut at its third line. Under 560 px, a head whose tools hold a worded `.ovk-btn` puts
+  them on their own row under the title (icon buttons and badges keep one row), and the line shows four lines before
+  it is cut. Test `kit-head-wraps-chrome` (fails on 4.444.0: the button stayed beside a 218 px title).
+
 ## 4.444.0 - 2026-12-16
 
 - **The search suggestion line ignores scrolls that cannot move its box** (the owner: "improve resource usage overall
