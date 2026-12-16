@@ -66,7 +66,9 @@ assert.ok(LT.arctic['--success'], 'loader entries carry the full token set');
 // 77,950 (4.439.0, 12-15: the theme-preview bar in the page's flow after the navbar, measured 77,912; was 77,600).
 // 79,900 (4.441.0, 12-15: endless animations off screen pause, measured 79,812).
 // 82,900 (4.442.0, 12-15: the try bar in the navbar's middle or floating above what is fixed at the bottom, measured 82,765).
-assert.ok(loader.length < 82900, `theme-loader.js stays small for first paint (${loader.length} characters)`);
+// 85200: 4.458.0's try bar tucks into an edge tab on a phone (measured 85,083; moving the try bar's code to a file
+// loaded only while trying is the way to bring this down).
+assert.ok(loader.length < 85200, `theme-loader.js stays small for first paint (${loader.length} characters)`);
 assert.ok(loader.includes('KNOWN_PROPS'), 'loader clears tokens the new theme does not set');
 
 // 5. Derived tokens: text on the accent always reads, on every theme.

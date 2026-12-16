@@ -603,10 +603,8 @@
             setTimeout(function () { done.remove(); }, 3500);
         });
         stop.addEventListener('click', function () { stopTry(true); });
-        // 4.458.0 (UI notes #1874, #1876, #1877, 12-16): floating on a phone, the bar lay over a page's own controls that
-        // are not fixed (Fun's Find something, Help's Search, Live's chat composer inside its frame), which tryFloor
-        // cannot see. A few seconds after it floats, it tucks into a 44 px tab at the screen's right edge, part way down,
-        // over no row's centre; a tap opens it again, and it tucks again a while after the last touch.
+        // 4.458.0 (notes #1874/#1876/#1877): floating, it covered page controls tryFloor cannot see; it tucks into an
+        // edge tab a few seconds in, and a tap opens it again.
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.setAttribute('aria-label', 'Trying ' + t.name + ': open to use it or stop');
