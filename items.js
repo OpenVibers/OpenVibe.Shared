@@ -5,6 +5,9 @@
  *   <a href="…" data-ov-subject="usr_01…">Ana</a>
  *   OpenVibeItems.decorate(document)            every [data-ov-subject] under the node, once per element
  *   OpenVibeItems.decorate(listEl)              again after new names are added (only the new ones are read)
+ *   <b data-ov-user="alex">Alex</b>              4.457.0: a name a page knows only by its username works too: it is looked
+ *                                                up once (Network's public people read) and then dressed the same way
+ * navbar.js dresses every such name on every site, those drawn later included, with no call from the page (4.457.0).
  *
  * It reads OpenVibe.Inventory's public equipped sets (GET /api/v1/equipped?subjects=…, 100 people per request, no
  * credentials) and keeps each answer 60 s, so a page full of names costs one or two requests. Each name gets what its
@@ -27,6 +30,9 @@
     const MEDIA_ID = /^med_[0-9A-HJKMNP-TV-Z]{26}$/;
     const HAT_MOTION = ['float', 'pulse', 'warp'];
     const BATCH = 100;
+    const USERNAME = /^[A-Za-z0-9_.-]{1,40}$/;
+    const USER_TTL_MS = 10 * 60 * 1000;
+    const userCache = new Map();  // lower-case username → { at, subject | null }
     const TTL_MS = 60 * 1000;
     const cache = new Map();      // subject → { at, slots }
     const waiting = new Map();    // subject → Promise
@@ -37,6 +43,8 @@
     const own = () => root.OpenVibeItemsConfig && root.OpenVibeItemsConfig.api ? String(root.OpenVibeItemsConfig.api).replace(/\/+$/, '') : null;
     const network = () => String((root.OpenVibeItemsConfig && root.OpenVibeItemsConfig.network) || 'https://openvibe.network').replace(/\/+$/, '');
     const equippedUrl = (q) => (own() ? `${own()}/api/v1/equipped?${q}` : `${network()}/api/frame/items/equipped?${q}`);
+    // A username's subject: always Network's public people read (Inventory knows subjects only).
+    const subjectsUrl = (q) => `${network()}/api/frame/people/subjects?${q}`;
     const definitionsUrl = (q) => (own() ? `${own()}/api/v1/definitions?${q}` : `${network()}/api/frame/items/definitions?${q}`);
     const getJson = async (url) => {
         const r = await fetch(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
@@ -177,9 +185,30 @@
         }
     }
 
+    /**
+     * 4.457.0 (the owner, 12-16: "users are still missing their hats/equips/name effects … that needs to applies to user's
+     * names everywhere across all sites"): names marked only with a username get their subject, 100 a request, each kept
+     * 10 minutes (an unknown name too, so it is not asked again at once). A name already carrying a subject is left alone.
+     */
+    async function resolveUsers(scope) {
+        const els = [...scope.querySelectorAll('[data-ov-user]:not([data-ov-subject])')].filter((el) => USERNAME.test(el.dataset.ovUser || ''));
+        if (!els.length) return;
+        const now = Date.now();
+        const missing = [...new Set(els.map((el) => el.dataset.ovUser.toLowerCase()))].filter((n) => { const h = userCache.get(n); return !h || now - h.at > USER_TTL_MS; });
+        for (let i = 0; i < missing.length; i += BATCH) {
+            const chunk = missing.slice(i, i + BATCH);
+            let got = {};
+            try { const body = await getJson(subjectsUrl(`usernames=${chunk.map(encodeURIComponent).join(',')}`)); got = (body && body.subjects) || {}; } catch { got = {}; }
+            const lower = new Map(Object.keys(got).map((k) => [k.toLowerCase(), got[k]]));
+            for (const n of chunk) { const s = lower.get(n); userCache.set(n, { at: now, subject: SUBJECT.test(String(s || '')) ? s : null }); }
+        }
+        for (const el of els) { const h = userCache.get(el.dataset.ovUser.toLowerCase()); if (h && h.subject && !el.dataset.ovSubject) el.dataset.ovSubject = h.subject; }
+    }
+
     async function decorate(node) {
         const scope = node || (root.document && root.document);
         if (!scope || !scope.querySelectorAll) return 0;
+        try { await resolveUsers(scope); } catch { /* a name known only by its username stays plain */ }
         const els = [...scope.querySelectorAll('[data-ov-subject]')].filter((el) => !el.dataset.ovItems && SUBJECT.test(el.dataset.ovSubject || ''));
         if (!els.length) return 0;
         for (const el of els) el.dataset.ovItems = '1';

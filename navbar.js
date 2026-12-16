@@ -807,7 +807,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '46a03742b1e3', 'ov-views.js': 'ffa57b348a39', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': 'c3e8ba0ad142', 'dock.js': '378a5e03ee58', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e6356362cc21', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': 'b822af91a6f0', 'items.js': 'd3e568e0d6f2', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '46a03742b1e3', 'ov-views.js': 'ffa57b348a39', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': 'c3e8ba0ad142', 'dock.js': '378a5e03ee58', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e6356362cc21', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': 'b822af91a6f0', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -1013,7 +1013,7 @@
         try {
             const node = scope || document;
             if (!node || typeof node.querySelector !== 'function') return 0;
-            if (!node.querySelector('[data-ov-subject]')) return 0;
+            if (!node.querySelector('[data-ov-subject], [data-ov-user]')) return 0;
             const Items = root.OpenVibeItems;
             if (Items && typeof Items.decorate === 'function') { items(() => { }); return Items.decorate(node); }
             items(() => { try { if (root.OpenVibeItems) root.OpenVibeItems.decorate(node); } catch { /* names stay plain */ } });
@@ -1021,8 +1021,38 @@
         } catch { return 0; }
     }
     // §Z.3: the names the page itself drew (a server-rendered comment, a footer's signed-in row) wear their effect too.
+    // 4.457.0 (the owner, 12-16: "users are still missing their hats/equips/name effects … applies to user's names everywhere
+    // across all sites using a shared versatile reusable system"): every name a page draws later (a chat line, a feed page,
+    // a comment, a list a script fills) wears its items too, on every site, with no call from the page. What is added under
+    // the body is looked at once a frame; a name is read once (items.js marks it), so a busy chat costs a selector a frame.
+    const NAME_SEL = '[data-ov-subject], [data-ov-user]';
+    let namesPending = new Set(), namesQueued = false;
+    const namesFlush = () => {
+        namesQueued = false;
+        const roots = [...namesPending]; namesPending = new Set();
+        for (const n of roots) if (n.isConnected) names(n);
+    };
+    const watchNames = () => {
+        try {
+            if (typeof MutationObserver !== 'function' || !document.body || root.__ovNamesWatch || root.__ovCrawler) return;
+            root.__ovNamesWatch = true;
+            new MutationObserver((list) => {
+                for (const m of list) {
+                    for (const n of m.addedNodes) {
+                        if (!n || n.nodeType !== 1) continue;
+                        // A name added on its own is decorated from its parent (decorate looks under the node it is given).
+                        if (n.matches && n.matches(NAME_SEL)) namesPending.add(n.parentNode || n);
+                        else if (n.querySelector && n.querySelector(NAME_SEL)) namesPending.add(n);
+                    }
+                    // A name that gets its subject or username after it was drawn (a script fills it in).
+                    if (m.type === 'attributes' && m.target && m.target.nodeType === 1) namesPending.add(m.target.parentNode || m.target);
+                }
+                if (namesPending.size && !namesQueued) { namesQueued = true; (root.requestAnimationFrame || setTimeout)(namesFlush, 16); }
+            }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-ov-subject', 'data-ov-user'] });
+        } catch { /* names drawn later stay plain */ }
+    };
     if (typeof document !== 'undefined' && document.addEventListener) {
-        const sweep = () => { try { names(document); } catch { /* names stay plain */ } };
+        const sweep = () => { try { names(document); watchNames(); } catch { /* names stay plain */ } };
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweep, { once: true });
         else sweep();
     }

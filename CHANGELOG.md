@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.457.0 - 2026-12-16
+
+- **Names everywhere** (the owner: "users are still missing their hats/equips/name effects … that needs to applies to
+  user's names everywhere across all sites using a shared vesatile reusable system").
+  - The navbar dresses every `[data-ov-subject]` name on every site without the page calling anything. That includes
+    names a script adds later (a chat line, a feed page, a comment) and names that get their subject after they are
+    drawn. A MutationObserver looks at what was added once a frame, and each name is read once.
+  - A name known only by its username (`data-ov-user="alex"`) is looked up through Network's public
+    `GET /api/frame/people/subjects?usernames=`, 100 a request and kept 10 minutes, then dressed the same way.
+  - Test: `names-everywhere-chrome`.
+- **`ov-views.js`** (OpenVibe.Shared #798), the shared view tracker:
+  - impressions, at half the element on screen for one second;
+  - `open()` dwell;
+  - `preview()`;
+  - `player()`: start only on a real start or replay, and only time actually played counts (buffering, seeking and
+    pauses do not);
+  - batches of up to 20, sent with keepalive on pagehide;
+  - `countEl` draws the public number, and for the creator or an admin opens a sheet of the real numbers by site.
+  - The navbar loads it for `[data-ov-view]`. Test: `ov-views-chrome`.
+- Budget: navbar.js 70.8 KB brotli (measured 70.5).
+
 ## 4.456.0 - 2026-12-16
 
 - **The feed, polished** (the owner's shot of Live's "On OpenVibe now"): `ov-home.js` cards.

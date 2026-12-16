@@ -120,7 +120,8 @@ function load() {
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 // A scope: a part of a page. `withSubject` says whether a name with a subject is under it.
 const scope = (withSubject) => ({
-    querySelector: (sel) => (withSubject && sel === '[data-ov-subject]' ? {} : null),
+    // 4.457.0: a name marked by its subject or (known only by username) by data-ov-user.
+    querySelector: (sel) => (withSubject && /\[data-ov-subject\]/.test(sel) ? {} : null),
     querySelectorAll: () => [],
 });
 
