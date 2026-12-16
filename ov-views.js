@@ -389,7 +389,7 @@
         '.ov-view-site .ov-view-v{color:var(--text-secondary)}',
         'html[data-ov-motion=reduced] .ov-view-sheet{animation-duration:.08s}',
         'html[data-ov-motion=off] .ov-view-sheet{animation:none;transition:none}',
-        '@media (prefers-reduced-motion: reduce){.ov-view-sheet{animation:none}}',
+        'html[data-ov-motion=off] .ov-view-sheet{animation:none}',
         '@media (forced-colors: active){.ov-view-sheet{border-color:CanvasText}}',
     ].join('');
     function styles() {
