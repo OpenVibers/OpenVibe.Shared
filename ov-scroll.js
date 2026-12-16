@@ -170,7 +170,7 @@ html[data-ov-motion=off] .ovs-btn,html[data-ov-motion=off] .ovs-track,html[data-
             el.scrollBy({ top: (e.clientY < r.top ? -1 : 1) * el.clientHeight * 0.9, behavior: motionOff() ? 'auto' : 'smooth' });
         });
         el.addEventListener('scroll', moving, { passive: true });
-        return { update: place, parts: [rail, endBtn].filter(Boolean) };
+        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { el.removeEventListener('scroll', moving); clearTimeout(idle); } };
     }
 
     function attach(el, options) {
@@ -196,8 +196,9 @@ html[data-ov-motion=off] .ovs-btn,html[data-ov-motion=off] .ovs-track,html[data-
                     el.removeEventListener('scroll', update);
                     if (ro) ro.disconnect();
                     if (mo) mo.disconnect();
+                    if (typeof part.stop === 'function') part.stop();
                     part.parts.forEach((p) => p && p.remove());
-                    el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving');
+                    el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
                     handles.delete(el);
                 },
             };
