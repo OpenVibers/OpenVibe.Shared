@@ -1,5 +1,27 @@
 # Changelog
 
+## 4.454.0 - 2026-12-16
+
+- **OpenVibe's scrollbars** (the owner: "a custom shared system for modular multi purpose versatile completely customized
+  scrollbars with anims and effects and cross platform/browser support that float on top and dont disturb shit … fully
+  use the themes system … built in nav scroll buttons for horizontal or vertical scrolls or mobile device support … sdk/api
+  enabled"). Every site, through the navbar: every scrollbar thin and in the theme's colours, the thumb a pill that takes
+  the accent under the pointer (Safari too); a page's own rules still win. `ov-scroll.js`, loaded where a page has
+  `[data-ov-scroll]`: a strip (`data-ov-scroll="strip"`) gets round ‹ › buttons floating over its ends with a pointer
+  (a screen's width per press, gone at each end; no item moves) and edge fades on touch; a list
+  (`data-ov-scroll="overlay"`, `+ end`) gets a thin thumb floating over its edge (no width taken, shown while scrolling
+  or hovered, grows under the pointer, drags, a press on the rail pages) and "Jump to the end" while away from it.
+  `OpenVibeScroll.attach(el, { mode, end })`, `.scan(root, { strips })`, `.detach(el)`, events `ovscroll:start` /
+  `ovscroll:end`; Off makes paging jump; forced colours keep it visible. Test `ov-scroll-chrome`.
+- **OpenVibe.Chat in any page** (the owner: "access all the other features of our chat system like friends, servers …
+  from the chat tab of live … a modular and versatile system we can reuse on other sites … or servers or even a specific
+  channel being a whole page on a site"): `ov-chat-embed.js`, `OpenVibeChatEmbed.mount(box, { path, shell: 'app' |
+  'server' | 'channel', token, blend, onSignin, onFallback, onReady })` — the frame with no box, the mark while it opens,
+  this page's look (theme colours, light or dark, blend, shell) then the token at each Chat hello (to Chat's origin and
+  frame only, renewed every half hour, again on a theme change), shown once Chat's own page is up, giving way after 12 s
+  of silence or when the browser keeps no sign-in. `OpenVibeChatEmbed.look()` for a page that frames Chat itself; the
+  menu's Chat sends it now. OpenVibe.Chat #848 takes the shell. Test `ov-chat-embed-chrome`.
+
 ## 4.453.0 - 2026-12-16
 
 - **OpenRe.Stream, written and drawn as itself** (the owner: "improve all openre.stream branding and labeling across

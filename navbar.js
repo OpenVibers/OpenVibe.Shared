@@ -190,6 +190,15 @@
                 background: color-mix(in srgb, var(--accent, #60a5fa) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #60a5fa) 30%, transparent);
                 transition: background .2s, box-shadow .2s, transform .2s; }
             .ov-site-chip .ov-mark { flex: none; }
+            /* 4.454.0 (the owner, 12-16: scrollbars that "fully use the themes system … across all sites"): every scrollbar
+               thin and in the theme's colours, its thumb a pill that takes the accent under the pointer; a page's own
+               rules still win (they are more specific). ov-scroll.js adds the overlay thumb and the strip buttons. */
+            html { scrollbar-color: color-mix(in srgb, var(--text-primary, #e6edf7) 28%, transparent) transparent; }
+            * { scrollbar-width: thin; }
+            ::-webkit-scrollbar { width: 10px; height: 10px; }
+            ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+            ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 28%, transparent) padding-box; }
+            ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--accent, #60a5fa) 65%, transparent) padding-box; }
             .ov-site-chip .ovsc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
             .ov-site-chip .b-sub { font-weight: 900; }
             .ov-site-chip .b-tld { color: var(--accent-light, var(--accent, #60a5fa)); }
@@ -795,7 +804,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': 'c3e8ba0ad142', 'dock.js': '9cbf0effabd6', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': '26be89c46654', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': '1d024d90fad9', 'items.js': 'd3e568e0d6f2', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': 'c3e8ba0ad142', 'dock.js': '6c537a3a6d0d', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': '26be89c46654', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': '1d024d90fad9', 'items.js': 'd3e568e0d6f2', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -1381,6 +1390,21 @@
     // same place as this navbar, so every site that serves /release.json keeps open tabs current with
     // no page changes. Opt out with init({ releaseWatch: false }); an object is its OVReleaseConfig
     // ({ metricsUrl, url, inPlace }).
+    function loadScrollbars() {
+        try {
+            if (root.OpenVibeScroll || document.getElementById('ov-scroll-loader')) return;
+            const go = () => {
+                if (root.OpenVibeScroll || document.getElementById('ov-scroll-loader')) return;
+                const sc = document.createElement('script'); sc.id = 'ov-scroll-loader'; sc.src = siblingV('ov-scroll.js'); sc.async = true;
+                document.head.appendChild(sc);
+            };
+            if (document.querySelector('[data-ov-scroll]')) return go();
+            // Not yet: an SPA draws its routes later. Watch for the first one, then stop watching.
+            if (typeof MutationObserver !== 'function') return;
+            const mo = new MutationObserver(() => { if (document.querySelector('[data-ov-scroll]')) { mo.disconnect(); go(); } });
+            mo.observe(document.documentElement, { childList: true, subtree: true });
+        } catch { /* the native scrollbars stay */ }
+    }
     function loadReleaseWatch() {
         try {
             const rw = _config.releaseWatch;
@@ -3620,6 +3644,8 @@
             upgradeIconsWhenFontsReady();
             if (typeof document !== 'undefined') setTimeout(loadReleaseWatch, 4000);
             if (typeof document !== 'undefined') setTimeout(warmMenuLater, 3000);
+            // ov-scroll.js (4.454.0) where a page asks for it ([data-ov-scroll]), now or once its markup arrives.
+            if (typeof document !== 'undefined' && _config.scrollbars !== false) setTimeout(loadScrollbars, 600);
             // A page that passes a user keeps control; otherwise the user comes from the shared SSO state, then a re-render.
             // auth: 'external' — the site signs people in itself (Live) and tells us with setUser().
             if (_config.auth === 'external') { if (_config.user) { recordHistory(); enableHandoff(); } }

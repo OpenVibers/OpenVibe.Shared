@@ -715,6 +715,11 @@
             });
         }
         chatApp_.origin = origin;
+        // 4.454.0: the frame takes this page's look (OpenVibeChatEmbed.look: its theme's colours, light or dark, blend), so
+        // the menu's Chat reads as part of the menu, not a page in a box; the module comes with the first open.
+        if (!root.OpenVibeChatEmbed && root.OpenVibeNavbar && typeof root.OpenVibeNavbar.sibling === 'function' && !document.getElementById('ov-chat-embed-loader')) {
+            try { const sc = document.createElement('script'); sc.id = 'ov-chat-embed-loader'; sc.src = root.OpenVibeNavbar.sibling('ov-chat-embed.js'); sc.async = true; document.head.appendChild(sc); } catch { /* Chat keeps its own look */ }
+        }
         frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent(open)}`;
         const wait = h('div', 'ovdk-wait'); wait.append(h('span'));
         wrap.append(frame, wait);
@@ -739,10 +744,13 @@
                 if (!moved) { try { setTab('vibe', true); moved = true; } catch { moved = false; } }
                 if (moved && c.frame) { try { c.frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent('/')}`; } catch { /* it stays */ } return; }
             }
+            if (root.OpenVibeChatEmbed) { try { e.source.postMessage(root.OpenVibeChatEmbed.look({ shell: 'app', blend: true }), c.origin); } catch { /* the frame went away */ } }
             let token = null;
             try { token = (await tokenOf()) || null; } catch { token = null; }
             c.sent = !!token;
             try { e.source.postMessage({ type: 'ov-chat-token', token }, c.origin); } catch { /* the frame went away */ }
+            // Chat's own page (not its sign-in step) is up: it shows.
+            if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && c.wrap) c.wrap.classList.add('is-ready');
         } else if (e.data.type === 'ov-chat-ready') {
             if (c.sent && !e.data.signed_in) return chatAppFallback('not signed in');
             if (c.wrap) c.wrap.classList.add('is-ready');
