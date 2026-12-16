@@ -26,7 +26,9 @@ const ICONS = require('../nav-icons');
 // 70.3 KB (4.454.0, 2026-12-16): every scrollbar themed and thin, and ov-scroll.js loaded where a page asks; measured 69.8.
 // 69.7 KB (4.453.0, 2026-12-16): site chips (a link to another OpenVibe site drawn as that site) and OpenRe.Stream's own core in a compact bar; CI measured 69.4.
 // 68.7 KB (4.437.0, 2026-12-15): the bar solid while a menu is open (4.436.0) and the site word 2 px from the mark on a phone; CI measured 68.3.
-const NAVBAR_BROTLI_BUDGET = 70.3 * 1024;   // was 69.7 KB (4.453.0); 68.7 KB (4.437.0); 68.3 KB (4.434.0); before that 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)
+// 70.8 KB (4.457.0, 2026-12-16): names wear their items everywhere, added later or known by username (the owner: "applies
+// to user's names everywhere across all sites"), and ov-views.js loaded where a page marks views; measured 70.5.
+const NAVBAR_BROTLI_BUDGET = 70.8 * 1024;   // was 70.3 KB (4.454.0); 69.7 KB (4.453.0); 68.7 KB (4.437.0); 68.3 KB (4.434.0); before that 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 67.0 * 1024;   // 67.0 KB (4.393.0, 2026-12-11: Vibes keep their cents in the folded pill at par, 4.00 never 4; CI measured 66.7; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 66.6 * 1024;   // 66.6 KB (4.388.0, 2026-12-09: "Skip to content" as the first Tab on every page (UI notes #365-#367); measured 66.2; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 65.6 * 1024;   // 65.6 KB (4.383.0, 2026-12-09: navbar.js loads kit-web.js for kit markup and ov-emotes.js for emote words; measured 65.1; budgets grow for a feature)

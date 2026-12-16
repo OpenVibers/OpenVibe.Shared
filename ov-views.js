@@ -1,0 +1,659 @@
+/* openvibe-shared/ov-views.js: views on every site (2026-12-16; the owner: "two viewer counts kinda like YouTube …
+ * Only show real view counts to the creators and admins", and "people scrolling past the feed … seeing or hovering one
+ * or bots counts as a view").
+ *
+ * OpenVibe.Media's view store (https://openvibe.media/api/v1/views) counts one public number and one real number.
+ * Every event carries a random per-tab session id (sessionStorage ov_view_session) and credentials are omitted.
+ * Under Global Privacy Control or Do Not Track, public events still count and no Authorization header is ever sent.
+ *
+ *   OpenVibeViews.track(el, ref)             an impression: at least half on screen for 1 continuous second, once per element per page
+ *   OpenVibeViews.open(ref)                  a page or room opened: at once (0 s), at 5 s and 60 s of visible time, and on pagehide
+ *   OpenVibeViews.preview(ref, ofSeconds)    a hover or muted preview: { tick(seconds), stop() }; tick adds seconds, sent at 1 s, 10 s and stop
+ *   OpenVibeViews.player(videoEl, ref)       a <video>: start on the first play or a replay, 15 s heartbeats of played time only, once more on pause, ended and pagehide
+ *   OpenVibeViews.counts(refs, { real })     counts for up to 50 refs a call → { "service:kind:id": counts }
+ *   OpenVibeViews.countEl(el, ref, counts)   the eye and compact number; with counts.real the element is a button that opens the real numbers
+ *
+ *   ref = { service, kind, id, site?, creator? }; site defaults to this page's site (openvibe.live → live,
+ *   search.openvibe.network → search, openre.stream → openre). Elements with data-ov-view="service:kind:id" (and optional
+ *   data-ov-view-site / data-ov-view-creator) attach on their own, now and when added later; the navbar loads this file
+ *   for a page that has one (like ov-emotes.js).
+ */
+(function (root) {
+    'use strict';
+    if (root.OpenVibeViews) return;
+    const doc = root.document;
+    if (!doc) return;
+
+    const ENDPOINT = 'https://openvibe.media/api/v1/views';
+    const COUNTS_ENDPOINT = ENDPOINT + '/counts';
+    const SESSION_KEY = 'ov_view_session';
+    const MAX_BATCH = 20;
+    const FLUSH_MS = 2000;
+    const SEL = '[data-ov-view]';
+
+    // ── the page's site and its refs ──────────────────────────────────────────────────────────────
+
+    function siteOf() {
+        let host = '';
+        try { host = String(root.location && root.location.hostname || '').toLowerCase().replace(/^www\./, ''); } catch { /* */ }
+        if (!host) return 'web';
+        if (host === 'search.openvibe.network') return 'search';
+        if (host === 'openvibe.network') return 'network';
+        if (/\.openvibe\.network$/.test(host)) return host.split('.')[0];
+        if (host === 'openvibe.live' || /\.openvibe\.live$/.test(host)) return 'live';
+        if (host === 'openre.stream' || /\.openre\.stream$/.test(host)) return 'openre';
+        const m = /^(?:www\.)?openvibe\.([a-z0-9-]+)$/.exec(host);
+        if (m) return m[1];
+        const first = host.split('.')[0].replace(/[^a-z0-9-]/g, '');
+        return /^[a-z][a-z0-9-]*$/.test(first) ? first : 'web';
+    }
+
+    function normRef(ref) {
+        if (!ref || typeof ref !== 'object') return null;
+        const service = String(ref.service || '').trim().toLowerCase();
+        const kind = String(ref.kind || '').trim().toLowerCase();
+        const id = ref.id == null ? '' : String(ref.id);
+        if (!/^[a-z][a-z0-9-]{1,39}$/.test(service) || !/^[a-z][a-z0-9_]{1,39}$/.test(kind) || !id || id.length > 200) return null;
+        const out = { service, kind, id, site: ref.site ? String(ref.site) : siteOf() };
+        if (ref.creator != null && ref.creator !== '') out.creator = String(ref.creator);
+        return out;
+    }
+
+    // ── session, privacy and the token ─────────────────────────────────────────────────────────────
+
+    let memSession = null;
+    function newSession() {
+        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+        let out = '';
+        try {
+            const buf = new Uint8Array(24);
+            if (root.crypto && typeof root.crypto.getRandomValues === 'function') root.crypto.getRandomValues(buf);
+            else for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+            for (let i = 0; i < buf.length; i++) out += alphabet[buf[i] % 64];
+        } catch {
+            for (let i = 0; i < 24; i++) out += alphabet[Math.floor(Math.random() * 64)];
+        }
+        return out;
+    }
+    function sessionId() {
+        if (memSession) return memSession;
+        let kept = '';
+        try { kept = root.sessionStorage.getItem(SESSION_KEY) || ''; } catch { /* private mode */ }
+        if (!/^[A-Za-z0-9_-]{16,32}$/.test(kept)) {
+            kept = newSession();
+            try { root.sessionStorage.setItem(SESSION_KEY, kept); } catch { /* */ }
+        }
+        memSession = kept;
+        return kept;
+    }
+    function privateMode() {
+        try {
+            const nav = root.navigator || {};
+            return nav.globalPrivacyControl === true || nav.doNotTrack === '1';
+        } catch { return false; }
+    }
+    function token() {
+        if (privateMode()) return null;
+        try {
+            const nav = root.OpenVibeNavbar;
+            if (nav && typeof nav.token === 'function') {
+                const t = nav.token();
+                return typeof t === 'string' && t ? t : null;
+            }
+        } catch { /* */ }
+        return null;
+    }
+    function headersFor(json) {
+        const headers = {};
+        if (json) headers['Content-Type'] = 'application/json';
+        const t = token();
+        if (t) headers.Authorization = 'Bearer ' + t;
+        return headers;
+    }
+
+    // ── batching: at most 20 a POST, flushed every 2 s and on pagehide, one POST in flight ─────────
+
+    const queue = [];
+    let inFlight = false;
+    let flushTimer = 0;
+
+    function flush() {
+        if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
+        if (inFlight || !queue.length || typeof root.fetch !== 'function') return;
+        const events = queue.splice(0, MAX_BATCH);
+        inFlight = true;
+        const done = () => {
+            inFlight = false;
+            if (queue.length) flush();
+        };
+        try {
+            const p = root.fetch(ENDPOINT, {
+                method: 'POST',
+                credentials: 'omit',
+                keepalive: true,
+                headers: headersFor(true),
+                body: JSON.stringify({ events }),
+            });
+            if (p && typeof p.then === 'function') p.then(done, done);
+            else done();
+        } catch { done(); }
+    }
+    function send(event) {
+        if (!event || !event.ref) return;
+        event.session = sessionId();
+        queue.push(event);
+        if (!flushTimer && typeof setTimeout === 'function') {
+            flushTimer = setTimeout(() => { flushTimer = 0; flush(); }, FLUSH_MS);
+        }
+    }
+    function flushOnHide() { if (queue.length) flush(); }
+    if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', flushOnHide);
+
+    // ── impressions ────────────────────────────────────────────────────────────────────────────────
+
+    const seen = new WeakSet();
+    function track(el, ref) {
+        if (!el || el.nodeType !== 1 || seen.has(el)) return;
+        const r = normRef(ref);
+        if (!r) return;
+        seen.add(el);
+        if (typeof root.IntersectionObserver !== 'function') return;
+        let timer = 0;
+        let sent = false;
+        const io = new root.IntersectionObserver((entries) => {
+            if (sent) return;
+            for (const en of entries) {
+                if (en.isIntersecting && en.intersectionRatio >= 0.5) {
+                    if (!timer) {
+                        timer = setTimeout(() => {
+                            timer = 0;
+                            sent = true;
+                            io.disconnect();
+                            send({ ref: r, how: 'impression', seconds: 1 });
+                        }, 1000);
+                    }
+                } else if (timer) {
+                    clearTimeout(timer);
+                    timer = 0;
+                }
+            }
+        }, { threshold: 0.5 });
+        io.observe(el);
+    }
+
+    // ── a page or room opened: visible time, at 5 s, 60 s and pagehide ─────────────────────────────
+
+    function open(ref) {
+        const r = normRef(ref);
+        if (!r) return;
+        send({ ref: r, how: 'open', seconds: 0 });
+        let acc = 0;
+        let mark = doc.hidden ? 0 : Date.now();
+        let five = false;
+        let sixty = false;
+        let timer = 0;
+        const visible = () => (acc + (mark ? Date.now() - mark : 0)) / 1000;
+        const arm = () => {
+            if (timer || doc.hidden || (five && sixty)) return;
+            const next = !five ? 5 : 60;
+            timer = setTimeout(fire, Math.max(0, next - visible()) * 1000);
+        };
+        const fire = () => {
+            timer = 0;
+            const v = visible();
+            if (!five && v >= 5) { five = true; send({ ref: r, how: 'open', seconds: 5 }); }
+            if (!sixty && v >= 60) { sixty = true; send({ ref: r, how: 'open', seconds: 60 }); }
+            arm();
+        };
+        const onVis = () => {
+            if (doc.hidden) {
+                if (mark) { acc += Date.now() - mark; mark = 0; }
+                if (timer) { clearTimeout(timer); timer = 0; }
+            } else if (!mark) {
+                mark = Date.now();
+                arm();
+            }
+        };
+        const onHide = () => {
+            if (timer) { clearTimeout(timer); timer = 0; }
+            if (typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', onVis);
+            if (typeof root.removeEventListener === 'function') root.removeEventListener('pagehide', onHide);
+            send({ ref: r, how: 'open', seconds: Math.max(0, Math.round(visible())) });
+        };
+        if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', onVis);
+        if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
+        arm();
+    }
+
+    // ── a hover or muted preview: cumulative seconds at 1 s, 10 s and stop ─────────────────────────
+
+    function preview(ref, ofSeconds) {
+        const r = normRef(ref);
+        const of = Number(ofSeconds);
+        const hasOf = Number.isFinite(of) && of > 0;
+        let total = 0;
+        let at1 = false;
+        let at10 = false;
+        let stopped = false;
+        const emit = () => {
+            if (!r) return;
+            const ev = { ref: r, how: 'preview', seconds: Math.round(total) };
+            if (hasOf) ev.of_seconds = of;
+            send(ev);
+        };
+        return {
+            tick(seconds) {
+                if (stopped) return total;
+                const d = Number(seconds);
+                if (Number.isFinite(d) && d > 0) total += d;
+                if (!at1 && total >= 1) { at1 = true; emit(); }
+                if (!at10 && total >= 10) { at10 = true; emit(); }
+                return total;
+            },
+            stop() {
+                if (stopped) return total;
+                stopped = true;
+                emit();
+                return total;
+            },
+        };
+    }
+
+    // ── a <video>: play/replay, 15 s heartbeats of played time, pause, ended and pagehide ──────────
+
+    function player(video, ref) {
+        if (!video || typeof video.addEventListener !== 'function') return null;
+        const r = normRef(ref);
+        if (!r) return null;
+        const isLive = () => ref.live === true || video.duration === Infinity;
+        const nowMs = () => (root.performance && typeof root.performance.now === 'function' ? root.performance.now() : Date.now());
+        let base = 0;
+        let mark = 0;
+        let beat = 0;
+        let armed = false;
+        let started = false;
+        let everPlayed = false;
+        let endedSeen = false;
+        let wasPaused = false;
+        const total = () => Math.max(0, base + (mark ? nowMs() - mark : 0)) / 1000;
+        const makeEvent = (start) => {
+            const ev = { ref: r, how: isLive() ? 'live' : 'watch', seconds: Math.round(total()) };
+            if (start) ev.start = true;
+            if (Number.isFinite(video.duration) && video.duration > 0) ev.of_seconds = video.duration;
+            return ev;
+        };
+        const pauseClock = () => { if (mark) { base += nowMs() - mark; mark = 0; } };
+        const resumeClock = () => { if (armed && !mark) mark = nowMs(); };
+        const stopBeat = () => { if (beat) { clearInterval(beat); beat = 0; } };
+        // 12-16 review: start: true only for a real start or replay — the first play, a play after 'ended', or a play
+        // with video.currentTime < 1 — never a resume after a pause. Played time counts only while frames play:
+        // the clock stops on waiting, stalled, seeking and pause, and resumes on playing.
+        const onPlay = () => {
+            if (armed) return;
+            armed = true;
+            started = true;
+            const realStart = !everPlayed || endedSeen || (!wasPaused && Number(video.currentTime || 0) < 1);
+            everPlayed = true;
+            endedSeen = false;
+            wasPaused = false;
+            send(makeEvent(realStart));
+            if (!beat) beat = setInterval(() => { if (armed) send(makeEvent(false)); }, 15000);
+            if (video.paused === false && !video.seeking && video.readyState >= 3) resumeClock();
+        };
+        const onPlaying = () => { if (armed) resumeClock(); };
+        const onStop = () => {
+            if (!started) return;
+            pauseClock();
+            stopBeat();
+            armed = false;
+            wasPaused = true;
+            send(makeEvent(false));
+        };
+        const onEnded = () => {
+            if (!started) return;
+            pauseClock();
+            stopBeat();
+            armed = false;
+            endedSeen = true;
+            wasPaused = false;
+            send(makeEvent(false));
+        };
+        const onSeeked = () => {
+            if (armed && video.paused === false && !video.ended && !video.seeking && video.readyState >= 3) resumeClock();
+        };
+        const onHide = () => {
+            if (!started) return;
+            pauseClock();
+            stopBeat();
+            armed = false;
+            send(makeEvent(false));
+        };
+        video.addEventListener('play', onPlay);
+        video.addEventListener('playing', onPlaying);
+        video.addEventListener('waiting', pauseClock);
+        video.addEventListener('stalled', pauseClock);
+        video.addEventListener('seeking', pauseClock);
+        video.addEventListener('seeked', onSeeked);
+        video.addEventListener('pause', onStop);
+        video.addEventListener('ended', onEnded);
+        if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
+        if (video.paused === false && video.ended !== true) onPlay();
+        return { stop: onStop };
+    }
+
+    // ── the counts API ─────────────────────────────────────────────────────────────────────────────
+
+    async function counts(refs, opts) {
+        const real = !!(opts && opts.real);
+        const list = (Array.isArray(refs) ? refs : []).map((x) => {
+            const r = normRef(x);
+            return r ? { service: r.service, kind: r.kind, id: r.id } : null;
+        }).filter(Boolean);
+        const out = {};
+        if (!list.length || typeof root.fetch !== 'function') return out;
+        for (let i = 0; i < list.length; i += 50) {
+            const chunk = list.slice(i, i + 50);
+            const url = COUNTS_ENDPOINT + '?refs=' + encodeURIComponent(JSON.stringify(chunk)) + (real ? '&real=1' : '');
+            const headers = { Accept: 'application/json' };
+            if (real) {
+                const t = token();
+                if (t) headers.Authorization = 'Bearer ' + t;
+            }
+            try {
+                const res = await root.fetch(url, { credentials: 'omit', headers });
+                if (!res || !res.ok) continue;
+                const data = await res.json();
+                if (data && data.counts && typeof data.counts === 'object') Object.assign(out, data.counts);
+            } catch { /* silent: a count never breaks a page */ }
+        }
+        return out;
+    }
+
+    // ── drawing: the eye, the compact number and the real-numbers sheet ────────────────────────────
+
+    const CSS = [
+        '.ov-view-count{display:inline-flex;align-items:center;gap:.35em;font:inherit;color:inherit;background:none;border:0;padding:0;line-height:1.2}',
+        '.ov-view-eye{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.85}',
+        '.ov-view-count[role=button]{cursor:pointer}',
+        '.ov-view-count[role=button]:hover .ov-view-num{color:var(--accent)}',
+        '.ov-view-count[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}',
+        '.ov-view-sheet{position:fixed;z-index:2147483000;box-sizing:border-box;min-width:220px;max-width:min(340px,calc(100vw - 16px));max-height:min(70vh,460px);overflow:auto;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--bg-secondary);color:var(--text-primary);box-shadow:var(--shadow-lg);font:13px/1.45 system-ui,sans-serif;animation:ov-view-in .16s ease-out}',
+        '@keyframes ov-view-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}',
+        '.ov-view-sheet h2{margin:0 0 8px;font-size:.95rem;font-weight:700;color:var(--text-primary)}',
+        '.ov-view-row{display:flex;justify-content:space-between;gap:18px;padding:3px 0}',
+        '.ov-view-k{color:var(--text-secondary)}',
+        '.ov-view-v{color:var(--text-primary);font-variant-numeric:tabular-nums}',
+        '.ov-view-sites{margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}',
+        '.ov-view-sites h3{margin:0 0 4px;font-size:.8rem;font-weight:700;color:var(--text-secondary)}',
+        '.ov-view-site{display:flex;justify-content:space-between;gap:18px;padding:2px 0}',
+        '.ov-view-site .ov-view-v{color:var(--text-secondary)}',
+        'html[data-ov-motion=reduced] .ov-view-sheet{animation-duration:.08s}',
+        'html[data-ov-motion=off] .ov-view-sheet{animation:none;transition:none}',
+        'html[data-ov-motion=off] .ov-view-sheet{animation:none}',
+        '@media (forced-colors: active){.ov-view-sheet{border-color:CanvasText}}',
+    ].join('');
+    function styles() {
+        if (doc.getElementById('ov-views-css')) return;
+        const s = doc.createElement('style');
+        s.id = 'ov-views-css';
+        s.textContent = CSS;
+        (doc.head || doc.documentElement).appendChild(s);
+    }
+
+    function trim1(x) {
+        const s = (Math.round(x * 10) / 10).toFixed(1);
+        return s.endsWith('.0') ? s.slice(0, -2) : s;
+    }
+    function fmtCount(n) {
+        const v = Number(n);
+        if (!Number.isFinite(v) || v <= 0) return '0';
+        if (v < 1000) return String(Math.round(v));
+        if (v < 1e6) return trim1(v / 1000) + 'k';
+        if (v < 1e9) return trim1(v / 1e6) + 'm';
+        return trim1(v / 1e9) + 'b';
+    }
+    function fmtDuration(sec) {
+        const v = Number(sec);
+        if (!Number.isFinite(v) || v <= 0) return '0 s';
+        const s = Math.round(v);
+        if (s < 60) return s + ' s';
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        if (m < 60) return r ? `${m} m ${r} s` : `${m} m`;
+        const h = Math.floor(m / 60);
+        const mm = m % 60;
+        return mm ? `${h} h ${mm} m` : `${h} h`;
+    }
+    function fmtPercent(ratio) {
+        const v = Number(ratio);
+        if (!Number.isFinite(v)) return '—';
+        return trim1(v * 100) + '%';
+    }
+
+    const SITE_NAMES = {
+        live: 'Live', media: 'Media', network: 'Network', chat: 'Chat', community: 'Community', search: 'Search',
+        openre: 'OpenRe.Stream', video: 'Video', codes: 'Codes', tools: 'Tools', wiki: 'Wiki', help: 'Help', blog: 'Blog',
+        report: 'Report', trade: 'Trade', today: 'Today', games: 'Games', quest: 'Quest', studio: 'Studio', work: 'Work',
+        shop: 'Shop', shoes: 'Shoes', reviews: 'Reviews', play: 'Play', watch: 'Watch', space: 'Space', zone: 'Zone',
+        cam: 'Cam', bot: 'Bot', count: 'Count', news: 'News', mail: 'Mail', sites: 'Sites', services: 'Services',
+    };
+    function siteName(id) {
+        const k = String(id || '').toLowerCase();
+        if (SITE_NAMES[k]) return SITE_NAMES[k];
+        return k ? k.charAt(0).toUpperCase() + k.slice(1) : '—';
+    }
+
+    function eyeIcon() {
+        const NS = 'http://www.w3.org/2000/svg';
+        const svg = doc.createElementNS(NS, 'svg');
+        svg.setAttribute('class', 'ov-view-eye');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '1em');
+        svg.setAttribute('height', '1em');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        const p = doc.createElementNS(NS, 'path');
+        p.setAttribute('d', 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z');
+        const c = doc.createElementNS(NS, 'circle');
+        c.setAttribute('cx', '12');
+        c.setAttribute('cy', '12');
+        c.setAttribute('r', '3');
+        svg.appendChild(p);
+        svg.appendChild(c);
+        return svg;
+    }
+
+    let openSheet = null;
+    function closeSheet() {
+        if (openSheet) openSheet.close();
+    }
+    function showSheet(anchor, c, key) {
+        closeSheet();
+        styles();
+        const real = c && c.real && typeof c.real === 'object' ? c.real : {};
+        const sheet = doc.createElement('div');
+        sheet.className = 'ov-view-sheet';
+        sheet.setAttribute('role', 'dialog');
+        sheet.setAttribute('aria-label', 'Real views' + (key ? ' for ' + key : ''));
+        sheet.setAttribute('tabindex', '-1');
+
+        const title = doc.createElement('h2');
+        title.textContent = 'Real views';
+        sheet.appendChild(title);
+
+        const addRow = (k, v) => {
+            const row = doc.createElement('div');
+            row.className = 'ov-view-row';
+            const kk = doc.createElement('span');
+            kk.className = 'ov-view-k';
+            kk.textContent = k;
+            const vv = doc.createElement('span');
+            vv.className = 'ov-view-v';
+            vv.textContent = v;
+            row.appendChild(kk);
+            row.appendChild(vv);
+            sheet.appendChild(row);
+        };
+        addRow('People', fmtCount(real.people));
+        addRow('Watched', fmtCount(real.watched));
+        addRow('Engaged', fmtCount(real.engaged));
+        addRow('Completed', fmtCount(real.completed));
+        addRow('Watch time', fmtDuration(real.watch_seconds));
+        addRow('Average watch', real.avg_watch_seconds == null ? '—' : fmtDuration(real.avg_watch_seconds));
+        addRow('Click-through', fmtPercent(real.click_through));
+        addRow('Bot share', fmtPercent(real.bot_share));
+
+        const sites = Array.isArray(real.by_site) ? real.by_site : [];
+        if (sites.length) {
+            const box = doc.createElement('div');
+            box.className = 'ov-view-sites';
+            const h3 = doc.createElement('h3');
+            h3.textContent = 'By site';
+            box.appendChild(h3);
+            for (const s of sites) {
+                const line = doc.createElement('div');
+                line.className = 'ov-view-site';
+                const name = doc.createElement('span');
+                name.className = 'ov-view-k';
+                name.textContent = siteName(s && s.site);
+                const val = doc.createElement('span');
+                val.className = 'ov-view-v';
+                val.textContent = `${fmtCount(s && s.views)} views / ${fmtCount(s && s.watched)} watched`;
+                line.appendChild(name);
+                line.appendChild(val);
+                box.appendChild(line);
+            }
+            sheet.appendChild(box);
+        }
+
+        doc.body.appendChild(sheet);
+        try {
+            const rect = anchor.getBoundingClientRect();
+            const w = sheet.offsetWidth || 240;
+            const h = sheet.offsetHeight || 200;
+            const left = Math.max(8, Math.min(rect.left, (root.innerWidth || 0) - w - 8));
+            let top = rect.bottom + 6;
+            if (top + h > (root.innerHeight || 0) - 8) top = Math.max(8, rect.top - h - 6);
+            sheet.style.left = Math.round(left) + 'px';
+            sheet.style.top = Math.round(top) + 'px';
+        } catch { /* keeps its place at the top-left */ }
+
+        let timer = 0;
+        const handle = { sheet, close };
+        const onKey = (e) => {
+            if (e.key === 'Escape') { e.preventDefault(); close(); }
+        };
+        const onDocClick = (e) => {
+            if (!sheet.contains(e.target)) close();
+        };
+        function close() {
+            if (timer) { clearTimeout(timer); timer = 0; }
+            if (typeof doc.removeEventListener === 'function') {
+                doc.removeEventListener('keydown', onKey, true);
+                doc.removeEventListener('click', onDocClick, true);
+            }
+            if (sheet.parentNode) sheet.parentNode.removeChild(sheet);
+            if (openSheet === handle) openSheet = null;
+        }
+        openSheet = handle;
+        if (typeof doc.addEventListener === 'function') {
+            doc.addEventListener('keydown', onKey, true);
+            timer = setTimeout(() => {
+                timer = 0;
+                if (openSheet === handle) doc.addEventListener('click', onDocClick, true);
+            }, 0);
+        }
+        try { sheet.focus({ preventScroll: true }); } catch { /* */ }
+        return close;
+    }
+
+    const cleanups = new WeakMap();
+    function countEl(el, ref, c) {
+        if (!el) return null;
+        styles();
+        const obj = c || {};
+        const r = normRef(ref) || {};
+        const key = r.service && r.kind ? `${r.service}:${r.kind}:${r.id}` : '';
+        const real = obj.real && typeof obj.real === 'object' ? obj.real : null;
+        const old = cleanups.get(el);
+        if (old) { old(); cleanups.delete(el); }
+        el.textContent = '';
+        if (el.classList) el.classList.add('ov-view-count');
+        el.appendChild(eyeIcon());
+        const num = doc.createElement('span');
+        num.className = 'ov-view-num';
+        num.textContent = fmtCount(obj.views);
+        el.appendChild(num);
+        el.setAttribute('aria-label', `${fmtCount(obj.views)} views`);
+        if (real) {
+            if (!el.getAttribute('role')) el.setAttribute('role', 'button');
+            if (!el.getAttribute('tabindex')) el.setAttribute('tabindex', '0');
+            el.setAttribute('aria-haspopup', 'dialog');
+            const onClick = (e) => {
+                if (e && e.preventDefault) e.preventDefault();
+                showSheet(el, obj, key);
+            };
+            const onKey = (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    showSheet(el, obj, key);
+                }
+            };
+            el.addEventListener('click', onClick);
+            el.addEventListener('keydown', onKey);
+            cleanups.set(el, () => {
+                el.removeEventListener('click', onClick);
+                el.removeEventListener('keydown', onKey);
+            });
+        } else {
+            el.removeAttribute('aria-haspopup');
+        }
+        return el;
+    }
+
+    // ── auto-attach: [data-ov-view="service:kind:id"], now and when added later ────────────────────
+
+    const attached = new WeakSet();
+    function refOfEl(el) {
+        const raw = el.getAttribute && el.getAttribute('data-ov-view');
+        if (!raw) return null;
+        const s = String(raw);
+        const a = s.indexOf(':');
+        const b = a < 0 ? -1 : s.indexOf(':', a + 1);
+        if (a <= 0 || b <= a + 1 || b >= s.length - 1) return null;
+        const ref = { service: s.slice(0, a), kind: s.slice(a + 1, b), id: s.slice(b + 1) };
+        const site = el.getAttribute('data-ov-view-site');
+        if (site) ref.site = site;
+        const creator = el.getAttribute('data-ov-view-creator');
+        if (creator) ref.creator = creator;
+        return ref;
+    }
+    function attach(scope) {
+        if (!scope || !scope.querySelectorAll) return;
+        const list = [];
+        if (scope.nodeType === 1 && scope.matches && scope.matches(SEL)) list.push(scope);
+        const found = scope.querySelectorAll(SEL);
+        for (let i = 0; i < found.length; i++) list.push(found[i]);
+        for (const el of list) {
+            if (attached.has(el)) continue;
+            const ref = refOfEl(el);
+            if (!ref) continue;
+            attached.add(el);
+            track(el, ref);
+        }
+    }
+    function watch() {
+        attach(doc);
+        if (typeof root.MutationObserver !== 'function' || !doc.body) return;
+        new root.MutationObserver((records) => {
+            for (const rec of records) {
+                if (!rec.addedNodes) continue;
+                for (const n of rec.addedNodes) if (n.nodeType === 1) attach(n);
+            }
+        }).observe(doc.body, { childList: true, subtree: true });
+    }
+
+    root.OpenVibeViews = { track, open, preview, player, counts, countEl };
+    if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', watch, { once: true });
+    else watch();
+}(typeof window !== 'undefined' ? window : globalThis));
