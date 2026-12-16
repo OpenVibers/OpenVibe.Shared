@@ -333,6 +333,24 @@
             cue();
             strip.addEventListener('scroll', cue, { passive: true });
             if (typeof ResizeObserver === 'function') new ResizeObserver(cue).observe(strip);
+            // On a touch screen the strip also nudges once when it first comes into view, as a data-ovk-scroll strip does
+            // (4.446.0, UI note #1391: Design's format tabs ended at Flutter behind a faint fade, Figma and JSON out of
+            // sight). 48 px along and back (24 under Calm), never with motion off, never once someone touched it.
+            const touchScreen = typeof matchMedia === 'function' && !matchMedia('(hover: hover) and (pointer: fine)').matches;
+            const motionAttr = document.documentElement.getAttribute('data-ov-motion');
+            if (touchScreen && motionAttr !== 'off' && typeof IntersectionObserver === 'function') {
+                let touched = false;
+                ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => strip.addEventListener(ev, () => { touched = true; }, { passive: true, once: true }));
+                const io = new IntersectionObserver((entries) => {
+                    if (!entries.some((e) => e.isIntersecting && e.intersectionRatio >= 0.6)) return;
+                    io.disconnect();
+                    if (touched || strip.scrollLeft > 4 || strip.scrollWidth - strip.clientWidth <= 4) return;
+                    const calm = motionAttr === 'reduced' || (!motionAttr && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+                    const far = calm ? 24 : 48;
+                    setTimeout(() => { if (touched) return; strip.scrollBy({ left: far, behavior: 'smooth' }); setTimeout(() => { if (!touched) strip.scrollBy({ left: -far, behavior: 'smooth' }); }, 420); }, 350);
+                }, { threshold: [0, 0.6] });
+                io.observe(strip);
+            }
         });
         // Rails: ‹ › move a page of cards where there is a pointer to click them; each hides at its end.
         const fine = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;

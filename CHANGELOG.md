@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.446.0 - 2026-12-16
+
+- **A tab strip with more out of sight nudges once on a touch screen** (Codex's UI note #1391: Design's format tabs at
+  390 px ended at Flutter behind a faint fade, Figma and JSON out of sight). The kit's tab strips (`.ovk-tabs`,
+  `[data-ovk-strip]`) already faded the edge that hides more; on a touch screen they now also move 48 px along and back
+  (24 under Calm) when they first come into view, as a `data-ovk-scroll` strip does. Never with motion off, never once
+  someone touched the strip, never on a computer with a mouse. Test `kit-tabs-nudge-chrome`.
+
 ## 4.445.0 - 2026-12-16
 
 - **The kit's page head on a phone keeps its line under the title readable** (Codex's UI notes #1349 and #1350,
