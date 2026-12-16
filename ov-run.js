@@ -1275,6 +1275,10 @@
 .ovr-page-main > .ovr { max-width: 860px; width: 100%; margin-inline: auto; }
 .ovr-page .ovr .ovr-rows .ovr-row.is-open { background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); box-shadow: inset 3px 0 0 var(--accent, #3b82f6); }
 @media (min-width: 900px) { .ovr-page-main .ovr-thead > .ovr-ib:first-child { display: none; } }
+/* 4.449.0 (Codex's UI notes #1451/#1460, Chat's Vibe at 2024 px: two boxes, the list's and the new conversation's): on
+   a computer a new conversation on the right has its own box, so the list's steps aside while it shows; with a
+   conversation open on the right, the list's box is the one that starts a new one. */
+@media (min-width: 900px) { .ovr-page.has-blank .ovr-page-list .ovr.is-list > .ovr-compose, .ovr-page.has-blank .ovr-page-list .ovr.is-list > .ovr-starters { display: none; } }
 @media (max-width: 899px) {
   .ovr-page { grid-template-columns: minmax(0, 1fr); }
   .ovr-page-list { border-right: 0; }
@@ -1650,6 +1654,8 @@ html[data-ov-motion=off] .ovr-row, html[data-ov-motion=off] .ovr-step, html[data
         const mark = (ref) => { openRef = String(ref || ''); left.querySelectorAll('.ovr-row').forEach((r) => r.classList.toggle('is-open', !!openRef && r.dataset.ref === openRef)); };
         const show = (on) => wrap.classList.toggle('is-open', !!on);
         const placed = (p) => {
+            // 4.449.0: whether the right is a new conversation, which has its own box (the list's steps aside, below).
+            if (p && (p.ref || p.blank)) wrap.classList.toggle('has-blank', !!p.blank);
             if (p && p.ref) { mark(p.ref); if (list && list.state.view === 'list' && !left.querySelector(`.ovr-row[data-ref="${CSS.escape(String(p.ref))}"]`)) list.list(undefined, { stay: true, history: true }); }
             if (p && p.blank) mark('');
             try { if (typeof o.onPlace === 'function') o.onPlace(p); } catch { /* the host's */ }

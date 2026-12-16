@@ -3,7 +3,8 @@
 // Actor's console draw it. In a real headless Chrome against a stand-in for the Frame's Run API:
 //   • a computer (1280 px): the conversations on the left and, beside them, a new conversation with your agent (its
 //     face, its name, the box); a row opens its conversation on the right and is marked; no Back on a computer;
-//   • the box on the left starts a conversation on the right, and the new one joins the list;
+//   • one box at a time: beside a new conversation only its own (4.449.0); with one open, the box on the left starts a
+//     conversation on the right, and the new one joins the list;
 //   • a phone (390 px): the list alone; a row opens the conversation in its place, Back returns; nothing runs off it.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -63,11 +64,14 @@ const server = http.createServer((req, res) => {
                 const l = document.querySelector('.ovr-page-list').getBoundingClientRect(), r = m.getBoundingClientRect();
                 return { side: r.left >= l.right - 1, name: (b.querySelector('.ovr-blank-n') || {}).textContent, box: !!b.querySelector('.ovr-compose textarea'), face: !!b.querySelector('.ovr-face.is-xl') }; })()`, 'a new conversation beside them');
             assert.deepEqual([first.side, first.box, first.face], [true, true, true], 'beside the list: your agent\'s face and the box');
+            // 4.449.0 (UI notes #1451/#1460): one box at a time. Beside a new conversation the list's box steps aside.
+            assert.equal(await p.evaluate("getComputedStyle(document.querySelector('.ovr-page-list .ovr.is-list > .ovr-compose')).display"), 'none', 'one box beside a new conversation');
             assert.match(first.name, /Juniper|Vibe/, 'its name');
             await p.evaluate("document.querySelector('.ovr-page-list .ovr-row[data-ref=\"chat:c_1\"]').click()");
             await until(p, "!!document.querySelector('.ovr-page-main .ovr.is-thread .ovr-step') && document.querySelector('.ovr-page-list .ovr-row[data-ref=\"chat:c_1\"]').classList.contains('is-open')", 'the conversation on the right, its row marked');
             assert.equal(await p.evaluate("getComputedStyle(document.querySelector('.ovr-page-main .ovr-thead > .ovr-ib')).display"), 'none', 'no Back on a computer');
             assert.equal(await p.evaluate("!!document.querySelector('.ovr-page-list .ovr-row')"), true, 'the list stays');
+            assert.notEqual(await p.evaluate("getComputedStyle(document.querySelector('.ovr-page-list .ovr.is-list > .ovr-compose')).display"), 'none', 'with a conversation open, the list\'s box starts a new one');
             // The box on the left starts one on the right, and it joins the list.
             await p.evaluate("(() => { const t = document.querySelector('.ovr-page-list .ovr-compose textarea'); t.value = 'Plan my week'; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()");
             await until(p, "!!document.querySelector('.ovr-page-main .ovr-step.is-you')", 'your words on the right');
