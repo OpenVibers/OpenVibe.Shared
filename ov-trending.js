@@ -563,12 +563,23 @@
     // The page's own list in markup (data-ov-trending-items, JSON strings, on the box or around it): chips on focus.
     function markupList(input) {
         const at = input.closest('[data-ov-trending-items]');
-        if (!at) return null;
+        if (!at) return tryList(input);
         try {
             const v = JSON.parse(at.getAttribute('data-ov-trending-items'));
             const items = Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 80)).slice(0, 24) : [];
             return items.length ? { items, chips: true } : null;
         } catch { return null; }
+    }
+    // 4.448.0 (UI note #1440: dig.openvibe.tools' Domain box rotated "Nike Dri-FIT Indy Bra", the network's trending
+    // searches, while its Try chips under it were real domains): a box the kit gives Try examples (data-ovk-try, aimed at
+    // it by data-ovk-for or in its own form) rotates those. They are on the page already, so no chips on focus.
+    function tryList(input) {
+        const aimed = input.id ? [...document.querySelectorAll('[data-ovk-try][data-ovk-for]')].filter((a) => a.getAttribute('data-ovk-for') === `#${input.id}`) : [];
+        const scope = input.form || input.closest('form, .ovk-tool-card');
+        const near = scope ? [...scope.querySelectorAll('[data-ovk-try]:not([data-ovk-for])')] : [];
+        const found = aimed.concat(near);
+        const items = [...new Set(found.map((a) => String(a.getAttribute('data-ovk-try') || '').trim()).filter(Boolean))].map((x) => x.slice(0, 80)).slice(0, 24);
+        return items.length ? { items, chips: false } : null;
     }
     function attach(input, opts) {
         if (!input || input.getAttribute('data-ov-trending') === 'off' || input.type === 'password') return;

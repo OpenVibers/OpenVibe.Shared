@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.448.0 - 2026-12-16
+
+- **A tool's search box rotates its own Try examples** (UI note #1440: dig.openvibe.tools' Domain box showed "Nike
+  Dri-FIT Indy Bra", a network trending search, while the Try chips under it were real domains). `ov-trending` reads
+  the kit's Try chips (`data-ovk-try`, aimed at the box by `data-ovk-for` or in its own form) as the box's own list when
+  it has no `data-ov-trending-items`. They are on the page already, so no chips open on focus. Every kit tool page at
+  once. Test `trending-try-examples-chrome`.
+
 ## 4.447.0 - 2026-12-16
 
 - **openvibe.video's updates say Video** (UI note #1281): its site id is `media-hub` (the MediaHub service), and
