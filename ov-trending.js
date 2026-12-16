@@ -341,7 +341,7 @@
         if (input.getAttribute('placeholder')) input.setAttribute('placeholder', '');
         b.ghost.hidden = false;
         followSoon();
-        input.setAttribute('data-ovt-on', '');   // ov-composer's own examples stand down while the line owns the box
+        if (!input.hasAttribute('data-ovt-on')) input.setAttribute('data-ovt-on', '');   // ov-composer's own examples stand down while the line owns the box
         if (!b.line.textContent) fill(b.line, items[b.i % items.length], b);
     }
 
@@ -721,7 +721,13 @@
             .observe(document.body, { childList: true, subtree: true });
         document.addEventListener('visibilitychange', () => { if (!document.hidden) boxes.forEach((_b, i) => show(i)); });
         root.addEventListener('resize', () => { boxes.forEach((_b, i) => show(i)); placeChips(); }, { passive: true });
-        root.addEventListener('scroll', () => { placeChips(); replace(); }, { passive: true, capture: true });
+        // Only a scroll that can move a box (the page, or a scroller that holds one or the open chips' box) places the lines
+        // again (4.444.0): a sideways strip that drifts by itself (kit-web data-ovk-scroll="drift") scrolls 60 times a
+        // second, and each scroll measured and placed every line on the page (openvibe.tools' home, idle: 2.2 s of script
+        // and 4,000 style recalcs a half-minute).
+        const moves = (t) => !t || t.nodeType !== 1 || t === document.documentElement || t === document.body
+            || (panel && t.contains(panel.input)) || Array.from(boxes.keys()).some((i) => t.contains(i));
+        root.addEventListener('scroll', (e) => { if (!moves(e.target)) return; placeChips(); replace(); }, { passive: true, capture: true });
         // 4.286.0: a line is measured where its box is; a box that moves without resizing (a menu sliding in, a panel
         // settling, an icon arriving at the box's start) leaves its line behind, floated off its words (the owner, 11-16,
         // the menu's Vibe beside its Alerts: "still inconsistent"). Every animation or transition that ends re-measures
