@@ -1,5 +1,37 @@
 # Changelog
 
+## 4.456.0 - 2026-12-16
+
+- **The feed, polished** (the owner's shot of Live's "On OpenVibe now"): `ov-home.js` cards.
+  - **Branding.** "Instead of this tiny icon use the actual branding from the site it came from, short or long name
+    format depending on space."
+    - Every card's site is its brand: the new `OpenVibeNavbar.siteBadge(url)` gives the site's mark and OpenVibe.Live, or
+      Live under 250 px of card.
+    - A site's own card is named by its brand, without a second mark beside its face.
+    - Runs of streams and runs of the same thing are branded the same way.
+  - **Bigger faces and tiles.** "Make them way bigger … fill up the available space": 46 px, the app icons filling
+    them.
+  - **A row under every card.** "Ideally everything in feed has that": views, reply, like and share.
+    - A run of deals or posts, the updates, the site's numbers and a run of streams have their views and share, plus the
+      reply and heart of the thing they show first.
+  - **Likes.** "Add a like / rating feature … sdk/api enabled … animations and effects."
+    - The heart rates the item in its own Community thread: the Frame's resolve, then the section reaction `item`, 1 or
+      0 to take it back.
+    - It moves at once with a burst of little hearts (Calm moves them less, Off draws none), and goes back if Community
+      refuses.
+    - Signed out, it opens the sign-in.
+  - **Stream cards.** "Add earliest thumbnail available from that stream itself, have it update if empty at first."
+    - A stream is a picture card: its first frame (Network) and Replay.
+    - The site's art shows while the frame is not there; the frame is asked for again three times and drawn when it
+      comes.
+    - A run of streams shows its frames.
+  - **The grid.** "A better grid layout": `feed(el, { masonry: px })` packs the cards like bricks, in columns at least
+    that wide. Each card spans the 4 px rows its height needs, the newest are along the top, and the feed takes the room
+    it is given.
+  - **Hover.** Cards lift on hover.
+  - Tests: `feed-cards-v3-chrome` (new); `feed-cards-names-chrome`, `feed-talk-everywhere`, `menu-feed-fit` and
+    `menu-feed-updates-chrome` updated.
+
 ## 4.455.0 - 2026-12-16
 
 - **The same emotes on every site** (the owner: "it supports all the same emotes shared across all sites"): `ov-emotes.js`

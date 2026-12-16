@@ -58,15 +58,17 @@ const server = http.createServer((req, res) => {
             const card = document.querySelector('.ovfd-k-video');
             const name = card.querySelector('.ovfd-name');
             const meta = card.querySelector('.ovfd-who small');
-            const act = document.querySelector('.ovfd-act.ovfd-k-stream');
-            const words = act.querySelector('.ovfd-act-mt');
-            const cs = getComputedStyle(words);
+            // 4.456.0: a stream is a picture card (its first frame, or the site's art until there is one), not a line.
+            const stream = document.querySelector('.ovfd-card.ovfd-k-stream');
+            const title = stream.querySelector('.ovfd-title');
+            const cs = getComputedStyle(title);
             const shown = (el) => [...el.childNodes].map((n) => n.nodeType === 3 ? n.textContent : (getComputedStyle(n).display === 'none' ? '' : n.innerText)).join('').replace(/\\s+/g, ' ').trim();
             return {
                 name: name.textContent, tip: name.title, subject: name.getAttribute('data-ov-subject'),
                 meta: shown(meta), handleLine: /@alex/.test(meta.textContent),
-                words: words.textContent, when: (act.querySelector('.ovfd-act-when') || {}).textContent || '',
-                mark: !!act.querySelector('small .ov-mark, small .ov-icon'), cut: cs.textOverflow === 'ellipsis' || cs.whiteSpace === 'nowrap',
+                title: title.textContent, art: !!stream.querySelector('.ovfd-media.is-empty .ovfd-art'),
+                streamMeta: shown(stream.querySelector('.ovfd-who small')), cut: cs.textOverflow === 'ellipsis' || cs.whiteSpace === 'nowrap',
+                row: [...stream.closest('.ovfd-post').querySelectorAll('.ovfd-acts > *')].map((b) => b.classList.contains('ovfd-like') ? 'like' : b.classList.contains('ovfd-reply') ? 'reply' : b.classList.contains('ovfd-views') ? 'views' : b.getAttribute('aria-label')),
                 people: (card.querySelector('.ovfd-counts [aria-label]') || {}).getAttribute ? card.querySelector('.ovfd-counts [aria-label]').getAttribute('aria-label') : '',
             };
         })()`);
@@ -74,13 +76,14 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(got.tip, '@alex', 'the @handle is its tooltip');
         assert.strictEqual(got.subject, SUBJECT);
         assert.strictEqual(got.handleLine, false, 'no second line with the @handle');
-        assert.ok(/^\d+ min ago$/.test(got.meta), `the head's line is when, with no stray separator: "${got.meta}"`);
-        assert.strictEqual(got.words, 'Alex went live', 'a stream went live');
-        assert.ok(/min ago/.test(got.when), 'its time apart');
-        assert.ok(got.mark, 'with a mark');
+        assert.ok(/^(?:Live|OpenVibe\.Live)?\s*(?:· )?\d+ min ago$/.test(got.meta), `the head's line is the site and when, with no stray separator: "${got.meta}"`);
+        assert.strictEqual(got.title, items[1].title, 'the stream is a card with its title (no "went live" line)');
+        assert.ok(got.art, "with the site's art where its first frame is not there yet");
+        assert.ok(/\d+ min ago$/.test(got.streamMeta), `and its site and time: "${got.streamMeta}"`);
+        assert.deepStrictEqual(got.row, ['views', 'reply', 'like', 'Share'], 'views, reply, like and share under it');
         assert.strictEqual(got.cut, false, 'nothing cut with an ellipsis');
         assert.strictEqual(got.people, '2 watched', 'a video says what its people did');
-        console.log('feed-cards-names-chrome: dressed names from beside ov-home.js, no @handle line, went live, watched');
+        console.log('feed-cards-names-chrome: dressed names from beside ov-home.js, no @handle line, a stream card, watched');
     } finally {
         await browser.close();
         server.close();
