@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.449.0 - 2026-12-16
+
+- **One box at a time on the messenger page** (UI notes #1451/#1460: Chat's Vibe at 2024 px showed two "Message Actor"
+  boxes, the list's and the new conversation's, so it was unclear which would send). `OpenVibeRun.page` on a computer
+  (900 px and wider): the list's box and starters step aside while the right is a new conversation, which has its own
+  box; with a conversation open on the right, the list's box starts a new one, as before. Phones are unchanged.
+  `run-page-chrome` checks both states.
+
 ## 4.448.0 - 2026-12-16
 
 - **A tool's search box rotates its own Try examples** (UI note #1440: dig.openvibe.tools' Domain box showed "Nike
