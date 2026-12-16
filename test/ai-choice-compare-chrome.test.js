@@ -18,14 +18,34 @@ const CHOICES = { choice: { model: 'openvibe/auto', source: 'openvibe' }, recomm
     options: { openvibe: [opt('openvibe/auto', 'Auto', 0, 1200), opt('deepseek/deepseek-v4-flash', 'DeepSeek V4.1 Flash', 0.0003, 1700), opt('deepseek/deepseek-chat', 'DeepSeek Chat', 0.0002, null),
         opt('qwen/qwen3-max', 'Qwen3 Max', 0.002, 2400), opt('anthropic/claude-sonnet-5-5', 'Claude Sonnet 5.5', 0.01, 2100)],
     keys: [{ model: 'openai/gpt-5', name: 'GPT-5 (your key)', source: 'keys', price_estimate_usd: 0 }], machines: [{ model: 'local/llama', name: 'Llama on your PC', source: 'machines', machine: 'm1', price_estimate_usd: 0 }] } };
-const page = (sources) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/ov-ai-choice.css"><style>body{background:#0b1220;color:#e6edf7;font:15px system-ui;padding:24px}</style>
-<form>${render({ task: 'chat.reply', label: 'Vibe', endpoint: '/choices', saveEndpoint: '/choices', compare: 3, sources })}</form><script src="/ov-ai-choice.js"></script>
+// AI's compatibility response: the concrete model is only a price example, and the catalogue
+// need not list the routing modes as rows. A prefilled per-run choice still takes precedence.
+const MODES = {
+    choice: { model: 'deepseek/deepseek-chat', source: 'openvibe' }, picked: CHOICES.choice,
+    recommended: { model: 'deepseek/deepseek-chat', source: 'openvibe' },
+    recommended_pick: { model: 'openvibe/cheapest', source: 'openvibe' },
+    options: { openvibe: CHOICES.options.openvibe.slice(1) },
+};
+const PIN = { model: 'qwen/qwen3-max', source: 'openvibe' };
+const saved = [];
+const page = (sources, endpoint = '/choices', choice = null) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/ov-ai-choice.css"><style>body{background:#0b1220;color:#e6edf7;font:15px system-ui;padding:24px}</style>
+<form>${render({ task: 'chat.reply', label: 'Vibe', endpoint, saveEndpoint: endpoint, choice, compare: 3, sources })}</form><script src="/ov-ai-choice.js"></script>
 <script>window.events = []; document.addEventListener('ai-choice', (e) => window.events.push(e.detail));</script>`;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ov-ai-choice.js' || u.pathname === '/ov-ai-choice.css') { res.writeHead(200, { 'content-type': u.pathname.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.pathname.slice(1)))); }
-    if (u.pathname === '/choices') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(CHOICES)); }
-    res.writeHead(200, { 'content-type': 'text/html' }); res.end(page(u.pathname === '/all' ? null : ['openvibe']));
+    if (u.pathname === '/modes/chat.reply' && req.method === 'PUT') {
+        let raw = '';
+        req.on('data', (chunk) => { raw += chunk; });
+        return req.on('end', () => { saved.push(JSON.parse(raw)); res.end('{}'); });
+    }
+    if (u.pathname === '/choices' || u.pathname === '/modes') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify(u.pathname === '/modes' ? MODES : CHOICES));
+    }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    if (u.pathname === '/auto' || u.pathname === '/pin') return res.end(page(['openvibe'], '/modes', u.pathname === '/pin' ? PIN : null));
+    res.end(page(u.pathname === '/all' ? null : ['openvibe']));
 });
 
 (async () => {
@@ -42,6 +62,10 @@ const server = http.createServer((req, res) => {
         // Only what the page can run.
         const heads = await p.evaluate(`[...document.querySelectorAll('.ov-ai-options h3')].map((h) => h.textContent).join('|')`);
         assert.equal(heads, 'Models', 'data-sources="openvibe": no keys or machines lists');
+        assert.equal(await p.evaluate(`document.querySelector('.ov-ai-option[aria-pressed=true] .ov-ai-pill').textContent`), 'Price varies', 'a legacy zero placeholder does not mean Auto is free');
+        await p.evaluate(`document.querySelectorAll('.ov-ai-order button')[2].click()`);
+        assert.equal(await p.evaluate(`document.querySelector('.ov-ai-option strong').firstChild.textContent.trim()`), 'DeepSeek Chat', 'sort actual prices ahead of Auto');
+        await p.evaluate(`document.querySelector('.ov-ai-order button').click()`);
         // Search: the cursor stays, the list narrows.
         await p.evaluate(`(() => { const f = document.querySelector('.ov-ai-find'); f.focus(); f.value = 'deep'; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
         // 4.452.0: the list redraws 60 ms after the last key, so wait for it to narrow.
@@ -78,6 +102,25 @@ const server = http.createServer((req, res) => {
         await q.evaluate(`document.querySelector('[data-ai-open]').click()`);
         await until(q, `document.querySelectorAll('.ov-ai-options h3').length >= 3`);
         assert.equal(await q.evaluate(`[...document.querySelectorAll('.ov-ai-options h3')].map((h) => h.textContent).join('|')`), 'Models|Your keys|Your machines');
+        // Saving without a click on a model must not pin the catalogue example. A server-rendered
+        // per-run choice also survives both hydration and reopening the sheet.
+        for (const [path, label, expected] of [['/auto', 'Auto', MODES.picked], ['/pin', 'Qwen3 Max', PIN]]) {
+            await q.goto(base + path, { maxMs: 5000 });
+            await q.evaluate(`document.querySelector('[data-ai-open]').click()`);
+            await until(q, `!!document.querySelector('.ov-ai-sheet footer .ovk-btn--primary')`);
+            await q.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').click()`);
+            await until(q, `document.querySelector('.ov-ai-status').textContent === 'Saved for this task.'`);
+            assert.deepEqual(saved.shift(), expected, 'the actual PUT body');
+            assert.equal(await q.evaluate(`document.querySelector('[data-ai-label]').textContent`), label);
+            assert.equal(await q.evaluate(`document.querySelector('.ov-ai-option[aria-pressed=true] strong').firstChild.textContent.trim()`), label);
+            assert.equal(await q.evaluate(`document.querySelector('strong:has(.ov-ai-rec)').firstChild.textContent.trim()`), 'Cheapest');
+        }
+        // A local change made after the initial render wins over the next fetch as well.
+        await q.evaluate(`document.querySelector('.ov-ai-rec').closest('button').click(); document.querySelector('.ov-ai-x').click(); document.querySelector('[data-ai-open]').click()`);
+        await until(q, `!!document.querySelector('.ov-ai-sheet footer .ovk-btn--primary')`);
+        assert.equal(await q.evaluate(`document.querySelector('[data-ai-label]').textContent`), 'Cheapest');
+        assert.deepEqual(await q.evaluate(`JSON.parse(document.querySelector('[data-ai-value]').value)`), MODES.recommended_pick);
+        console.log('ai-choice-compare-chrome: saved mode and explicit pin survive a different catalogue estimate');
         console.log('ai-choice-compare-chrome: sources limited, search keeps the cursor, compare picks up to 3 and refuses a fourth, the chip says 3 models, off returns to one with the save button');
     } finally {
         await browser.close();
