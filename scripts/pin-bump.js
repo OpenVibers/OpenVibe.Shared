@@ -140,20 +140,26 @@ function updateSecurityPins(dir, sha) {
     });
 }
 
-/** Refresh the lockfile that belongs to a bumped package.json: pnpm at the root if the repository uses it, else npm beside it. */
+/** Which lockfile belongs to a bumped package.json: its own package-lock.json below the root if it has one, else pnpm's at
+ *  the root if the repository uses it, else npm's at the root. → { tool, cwd (relative), lock } or null. */
+function lockFor(dir, file) {
+    // A package with its own npm lock inside a pnpm repository (Tools' apps/gateway) refreshes that one: pnpm at the root
+    // never touches it, so it fell behind every pin from v4.286.0 and npm ci refused it (12-16; Tools #399 on 11-16 too).
+    for (let rel = path.dirname(file); rel !== '.' && rel !== '/' && rel !== ''; rel = path.dirname(rel)) {
+        if (fs.existsSync(path.join(dir, rel, 'package-lock.json'))) return { tool: 'npm', cwd: rel, lock: path.join(rel, 'package-lock.json') };
+    }
+    if (fs.existsSync(path.join(dir, 'pnpm-lock.yaml'))) return { tool: 'pnpm', cwd: '.', lock: 'pnpm-lock.yaml' };
+    if (fs.existsSync(path.join(dir, 'package-lock.json'))) return { tool: 'npm', cwd: '.', lock: 'package-lock.json' };
+    return null;
+}
+
+/** Refresh the lockfile that belongs to a bumped package.json (lockFor); its path, or null when there is none. */
 function refreshLock(dir, file) {
-    if (fs.existsSync(path.join(dir, 'pnpm-lock.yaml'))) {
-        run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], { cwd: dir });
-        return 'pnpm-lock.yaml';
-    }
-    // The nearest package-lock.json at or above the package: beside it, or the root of an npm workspace.
-    for (let rel = path.dirname(file); ; rel = path.dirname(rel)) {
-        if (fs.existsSync(path.join(dir, rel, 'package-lock.json'))) {
-            run('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: path.join(dir, rel) });
-            return path.join(rel, 'package-lock.json');
-        }
-        if (rel === '.' || rel === '/' || rel === '') return null;
-    }
+    const l = lockFor(dir, file);
+    if (!l) return null;
+    if (l.tool === 'pnpm') run('pnpm', ['install', '--lockfile-only', '--ignore-scripts'], { cwd: path.join(dir, l.cwd) });
+    else run('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: path.join(dir, l.cwd) });
+    return l.lock;
 }
 
 /**
@@ -568,4 +574,4 @@ if (require.main === module) {
     try { main(); } catch (err) { console.error(`pin-bump: ${err.message}`); process.exitCode = 1; }
 }
 
-module.exports = { changedFiles, stalePins, staleSecurityPins, updateSecurityPins, updateVersionLines, pinUrl, forgeUrl, PIN_RE, movePin, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, regenerate, SERVICE, shipOrder, shipCommand };
+module.exports = { lockFor, changedFiles, stalePins, staleSecurityPins, updateSecurityPins, updateVersionLines, pinUrl, forgeUrl, PIN_RE, movePin, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, regenerate, SERVICE, shipOrder, shipCommand };

@@ -224,4 +224,22 @@ fs.rmSync(dir, { recursive: true, force: true });
         ['README.md', 'package.json', 'STATUS.json', 'new.txt', 'new.js']);
     assert.deepStrictEqual(changedFiles(''), []);
 }
+{
+    // A package with its own npm lock inside a pnpm repository keeps its own lock fresh (12-16: Tools' apps/gateway lock
+    // fell behind every pin from v4.286.0, since pnpm at the root never touches it, and npm ci refused it).
+    const { lockFor } = require('../scripts/pin-bump');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-lock-'));
+    fs.mkdirSync(path.join(root, 'apps', 'gateway'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'apps', 'web'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'pnpm-lock.yaml'), '');
+    fs.writeFileSync(path.join(root, 'apps', 'gateway', 'package-lock.json'), '{}');
+    assert.deepStrictEqual(lockFor(root, 'apps/gateway/package.json'), { tool: 'npm', cwd: 'apps/gateway', lock: 'apps/gateway/package-lock.json' });
+    assert.deepStrictEqual(lockFor(root, 'apps/web/package.json'), { tool: 'pnpm', cwd: '.', lock: 'pnpm-lock.yaml' });
+    assert.deepStrictEqual(lockFor(root, 'package.json'), { tool: 'pnpm', cwd: '.', lock: 'pnpm-lock.yaml' });
+    const npm = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-lock-npm-'));
+    fs.mkdirSync(path.join(npm, 'packages', 'a'), { recursive: true });
+    fs.writeFileSync(path.join(npm, 'package-lock.json'), '{}');
+    assert.deepStrictEqual(lockFor(npm, 'packages/a/package.json'), { tool: 'npm', cwd: '.', lock: 'package-lock.json' }, 'an npm workspace: the root lock');
+    assert.strictEqual(lockFor(fs.mkdtempSync(path.join(os.tmpdir(), 'pin-lock-none-')), 'package.json'), null);
+}
 console.log('pin-bump: all checks passed');
