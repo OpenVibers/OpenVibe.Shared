@@ -9,7 +9,7 @@
  *   OpenVibeViews.track(el, ref)             an impression: at least half on screen for 1 continuous second, once per element per page
  *   OpenVibeViews.open(ref)                  a page or room opened: at once (0 s), at 5 s and 60 s of visible time, and on pagehide
  *   OpenVibeViews.preview(ref, ofSeconds)    a hover or muted preview: { tick(seconds), stop() }; tick adds seconds, sent at 1 s, 10 s and stop
- *   OpenVibeViews.player(videoEl, ref)       a <video>: start on each play, a 15 s heartbeat while playing, once more on pause, ended and pagehide
+ *   OpenVibeViews.player(videoEl, ref)       a <video>: start on the first play or a replay, 15 s heartbeats of played time only, once more on pause, ended and pagehide
  *   OpenVibeViews.counts(refs, { real })     counts for up to 50 refs a call → { "service:kind:id": counts }
  *   OpenVibeViews.countEl(el, ref, counts)   the eye and compact number; with counts.real the element is a button that opens the real numbers
  *
@@ -270,7 +270,11 @@
         let base = 0;
         let mark = 0;
         let beat = 0;
+        let armed = false;
         let started = false;
+        let everPlayed = false;
+        let endedSeen = false;
+        let wasPaused = false;
         const total = () => Math.max(0, base + (mark ? nowMs() - mark : 0)) / 1000;
         const makeEvent = (start) => {
             const ev = { ref: r, how: isLive() ? 'live' : 'watch', seconds: Math.round(total()) };
@@ -279,29 +283,59 @@
             return ev;
         };
         const pauseClock = () => { if (mark) { base += nowMs() - mark; mark = 0; } };
+        const resumeClock = () => { if (armed && !mark) mark = nowMs(); };
         const stopBeat = () => { if (beat) { clearInterval(beat); beat = 0; } };
+        // 12-16 review: start: true only for a real start or replay — the first play, a play after 'ended', or a play
+        // with video.currentTime < 1 — never a resume after a pause. Played time counts only while frames play:
+        // the clock stops on waiting, stalled, seeking and pause, and resumes on playing.
         const onPlay = () => {
-            if (mark) return;
+            if (armed) return;
+            armed = true;
             started = true;
-            mark = nowMs();
-            send(makeEvent(true));
-            if (!beat) beat = setInterval(() => { if (mark) send(makeEvent(false)); }, 15000);
+            const realStart = !everPlayed || endedSeen || (!wasPaused && Number(video.currentTime || 0) < 1);
+            everPlayed = true;
+            endedSeen = false;
+            wasPaused = false;
+            send(makeEvent(realStart));
+            if (!beat) beat = setInterval(() => { if (armed) send(makeEvent(false)); }, 15000);
+            if (video.paused === false && !video.seeking && video.readyState >= 3) resumeClock();
         };
+        const onPlaying = () => { if (armed) resumeClock(); };
         const onStop = () => {
             if (!started) return;
             pauseClock();
             stopBeat();
+            armed = false;
+            wasPaused = true;
             send(makeEvent(false));
+        };
+        const onEnded = () => {
+            if (!started) return;
+            pauseClock();
+            stopBeat();
+            armed = false;
+            endedSeen = true;
+            wasPaused = false;
+            send(makeEvent(false));
+        };
+        const onSeeked = () => {
+            if (armed && video.paused === false && !video.ended && !video.seeking && video.readyState >= 3) resumeClock();
         };
         const onHide = () => {
             if (!started) return;
             pauseClock();
             stopBeat();
+            armed = false;
             send(makeEvent(false));
         };
         video.addEventListener('play', onPlay);
+        video.addEventListener('playing', onPlaying);
+        video.addEventListener('waiting', pauseClock);
+        video.addEventListener('stalled', pauseClock);
+        video.addEventListener('seeking', pauseClock);
+        video.addEventListener('seeked', onSeeked);
         video.addEventListener('pause', onStop);
-        video.addEventListener('ended', onStop);
+        video.addEventListener('ended', onEnded);
         if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
         if (video.paused === false && video.ended !== true) onPlay();
         return { stop: onStop };

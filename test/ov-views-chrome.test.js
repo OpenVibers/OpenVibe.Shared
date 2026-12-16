@@ -115,7 +115,8 @@ const HEADERS_OK = (call) => {
             assert.strictEqual(es[0].how, 'impression');
         }, { timeout: 6000 });
 
-        // player(): start, a seek adds nothing, cumulative seconds, a 15 s heartbeat.
+        // player(): start, a seek adds nothing, a pause-then-resume sends no start, a waiting gap adds no seconds,
+        // cumulative seconds and a 15 s heartbeat.
         await p.evaluate(`(() => {
             const v = document.getElementById('vid');
             OpenVibeViews.player(v, { service: 'live', kind: 'clip', id: 'play1' });
@@ -127,25 +128,45 @@ const HEADERS_OK = (call) => {
             assert.strictEqual(es[0].how, 'watch');
             assert.strictEqual(es[0].seconds, 0);
         }, { timeout: 5000 });
+        await p.evaluate(`document.getElementById('vid').dispatchEvent(new Event('playing'))`);
         await sleep(1100);
         await p.evaluate(`(() => {
             const v = document.getElementById('vid');
             try { v.currentTime = 45; } catch (e) {}
             v.dispatchEvent(new Event('pause'));
             v.dispatchEvent(new Event('play'));
+            v.dispatchEvent(new Event('playing'));
+        })()`);
+        await sleep(150);
+        await p.evaluate(`document.getElementById('vid').dispatchEvent(new Event('waiting'))`);
+        await sleep(2500);
+        await p.evaluate(`(() => {
+            const v = document.getElementById('vid');
+            v.dispatchEvent(new Event('playing'));
+            setTimeout(function () { v.dispatchEvent(new Event('pause')); }, 150);
         })()`);
         let pausedAt = null;
         await h.eventually(async () => {
             const es = (await eventsFor('clip', 'play1')).filter((e) => e.start !== true);
-            assert.ok(es.length >= 1, 'a pause sends once more');
+            assert.ok(es.length >= 3, 'the pauses and the resume are normal events');
             pausedAt = es[0].seconds;
             assert.ok(es[0].seconds >= 1, `watched seconds count (${es[0].seconds})`);
             assert.ok(es[0].seconds <= 4, `a seek does not add seconds (${es[0].seconds})`);
-        }, { timeout: 5000 });
-        await h.eventually(async () => {
+            const last = es[es.length - 1].seconds;
+            assert.ok(last <= 2, `a waiting gap adds no seconds (${last})`);
             const starts = (await eventsFor('clip', 'play1')).filter((e) => e.start === true);
-            assert.ok(starts.length >= 2, 'the next play is a start again');
-            assert.ok(starts[1].seconds >= 1, 'with the current cumulative seconds');
+            assert.strictEqual(starts.length, 1, 'a resume after a pause sends no start');
+        }, { timeout: 6000 });
+        await p.evaluate(`(() => {
+            const v = document.getElementById('vid');
+            v.dispatchEvent(new Event('play'));
+            v.dispatchEvent(new Event('playing'));
+        })()`);
+        await h.eventually(async () => {
+            const es = (await eventsFor('clip', 'play1')).filter((e) => e.start !== true);
+            assert.ok(es.length >= 4, 'the next resume is a normal event');
+            const starts = (await eventsFor('clip', 'play1')).filter((e) => e.start === true);
+            assert.strictEqual(starts.length, 1, 'still no start on resume');
         }, { timeout: 5000 });
 
         // preview(): cumulative seconds at 1 s, 10 s and stop.
@@ -276,6 +297,8 @@ const HEADERS_OK = (call) => {
             const beats = (await eventsFor('clip', 'play1')).filter((e) => e.start !== true && e.seconds >= 15);
             assert.ok(beats.length >= 1, 'a 15 s heartbeat');
             assert.ok(beats[0].seconds >= pausedAt + 14, `cumulative seconds (${beats[0].seconds})`);
+            const starts = (await eventsFor('clip', 'play1')).filter((e) => e.start === true);
+            assert.strictEqual(starts.length, 1, 'one start for the whole video');
         }, { timeout: 22000 });
 
         // One impression per element even after leaving and coming back.
