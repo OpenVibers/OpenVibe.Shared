@@ -111,19 +111,19 @@
         return headers;
     }
 
-    // ── batching: at most 20 a POST, flushed every 2 s and on pagehide, one POST in flight ─────────
+    // ── batching: at most 20 a POST, flushed every 2 s and on pagehide, one normal POST in flight ─────────
 
     const queue = [];
-    let inFlight = false;
+    let inFlight = 0;
     let flushTimer = 0;
 
-    function flush() {
+    function flush(leaving = false) {
         if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
-        if (inFlight || !queue.length || typeof root.fetch !== 'function') return;
+        if ((!leaving && inFlight) || !queue.length || typeof root.fetch !== 'function') return;
         const events = queue.splice(0, MAX_BATCH);
-        inFlight = true;
+        inFlight++;
         const done = () => {
-            inFlight = false;
+            inFlight--;
             if (queue.length) flush();
         };
         try {
@@ -146,12 +146,29 @@
             flushTimer = setTimeout(() => { flushTimer = 0; flush(); }, FLUSH_MS);
         }
     }
-    function flushOnHide() { if (queue.length) flush(); }
+    // Collect final open/player samples before dispatch. A page being discarded
+    // cannot wait for the timer or for the preceding POST to resolve.
+    const finalizers = new Set();
+    function flushOnHide(event) {
+        for (const finish of finalizers) finish(event);
+        if (typeof root.fetch === 'function') while (queue.length) flush(true);
+    }
     if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', flushOnHide);
 
     // ── impressions ────────────────────────────────────────────────────────────────────────────────
 
     const seen = new WeakSet();
+    // Track only cards currently above the threshold, including ones that
+    // intersected while hidden. Don't restart from the last known geometry.
+    const pending = new Set();
+    function resetDwell(event) {
+        for (const restart of pending) restart(event.type === 'pagehide');
+    }
+    if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', resetDwell);
+    if (typeof root.addEventListener === 'function') {
+        root.addEventListener('pagehide', resetDwell);
+        root.addEventListener('pageshow', (e) => { if (e.persisted) resetDwell(e); });
+    }
     function track(el, ref) {
         if (!el || el.nodeType !== 1 || seen.has(el)) return;
         const r = normRef(ref);
@@ -160,19 +177,33 @@
         if (typeof root.IntersectionObserver !== 'function') return;
         let timer = 0;
         let sent = false;
+        function restart(suspend) {
+            clearTimeout(timer);
+            timer = 0;
+            if (!suspend && !doc.hidden) {
+                pending.delete(restart);
+                io.disconnect();
+                io.takeRecords();
+                io.observe(el);
+            }
+        }
         const io = new root.IntersectionObserver((entries) => {
             if (sent) return;
             for (const en of entries) {
                 if (en.isIntersecting && en.intersectionRatio >= 0.5) {
-                    if (!timer) {
+                    pending.add(restart);
+                    if (!timer && !doc.hidden) {
                         timer = setTimeout(() => {
                             timer = 0;
+                            if (doc.hidden) return;
+                            pending.delete(restart);
                             sent = true;
                             io.disconnect();
                             send({ ref: r, how: 'impression', seconds: 1 });
                         }, 1000);
                     }
-                } else if (timer) {
+                } else {
+                    pending.delete(restart);
                     clearTimeout(timer);
                     timer = 0;
                 }
@@ -214,14 +245,19 @@
                 arm();
             }
         };
-        const onHide = () => {
+        const onHide = (event) => {
             if (timer) { clearTimeout(timer); timer = 0; }
-            if (typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', onVis);
-            if (typeof root.removeEventListener === 'function') root.removeEventListener('pagehide', onHide);
+            if (mark) { acc += Date.now() - mark; mark = 0; }
             send({ ref: r, how: 'open', seconds: Math.max(0, Math.round(visible())) });
+            if (event && event.persisted) {
+                root.addEventListener('pageshow', onVis, { once: true });
+                return;
+            }
+            if (typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', onVis);
+            finalizers.delete(onHide);
         };
         if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', onVis);
-        if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
+        finalizers.add(onHide);
         arm();
     }
 
@@ -336,7 +372,7 @@
         video.addEventListener('seeked', onSeeked);
         video.addEventListener('pause', onStop);
         video.addEventListener('ended', onEnded);
-        if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
+        finalizers.add(onHide);
         if (video.paused === false && video.ended !== true) onPlay();
         return { stop: onStop };
     }
