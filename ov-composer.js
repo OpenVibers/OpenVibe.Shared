@@ -478,6 +478,7 @@ html[data-ov-motion=off] .ovc-tools-switch, html[data-ov-motion=off] .ovc-tools-
 .ovc-emoji button { width: 38px; height: 38px; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
 .ovc-emotes { grid-column: 1 / -1; justify-self: stretch; display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); justify-items: center; gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .ovc-emotes img { width: 26px; height: 26px; object-fit: contain; display: block; margin: auto; }
+.ovc-emote-set { grid-column: 1 / -1; justify-self: stretch; margin: 6px 4px 0; font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted, #94a3b8); }
 .ovc-emoji button:hover, .ovc-emoji button:focus-visible { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 14%, transparent); }
 @media (max-width: 480px) { .ovc-v2.ovt-composer { padding: 12px 12px 8px; } .ovc-v2 .ovt-send { padding: 0 16px; } }
 html[data-ov-motion=off] .ovc-emoji { animation: none; }
@@ -685,7 +686,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '55f98e14ef27', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': '22958b13f9fc', 'ov-emotes.js': '8a9af7a779ad' };
+    const COMPOSER_REV = { 'ov-window.js': '55f98e14ef27', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': '22958b13f9fc', 'ov-emotes.js': '46a03742b1e3' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
@@ -1776,18 +1777,32 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
                 // people's words with data-ov-emotes draws it as its picture.
                 const own = el('div', 'ovc-emotes'); own.setAttribute('role', 'group'); own.setAttribute('aria-label', 'OpenVibe emotes');
                 panel.appendChild(own);
-                needEmotes().then((E) => (E ? E.list() : [])).then((list) => {
-                    (list || []).forEach((e) => {
-                        const b = el('button'); b.type = 'button'; b.title = e.code; b.setAttribute('aria-label', e.title);
-                        const img = el('img'); img.src = e.url; img.alt = ''; img.width = 26; img.height = 26; img.decoding = 'async';
-                        b.appendChild(img);
-                        b.addEventListener('click', () => {
-                            const before = ctx.text ? ctx.text.value.slice(0, ctx.text.selectionStart) : '';
-                            ctx.insert(`${before && !/\s$/.test(before) ? ' ' : ''}${e.code} `); panel.hidden = true;
-                        });
-                        own.appendChild(b);
+                const emoteBtn = (e) => {
+                    const b = el('button'); b.type = 'button'; b.title = e.code; b.setAttribute('aria-label', e.title || e.code);
+                    const img = el('img'); img.src = e.url; img.alt = ''; img.width = 26; img.height = 26; img.decoding = 'async'; img.loading = 'lazy';
+                    b.appendChild(img);
+                    b.addEventListener('click', () => {
+                        const before = ctx.text ? ctx.text.value.slice(0, ctx.text.selectionStart) : '';
+                        ctx.insert(`${before && !/\s$/.test(before) ? ' ' : ''}${e.code} `); panel.hidden = true;
                     });
+                    return b;
+                };
+                // 4.455.0: OpenVibe's own, then 7TV, BTTV and FFZ, each under its name (the same emotes on every site).
+                const SET_NAMES = { '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
+                needEmotes().then((E) => (E && E.sets ? E.sets() : (E ? E.list().then((l) => ({ openvibe: l })) : { openvibe: [] }))).then((all) => {
+                    ((all && all.openvibe) || []).forEach((e) => own.appendChild(emoteBtn(e)));
                     if (!own.childElementCount) own.remove();
+                    let after = own.isConnected ? own : null;
+                    Object.keys(SET_NAMES).forEach((n) => {
+                        const list = (all && all[n]) || [];
+                        if (!list.length) return;
+                        const head = el('p', 'ovc-emote-set', SET_NAMES[n]);
+                        const box = el('div', 'ovc-emotes'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', `${SET_NAMES[n]} emotes`);
+                        list.forEach((e) => box.appendChild(emoteBtn(e)));
+                        const at = after ? after.nextSibling : panel.firstChild;
+                        panel.insertBefore(head, at); panel.insertBefore(box, head.nextSibling);
+                        after = box;
+                    });
                 }).catch(() => own.remove());
                 EMOJI.forEach((e) => {
                     const b = el('button'); b.type = 'button'; b.textContent = e; b.setAttribute('aria-label', e);

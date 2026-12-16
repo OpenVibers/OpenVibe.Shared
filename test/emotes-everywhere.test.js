@@ -31,16 +31,24 @@ const GLOBAL = { emotes: [
     // 2. The drawing, in a small browser.
     const { window, document, MutationObserver } = parseHTML(`<!doctype html><html><head></head><body>
 <article data-ov-emotes><p id="a">hello ovVibe and ovHi!</p><p id="b">ovVibe</p><a id="c" href="/x">ovVibe</a><code id="d">ovVibe</code>
-<p id="e">notovVibe ovVibes ovEvil</p></article>
+<p id="e">notovVibe ovVibes ovEvil</p><p id="h">so :tf: and KEKW</p></article>
 <p id="f">outside ovVibe</p>
 </body></html>`);
     window.MutationObserver = MutationObserver;
-    let asked = 0;
+    // 4.455.0: the 7TV, BTTV and FFZ sets come too, each read once; OpenVibe's own code wins a clash.
+    const SETS = {
+        '7tv': { emotes: [{ code: 'KEKW', url: 'https://cdn.7tv.app/emote/k/2x.webp' }, { code: 'ovVibe', url: 'https://cdn.7tv.app/emote/clash/2x.webp' }] },
+        bttv: { emotes: [{ code: ':tf:', url: 'https://cdn.betterttv.net/emote/tf/2x' }, { code: '<b>', url: 'https://cdn.betterttv.net/emote/x/2x' }] },
+        ffz: { emotes: [] },
+    };
+    const asked = {};
     const fetchStub = async (url, init) => {
-        asked++;
-        assert.strictEqual(url, 'https://openvibe.chat/api/emotes/global');
+        asked[url] = (asked[url] || 0) + 1;
         assert.strictEqual(init.credentials, 'omit', 'no credentials');
-        return { ok: true, json: async () => GLOBAL };
+        if (url === 'https://openvibe.chat/api/emotes/global') return { ok: true, json: async () => GLOBAL };
+        const set = /\/api\/emotes\/(7tv|bttv|ffz)$/.exec(url);
+        assert.ok(set, `an emote set: ${url}`);
+        return { ok: true, json: async () => SETS[set[1]] };
     };
     new Function('window', 'document', 'MutationObserver', 'fetch', 'NodeFilter', SRC)(window, document, MutationObserver, fetchStub, window.NodeFilter);
     const list = await window.OVEmotes.list();
@@ -64,7 +72,14 @@ const GLOBAL = { emotes: [
     document.querySelector('article').appendChild(reply);
     await new Promise((r) => setTimeout(r, 400));
     assert.deepStrictEqual(imgs('g'), ['ovHi'], 'a later reply');
-    assert.strictEqual(asked, 1, 'the list is read once');
+    assert.strictEqual(asked['https://openvibe.chat/api/emotes/global'], 1, 'the list is read once');
+    ['7tv', 'bttv', 'ffz'].forEach((n) => assert.strictEqual(asked[`https://openvibe.chat/api/emotes/${n}`], 1, `${n} is read once`));
+    assert.deepStrictEqual(imgs('h'), [':tf:', 'KEKW'], 'the other sets\' codes are drawn, punctuation and all');
+    assert.strictEqual(document.querySelector('#b img').getAttribute('src'), 'https://openvibe.chat/api/emotes/ov/ovVibe.svg?v=1', "OpenVibe's own wins a clash");
+    const all = await window.OVEmotes.sets();
+    assert.deepStrictEqual(Object.keys(all).sort(), ['7tv', 'bttv', 'ffz', 'openvibe']);
+    assert.deepStrictEqual(all.bttv.map((e) => e.code), [':tf:'], 'no markup as a code');
+    assert.ok(/SET_NAMES = \{ '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' \}/.test(composer) && /E\.sets \? E\.sets\(\)/.test(composer), 'the emoji panel offers each set under its name');
 
     console.log('emotes everywhere: codes drawn in marked words, served by every site, offered by the composer');
     process.exit(0);

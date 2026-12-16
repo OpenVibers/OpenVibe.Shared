@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.455.0 - 2026-12-16
+
+- **The same emotes on every site** (the owner: "it supports all the same emotes shared across all sites"): `ov-emotes.js`
+  also reads the 7TV, BTTV and FFZ sets Chat caches (`GET /api/emotes/7tv|bttv|ffz`, open to every site since
+  OpenVibe.Chat #853), each once a tab and kept an hour; `render()` draws their codes after OpenVibe's own (OpenVibe's wins a
+  clash; codes may carry punctuation like BTTV's `:tf:`, never spaces or markup); `OVEmotes.sets()` gives each set under
+  its name. The composer's Emoji panel offers OpenVibe's own, then 7TV, BTTV and FFZ, each under its name, pictures lazy.
+  Test `emotes-everywhere`.
+
 ## 4.454.0 - 2026-12-16
 
 - **OpenVibe's scrollbars** (the owner: "a custom shared system for modular multi purpose versatile completely customized
