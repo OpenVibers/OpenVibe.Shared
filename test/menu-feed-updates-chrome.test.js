@@ -91,7 +91,7 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.querySelector('.ovfd-updates .ovfd-ups-more').click(), true`);
         assert.ok(await until(p, `[...document.querySelectorAll('.ovfd-updates .ovfd-up')].every((r) => r.offsetParent) && !document.querySelector('.ovfd-updates .ovfd-ups-more')`), 'all six shown');
         // 3. Short runs and broken runs stay cards of their own.
-        const rest = await p.evaluate(`[...document.querySelectorAll('.ovfd-list > *')].filter((x) => !x.classList.contains('ovfd-day')).map((x) => x.classList.contains('ovfd-updates') ? 'U' + x.querySelectorAll('.ovfd-up').length : 'c')`);
+        const rest = await p.evaluate(`[...document.querySelectorAll('.ovfd-list > *')].filter((x) => !x.classList.contains('ovfd-day')).map((x) => x.querySelector(':scope > .ovfd-updates') ? 'U' + x.querySelectorAll('.ovfd-up').length : 'c')`);
         assert.deepStrictEqual(rest, ['U6', 'c', 'c', 'c', 'c', 'c', 'c', 'c', 'c'], `a post breaks the run; two in a row stay two; another site or a picture breaks it (${rest})`);
         console.log('menu-feed-updates-chrome: a run of a site\'s updates is one card of rows, four shown, the rest a tap away; short and broken runs stay cards ok');
     } finally {

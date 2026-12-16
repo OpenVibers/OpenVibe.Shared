@@ -857,6 +857,27 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         else out.append(h('span', '', short || domain));
         return out;
     }
+    /**
+     * 4.456.0 (the owner: "instead of this tiny icon use the actual branding from the site it came from, short or long name
+     * format depending on space"): a card's site as its brand (navbar.js siteBadge: the site's mark and OpenVibe.Live, or Live
+     * where the card is narrow). A card on another domain (a deal at a shop) is its OpenVibe site's; a site the brand list
+     * does not know, or a page without the navbar, keeps its icon and names.
+     */
+    function brandOf(c, { mark = true } = {}) {
+        const N = root.OpenVibeNavbar;
+        if (N && typeof N.siteBadge === 'function') {
+            const b = N.siteBadge(String((c && c.url) || '')) || (c && /^[a-z][a-z0-9-]{0,30}$/.test(String(c.site || '')) ? N.siteBadge(`https://openvibe.${c.site}/`) : null);
+            if (b) {
+                // Beside the site's own face (a card nobody posted) the mark would say it twice: the name alone.
+                if (!mark) { const m = b.querySelector('.ov-mark'); if (m) m.remove(); b.classList.add('is-bare'); }
+                return b;
+            }
+        }
+        const box = h('span', 'ovfd-brand');
+        if (mark) box.append(siteIcon((c && c.site) || 'ov', 20), document.createTextNode(' '));
+        box.append(siteNames(c || {}));
+        return box;
+    }
     // A piece that is an element (the site's name) keeps its separator with it, so the two shrink or hide together (4.408.0).
     const joinMeta = (el, parts) => { parts.filter(Boolean).forEach((p, i) => {
         // A separator is its own element (4.438.0), so it goes with a site name a narrow card hides (it was left: "· 12 min ago").
@@ -2336,7 +2357,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting), and the
         // time apart from them (the owner: "put time separate from the streamed text").
         const words = h('span', 'ovfd-act-mt');
-        joinMeta(words, [what, site ? siteNames(c) : '']);
+        joinMeta(words, [what, site ? brandOf(c) : '']);
         meta.append(words);
         const t = when(c.at);
         if (t) meta.append(h('span', 'ovfd-act-when', t));
@@ -2687,7 +2708,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         });
         return true;
     }
-    function actsOf(c, url, o = {}) {
+    function actsOf(c, url, o = {}, { talk = true } = {}) {
         const n = c.counts || {};
         const row = h('div', 'ovfd-acts');
         // 12-12 (the owner's phone: "use full width", "move views x comment share here", circling the icons in the corner):
@@ -2711,14 +2732,16 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         }
         // 12-11 (the owner: "just stick to just the icon and make it more compact in the corner"): an icon with the count
         // beside it, never a word; the card keeps its words for what it is.
-        const reply = h('a', 'ovfd-act-b'); reply.href = `${url}#comments`; reply.append(glyph('reply'), h('span', 'ovfd-act-n', Number(n.comments) > 0 ? count(n.comments) : ''));
+        const reply = h('a', 'ovfd-act-b ovfd-reply'); reply.href = `${url}#comments`; reply.append(glyph('reply'), h('span', 'ovfd-act-n', Number(n.comments) > 0 ? count(n.comments) : ''));
         reply.setAttribute('aria-label', Number(n.comments) > 0 ? `${num(n.comments)} comments` : 'Comment'); reply.title = 'Comment';
         reply.addEventListener('click', (e) => {
             if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // a new tab, as asked
             if (commentSheet(c, url, o, (total) => { reply.lastChild.textContent = count(total); reply.setAttribute('aria-label', `${num(total)} comments`); })) e.preventDefault();
         });
-        row.append(reply);
-        if (Number(n.likes) > 0) { const lk = h('span', 'ovfd-act-b is-static'); lk.append(glyph('heart'), h('span', 'ovfd-act-n', count(n.likes))); lk.setAttribute('aria-label', `${num(n.likes)} likes`); row.append(lk); }
+        if (talk) row.append(reply);
+        // 4.456.0: a heart on every card that is one thing (likeButton); a card that is not keeps its likes as a number.
+        if (talk && cardRef(c)) row.append(likeButton(c, o));
+        else if (Number(n.likes) > 0) { const lk = h('span', 'ovfd-act-b is-static'); lk.append(glyph('heart'), h('span', 'ovfd-act-n', count(n.likes))); lk.setAttribute('aria-label', `${num(n.likes)} likes`); row.append(lk); }
         const sh = h('button', 'ovfd-act-b'); sh.type = 'button'; sh.append(glyph('share'));
         sh.setAttribute('aria-label', 'Share'); sh.title = 'Share';
         sh.addEventListener('click', async () => {
@@ -2738,10 +2761,14 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     // Facebook … interconnected with the openvibe.community and, like, the forum"): every card that is one thing (a news
     // story, a stream, a game, a wiki page, a job, a deal, a blog post) has the reply and share row a post has. Its thread
     // is the item's own (Network opens it for any public item, Network #1337) and, on the forum, a thread on Around
-    // OpenVibe (Community #571). Numbers, member counts, a busy room and a run of deals are not things to reply to.
-    const TALK = new Set(['news', 'live', 'game', 'wiki', 'work', 'poll', 'deal', 'update', 'stream']);
+    // OpenVibe (Community #571). 4.456.0: every card has the row (withTalk); a run or the site's numbers have their views
+    // and share, and the comments and heart of the thing they show first (withActs).
     function withTalk(el, c, url, o, kind) {
-        if (!el || !TALK.has(kind) || !cardRef(c)) return el;
+        if (!el) return el;
+        // 4.456.0 (the owner: "the community posts need the comment and share and other buttons, like ideally everything in
+        // feed has that"): every card has the row now; one that is not one thing (a run, a site's numbers) has its views and
+        // share, and its comments and heart go to the thing it shows first (withActs).
+        if (!cardRef(c)) return withActs(el, c, url, o);
         // Its views are the row's first cell now (12-12): not said again inside the card.
         if (el.querySelectorAll) el.querySelectorAll('.ovfd-act-views, .ovfd-counts .ovfd-views, .ovfd-counts [aria-label$="watched"]').forEach((v) => { const box = v.parentElement; v.remove(); if (box && box.classList.contains('ovfd-counts') && !box.children.length) box.remove(); });
         const line = el.classList && el.classList.contains('ovfd-act');
@@ -2749,15 +2776,105 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         post.append(el, actsOf(c, url, o));
         return post;
     }
+    /**
+     * 4.456.0: the row under a card that is not one thing (a run of deals, a run of posts, the updates, the site's numbers):
+     * its views and share, and the comments and heart of the item it shows first, when that item is one thing.
+     */
+    function withActs(el, c, url, o) {
+        if (!el) return el;
+        const items = c && c.group && Array.isArray(c.group.items) ? c.group.items : [];
+        const focus = items.find((x) => cardRef(x)) || null;
+        const target = focus ? { ...focus, counts: { ...(focus.counts || {}), views: Number(c.counts && c.counts.views) || Number(focus.counts && focus.counts.views) || 0 } } : { ...c, id: '' };
+        const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run`);
+        if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
+        post.append(el, actsOf(target, url, o, { talk: !!focus }));
+        return post;
+    }
+    // The likes a person gave on this page (card id → { on, n }), so a card drawn again (the menu's feed, then the page's)
+    // says the same.
+    const likedHere = new Map();
+    /** A burst of little hearts from a button (4.456.0): Calm moves them less, Off draws none. */
+    function burst(btn) {
+        if (typeof document === 'undefined') return;
+        const motion = document.documentElement.getAttribute('data-ov-motion');
+        if (motion === 'off') return;
+        btn.classList.remove('is-pop'); void btn.offsetWidth; btn.classList.add('is-pop');
+        for (let i = 0; i < 7; i++) {
+            const s = h('span', 'ovfd-spark'); s.setAttribute('aria-hidden', 'true');
+            s.style.setProperty('--a', `${Math.round(i * (360 / 7) + Math.random() * 20)}deg`);
+            s.style.setProperty('--d', `${16 + Math.round(Math.random() * 10)}px`);
+            btn.append(s);
+            setTimeout(() => s.remove(), 700);
+        }
+    }
+    /**
+     * 4.456.0 (the owner: "add a like / rating feature like lots of sites and platforms … for more user interaction and
+     * engagement … sdk/api enabled"): a heart that is the item's rating in its own Community thread, beside its comments
+     * (the thread's section reaction `item`: 1, or 0 to take it back; GET …/section-reactions gives every count). Signed
+     * out it opens the sign-in. The number moves at once and goes back if Community does not take it.
+     */
+    function likeButton(c, o) {
+        const ref = cardRef(c);
+        const key = String(c.id || '');
+        const kept = likedHere.get(key);
+        let on = kept ? kept.on : (c.liked === true || Number(c.counts && c.counts.liked) > 0);
+        let total = kept ? kept.n : Math.max(0, Number(c.counts && c.counts.likes) || 0);
+        let busy = false;
+        const b = h('button', 'ovfd-act-b ovfd-like'); b.type = 'button';
+        const n = h('span', 'ovfd-act-n');
+        b.append(glyph('heart'), n);
+        const paint = () => {
+            b.classList.toggle('is-on', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            n.textContent = total > 0 ? count(total) : '';
+            b.setAttribute('aria-label', `${on ? 'Liked' : 'Like'}${total ? `, ${num(total)} ${total === 1 ? 'like' : 'likes'}` : ''}`);
+            b.title = on ? 'Liked (press again to take it back)' : 'Like';
+        };
+        paint();
+        b.addEventListener('click', async (e) => {
+            e.preventDefault(); e.stopPropagation();
+            if (busy || !ref) return;
+            if (!signedIn(o)) {
+                const login = typeof document !== 'undefined' && document.getElementById('openvibe-login-btn');
+                if (login && typeof login.click === 'function') login.click();
+                b.title = 'Sign in to like';
+                return;
+            }
+            busy = true;
+            const was = { on, total };
+            on = !on; total = Math.max(0, total + (on ? 1 : -1)); paint();
+            if (on) burst(b);
+            const base = `${o.frameBase || FRAME}/comments`;
+            const headers = { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${o.token}` };
+            try {
+                const r = await fetch(`${base}/resolve`, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify({ ref }) });
+                const body = r.ok ? await r.json() : null;
+                const thread = body && (body.thread || body);
+                if (!thread || !/^cth_/.test(String(thread.id || ''))) throw new Error('no thread');
+                const v = await fetch(`${base}/threads/${encodeURIComponent(thread.id)}/section-reactions`, { method: 'POST', credentials: 'omit', headers,
+                    body: JSON.stringify({ section_id: 'item', value: on ? 1 : 0 }) });
+                if (!v.ok) throw new Error(String(v.status));
+                likedHere.set(key, { on, n: total });
+            } catch {
+                on = was.on; total = was.total; paint();
+                b.title = 'That did not go through: try again';
+            } finally { busy = false; }
+        });
+        return b;
+    }
     function feedCard(c, o) {
         const kind = isRundown(c) ? 'rundown' : String(c.kind || 'post');
         const url = safe(c.url);
         if (!url) return null;
-        if (ACTS.has(kind) && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
+        // 4.456.0 (the owner, on an ended "went live" card: "so it doesnt look empty, add earliest thumbnail available from
+        // that stream itself, have it update if empty at first"): a stream is a picture card, its first frame when there is
+        // one (Network), the site's art until then, tried again as the frame arrives.
+        if (ACTS.has(kind) && kind !== 'stream' && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
         if (kind === 'update' && !(c.media && safe(c.media.thumb))) {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
-            const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), h('small', '', [c.site_name || c.site, ago(c.at)].filter(Boolean).join(' · ')));
+            const sm = h('small', ''); joinMeta(sm, [brandOf(c), ago(c.at)]);
+            const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), sm);
             a.append(ic, t); return withTalk(a, c, url, o, kind);
         }
         const a = h('a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}`); a.href = url;
@@ -2779,14 +2896,12 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const about = (c.subject && typeof c.subject === 'object' && c.subject.name ? String(c.subject.name) : '') || (c.actor && c.actor.name && !/^system$/i.test(String(c.actor.name)) ? String(c.actor.name) : '')
                 || (/^Rundown:\s*([^:]{1,40}?)\s*(?:prep|:)/i.exec(String(c.title || '')) || [])[1] || '';
             who.append(h('b', '', 'The Rundown'));
-            meta.append(siteIcon('live', 18), document.createTextNode(` ${[about ? `about ${about}` : 'from today’s streams', when(c.at)].filter(Boolean).join(' · ')}`));
+            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), about ? `about ${about}` : 'from today’s streams', when(c.at)]);
             a.classList.add('ovfd-k-rundown');
         } else if (personOf(c)) {
             const p = personOf(c);
             who.append(nameOf(c, p, o));
-            meta.append(siteIcon(c.site || 'ov', 22), document.createTextNode(' '));
-            const sn = siteNames(c);
-            joinMeta(meta, [sn.textContent.trim() ? sn : '', when(c.at)]);
+            joinMeta(meta, [brandOf(c), when(c.at)]);
         } else {
             // Nobody behind it (a site's own card, or a picture whose author the feed does not know yet): the site's name,
             // then what it is and when, never "Community · Community".
@@ -2796,11 +2911,11 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             // 4.261.0 (the owner, 11-15, circling "Deals · Deals · 57 min ago"): the kind's word only when it adds something.
             const named = String(c.label && !/^system$/i.test(String(c.label)) ? c.label : c.site_name || '').trim().toLowerCase();
             const what = what0 && what0.toLowerCase() === named ? '' : what0;
-            meta.append(siteIcon(c.site || 'ov', 18), document.createTextNode(' '));
             // 12-12 (the owner circling "Community / OpenVibe.Community · Post · 10 h ago"): the bold name is the site's,
-            // so the line under it says what and when, not the site again.
+            // so the line under it says what and when, not the site again. 4.456.0: that name is the site's brand.
             const siteNamed = named && named === String(c.site_name || '').trim().toLowerCase();
-            joinMeta(meta, [siteNamed ? '' : siteNames(c), what, when(c.at)]);
+            if (siteNamed) { const bt = brandOf(c, { mark: false }); bt.classList.add('ovfd-brand-title'); who.replaceChildren(bt); }
+            joinMeta(meta, [siteNamed ? '' : brandOf(c, { mark: false }), what, when(c.at)]);
             // The site's live line ("79 new deals today") lands here once the feed has it (siteLines, plan §AB.46).
             if (SITE_ID.test(String(c.site || ''))) meta.setAttribute('data-ovfd-site', String(c.site));
         }
@@ -2821,14 +2936,24 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             box.style.aspectRatio = String(r);
             const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; box.append(img);
             // A picture that does not load leaves no empty frame (11-14, the owner: "broken images").
-            img.onerror = () => { if (kind === 'clip' || kind === 'video' || kind === 'live') { box.classList.add('is-empty'); mediaArt(box, c.site); } else box.classList.add('is-broken'); };
+            img.onerror = () => {
+                if (!['clip', 'video', 'live', 'stream'].includes(kind)) { box.classList.add('is-broken'); return; }
+                box.classList.add('is-empty'); mediaArt(box, c.site);
+                // A stream's first frame may not be there yet: asked again a few times, and drawn when it comes.
+                const tries = Number(img.dataset.tries || 0);
+                if ((kind === 'stream' || kind === 'live') && tries < 3) {
+                    setTimeout(() => { if (!img.isConnected) return; img.dataset.tries = String(tries + 1); img.src = `${thumb}${thumb.includes('?') ? '&' : '?'}try=${tries + 1}`; }, 40000 * (tries + 1));
+                }
+            };
+            img.onload = () => { if (!box.classList.contains('is-empty')) return; box.classList.remove('is-empty', 'is-art'); const art = box.querySelector('.ovfd-art'); if (art) art.remove(); };
             const len = media.length || c.duration_s;
             if (len) box.append(h('span', 'ovfd-len', lenOf(len)));
             if (kind === 'rundown') { const rib = h('span', 'ovfd-ribbon'); rib.append(glyph('page'), document.createTextNode('Rundown')); box.append(rib); }
             if (kind === 'live' && c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
+            if (kind === 'stream' && /\/replay\//.test(url)) box.append(h('span', 'ovfd-len ovfd-ended', 'Replay'));
             a.append(box);
             if (kind === 'clip' || kind === 'video' || kind === 'live') watchPreview(box, c);
-        } else if (kind === 'live' && c.live_now) {
+        } else if ((kind === 'live' && c.live_now) || kind === 'stream') {
             const box = h('span', 'ovfd-media is-empty'); box.style.aspectRatio = String(16 / 9);
             mediaArt(box, c.site || 'live');
             if (c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
@@ -2841,7 +2966,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         }
         let title = String(c.title || '');
         if (kind === 'post' && /^Status:\s*/.test(title) && c.text && String(c.text).startsWith(title.replace(/^Status:\s*/, '').replace(/…$/, '').slice(0, 40))) title = '';
-        if (kind === 'live') title = title.replace(/^.{1,60}? went live:?\s*/i, '') || title;
+        if (kind === 'live' || kind === 'stream') title = title.replace(/^.{1,60}? went live:?\s*/i, '') || title;
         if (kind === 'rundown') title = title.replace(/^Rundown:\s*/i, '') || title;
         if (title) a.append(h('b', 'ovfd-title', title.slice(0, 200)));
         if (reel && reel.same && reel.same !== title) a.append(h('small', 'ovfd-reel-same', reel.same.slice(0, 120)));
@@ -2865,9 +2990,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             return post;
         }
         // A run of deals says its views once, over its rows (4.261.0); the count row would say the same again.
-        if (many && kind === 'deal' && many.querySelector('.ovfd-group-sum')) return a;
+        if (many && kind === 'deal' && many.querySelector('.ovfd-group-sum')) return withActs(a, c, url, o);
         if (people || counts) { const row = counts || h('span', 'ovfd-counts'); if (people) row.prepend(people); a.append(row); }
-        return many ? a : withTalk(a, c, url, o, kind);
+        return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind);
     }
     /** 4.226.0, the one feed's new kinds (feed.item@1). A report is its number, large, with which way it moved. */
     function statOf(c) {
@@ -3008,6 +3133,28 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
      * somehow, consolidate"): one card that says how many and from where, a row each (its version a chip, its words, its
      * views), the first four shown and the rest a tap away. Each row opens its own update.
      */
+    /**
+     * 4.456.0 (the owner: "a better grid layout", "fill up the available space"): cards that pack like bricks. As many
+     * columns as the list's width takes (each at least `min` px), every card spanning the 4 px grid rows its height needs
+     * (measured, and again when it changes: a picture arriving, a card opening), so a short card leaves no hole under it
+     * and the cards read left to right, newest first. Without ResizeObserver the list stays one column.
+     */
+    function masonry(list, min) {
+        if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
+        list.classList.add('is-masonry');
+        list.style.setProperty('--ovfd-col', `${Math.max(160, Math.min(520, min))}px`);
+        const GAP = 14, ROW = 4;
+        const fit = (card) => {
+            if (!card.isConnected) return;
+            if (card.classList.contains('ovfd-day') || card.classList.contains('ovfd-section')) { card.style.gridRowEnd = ''; return; }
+            const hgt = card.getBoundingClientRect().height;
+            card.style.gridRowEnd = `span ${Math.max(1, Math.ceil((hgt + GAP) / ROW))}`;
+        };
+        const ro = new ResizeObserver((entries) => entries.forEach((e) => fit(e.target)));
+        const watchAll = () => Array.prototype.forEach.call(list.children, (card) => { if (!card.__ovfdFit) { card.__ovfdFit = true; ro.observe(card); fit(card); } });
+        new MutationObserver(watchAll).observe(list, { childList: true });
+        watchAll();
+    }
     function updatesCard(items) {
         const first = items[0];
         const box = h('div', 'ovfd-card ovfd-updates');
@@ -3015,8 +3162,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const face = h('span', 'ovfd-face is-site'); face.append(appFace(first.site || 'ov'));
         const who = h('span', 'ovfd-who');
         who.append(h('b', '', `${items.length} updates`));
-        const meta = h('small', ''); meta.append(siteIcon(first.site || 'ov', 18), document.createTextNode(' '));
-        joinMeta(meta, [siteNames(first), when(first.at)]);
+        const meta = h('small', ''); joinMeta(meta, [brandOf(first, { mark: false }), when(first.at)]);
         who.append(meta); head.append(face, who); box.append(head);
         const ol = h('ol', 'ovfd-ups');
         items.forEach((x, i) => {
@@ -3088,7 +3234,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         who.append(h('b', '', names.length === 1
             ? `${names[0]} went live${sessions(list[0]) > 1 ? ` ${times(sessions(list[0]))}` : ''}`
             : names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more went live` : `${names.join(' and ')} went live`));
-        const meta = h('small'); meta.append(siteIcon('live', 14), document.createTextNode(` Live · ${[when(items[items.length - 1].at), items.length > 1 ? when(items[0].at) : ''].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' – ')}`));
+        // 4.456.0: the site's brand, not a tiny icon; when, from the first to the last of them.
+        const meta = h('small');
+        joinMeta(meta, [brandOf({ url: 'https://openvibe.live/', site: 'live' }), ...[when(items[items.length - 1].at), items.length > 1 ? when(items[0].at) : ''].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i)]);
         who.append(meta);
         head.append(faces, who);
         const row = h('div', 'ovfd-lives-row');
@@ -3103,7 +3251,20 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             if (words) l.append(h('span', '', words));
             row.append(l);
         });
-        box.append(head, row);
+        // 4.456.0 (the owner, on these runs: "so it doesnt look empty"): their pictures (each stream's first frame), the
+        // site's art where a stream has none yet, two or three a row.
+        const pics = items.map((x) => { const t = x.media && safe(x.media.thumb); return t && /^https:/.test(t) ? { t, url: safe(x.url) } : null; }).filter(Boolean).slice(0, 3);
+        const strip = h('span', `ovfd-reel ovfd-lives-pics${pics.length === 3 ? ' is-n3' : pics.length < 2 ? ' is-n1' : ''}`);
+        (pics.length ? pics : [null]).forEach((p) => {
+            const cell = h('span', 'ovfd-media'); cell.style.aspectRatio = pics.length ? String(16 / 9) : '2.6';
+            if (p) {
+                const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = p.t;
+                img.onerror = () => { cell.classList.add('is-empty'); mediaArt(cell, 'live'); };
+                cell.append(img);
+            } else { cell.classList.add('is-empty'); mediaArt(cell, 'live'); }
+            strip.append(cell);
+        });
+        box.append(head, strip, row);
         return box;
     }
     /**
@@ -3181,7 +3342,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const head = h('span', 'ovfd-head');
         const face = h('span', 'ovfd-face is-site'); face.append(appFace(top.site || 'report'));
         const who = h('span', 'ovfd-who'); who.append(h('b', '', 'OpenVibe right now'));
-        const meta = h('small', ''); meta.append(document.createTextNode([String(top.site_name || 'Report'), when(top.at)].filter(Boolean).join(' · ')));
+        const meta = h('small', ''); joinMeta(meta, [brandOf({ url: 'https://openvibe.report/', site: 'report' }, { mark: false }), when(top.at)]);
         who.append(meta); head.append(face, who); a.append(head);
         const grid = h('span', 'ovfd-pulse-grid');
         items.slice(0, 8).forEach((c, i) => {
@@ -3220,7 +3381,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const said = String(top.title || '').replace(String((top.actor && top.actor.name) || ''), '').replace(/^\s*[:·-]?\s*/, '').trim();
         const who = h('span', 'ovfd-who');
         who.append(h('b', '', names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ')));
-        const meta = h('small'); meta.append(siteIcon(top.site || 'ov', 14), document.createTextNode(` ${[String(top.site_name || top.site || ''), when(top.at)].filter(Boolean).join(' · ')}`));
+        const meta = h('small'); joinMeta(meta, [brandOf(top), when(top.at)]);
         who.append(meta); head.append(faces, who);
         const what = h('a', 'ovfd-same-what'); what.href = safe(top.url) || '#';
         what.append(h('b', '', said.slice(0, 120) || String(top.title || '').slice(0, 120)));
@@ -3294,6 +3455,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         // loading, and the end is a Show more button (o.onMore, else o.moreHref, else Network's feed).
         const glimpse = Number.isInteger(o.glimpse) && o.glimpse > 0 ? Math.min(o.glimpse, 12) : 0;
         if (glimpse) { el.classList.add('ovfd--glimpse'); examples.hidden = true; chips.hidden = true; }
+        // 4.456.0 (the owner: "a better grid layout"): o.masonry (the narrowest column in px, or true for 250) packs the
+        // cards like bricks, the newest along the top.
+        if (o.masonry) { el.classList.add('ovfd--wide'); masonry(list, Number(o.masonry) > 120 ? Number(o.masonry) : 250); }
         let kind = '', cursor = null, busy = false, done = false, seq = 0, lastDay = '';
         // 4.229.0: a card already on the list is never drawn again (the owner, 11-12: "112 new deals" three times, one
         // per page of a Deals poll; Network now names a burst once, and this keeps any repeat off the screen).
@@ -3405,8 +3569,20 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             // A site's updates in a row, without pictures, fold into one card of rows (12-12: "less spam … consolidate").
             const updateish = (x) => x && x.kind === 'update' && !(x.media && safe(x.media.thumb)) && safe(x.url);
             let urun = [];
-            const flushUpdates = () => { if (urun.length >= 3) list.append(updatesCard(urun)); else urun.forEach((x) => add(x, feedCard(x, o))); urun = []; };
-            const flushLives = () => { if (run.length >= 2) list.append(livesCard(run)); else run.forEach((x) => add(x, feedCard(x, o))); run = []; };
+            const flushUpdates = () => {
+                if (urun.length >= 3) {
+                    const views = urun.reduce((sum, x) => sum + (Number(x.counts && x.counts.views) || 0), 0);
+                    list.append(withActs(updatesCard(urun), { kind: 'update', url: urun[0].url, counts: { views }, group: { items: urun } }, safe(urun[0].url), o));
+                } else urun.forEach((x) => add(x, feedCard(x, o)));
+                urun = [];
+            };
+            const flushLives = () => {
+                if (run.length >= 2) {
+                    const views = run.reduce((sum, x) => sum + (Number(x.counts && x.counts.views) || 0), 0);
+                    list.append(withActs(livesCard(run), { kind: 'stream', url: run[0].url, counts: { views }, group: { items: run } }, safe(run[0].url), o));
+                } else run.forEach((x) => add(x, feedCard(x, o)));
+                run = [];
+            };
             const flush = () => { flushUpdates(); flushLives(); decorate(); };
             // Date by date (the owner, 11-09): a quiet day line where the day changes. The network's trending cards
             // (no time of their own) sit between, under the day they were woven into.
@@ -3430,8 +3606,8 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const parts = arrangeFeed(fresh, { first, kind });
             if (parts.live.length && !glimpse) { list.append(sectionLine('Live now', 'live')); parts.live.forEach((x) => add(x, feedCard(x, o))); }
             parts.rest.forEach((x) => {
-                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); add(x.ovfdPulse[0], pulseCard(x.ovfdPulse, o)); return; }
-                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); add(x.ovfdSame[0], sameCard(x.ovfdSame, o)); return; }
+                if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); add(x.ovfdPulse[0], withActs(pulseCard(x.ovfdPulse, o), { kind: 'report', url: x.ovfdPulse[0].url, counts: {} }, safe(x.ovfdPulse[0].url) || 'https://openvibe.report', o)); return; }
+                if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); add(x.ovfdSame[0], withActs(sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), url: x.ovfdSame[0].url, counts: {}, group: { items: x.ovfdSame } }, safe(x.ovfdSame[0].url), o)); return; }
                 mark(x);
                 if (past(x) && !kind) { flushUpdates(); run.push(x); return; }
                 if (updateish(x) && !kind) { flushLives(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
@@ -3794,6 +3970,42 @@ html[data-ov-motion=off] :is(.ovfd-chip,.ovfd-act-b){transition:none}
 .ovs-list .ovfd>.ovfd-chips{padding-top:4px;padding-bottom:4px}
 .ovs-list .ovfd .ovfd-list{padding-top:0}
 .ovs-list .ovfd .ovfd-day{margin-top:2px}
+/* 4.456.0 (the owner's shot of the feed: "consistency and cohesiveness between the feed items and their icons and make them
+   way bigger like they should, fill up the available space … a better grid layout … like / rating … looks clean and nice
+   visually with animations and effects throughout"). */
+.ovfd .ovfd-face,.ovfd .ovfd-post .ovfd-face{width:46px;height:46px;font-size:17px}
+.ovfd .ovfd-face.is-site>.ov-appicon{--ova-size:46px}
+.ovfd .ovfd-act .ovfd-face,.ovfd .ovfd-tile,.ovfd .ovfd-tile-wrap,.ovfd .ovfd-tile-wrap .ovfd-face{width:46px;height:46px}
+.ovfd .ovfd-head{gap:11px}
+.ovfd .ovfd-who>b,.ovfd .ovfd-nameline .ovfd-name{font-size:15px}
+.ovfd .ov-site-chip.is-badge{font-size:12.5px;line-height:1.3;padding:0 7px 0 2px;margin-right:2px;vertical-align:-.28em}
+.ovfd .ov-site-chip.is-badge.is-bare{padding-left:7px}
+.ovfd .ov-site-chip.is-badge .ov-mark{width:16px;height:16px}
+.ovfd .ovfd-brand-title.ov-site-chip{font-size:15px;padding:2px 11px 2px 3px;background:none;box-shadow:none}
+.ovfd .ovfd-brand-title .ov-mark{--ov-mark-size:24px}
+.ovfd-lives-pics{margin:2px 0}.ovfd-lives-pics.is-n1{grid-template-columns:minmax(0,1fr)}
+.ovfd .ovfd-brand-title.ov-site-chip.is-bare{padding-left:0}
+@container (max-width:250px){.ovfd .ov-site-chip .ovsc-long{display:none}.ovfd .ov-site-chip .ovsc-short{display:inline}}
+.ovfd-brand{display:inline}
+.ovfd-like{position:relative;overflow:visible}
+.ovfd-like.is-on{color:#f43f5e}
+.ovfd-like.is-on .ovfd-gl{fill:currentColor}
+.ovfd-like .ovfd-gl{transition:transform .2s cubic-bezier(.2,1.6,.4,1)}
+.ovfd-like:hover .ovfd-gl{transform:scale(calc(1 + .12 * var(--ov-move,1)))}
+.ovfd-like.is-pop .ovfd-gl{animation:ovfd-pop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes ovfd-pop{0%{transform:scale(1)}30%{transform:scale(calc(1 + .5 * var(--ov-move,1)))}60%{transform:scale(calc(1 - .08 * var(--ov-move,1)))}100%{transform:scale(1)}}
+.ovfd-spark{position:absolute;left:calc(12px + 9px);top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#f43f5e;pointer-events:none;animation:ovfd-spark .65s cubic-bezier(.2,.8,.3,1) forwards}
+.ovfd-spark:nth-child(odd){background:#fb7185}
+@keyframes ovfd-spark{0%{transform:rotate(var(--a)) translateX(0) scale(1);opacity:1}100%{transform:rotate(var(--a)) translateX(calc(var(--d) * var(--ov-move,1))) scale(.3);opacity:0}}
+html[data-ov-motion=off] .ovfd-like .ovfd-gl,html[data-ov-motion=off] .ovfd-like.is-pop .ovfd-gl{transition:none;animation:none}
+.ovfd-post{transition:transform .22s cubic-bezier(.2,.9,.3,1),box-shadow .22s}
+@media (hover:hover){.ovfd-post:hover{transform:translateY(calc(-2px * var(--ov-move,1)));box-shadow:0 10px 26px rgba(0,0,0,.22),inset 0 0 0 1px color-mix(in srgb,var(--accent,#3b82f6) 30%,transparent)}}
+html[data-ov-motion=off] .ovfd-post,html[data-ov-motion=off] .ovfd-post:hover{transition:none;transform:none}
+.ovfd.ovfd--wide{max-width:none;margin-inline:0}
+.ovfd .ovfd-list.is-masonry{display:grid;columns:auto;grid-template-columns:repeat(auto-fill,minmax(min(var(--ovfd-col,250px),100%),1fr));grid-auto-rows:4px;row-gap:0;column-gap:14px;align-items:start}
+.ovfd .ovfd-list.is-masonry>*{margin:0;break-inside:auto}
+.ovfd .ovfd-list.is-masonry>.ovfd-day,.ovfd .ovfd-list.is-masonry>.ovfd-section{grid-column:1/-1}
+.ovfd-media .ovfd-ended{left:auto;right:8px}
 `;
         document.head.appendChild(st);
     }

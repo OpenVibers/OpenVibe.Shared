@@ -203,6 +203,9 @@
             .ov-site-chip .b-sub { font-weight: 900; }
             .ov-site-chip .b-tld { color: var(--accent-light, var(--accent, #60a5fa)); }
             .ov-site-chip .b-dot { opacity: .5; }
+            .ov-site-chip .ovsc-short { display: none; }
+            .ov-site-chip.is-badge { cursor: inherit; }
+            .ov-site-chip.is-badge:hover { transform: none; }
             .ov-site-chip:hover, .ov-site-chip:focus-visible { background: color-mix(in srgb, var(--accent, #60a5fa) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #60a5fa) 55%, transparent); transform: translateY(calc(-1px * var(--ov-move, 1))); }
             .ov-site-chip:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
             html[data-ov-motion=off] .ov-site-chip { transition: none; transform: none; }
@@ -804,7 +807,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '46a03742b1e3', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': 'c3e8ba0ad142', 'dock.js': '378a5e03ee58', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': '26be89c46654', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': 'b822af91a6f0', 'items.js': 'd3e568e0d6f2', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '46a03742b1e3', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': 'c3e8ba0ad142', 'dock.js': '378a5e03ee58', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e6356362cc21', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': 'b822af91a6f0', 'items.js': 'd3e568e0d6f2', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -1538,6 +1541,23 @@
         a.title = opts.title || f.s.name;
         a.innerHTML = siteChipInner(f.s);
         return a;
+    }
+    /**
+     * 4.456.0 (the owner, on the feed: "instead of this tiny icon use the actual branding from the site it came from, short
+     * or long name format depending on space"): the same brand as a span, for inside another link (a feed card): its mark,
+     * the long name (OpenVibe.Live) and the short one (Live). A page's container query shows the short one where it is
+     * narrow (.ovsc-short); by default the long one shows.
+     */
+    function siteShort(s) { return s.subText || (s.core === 'OpenRe' ? 'OpenRe' : s.tldText); }
+    function siteBadge(url) {
+        const f = siteFromUrl(url);
+        if (!f || !f.s || typeof document === 'undefined') return null;
+        const b = document.createElement('span');
+        b.className = 'ov-site-chip is-badge';
+        b.title = f.s.name;
+        b.innerHTML = siteChipInner(f.s).replace('<span class="ovsc-name">', '<span class="ovsc-name ovsc-long">')
+            + `<span class="ovsc-name ovsc-short">${escapeAttr(siteShort(f.s))}</span>`;
+        return b;
     }
     function upgradeSiteLinks(scope) {
         const root = scope || (typeof document !== 'undefined' ? document : null);
@@ -3620,6 +3640,8 @@
         overlays() { return new Promise((ok) => loadOverlay(ok)); },
         /** 4.453.0: a link to another OpenVibe site drawn as that site (its mark, its two-toned name): an <a>, or null. */
         siteChip(url, opts) { return siteChip(url, opts || {}); },
+        // 4.456.0: the same brand as a span (inside a card's link), long and short names.
+        siteBadge(url) { return siteBadge(url); },
         /** 4.453.0: every <a data-ov-site> under root (the page by default) becomes its site's chip. → how many. */
         upgradeSiteLinks(root) { return upgradeSiteLinks(root); },
         /** 4.453.0: a host's name as the network writes it: openre.stream → OpenRe.Stream, pastes.openvibe.tools → Pastes.OpenVibe.Tools. */
