@@ -89,19 +89,38 @@ function load(hostname, opts = {}) {
     const { navbar } = load('ingest.openre.stream');
     navbar.init({ service: 'live' });
     const b = navbar.brand();
-    assert.strictEqual(b.name, 'Ingest.OpenRestream');
+    assert.strictEqual(b.name, 'Ingest.OpenRe.Stream');
     assert.strictEqual(b.variant, 'stream');
 }
 {
-    // openre.stream is OpenRestream: "OpenRe" + "stream" as one word (no dot), both linking to openre.stream.
+    // 4.453.0 (the owner, 12-16: "capitalize/format it like this: OpenRe.Stream"): openre.stream is OpenRe.Stream, with
+    // its dot like every site (it was one word, OpenRestream), and its parts lead to openre.stream.
     const { navbar } = load('openre.stream');
     navbar.init({ service: 'openre' });
     const b = navbar.brand();
-    assert.strictEqual(b.name, 'OpenRestream');
-    assert.strictEqual(b.short, 'OpenRestream');
+    assert.strictEqual(b.name, 'OpenRe.Stream');
+    assert.strictEqual(b.short, 'OpenRe.Stream');
     assert.strictEqual(b.core, 'OpenRe');
-    assert.strictEqual(b.tldText, 'stream');
+    assert.strictEqual(b.tldText, 'Stream');
     assert.strictEqual(b.variant, 'stream');
+    assert.strictEqual(b.joined, false);
+    assert.strictEqual(b.apex, 'https://openre.stream/');
+}
+{
+    // A sub-site of OpenRe.Stream keeps openre.stream as its front door.
+    const { navbar } = load('ingest.openre.stream');
+    navbar.init({ service: 'live' });
+    assert.strictEqual(navbar.brand().apex, 'https://openre.stream/');
+}
+{
+    // 4.453.0: a host's name as the network writes it, for any page that names another site.
+    const { navbar } = load('openvibe.live');
+    navbar.init({ service: 'live' });
+    assert.strictEqual(navbar.siteName('openre.stream'), 'OpenRe.Stream');
+    assert.strictEqual(navbar.siteName('ingest.openre.stream'), 'Ingest.OpenRe.Stream');
+    assert.strictEqual(navbar.siteName('pastes.openvibe.tools'), 'Pastes.OpenVibe.Tools');
+    assert.strictEqual(navbar.siteName('open.shoes'), 'Open.Shoes');
+    assert.strictEqual(navbar.siteName('example.com'), null);
 }
 {
     const { navbar } = load('openvibe.vip');

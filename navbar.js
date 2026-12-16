@@ -182,6 +182,21 @@
             .openvibe-navbar .openvibe-navbar-brand.joined .name .b-core { padding-right: 0; }
             .openvibe-navbar .openvibe-navbar-brand.joined .name .b-tld { padding-left: 0; }
             .openvibe-navbar .openvibe-navbar-brand a:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
+            /* 4.453.0: a link to another OpenVibe site, drawn as that site (siteChip / a[data-ov-site]): its mark and its name
+               in the brand face, the core in the text colour and the rest in the accent, on a soft pill. */
+            .ov-site-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; vertical-align: -0.32em; padding: 1px 9px 1px 3px; border-radius: 999px;
+                font-family: 'OV Brand', Nunito, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: .95em; font-weight: 800; line-height: 1.55; letter-spacing: -.005em; white-space: nowrap;
+                color: var(--text-primary, #e6edf7) !important; text-decoration: none !important;
+                background: color-mix(in srgb, var(--accent, #60a5fa) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #60a5fa) 30%, transparent);
+                transition: background .2s, box-shadow .2s, transform .2s; }
+            .ov-site-chip .ov-mark { flex: none; }
+            .ov-site-chip .ovsc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+            .ov-site-chip .b-sub { font-weight: 900; }
+            .ov-site-chip .b-tld { color: var(--accent-light, var(--accent, #60a5fa)); }
+            .ov-site-chip .b-dot { opacity: .5; }
+            .ov-site-chip:hover, .ov-site-chip:focus-visible { background: color-mix(in srgb, var(--accent, #60a5fa) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #60a5fa) 55%, transparent); transform: translateY(calc(-1px * var(--ov-move, 1))); }
+            .ov-site-chip:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+            html[data-ov-motion=off] .ov-site-chip { transition: none; transform: none; }
             /* A finger needs about 44px: on touch screens the wordmark's links reach the navbar's height and the mark
                gets a clear ring, without moving anything (they were 22px and 30px tall). */
             @media (pointer: coarse) {
@@ -361,12 +376,12 @@
                 .openvibe-navbar .openvibe-navbar-brand { gap: 4px; }
             }
             @media (max-width: 480px) {
-                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined) .b-core,
-                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined) .b-dot { display: none; }
+                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .b-core,
+                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .b-dot { display: none; }
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand .b-tag { display: none; }
                 /* Only the site's word beside the mark (4.437.0, the owner on Live: "move closer to OV logo"): 2 px, not 9. */
-                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined) .ovnav-brand { gap: 2px; }
-                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined) .ovnav-brand .flame { padding-right: 0; }
+                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand { gap: 2px; }
+                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand .flame { padding-right: 0; }
             }
             .openvibe-navbar-links a .icon { margin-right: 5px; opacity: .8; }
             .openvibe-navbar-dropdown-menu .ud-label { padding: 8px 10px 3px; font-size: 12px; font-weight: 800; letter-spacing: .9px; text-transform: uppercase; color: var(--text-muted, #7d8aa0); }
@@ -780,7 +795,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': '28d1150751b6', 'dock.js': '9cbf0effabd6', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': '26be89c46654', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': '1d024d90fad9', 'items.js': 'd3e568e0d6f2', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '8a9af7a779ad', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': 'c3e8ba0ad142', 'dock.js': '9cbf0effabd6', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': '26be89c46654', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': 'adf9ef48d27f', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': '1d024d90fad9', 'items.js': 'd3e568e0d6f2', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -1425,12 +1440,12 @@
     function resolveBrand() {
         const b = Object.assign({}, _config.brand || {});
         const host = currentHost().toLowerCase();
-        // OpenRestream lives at openre.stream: its brand is one word, "OpenRe" + "stream" with no dot between, so it
-        // reads as OpenRestream while the two colours still show the domain.
+        // 4.453.0 (the owner, 12-16: "capitalize/format it like this: OpenRe.Stream"): openre.stream is OpenRe.Stream, with
+        // its dot like every other site (it was one word, OpenRestream).
         let sub = null, tld = null, core = 'OpenVibe', joined = false;
         let m = host.match(/^(?:(.+)\.)?openvibe\.([a-z]+)$/);
         if (m) { sub = m[1] && m[1] !== 'www' ? m[1] : null; tld = m[2]; }
-        else if ((m = host.match(/^(?:(.+)\.)?openre\.stream$/))) { sub = m[1] && m[1] !== 'www' ? m[1] : null; core = 'OpenRe'; tld = 'stream'; joined = true; }
+        else if ((m = host.match(/^(?:(.+)\.)?openre\.stream$/))) { sub = m[1] && m[1] !== 'www' ? m[1] : null; core = 'OpenRe'; tld = 'stream'; }
         // A site on its own open.<tld> domain (open.shoes) is named for it: Open.Shoes, not OpenVibe.Shoes.
         else if ((m = host.match(/^(?:(.+)\.)?open\.([a-z]+)$/))) { sub = m[1] && m[1] !== 'www' ? m[1] : null; core = 'Open'; tld = m[2]; }
         // Off-network hosts (localhost, previews): fall back to the service id. 4.348.0: any one-word service is its own
@@ -1461,11 +1476,67 @@
         return { sub, subText, core, tld, tldText, joined, site, name, short: subText || site, icon, variant, tag: b.tag || null, href: b.href || '/', apex };
     }
 
+    // ── Site chips (4.453.0) ─────────────────────────────────────
+    // A link to another OpenVibe site, drawn as that site: its mark and its name, two-toned in the brand face, on a soft
+    // pill (the owner, 12-16, on a plain "openre.stream" link: "make it stand out better and have a clear/clean visual").
+    // OpenVibeNavbar.siteChip(url) gives the element; an <a data-ov-site href="https://openre.stream"> becomes one when the
+    // navbar starts, and upgradeSiteLinks(root) does it for markup drawn later. Only the network's own https hosts.
+    function siteOf(host) {
+        host = String(host || '').toLowerCase();
+        let m = host.match(/^(?:(.+)\.)?openvibe\.([a-z]+)$/), sub = null, core = 'OpenVibe', tld = null;
+        if (m) { sub = m[1] && m[1] !== 'www' ? m[1] : null; tld = m[2]; }
+        else if ((m = host.match(/^(?:(.+)\.)?openre\.stream$/))) { sub = m[1] && m[1] !== 'www' ? m[1] : null; core = 'OpenRe'; tld = 'stream'; }
+        else if ((m = host.match(/^(?:(.+)\.)?open\.([a-z]+)$/))) { sub = m[1] && m[1] !== 'www' ? m[1] : null; core = 'Open'; tld = m[2]; }
+        else return null;
+        const subText = sub ? subLabel(sub) : null;
+        const tldText = TLD_LABELS[tld] || titleCase(tld);
+        return { subText, core, tldText, variant: tld, name: [subText, `${core}.${tldText}`].filter(Boolean).join('.') };
+    }
+    function siteChipInner(s) {
+        const part = (cls, t) => `<span class="${cls}">${escapeAttr(t)}</span>`;
+        const dot = '<span class="b-dot">.</span>';
+        return `<span class="ov-mark" data-size="18" data-variant="${escapeAttr(s.variant)}" aria-hidden="true"></span><span class="ovsc-name">${s.subText ? part('b-sub', s.subText) + dot : ''}${part('b-core', s.core)}${dot}${part('b-tld', s.tldText)}</span>`;
+    }
+    function siteFromUrl(url) {
+        try {
+            const u = new URL(String(url || ''), typeof location !== 'undefined' ? location.href : 'https://openvibe.network/');
+            return u.protocol === 'https:' ? { u, s: siteOf(u.hostname) } : null;
+        } catch { return null; }
+    }
+    function siteChip(url, opts = {}) {
+        const f = siteFromUrl(url);
+        if (!f || !f.s || typeof document === 'undefined') return null;
+        const a = document.createElement('a');
+        a.className = 'ov-site-chip';
+        a.href = f.u.href;
+        a.rel = 'noopener';
+        if (opts.target) a.target = String(opts.target);
+        a.title = opts.title || f.s.name;
+        a.innerHTML = siteChipInner(f.s);
+        return a;
+    }
+    function upgradeSiteLinks(scope) {
+        const root = scope || (typeof document !== 'undefined' ? document : null);
+        if (!root || !root.querySelectorAll) return 0;
+        let n = 0;
+        root.querySelectorAll('a[data-ov-site]:not(.ov-site-chip)').forEach((a) => {
+            const f = siteFromUrl(a.getAttribute('href'));
+            if (!f || !f.s) return;
+            a.classList.add('ov-site-chip');
+            if (!a.title) a.title = f.s.name;
+            if (!a.rel) a.rel = 'noopener';
+            a.innerHTML = siteChipInner(f.s);
+            n++;
+        });
+        return n;
+    }
+
     /** Where each brand segment goes: sub → this tool, OpenVibe → the network, TLD → the site's apex. */
     function brandLinks(brand) {
         const apex = brand.apex || (brand.joined ? 'https://openre.stream/' : `https://openvibe.${brand.tld}/`);
         if (!brand.subText) return { sub: brand.href, core: brand.href, tld: brand.href, apex };
-        return { sub: brand.href, core: brand.joined ? apex : 'https://openvibe.network/', tld: apex, apex };
+        // A sub-site's core is the network for OpenVibe.*, and the site's own front door for the others (OpenRe.Stream).
+        return { sub: brand.href, core: brand.core === 'OpenVibe' ? 'https://openvibe.network/' : apex, tld: apex, apex };
     }
 
     // ── The season (theme-loader.js Seasons) ────────────────────────────────────────
@@ -1491,7 +1562,7 @@
         // 347: the mark and the name are one button (the site's pages, then every site).
         const one = (cls, t) => `<span class="${cls}">${escapeAttr(t)}</span>`;
         const words = brand.subText ? one('b-sub', brand.subText) + dot + one('b-core', brand.core) + join + one('b-tld', brand.tldText) : one('b-core', brand.core) + join + one('b-tld', brand.tldText);
-        return `<div class="openvibe-navbar-brand${brand.subText ? ' has-sub' : ''}${brand.joined ? ' joined' : ''}">
+        return `<div class="openvibe-navbar-brand${brand.subText ? ' has-sub' : ''}${brand.joined ? ' joined' : ''}${brand.core !== 'OpenVibe' ? ' own-core' : ''}">
                 ${_config.switcher === false
         ? `<a class="flame" href="${escapeAttr(brand.href)}" aria-label="${escapeAttr(brand.name)} home">${mark}</a><span class="name">${text}${tag}</span>`
         : `<button type="button" class="ovnav-brand" id="openvibe-brand-btn" aria-haspopup="menu" aria-expanded="false" aria-label="${escapeAttr(brand.name)}: its pages and every OpenVibe site"><span class="flame">${mark}</span><span class="name">${words}${tag}</span></button>`}
@@ -3523,6 +3594,12 @@
         overlay(desc) { return new Promise((ok) => loadOverlay((O) => ok(O.open(desc)))); },
         /** The overlay host itself, loaded (for declare / close / list): Promise<OVOverlay>. */
         overlays() { return new Promise((ok) => loadOverlay(ok)); },
+        /** 4.453.0: a link to another OpenVibe site drawn as that site (its mark, its two-toned name): an <a>, or null. */
+        siteChip(url, opts) { return siteChip(url, opts || {}); },
+        /** 4.453.0: every <a data-ov-site> under root (the page by default) becomes its site's chip. → how many. */
+        upgradeSiteLinks(root) { return upgradeSiteLinks(root); },
+        /** 4.453.0: a host's name as the network writes it: openre.stream → OpenRe.Stream, pastes.openvibe.tools → Pastes.OpenVibe.Tools. */
+        siteName(host) { const s = siteOf(host); return s ? s.name : null; },
 
         init(opts = {}) {
             Object.assign(_config, opts);
@@ -3538,6 +3615,8 @@
             hookWorker();
             const el = render();
             try { ensureSkipLink(); } catch { /* a page without a body yet keeps its order */ }
+            // Links to another OpenVibe site already in the page become its chip (4.453.0); later markup calls upgradeSiteLinks.
+            try { if (typeof document !== 'undefined') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => upgradeSiteLinks(document), { once: true }); else upgradeSiteLinks(document); } } catch { /* the links stay links */ }
             upgradeIconsWhenFontsReady();
             if (typeof document !== 'undefined') setTimeout(loadReleaseWatch, 4000);
             if (typeof document !== 'undefined') setTimeout(warmMenuLater, 3000);

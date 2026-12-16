@@ -240,7 +240,7 @@
         const cap = (w) => w ? w.charAt(0).toUpperCase() + w.slice(1) : '';
         let m = h.match(/^(?:(.+)\.)?openvibe\.([a-z]+)$/);
         if (m) { const sub = m[1] && m[1] !== 'www' ? m[1] : null; return [sub ? (sub.length <= 4 ? sub.toUpperCase() : cap(sub)) : null, 'OpenVibe', TLD_LABELS[m[2]] || cap(m[2])].filter(Boolean).join('.'); }
-        if ((m = h.match(/^(?:(.+)\.)?openre\.stream$/))) return 'OpenRestream';
+        if ((m = h.match(/^(?:(.+)\.)?openre\.stream$/))) return 'OpenRe.Stream';
         if ((m = h.match(/^(?:(.+)\.)?open\.([a-z]+)$/))) return `Open.${TLD_LABELS[m[2]] || cap(m[2])}`;
         if (service && TLD_LABELS[service]) return `OpenVibe.${TLD_LABELS[service]}`;
         if (TOOL_FAMILIES.has(service)) return `${cap(service)}.OpenVibe.Tools`;
@@ -1008,7 +1008,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '6580ea743edf' };
+    const FOOTER_REV = { 'shipped.js': '29547bbe1327' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }

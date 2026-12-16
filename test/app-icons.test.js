@@ -98,10 +98,10 @@ function pngSize(buf) {
             assert.match(icon.src, /^\/shared\/icons\/network-.*\.png\?v=[0-9a-f]{12}$/);
         }
 
-        // OpenRestream carries its own name (no "OpenVibe." prefix), so short_name is the name itself.
+        // OpenRe.Stream carries its own name (no "OpenVibe." prefix), so short_name is the name itself (4.453.0: with its dot).
         const openre = await (await fetch(base + serve.manifestUrl('openre'))).json();
-        assert.strictEqual(openre.name, 'OpenRestream');
-        assert.strictEqual(openre.short_name, 'OpenRestream');
+        assert.strictEqual(openre.name, 'OpenRe.Stream');
+        assert.strictEqual(openre.short_name, 'OpenRe.Stream');
         // A site on its own open.<tld> domain installs under that name (11-02: open.shoes was "OpenVibe.Shoes").
         const shoes = await (await fetch(base + serve.manifestUrl('shoes'))).json();
         assert.strictEqual(shoes.name, 'Open.Shoes');

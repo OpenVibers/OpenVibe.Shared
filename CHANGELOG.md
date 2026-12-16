@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.453.0 - 2026-12-16
+
+- **OpenRe.Stream, written and drawn as itself** (the owner: "improve all openre.stream branding and labeling across
+  all sites, and capitalize/format it like this: OpenRe.Stream and make it stand out better and have a clear/clean
+  visual"). The navbar, the footer, the app icons' manifest, the showcase, search and the shipped list name openre.stream OpenRe.Stream,
+  with its dot like every site (it was one word, OpenRestream); a sub-site is Ingest.OpenRe.Stream and its parts lead
+  to openre.stream. A compact navbar keeps a site's own core (OpenRe, Open) instead of dropping it like "OpenVibe".
+- **Site chips**: a link to another OpenVibe site drawn as that site, its mark and its two-toned name in the brand face
+  on a soft pill. `<a data-ov-site href="https://openre.stream">` becomes one when the navbar starts;
+  `OpenVibeNavbar.siteChip(url)`, `upgradeSiteLinks(root)` and `siteName(host)` for markup drawn later. Only the
+  network's own https hosts. Test `site-chip-chrome`.
+
 ## 4.452.0 - 2026-12-16
 
 - **Every site's model picker, redone** (the owner 12-16 on Vibe's: "improve up here", "add badge for total # models",
