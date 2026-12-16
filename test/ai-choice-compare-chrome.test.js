@@ -111,6 +111,7 @@ const server = http.createServer((req, res) => {
             await q.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').click()`);
             await until(q, `document.querySelector('.ov-ai-status').textContent === 'Saved for this task.'`);
             assert.deepEqual(saved.shift(), expected, 'the actual PUT body');
+            assert.equal(await q.evaluate(`document.querySelector('.ov-ai-total').textContent`), '6 choices', 'four models plus two routing modes');
             assert.equal(await q.evaluate(`document.querySelector('[data-ai-label]').textContent`), label);
             assert.equal(await q.evaluate(`document.querySelector('.ov-ai-option[aria-pressed=true] strong').firstChild.textContent.trim()`), label);
             assert.equal(await q.evaluate(`document.querySelector('strong:has(.ov-ai-rec)').firstChild.textContent.trim()`), 'Cheapest');

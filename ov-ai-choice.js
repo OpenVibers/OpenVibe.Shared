@@ -141,11 +141,12 @@
                 if (sources.includes('machines')) rows(content, 'Your machines', data.options.machines || [], 'Connect a computer with OpenVibe Link.');
                 if (data.adult && sources.includes('openvibe')) rows(content, 'Uncensored 18+', all.filter((x) => x.adult));
                 if (!content.children.length) content.append(el('p', 'ov-ai-muted ov-ai-none', 'Nothing matches that.'));
-                // The count beside the title: every model the page can run, or how many of them match the search.
+                // A routing mode adds a choice, not another model.
                 if (total) {
                     const all2 = [...(sources.includes('openvibe') ? (data.options.openvibe || []).filter((x) => !x.adult || data.adult) : []), ...(sources.includes('keys') ? data.options.keys || [] : []), ...(sources.includes('machines') ? data.options.machines || [] : [])];
                     const shown = all2.filter(matches).length;
-                    total.textContent = query ? `${shown} of ${all2.length}` : `${all2.length} model${all2.length === 1 ? '' : 's'}`;
+                    const noun = all2.some(mode) ? 'choice' : 'model';
+                    total.textContent = query ? `${shown} of ${all2.length}` : `${all2.length} ${noun}${all2.length === 1 ? '' : 's'}`;
                 }
                 content.scrollTop = scrollTop;
                 drawFooter();
