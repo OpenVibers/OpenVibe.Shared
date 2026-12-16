@@ -336,7 +336,8 @@
             // On a touch screen the strip also nudges once when it first comes into view, as a data-ovk-scroll strip does
             // (4.446.0, UI note #1391: Design's format tabs ended at Flutter behind a faint fade, Figma and JSON out of
             // sight). 48 px along and back (24 under Calm), never with motion off, never once someone touched it.
-            const touchScreen = typeof matchMedia === 'function' && !matchMedia('(hover: hover) and (pointer: fine)').matches;
+            // A touch screen is a coarse pointer; a machine with no pointer at all (a CI runner) is not one.
+            const touchScreen = typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches;
             const motionAttr = document.documentElement.getAttribute('data-ov-motion');
             if (touchScreen && motionAttr !== 'off' && typeof IntersectionObserver === 'function') {
                 let touched = false;
@@ -437,7 +438,7 @@
                     if (max <= 4) continue;
                     if (drift) { last = 0; if (!raf) raf = requestAnimationFrame(step); continue; }
                     // One nudge, phones only (a computer has the ‹ › buttons): 48 px along and back (24 under Calm).
-                    if (!nudged && !fine && track.scrollLeft < 4) {
+                    if (!nudged && !fine && typeof matchMedia === 'function' && matchMedia('(any-pointer: coarse)').matches && track.scrollLeft < 4) {
                         nudged = true;
                         setTimeout(() => { if (touched) return; const far = 48 * gentle(); track.scrollBy({ left: far, behavior: 'smooth' }); setTimeout(() => { if (!touched) track.scrollBy({ left: -far, behavior: 'smooth' }); }, 420); }, 350);
                     }

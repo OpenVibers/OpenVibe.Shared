@@ -8,6 +8,9 @@
   (24 under Calm) when they first come into view, as a `data-ovk-scroll` strip does. Never with motion off, never once
   someone touched the strip, never on a computer with a mouse. Test `kit-tabs-nudge-chrome`.
 
+- **A touch screen is a coarse pointer** (`(any-pointer: coarse)`): the tab strip and card rail nudges no longer take a
+  machine with no pointer at all (a CI runner, which reports neither hover nor a fine pointer) for a phone.
+
 ## 4.445.0 - 2026-12-16
 
 - **The kit's page head on a phone keeps its line under the title readable** (Codex's UI notes #1349 and #1350,
