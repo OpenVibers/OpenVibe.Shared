@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.447.0 - 2026-12-16
+
+- **openvibe.video's updates say Video** (UI note #1281): its site id is `media-hub` (the MediaHub service), and
+  `shipped.js` named it "Media Hub", so What shipped on OpenVibe.Video showed a "Media Hub" filter. It reads Video.
+
 ## 4.446.0 - 2026-12-16
 
 - **A tab strip with more out of sight nudges once on a touch screen** (Codex's UI note #1391: Design's format tabs at
