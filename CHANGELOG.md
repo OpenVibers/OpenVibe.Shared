@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.458.0 - 2026-12-16
+
+- **Theme try bar tucks away on a phone** (UI notes #1874, #1876, #1877): floating at the bottom, the "Trying <theme>"
+  bar covered a page's own controls that are not fixed (Fun's Find something, Help's Search, Live's chat composer inside
+  its frame), which its floor check cannot see. A few seconds after it floats it tucks into a 44 px tab at the screen's
+  right edge (the theme's colour as a dot); a tap opens it again and it tucks again a while after the last touch. In a
+  wide navbar it stays where it was. `window.__ovTryTuckMs` shortens the delay in tests.
+- **devblog.hero: one name for the featured post** (Blog UI notes #1702, #1703): the art's link carries the post's title
+  and the art inside it is decorative, so a screen reader hears the title once. OpenVibe.Blog's regex patch
+  (server/render/devblog-a11y.js) can go after the pin.
+
 ## 4.457.0 - 2026-12-16
 
 - **Names everywhere** (the owner: "users are still missing their hats/equips/name effects … that needs to applies to

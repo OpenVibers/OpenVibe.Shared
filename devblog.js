@@ -196,7 +196,7 @@
         return `<section class="ovdb ovdb-hero${p.image ? ' has-bg has-cover' : ''}" style="${vars(p, bgOf(p.image))}">
 <div class="ovdb-hero-bg" aria-hidden="true"></div>
 <div class="ovdb-hero-in">
-${u ? `<a class="ovdb-hero-art" href="${esc(u)}">${artOf(p)}</a>` : `<div class="ovdb-hero-art">${artOf(p)}</div>`}
+${u ? `<a class="ovdb-hero-art" href="${esc(u)}" aria-label="${esc(p.title || 'Read the post')}">${artOf(p, null, true)}</a>` : `<div class="ovdb-hero-art">${artOf(p)}</div>`}
 <p class="ovdb-hero-meta">${dateChip(p.date, true)}${tag(p.category)}</p>
 ${p.summary ? `<p class="ovdb-hero-sum">${esc(p.summary)}</p>` : ''}
 ${u ? `<p class="ovdb-hero-go"><a class="ovdb-btn" href="${esc(u)}">Read more</a></p>` : ''}

@@ -603,8 +603,41 @@
             setTimeout(function () { done.remove(); }, 3500);
         });
         stop.addEventListener('click', function () { stopTry(true); });
-        bar.append(label, use, stop);
+        // 4.458.0 (notes #1874/#1876/#1877): floating, it covered page controls tryFloor cannot see; it tucks into an
+        // edge tab a few seconds in, and a tap opens it again.
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.setAttribute('aria-label', 'Trying ' + t.name + ': open to use it or stop');
+        const accent = (t.vars && (t.vars['--accent'] || t.vars['--accent-strong'])) || 'var(--accent,#3b82f6)';
+        chip.style.cssText = 'display:none;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;background:transparent;cursor:pointer';
+        const dot = document.createElement('span');
+        dot.style.cssText = 'width:18px;height:18px;border-radius:50%;background:' + accent + ';box-shadow:0 0 0 2px var(--bg-primary,#0b0f17),0 0 0 3px var(--border-light,#2c3d5c)';
+        chip.append(dot);
+        bar.append(label, use, stop, chip);
+        let tuckT = 0;
+        const tuck = function (on) {
+            if (on && bar.getAttribute('data-place') !== 'float') return;
+            [label, use, stop].forEach(function (x) { x.style.display = on ? 'none' : ''; });
+            chip.style.display = on ? 'inline-flex' : 'none';
+            if (on) {
+                bar.setAttribute('data-tucked', '');
+                bar.style.cssText = LOOK + ';position:fixed;left:auto;right:0;top:58%;bottom:auto;margin:0;width:auto;padding:0;border-right:0;border-radius:999px 0 0 999px;z-index:2147483000';
+            } else {
+                bar.removeAttribute('data-tucked');
+                bar.removeAttribute('data-place');
+                placeTry(bar, LOOK, null);
+            }
+        };
+        const later = function () {
+            clearTimeout(tuckT);
+            const ms = Number(window.__ovTryTuckMs) > 0 ? Number(window.__ovTryTuckMs) : 6000;
+            tuckT = setTimeout(function () { if (_trying === t && !bar.contains(document.activeElement)) tuck(true); }, ms);
+        };
+        chip.addEventListener('click', function () { tuck(false); later(); try { use.focus({ preventScroll: true }); } catch { /* */ } });
+        bar.addEventListener('pointerdown', later);
+        bar.addEventListener('focusin', later);
         placeTry(bar, LOOK, null);
+        later();
         // Kept in place while trying: a resize, or a navbar drawn again (sign-in), moves it where it fits.
         const keep = setInterval(function () { if (_trying !== t) clearInterval(keep); else placeTry(bar, LOOK, null); }, 1500);
         window.addEventListener('resize', function () { if (_trying === t) placeTry(bar, LOOK, null); });
@@ -614,6 +647,7 @@
     // (most desktop widths), centred over it without changing the navbar's layout; otherwise it floats at the bottom,
     // above a phone's app bar (floating at the top, it covered each page's first row on a phone). nav: true/false forces.
     function placeTry(el, look, nav) {
+        if (el.hasAttribute('data-tucked')) return;   // 4.458.0: tucked at the edge until a tap opens it
         const sp = document.querySelector('nav.openvibe-navbar .openvibe-navbar-spacer');
         const small = function (on) { el.querySelectorAll('button').forEach(function (b) { b.style.minHeight = on ? '36px' : '44px'; }); };
         if (!el.isConnected) { el.style.cssText = look + ';position:fixed;visibility:hidden;top:0;left:0'; small(true); document.body.appendChild(el); }
