@@ -44,10 +44,13 @@ const server = http.createServer((req, res) => {
         assert.equal(heads, 'Models', 'data-sources="openvibe": no keys or machines lists');
         // Search: the cursor stays, the list narrows.
         await p.evaluate(`(() => { const f = document.querySelector('.ov-ai-find'); f.focus(); f.value = 'deep'; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        // 4.452.0: the list redraws 60 ms after the last key, so wait for it to narrow.
+        await until(p, `document.querySelectorAll('.ov-ai-option').length === 2`);
         const found = await p.evaluate(`({ names: [...document.querySelectorAll('.ov-ai-option strong')].map((s) => s.firstChild.textContent.trim()), focus: document.activeElement === document.querySelector('.ov-ai-find') })`);
         assert.deepEqual(found.names, ['DeepSeek V4.1 Flash', 'DeepSeek Chat']);
         assert.equal(found.focus, true, 'the cursor stays in the search');
         await p.evaluate(`(() => { const f = document.querySelector('.ov-ai-find'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await until(p, `document.querySelectorAll('.ov-ai-option').length > 2`);
         // Compare: three, never four.
         await p.evaluate(`document.querySelector('.ov-ai-switch').click()`);
         assert.equal(await p.evaluate(`document.querySelector('.ov-ai-switch').getAttribute('aria-checked')`), 'true');

@@ -18,6 +18,13 @@
         [/llama|meta/i, 'Meta'], [/mistral/i, 'Mistral'], [/minimax/i, 'MiniMax'], [/kimi|moonshot/i, 'Kimi'], [/glm|zai/i, 'GLM']];
     const makerOf = (model) => (MAKERS.find(([re]) => re.test(String(model || ''))) || [null, 'Other'])[1];
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    // 4.452.0: small line icons for the order tabs and Manage (theme colour through currentColor).
+    const ICON = { recommended: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z', fastest: 'M13 2 4 14h7l-1 8 9-12h-7z',
+        cheapest: 'M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', quality: 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z',
+        manage: 'M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5' };
+    const icon = (name) => { const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+        svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'ov-ai-ico');
+        path.setAttribute('d', ICON[name]); svg.append(path); return svg; };
 
     function init(scope) {
         (scope || document).querySelectorAll('[data-ai-choice]').forEach((host) => {
@@ -85,10 +92,15 @@
                     const full = compare && !on && picked.length >= max;
                     const b = el('button', 'ov-ai-option'); b.type = 'button'; b.setAttribute('aria-pressed', String(on));
                     if (full) b.setAttribute('aria-disabled', 'true');
-                    b.append(mark(row.maker || row.model));
+                    const tile = el('span', 'ov-ai-mark'); tile.append(mark(row.maker || row.model)); b.append(tile);
                     const text = el('span'), name = el('strong', null, row.name || row.model);
-                    const detail = el('small', null, [row.price_estimate_usd == null ? 'Price not measured' : row.price_estimate_usd === 0 ? row.source === 'openvibe' ? 'Free' : 'Your capacity' : `$${row.price_estimate_usd.toFixed(4)} estimated per run`,
-                        row.speed_ms ? `${Math.max(1, Math.round(row.speed_ms / 1000))} s` : 'Speed not measured', row.machine_name].filter(Boolean).join(' · '));
+                    // 4.452.0: what it costs and how fast it answers as two small pills; a speed nobody measured is not
+                    // said at all (it was "Speed not measured" on most rows).
+                    const detail = el('small', 'ov-ai-meta');
+                    const cost = row.price_estimate_usd == null ? null : row.price_estimate_usd === 0 ? (row.source === 'openvibe' ? 'Free' : 'Your capacity') : `$${row.price_estimate_usd.toFixed(4)} a run`;
+                    detail.append(el('span', cost ? 'ov-ai-pill' : 'ov-ai-pill ov-ai-pill--quiet', cost || 'Price not measured'));
+                    if (row.speed_ms) detail.append(el('span', 'ov-ai-pill', `~${Math.max(1, Math.round(row.speed_ms / 1000))} s`));
+                    if (row.machine_name) detail.append(el('span', 'ov-ai-pill', row.machine_name));
                     if (rec && same(rec, row)) { name.append(' ', el('em', 'ov-ai-rec', 'Recommended')); }
                     text.append(name, detail); b.append(text);
                     const tick = el('span', compare ? 'ov-ai-tick ov-ai-tick--box' : 'ov-ai-tick', on ? '✓' : ''); tick.setAttribute('aria-hidden', 'true'); b.append(tick);
@@ -105,7 +117,7 @@
                 const rec = list.find((x) => same(x, data.recommended || data.choice));
                 return rec ? [rec, ...list.filter((x) => x !== rec)] : list;
             }
-            let content = null, footer = null;
+            let content = null, footer = null, total = null;
             function drawList() {
                 if (!dialog || !content) return;
                 const scrollTop = content.scrollTop;
@@ -116,6 +128,12 @@
                 if (sources.includes('machines')) rows(content, 'Your machines', data.options.machines || [], 'Connect a computer with OpenVibe Link.');
                 if (data.adult && sources.includes('openvibe')) rows(content, 'Uncensored 18+', all.filter((x) => x.adult));
                 if (!content.children.length) content.append(el('p', 'ov-ai-muted ov-ai-none', 'Nothing matches that.'));
+                // The count beside the title: every model the page can run, or how many of them match the search.
+                if (total) {
+                    const all2 = [...(sources.includes('openvibe') ? (data.options.openvibe || []).filter((x) => !x.adult || data.adult) : []), ...(sources.includes('keys') ? data.options.keys || [] : []), ...(sources.includes('machines') ? data.options.machines || [] : [])];
+                    const shown = all2.filter(matches).length;
+                    total.textContent = query ? `${shown} of ${all2.length}` : `${all2.length} model${all2.length === 1 ? '' : 's'}`;
+                }
                 content.scrollTop = scrollTop;
                 drawFooter();
             }
@@ -127,15 +145,16 @@
                     const done = el('button', 'ovk-btn ovk-btn--primary', 'Done'); done.type = 'button'; done.addEventListener('click', close); footer.append(done);
                     return;
                 }
-                const save = el('button', 'ovk-btn ovk-btn--primary', `Use this for every ${host.dataset.taskLabel || 'task'}`), manage = el('a', null, 'Manage on Exchange'), status = el('p');
+                const save = el('button', 'ovk-btn ovk-btn--primary', `Use this for every ${host.dataset.taskLabel || 'task'}`), manage = el('a', 'ov-ai-manage'), status = el('p', 'ov-ai-status');
                 status.setAttribute('role', 'status'); save.type = 'button'; save.disabled = !selected; manage.href = 'https://openvibe.exchange/console';
+                manage.target = '_blank'; manage.rel = 'noopener'; manage.setAttribute('aria-label', 'Manage your models on Exchange'); manage.title = 'Manage on Exchange'; manage.append(icon('manage'));
                 save.addEventListener('click', async () => {
                     save.disabled = true;
                     try {
                         const r = await fetch(`${host.dataset.saveEndpoint}/${encodeURIComponent(host.dataset.task)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selected) });
                         if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || e.error || 'Sign in on Exchange to save your choice.'); }
-                        status.textContent = 'Saved for this task.';
-                    } catch (e) { status.textContent = e.message; } finally { save.disabled = false; }
+                        status.textContent = 'Saved for this task.'; status.classList.remove('is-error');
+                    } catch (e) { status.textContent = e.message; status.classList.add('is-error'); } finally { save.disabled = false; }
                 });
                 footer.append(save, manage, status);
             }
@@ -143,13 +162,16 @@
                 dialog.replaceChildren();
                 const header = el('header'), titles = el('div'), title = el('h2', null, 'Choose a model'), sub = el('p', 'ov-ai-sub', `For ${host.dataset.taskLabel || 'this task'}`), x = el('button', 'ov-ai-x', '×');
                 title.id = 'ov-ai-title';
-                titles.append(title, sub);
+                const titleRow = el('div', 'ov-ai-title-row'); total = el('span', 'ov-ai-total'); total.setAttribute('aria-live', 'polite');
+                titleRow.append(title, total);
+                titles.append(titleRow, sub);
                 x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', close);
                 header.append(titles, x); dialog.append(header); dialog.setAttribute('aria-labelledby', title.id);
                 // The tools: search, then Compare (where the page allows it), then the order.
                 const tools = el('div', 'ov-ai-tools');
                 const find = el('input', 'ov-ai-find'); find.type = 'search'; find.placeholder = 'Search models'; find.setAttribute('aria-label', 'Search models'); find.autocomplete = 'off'; find.value = query;
-                find.addEventListener('input', () => { query = find.value.trim().toLowerCase(); drawList(); });
+                let typing = 0;
+                find.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { query = find.value.trim().toLowerCase(); drawList(); }, 60); });
                 tools.append(find);
                 if (max > 1) {
                     const sw = el('button', 'ov-ai-switch'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(compare));
@@ -166,7 +188,8 @@
                 dialog.append(tools);
                 const sorter = el('div', 'ov-ai-order'); sorter.setAttribute('role', 'group'); sorter.setAttribute('aria-label', 'Order the models');
                 [['recommended', 'Recommended'], ['fastest', 'Fastest'], ['cheapest', 'Cheapest'], ['quality', 'Best quality']].forEach(([id, label]) => {
-                    const b = el('button', null, label); b.type = 'button'; b.setAttribute('aria-pressed', String(order === id));
+                    const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', String(order === id));
+                    b.append(icon(id), el('span', null, label));
                     b.addEventListener('click', () => { order = id; sorter.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === b))); drawList(); });
                     sorter.append(b);
                 });

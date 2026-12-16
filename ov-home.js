@@ -3378,9 +3378,14 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const clearSkels = () => list.querySelectorAll('.ovfd-skel').forEach((x) => x.remove());
         // 4.266.0: the observer below, kept so a page that ends with the end still in view asks for the next one.
         let io = null;
+        // 4.452.0 (the owner's home shot, 12-16: "this doesnt fill up enough anymore", two cards in a row of five): a page of
+        // 12 can fold into two cards (seven updates into one, five reports into the numbers), so a glimpse reads on, a page
+        // at a time, until it has its cards, at most four pages.
+        let glimpsePages = 0;
         async function more(first) {
             if (busy || done) return;
             busy = true; const my = ++seq;
+            if (glimpse) glimpsePages++;
             if (first) { list.textContent = ''; shownIds.clear(); lastDay = ''; skeletons(); } else skeletons();
             const j = await loadFeed(o, kind, cursor);
             if (my !== seq) return;
@@ -3436,11 +3441,12 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             if (glimpse) { while (list.children.length > glimpse) list.lastElementChild.remove(); }
             if (typeof o.mountIcons === 'function') { try { o.mountIcons(list); } catch { /* */ } }
             cursor = j.next_cursor || null;
-            done = !cursor || !!glimpse;
+            done = !cursor || (!!glimpse && (list.children.length >= glimpse || glimpsePages >= 4));
             busy = false;
             sentinel.textContent = '';
             if (glimpse) {
-                if (!list.children.length) { el.textContent = ''; if (o.feedMissing) o.feedMissing(); return; }
+                if (!list.children.length && done) { el.textContent = ''; if (o.feedMissing) o.feedMissing(); return; }
+                if (!done) { setTimeout(() => more(false), 0); return; }
                 const go = h('button', 'ovfd-glimpse-more'); go.type = 'button';
                 go.append(h('span', '', o.moreLabel || 'Show more of the feed'), svgIcon('go'));
                 go.addEventListener('click', () => { if (typeof o.onMore === 'function') { try { o.onMore(); return; } catch { /* the link below */ } } location.href = o.moreHref || 'https://openvibe.network/feed'; });

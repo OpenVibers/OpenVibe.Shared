@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.452.0 - 2026-12-16
+
+- **Every site's model picker, redone** (the owner 12-16 on Vibe's: "improve up here", "add badge for total # models",
+  "improve tabs", "improve design", "icon buttons fixed/float on list", "smooth, seamless, and fast"). `ov-ai-choice`:
+  the sheet is a column, so the footer ("Use this for every …") is always on screen (in a short frame it fell below
+  the sheet and the title scrolled away); a count badge by the title ("40 models", "12 of 40" while searching); the
+  order is an equal-width segmented control with icons and a solid active tab; each row has its maker's mark in a tile
+  and its price and speed as small pills (an unmeasured speed is not said); Manage on Exchange is an icon button; a save
+  that fails says so in the danger colour; the search redraws 60 ms after the last key, and rows off screen are not
+  laid out (`content-visibility`). `ai-choice-compare-chrome` waits for the narrowed list.
+- **The feed's glimpse fills its row** (the owner's Live home shot: "this doesnt fill up enough anymore", two cards in
+  a row of five). A page of 12 can fold into two cards (seven updates into one, five reports into the numbers), so a
+  glimpse reads the next page until it has its cards, at most four pages. `feed-glimpse-fills-chrome` (fails on the old
+  code: one card); on production's home with this file, ten cards in five columns.
+
 ## 4.451.0 - 2026-12-16
 
 - **A box's own typed hints are its list** (UI note #1254: open.shoes' "Search shoes" box rotated "Nike NSW Air Max
