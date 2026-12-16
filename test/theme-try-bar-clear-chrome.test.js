@@ -32,9 +32,11 @@ const pageFlow = pageFixed.replace('#nav{position:fixed;top:0;left:0;right:0;hei
     .replace('#feed{padding:72px 16px 120px}', '#feed{padding:8px 16px 120px}').replace('<div id="nav"></div>', '<div id="navbar-mount"></div>');
 // Shared's navbar markup with a wide empty middle (a desktop width): the bar sits in it.
 const pageNav = pageFlow.replace('<div id="navbar-mount"></div>', '<div id="navbar-mount"><nav class="openvibe-navbar" style="display:flex;align-items:center;height:56px;padding:0 16px"><div style="width:140px">Brand</div><div class="openvibe-navbar-spacer" style="flex:1"></div><div style="width:90px">Me</div></nav></div>');
+// 4.458.0: the same phone page with a short tuck delay, to see the bar tuck into its edge tab and open again.
+const pageTuck = pageFixed.replace('<script src="/theme-loader.js"></script>', '<script>window.__ovTryTuckMs = 500;</script><script src="/theme-loader.js"></script>');
 const server = http.createServer((req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
-    if (p === '/' || p === '/flow' || p === '/nav') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(p === '/nav' ? pageNav : p === '/flow' ? pageFlow : pageFixed); }
+    if (p === '/' || p === '/flow' || p === '/nav' || p === '/tuck') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(p === '/nav' ? pageNav : p === '/flow' ? pageFlow : p === '/tuck' ? pageTuck : pageFixed); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(404); res.end();
 });
@@ -44,7 +46,7 @@ const look = `(() => {
     if (!bar) return null;
     const r = bar.getBoundingClientRect();
     const hit = (id) => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); const at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return at === e || e.contains(at); };
-    const buttons = [...bar.querySelectorAll('button')].map((b) => { const x = b.getBoundingClientRect(); return [b.textContent, Math.round(x.width), Math.round(x.height)]; });
+    const buttons = [...bar.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().height > 0).map((b) => { const x = b.getBoundingClientRect(); return [b.textContent, Math.round(x.width), Math.round(x.height)]; });
     const first = document.querySelector('#feed p'); const f = first.getBoundingClientRect(); const fat = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2);
     return { top: Math.round(r.top), bottom: Math.round(r.bottom), text: bar.textContent, field: hit('msg'), send: hit('send'), buttons, width: document.documentElement.scrollWidth,
         firstTop: Math.round(f.top), firstShown: fat === first, place: bar.getAttribute('data-place'),
@@ -78,6 +80,21 @@ const look = `(() => {
         assert.strictEqual(n.firstTop, 64, `the first line is not pushed down (at ${n.firstTop}: 56 px navbar + 8 px)`);
         assert.ok(n.firstShown && n.bottom <= n.composerTop - 8, `clear of the first line and of the composer (bar ${n.top}-${n.bottom})`);
         assert.strictEqual(n.width, 390, 'no sideways scroll');
+        // 4.458.0 (UI notes #1874, #1876, #1877): floating on a phone, the bar tucks into a 44 px tab at the right edge a
+        // few seconds in, so a page's own controls that are not fixed (a submit button, a chat frame's composer) answer a
+        // tap at their centre; a tap on the tab opens the bar again with its two buttons.
+        await p.goto(`http://127.0.0.1:${server.address().port}/tuck?ov-try=abyss`, { maxMs: 8000 });
+        let t;
+        await h.eventually(async () => { t = await p.evaluate(`(() => { const b = document.getElementById('ov-try-bar'); if (!b) return null; const r = b.getBoundingClientRect(); return { tucked: b.hasAttribute('data-tucked'), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top) }; })()`); assert.ok(t && t.tucked, 'the bar tucks'); }, { timeout: 6000 });
+        assert.ok(t.w <= 48 && t.right === 390 && t.h >= 44, `a 44 px tab at the right edge (${JSON.stringify(t)})`);
+        const tm = await p.evaluate(look);
+        assert.ok(tm.field && tm.send && tm.firstShown, 'the field, Send and the first line all answer a tap at their centre');
+        assert.strictEqual(tm.width, 390, 'no sideways scroll');
+        await p.evaluate(`document.querySelector('#ov-try-bar button[aria-label^="Trying"]').click()`);
+        const o = await p.evaluate(look);
+        assert.match(o.text, /Trying Abyss/);
+        assert.deepStrictEqual(o.buttons.map(([label]) => label), ['Use it', 'Stop'], 'a tap opens it with its two buttons');
+        assert.ok(o.buttons.every(([, , hgt]) => hgt >= 44) && o.bottom <= o.composerTop - 8, `open again above the composer (${o.top}-${o.bottom})`);
         // A desktop width with the shared navbar's wide middle: the bar sits in it, the page does not move.
         const d = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800 });
         await d.goto(`http://127.0.0.1:${server.address().port}/nav?ov-try=abyss`, { maxMs: 8000 });
@@ -86,7 +103,7 @@ const look = `(() => {
         assert.ok(q.inSpacer && q.top >= 0 && q.bottom <= 56, `inside the navbar's row (${q.top}-${q.bottom})`);
         assert.strictEqual(q.firstTop, 64, 'the first line has not moved');
         assert.ok(q.buttons.every(([, , hgt]) => hgt >= 36), `buttons fit the navbar and stay easy targets: ${JSON.stringify(q.buttons)}`);
-        console.log(`theme-try-bar-clear-chrome: floats at ${m.top}–${m.bottom} px over a phone's composer, sits in a wide navbar, takes no room: passed`);
+        console.log(`theme-try-bar-clear-chrome: floats at ${m.top}–${m.bottom} px over a phone's composer, tucks into an edge tab, sits in a wide navbar, takes no room: passed`);
     } finally {
         await browser.close();
         server.close();
