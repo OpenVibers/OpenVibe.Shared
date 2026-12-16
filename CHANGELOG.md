@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.451.0 - 2026-12-16
+
+- **A box's own typed hints are its list** (UI note #1254: open.shoes' "Search shoes" box rotated "Nike NSW Air Max
+  Loose Tee", a trending search, while the page gave it "Air Max 90|Samba|Pegasus|New Balance 990"). `ov-trending` takes
+  `data-ov-typed` (showcase.js's hero search, typed by motion.js) as the box's list when it has no
+  `data-ov-trending-items` and no Try chips, with chips on focus as for its own items. Every site whose hero search has
+  hints rotates those. `trending-typed-hints-chrome`: only the hints show (the old code showed the tee and "crew socks").
+
 ## 4.450.0 - 2026-12-16
 
 - **A box's suggestion lines change one at a time** (UI note #1260: on Exchange's /models at 390 px the outgoing and

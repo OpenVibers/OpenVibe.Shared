@@ -567,12 +567,21 @@
     // The page's own list in markup (data-ov-trending-items, JSON strings, on the box or around it): chips on focus.
     function markupList(input) {
         const at = input.closest('[data-ov-trending-items]');
-        if (!at) return tryList(input);
+        if (!at) return tryList(input) || typedList(input);
         try {
             const v = JSON.parse(at.getAttribute('data-ov-trending-items'));
             const items = Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 80)).slice(0, 24) : [];
             return items.length ? { items, chips: true } : null;
         } catch { return null; }
+    }
+    // 4.451.0 (UI note #1254: open.shoes' "Search shoes" box rotated "Nike NSW Air Max Loose Tee", a trending search,
+    // while the page gave it its own hints): a box's own typed hints (data-ov-typed="a|b|c", showcase.js's hero search,
+    // typed by motion.js) are its list, with chips on focus as for data-ov-trending-items.
+    function typedList(input) {
+        const raw = input.getAttribute('data-ov-typed');
+        if (!raw) return null;
+        const items = [...new Set(String(raw).split('|').map((x) => x.trim().slice(0, 80)).filter(Boolean))].slice(0, 24);
+        return items.length ? { items, chips: true } : null;
     }
     // 4.448.0 (UI note #1440: dig.openvibe.tools' Domain box rotated "Nike Dri-FIT Indy Bra", the network's trending
     // searches, while its Try chips under it were real domains): a box the kit gives Try examples (data-ovk-try, aimed at
