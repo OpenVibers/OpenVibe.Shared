@@ -44,7 +44,7 @@
     const CATALOG_URL = 'https://openvibe.network/api/catalog.json';
     const TOOLS_SEARCH = 'https://openvibe.tools/search?q=';
     const RECENT_KEY = 'ov_search_recent';
-    const SITE = { 'openre.stream': 'Restream', 'search.openvibe.network': 'Search', 'ai.openvibe.services': 'AI' };
+    const SITE = { 'openre.stream': 'OpenRe.Stream', 'search.openvibe.network': 'Search', 'ai.openvibe.services': 'AI' };
     const TYPE = { vod: 'Recording', clip: 'Clip', job: 'Job', story: 'Story', page: 'Page', thread: 'Thread', paste: 'Paste', post: 'Post', stream: 'Live', channel: 'Channel', deal: 'Deal', coupon: 'Code', review: 'Review', entity: 'Reviews', recipe: 'Recipe', game: 'Game', tool: 'Tool', listing: 'Listing', wiki: 'Wiki' };
     // Until the Frame answers (or when it cannot): the network's main sites and the tool families.
     const FALLBACK_SITES = [

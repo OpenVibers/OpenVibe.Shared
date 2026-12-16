@@ -92,10 +92,10 @@ function actions(list, cls = 'sc-actions') {
 
 // A site's own name as the eyebrow repeats the navbar's brand right above it ("OpenVibe.Quest" twice, the owner
 // 2026-10-28): such an eyebrow is left out. An eyebrow that says something else stays ({ icon, text } adds an icon).
-const SITE_NAME_RE = /^(?:OpenVibe\.[A-Za-z]+|OpenRestream|[A-Za-z]+\.OpenVibe\.[A-Za-z]+)$/;
+const SITE_NAME_RE = /^(?:OpenVibe\.[A-Za-z]+|OpenRe\.Stream|OpenRestream|[A-Za-z]+\.OpenVibe\.[A-Za-z]+)$/;
 // "OpenVibe.Food · What should we eat?": the name repeats the navbar's, so the eyebrow keeps only what follows it
 // (4.26.1; the owner, 2026-10-28: "why is [the name] twice… in the navbar and then right after it").
-const SITE_NAME_LEAD_RE = /^(?:OpenVibe\.[A-Za-z]+|OpenRestream|[A-Za-z]+\.OpenVibe\.[A-Za-z]+)\s*[·•|—–:-]\s*/;
+const SITE_NAME_LEAD_RE = /^(?:OpenVibe\.[A-Za-z]+|OpenRe\.Stream|OpenRestream|[A-Za-z]+\.OpenVibe\.[A-Za-z]+)\s*[·•|—–:-]\s*/;
 // 4.159.0: the hero shows no eyebrow at all (the owner, 11-09, on the pill above every home's headline: "looks really
 // cheesy… lame… every site has this generic look"). The headline and its lede say what the site is; `eyebrow` is ignored.
 function eyebrowHTML(eyebrow) {
@@ -303,7 +303,7 @@ function stories({ id: sid, title, lede, items, icon: secIcon } = {}) {
 const SERVICE_NAME = (to) => {
     const t = String(to || '').toLowerCase();
     if (!/^[a-z][a-z0-9-]{0,31}$/.test(t)) return '';
-    if (t === 'openre') return 'OpenRestream';
+    if (t === 'openre') return 'OpenRe.Stream';
     return `OpenVibe.${t.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('')}`;
 };
 // Only links a person can follow safely: https anywhere, or a path on this site. A path may hold no backslash and no
@@ -526,7 +526,7 @@ const DEFAULT_RELATED = ['live', 'community', 'games', 'news'].map((id) => {
  * items: a caller's own short list ([to, what, href] or { to, what, href }) keeps the four-card "More on OpenVibe".
  */
 const GROUP_NAMES = { watch: 'Watch & stream', talk: 'Talk & belong', play: 'Play', read: 'Read & ask', shop: 'Shop & money', tools: 'Free tools', make: 'Make with AI', build: 'For developers' };
-const shortName = (to) => (to === 'openre' ? 'OpenRestream' : (SERVICE_NAME(to) || to).replace(/^OpenVibe\./, ''));
+const shortName = (to) => (to === 'openre' ? 'OpenRe.Stream' : (SERVICE_NAME(to) || to).replace(/^OpenVibe\./, ''));
 function related({ id: sid, service, title = 'More on OpenVibe', lede = 'One account across every OpenVibe site.', items, icon: secIcon } = {}) {
     const list = (items || []).map((x) => (Array.isArray(x) ? { to: x[0], what: x[1], href: x[2] } : x))
         .filter((x) => x && x.what && safeHref(x.href) && x.to !== service).slice(0, 4);

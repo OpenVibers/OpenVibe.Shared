@@ -240,7 +240,7 @@
         const cap = (w) => w ? w.charAt(0).toUpperCase() + w.slice(1) : '';
         let m = h.match(/^(?:(.+)\.)?openvibe\.([a-z]+)$/);
         if (m) { const sub = m[1] && m[1] !== 'www' ? m[1] : null; return [sub ? (sub.length <= 4 ? sub.toUpperCase() : cap(sub)) : null, 'OpenVibe', TLD_LABELS[m[2]] || cap(m[2])].filter(Boolean).join('.'); }
-        if ((m = h.match(/^(?:(.+)\.)?openre\.stream$/))) return 'OpenRestream';
+        if ((m = h.match(/^(?:(.+)\.)?openre\.stream$/))) return 'OpenRe.Stream';
         if ((m = h.match(/^(?:(.+)\.)?open\.([a-z]+)$/))) return `Open.${TLD_LABELS[m[2]] || cap(m[2])}`;
         if (service && TLD_LABELS[service]) return `OpenVibe.${TLD_LABELS[service]}`;
         if (TOOL_FAMILIES.has(service)) return `${cap(service)}.OpenVibe.Tools`;
