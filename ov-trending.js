@@ -99,7 +99,10 @@
         st.textContent = '.ovt-ghost{position:absolute;z-index:1;pointer-events:none;overflow:hidden;display:flex;align-items:center;white-space:nowrap;box-sizing:border-box;contain:layout paint}'
             + '.ovt-ghost[hidden]{display:none}'
             + '.ovt-line{position:absolute;left:0;right:0;top:0;height:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:transform var(--ovt-dur,.55s) cubic-bezier(.2,.8,.2,1),opacity var(--ovt-dur,.55s) ease}'
-            + '.ovt-line.is-out{transform:translateY(calc(-110% * var(--ov-move,1)));opacity:0}'
+            // One line at a time (4.450.0, UI note #1260: under Calm the lines move a third as far, so the two crossed while
+            // both faded): the old line leaves in the first half, the next one starts once it has gone.
+            + '.ovt-line.is-out{transform:translateY(calc(-110% * var(--ov-move,1)));opacity:0;transition-duration:calc(var(--ovt-dur,.55s) * .5)}'
+            + '.ovt-line.is-next{transition-delay:calc(var(--ovt-dur,.55s) * .45)}'
             + '.ovt-line.is-in{transform:translateY(calc(110% * var(--ov-move,1)));opacity:0}'
             + '.ovt-ghost{opacity:.62}.ovt-pre{opacity:.8}.ovt-term{position:relative;font-weight:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis}.ovt-term::after{content:attr(data-t);position:absolute;left:0;top:0;line-height:normal;white-space:nowrap;color:var(--ovk-accent,var(--accent,#7aa2ff));pointer-events:none;opacity:0;animation:ovt-shine 1.6s ease-out .15s 1 both}'
             + '.ovt-tab{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:.72em;padding:1px 6px;border:1px solid currentColor;border-radius:6px;opacity:.55;font-weight:600}'
@@ -419,8 +422,9 @@
             const old = b.line;
             const next = old.cloneNode(false);
             fill(next, items[b.i], b);
-            next.classList.add('is-in');
+            next.classList.add('is-in', 'is-next');
             b.ghost.append(next);
+            setTimeout(() => next.classList.remove('is-next'), 1100);   // its own exit, a turn later, has no wait
             // One frame later both move: the old line up and out, the new one up and in.
             requestAnimationFrame(() => requestAnimationFrame(() => { old.classList.add('is-out'); next.classList.remove('is-in'); }));
             setTimeout(() => old.remove(), 700);

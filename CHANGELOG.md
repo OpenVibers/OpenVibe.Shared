@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.450.0 - 2026-12-16
+
+- **A box's suggestion lines change one at a time** (UI note #1260: on Exchange's /models at 390 px the outgoing and
+  incoming model names drew over each other). Under Calm the lines move a third as far (`--ov-move` .35), so the old
+  crossfade left both half visible in the same place. `ov-trending` now lets the old line leave in the first half of the
+  turn and starts the next one once it has gone (`.ovt-line.is-next` waits 45 % of the duration).
+  `trending-one-line-chrome` samples two turns every 30 ms: no frame shows two lines overlapping (the old code showed 23).
+
 ## 4.449.0 - 2026-12-16
 
 - **One box at a time on the messenger page** (UI notes #1451/#1460: Chat's Vibe at 2024 px showed two "Message Actor"
