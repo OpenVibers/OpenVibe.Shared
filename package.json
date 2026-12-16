@@ -110,6 +110,7 @@
     "./ov-locker": "./ov-locker.js",
     "./ov-locker-core": "./ov-locker-core.js",
     "./ov-emotes": "./ov-emotes.js",
+    "./ov-views": "./ov-views.js",
     "./ov-feed": "./ov-feed.js",
     "./ov-labels": "./ov-labels.js",
     "./ov-related": "./ov-related.js",
