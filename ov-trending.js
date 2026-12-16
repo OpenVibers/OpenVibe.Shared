@@ -76,6 +76,11 @@
     const KEEP_MS = 5 * 60_000;
     const host = (location.hostname || '').replace(/^www\./, '');
     const boxes = new Map();   // input → { ghost, line, ro, mo, placeholder, labelled, own, i }
+    // 4.446.0 (UI notes #1287, #1422: search.openvibe.network's box is focused on load, and its "On this page" chips
+    // opened over the examples and the page title before anyone touched the page): chips open only once the visitor
+    // has pressed, clicked, touched or typed; a box focused by the page itself waits for them.
+    let interacted = false;
+    ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { interacted = true; }, { capture: true, passive: true, once: true }));
     let list = null;           // [{ query }]
     let timer = 0;
     let loading = null;
@@ -474,7 +479,7 @@
     function openChips(input) {
         const b = boxes.get(input);
         const items = b ? itemsOf(b) : [];
-        if (!items.length || input.value || document.activeElement !== input || !chipsAllowed(input)) { closeChips(); return; }
+        if (!items.length || input.value || document.activeElement !== input || !chipsAllowed(input) || !interacted) { closeChips(); return; }
         if (panel && panel.input === input && panel.kind !== 'dive') { placeChips(); return; }
         closeChips();
         css();
@@ -615,7 +620,8 @@
         // 4.386.0 (UI note #202, Codex 12-09 on Reviews: "Tab … focuses the search input; another Tab stays on the exact
         // same input"): someone who Tabs into the box is moving through the page, so Tab goes on; the suggestion is theirs
         // with → (its hint says so). Clicked into, the box is where they mean to search, and Tab takes it as before.
-        input.addEventListener('pointerdown', () => { b.byPointer = true; });
+        // A press on a box the page focused by itself: no focus event follows, so the chips open from here.
+        input.addEventListener('pointerdown', () => { b.byPointer = true; if (document.activeElement === input && !input.value) setTimeout(() => openChips(input), 0); });
         input.addEventListener('focus', () => { b.viaKeys = !b.byPointer; b.byPointer = false; show(input); hint(input, true); if (input.value) openDive(input); else openChips(input); });
         input.addEventListener('blur', () => {
             hint(input, false);

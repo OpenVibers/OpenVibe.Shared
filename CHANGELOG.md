@@ -8,6 +8,10 @@
   (24 under Calm) when they first come into view, as a `data-ovk-scroll` strip does. Never with motion off, never once
   someone touched the strip, never on a computer with a mouse. Test `kit-tabs-nudge-chrome`.
 
+- **Suggestion chips wait for the visitor** (UI notes #1287, #1422: search.openvibe.network focused its box on load, and
+  `ov-trending`'s "On this page" chips opened over the example searches and the page title before anyone touched the
+  page). Chips open only once the visitor has pressed, clicked, touched or typed; a click on a box the page focused by
+  itself opens them. The suggestion line still rotates. Test `trending-autofocus-chrome`.
 - **A touch screen is a coarse pointer** (`(any-pointer: coarse)`): the tab strip and card rail nudges no longer take a
   machine with no pointer at all (a CI runner, which reports neither hover nor a fine pointer) for a phone.
 

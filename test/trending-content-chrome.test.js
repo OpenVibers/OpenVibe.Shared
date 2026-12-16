@@ -37,7 +37,8 @@ const server = http.createServer((req, res) => {
     const until = async (p, expr, what, ms = 6000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await wait(60); } };
     // The chips in order: a label ("# Yours") or a suggestion.
     const chips = (p) => p.evaluate(`[...document.querySelectorAll('.ovt-chips > *')].map((c) => (c.classList.contains('ovt-chips-head') ? '# ' : '') + c.textContent.trim())`);
-    const focus = (p) => p.evaluate(`(() => { const i = document.getElementById('q'); i.blur(); i.focus(); return 1; })()`);
+    // A real key first: chips open only once the visitor has touched the page (4.446.0).
+    const focus = async (p) => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 }); return p.evaluate(`(() => { const i = document.getElementById('q'); i.blur(); i.focus(); return 1; })()`); };
     try {
         const ctx = await browser.newContext();
         const p = await h.openPage(browser, ctx, { width: 390, height: 844 });

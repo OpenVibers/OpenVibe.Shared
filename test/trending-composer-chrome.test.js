@@ -61,6 +61,8 @@ const STATE = (id) => `(() => { const i = document.getElementById(${JSON.stringi
         for (let i = 0; i < 60; i++) { t = await p.evaluate(STATE('tall')); if (t.ghost && t.text) break; await wait(50); }
         assert.ok(t.ghost && t.text, `a plain composer search gets the shared suggestions (${JSON.stringify(t)})`);
         assert.deepStrictEqual([t.h, t.top], [22, 0], `in a tall composer the line is the first line, at the top (${JSON.stringify(t)})`);
+        // A real key first: chips open only once the visitor has touched the page (4.446.0).
+        await (async () => { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 }); })();
         await p.evaluate("document.getElementById('one').focus(), 1");
         let chips = [];
         for (let i = 0; i < 40; i++) { chips = await p.evaluate("[...document.querySelectorAll('.ovt-chips .ovt-chip')].map((c) => c.textContent.trim())"); if (chips.length) break; await wait(50); }
