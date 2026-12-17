@@ -28,7 +28,7 @@ const BODY = kit.snippet({ code: 'hello', id: 'sn' })
 const LOW_TABS = `<div style="height:2400px"></div><div style="width:240px"><style>.ovk-tabs{display:flex;overflow-x:auto;white-space:nowrap}.ovk-tabs a{flex:none;padding:0 18px}</style>${
     kit.tabs({ base: '/s', active: 'h', items: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => ({ key: k, label: `Section ${k}` })) })}</div>`;
 const STRIPS = `<div style="width:200px;display:flex;overflow-x:auto" data-ovk-strip>${'<span style="flex:none;padding:0 30px">chip</span>'.repeat(6)}</div><div id="fits" style="width:400px;display:flex;overflow-x:auto" data-ovk-strip><span>one</span></div>`;
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kit</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/kit.css"></head>
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kit</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/kit.css"></head>
 <body>${BODY}${STRIPS}${LOW_TABS}<script>
   // scrollY reads by the page's scripts (the head's shadow used to read it at start, forcing a layout).
   window.__scrollYReads = 0;

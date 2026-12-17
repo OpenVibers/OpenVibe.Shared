@@ -49,7 +49,14 @@ const measure = `(() => [...document.querySelectorAll('#chat .ovt-btn, #thread .
             assert.deepStrictEqual(short, [], `every round button answers across 44 px: ${JSON.stringify(short)}`);
             assert.ok(m.every((b) => b.w >= 44 && b.h >= 44), `each is 44 px: ${JSON.stringify(m.map((b) => [b.name, b.w, b.h]))}`);
         }, { timeout: 6000 });
-        console.log(`composer-touch-targets-chrome: ${m.length} round buttons are 44 px targets on a touch screen: passed`);
+        const boxes = await p.evaluate(`(() => [...document.querySelectorAll('#chat .ovc-v2, #thread .ovc-v2')].map((f) => ({
+            preset: f.dataset.preset,
+            box: Math.round(f.querySelector('textarea').getBoundingClientRect().height),
+            send: Math.round(f.querySelector('[data-ovt-send]').getBoundingClientRect().height),
+        })))()`);
+        assert.ok(boxes.length >= 2 && boxes.every((b) => b.box >= 44), `every composer text box is at least 44 px on touch: ${JSON.stringify(boxes)}`);
+        assert.ok(boxes.every((b) => b.send >= 44), `every composer send is at least 44 px high on touch: ${JSON.stringify(boxes)}`);
+        console.log(`composer-touch-targets-chrome: ${m.length} round buttons, text boxes and sends are 44 px targets on a touch screen: passed`);
     } finally {
         await browser.close();
         server.close();

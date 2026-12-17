@@ -275,6 +275,11 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 .ovk-tabs a:hover { color: var(--ovk-text); background: var(--ovk-panel-2); }
 .ovk-tabs a[aria-current="page"] { color: var(--ovk-text); background: var(--ovk-panel-2); box-shadow: inset 0 0 0 1px var(--ovk-line); }
 .ovk-tabs .ovk-i { width: 16px; height: 16px; }
+/* Tablet widths (12-16, Task I): a long row of tabs wraps onto another line instead of being cut off at the edge. */
+@media (min-width: 600px) and (max-width: 1024px) {
+  .ovk-tabs { flex-wrap: wrap; row-gap: 4px; overflow: visible; }
+  .ovk-tabs[data-ovk-more] { -webkit-mask-image: none; mask-image: none; }
+}
 .ovk-tab-n { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--ovk-panel); color: var(--ovk-muted); font-size: .75rem; font-weight: 800; text-align: center; }
 
 /* ── Lists: rows that read like a phone's (a mark, the name and time on one line, one line under it) ── */
