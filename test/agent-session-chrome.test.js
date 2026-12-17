@@ -33,7 +33,7 @@ const server = http.createServer((req, res) => {
     const push = (p, e) => p.evaluate(`window.v.push(${JSON.stringify(e)}), 1`);
     try {
         const context = await browser.newContext();
-        const p = await h.openPage(browser, context, { width: 390 });
+        const p = await h.openPage(browser, context, { width: 390, probe: true });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 5000 });
         await push(p, { t: 'step', text: 'Cloning https://github.com/o/r' });
         assert.strictEqual(await p.evaluate(`document.querySelector('.ovas-line').textContent`), 'Cloning https://github.com/o/r', 'the job\'s own progress is a quiet line');
@@ -153,6 +153,47 @@ const server = http.createServer((req, res) => {
         v = await p.evaluate(`(() => { const d = document.createElement('div'); d.id = 'replay'; document.body.appendChild(d); const w = OpenVibeAgentSession.mount(d, { title: 'x', status: 'succeeded' }); w.push({ t: 'text', text: 'Done.' }); const before = { hidden: d.querySelector('[data-m="time"]').hidden, ms: w.summary().durationMs }; w.push({ t: 'done', ok: true, text: 'Done.', duration_ms: 125000 }); return { before, after: d.querySelector('[data-m="time"]').textContent, hidden: d.querySelector('[data-m="time"]').hidden }; })()`);
         assert.deepStrictEqual(v.before, { hidden: true, ms: 0 }, 'no start time and no duration: no time');
         assert.deepStrictEqual([v.after, v.hidden], ['2 min 5 s', false], 'the done line\'s duration');
+        // A replay keeps every row synchronous, but follows only once per frame. Streaming does
+        // not rescan old rows, even with a filter active, or replace a focused Files button.
+        v = await p.evaluate(`(async () => {
+            const base = window.__ovProbe().documentListeners;
+            const host = document.body.appendChild(document.createElement('div'));
+            const view = OpenVibeAgentSession.mount(host, { status: 'running' });
+            const feed = host.querySelector('.ovas-feed'), select = (f) => host.querySelector('[data-f="' + f + '"]').click();
+            const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+            const scroll = Element.prototype.scrollIntoView, query = feed.querySelectorAll;
+            const followed = []; let scans = 0;
+            Element.prototype.scrollIntoView = function () { if (this.parentNode === feed) followed.push(this.textContent); };
+            feed.querySelectorAll = function (q) { scans++; return query.call(this, q); };
+            try {
+                view.pushAll(Array.from({ length: 100 }, (_, n) => ({ t: 'step', text: 'Step ' + n })));
+                const rows = feed.children.length, replayScans = scans;
+                await frame();
+                host.querySelector('.ovas-follow').click();
+                select('problems'); scans = 0;
+                view.push({ t: 'tool', id: 'edit', name: 'Edit', input: { file_path: 'src/a.js' } });
+                const group = feed.lastElementChild, hidden = group.hidden;
+                view.push({ t: 'text', text: 'More work' });
+                view.push({ t: 'tool_result', id: 'edit', ok: false, output: 'failed' });
+                const filtered = [hidden, group.hidden, feed.lastElementChild.hidden, scans];
+                select('files');
+                const first = host.querySelector('.ovas-file'); first.focus();
+                view.push({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm', delta: 'stream' });
+                const same = document.activeElement === first;
+                view.push({ t: 'tool', id: 'write', name: 'Write', input: { file_path: 'src/b.js' } });
+                const files = host.querySelectorAll('.ovas-file').length;
+                select('all');
+                const visible = Array.from(feed.children).every((li) => !li.hidden);
+                host.querySelector('.ovas-follow').click();
+                view.push({ t: 'step', text: 'Dismissed' });
+                view.destroy(); await frame();
+                return { rows, replayScans, followed, filtered, same, files, visible, listeners: window.__ovProbe().documentListeners - base };
+            } finally {
+                Element.prototype.scrollIntoView = scroll;
+                host.remove();
+            }
+        })()`);
+        assert.deepStrictEqual(v, { rows: 100, replayScans: 0, followed: ['Step 99'], filtered: [true, false, true, 0], same: true, files: 2, visible: true, listeners: 0 });
         const errors = p.state.errors.filter((e) => !/Failed to load resource/.test(e.text));
         assert.deepStrictEqual(errors, [], JSON.stringify(errors));
         console.log('agent-session-chrome: groups, live output, failures, helpers, hand-offs, filters and safe text ok');

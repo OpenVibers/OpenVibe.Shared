@@ -513,7 +513,7 @@
         const follow = el('button', 'ovas-chip ovas-follow', 'Follow'); follow.type = 'button'; follow.setAttribute('aria-pressed', String(S.follow)); follow.title = 'Keep the newest step in view'; bar.appendChild(follow);
         bar.addEventListener('click', (e) => {
             const b = e.target.closest('button'); if (!b) return;
-            if (b === follow) { S.follow = !S.follow; follow.setAttribute('aria-pressed', String(S.follow)); return; }
+            if (b === follow) { S.follow = !S.follow; if (!S.follow) cancelFollow(); follow.setAttribute('aria-pressed', String(S.follow)); return; }
             S.filter = b.dataset.f; bar.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); applyFilter();
         });
         box.addEventListener('click', (e) => {
@@ -574,7 +574,7 @@
         }
         sheet.querySelector('.ovas-sheet-x').addEventListener('click', closeSheet);
         sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
-        document.addEventListener('keydown', (e) => {
+        function sheetKey(e) {
             if (sheet.hidden) return;
             if (e.key === 'Escape') { e.preventDefault(); closeSheet(); return; }
             if (e.key !== 'Tab') return;
@@ -583,16 +583,24 @@
             const first = f[0], last = f[f.length - 1];
             if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
             else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-        });
+        }
+        document.addEventListener('keydown', sheetKey);
 
+        // Only a filter change needs to visit history. New rows and newly failed groups
+        // can update their own visibility, even when a result arrives many rows later.
+        function filterRow(li) {
+            const k = li.dataset.k;
+            const hide = S.filter === 'said' ? !(k === 'msg' || k === 'done' || k === 'handoff')
+                : S.filter === 'steps' ? !(k === 'steps' || k === 'handoff')
+                    : S.filter === 'problems' && li.dataset.p !== '1';
+            if (li.hidden !== hide) li.hidden = hide;
+        }
         function applyFilter() {
+            cancelFollow();
             const files = S.filter === 'files';
             feed.hidden = files; filesEl.hidden = !files;
             if (files) { paintFiles(); return; }
-            feed.querySelectorAll(':scope > li').forEach((li) => {
-                const k = li.dataset.k || '';
-                li.hidden = S.filter === 'all' ? false : S.filter === 'said' ? !(k === 'msg' || k === 'done' || k === 'handoff') : S.filter === 'steps' ? !(k === 'steps' || k === 'handoff') : !(li.dataset.p === '1');
-            });
+            feed.querySelectorAll(':scope > li').forEach(filterRow);
         }
         // The Files tab: one row per file, newest change last; a tap shows everything and opens that file's last step.
         function changedFiles() {
@@ -644,7 +652,23 @@
         });
         if (Array.isArray(opts.actions)) paintActions(opts.actions, opts.actionsNote);
 
-        const keep = () => { if (S.follow && S.status === 'running') { const last = feed.lastElementChild; if (last && last.scrollIntoView) last.scrollIntoView({ block: 'end', behavior: 'smooth' }); } };
+        // One SSE read can deliver hundreds of events. Keep the DOM synchronous, but
+        // force layout for Follow only once, after this frame's rows have arrived.
+        let followFrame = null;
+        function cancelFollow() {
+            if (followFrame !== null) root.cancelAnimationFrame(followFrame);
+            followFrame = null;
+        }
+        function scrollLast() {
+            followFrame = null;
+            const last = feed.lastElementChild;
+            if (last && !last.hidden && last.scrollIntoView) last.scrollIntoView({ block: 'end', behavior: 'smooth' });
+        }
+        function keep() {
+            if (!S.follow || S.status !== 'running' || feed.hidden || followFrame !== null) return;
+            if (typeof root.requestAnimationFrame === 'function') followFrame = root.requestAnimationFrame(scrollLast);
+            else scrollLast();
+        }
 
         // A step's element: <details> with the summary row and, once opened, its detail.
         function stepEl(step) {
@@ -696,7 +720,7 @@
             const li = el('li', 'ovas-group-li'); li.dataset.k = 'steps';
             const g = el('details', 'ovas-group');
             g.innerHTML = `<summary>${svg('chevron', 'ovas-chev')}<span class="ovas-icons"></span><span class="ovas-sum"><b></b><small></small></span><span class="ovas-delta" hidden><span class="a"></span><span class="r"></span></span><span class="ovas-state"></span><span class="ovas-att-slot"></span></summary><ol></ol>`;
-            li.appendChild(g); parentFeed.appendChild(li);
+            li.appendChild(g); appendLi(parentFeed, li);
             li.steps = [];
             return li;
         }
@@ -730,7 +754,10 @@
             const st = g.querySelector('.ovas-state'), fails = steps.filter((s) => s.done && !s.ok).length, live = steps.some((s) => !s.done);
             st.dataset.s = live ? 'run' : fails ? 'fail' : 'ok';
             st.innerHTML = live ? '<span class="ovas-spin" aria-label="Running"></span>' : fails ? `${svg('fail')}<span>${fails} failed</span>` : svg('ok');
-            if (fails) li.dataset.p = '1';
+            if (fails && li.dataset.p !== '1') {
+                li.dataset.p = '1';
+                if (li.parentNode === feed && S.filter === 'problems') filterRow(li);
+            }
             // One step alone reads as itself, not as a group of one.
             g.classList.toggle('is-one', steps.length === 1);
             if (steps.length === 1) g.open = true;
@@ -750,7 +777,13 @@
             }
         }
         function feedFor(parent) { const p = parent && S.steps.get(parent); return p && p.subEl ? p.subEl : feed; }
-        function appendLi(target, li) { if (target === feed) { if (empty.parentNode) empty.remove(); feed.appendChild(li); } else target.appendChild(li); }
+        function appendLi(target, li) {
+            if (target === feed) {
+                if (empty.parentNode) empty.remove();
+                if (S.filter !== 'all') filterRow(li);
+            }
+            target.appendChild(li);
+        }
 
         const pending = new Map();   // tool name → ids of its steps still waiting for a result (events without ids)
         // Any line may carry attachments, and a line of a type this component does not know still shows: a minimal
@@ -794,7 +827,6 @@
                 if (kind === 'plan') { if (Array.isArray(step.input.todos)) { S.ownPlan = true; S.plan = step.input.todos; paintPlan(); } step.hidden = true; S.steps.set(step.id, step); return; }
                 S.steps.set(step.id, step);
                 const g = groupFor(target === feed ? feed : target);
-                if (target === feed && empty.parentNode) empty.remove();
                 g.steps.push(step);
                 g.firstChild.querySelector('ol').appendChild(stepEl(step));
                 paintGroup(g); step.group = g; paintHead(); return;
@@ -938,7 +970,13 @@
             const ol = srcBox.querySelector('ol'); ol.textContent = '';
             list.forEach((s) => { const li = el('li'); const a = el('a', '', s.title); a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.appendChild(a); li.appendChild(el('small', '', s.site)); ol.appendChild(li); });
         }
-        function push(event) { normalize(event).forEach((x) => { try { onLine(x); } catch { /* one odd line never stops the view */ } }); applyFilter(); keep(); }
+        function push(event) {
+            const lines = normalize(event);
+            lines.forEach((x) => { try { onLine(x); } catch { /* one odd line never stops the view */ } });
+            // Files depend on tool inputs, not text deltas, output or usage updates.
+            if (S.filter === 'files' && lines.some((x) => x && (x.t === 'tool' || x.t === 'tool_args'))) paintFiles();
+            keep();
+        }
 
         function paintPlan() {
             const box2 = head.querySelector('.ovas-plan'); const todos = (S.plan || []).filter((t) => t && (t.content || t.activeForm));
@@ -1048,7 +1086,15 @@
         }
         const tick = setInterval(() => { if (S.status === 'running' || S.status === 'placed') { S.steps.forEach((st) => { if (!st.done) setStepState(st); }); paintHead(); } }, 1000);
         paintHead();
-        return { push, pushAll: (list) => (list || []).forEach(push), status, summary, actions: (list, note) => paintActions(list, note), files: () => changedFiles().map((f) => ({ path: f.path, added: f.added, removed: f.removed, changes: f.n })), destroy() { clearInterval(tick); host.textContent = ''; } };
+        return {
+            push, pushAll: (list) => (list || []).forEach(push), status, summary,
+            actions: (list, note) => paintActions(list, note),
+            files: () => changedFiles().map((f) => ({ path: f.path, added: f.added, removed: f.removed, changes: f.n })),
+            destroy() {
+                clearInterval(tick); cancelFollow(); document.removeEventListener('keydown', sheetKey);
+                host.textContent = '';
+            },
+        };
     }
 
     const api = { mount, normalize, diffLines, kindOf };
