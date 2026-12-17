@@ -91,9 +91,12 @@
                 position: fixed; left: 8px; top: 8px; z-index: 2147483646; padding: 10px 16px; border-radius: 10px;
                 background: var(--accent, #3b82f6); color: var(--on-accent, #fff); text-decoration: none;
                 font: 600 14px/1.2 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-                transform: translateY(calc(-100% - 16px)); transition: transform .15s ease;
+                transform: translateY(calc(-100% - 16px)); opacity: 0; pointer-events: none;
             }
-            .ovnav-skip:focus, .ovnav-skip:focus-visible { transform: none; outline: 2px solid var(--text-primary, #fff); outline-offset: 2px; }
+            /* Only a keyboard brings it out, and only then does it move (4.463.0, the owner: "buttons do weird crap like this in
+               the top left"): it used to slide out of view on every page load, and showed on a mouse click's focus too. */
+            .ovnav-skip:focus-visible { transform: none; opacity: 1; pointer-events: auto; transition: transform .15s ease, opacity .15s ease;
+                outline: 2px solid var(--text-primary, #fff); outline-offset: 2px; }
             html[data-ov-motion="off"] .ovnav-skip { transition: none; }
             /* The main the bar made focusable for the skip: no ring around the whole page when it takes focus. */
             [data-ovnav-skip-target]:focus { outline: none; }
@@ -413,6 +416,8 @@
             .openvibe-navbar-links > *, .openvibe-navbar-right { flex: none; white-space: nowrap; }
             @media (min-width: 861px) { .openvibe-navbar .openvibe-navbar-brand { flex: none; } }
             .openvibe-navbar-links > .ovnav-out { display: none; }
+            .openvibe-navbar-links > .ovnav-mi { display: contents; }
+            .openvibe-navbar-links > .ovnav-mi.ovnav-out { display: none; }
             .openvibe-navbar-links a {
                 display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px;
                 padding: 0 13px; border-radius: 12px; font-size: 14.5px; font-weight: 600; letter-spacing: -.005em; line-height: 1;
@@ -3102,7 +3107,7 @@
         nav.innerHTML = `
             ${brandHTML(brand)}
             <div class="openvibe-navbar-links">
-                ${links.filter(l => !l.more).map(l => linkHTML(l, false)).join('')}${links.some(l => l.more && !l.hidden) ? linkHTML({ id: 'ovnav-more', label: 'More', href: '#', children: links.filter(l => l.more) }, false) : ''}
+                ${links.filter(l => !l.more).map(l => linkHTML(l, false)).join('')}${links.filter(l => l.more && !l.hidden).map(l => `<span class="ovnav-mi">${linkHTML(l, false)}</span>`).join('')}${links.some(l => l.more && !l.hidden) ? linkHTML({ id: 'ovnav-more', label: 'More', href: '#', children: links.filter(l => l.more) }, false) : ''}
                 ${networkLinksHTML(links)}
                 ${u && u.role === 'admin' && _config.adminLink !== false && !flatLinks(links).some(l => l.id === 'admin') ? `<a href="https://openvibe.network/admin">${navIcon('fa-shield-halved')} Admin</a>` : ''}
             </div>
@@ -3411,7 +3416,16 @@
         const kids = Array.from(box.children);
         kids.forEach((k) => k.classList.remove('ovnav-out'));
         const more = (k) => !!(k.querySelector && k.querySelector('[data-link-id="ovnav-more"]'));
-        const order = kids.filter((k) => !more(k)).reverse().concat(kids.filter(more));
+        // A site's "More" links sit in the bar while they fit; only when they don't does "More" take them (4.463.0, the owner:
+        // "if more only has 1 link why even put it under more, especially when there is this much space").
+        const inline = kids.filter((k) => k.classList && k.classList.contains('ovnav-mi'));
+        if (inline.length) {
+            kids.filter(more).forEach((k) => k.classList.add('ovnav-out'));
+            if (nav.scrollWidth <= nav.clientWidth + 1) return;
+            inline.forEach((k) => k.classList.add('ovnav-out'));
+            kids.filter(more).forEach((k) => k.classList.remove('ovnav-out'));
+        }
+        const order = kids.filter((k) => !more(k) && !inline.includes(k)).reverse().concat(kids.filter(more));
         for (let i = 0; i < order.length && nav.scrollWidth > nav.clientWidth + 1; i += 1) order[i].classList.add('ovnav-out');
     }
     let _fitWatch = null, _fitSeen = null;
