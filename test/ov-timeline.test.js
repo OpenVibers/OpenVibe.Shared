@@ -110,4 +110,52 @@ assert.strictEqual(T.frameUrlFor(framesIx, 11 * min, rangesEl), null, 'no still 
 assert.strictEqual(T.frameUrlFor({ ...framesIx, frame_url_template: '' }, 5000, rangesEl), null, 'no template, no still');
 assert.ok(fx.frames && fx.frames.sheets.length >= 1 && fx.frames.recent.length >= 1, 'the fixture carries a frames index');
 
-console.log('ov-timeline: segments, gaps, tail pinning, snapping, sprite cells, share links, labels, frames');
+// M27 (D17): directional pinning across a gap, gap reasons + gapAt, marker/chapter normalization
+// (wall-clock and elapsed forms), badge words, and the chat-replay card naming.
+assert.strictEqual(T.pinSeekable(seg, start + 10 * min + 1000, 1), start + 12 * min, 'a forward seek across a gap lands on the next part');
+assert.strictEqual(T.pinSeekable(seg, start + 12 * min - 1000, -1), start + 10 * min, 'a back seek across a gap lands on the part before it');
+assert.deepStrictEqual(T.gapAt(seg, start + 11 * min), { from: start + 10 * min, to: start + 12 * min });
+assert.strictEqual(T.gapAt(seg, start + 12 * min), null, 'the next part starts watchable');
+assert.strictEqual(T.gapAt(seg, start + 5 * min), null);
+const segR = T.segments({ ...tl, gaps: [{ from_ms: 10 * min, to_ms: 12 * min, reason: 'restart' }] });
+assert.deepStrictEqual(segR.gaps, [{ from: start + 10 * min, to: start + 12 * min, reason: 'restart' }], 'elapsed gap reasons from a Media snapshot ride through');
+
+const nm = T.normMarkers({
+    start,
+    ranges: tl.ranges, liveEdge: tl.liveEdge,
+    markers: [
+        { at_ms: 5 * min, label: 'Chat peak', kind: 'peak' },
+        { at: start + 12 * min, label: 'Back after the restart', kind: 'restart' },
+        { at: 'junk', label: 'dropped' },
+        { at_ms: 5 * min, label: 'Chat peak', kind: 'peak' },
+    ],
+    chapters: [
+        { at_ms: 12 * min, title: 'The comeback' },
+        { from_ms: 20 * min, title: 'Q and A' },
+        { at: start + 12 * min, title: 'The comeback' },
+    ],
+});
+assert.deepStrictEqual(nm, [
+    { at: start + 5 * min, label: 'Chat peak', kind: 'peak' },
+    { at: start + 12 * min, label: 'Back after the restart', kind: 'restart' },
+    { at: start + 12 * min, label: 'The comeback', kind: 'chapter' },
+    { at: start + 20 * min, label: 'Q and A', kind: 'chapter' },
+], 'elapsed and wall-clock forms merge, chapters become markers, duplicates collapse');
+
+assert.strictEqual(T.markerBadge('restart'), 'Restart');
+assert.strictEqual(T.markerBadge('chapter'), 'Chapter');
+assert.strictEqual(T.markerBadge('switch'), 'Device switch');
+assert.strictEqual(T.markerBadge('highlight'), 'Highlight');
+assert.strictEqual(T.markerBadge('highlight'), 'Highlight');
+assert.strictEqual(T.markerBadge(''), '');
+
+assert.deepStrictEqual(T.cardFor({ kind: 'quiet_resume', gap_ms: 25000 }), { kind: 'quiet_resume', title: 'Back', body: 'Back after 0:25' });
+assert.deepStrictEqual(T.cardFor({ kind: 'restart' }), { kind: 'restart', title: 'Stream restarted', body: undefined });
+assert.deepStrictEqual(T.cardFor({ kind: 'chapter', text: 'The comeback' }), { kind: 'chapter', title: 'Chapter', body: 'The comeback' });
+assert.deepStrictEqual(T.cardFor({ kind: 'highlight', text: 'Big play' }), { kind: 'highlight', title: 'Highlight', body: 'Big play' });
+assert.deepStrictEqual(T.cardFor({ kind: 'switch' }), { kind: 'switch', title: 'Switched device', body: 'Switched to phone' });
+assert.strictEqual(T.cardFor({ kind: 'message', text: 'hello' }), null, 'ordinary chat never becomes a card');
+assert.strictEqual(T.cardFor({ kind: 'deleted' }), null);
+assert.strictEqual(T.cardFor(null), null);
+
+console.log('ov-timeline: segments, gaps, tail pinning, snapping, sprite cells, share links, labels, frames, M27 markers/chapters/gaps/cards');

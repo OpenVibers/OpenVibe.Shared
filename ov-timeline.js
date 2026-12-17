@@ -11,7 +11,9 @@
  *           ranges: [{ from, to, source? }, ...],       // what can be watched (ram | disk | earlier)
  *           liveEdge: 1765941600000,                    // the newest watchable moment
  *           windowEnd: 1765941900000,                   // optional: where the bar's scale ends (the tail past it is drawn apart)
- *           markers: [{ at, label, kind? }, ...],       // clip | peak | topic | mine
+ *           markers: [{ at, label, kind? }, ...],       // D17 kinds: restart | chapter | highlight (+ clip | peak | topic | game | switch | mine)
+ *           chapters: [{ at, title }, ...],             // chapter starts (also drawn as chapter markers)
+ *           gaps: [{ from, to, reason? }, ...],         // optional: reasons for the gaps between ranges (restart | network | away | unavailable)
  *           thumbs: { url, cols, rows, cellW, cellH, stepSec, from },  // hover sprite, one cell per stepSec
  *           frames: { status, max_distance_ms, sheets, recent, frame_url_template },
  *               // the frames index (frames-json-format-1217): times are ELAPSED ms on the
@@ -34,8 +36,10 @@
  *   const detach = tl.bindVideo(video, { startMs });   // a <video> adapter: currentTime <-> wall clock
  *
  * The bar draws the available ranges; gaps (restarts) are hatched and cannot be landed in — a seek into a
- * gap pins to the nearest available edge; the not-yet-available tail past the newest range is dashed apart
- * and never landable. Hover (or a touch drag) shows the thumbnail and the wall-clock time; touch scrubbing
+ * gap pins to the nearest available edge (a forward seek lands on the next part); the not-yet-available
+ * tail past the newest range is dashed apart and never landable. Markers and chapters draw as ticks; the
+ * hover preview badges the nearest marker (kind + label) and names a gap it hovers in. `gapAt` and
+ * `onGapChange` tell the host when the playhead sits in a gap, for its reconnecting overlay. Hover (or a touch drag) shows the thumbnail and the wall-clock time; touch scrubbing
  * snaps to markers. Controls: Start from the beginning, −10 s, catch-up at 1.1× until live, Go live, and
  * share at this moment (the plan's ?t= form). Pure helpers (segments, snapping, labels) are exported for
  * tests and for hosts that draw their own bar.
@@ -61,6 +65,14 @@
 .ovtl-marker[data-kind=peak] { background: var(--warning, #e8a33d); }
 .ovtl-marker[data-kind=topic] { background: var(--info, #38bdf8); }
 .ovtl-marker[data-kind=mine] { background: #f472b6; }
+.ovtl-marker[data-kind=restart] { background: var(--warning, #e8a33d); }
+.ovtl-marker[data-kind=chapter] { background: var(--accent-strong, var(--accent, #2563eb)); height: 20px; }
+.ovtl-marker[data-kind=highlight] { background: var(--info, #38bdf8); height: 18px; }
+.ovtl-marker[data-kind=game] { background: var(--success, #34d399); }
+.ovtl-marker[data-kind=switch] { background: var(--text-secondary, #9fb2cc); }
+.ovtl-marker[data-kind=device] { background: var(--text-secondary, #9fb2cc); }
+.ovtl-preview-badge { display: none; margin-bottom: 5px; padding: 1px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); color: var(--accent, #3b82f6); font-size: 10.5px; font-weight: 800; letter-spacing: .02em; width: fit-content; }
+.ovtl-preview-badge:not(:empty) { display: inline-block; }
 .ovtl-head { position: absolute; top: 50%; width: 18px; height: 18px; margin-left: -9px; transform: translateY(-50%); border-radius: 50%; background: var(--accent, #3b82f6); border: 3px solid var(--bg-card, #131c2e); box-shadow: 0 2px 8px rgba(0,0,0,.45); pointer-events: none; transition: scale var(--ov-dur-1, .12s) ease; }
 .ovtl.is-scrubbing .ovtl-head { scale: 1.3; }
 .ovtl-preview { position: absolute; left: 0; bottom: calc(100% + 8px); width: 168px; margin-left: -84px; border-radius: 12px; overflow: hidden; background: var(--bg-card, #131c2e); border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); box-shadow: 0 18px 50px rgba(0,0,0,.4); opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))) scale(.97); pointer-events: none; transition: opacity var(--ov-dur-2, .16s) ease, transform var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2,.9,.3,1)); z-index: 3; }
@@ -159,10 +171,18 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         const lastTo = ranges.length ? ranges[ranges.length - 1].to : start;
         const liveEdge = Number.isFinite(+t.liveEdge) ? +t.liveEdge : lastTo;
         const end = Math.max(lastTo, liveEdge, Number.isFinite(+t.windowEnd) ? +t.windowEnd : 0, start + 1);
+        const givenGaps = (Array.isArray(t.gaps) ? t.gaps : []).map((g) => ({
+            from: Number.isFinite(+g.from) ? +g.from : (Number.isFinite(+g.from_ms) ? start + +g.from_ms : NaN),
+            to: Number.isFinite(+g.to) ? +g.to : (Number.isFinite(+g.to_ms) ? start + +g.to_ms : NaN),
+            reason: g.reason || null,
+        })).filter((g) => Number.isFinite(g.from) && Number.isFinite(g.to) && g.to > g.from);
         const gaps = [];
         let cursor = start;
         for (const r of ranges) {
-            if (r.from > cursor) gaps.push({ from: cursor, to: r.from });
+            if (r.from > cursor) {
+                const hit = givenGaps.find((g) => g.from <= r.from && g.to >= r.from && g.from >= cursor - 1) || givenGaps.find((g) => Math.abs(g.from - cursor) <= 1);
+                gaps.push({ from: cursor, to: r.from, ...(hit && hit.reason ? { reason: hit.reason } : {}) });
+            }
             cursor = Math.max(cursor, r.to);
         }
         const tail = end > lastTo ? { from: lastTo, to: end } : null;
@@ -174,16 +194,91 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         return seg.ranges.some((r) => at >= r.from && at <= r.to);
     }
 
-    /** Pin a moment to where it can actually be watched: inside a gap → the nearer edge; in the tail → the live edge. */
-    function pinSeekable(seg, at) {
+    /**
+     * Pin a moment to where it can actually be watched: inside a gap → the nearer edge (or, with a
+     * direction, the edge the seek came from — forward across a gap lands on the next part, back
+     * lands on the part before it); in the tail → the live edge.
+     */
+    function pinSeekable(seg, at, dir = 0) {
         if (!seg.ranges.length) return clamp(at, seg.start, seg.liveEdge);
         if (seekable(seg, at)) return at;
+        if (dir > 0) { const n = seg.ranges.find((r) => r.from >= at); if (n) return n.from; }
+        if (dir < 0) { const prev = [...seg.ranges].reverse().find((r) => r.to <= at); if (prev) return prev.to; }
         let best = null, bestD = Infinity;
         for (const r of seg.ranges) for (const edge of [r.from, r.to]) {
             const d = Math.abs(edge - at);
             if (d < bestD) { bestD = d; best = edge; }
         }
         return clamp(best, seg.start, Math.max(seg.liveEdge, best));
+    }
+
+    /** The gap a moment sits in ({from, to, reason}), or null when it is watchable. */
+    function gapAt(seg, at) {
+        if (!seg || !Number.isFinite(+at)) return null;
+        return (seg.gaps || []).find((g) => +at >= g.from && +at < g.to) || null;
+    }
+
+    const GAP_REASONS = { restart: 'Stream restarted', network: 'Network lost', away: 'Unreachable', unavailable: 'No recording there' };
+    const MARKER_BADGES = {
+        restart: 'Restart', chapter: 'Chapter', highlight: 'Highlight', gap: 'Gap', topic: 'Topic',
+        game: 'Game', switch: 'Device switch', device: 'Device switch', clip: 'Clip', peak: 'Peak', mine: 'Marker',
+    };
+    /** The badge word for a marker kind (unknown kinds pass through, capitalised). */
+    function markerBadge(kind) {
+        const k = String(kind || '').toLowerCase();
+        return MARKER_BADGES[k] || (k ? `${k[0].toUpperCase()}${k.slice(1)}` : '');
+    }
+
+    /**
+     * Host markers + chapters as one sorted marker list (M27, D17): markers are wall-clock `at`
+     * (or elapsed `at_ms` against the timeline start, as Media's snapshot hands them); chapters
+     * ({at|at_ms|from_ms, title|label}) become chapter markers. Duplicates (same moment, kind and
+     * label) collapse; everything unreadable is dropped.
+     */
+    function normMarkers(timeline) {
+        const t = timeline || {};
+        const start = segments(t).start;
+        const one = (m, kindDflt) => {
+            if (!m || typeof m !== 'object') return null;
+            let at = Number.isFinite(+m.at) ? +m.at : NaN;
+            if (!Number.isFinite(at)) {
+                const elv = Number.isFinite(+m.at_ms) ? +m.at_ms : (Number.isFinite(+m.from_ms) ? +m.from_ms : NaN);
+                if (Number.isFinite(elv)) at = start + elv;
+            }
+            if (!Number.isFinite(at)) return null;
+            const label = String(m.label || m.title || '').trim();
+            const kind = String(m.kind || kindDflt || '').toLowerCase();
+            return { at, ...(label ? { label } : {}), ...(kind ? { kind } : {}), ...(m.id ? { id: String(m.id) } : {}) };
+        };
+        const out = [];
+        const seen = new Set();
+        const push = (m) => { if (!m) return; const k = `${m.at}|${m.kind || ''}|${m.label || ''}`; if (seen.has(k)) return; seen.add(k); out.push(m); };
+        for (const m of t.markers || []) push(one(m));
+        for (const c of t.chapters || []) push(one(c, 'chapter'));
+        return out.sort((a, b) => a.at - b.at);
+    }
+
+    /**
+     * The small timeline card for a chat/replay event (M27): quiet words for the moment, or null
+     * when the event is ordinary chat (messages, reactions and deletions never become cards).
+     * Grouping and hiding are the host's (Chat replay); this only names the moment.
+     */
+    function cardFor(ev) {
+        if (!ev || typeof ev !== 'object') return null;
+        const kind = String(ev.kind || '').toLowerCase();
+        const text = String(ev.title || ev.label || ev.text || '').trim();
+        if (kind === 'quiet_resume') {
+            const ms = Number(ev.gap_ms ?? ev.duration_ms);
+            return { kind, title: 'Back', body: Number.isFinite(ms) && ms > 0 ? `Back after ${elapsed(ms)}` : 'Back' };
+        }
+        if (kind === 'restart') return { kind, title: 'Stream restarted', body: text || undefined };
+        if (kind === 'chapter') return { kind, title: 'Chapter', body: text || undefined };
+        if (kind === 'highlight') return { kind, title: 'Highlight', body: text || undefined };
+        if (kind === 'gap') return { kind, title: 'Gap', body: (ev.reason && GAP_REASONS[ev.reason]) || text || undefined };
+        if (kind === 'switch' || kind === 'device') return { kind, title: 'Switched device', body: text || 'Switched to phone' };
+        if (kind === 'topic') return { kind, title: 'Topic', body: text || undefined };
+        if (kind === 'game') return { kind, title: 'Game', body: text || undefined };
+        return null;
     }
 
     /** The marker a scrub is within radius of, or null. Touch scrubbing snaps to it (haptic-style). */
@@ -289,9 +384,16 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             markers: [
                 { at: start + 6 * 60 * 1000, label: 'Welcome back intro', kind: 'topic' },
                 { at: start + 12 * 60 * 1000, label: 'Chat peak', kind: 'peak' },
+                { at: gapTo, label: 'Back after the restart', kind: 'restart' },
                 { at: gapTo + 4 * 60 * 1000, label: 'Clip: the comeback', kind: 'clip' },
                 { at: liveEdge - 2 * 60 * 1000, label: 'My marker', kind: 'mine' },
             ],
+            chapters: [
+                { at: start + 6 * 60 * 1000, title: 'Welcome back' },
+                { at: gapTo + 4 * 60 * 1000, title: 'The comeback' },
+                { at: liveEdge - 9 * 60 * 1000, title: 'Q and A' },
+            ],
+            gaps: [{ from: gapFrom, to: gapTo, reason: 'restart' }],
             thumbs: { url: '', cols: 12, rows: 8, cellW: 160, cellH: 90, stepSec: 30, from: start },
             frames: {
                 status: 'ready',
@@ -318,7 +420,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             ...(opts.labels || {}),
         };
         let seg = segments(opts.timeline || {});
-        let markers = (opts.timeline && opts.timeline.markers) || [];
+        let markers = normMarkers(opts.timeline || {});
+        let lastGapKey = null;
         let thumbs = (opts.timeline && opts.timeline.thumbs) || null;
         let frames = (opts.timeline && opts.timeline.frames) || opts.frames || null;
         let boundVideo = null;
@@ -338,9 +441,11 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         const thumbEl = el('div', 'ovtl-thumb is-empty', '');
         thumbEl.innerHTML = svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9.5h18M3 14.5h18M7.5 5v14M16.5 5v14"/>', 34);
         const pTitle = el('b');
+        const pBadge = el('span', 'ovtl-preview-badge');
         const pSub = el('span');
         const pText = el('div', 'ovtl-preview-t');
-        pText.append(pTitle, pSub);
+        pBadge.style.display = '';
+        pText.append(pBadge, pTitle, pSub);
         preview.append(thumbEl, pText);
         const times = el('div', 'ovtl-times');
         const tStart = el('span', 'ovtl-t0');
@@ -435,10 +540,18 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             if (catchUp && behind <= 1000) setCatchUp(false);
             const first = seg.ranges[0];
             btnStart.disabled = !first || at <= first.from + 250;
+            const gap = gapAt(seg, at);
+            const gapKey = gap ? `${gap.from}:${gap.to}:${gap.reason || ''}` : '';
+            root.classList.toggle('is-in-gap', !!gap);
+            if (gapKey !== lastGapKey) {
+                lastGapKey = gapKey;
+                if (opts.onGapChange) { try { opts.onGapChange(gap); } catch { /* a host hook must not break the paint */ } }
+            }
         }
 
         function emitSeek(at, how) {
-            const pinned = pinSeekable(seg, at);
+            const dir = at > position ? 1 : at < position ? -1 : 0;
+            const pinned = pinSeekable(seg, at, dir);
             position = pinned;
             if (opts.onSeek) opts.onSeek(pinned, how);
             for (const h of seekHooks) { try { h(pinned, how); } catch { /* a host hook must not break the seek */ } }
@@ -545,12 +658,21 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
                 thumbEl.style.display = 'grid';
             }
             const nearMarker = snapTo(at, markers, opts.snapMs || 5000);
-            if (vod) {
-                pTitle.textContent = elapsed(at - seg.start);
-                pSub.textContent = nearMarker && nearMarker.label ? nearMarker.label : `${elapsed(at - seg.start)} of ${elapsed(seg.liveEdge - seg.start)}`;
+            const hoverGap = gapAt(seg, at);
+            if (hoverGap) {
+                pBadge.textContent = markerBadge('gap');
+                pTitle.textContent = vod ? elapsed(at - seg.start) : clock(at);
+                pSub.textContent = `${(hoverGap.reason && GAP_REASONS[hoverGap.reason]) || 'Gap in the stream'} · ${elapsed(hoverGap.to - hoverGap.from)}`;
             } else {
-                pTitle.textContent = clock(at);
-                pSub.textContent = `${elapsed(at - seg.start)} · ${inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge)}`;
+                const badge = nearMarker ? markerBadge(nearMarker.kind || (nearMarker.label ? '' : 'highlight')) : '';
+                pBadge.textContent = badge;
+                if (vod) {
+                    pTitle.textContent = elapsed(at - seg.start);
+                    pSub.textContent = nearMarker && nearMarker.label ? nearMarker.label : `${elapsed(at - seg.start)} of ${elapsed(seg.liveEdge - seg.start)}`;
+                } else {
+                    pTitle.textContent = clock(at);
+                    pSub.textContent = `${elapsed(at - seg.start)} · ${inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge)}`;
+                }
             }
             const r = wrap.getBoundingClientRect();
             const x = clamp(xPx, 92, Math.max(92, r.width - 92));
@@ -630,7 +752,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         return {
             setTimeline(timeline) {
                 seg = segments(timeline || {});
-                markers = (timeline && timeline.markers) || [];
+                markers = normMarkers(timeline || {});
                 thumbs = (timeline && timeline.thumbs) || null;
                 const nextFrames = (timeline && timeline.frames) || null;
                 if (nextFrames !== frames) { frames = nextFrames; preloaded.clear(); }
@@ -645,6 +767,12 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             seek(ms, how = 'api') { return emitSeek(+ms, how); },
             position: () => position,
             segments: () => seg,
+            /** The chapter starts on this timeline, for a host-drawn chapter list ([] when none). */
+            chapters() {
+                return markers.filter((m) => m.kind === 'chapter').map((m) => ({ at: m.at, label: m.label || '', ...(m.id ? { id: m.id } : {}) }));
+            },
+            /** The gap the playhead sits in right now, or null (for a reconnecting overlay). */
+            inGap() { return gapAt(seg, position); },
             bindVideo(video, { startMs } = {}) {
                 const base = Number.isFinite(+startMs) ? +startMs : seg.start;
                 const api = this;
@@ -669,7 +797,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     }
 
     const api = {
-        create, segments, normRanges, seekable, pinSeekable, snapTo, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        create, segments, normRanges, seekable, pinSeekable, gapAt, normMarkers, markerBadge, cardFor, snapTo, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;
