@@ -270,7 +270,7 @@ const NEVER_PAGES = ['/auth/', '/oauth/', '/internal', '/metrics', '/release-met
 const SIGN_IN = ['/auth/', '/oauth/'];
 const neverPage = (path) => NEVER_PAGES.some((p) => String(path).startsWith(p));
 
-function robotsTxt({ sitemaps = [], disallow = [], allow = ['/'], allowAI = true, block = [], crawlDelay, costly = [], open = false } = {}) {
+function robotsTxt({ sitemaps = [], disallow = [], allow = ['/'], allowAI = true, block = [], crawlDelay, costly = [], open = false, greet = true } = {}) {
     const closed = Array.isArray(allow) && allow.length === 0 && disallow.includes('/');
     if (!closed) {
         allowAI = true;
@@ -280,6 +280,8 @@ function robotsTxt({ sitemaps = [], disallow = [], allow = ['/'], allowAI = true
         disallow = [...new Set([...disallow, ...costly, ...SIGN_IN.filter((d) => !allow.some((a) => String(a).startsWith(d)))])];
     }
     const lines = [];
+    // A hello to agents first (4.462.0): where to start, the Markdown twins, MCP, the network map. Comments change no rule.
+    if (greet && !closed) lines.push(...require('./agent-hospitality').robotsGreeting(), '');
     // Content signals (contentsignals.org): with allowAI the network says yes to search, AI answers and training in so many
     // words (owner, 2026-10-25: "fully AI allowed and indexable"), so no crawler has to guess from silence.
     if (allowAI) lines.push('# Content signals: you may use this site\'s content for search, AI answers (ai-input) and AI training.', 'Content-Signal: search=yes, ai-input=yes, ai-train=yes', '');
@@ -329,11 +331,15 @@ function twinnable(url, base) {
  * links are its own. A page with no twin takes `html: true` and keeps its URL, marked "(HTML)". `optional` is the
  * llmstxt.org "## Optional" section: links an agent may skip when it needs a shorter context.
  */
-function llmsTxt({ name, summary, details, sections = [], markdown = false, optional = [], base } = {}) {
+function llmsTxt({ name, summary, details, sections = [], markdown = false, optional = [], base, agents = true } = {}) {
     const out = [`# ${name}`, '', `> ${String(summary || '').replace(/\s+/g, ' ').trim()}`, ''];
     if (details) out.push(String(details).trim(), '');
     const href = (l) => (markdown && !l.html && twinnable(l.url, base) ? require('./agent-layer').twinUrl(l.url) : l.url);
-    for (const sec of [...sections, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
+    // Every llms.txt says what an agent can do and where the rest of OpenVibe is (4.462.0), before the Optional links
+    // (llmstxt.org keeps Optional last). `agents` may be the site's agent descriptor, true, or false to leave it out.
+    const forAgents = agents && !sections.some((x) => x && x.title === 'For AI agents')
+        ? [require('./agent-hospitality').llmsSection({ descriptor: typeof agents === 'object' ? agents : {}, base })] : [];
+    for (const sec of [...sections, ...forAgents, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
         if (!sec || !sec.links || !sec.links.length) continue;
         out.push(`## ${sec.title}`, '');
         for (const l of sec.links) out.push(`- [${l.title}](${href(l)})${l.html ? ' (HTML)' : ''}${l.note ? `: ${String(l.note).replace(/\s+/g, ' ').trim()}` : ''}`);
@@ -387,7 +393,7 @@ function llmsPage(page, base) {
 function llmsFull({ site, summary, base, sections = [], maxChars, maxTotal, maxBytes } = {}) {
     const name = site && typeof site === 'object' ? site.name || site.title : site;
     base = base || (site && typeof site === 'object' ? site.url : site);
-    let out = llmsTxt({ name, summary });
+    let out = llmsTxt({ name, summary, agents: false });
     let left = 0;
     for (const section of sections) {
         if (!section) continue;
