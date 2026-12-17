@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.460.0 — 2026-12-16
+
+- **The search pill's focus ring (#808):** the shared search's pill is its field's focus ring, and it is now a solid
+  2 px accent edge with the soft halo outside (WCAG 2.2's focus appearance), not a 1.5 px line at 70 %. Keyboard
+  checks kept reporting the field had no visible focus (#2098, #2118, #2051), and Cam, News and Exchange each patched
+  an outline onto the input. Those patches can go: the field itself keeps no outline, so no box draws inside the pill.
+
 ## 4.459.0 — 2026-12-16
 
 - **Composer v2 at 44 px on touch (#807):** every composer text box (post, chat, agent, comment) is at least 44 px
