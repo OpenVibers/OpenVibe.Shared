@@ -4,7 +4,7 @@
 //   - an impression only after 1 continuous second at 50 %, once per element;
 //   - previews at 1 s, 10 s and stop; batching at most 20 events a POST;
 //   - player(): a start on play, a pause after a seek with no added seconds, a 15 s heartbeat with cumulative seconds;
-//   - open(): 0 at once and 5 s of visible time;
+//   - open(): 0 at once and 5 s of visible time; chat(): one how:'chat' event for the room's ref;
 //   - a stable session id in sessionStorage; counts() with the person's token; none under Global Privacy Control;
 //   - countEl draws 1.2k for 1234; with counts.real it is a button and opens the sheet with by_site rows;
 //   - auto-attach of [data-ov-view] with data-ov-view-site / -creator; no page errors.
@@ -207,6 +207,16 @@ const HEADERS_OK = (call) => {
             const es = await eventsFor('stream', 'open1', 'open');
             assert.ok(es.some((e) => e.seconds === 5), 'open sends the 5 s dwell');
         }, { timeout: 12000 });
+
+        // chat(): a post recorded once, marked how 'chat' on the room's ref.
+        await p.evaluate(`OpenVibeViews.chat({ service: 'chat', kind: 'room', id: 'room1', creator: 'usr_creator1' })`);
+        await h.eventually(async () => {
+            const es = await eventsFor('room', 'room1', 'chat');
+            assert.strictEqual(es.length, 1, 'chat sends one event');
+            assert.strictEqual(es[0].seconds, 1);
+            assert.strictEqual(es[0].ref.site, 'web', 'the page site fills ref.site');
+            assert.strictEqual(es[0].ref.creator, 'usr_creator1');
+        }, { timeout: 6000 });
 
         // Auto-attach, now and when added later, with data-ov-view-site and data-ov-view-creator.
         await p.evaluate(`(() => {
