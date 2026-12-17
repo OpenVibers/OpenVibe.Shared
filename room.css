@@ -74,8 +74,7 @@
 .ovk-stat--link { position: relative; transition: border-color .15s; }
 .ovk-stat--link dt a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .ovk-stat--link:hover { border-color: var(--ovk-accent); }
-.ovk-stat--link dt a:focus-visible { outline: none; }
-.ovk-stat--link:focus-within { outline: 2px solid var(--ovk-accent); outline-offset: -2px; }
+.ovk-stats a:focus-visible { outline: 2px solid var(--ovk-accent); outline-offset: 2px; border-radius: var(--ov-radius-1); }
 .ovk-stats dd { margin: 0; color: var(--ovk-text); font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
 @media (min-width: 600px) {
     .ovk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-left: 0; margin-right: 0; padding: 0; overflow: visible; }
@@ -122,7 +121,7 @@
 .ovk-card-link { color: inherit; text-decoration: none; transition: color .2s; }
 .ovk-card-link::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: var(--ovk-radius); }
 .ovk-card-link:focus-visible { outline: none; }
-.ovk-card-link:focus-visible::after { outline: 2px solid var(--room-accent, var(--ovk-accent)); outline-offset: 3px; }
+.ovk-card-link:focus-visible::after { outline: 2px solid var(--room-accent, var(--ovk-accent)); outline-offset: -2px; }
 .ovk-card-meta { margin: 0; display: flex; flex-wrap: wrap; color: var(--ovk-muted); font-size: 13px; line-height: 1.45; min-width: 0; }
 .ovk-card-meta > * + *::before { content: "·"; margin: 0 6px; }
 .ovk-card-sub { margin: 0; overflow: hidden; color: var(--text-secondary, var(--ovk-muted)); font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
@@ -205,7 +204,8 @@
 .sc-room-start{background:var(--room-fill,#3b82f6)!important;color:var(--room-on,#fff)!important;border-color:transparent!important}
 .sc-room-chips{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .sc-room-chips a{display:inline-flex;align-items:center;min-height:38px;padding:0 15px;border-radius:999px;border:1px solid var(--border,#1f2d47);background:color-mix(in srgb,var(--room-accent,#3b82f6) 7%,var(--bg-card,#0f1729));color:var(--text-primary,#e6edf7);font-size:.9rem;font-weight:600;text-decoration:none;white-space:nowrap;transition:border-color .15s,color .15s}
-.sc-room-chips a:hover,.sc-room-chips a:focus-visible{border-color:var(--room-accent,#3b82f6);color:var(--room-strong,#60a5fa);outline:0}
+.sc-room-chips a:hover,.sc-room-chips a:focus-visible{border-color:var(--room-accent,#3b82f6);color:var(--room-strong,#60a5fa)}
+.sc-room-chips a:focus-visible{outline:2px solid var(--room-accent,#3b82f6);outline-offset:2px;border-radius:999px}
 /* A finger's target (4.388.0; Codex's 360 px walk of 12-09: Tours' hero pills hit at 39 px, UI note #427; Cam's
    pills at 38 and its scenes' links at 40, UI note #426). */
 @media (pointer:coarse){.sc-room-chips a,.sc-scene-go{min-height:44px;box-sizing:border-box}}

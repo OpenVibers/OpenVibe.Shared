@@ -491,8 +491,7 @@ html[data-ov-motion=off] .ovk-switch, html[data-ov-motion=off] .ovk-switch::afte
 .ovk-stat--link { position: relative; transition: border-color .15s; }
 .ovk-stat--link dt a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .ovk-stat--link:hover { border-color: var(--ovk-accent); }
-.ovk-stat--link dt a:focus-visible { outline: none; }
-.ovk-stat--link:focus-within { outline: 2px solid var(--ovk-accent); outline-offset: -2px; }
+.ovk-stats a:focus-visible { outline: 2px solid var(--ovk-accent); outline-offset: 2px; border-radius: var(--ov-radius-1); }
 .ovk-stats dd { margin: 0; color: var(--ovk-text); font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .ovk-empty { display: grid; justify-items: center; gap: 8px; margin: 0 0 14px; padding: 24px 16px; border: 1px dashed var(--ovk-line); border-radius: var(--ovk-radius); color: var(--ovk-muted); text-align: center; }
 .ovk-empty > .ovk-i { width: 28px; height: 28px; }
