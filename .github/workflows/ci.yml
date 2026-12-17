@@ -34,6 +34,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm test
+        env:
+          OV_REQUIRE_CHROME: '1'
       - name: icon audit (every icon name resolves)
         run: node scripts/icon-audit.js --root .
       - name: pin drift (openvibe-* library pins)
