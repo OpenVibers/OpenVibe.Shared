@@ -167,14 +167,16 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
 
         // Moments: next/prev step marker to marker and disable at the ends (M40).
         await p.evaluate(`window.tl.setPosition(window.__cfg.start + 20 * 60000); 1`);
-        await wait(120);
+        assert.ok(await until(`!document.querySelector('[aria-label="Next moment"]').disabled`), 'next moment enabled');
         assert.strictEqual(await p.evaluate(`document.querySelector('[aria-label="Next moment"]').disabled`), false, 'next moment is available mid-stream');
-        await click('[aria-label="Next moment"]'); await wait(150);
+        await click('[aria-label="Next moment"]');
+        assert.ok(await until(`window.__events.filter((e) => e[0] === 'seek').pop()?.[1] === ${CLIP_AT}`), 'next moment seek lands');
         seek = await lastSeek();
         assert.strictEqual(seek[1], CLIP_AT, 'next moment lands on the clip marker');
         assert.ok(await p.evaluate(`window.__events.some((e) => e[0] === 'action' && e[1] === 'nextMoment')`), 'next moment reported');
         assert.strictEqual(await p.evaluate(`document.querySelector('[aria-label="Next moment"]').disabled`), true, 'no moment after the last one');
-        await click('[aria-label="Previous moment"]'); await wait(150);
+        await click('[aria-label="Previous moment"]');
+        assert.ok(await until(`window.__events.filter((e) => e[0] === 'seek').pop()?.[1] === ${START + 9 * MIN}`), 'previous moment seek lands');
         seek = await lastSeek();
         assert.strictEqual(seek[1], START + 9 * MIN, 'previous moment lands on the chat peak');
         assert.ok(await p.evaluate(`window.__events.some((e) => e[0] === 'action' && e[1] === 'prevMoment')`), 'previous moment reported');
@@ -182,9 +184,10 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
         // Playable stepping (re-check): in-gap markers pin to the gap edges, so Next from the near
         // edge skips the marker that would land where we already are; empty ranges disable both.
         await p.evaluate(`window.tl.setTimeline({ start: window.__cfg.start, ranges: [{ from: window.__cfg.start, to: window.__cfg.start + 18 * 60000, source: 'disk' }, { from: window.__cfg.start + 21 * 60000, to: window.__cfg.live, source: 'ram' }], liveEdge: window.__cfg.live, windowEnd: window.__cfg.end, markers: [{ at: window.__cfg.start + 19 * 60000, label: 'In the gap', kind: 'peak' }, { at: window.__cfg.start + 20 * 60000, label: 'Also in the gap', kind: 'peak' }, { at: window.__cfg.clipAt, label: 'Clip: the comeback', kind: 'clip' }] }); window.tl.setPosition(window.__cfg.start + 18 * 60000); 1`);
-        await wait(150);
+        assert.ok(await until(`!document.querySelector('[aria-label="Next moment"]').disabled`), 'next enabled after in-gap markers');
         assert.strictEqual(await p.evaluate(`document.querySelector('[aria-label="Next moment"]').disabled`), false, 'next is enabled when a later marker lands elsewhere');
-        await click('[aria-label="Next moment"]'); await wait(150);
+        await click('[aria-label="Next moment"]');
+        assert.ok(await until(`window.__events.filter((e) => e[0] === 'seek').pop()?.[1] === ${START + 21 * MIN}`), 'next seek past the in-gap marker');
         seek = await lastSeek();
         assert.strictEqual(seek[1], START + 21 * MIN, 'next skips the in-gap marker pinning to the current edge and lands on the next range');
         const emptyState = await p.evaluate(`(() => { const d = document.createElement('div'); document.body.appendChild(d);

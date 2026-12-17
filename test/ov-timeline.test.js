@@ -53,6 +53,10 @@ assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11 * min }, { at: start + 
 assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 29 * min, 1), start + 30 * min, 'a tail marker steps to the live edge');
 assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 30 * min, 1), null, 'a tail marker at the live edge moves nowhere');
 assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11 * min }], start + 12 * min, -1), start + 10 * min, 'prev into the gap lands on its near edge');
+// Direction (re-check): a fallback pin landing opposite the step is skipped, never landed on.
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min + 30000 }], start + 31 * min, 1), null, 'a tail marker pinning back to the last range end is not a next step');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start - 60000 }], start - 30000, -1), null, 'a pre-range marker pinning forward to the first range is not a previous step');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11.5 * min }], start + 11 * min, 1), start + 12 * min, 'from inside the gap, next lands on the far edge it pins to');
 
 assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 61 * 1000), { url: '/sprite.jpg', x: 320, y: 0, w: 160, h: 90 }, 'two steps in: third cell');
 assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 310 * 1000), { url: '/sprite.jpg', x: 0, y: 90, w: 160, h: 90 }, 'ten steps in: wraps to the second row');

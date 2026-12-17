@@ -363,9 +363,10 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
 
     /**
      * Where a moment step would actually land (M40 re-check): scan markers in the step direction and
-     * return the first whose pinned, playable position differs from the playhead. A marker inside a
-     * gap or the tail may pin back to where we already are (seeking it again would not move), and
-     * empty ranges land nowhere. Null when no step moves; buttons enable and handlers fire only then.
+     * return the first whose pinned, playable position moves in the requested direction. A marker
+     * inside a gap or the tail may pin back to (or behind) where we already are — pinSeekable's
+     * nearest-edge fallback can even land opposite the step — and empty ranges land nowhere. Null
+     * when no step moves; buttons enable and handlers fire only then.
      */
     function stepPlayable(seg, markers, position, dir) {
         if (!seg || !seg.ranges || !seg.ranges.length) return null;
@@ -377,7 +378,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             const ahead = dir >= 0 ? +m.at > pos + 250 : +m.at < pos - 250;
             if (!ahead) continue;
             const pinned = pinSeekable(seg, +m.at, dir >= 0 ? 1 : -1);
-            if (pinned !== pos) return pinned;
+            if (dir >= 0 ? pinned > pos : pinned < pos) return pinned;
         }
         return null;
     }
