@@ -20,6 +20,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 
 const ROOT = path.join(__dirname, '..');
 const BODY = kit.snippet({ code: 'hello', id: 'sn' })
+    + kit.card({ href: '/card', title: 'Card title' }) + kit.stats([[3, 'things', '/things']])
+    + '<nav class="sc-room-chips"><a href="/try">Try it</a></nav>'
     + kit.sheetButton({ sheet: 'sh', label: 'Filters', iconOnly: false }) + kit.sheet({ id: 'sh', title: 'Filters', body: '<p>x</p>' })
     + kit.action({ action: '/gone', label: 'Delete', confirm: 'Delete it?' })
     + kit.tool({ head: kit.toolHead({ title: 'Whois Lookup', crumb: { label: 'Network tools' } }),
@@ -28,7 +30,7 @@ const BODY = kit.snippet({ code: 'hello', id: 'sn' })
 const LOW_TABS = `<div style="height:2400px"></div><div style="width:240px"><style>.ovk-tabs{display:flex;overflow-x:auto;white-space:nowrap}.ovk-tabs a{flex:none;padding:0 18px}</style>${
     kit.tabs({ base: '/s', active: 'h', items: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => ({ key: k, label: `Section ${k}` })) })}</div>`;
 const STRIPS = `<div style="width:200px;display:flex;overflow-x:auto" data-ovk-strip>${'<span style="flex:none;padding:0 30px">chip</span>'.repeat(6)}</div><div id="fits" style="width:400px;display:flex;overflow-x:auto" data-ovk-strip><span>one</span></div>`;
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kit</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/kit.css"></head>
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kit</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/kit.css"><link rel="stylesheet" href="/room.css"></head>
 <body>${BODY}${STRIPS}${LOW_TABS}<script>
   // scrollY reads by the page's scripts (the head's shadow used to read it at start, forcing a layout).
   window.__scrollYReads = 0;
@@ -40,7 +42,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
-    if (u.pathname === '/kit.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(ROOT, 'kit.css'))); }
+    if (u.pathname === '/kit.css' || u.pathname === '/room.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(ROOT, u.pathname.slice(1)))); }
     if (u.pathname === '/kit-web.js' || u.pathname === '/kit-data-web.js' || u.pathname === '/surfaces.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, u.pathname.slice(1)))); }
     res.writeHead(404); return res.end();
 });
@@ -95,8 +97,35 @@ const server = http.createServer((req, res) => {
         await eventually(async () => assert.strictEqual(await p.evaluate("document.querySelector('.ovk-tool-clear').hidden"), false, 'a box with text shows its clear button'));
         await p.evaluate("document.querySelector('.ovk-tool-clear').click()");
         await eventually(async () => assert.strictEqual(await p.evaluate("document.getElementById('ovk-tool-q').value"), '', 'which empties it'));
+        // Shared focus rings: a card link's stretched overlay draws a 2 px ring inside the card (offset -2px, radius
+        // of the card), so overflow: hidden cannot clip it; stats links and room chips draw their own 2 px rings.
+        const card = await p.evaluate(`(() => {
+            const a = document.querySelector('.ovk-card-link');
+            a.focus({ focusVisible: true });
+            const s = getComputedStyle(a, '::after');
+            return { focused: a.matches(':focus-visible'), style: s.outlineStyle, width: s.outlineWidth, offset: s.outlineOffset, radius: s.borderRadius, content: s.content };
+        })()`);
+        assert.ok(card.focused, 'the card link takes keyboard focus');
+        assert.strictEqual(card.style, 'solid', 'a focused card link draws an outline');
+        assert.strictEqual(card.width, '2px', 'the card link\'s computed outline is 2 px');
+        assert.strictEqual(card.offset, '-2px', 'it draws inside the card so overflow: hidden cannot clip it');
+        assert.ok(parseFloat(card.radius) > 0, `the ring follows the card radius (${card.radius})`);
+        const stats = await p.evaluate(`(() => {
+            const a = document.querySelector('.ovk-stats a');
+            a.focus({ focusVisible: true });
+            const s = getComputedStyle(a);
+            return { focused: a.matches(':focus-visible'), style: s.outlineStyle, width: s.outlineWidth, offset: s.outlineOffset, radius: s.borderRadius };
+        })()`);
+        assert.ok(stats.focused && stats.style === 'solid' && stats.width === '2px' && stats.offset === '2px', `a stats link shows a 2 px ring (${JSON.stringify(stats)})`);
+        const chip = await p.evaluate(`(() => {
+            const a = document.querySelector('.sc-room-chips a');
+            a.focus({ focusVisible: true });
+            const s = getComputedStyle(a);
+            return { focused: a.matches(':focus-visible'), style: s.outlineStyle, width: s.outlineWidth, offset: s.outlineOffset, radius: s.borderRadius };
+        })()`);
+        assert.ok(chip.focused && chip.style === 'solid' && chip.width === '2px' && chip.offset === '2px' && chip.radius === '999px', `a room chip shows a 2 px pill ring (${JSON.stringify(chip)})`);
         await p.close();
-        console.log(`kit-web-chrome: ${hasClipboard ? 'copy shows, ' : ''}sheets open, confirms ask, the tool frame's clear and Try work ok`);
+        console.log(`kit-web-chrome: ${hasClipboard ? 'copy shows, ' : ''}sheets open, confirms ask, the tool frame's clear and Try work ok, focus rings show`);
     } finally {
         await browser.close();
         server.close();
