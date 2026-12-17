@@ -13,8 +13,9 @@
 //   npm test -- page --allow-empty   # exit 0 when no file matches (or OV_TEST_ALLOW_EMPTY=1):
 //                                # the pin-only CI subset on a repository without those files
 //
-// In CI (CI=1/true/yes) or with OV_REQUIRE_CHROME=1, a skipped *-chrome test is a failure that names the file:
-// a browser test that proves nothing may not look green. Locally a skip stays SKIPPED (○), never counted as passed.
+// With OV_REQUIRE_CHROME=1 (set on the browser-provisioned CI lane), a skipped *-chrome test is a failure that names
+// the file: a browser test that proves nothing may not look green. Elsewhere (including generic CI=true on jobs that do
+// not provision Chrome) a skip stays SKIPPED (○), never counted as passed.
 //
 // Each test file runs in its own process and owns its database: openvibe-sdk/testing `createTestDb` gives it its
 // own PGlite, or under `test:pg` its own PostgreSQL schema, roles and port. Files therefore parallelize safely and
@@ -108,11 +109,11 @@ async function run(opts = {}) {
         dir, cwd: opts.cwd || path.join(dir, '..'), timeoutMs: Math.round((opts.timeoutMs || 60000) * scale), nodeArgs: opts.nodeArgs || [],
         env,
     };
-    // A Chrome test that skips in CI proves nothing: make the skip a failure that names the file. Locally, or for
-    // non-browser tests, a skip stays a visible SKIP (unless --strict/OV_TEST_STRICT=1, which fails every skip).
+    // Only the browser-provisioned lane asks for Chrome strictly (OV_REQUIRE_CHROME=1). Generic CI=true is not
+    // enough: Windows/macOS jobs have no Chrome, and a skipped Chrome test there stays SKIPPED, never PASS.
     const requireChrome = opts.requireChrome !== undefined
         ? Boolean(opts.requireChrome)
-        : /^(1|true|yes)$/i.test(String(env.CI || '')) || String(env.OV_REQUIRE_CHROME || '') === '1';
+        : String(env.OV_REQUIRE_CHROME || '') === '1';
     const isChromeTest = (file) => /-chrome\.test\.js$/.test(file);
     const parallel = resolveParallel(opts.parallel);
     const pad = opts.pad || 44;

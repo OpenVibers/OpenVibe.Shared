@@ -149,6 +149,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     needs: [changes]
+    env:
+      OV_REQUIRE_CHROME: '1'
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}

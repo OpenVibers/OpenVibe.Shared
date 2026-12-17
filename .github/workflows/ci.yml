@@ -26,6 +26,8 @@ jobs:
           echo "pin_only=$(node scripts/pin-only.js --base "$BASE")" >> "$GITHUB_OUTPUT"
   test:
     runs-on: ubuntu-latest
+    env:
+      OV_REQUIRE_CHROME: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
