@@ -45,6 +45,14 @@ assert.strictEqual(T.stepMarker(tl.markers, start + 20 * min, -1).at, start + 5 
 assert.strictEqual(T.stepMarker(tl.markers, start + 5 * min, -1), null, 'no moment before the first');
 assert.strictEqual(T.stepMarker([], start, 1), null, 'no markers, no step');
 assert.strictEqual(T.stepMarker([null, {}, { at: 'x' }, { at: start + 60000 }], start, 1).at, start + 60000, 'malformed rows are skipped, never landed on');
+// Playable stepping (re-check): the target is the pinned position, and only when it differs.
+assert.strictEqual(T.stepPlayable(seg, tl.markers, start, 1), start + 5 * min, 'next lands on the first playable moment');
+assert.strictEqual(T.stepPlayable(seg, tl.markers, start + 5 * min, 1), start + 20 * min, 'parked on a moment, next moves past it (playable)');
+assert.strictEqual(T.stepPlayable(T.segments({ start, ranges: [] }), tl.markers, start, 1), null, 'empty ranges: no step lands anywhere');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11 * min }, { at: start + 11.5 * min }], start + 10 * min, 1), start + 12 * min, 'markers pinning to the current gap edge are skipped to the next playable landing');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 29 * min, 1), start + 30 * min, 'a tail marker steps to the live edge');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 30 * min, 1), null, 'a tail marker at the live edge moves nowhere');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11 * min }], start + 12 * min, -1), start + 10 * min, 'prev into the gap lands on its near edge');
 
 assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 61 * 1000), { url: '/sprite.jpg', x: 320, y: 0, w: 160, h: 90 }, 'two steps in: third cell');
 assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 310 * 1000), { url: '/sprite.jpg', x: 0, y: 90, w: 160, h: 90 }, 'ten steps in: wraps to the second row');

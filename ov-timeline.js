@@ -361,6 +361,27 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         return [...rows].reverse().find((m) => +m.at < pos - 250) || null;
     }
 
+    /**
+     * Where a moment step would actually land (M40 re-check): scan markers in the step direction and
+     * return the first whose pinned, playable position differs from the playhead. A marker inside a
+     * gap or the tail may pin back to where we already are (seeking it again would not move), and
+     * empty ranges land nowhere. Null when no step moves; buttons enable and handlers fire only then.
+     */
+    function stepPlayable(seg, markers, position, dir) {
+        if (!seg || !seg.ranges || !seg.ranges.length) return null;
+        const pos = Number(position);
+        if (!Number.isFinite(pos)) return null;
+        const rows = (markers || []).filter((m) => m && Number.isFinite(+m.at)).sort((a, b) => +a.at - +b.at);
+        const ordered = dir >= 0 ? rows : [...rows].reverse();
+        for (const m of ordered) {
+            const ahead = dir >= 0 ? +m.at > pos + 250 : +m.at < pos - 250;
+            if (!ahead) continue;
+            const pinned = pinSeekable(seg, +m.at, dir >= 0 ? 1 : -1);
+            if (pinned !== pos) return pinned;
+        }
+        return null;
+    }
+
     function snapTo(at, markers, radiusMs) {
         let best = null, bestD = Infinity;
         for (const m of markers || []) {
@@ -661,8 +682,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             if (catchUp && behind <= 1000) setCatchUp(false);
             const first = seg.ranges[0];
             btnStart.disabled = !first || at <= first.from + 250;
-            btnNext.disabled = !stepMarker(markers, at, 1);
-            btnPrev.disabled = !stepMarker(markers, at, -1);
+            btnNext.disabled = stepPlayable(seg, markers, at, 1) == null;
+            btnPrev.disabled = stepPlayable(seg, markers, at, -1) == null;
             paintGapCard();
             if (boundVideo && !boundVideo.paused && !scrubbing) savePosition();
             const gap = gapAt(seg, at);
@@ -697,8 +718,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         btnLive.addEventListener('click', () => { emitSeek(seg.liveEdge, 'button'); if (opts.onAction) opts.onAction('golive', position); });
         btnBack.addEventListener('click', () => { emitSeek(position - 10000, 'button'); if (opts.onAction) opts.onAction('back10', position); });
         btnStart.addEventListener('click', () => { const f = seg.ranges[0]; if (f) emitSeek(f.from, 'button'); if (opts.onAction) opts.onAction('start', position); });
-        btnNext.addEventListener('click', () => { const m = stepMarker(markers, position, 1); if (m) emitSeek(m.at, 'button'); if (opts.onAction) opts.onAction('nextMoment', position); });
-        btnPrev.addEventListener('click', () => { const m = stepMarker(markers, position, -1); if (m) emitSeek(m.at, 'button'); if (opts.onAction) opts.onAction('prevMoment', position); });
+        btnNext.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, 1); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('nextMoment', position); });
+        btnPrev.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, -1); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('prevMoment', position); });
         btnCatch.addEventListener('click', () => { if (!btnCatch.disabled) setCatchUp(!catchUp); });
         btnShare.addEventListener('click', async () => {
             const url = opts.shareUrl ? opts.shareUrl(position) : shareUrlFor(position);
@@ -956,7 +977,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     }
 
     const api = {
-        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, stepPlayable, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;

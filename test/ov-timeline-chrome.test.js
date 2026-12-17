@@ -179,6 +179,24 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
         assert.strictEqual(seek[1], START + 9 * MIN, 'previous moment lands on the chat peak');
         assert.ok(await p.evaluate(`window.__events.some((e) => e[0] === 'action' && e[1] === 'prevMoment')`), 'previous moment reported');
 
+        // Playable stepping (re-check): in-gap markers pin to the gap edges, so Next from the near
+        // edge skips the marker that would land where we already are; empty ranges disable both.
+        await p.evaluate(`window.tl.setTimeline({ start: window.__cfg.start, ranges: [{ from: window.__cfg.start, to: window.__cfg.start + 18 * 60000, source: 'disk' }, { from: window.__cfg.start + 21 * 60000, to: window.__cfg.live, source: 'ram' }], liveEdge: window.__cfg.live, windowEnd: window.__cfg.end, markers: [{ at: window.__cfg.start + 19 * 60000, label: 'In the gap', kind: 'peak' }, { at: window.__cfg.start + 20 * 60000, label: 'Also in the gap', kind: 'peak' }, { at: window.__cfg.clipAt, label: 'Clip: the comeback', kind: 'clip' }] }); window.tl.setPosition(window.__cfg.start + 18 * 60000); 1`);
+        await wait(150);
+        assert.strictEqual(await p.evaluate(`document.querySelector('[aria-label="Next moment"]').disabled`), false, 'next is enabled when a later marker lands elsewhere');
+        await click('[aria-label="Next moment"]'); await wait(150);
+        seek = await lastSeek();
+        assert.strictEqual(seek[1], START + 21 * MIN, 'next skips the in-gap marker pinning to the current edge and lands on the next range');
+        const emptyState = await p.evaluate(`(() => { const d = document.createElement('div'); document.body.appendChild(d);
+            const before = window.__events.filter((e) => e[0] === 'action').length;
+            window.__tl2 = OpenVibeTimeline.create(d, { timeline: { start: window.__cfg.start, ranges: [], liveEdge: window.__cfg.live, markers: [{ at: window.__cfg.start + 5 * 60000, label: 'Nowhere', kind: 'peak' }] }, onAction: (a) => window.__events.push(['action', a]) });
+            const next = d.querySelector('[aria-label="Next moment"]'); const prev = d.querySelector('[aria-label="Previous moment"]');
+            const res = { nextDisabled: next.disabled, prevDisabled: prev.disabled };
+            next.click(); prev.click();
+            res.actions = window.__events.filter((e) => e[0] === 'action').length - before;
+            return res; })()`);
+        assert.deepStrictEqual([emptyState.nextDisabled, emptyState.prevDisabled, emptyState.actions], [true, true, 0], 'empty ranges: moment buttons disabled and silent');
+
         // Keyboard: arrows step, End goes live.
         await p.evaluate(`window.tl.setPosition(window.__cfg.live - 60000); document.querySelector('.ovtl-track').focus(); 1`);
         await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
