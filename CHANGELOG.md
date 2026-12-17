@@ -17,6 +17,10 @@
   - **llms.txt gains a "For AI agents" section** before Optional: the MCP servers, mcp.json, the agent card, the network
     map and three related sites. `agents` may be the site's descriptor, `true` (the default) or `false`. llms-full.txt
     keeps its lean header.
+- **IndexNow retries and cools down (#815):** `openvibe-shared/indexnow` retries 429 and 5xx answers with backoff (honouring
+  Retry-After), pings a URL at most once per 10 minutes (in memory, or a shared store), and stays silent in tests and drills.
+- **Chat views (#812):** `ov-views` `chat(ref)` records a post in a room.
+- **Feed fallback avatars (#814):** they keep their colour and pick readable initials by luminance.
 
 ## 4.461.0 — 2026-12-16
 
