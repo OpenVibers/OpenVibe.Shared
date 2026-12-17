@@ -3439,9 +3439,17 @@
     /** The OpenVibe menu (search.js, loaded on first use): search, every site and every tool. tab: 'you' | 'sites' | 'tools'. */
     function openSearch(q, tab, fromEl, section, door, extra) {
         // The orb that waves while the menu loads: the one pressed (the phone's menu button is an orb too, 4.148.0).
-        const orb = (fromEl && fromEl.classList && fromEl.classList.contains('ovnav-orb') ? fromEl : null) || (_navEl && _navEl.querySelector('#openvibe-search-btn'));
-        // The menu drops from the button that opened it (the orb, or the burger), under the bar.
-        const from = fromEl || orb;
+        // The visible one: on a desktop #openvibe-search-btn has no box (the burger is the menu's button there), and
+        // anchoring to it put the menu at x=0 (4.464.0).
+        const shown = (el) => !!(el && el.getBoundingClientRect && el.getBoundingClientRect().width > 0);
+        const orb = (fromEl && fromEl.classList && fromEl.classList.contains('ovnav-orb') ? fromEl : null)
+            || (_navEl && ['#openvibe-search-btn', '.ovnav-orb', '#openvibe-burger', '.ovnav-burger'].map((q) => _navEl.querySelector(q)).find(shown))
+            || (_navEl && _navEl.querySelector('#openvibe-search-btn'));
+        // The menu drops from the button that opened it when that button is in the bar (the orb, the burger, a bar link).
+        // Anything else (a page's own "Feed" button, a link in a card) opens it at its home by the orb, never under a
+        // page element on the other side of the screen (4.464.0, the owner: "it opens on the wrong side and is weird").
+        const inBar = !!(fromEl && _navEl && _navEl.contains && _navEl.contains(fromEl));
+        const from = (inBar ? fromEl : null) || orb;
         const anchor = () => {
             if (!_navEl || !from || !from.getBoundingClientRect) return null;
             const bar = _navEl.getBoundingClientRect(), at = from.getBoundingClientRect();
