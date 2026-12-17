@@ -158,10 +158,19 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         return `${h} h ${m % 60} min behind`;
     }
 
+    // Endpoints must be real numbers: null/blank/boolean rows are malformed
+    // input, not zero (a null row used to throw, +null coerced to 0).
+    function numOrNull(v) {
+        if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
+        const n = +v;
+        return Number.isFinite(n) ? n : null;
+    }
+
     function normRanges(timeline) {
-        const ranges = (timeline.ranges || [])
-            .map((r) => ({ from: +r.from, to: +r.to, source: r.source || '' }))
-            .filter((r) => Number.isFinite(r.from) && Number.isFinite(r.to) && r.to > r.from)
+        const rows = Array.isArray(timeline.ranges) ? timeline.ranges : [];
+        const ranges = rows.filter((r) => r && typeof r === 'object')
+            .map((r) => ({ from: numOrNull(r.from), to: numOrNull(r.to), source: r.source || '' }))
+            .filter((r) => r.from !== null && r.to !== null && r.to > r.from)
             .sort((a, b) => a.from - b.from);
         const merged = [];
         for (const r of ranges) {
@@ -185,11 +194,18 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         const liveEdge = Number.isFinite(+t.liveEdge) ? +t.liveEdge : lastTo;
         const end = Math.max(lastTo, liveEdge, Number.isFinite(+t.windowEnd) ? +t.windowEnd : 0, start + 1);
         const bc = (t.broadcast && typeof t.broadcast === 'object') ? t.broadcast : null;
-        const givenGaps = [...(Array.isArray(t.gaps) ? t.gaps : []), ...((bc && Array.isArray(bc.gaps)) ? bc.gaps : [])].map((g) => ({
-            from: Number.isFinite(+g.from) ? +g.from : (Number.isFinite(+g.from_ms) ? start + +g.from_ms : NaN),
-            to: Number.isFinite(+g.to) ? +g.to : (Number.isFinite(+g.to_ms) ? start + +g.to_ms : NaN),
-            reason: g.reason || null,
-        })).filter((g) => Number.isFinite(g.from) && Number.isFinite(g.to) && g.to > g.from);
+        const givenGaps = [...(Array.isArray(t.gaps) ? t.gaps : []), ...((bc && Array.isArray(bc.gaps)) ? bc.gaps : [])]
+            .filter((g) => g && typeof g === 'object')
+            .map((g) => {
+                const fromMs = numOrNull(g.from_ms);
+                const toMs = numOrNull(g.to_ms);
+                return {
+                    from: numOrNull(g.from) ?? (fromMs !== null ? start + fromMs : null),
+                    to: numOrNull(g.to) ?? (toMs !== null ? start + toMs : null),
+                    reason: g.reason || null,
+                };
+            })
+            .filter((g) => g.from !== null && g.to !== null && g.to > g.from);
         const gaps = [];
         let cursor = start;
         for (const r of ranges) {

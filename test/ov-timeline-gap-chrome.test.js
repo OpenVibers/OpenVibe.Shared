@@ -124,6 +124,30 @@ const server = http.createServer((req, res) => {
         })()`);
         assert.deepEqual(noSeek, [[S + 20 * MIN, S + 20 * MIN, 0], [S + 20 * MIN, 0]], `no seek callback without valid ranges: ${JSON.stringify(noSeek)}`);
 
+        // Malformed rows (null, blank/null/boolean endpoints) are rejected
+        // before conversion: no throw, no seek; a valid row still works.
+        const malformed = await p.evaluate(`(() => {
+            const run = (ranges, gaps) => {
+                const host = document.createElement('div'); document.body.appendChild(host);
+                let seeked = 0; let threw = false;
+                try {
+                    const tl = OpenVibeTimeline.create(host, {
+                        mode: 'vod', broadcastId: 'obj_mal',
+                        timeline: { start: ${S}, liveEdge: ${S} + 20 * ${MIN}, ranges, gaps },
+                        onSeek: () => { seeked++; },
+                    });
+                    tl.seek(${S} + 5 * ${MIN});
+                    tl.destroy();
+                } catch (e) { threw = true; }
+                host.remove();
+                return [threw, seeked];
+            };
+            const bad = run([null, { from: null, to: ${S} + 10 * ${MIN} }, { from: '', to: ${S} + 10 * ${MIN} }, { from: ${S}, to: null }, 'junk', { from: true, to: ${S} + ${MIN} }], [null, { from: null, to: ${S} + ${MIN} }]);
+            const mixed = run([null, { from: ${S}, to: ${S} + 10 * ${MIN} }], []);
+            return [bad, mixed];
+        })()`);
+        assert.deepEqual(malformed, [[false, 0], [false, 1]], `malformed rows neither throw nor seek; valid rows still seek: ${JSON.stringify(malformed)}`);
+
         console.log('ov-timeline-gap-chrome: play-across skip, paused no-skip, broadcast resume+clear, live Back-soon card lifecycle');
     } finally {
         await browser.close();
