@@ -102,6 +102,28 @@ const server = http.createServer((req, res) => {
             return [document.querySelector('#vod .ovtl-gapcard').hidden, window.tl.liveGapState()]; })()`);
         assert.deepEqual(vodForced, [true, null], 'VOD mode has no live gap card');
 
+        // No valid ranges: seeking dispatches nothing at all (empty and all-invalid snapshots alike).
+        const noSeek = await p.evaluate(`(() => {
+            const seen = [];
+            const host = document.createElement('div');
+            document.body.append(host);
+            const tl = OpenVibeTimeline.create(host, {
+                mode: 'vod',
+                timeline: { start: ${S}, liveEdge: ${S} + 20 * ${MIN}, ranges: [] },
+                onSeek: (at, how) => seen.push([at, how]),
+            });
+            const before = tl.position();
+            tl.seek(${S} + 5 * ${MIN});
+            const afterEmpty = [before, tl.position(), seen.length];
+            tl.setTimeline({ start: ${S}, liveEdge: ${S} + 20 * ${MIN}, ranges: [{ from: ${S} + 1000, to: ${S} + 1000 }, { from: ${S} + 5000, to: ${S} + 4000 }] });
+            tl.seek(${S} + 5 * ${MIN});
+            const afterInvalid = [tl.position(), seen.length];
+            tl.destroy();
+            host.remove();
+            return [afterEmpty, afterInvalid];
+        })()`);
+        assert.deepEqual(noSeek, [[S + 20 * MIN, S + 20 * MIN, 0], [S + 20 * MIN, 0]], `no seek callback without valid ranges: ${JSON.stringify(noSeek)}`);
+
         console.log('ov-timeline-gap-chrome: play-across skip, paused no-skip, broadcast resume+clear, live Back-soon card lifecycle');
     } finally {
         await browser.close();

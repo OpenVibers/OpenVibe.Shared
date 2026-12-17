@@ -637,6 +637,9 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         }
 
         function emitSeek(at, how) {
+            // No watchable range (empty or all-invalid snapshot): seeking has nowhere to land —
+            // suppress the callback entirely instead of dispatching one at seg.start (M28 re-check).
+            if (!seg.ranges.length) return position;
             const dir = at > position ? 1 : at < position ? -1 : 0;
             const pinned = pinSeekable(seg, at, dir);
             position = pinned;
