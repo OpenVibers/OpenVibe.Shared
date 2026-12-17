@@ -120,9 +120,9 @@
     ];
     const groupHref = (id) => `${NETWORK_URL}/sites#group-${encodeURIComponent(id)}`;
     const NETWORK = GROUP_LINKS.map(({ id, name }) => ({ id, name, url: groupHref(id), desc: '' }));
-    // The front door for agents (12-17, M19): the Markdown twin, so the link works the same in a browser
-    // and in an agent's context. Appended after the Frame's groups too (see buildHTML), not only here.
-    const AGENTS_LINK = { id: 'agents', name: 'For AI agents', url: `${NETWORK_URL}/agents.md`, desc: '' };
+    // The front door for agents (12-17, M19): people land on the HTML page; agents get the Markdown by the
+    // .md convention. Appended after the Frame's groups too (see buildHTML), not only here.
+    const AGENTS_LINK = { id: 'agents', name: 'For AI agents', url: `${NETWORK_URL}/agents`, desc: '' };
     // Tool subdomains have no site of their own; brandFor names them "<Sub>.OpenVibe.Tools".
     const TOOL_FAMILIES = new Set(['dev', 'net', 'img', 'audio', 'docs', 'text', 'yt']);
 
@@ -322,9 +322,9 @@
         const frame = c._frame = OVFrame.get(() => { try { render(); } catch { /* */ } });
         // The Frame's own groups, in its order, when it answers; the built-in eight otherwise. One column of groups,
         // not a head-list of sites, so the footer shows the same neighbourhoods as the launcher and the home pages.
-        const network = [...(frame && Array.isArray(frame.groups) && frame.groups.length
+        const network = frame && Array.isArray(frame.groups) && frame.groups.length
             ? frame.groups.map(g => ({ name: g.name, url: groupHref(g.id), desc: '' }))
-            : NETWORK), AGENTS_LINK];
+            : NETWORK;
         // The ranked sites are still what the discover picks must not repeat.
         const nav = frame && frame.nav.length
             ? frame.nav.filter(n => n.id !== service && !(typeof location !== 'undefined' && new URL(n.url).hostname === location.hostname))
