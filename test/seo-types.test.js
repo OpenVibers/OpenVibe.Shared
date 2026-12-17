@@ -1,0 +1,60 @@
+'use strict';
+// One description of a page gives every representation (4.463.0; the owner, 2026-12-16: "a shared unified SEO type
+// system"): head, JSON-LD, the Link header, the sitemap entry, the feed item, the llms.txt line, and the rules a page
+// is held to (problems), so a site's own test can assert `describe(page).problems` is empty.
+const assert = require('node:assert/strict');
+const seo = require('../seo');
+const { describe, readingEase, TYPES } = require('../seo-types');
+
+const live = describe({ type: 'live', site: 'live', path: '/@alex', title: 'Alex is live: building a robot',
+    answer: 'Alex is live now, building a small robot and taking questions in chat.', image: 'https://openvibe.media/o/thumb.jpg',
+    author: { name: 'Alex', url: 'https://openvibe.live/@alex' }, media: { started: '2026-12-17T07:00:00Z', embed: 'https://openvibe.live/embed/alex' },
+    facts: [{ label: 'Watching now', value: 12, at: '2026-12-17T07:30:00Z' }] });
+assert.deepEqual(live.problems, [], 'a complete live page passes');
+assert.equal(live.url, 'https://openvibe.live/@alex');
+const v = live.jsonLd[0];
+assert.equal(v['@type'], 'VideoObject');
+assert.equal(v.publication['@type'], 'BroadcastEvent');
+assert.equal(v.publication.isLiveBroadcast, true);
+assert.equal(v.publisher['@id'], 'https://openvibe.network/#org', 'one OpenVibe publisher everywhere');
+assert.ok(live.head.includes('<title>Alex is live: building a robot · OpenVibe.Live</title>'), live.head.slice(0, 200));
+assert.ok(live.head.includes('<link rel="canonical" href="https://openvibe.live/@alex">') && live.head.includes('og:type" content="video.other"'));
+assert.ok(live.head.includes('"@type":"BroadcastEvent"'), 'JSON-LD is in the head');
+assert.ok(/@alex\.md>; rel="alternate"; type="text\/markdown"/.test(live.linkHeader), live.linkHeader);
+const xml = seo.sitemapXml([live.sitemap]);
+assert.ok(xml.includes('<video:live>yes</video:live>') && xml.includes('<video:uploader>Alex</video:uploader>'), 'the live video reaches the sitemap');
+assert.equal(live.feedItem.link, 'https://openvibe.live/@alex');
+assert.deepEqual(live.llms, { title: 'Alex is live: building a robot', url: 'https://openvibe.live/@alex', note: 'Alex is live now, building a small robot and taking questions in chat.' });
+assert.deepEqual(live.facts, [{ label: 'Watching now', value: 12, at: '2026-12-17T07:30:00.000Z' }]);
+
+// The rules: each type's needs, the answer's length and plainness, internal words, our own canonical, dated facts.
+const bad = describe({ type: 'live', url: 'http://example.com/x', title: 'X',
+    answer: 'The comprehensive multidimensional streaming visualization infrastructure leverages heterogeneous computational methodologies for default_stream undefined.',
+    facts: [{ label: 'Viewers', value: 3 }] });
+const expected = [/live needs media\.started/, /live needs image/, /reads hard/, /internal word/, /not an absolute https address on an OpenVibe site/, /fact "Viewers" has no date/];
+const missing = expected.filter((want) => !bad.problems.some((p) => want.test(p)));
+assert.deepEqual(missing, [], `every rule fires: ${JSON.stringify(bad.problems)}`);
+assert.ok(describe({ type: 'item', site: 'wiki', path: '/x', title: 'X', answer: 'a'.repeat(161) }).problems.some((p) => /161 characters/.test(p)));
+assert.throws(() => describe({ type: 'livestream' }), /unknown type "livestream"/, 'a typo never ships');
+
+// Every type renders, names OpenVibe where it publishes, and keeps a canonical on its site.
+const base = { site: 'tools', path: '/qr', title: 'QR code maker', answer: 'Make a QR code for any link or text, free, in your browser.',
+    image: 'https://openvibe.media/o/qr.png', author: { name: 'Ada' }, published: '2026-12-01', updated: '2026-12-16', starts: '2026-12-20T18:00:00Z',
+    media: { started: '2026-12-17T07:00:00Z', uploaded: '2026-12-10', duration: 95, embed: 'https://openvibe.tools/embed/qr' },
+    qa: [{ q: 'Is it free?', a: 'Yes.' }], items: [{ name: 'QR', url: 'https://openvibe.tools/qr' }] };
+const failures = TYPES.map((type) => {
+    const d = describe({ ...base, type });
+    const wrong = [];
+    if (d.problems.length) wrong.push(`problems ${JSON.stringify(d.problems)}`);
+    if (!(d.jsonLd.length >= 1 && d.jsonLd.every((x) => x['@context'] === 'https://schema.org'))) wrong.push('no JSON-LD');
+    if (!(d.head.includes('application/ld+json') && d.head.includes('rel="canonical"'))) wrong.push('head incomplete');
+    return wrong.length ? `${type}: ${wrong.join('; ')}` : null;
+}).filter(Boolean);
+assert.deepEqual(failures, [], 'every type renders cleanly');
+assert.equal(describe({ ...base, type: 'home', path: '/', searchUrl: 'https://openvibe.tools/search?q={q}' }).jsonLd[0].potentialAction['@type'], 'SearchAction');
+assert.equal(describe({ ...base, type: 'article', news: true }).jsonLd[0]['@type'], 'NewsArticle');
+
+// Reading ease: plain sentences score high, dense ones low.
+assert.ok(readingEase('Make a QR code for any link. It is free.') > 70);
+assert.ok(readingEase('Comprehensive multidimensional infrastructure leverages heterogeneous methodologies.') < 30);
+console.log('seo-types: ok');
