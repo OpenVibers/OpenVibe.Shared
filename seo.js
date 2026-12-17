@@ -15,6 +15,9 @@
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const xml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+// XML 1.0 forbids most C0 controls, lone surrogates and U+FFFE/U+FFFF even when escaped as entities; drop them before escaping.
+const XML_BAD = /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
+const xmlClean = (s) => String(s == null ? '' : s).replace(XML_BAD, '');
 
 /** Cut on a word boundary with an ellipsis; never mid-word, never longer than `max`. */
 function clip(text, max) {
@@ -460,13 +463,14 @@ function feedDate(value, format) {
  */
 const FEED_EPOCH = '1970-01-01T00:00:00.000Z';
 function feedPublisher(publisher, name, home) {
+    const safeUrl = (u) => { const c = xmlClean(u); return c && /^https?:\/\//.test(c) ? c : ''; };
     if (publisher && typeof publisher === 'object') {
-        const n = String(publisher.name || name || home || 'OpenVibe').trim() || 'OpenVibe';
-        const u = publisher.url ? absolute(publisher.url, home) : home;
-        return { name: n, url: u && /^https?:\/\//.test(u) ? u : home };
+        const n = xmlClean(publisher.name || name || home || 'OpenVibe').trim() || 'OpenVibe';
+        const u = publisher.url ? absolute(xmlClean(publisher.url), home) : home;
+        return { name: n, url: safeUrl(u) || safeUrl(home) };
     }
-    if (typeof publisher === 'string' && publisher.trim()) return { name: publisher.trim(), url: home && /^https?:\/\//.test(home) ? home : '' };
-    return { name: String(name || home || 'OpenVibe'), url: home && /^https?:\/\//.test(home) ? home : '' };
+    if (typeof publisher === 'string' && xmlClean(publisher).trim()) return { name: xmlClean(publisher).trim(), url: safeUrl(home) };
+    return { name: xmlClean(name || home || 'OpenVibe'), url: safeUrl(home) };
 }
 function feedXml({ title, link, description, language, updated, selfUrl, publisher, items = [] } = {}, { format = 'rss' } = {}) {
     if (format !== 'rss' && format !== 'atom') throw new TypeError('format must be rss or atom');
@@ -475,19 +479,20 @@ function feedXml({ title, link, description, language, updated, selfUrl, publish
     const times = items.map((item) => new Date(item.updated || item.published || 0).getTime()).filter((t) => t > 0);
     const built = feedDate(updated || (times.length ? Math.max(...times) : FEED_EPOCH), format);
     const author = feedPublisher(publisher, title, home);
+    const escX = (v) => esc(xmlClean(v));
     const rows = items.map((item) => {
         const url = absolute(item.link || item.url, home);
         const guid = item.guid || item.id;
         const summary = item.description || item.summary;
         const published = feedDate(item.published || item.updated, format);
         const modified = feedDate(item.updated || item.published, format);
-        if (format === 'rss') return `  <item><title>${esc(item.title)}</title><link>${esc(url)}</link><guid isPermaLink="${guid ? 'false' : 'true'}">${esc(guid || url)}</guid>${summary ? `<description>${esc(summary)}</description>` : ''}${published ? `<pubDate>${esc(published)}</pubDate>` : ''}${item.author ? `<author>${esc(item.author)}</author>` : ''}</item>`;
-        return `  <entry><id>${esc(guid ? absolute(guid, home) : url)}</id><title>${esc(item.title)}</title><link href="${esc(url)}"/>${published ? `<published>${esc(published)}</published>` : ''}${modified ? `<updated>${esc(modified)}</updated>` : ''}${summary ? `<summary>${esc(summary)}</summary>` : ''}${item.content ? `<content type="html">${esc(item.content)}</content>` : ''}${item.author ? `<author><name>${esc(item.author)}</name></author>` : ''}</entry>`;
+        if (format === 'rss') return `  <item><title>${escX(item.title)}</title><link>${escX(url)}</link><guid isPermaLink="${guid ? 'false' : 'true'}">${escX(guid || url)}</guid>${summary ? `<description>${escX(summary)}</description>` : ''}${published ? `<pubDate>${escX(published)}</pubDate>` : ''}${item.author ? `<author>${escX(item.author)}</author>` : ''}</item>`;
+        return `  <entry><id>${escX(guid ? absolute(guid, home) : url)}</id><title>${escX(item.title)}</title><link href="${escX(url)}"/>${published ? `<published>${escX(published)}</published>` : ''}${modified ? `<updated>${escX(modified)}</updated>` : ''}${summary ? `<summary>${escX(summary)}</summary>` : ''}${item.content ? `<content type="html">${escX(item.content)}</content>` : ''}${item.author ? `<author><name>${escX(item.author)}</name></author>` : ''}</entry>`;
     });
     const body = rows.length ? `\n${rows.join('\n')}` : '';
-    if (format === 'rss') return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"${self ? ' xmlns:atom="http://www.w3.org/2005/Atom"' : ''}><channel><title>${esc(title)}</title><link>${esc(home)}</link><description>${esc(description)}</description>${language ? `<language>${esc(language)}</language>` : ''}<lastBuildDate>${esc(built)}</lastBuildDate>${self ? `<atom:link href="${esc(self)}" rel="self" type="application/rss+xml"/>` : ''}${body}\n</channel></rss>\n`;
-    const atomAuthor = `<author><name>${esc(author.name)}</name>${author.url ? `<uri>${esc(author.url)}</uri>` : ''}</author>`;
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"${language ? ` xml:lang="${esc(language)}"` : ''}><id>${esc(home)}</id><title>${esc(title)}</title>${description ? `<subtitle>${esc(description)}</subtitle>` : ''}<updated>${esc(built)}</updated>${atomAuthor}<link rel="alternate" href="${esc(home)}"/>${self ? `<link rel="self" href="${esc(self)}"/>` : ''}${body}\n</feed>\n`;
+    if (format === 'rss') return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"${self ? ' xmlns:atom="http://www.w3.org/2005/Atom"' : ''}><channel><title>${escX(title)}</title><link>${escX(home)}</link><description>${escX(description)}</description>${language ? `<language>${escX(language)}</language>` : ''}<lastBuildDate>${escX(built)}</lastBuildDate>${self ? `<atom:link href="${escX(self)}" rel="self" type="application/rss+xml"/>` : ''}${body}\n</channel></rss>\n`;
+    const atomAuthor = `<author><name>${escX(author.name)}</name>${author.url ? `<uri>${escX(author.url)}</uri>` : ''}</author>`;
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"${language ? ` xml:lang="${escX(language)}"` : ''}><id>${escX(home)}</id><title>${escX(title)}</title>${description ? `<subtitle>${escX(description)}</subtitle>` : ''}<updated>${escX(built)}</updated>${atomAuthor}<link rel="alternate" href="${escX(home)}"/>${self ? `<link rel="self" href="${escX(self)}"/>` : ''}${body}\n</feed>\n`;
 }
 
 function feedLinkTags({ rss, atom, title = 'Feed' } = {}) {

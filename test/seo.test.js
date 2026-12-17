@@ -66,6 +66,18 @@ assert.ok(emptyAtomA.includes('<updated>1970-01-01T00:00:00.000Z</updated>'), 'e
 assert.ok(seo.feedXml(emptyFeed, { format: 'rss' }).includes('<lastBuildDate>Thu, 01 Jan 1970 00:00:00 GMT</lastBuildDate>'), 'empty feed fixed epoch (RSS)');
 assert.ok(seo.feedXml({ ...emptyFeed, updated: '2026-12-01T00:00:00Z' }, { format: 'atom' }).includes('<updated>2026-12-01T00:00:00.000Z</updated>'), 'explicit updated wins on an empty feed');
 assert.match(seo.feedXml(emptyFeed, { format: 'atom' }), /<author><name>Empty<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/, 'empty feed still has its feed-level author');
+// Publisher text is normalized for XML 1.0: forbidden controls, lone surrogates and U+FFFE/U+FFFF are dropped before
+// escaping, and the parsed Atom tree carries the clean author name and URI.
+const { DOMParser } = require('linkedom');
+const dirtyPublisher = seo.feedXml({ ...feed, publisher: { name: 'Open\u0001Vibe\u000B & Co\uFFFE', url: 'https://example.test/\u0002about' } }, { format: 'atom' });
+const parsed = new DOMParser().parseFromString(dirtyPublisher, 'text/xml');
+const authorName = parsed.querySelector('author name');
+const authorUri = parsed.querySelector('author uri');
+assert.strictEqual(authorName && authorName.textContent, 'OpenVibe & Co', 'publisher name parsed clean from Atom');
+assert.strictEqual(authorUri && authorUri.textContent, 'https://example.test/about', 'publisher URI parsed clean from Atom');
+assert.ok(!/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(dirtyPublisher), 'no XML 1.0 forbidden characters in the feed');
+const parsedClean = new DOMParser().parseFromString(pubAtom, 'text/xml');
+assert.strictEqual(parsedClean.querySelector('author name').textContent, 'Example & <Co>', 'escaped publisher name parses back');
 assert.throws(() => seo.feedXml(feed, { format: 'json' }), /rss or atom/);
 const links = seo.feedLinkTags({ rss: 'https://example.test/feed?a=1&b=2', atom: 'https://example.test/atom', title: 'News "A"' });
 assert.match(links, /type="application\/rss\+xml" title="News &quot;A&quot;" href="https:\/\/example\.test\/feed\?a=1&amp;b=2"/);
