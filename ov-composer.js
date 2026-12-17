@@ -83,10 +83,12 @@ html[data-ov-motion=off] .ovc-file-ai.is-busy svg { animation: none; opacity: .6
 .ovc-dropping { border-color: var(--ovt-accent, var(--accent, #3b82f6)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 30%, transparent), 0 8px 30px rgba(0, 0, 0, .25); }
 .ovc-dropping::before { content: "Drop to attach"; position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; border-radius: inherit; background: color-mix(in srgb, var(--bg-card, #131c2e) 86%, var(--ovt-accent, var(--accent, #3b82f6))); color: var(--text-primary, #e6edf7); font-weight: 650; pointer-events: none; }
 .ovc-pop { position: absolute; z-index: 40; left: 6px; right: 6px; bottom: calc(100% + 8px); max-height: min(320px, 50vh); overflow: auto; padding: 6px; border-radius: 16px; border: 1px solid var(--ovt-line, var(--border, rgba(148, 163, 184, .18)));
-    background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
+    background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); transition: opacity var(--ov-dur-2, .16s) ease, transform var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2, .9, .3, 1)); }
+.ovc-pop.is-in { animation: ovc-in var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2, .9, .3, 1)) both; }
+.ovc-pop.is-out { opacity: 0; transform: translateY(calc(3px * var(--ov-move, 1))) scale(.98); pointer-events: none; }
 .ovt.is-start .ovc-pop { bottom: auto; top: calc(100% + 8px); }
 .ovc-pop[hidden] { display: none; }
-.ovc-pop-i { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; box-sizing: border-box; border: 0; border-radius: 11px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ovc-pop-i { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; box-sizing: border-box; border: 0; border-radius: 11px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--ov-dur-1, .12s) ease; }
 .ovc-pop-i[aria-selected="true"], .ovc-pop-i:hover { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 14%, transparent); }
 .ovc-pop-ic, .ovc-pop-av { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--ovt-accent, var(--accent, #3b82f6)); background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 12%, transparent); object-fit: cover; }
 .ovc-pop-av { border-radius: 50%; }
@@ -106,10 +108,11 @@ html[data-ov-motion=off] .ovc-file-ai.is-busy svg { animation: none; opacity: .6
 .ovt-composer.ovc-compact { padding: 6px 8px 6px 12px; border-radius: 18px; }
 .ovt-composer.ovc-compact .ovt-c-row { margin-top: 0; }
 .ovt-composer.ovc-compact .ovt-btn, .ovt-composer.ovc-compact .ovt-send { width: 36px; min-width: 36px; height: 36px; }
-@keyframes ovc-in { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+@keyframes ovc-in { from { opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))) scale(.98); } }
 @keyframes ovc-listen { 0%, 100% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--live-red, #ef4444) 55%, transparent); } 50% { box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--live-red, #ef4444) 30%, transparent); } }
 @keyframes ovc-deny { 20%, 60% { translate: -3px 0; } 40%, 80% { translate: 3px 0; } }
 html[data-ov-motion=off] .ovc-file, html[data-ov-motion=off] .ovc-pop, html[data-ov-motion=off] .ovc-mic { animation: none; }
+html[data-ov-motion=off] .ovc-pop { transition: none; }
 .ovc-set { width: min(460px, calc(100vw - 24px)); max-height: min(640px, calc(100vh - 32px)); padding: 0; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .2)); border-radius: 20px; background: var(--bg-card, #131c2e); color: var(--text-primary, #e6edf7); box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
 .ovc-set::backdrop { background: rgba(2, 6, 14, .55); }
 .ovc-set.ovc-set-in { width: auto; max-height: none; border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -203,7 +206,10 @@ html[data-ov-motion=off] .ovc-v2.ovt-composer:is([data-preset=chat], [data-prese
 .ovc-chip select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
 .ovc-chip--picker select { pointer-events: none; }
 .ovc-chip:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 30%, transparent); }
-.ovc-ring { flex: none; width: 26px; height: 26px; margin: 0 4px; }
+.ovc-ring { flex: none; position: relative; display: grid; place-items: center; width: 30px; height: 30px; margin: 0 4px; animation: ovc-in var(--ov-dur-1, .12s) ease both; }
+.ovc-ring-n { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; line-height: 1; color: var(--text-secondary, #9fb2cc); font-variant-numeric: tabular-nums; pointer-events: none; }
+.ovc-ring.is-near .ovc-ring-n { color: #f59e0b; }
+.ovc-ring.is-over .ovc-ring-n { color: var(--live-red, #ef4444); }
 .ovc-ring circle { fill: none; stroke-width: 3; }
 .ovc-ring .ovc-ring-bg { stroke: color-mix(in srgb, var(--text-primary, #fff) 12%, transparent); }
 .ovc-ring .ovc-ring-fg { stroke: var(--ovt-accent, var(--accent, #3b82f6)); stroke-linecap: round; transition: stroke-dashoffset .15s, stroke .15s; }
@@ -552,8 +558,13 @@ html[data-ov-motion=off] .ovc-v2 .ovt-c-tools > .ovt-btn { transition: none; }
 .ovc-v2 .ovt-c-tools > .ovc-more:not(:hover):not(:focus-visible):not(:active):not([aria-expanded="true"])::before { opacity: 0; }
 /* A finger still gets 44 px (UI note #391): the quiet tools are smaller to the eye, not to the touch. */
 @media (pointer: coarse) { .ovc-v2 .ovt-c-tools > .ovt-btn { width: 44px; min-width: 44px; height: 44px; } }
+/* 4.463.0 (design review, 12-17): mic, +, GIF and emoji stay floating on a phone; the rest fold into +.
+   Below 340px GIF and emoji fold in too (the + tray already rows them), so the row is mic and + alone. */
 @container ovc (max-width: 460px) {
-  .ovt-c-tools > .ovt-btn:not(.ovc-mic):not(.ovc-more) ~ .ovt-btn:not(.ovc-mic):not(.ovc-more):not([aria-pressed="true"]) { display: none; }
+  .ovt-c-tools > .ovt-btn:not(.ovc-mic):not(.ovc-more):not(.ovc-t-gif):not(.ovc-t-emoji):not([aria-pressed="true"]) { display: none; }
+}
+@container ovc (max-width: 316px) {
+  .ovt-c-tools > .ovt-btn:is(.ovc-t-gif, .ovc-t-emoji) { display: none; }
 }
 .ovc-tray { grid-column: 1 / -1; flex: 1 0 100%; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 0 2px; border-top: 1px solid var(--border, rgba(148,163,184,.14)); animation: ovc-tray-in .22s cubic-bezier(.2, .9, .3, 1.15) both; }
 .ovc-tray-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; }
@@ -626,13 +637,13 @@ html[data-ov-motion=off] .ovt-composer textarea::placeholder { animation: none; 
    focus ring; the words inside it never draw their own (ov-forms gives every textarea one). */
 .ovt-composer textarea, .ovt-composer textarea:focus, .ovt-composer textarea:focus-visible, .ovc textarea:focus, .ovc textarea:focus-visible { outline: none !important; box-shadow: none !important; border-color: transparent !important; background: transparent; }
 .ovt-composer.ovc-v2:focus-within { border-color: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 60%, var(--ovt-line, var(--border, rgba(148,163,184,.18)))); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 16%, transparent); }
-.ovc-v2 .ovt-send--round { background: linear-gradient(150deg, color-mix(in srgb, var(--accent, #3b82f6) 85%, #fff), var(--accent-strong, var(--accent, #2563eb))); color: var(--on-accent-strong, #fff);
+.ovc-v2 .ovt-send--round { background: linear-gradient(150deg, color-mix(in srgb, var(--ovc-send-bg, var(--accent, #3b82f6)) 85%, #fff), var(--ovc-send-bg, var(--accent-strong, var(--accent, #2563eb)))); color: var(--on-accent-strong, #fff);
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent, #3b82f6) 70%, transparent); transition: transform .2s cubic-bezier(.3, 1.4, .4, 1), opacity .2s, box-shadow .2s; }
 .ovc-v2 .ovt-send--round svg { width: 20px; height: 20px; stroke-width: 2.4; transition: transform .18s cubic-bezier(.3, 1.4, .4, 1); }
 /* 4.236.0 (the owner, 11-13: "improve the send button … the icon's all screwed up"): with nothing to send it is a quiet
    outline round its arrow, not a grey disc; the moment there is, it fills with the accent on a spring, and the arrow
    lifts under a pointer and on a press. */
-.ovc-v2 .ovt-send--round:disabled { opacity: 1; filter: none; background: linear-gradient(180deg, color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent)); color: var(--text-muted, #7386a3); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.3), 0 4px 10px -5px rgba(0,0,0,.6); }   /* 4.248.0: a dim disk like its neighbours, never an outline */
+.ovc-v2 .ovt-send--round:disabled { opacity: 1; filter: none; background: linear-gradient(180deg, color-mix(in srgb, var(--ovc-send-bg, var(--text-primary, #e6edf7)) 14%, transparent), color-mix(in srgb, var(--ovc-send-bg, var(--text-primary, #e6edf7)) 6%, transparent)); color: var(--text-muted, #7386a3); box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(0,0,0,.3), 0 4px 10px -5px rgba(0,0,0,.6); }   /* 4.248.0: a dim disk like its neighbours, never an outline */
 .ovc-v2 .ovt-send--round:not(:disabled) { animation: ovcSendReady .32s cubic-bezier(.34, 1.56, .64, 1); }
 @keyframes ovcSendReady { from { transform: scale(.8); } }
 @media (hover: hover) and (pointer: fine) { .ovc-v2 .ovt-send--round:not(:disabled):hover svg { transform: translateY(-2px); } }
@@ -688,6 +699,31 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
 .ovc-v2.ovc-v2.ovt-composer { background: var(--ovc-surface, var(--bg-card, #131c2e)); border-color: var(--ovc-line, var(--ovt-line, var(--border, rgba(148, 163, 184, .18)))); box-shadow: var(--ovc-shadow, none); }
 .ovc-v2.ovc-v2.ovt-composer:focus-within { border-color: color-mix(in srgb, var(--ovc-ring, var(--ovt-accent, var(--accent, #3b82f6))) 55%, var(--ovc-line, var(--ovt-line, rgba(148, 163, 184, .18)))); box-shadow: var(--ovc-shadow, 0 0 0), 0 0 0 4px color-mix(in srgb, var(--ovc-ring, var(--ovt-accent, var(--accent, #3b82f6))) 14%, transparent); }
 :is([data-ovc-skin=glass], .ovc-v2[data-ovc-skin=glass]) .ovc-v2.ovt-composer, .ovc-v2[data-ovc-skin=glass].ovt-composer { backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); }
+/* 4.463.0 (the owner, 12-17, from screenshots: "reduce padding bottom and make these buttons fixed/floating on top
+   of this container so there is more room for the composer, same with post button, and make post into an icon
+   button"): on a post and a reply the tool row and Send float over the text area's bottom edge, inside the card;
+   the words reserve the row's height at their end, so text never hides under the buttons. A chat and an agent box
+   already keep their buttons beside the words on one line. The classic card (thread.composer) floats the same way;
+   its note line, when it speaks, takes the reserved space instead. */
+.ovc-v2.ovt-composer:is([data-preset=post], [data-preset=comment]) { padding-bottom: 6px; }
+.ovc-v2:is([data-preset=post], [data-preset=comment]) .ovc-body { position: relative; }
+.ovc-v2:is([data-preset=post], [data-preset=comment]) textarea { padding-bottom: 56px; }
+.ovc-v2:is([data-preset=post], [data-preset=comment]) .ovt-c-row { position: absolute; left: 0; right: 0; bottom: 0; padding-top: 0; border-top: 0; }
+.ovt-composer:not(.ovc-v2):not(.ovc-compact) { padding-bottom: 6px; }
+.ovt-composer:not(.ovc-v2):not(.ovc-compact) > textarea { padding-bottom: 56px; }
+.ovt-composer:not(.ovc-v2):not(.ovc-compact) > .ovt-c-row { position: absolute; left: 12px; right: 12px; bottom: 6px; }
+.ovt-composer:not(.ovc-v2):not(.ovc-compact):has(> .ovt-c-note:not(:empty)) > textarea { padding-bottom: 8px; }
+.ovt-composer:not(.ovc-v2):not(.ovc-compact):has(> .ovt-c-note:not(:empty)) > .ovt-c-note { margin-bottom: 52px; }
+/* 4.463.0 (the owner, 12-17: "the profile row (avatar, badge, name) stays hidden until the field has focus or
+   text, then grows in smoothly, and folds away on blur when empty", with tidier spacing around the card): on a
+   post and a reply the head line is folded away until the box is being written in; the words open it, blur with
+   something written keeps it, blur empty folds it. */
+.ovc-v2.ovt-composer:is([data-preset=post], [data-preset=comment]) { padding: 12px 12px 8px; }
+.ovc-v2:is([data-preset=post], [data-preset=comment]) textarea { padding-top: 6px; }
+.ovc-v2:is([data-preset=post], [data-preset=comment]) .ovc-head { max-height: 0; opacity: 0; visibility: hidden; overflow: hidden; margin: 0; transition: max-height var(--ov-dur-3, .32s) var(--ov-ease-out, ease-out), opacity var(--ov-dur-2, .2s) ease, margin var(--ov-dur-3, .32s) var(--ov-ease-out, ease-out), visibility 0s linear var(--ov-dur-3, .32s); }
+.ovc-v2:is([data-preset=post], [data-preset=comment]):focus-within .ovc-head,
+.ovc-v2:is([data-preset=post], [data-preset=comment]):has(textarea:not(:placeholder-shown)) .ovc-head { max-height: 56px; opacity: 1; visibility: visible; margin-bottom: 8px; transition: max-height var(--ov-dur-3, .32s) var(--ov-ease-out, ease-out), opacity var(--ov-dur-2, .2s) ease, margin var(--ov-dur-3, .32s) var(--ov-ease-out, ease-out), visibility 0s; }
+html[data-ov-motion=off] .ovc-v2:is([data-preset=post], [data-preset=comment]) .ovc-head { transition: none; }
 `;
     function styles() { if (document.getElementById('ovc-styles')) return; const st = document.createElement('style'); st.id = 'ovc-styles'; st.textContent = CSS; document.head.appendChild(st); }
     const mods = [];
@@ -1009,7 +1045,6 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         if (typeof ResizeObserver !== 'function' || text.__ovcFit) return;
         text.__ovcFit = true;
         let full = text.placeholder || '';
-        const shortOf = () => text.getAttribute('data-ovc-short') || (full.length > 12 ? 'Message…' : full);
         let ctx = null;
         const width = (s) => {
             try {
@@ -1019,15 +1054,29 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
                 return ctx.measureText(s).width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + 4;
             } catch { return 0; }
         };
+        // 4.463.0 (the owner, 12-17: the placeholder "buggy" — it jumped between the full example and a generic
+        // short form as the examples turned): the words on show are always this box's own, measured to fit and
+        // cut with an ellipsis when they do not (a site's data-ovc-short still wins when it fits). One owner:
+        // a placeholder set from outside is adopted as the new full text at once, not on the next resize.
+        const fitted = (str, w) => {
+            if (!str || width(str) <= w) return str;
+            const short = text.getAttribute('data-ovc-short');
+            if (short && width(short) <= w) return short;
+            let lo = 0, hi = str.length;
+            while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (width(`${str.slice(0, mid)}…`) <= w) lo = mid; else hi = mid - 1; }
+            return `${str.slice(0, lo)}…`;
+        };
         const fit = () => {
-            const now = text.placeholder || '';
-            if (now !== full && now !== shortOf()) full = now;
             const w = text.clientWidth;
-            if (!w || !full) return;
-            const next = width(full) > w ? shortOf() : full;
+            if (!w) return;
+            const now = text.placeholder || '';
+            if (now !== full && now !== fitted(full, w)) full = now;
+            if (!full) return;
+            const next = fitted(full, w);
             if (next !== now) text.placeholder = next;
         };
         new ResizeObserver(fit).observe(text);
+        if (typeof MutationObserver === 'function') new MutationObserver(fit).observe(text, { attributes: true, attributeFilter: ['placeholder'] });
         fit();
     }
 
@@ -1324,46 +1373,104 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             if (m && mine().some((x) => x.mentions && typeof x.mentions.search === 'function')) return { kind: 'at', q: m[1], from: upto.length - m[1].length - 1 };
             return null;
         }
-        function close() { pop.hidden = true; items = []; trig = null; text.removeAttribute('aria-activedescendant'); text.setAttribute('aria-expanded', 'false'); }
+        // 4.463.0 (the owner, 12-17: "these composer autocompletes do not transition smoothly and often flicker or
+        // disappear"): one list element for the box's life, its rows diffed by key and reused while typing — never
+        // rebuilt per keystroke — the arrowed selection kept (clamped) across updates, a search in flight leaves
+        // the current list standing, and it closes only on Escape, choosing, blur, or the trigger going away.
+        let popRows = [], lastAt = -1, lastTrig = '', closeT = 0;
+        const popKey = (it) => (trig && trig.kind === 'at' ? `a:${it.handle || it.label}` : `c:${it.name}`);
+        function popDur() {
+            if ((document.documentElement.getAttribute('data-ov-motion') || '') === 'off') return 0;
+            const v = parseFloat(getComputedStyle(pop).getPropertyValue('--ov-dur-2')) || 0;
+            return v ? Math.round(v * 1000) : 160;
+        }
+        function closePop() {
+            items = []; trig = null; lastTrig = '';
+            text.removeAttribute('aria-activedescendant'); text.setAttribute('aria-expanded', 'false');
+            if (pop.hidden) return;
+            const done = () => { pop.hidden = true; pop.classList.remove('is-out', 'is-in'); };
+            const d = popDur();
+            if (!d) { done(); return; }
+            pop.classList.add('is-out');
+            clearTimeout(closeT); closeT = setTimeout(done, d);
+        }
+        const close = closePop;
+        function buildRow(it) {
+            const b = el('button', 'ovc-pop-i');
+            b.type = 'button';
+            b.setAttribute('role', 'option');
+            const lead = el('span', 'ovc-pop-ic', svg(trig && trig.kind === 'at' ? IC.at : it.name === 'settings' ? IC.gear : IC.slash));
+            const t = el('span', 'ovc-pop-t');
+            const n = el('b'), h = el('span');
+            t.append(n, h);
+            b.append(lead, t);
+            b.addEventListener('mousedown', (e) => e.preventDefault());
+            b.addEventListener('pointerdown', (e) => e.preventDefault());
+            const row = { btn: b, lead, name: n, sub: h, tag: null, key: popKey(it) };
+            b.addEventListener('click', () => choose(popRows.indexOf(row)));
+            return row;
+        }
+        function paintRow(row, it) {
+            const wantImg = !!it.avatar, isImg = row.lead.tagName === 'IMG';
+            if (wantImg !== isImg) {
+                const lead = wantImg ? el('img', 'ovc-pop-av') : el('span', 'ovc-pop-ic', svg(trig && trig.kind === 'at' ? IC.at : it.name === 'settings' ? IC.gear : IC.slash));
+                if (wantImg) { lead.src = it.avatar; lead.alt = ''; }
+                row.btn.replaceChild(lead, row.lead);
+                row.lead = lead;
+            } else if (wantImg) { if (row.lead.getAttribute('src') !== it.avatar) row.lead.src = it.avatar; }
+            else {
+                const glyph = svg(trig && trig.kind === 'at' ? IC.at : it.name === 'settings' ? IC.gear : IC.slash);
+                if (row.lead.innerHTML !== glyph) row.lead.innerHTML = glyph;
+            }
+            row.name.textContent = trig && trig.kind === 'at' ? it.label : `/${it.name}`;
+            row.sub.textContent = trig && trig.kind === 'at' ? (it.sub || (it.handle ? `@${it.handle}` : '')) : it.hint || '';
+            if (it.mine && !row.tag) { row.tag = el('span', 'ovc-pop-tag', 'Yours'); row.btn.appendChild(row.tag); }
+            if (!it.mine && row.tag) { row.tag.remove(); row.tag = null; }
+        }
         function paintPop() {
-            if (!items.length) { close(); return; }
-            pop.innerHTML = '';
-            items.forEach((it, i) => {
-                const b = el('button', 'ovc-pop-i');
-                b.type = 'button'; b.id = `${pop.id}-${i}`;
-                b.setAttribute('role', 'option');
-                b.setAttribute('aria-selected', i === at ? 'true' : 'false');
-                const lead = it.avatar ? el('img', 'ovc-pop-av') : el('span', 'ovc-pop-ic', svg(trig && trig.kind === 'at' ? IC.at : it.name === 'settings' ? IC.gear : IC.slash));
-                if (it.avatar) { lead.src = it.avatar; lead.alt = ''; }
-                const t = el('span', 'ovc-pop-t');
-                const n = el('b'); n.textContent = trig && trig.kind === 'at' ? it.label : `/${it.name}`;
-                const h = el('span'); h.textContent = trig && trig.kind === 'at' ? (it.sub || (it.handle ? `@${it.handle}` : '')) : it.hint || '';
-                t.append(n, h);
-                b.append(lead, t);
-                if (it.mine) b.appendChild(el('span', 'ovc-pop-tag', 'Yours'));
-                b.addEventListener('mousedown', (e) => e.preventDefault());
-                b.addEventListener('click', () => choose(i));
-                pop.appendChild(b);
+            if (!items.length) { closePop(); return; }
+            clearTimeout(closeT);
+            at = Math.max(0, Math.min(at, items.length - 1));
+            const wasHidden = pop.hidden;
+            const byKey = new Map(popRows.map((r) => [r.key, r]));
+            const next = items.map((it, i) => {
+                let row = byKey.get(popKey(it)) || buildRow(it);
+                paintRow(row, it);
+                row.btn.id = `${pop.id}-${i}`;
+                if (pop.children[i] !== row.btn) pop.insertBefore(row.btn, pop.children[i] || null);
+                return row;
             });
-            pop.hidden = false;
+            for (const r of popRows) if (!next.includes(r)) r.btn.remove();
+            popRows = next;
+            popRows.forEach((r, i) => r.btn.setAttribute('aria-selected', i === at ? 'true' : 'false'));
+            if (wasHidden) { pop.hidden = false; pop.classList.remove('is-out'); pop.classList.add('is-in'); }
+            else if (pop.classList.contains('is-out')) pop.classList.remove('is-out');
             text.setAttribute('aria-expanded', 'true');
             text.setAttribute('aria-activedescendant', `${pop.id}-${at}`);
-            const cur = pop.children[at]; if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+            if (at !== lastAt) {
+                lastAt = at;
+                const cur = popRows[at] && popRows[at].btn;
+                if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+            }
         }
         async function look() {
             const w = caretWord();
-            if (!w) { close(); return; }
-            trig = w; const mineSeq = ++seq;
+            if (!w) { seq++; closePop(); return; }
+            const key = `${w.kind}:${w.from}`;
+            const fresh = pop.hidden || !items.length || key !== lastTrig;
+            lastTrig = key; trig = w; const mineSeq = ++seq;
             if (w.kind === 'slash') {
                 const q = w.q.toLowerCase();
                 items = commands().filter((c) => !q || c.name.toLowerCase().startsWith(q) || (c.hint || '').toLowerCase().includes(q)).slice(0, 12);
-                at = 0; paintPop(); return;
+                if (fresh) at = 0;
+                paintPop(); return;
             }
             const srcs = mine().filter((m) => m.mentions && typeof m.mentions.search === 'function');
             const lists = await Promise.all(srcs.map((m) => Promise.resolve(m.mentions.search(w.q)).catch(() => [])));
-            if (mineSeq !== seq) return;
+            if (mineSeq !== seq || !caretWord()) return;
             items = lists.flat().filter((x) => x && x.label).slice(0, 8);
-            at = 0; paintPop();
+            if (fresh) at = 0;
+            paintPop();
         }
         function choose(i) {
             const it = items[i]; if (!it || !trig) return;
@@ -1376,8 +1483,8 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             text.setRangeText(String(it.insert || ''), from, from, 'end'); fire(); text.focus();
         }
         let lookT = 0;
-        text.addEventListener('input', () => { clearTimeout(lookT); lookT = setTimeout(() => { lookT = 0; look(); }, trig && trig.kind === 'at' ? 140 : 0); });
-        text.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== text) close(); }, 120));
+        text.addEventListener('input', (e) => { if (e.isComposing) return; clearTimeout(lookT); lookT = setTimeout(() => { lookT = 0; look(); }, trig && trig.kind === 'at' ? 140 : 0); });
+        text.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== text) closePop(); }, 120));
         text.setAttribute('aria-autocomplete', 'list');
 
         // Keys, before the thread's own: the list's arrows and Enter, what sends, and the marks.
@@ -1604,7 +1711,13 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
                     if (text.hasAttribute('data-ovt-on')) return;
                     k = (k + 1) % ex.length;
                     text.classList.add('ovc-ph-swap');
-                    setTimeout(() => { text.placeholder = String(ex[k]).slice(0, 80); text.classList.remove('ovc-ph-swap'); text.classList.add('ovc-ph-in'); setTimeout(() => text.classList.remove('ovc-ph-in'), 420); }, motion() === 'reduced' ? 120 : 260);
+                    setTimeout(() => {
+                        text.classList.remove('ovc-ph-swap');
+                        // The turn was decided a beat ago: if the person arrived meanwhile, their box is theirs.
+                        if (motion() === 'off' || text.value || document.activeElement === text || !form.isConnected) return;
+                        text.placeholder = String(ex[k]).slice(0, 80);
+                        text.classList.add('ovc-ph-in'); setTimeout(() => text.classList.remove('ovc-ph-in'), 420);
+                    }, motion() === 'reduced' ? 120 : 260);
                 }, motion() === 'reduced' ? 8000 : 4200);
             }
         }
@@ -1710,10 +1823,10 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         post: ["What's new?", 'Share a photo from today', 'Ask your followers a question', 'Post a clip you made'],
     };
     const PRESET = {
-        post: { tools: ['photo', 'camera', 'file', 'gif', 'emoji', 'voice'], send: 'Post', avatar: true, rows: 2, max: 2000, ring: true, resize: 2560 },
+        post: { tools: ['photo', 'camera', 'file', 'gif', 'emoji', 'voice'], send: '', word: 'Post', sendIcon: 'send', avatar: true, rows: 2, max: 2000, ring: true, resize: 2560 },
         chat: { tools: ['attach', 'gif', 'emoji', 'voice'], send: '', avatar: false, rows: 1, max: 4000, ring: false, resize: 2560 },
         agent: { tools: ['attach', 'camera', 'voice'], send: '', avatar: false, rows: 1, max: 16000, ring: false, resize: 1568 },
-        comment: { tools: ['photo', 'gif', 'emoji'], send: 'Reply', avatar: true, rows: 1, max: 2000, ring: true, resize: 2560 },
+        comment: { tools: ['photo', 'gif', 'emoji'], send: '', word: 'Reply', sendIcon: 'send', avatar: true, rows: 1, max: 2000, ring: true, resize: 2560 },
     };
     const EMOJI = '😀 😂 🥹 😊 😍 🥰 😘 😎 🤩 🥳 😇 🙂 😉 😌 🤔 🤨 😐 🙄 😏 😬 😮 😱 😭 😤 😡 🤯 🥶 🥵 😴 🤤 🤗 🫡 🤝 👍 👎 👏 🙌 🙏 💪 👀 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ✨ 🔥 💯 🎉 🎊 🏆 🎮 🎧 🎵 📸 🎬 🍕 🍔 🍿 ☕ 🍻 🌈 🌙 ⭐ ⚡ 💥 💀 🤖 👻 🐐 🦆 🐸 🚀 ✅ ❌ ⚠️ ❓ 👋 🫠'.split(' ');
     const TOOL = {
@@ -2379,16 +2492,19 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         if (md) chips.appendChild(md);
         (Array.isArray(o.chips) ? o.chips : []).forEach((spec) => { const c = chip(spec, IC[spec && spec.icon] || IC.spark); if (c) chips.appendChild(c); });
         // The ring: how much of the limit is used; amber near it, red over it (the words stay; the send waits).
-        let ring = null;
+        let ring = null, ringN = null;
         if (p.ring) {
             ring = el('span', 'ovc-ring');
             ring.innerHTML = '<svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><circle class="ovc-ring-bg" cx="13" cy="13" r="10"/><circle class="ovc-ring-fg" cx="13" cy="13" r="10" stroke-dasharray="62.83" stroke-dashoffset="62.83" transform="rotate(-90 13 13)"/></svg>';
+            ringN = el('span', 'ovc-ring-n'); ringN.setAttribute('aria-hidden', 'true'); ring.appendChild(ringN);
             ring.hidden = true;
         }
-        const send = el('button', p.send ? 'ovt-send' : 'ovt-send ovt-send--round', p.send ? '' : svg(IC.up));
-        if (p.send) send.textContent = o.submitLabel || p.send;
+        const sendWord = o.submitLabel || p.word || p.send || 'Send';
+        const send = el('button', p.send ? 'ovt-send' : 'ovt-send ovt-send--round', p.send ? '' : svg(IC[p.sendIcon || 'up'] || IC.up));
+        if (p.send) send.textContent = sendWord;
         send.type = 'submit'; send.disabled = true; send.setAttribute('data-ovt-send', '');
-        send.setAttribute('aria-label', o.submitLabel || p.send || 'Send');
+        send.setAttribute('aria-label', sendWord);
+        if (!p.send) send.title = sendWord;
         // A post or a reply says who sees it above the box (a phone's row keeps room for the tools); a chat or an agent's
         // box keeps its chip beside the send.
         const above = name === 'post' || name === 'comment';
@@ -2405,7 +2521,7 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
         if (verbs.length > 1) {
             switcher = el('div', 'ovc-verbs'); switcher.setAttribute('role', 'group'); switcher.setAttribute('aria-label', 'What this box does');
             verbs.forEach((v) => {
-                const word = v === 'post' ? (o.submitLabel || p.send || 'Send') : VERBS[v].word;
+                const word = v === 'post' ? (o.submitLabel || p.word || p.send || 'Send') : VERBS[v].word;
                 const b = el('button', 'ovc-verb', svg(IC[v === 'post' ? (p.send ? 'send' : 'send') : VERBS[v].icon]) + `<span>${word}</span>`);
                 b.type = 'button'; b.dataset.verb = v; b.title = `${word}: ${VERBS[v].hint}`; b.setAttribute('aria-label', `${word}: ${VERBS[v].hint}`);
                 b.addEventListener('click', () => setVerb(v));
@@ -2561,10 +2677,14 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
             const C = 62.83, fg = ring.querySelector('.ovc-ring-fg');
             const paint = () => {
                 const used = ta.value.length / ta.maxLength;
-                ring.hidden = !ta.value.length;
+                const remaining = Math.max(0, ta.maxLength - ta.value.length);
+                // 4.463.0 (design review, 12-17: "the ring reads as a loading spinner"): it appears only near
+                // the limit, small, with how much is left written inside it.
+                ring.hidden = !(ta.value.length && remaining <= 100);
+                ringN.textContent = remaining <= 99 ? String(remaining) : '';
                 fg.setAttribute('stroke-dashoffset', String(C * (1 - Math.min(1, used))));
-                ring.classList.toggle('is-near', used >= 0.85 && used < 1);
-                ring.classList.toggle('is-over', used >= 1);
+                ring.classList.toggle('is-near', remaining <= 100 && remaining > 0);
+                ring.classList.toggle('is-over', remaining <= 0 && ta.value.length >= ta.maxLength);
             };
             ta.addEventListener('input', paint); paint();
         }

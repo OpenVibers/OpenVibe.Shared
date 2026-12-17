@@ -1,0 +1,163 @@
+'use strict';
+// The suggestion list and the floating row (4.463.0; the owner, 12-17: "these composer autocompletes do not
+// transition smoothly and often flicker or disappear", "make these buttons fixed/floating on top of this
+// container … make post into an icon button", the placeholder "buggy"). Real Chrome at 390 px with touch:
+// typing in the / list reuses its rows (counted), the arrowed selection survives a keystroke, Escape closes
+// and the same list element reopens, Enter chooses, the floating buttons are 44 px and the words reserve
+// their height, Post is a round icon labelled "Post", and a long placeholder is cut to fit — never swapped
+// for a generic short form.
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const h = require('../browser-harness');
+
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('composer-pop-chrome: skipped (no Chrome)'); process.exit(0); }
+
+const root = path.join(__dirname, '..');
+const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="margin:0;padding:16px;background:#0b1220;color:#e6edf7;font-family:sans-serif">
+<div id="a"></div>
+<script src="/ov-composer.js"></script>
+<script>
+OpenVibeComposer.mod({ id: 'pop-test', commands: [
+    { name: 'search', hint: 'Find things', insert: '[search] ' },
+    { name: 'save', hint: 'Keep it', insert: '[save] ' },
+    { name: 'send', hint: 'Go', insert: '[send] ' },
+] });
+window.box = OpenVibeComposer.mount(document.getElementById('a'), {
+    preset: 'post', id: 'p1', user: { display_name: 'Alex' },
+    placeholder: "What's new, Alex? Share a photo from today with everyone",
+    onSubmit: async () => true,
+});
+window.__popNodes = new Set();
+window.__popEl = null;
+window.__popWatch = () => {
+    const pop = document.querySelector('.ovc-pop');
+    window.__popEl = pop;
+    new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList && n.classList.contains('ovc-pop-i')) window.__popNodes.add(n); })
+        .observe(pop, { childList: true });
+};
+</script>`;
+const server = http.createServer((req, res) => {
+    const p = req.url.split('?')[0];
+    if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
+});
+const KEY = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
+
+(async () => {
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'composer-pop-')) });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    try {
+        const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 900 });
+        await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+        await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
+        const until = async (expr) => { const end = Date.now() + 6000; while (Date.now() < end) { const v = await p.evaluate(expr); if (v) return v; await wait(40); } return false; };
+        const press = async (key) => {
+            await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: KEY[key], ...(key === 'Enter' ? { text: '\r' } : {}) });
+            await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: KEY[key] });
+        };
+        const type = async (text) => { await p.send('Input.insertText', { text }); await wait(60); };
+        assert.ok(await until(`!!window.box && matchMedia('(pointer: coarse)').matches`), 'the composer mounts on a touch screen');
+        await p.evaluate(`document.querySelector('#a textarea').focus(); window.__popWatch(); 1`);
+
+        // Open the list, then type: rows are reused, never re-created per keystroke.
+        await type('/');
+        assert.ok(await until(`!document.querySelector('.ovc-pop').hidden`), 'the list opens');
+        const first = await p.evaluate(`(() => {
+            const pop = document.querySelector('.ovc-pop');
+            return { added: window.__popNodes.size, rows: pop.querySelectorAll('.ovc-pop-i').length, names: [...pop.querySelectorAll('.ovc-pop-i b')].map((b) => b.textContent) };
+        })()`);
+        assert.ok(first.rows >= 4, `the list offers the commands (${first.names})`);
+        await type('s');
+        await wait(150);
+        const afterS = await p.evaluate(`window.__popNodes.size`);
+        assert.strictEqual(afterS, first.added, 'typing one more letter creates no new row nodes');
+        assert.strictEqual(await p.evaluate(`document.querySelector('.ovc-pop') === window.__popEl`), true, 'one list element for the box’s life');
+
+        // Choosing inserts and closes.
+        await p.evaluate(`(() => { const t = document.querySelector('#a textarea'); t.value = '/sa'; t.setSelectionRange(3, 3); t.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+        assert.ok(await until(`[...document.querySelectorAll('.ovc-pop-i b')].some((b) => b.textContent === '/save')`), '/sa offers /save first');
+        await press('Enter');
+        const chosen = await p.evaluate(`document.querySelector('#a textarea').value`);
+        assert.ok(chosen.includes('[save] '), `Enter chose the command (${chosen})`);
+        assert.ok(await until(`document.querySelector('.ovc-pop').hidden`), 'choosing closes the list');
+
+        // The arrowed selection survives typing.
+        await p.evaluate(`(() => { const t = document.querySelector('#a textarea'); t.value = '/'; t.setSelectionRange(1, 1); t.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+        assert.ok(await until(`!document.querySelector('.ovc-pop').hidden`), 'the list reopens');
+        await press('ArrowDown'); await press('ArrowDown');
+        await type('s');
+        await wait(150);
+        const sel = await p.evaluate(`(() => { const t = document.querySelector('#a textarea');
+            return { desc: t.getAttribute('aria-activedescendant') || '', selected: [...document.querySelectorAll('.ovc-pop-i')].findIndex((b) => b.getAttribute('aria-selected') === 'true') }; })()`);
+        assert.ok(/-2$/.test(sel.desc), `the selection stayed where the arrows put it (${sel.desc})`);
+        assert.strictEqual(sel.selected, 2);
+
+        // Escape closes; the same element reopens for a new trigger.
+        await press('Escape');
+        assert.ok(await until(`document.querySelector('.ovc-pop').hidden`), 'Escape closes');
+        await p.evaluate(`(() => { const t = document.querySelector('#a textarea'); t.value = '/se'; t.setSelectionRange(3, 3); t.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+        assert.ok(await until(`!document.querySelector('.ovc-pop').hidden`), 'a new trigger reopens');
+        assert.strictEqual(await p.evaluate(`document.querySelector('.ovc-pop') === window.__popEl`), true, 'still the one list element');
+
+        // The floating row: 44 px targets, Post a round icon, words never under the buttons.
+        const layout = await p.evaluate(`(() => {
+            const f = document.querySelector('#a form'), t = f.querySelector('textarea'), row = f.querySelector('.ovt-c-row');
+            const send = f.querySelector('[data-ovt-send]');
+            const btns = [...f.querySelectorAll('.ovt-c-tools .ovt-btn')].filter((b) => b.getClientRects().length && !b.hidden);
+            const texts = t.value;
+            t.value = 'one line\\n' + 'words words words words words words '.repeat(14);
+            t.dispatchEvent(new Event('input', { bubbles: true }));
+            t.scrollTop = t.scrollHeight;
+            const tr = t.getBoundingClientRect(), rr = row.getBoundingClientRect(), fr = f.getBoundingClientRect(), sr = send.getBoundingClientRect();
+            return {
+                padBottom: parseFloat(getComputedStyle(t).paddingBottom),
+                rowH: rr.height, rowBottomGap: Math.round(fr.bottom - rr.bottom),
+                rowInReserve: rr.top >= tr.bottom - parseFloat(getComputedStyle(t).paddingBottom) - 2,
+                scrolledToEnd: t.scrollHeight - t.scrollTop - t.clientHeight <= 1,
+                btnMin: Math.min(...btns.map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); })),
+                send: { label: send.getAttribute('aria-label'), round: send.classList.contains('ovt-send--round'), text: send.textContent.trim(), w: sr.width, h: sr.height, hasGlyph: !!send.querySelector('svg') },
+                sendDisabled: send.disabled, texts,
+            };
+        })()`);
+        assert.strictEqual(layout.send.label, 'Post', 'the Post icon’s label names its action');
+        assert.ok(layout.send.round && layout.send.hasGlyph && layout.send.text === '', 'Post is a round icon button');
+        assert.ok(layout.send.w >= 44 && layout.send.h >= 44, `Post is a finger target (${layout.send.w}x${layout.send.h})`);
+        assert.ok(layout.btnMin >= 44, `the floating tools are finger targets (smallest ${layout.btnMin}px)`);
+        assert.ok(layout.padBottom >= layout.rowH, `the words reserve the row’s height (pad ${layout.padBottom} vs row ${layout.rowH})`);
+        assert.ok(layout.rowInReserve, 'the row floats inside the reserved end of the text area');
+        assert.ok(layout.scrolledToEnd, 'the last line scrolls fully into view, never under the buttons');
+
+        // Floating tools at 390: mic, +, GIF and emoji all stand in the row; the ring stays away until the
+        // limit is near, then shows the remaining count (4.463.0 design review).
+        const tools390 = await p.evaluate(`(() => { const f = document.querySelector('#a form');
+            const vis = (sel) => { const b = f.querySelector(sel); const r = b.getBoundingClientRect(); return getComputedStyle(b).display !== 'none' && r.width > 0; };
+            return { gif: vis('.ovc-t-gif'), emoji: vis('.ovc-t-emoji'), mic: vis('.ovc-mic'), plus: vis('.ovc-more') }; })()`);
+        assert.deepStrictEqual(tools390, { gif: true, emoji: true, mic: true, plus: true }, 'mic, +, GIF and emoji float at 390');
+        const ring = await p.evaluate(`(() => { const t = document.querySelector('#a textarea'); const r = document.querySelector('.ovc-ring');
+            const atRest = { hidden: r.hidden };
+            t.value = 'x'.repeat(t.maxLength - 50); t.dispatchEvent(new Event('input', { bubbles: true }));
+            return { atRest, near: { hidden: r.hidden, n: document.querySelector('.ovc-ring-n').textContent } }; })()`);
+        assert.strictEqual(ring.near.hidden, false, 'the ring appears near the limit');
+        assert.strictEqual(ring.near.n, '50', '…with the remaining count inside it');
+        assert.strictEqual(ring.atRest.hidden, true, 'with ordinary text far from the limit the ring stays away');
+        await p.evaluate(`(() => { const t = document.querySelector('#a textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+        assert.strictEqual(await p.evaluate(`document.querySelector('.ovc-ring').hidden`), true, 'empty box: no spinner-like ring');
+
+        // The placeholder: the box’s own words, cut to fit — never a generic short form swapped in.
+        const ph = await p.evaluate(`(() => { const t = document.querySelector('#a textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); t.blur(); return t.placeholder; })()`);
+        assert.ok(ph.startsWith("What's new, Alex?"), `the placeholder is the site’s own words (${ph})`);
+        assert.ok(ph.endsWith('…') || ph.length < 57, 'a long placeholder is cut to fit the box');
+        assert.notStrictEqual(ph, 'Message…', 'no generic short form jumps in');
+
+        console.log('composer-pop-chrome: one diffed list while typing, Escape/choose, selection kept, floating 44px row, Post icon, fitted placeholder');
+    } finally {
+        await browser.close().catch(() => {});
+        server.close();
+        fs.rmSync(path.join(os.tmpdir(), 'x'), { recursive: true, force: true });
+    }
+})().catch((err) => { console.error(err); process.exit(1); });

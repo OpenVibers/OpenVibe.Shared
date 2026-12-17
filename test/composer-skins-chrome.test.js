@@ -51,7 +51,7 @@ window.ready = true;
         assert.notEqual(look.raised.shadow, 'none', 'raised: a shadow');
         assert.equal(look.plain.shadow, 'none', 'no skin: no shadow at rest');
         assert.equal(look.own.radius, '4px', 'a site token wins');
-        assert.match(look.own.send, /rgb\(255, 0, 0\)/, `the send button takes --ovc-send-bg (${look.own.send.slice(0, 120)})`);
+        assert.match(look.own.send, /rgb\(255, 0, 0\)|color\(srgb 1 0 0/, `the send button takes --ovc-send-bg (${look.own.send.slice(0, 120)})`);
         console.log('composer-skins-chrome: default look unchanged; flat, classic and raised apply from an ancestor or mount({ skin }); site tokens win: passed');
     } finally {
         await browser.close();
