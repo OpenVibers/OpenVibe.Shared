@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.465.0 — 2026-12-17
+
+- **Feeds:** a feed-level Atom author and a stable updated time for empty feeds (#829).
+
 ## 4.464.0 — 2026-12-17
 
 - **Menu (#825):** a page's own button or link (a Feed button, `data-ov-menu`) opens the menu at its home by the menu
