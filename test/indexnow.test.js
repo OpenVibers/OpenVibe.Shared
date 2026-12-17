@@ -107,5 +107,106 @@ function recorder(status = 200) {
     const mixed = { fetch: async () => ({ status: ++n === 2 ? 403 : 200 }) };
     const mixedOut = await createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', fetch: mixed.fetch, chunkGapMs: 0, log: () => {} }).ping(many);
     assert.deepStrictEqual(mixedOut, { sent: 150, status: 403 });
+    // ── M16 (12-17): retry with backoff, the 10-minute cooldown, test/drill silence, ping/keyRoute ──
+    const { ping, keyRoute, pgCooldown, indexnowSchema, COOLDOWN_MS } = require('../indexnow');
+    assert.strictEqual(COOLDOWN_MS, 600000);
+    const noSleep = async () => {};
+
+    // 429 then accepted: one retry after the first backoff, then sent.
+    {
+        const delays = []; let n = 0;
+        const c = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', sleep: async (ms) => delays.push(ms),
+            fetch: async () => ({ status: ++n === 1 ? 429 : 200 }) });
+        assert.deepStrictEqual(await c.ping(['https://openvibe.wiki/r']), { sent: 1, status: 200 });
+        assert.strictEqual(n, 2); assert.deepStrictEqual(delays, [1000]);
+    }
+    // 5xx twice then accepted; Retry-After wins over the backoff table.
+    {
+        let n = 0; const delays = [];
+        const c = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', sleep: async (ms) => delays.push(ms),
+            fetch: async () => (++n < 3 ? { status: 503, headers: { get: () => '7' } } : { status: 202 }) });
+        assert.deepStrictEqual(await c.ping(['https://openvibe.wiki/r2']), { sent: 1, status: 202 });
+        assert.deepStrictEqual(delays, [7000, 7000]);
+    }
+    // A network error retries too; exhaustion reports the last status/0 and warns once.
+    {
+        let n = 0; const logs2 = [];
+        const c = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', sleep: noSleep, log: (m) => logs2.push(m),
+            fetch: async () => { if (++n < 3) throw new Error('down'); return { status: 200 }; } });
+        assert.deepStrictEqual(await c.ping(['https://openvibe.wiki/r3']), { sent: 1, status: 200 });
+        assert.strictEqual(logs2.length, 0, 'no warning when a retry lands');
+        let m = 0;
+        const dead = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', sleep: noSleep, log: (x) => logs2.push(x),
+            fetch: async () => { m++; return { status: 500 }; } });
+        assert.deepStrictEqual(await dead.ping(['https://openvibe.wiki/r4']), { sent: 0, status: 500 });
+        assert.strictEqual(m, 3, 'initial try plus the two retries');
+        assert.strictEqual(logs2.length, 1, 'one warning at exhaustion');
+    }
+    // Cooldown (memory): the same URL is not pinged twice inside the window, then is again.
+    {
+        let tnow = 1_000_000; const rec = recorder();
+        const c = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', fetch: rec.fetch, now: () => tnow, sleep: noSleep });
+        assert.deepStrictEqual(await c.ping(['https://openvibe.wiki/c']), { sent: 1, status: 200 });
+        assert.deepStrictEqual(await c.ping(['https://openvibe.wiki/c']), { sent: 0, status: 0, skipped: 'cooldown' });
+        assert.strictEqual(rec.calls.length, 1);
+        assert.strictEqual((await c.ping(['https://openvibe.wiki/c2'])).sent, 1, 'a different URL still pings');
+        tnow += COOLDOWN_MS;
+        assert.strictEqual((await c.ping(['https://openvibe.wiki/c'])).sent, 1, 'after the window it pings again');
+    }
+    // Cooldown (PostgreSQL option): a second client over the same store is held back; a failed ping marks nothing.
+    {
+        assert.match(indexnowSchema(), /CREATE TABLE IF NOT EXISTS indexnow_pings/);
+        const table = new Map();
+        const fakeDb = { prepare: () => ({
+            all: async (cutoff) => [...table].filter(([, at]) => at > cutoff).map(([url]) => ({ url })),
+            run: async (url, at) => { table.set(url, at); },
+        }) };
+        const store = pgCooldown(fakeDb);
+        let tnow = 5_000_000;
+        const rec = recorder();
+        const a = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', fetch: rec.fetch, now: () => tnow, sleep: noSleep, cooldownStore: store });
+        assert.strictEqual((await a.ping(['https://openvibe.wiki/pg'])).sent, 1);
+        const b = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', fetch: rec.fetch, now: () => tnow, sleep: noSleep, cooldownStore: store });
+        assert.deepStrictEqual(await b.ping(['https://openvibe.wiki/pg']), { sent: 0, status: 0, skipped: 'cooldown' }, 'another process is held back by the store');
+        assert.strictEqual(rec.calls.length, 1);
+        const failRec = recorder(422);
+        const f = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', fetch: failRec.fetch, now: () => tnow, sleep: noSleep, cooldownStore: store, log: () => {} });
+        assert.strictEqual((await f.ping(['https://openvibe.wiki/pg2'])).sent, 0);
+        assert.ok(!table.has('https://openvibe.wiki/pg2'), 'a refused ping marks nothing');
+    }
+    // Silence: NODE_ENV=test without an injected fetch, and any drill flag; force overrides the test half.
+    {
+        const prevEnv = process.env.NODE_ENV;
+        process.env.NODE_ENV = 'test';
+        const silentClient = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4' });
+        assert.strictEqual(silentClient.enabled, false, 'no real fetch in tests');
+        assert.deepStrictEqual(await silentClient.ping(['https://openvibe.wiki/x']), { sent: 0, status: 0, skipped: 'test-or-drill' });
+        assert.strictEqual(silentClient.pingSoon(['https://openvibe.wiki/x']), 0);
+        if (prevEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevEnv;
+        const rec = recorder();
+        const forced = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', fetch: rec.fetch, force: true });
+        assert.strictEqual(forced.enabled, true);
+        process.env.LIVE_DRILL = '1';
+        try {
+            const drilled = createIndexNow({ host: 'openvibe.wiki', key: 'a1b2c3d4', fetch: rec.fetch });
+            assert.strictEqual(drilled.enabled, false, 'a drill sends nothing even with a fetch');
+            assert.strictEqual((await drilled.ping(['https://openvibe.wiki/x'])).skipped, 'test-or-drill');
+        } finally { delete process.env.LIVE_DRILL; }
+    }
+    // ping() one-shot and keyRoute().
+    {
+        const rec = recorder();
+        assert.deepStrictEqual(await ping(['https://openvibe.wiki/one-shot'], { host: 'openvibe.wiki', key: 'a1b2c3d4', fetch: rec.fetch, sleep: noSleep }), { sent: 1, status: 200 });
+        assert.strictEqual(rec.calls.length, 1);
+        const routes = [];
+        const client = keyRoute({ get: (path, handler) => routes.push([path, handler]) }, 'a1b2c3d4', { host: 'openvibe.wiki', fetch: rec.fetch });
+        assert.strictEqual(client.enabled, true);
+        assert.deepStrictEqual(routes.map(([p]) => p), ['/a1b2c3d4.txt']);
+        let served = null;
+        routes[0][1]({ url: '/a1b2c3d4.txt' }, { setHeader() {}, statusCode: 200, end: (b) => { served = b; } });
+        assert.strictEqual(served, 'a1b2c3d4');
+        assert.throws(() => keyRoute({ get() {} }, 'short'), /8–128/);
+    }
+
     console.log('indexnow: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });
