@@ -27,6 +27,7 @@
  *       onAction(action, atMs, extra),    // 'golive' | 'back10' | 'start' | 'share' (extra = url) | 'catchup' (extra = on)
  *       shareUrl(atMs),                   // optional; default adds ?t=<ISO> to the page URL (plan §1)
  *       thumbAt(atMs),                    // optional override: { url, x, y, w, h } in sprite px
+ *       mode: 'vod',                     // a finished recording: elapsed clocks, no Go live/Catch up
  *       snapMs: 5000,                     // touch scrub snaps to a marker within this many ms
  *   });
  *   tl.setTimeline(next); tl.setPosition(ms); tl.seek(ms); tl.destroy();
@@ -365,6 +366,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         btnLive.querySelector('.ovtl-btn-t').before(el('span', 'ovtl-dot'));
         const btnShare = mkBtn('', 'share', 'Share', labels.share);
         controls.append(btnStart, btnBack, btnCatch, btnLive, btnShare);
+        const vod = opts.mode === 'vod';
+        if (vod) { btnCatch.style.display = 'none'; btnLive.style.display = 'none'; }
         wrap.append(preview, track, times);
         root.append(wrap, controls);
         host.appendChild(root);
@@ -417,12 +420,16 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
                 f.el.style.transform = `scaleX(${k})`;
             }
             const behind = seg.liveEdge - at;
-            tBehind.textContent = behind <= 1000 ? labels.live : behindLabel(at, seg.liveEdge);
-            tBehind.classList.toggle('is-live', behind <= 1000);
+            tBehind.textContent = vod
+                ? (behind <= 1000 ? '' : `${elapsed(behind)} left`)
+                : (behind <= 1000 ? labels.live : behindLabel(at, seg.liveEdge));
+            tBehind.classList.toggle('is-live', !vod && behind <= 1000);
             track.setAttribute('aria-valuemin', String(seg.start));
             track.setAttribute('aria-valuemax', String(seg.liveEdge));
             track.setAttribute('aria-valuenow', String(Math.round(at)));
-            track.setAttribute('aria-valuetext', `${clock(at)}, ${behindLabel(at, seg.liveEdge)}`);
+            track.setAttribute('aria-valuetext', vod
+                ? `${elapsed(at - seg.start)} of ${elapsed(seg.liveEdge - seg.start)}`
+                : `${clock(at)}, ${behindLabel(at, seg.liveEdge)}`);
             btnLive.disabled = behind <= 1000;
             btnCatch.disabled = behind <= 1000;
             if (catchUp && behind <= 1000) setCatchUp(false);
@@ -538,8 +545,13 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
                 thumbEl.style.display = 'grid';
             }
             const nearMarker = snapTo(at, markers, opts.snapMs || 5000);
-            pTitle.textContent = clock(at);
-            pSub.textContent = `${elapsed(at - seg.start)} · ${inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge)}`;
+            if (vod) {
+                pTitle.textContent = elapsed(at - seg.start);
+                pSub.textContent = nearMarker && nearMarker.label ? nearMarker.label : `${elapsed(at - seg.start)} of ${elapsed(seg.liveEdge - seg.start)}`;
+            } else {
+                pTitle.textContent = clock(at);
+                pSub.textContent = `${elapsed(at - seg.start)} · ${inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge)}`;
+            }
             const r = wrap.getBoundingClientRect();
             const x = clamp(xPx, 92, Math.max(92, r.width - 92));
             preview.style.left = `${x}px`;
