@@ -132,6 +132,22 @@ const KEY = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
         assert.ok(layout.rowInReserve, 'the row floats inside the reserved end of the text area');
         assert.ok(layout.scrolledToEnd, 'the last line scrolls fully into view, never under the buttons');
 
+        // Floating tools at 390: mic, +, GIF and emoji all stand in the row; the ring stays away until the
+        // limit is near, then shows the remaining count (4.463.0 design review).
+        const tools390 = await p.evaluate(`(() => { const f = document.querySelector('#a form');
+            const vis = (sel) => { const b = f.querySelector(sel); const r = b.getBoundingClientRect(); return getComputedStyle(b).display !== 'none' && r.width > 0; };
+            return { gif: vis('.ovc-t-gif'), emoji: vis('.ovc-t-emoji'), mic: vis('.ovc-mic'), plus: vis('.ovc-more') }; })()`);
+        assert.deepStrictEqual(tools390, { gif: true, emoji: true, mic: true, plus: true }, 'mic, +, GIF and emoji float at 390');
+        const ring = await p.evaluate(`(() => { const t = document.querySelector('#a textarea'); const r = document.querySelector('.ovc-ring');
+            const atRest = { hidden: r.hidden };
+            t.value = 'x'.repeat(t.maxLength - 50); t.dispatchEvent(new Event('input', { bubbles: true }));
+            return { atRest, near: { hidden: r.hidden, n: document.querySelector('.ovc-ring-n').textContent } }; })()`);
+        assert.strictEqual(ring.near.hidden, false, 'the ring appears near the limit');
+        assert.strictEqual(ring.near.n, '50', '…with the remaining count inside it');
+        assert.strictEqual(ring.atRest.hidden, true, 'with ordinary text far from the limit the ring stays away');
+        await p.evaluate(`(() => { const t = document.querySelector('#a textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+        assert.strictEqual(await p.evaluate(`document.querySelector('.ovc-ring').hidden`), true, 'empty box: no spinner-like ring');
+
         // The placeholder: the box’s own words, cut to fit — never a generic short form swapped in.
         const ph = await p.evaluate(`(() => { const t = document.querySelector('#a textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); t.blur(); return t.placeholder; })()`);
         assert.ok(ph.startsWith("What's new, Alex?"), `the placeholder is the site’s own words (${ph})`);

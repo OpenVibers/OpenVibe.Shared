@@ -206,7 +206,10 @@ html[data-ov-motion=off] .ovc-v2.ovt-composer:is([data-preset=chat], [data-prese
 .ovc-chip select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
 .ovc-chip--picker select { pointer-events: none; }
 .ovc-chip:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 30%, transparent); }
-.ovc-ring { flex: none; width: 26px; height: 26px; margin: 0 4px; }
+.ovc-ring { flex: none; position: relative; display: grid; place-items: center; width: 30px; height: 30px; margin: 0 4px; animation: ovc-in var(--ov-dur-1, .12s) ease both; }
+.ovc-ring-n { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9.5px; font-weight: 700; line-height: 1; color: var(--text-secondary, #9fb2cc); font-variant-numeric: tabular-nums; pointer-events: none; }
+.ovc-ring.is-near .ovc-ring-n { color: #f59e0b; }
+.ovc-ring.is-over .ovc-ring-n { color: var(--live-red, #ef4444); }
 .ovc-ring circle { fill: none; stroke-width: 3; }
 .ovc-ring .ovc-ring-bg { stroke: color-mix(in srgb, var(--text-primary, #fff) 12%, transparent); }
 .ovc-ring .ovc-ring-fg { stroke: var(--ovt-accent, var(--accent, #3b82f6)); stroke-linecap: round; transition: stroke-dashoffset .15s, stroke .15s; }
@@ -555,8 +558,13 @@ html[data-ov-motion=off] .ovc-v2 .ovt-c-tools > .ovt-btn { transition: none; }
 .ovc-v2 .ovt-c-tools > .ovc-more:not(:hover):not(:focus-visible):not(:active):not([aria-expanded="true"])::before { opacity: 0; }
 /* A finger still gets 44 px (UI note #391): the quiet tools are smaller to the eye, not to the touch. */
 @media (pointer: coarse) { .ovc-v2 .ovt-c-tools > .ovt-btn { width: 44px; min-width: 44px; height: 44px; } }
+/* 4.463.0 (design review, 12-17): mic, +, GIF and emoji stay floating on a phone; the rest fold into +.
+   Below 340px GIF and emoji fold in too (the + tray already rows them), so the row is mic and + alone. */
 @container ovc (max-width: 460px) {
-  .ovt-c-tools > .ovt-btn:not(.ovc-mic):not(.ovc-more) ~ .ovt-btn:not(.ovc-mic):not(.ovc-more):not([aria-pressed="true"]) { display: none; }
+  .ovt-c-tools > .ovt-btn:not(.ovc-mic):not(.ovc-more):not(.ovc-t-gif):not(.ovc-t-emoji):not([aria-pressed="true"]) { display: none; }
+}
+@container ovc (max-width: 316px) {
+  .ovt-c-tools > .ovt-btn:is(.ovc-t-gif, .ovc-t-emoji) { display: none; }
 }
 .ovc-tray { grid-column: 1 / -1; flex: 1 0 100%; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 0 2px; border-top: 1px solid var(--border, rgba(148,163,184,.14)); animation: ovc-tray-in .22s cubic-bezier(.2, .9, .3, 1.15) both; }
 .ovc-tray-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; }
@@ -2484,10 +2492,11 @@ html[data-ov-motion=off] .ovc-v2:is([data-preset=post], [data-preset=comment]) .
         if (md) chips.appendChild(md);
         (Array.isArray(o.chips) ? o.chips : []).forEach((spec) => { const c = chip(spec, IC[spec && spec.icon] || IC.spark); if (c) chips.appendChild(c); });
         // The ring: how much of the limit is used; amber near it, red over it (the words stay; the send waits).
-        let ring = null;
+        let ring = null, ringN = null;
         if (p.ring) {
             ring = el('span', 'ovc-ring');
             ring.innerHTML = '<svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><circle class="ovc-ring-bg" cx="13" cy="13" r="10"/><circle class="ovc-ring-fg" cx="13" cy="13" r="10" stroke-dasharray="62.83" stroke-dashoffset="62.83" transform="rotate(-90 13 13)"/></svg>';
+            ringN = el('span', 'ovc-ring-n'); ringN.setAttribute('aria-hidden', 'true'); ring.appendChild(ringN);
             ring.hidden = true;
         }
         const sendWord = o.submitLabel || p.word || p.send || 'Send';
@@ -2668,10 +2677,14 @@ html[data-ov-motion=off] .ovc-v2:is([data-preset=post], [data-preset=comment]) .
             const C = 62.83, fg = ring.querySelector('.ovc-ring-fg');
             const paint = () => {
                 const used = ta.value.length / ta.maxLength;
-                ring.hidden = !ta.value.length;
+                const remaining = Math.max(0, ta.maxLength - ta.value.length);
+                // 4.463.0 (design review, 12-17: "the ring reads as a loading spinner"): it appears only near
+                // the limit, small, with how much is left written inside it.
+                ring.hidden = !(ta.value.length && remaining <= 100);
+                ringN.textContent = remaining <= 99 ? String(remaining) : '';
                 fg.setAttribute('stroke-dashoffset', String(C * (1 - Math.min(1, used))));
-                ring.classList.toggle('is-near', used >= 0.85 && used < 1);
-                ring.classList.toggle('is-over', used >= 1);
+                ring.classList.toggle('is-near', remaining <= 100 && remaining > 0);
+                ring.classList.toggle('is-over', remaining <= 0 && ta.value.length >= ta.maxLength);
             };
             ta.addEventListener('input', paint); paint();
         }
