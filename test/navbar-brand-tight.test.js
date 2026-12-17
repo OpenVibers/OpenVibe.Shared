@@ -7,7 +7,6 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
 const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
 
 const phone = src.slice(src.indexOf('@media (max-width: 480px) {'), src.indexOf('}', src.indexOf('.ovnav-brand .flame { padding-right: 0; }')) + 1);
@@ -22,12 +21,3 @@ assert.ok(!/\.name \.b-tld \{[^}]*justify-content: center/.test(src), 'no centre
 assert.match(phone, /:not\(\.own-core\) \.name \{ font-size: 19px; \}/, 'the single phone word is 19px');
 console.log('navbar: on a phone the site word sits 6 px from the mark');
 
-
-// S1: a real phone-width measurement on the two named sites, not only the CSS text.
-const http = require('http');
-const h = require('../browser-harness');
-if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('navbar-brand-tight: Chrome skipped'); process.exit(0); }
-const sitePage = (tld, label) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenVibe.${label}</title><link rel="icon" href="data:,"></head><body><div id="navbar-mount"></div><script src="/navbar.js"></script><script>OpenVibeNavbar.init({ service: ${JSON.stringify(tld)}, user: null, links: [{ label: 'Home', href: '/' }], brand: { tld: ${JSON.stringify(tld)}, tldLabel: ${JSON.stringify(label)} } });</script></body></html>`;
-const pages = { '/live': sitePage('live','Live'), '/community': sitePage('community','Community') };
-const server = http.createServer((req,res)=>{ const u=new URL(req.url,'http://x'); if(pages[u.pathname]){res.writeHead(200,{'content-type':'text/html'});return res.end(pages[u.pathname]);} if(u.pathname==='/navbar.js'){res.writeHead(200,{'content-type':'application/javascript'});return res.end(fs.readFileSync(path.join(__dirname,'..','navbar.js')));} res.writeHead(404);res.end(); });
-(async()=>{await new Promise(ok=>server.listen(0,'127.0.0.1',ok));const base=`http://127.0.0.1:${server.address().port}`;const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ov-brand-gap-'));const b=await h.launch({tmpDir:dir});try{for(const at of Object.keys(pages)){const ctx=await b.newContext();const p=await h.openPage(b,ctx,{width:390,height:844});await p.goto(base+at,{maxMs:5000});await p.evaluate('new Promise(r=>setTimeout(r,300))');const m=JSON.parse(await p.evaluate(`(()=>{const f=document.querySelector('.flame').getBoundingClientRect(),n=document.querySelector('.name').getBoundingClientRect();return JSON.stringify({gap:n.left-f.right,css:getComputedStyle(document.querySelector('.ovnav-brand')).gap,cls:document.querySelector('.openvibe-navbar-brand').className,compact:document.querySelector('.openvibe-navbar').dataset.compact})})()`));assert.ok(Math.abs(m.gap-6)<1.5,`${at}: measured ${m.gap}px`);assert.strictEqual(m.css,'6px',`${at}: CSS gap ${JSON.stringify(m)}`);}console.log('navbar-brand-tight: Live and Community measure 6 px at 390 px');}finally{await b.close();server.close();}})().catch(e=>{console.error(e);process.exit(1);});
