@@ -34,7 +34,7 @@ const FILES = ['ov-upload.js', 'ov-related.js', 'ov-mark.js', 'ov-glyphs.js', 'o
     // 2026-11-10: soft pages (intent prefetch, cross-document view transitions); not loaded by navbar.js yet.
     'soft.js',
     // 4.224.0: Vibe's runs in the menu, and the one composer they write with.
-    'ov-run.js', 'ov-composer.js',
+    'ov-run.js', 'ov-composer.js', 'ov-timeline.js',
     // 4.244.0 (§Z.3): what people wear on their names (items.js; items.css), loaded by the navbar the first time a page
     // draws a name that carries a subject.
     'items.js', 'items.css',
