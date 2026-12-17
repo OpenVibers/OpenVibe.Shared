@@ -181,6 +181,7 @@
     "./ov-combo": "./ov-combo.js",
     "./ov-searchbox": "./ov-searchbox.js",
     "./ov-composer": "./ov-composer.js",
+    "./ov-timeline": "./ov-timeline.js",
     "./ov-picker": "./ov-picker.js",
     "./ov-session": "./ov-session.js",
     "./ov-guest-ask": "./ov-guest-ask.js",

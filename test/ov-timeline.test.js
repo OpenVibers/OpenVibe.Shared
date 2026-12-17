@@ -1,0 +1,65 @@
+'use strict';
+// ov-timeline's pure mapping (M22, plan-dvr §1/§4): wall-clock segments, gap/tail pinning, marker
+// snapping, sprite cells, share links and labels. The DOM behaviour is ov-timeline-chrome.test.js.
+const assert = require('assert');
+const T = require('../ov-timeline');
+
+const min = 60000;
+const start = 1765938000000;
+const tl = {
+    start,
+    ranges: [
+        { from: start, to: start + 10 * min, source: 'disk' },
+        { from: start + 12 * min, to: start + 30 * min, source: 'ram' },
+    ],
+    liveEdge: start + 30 * min,
+    windowEnd: start + 32 * min,
+    markers: [
+        { at: start + 5 * min, label: 'Chat peak', kind: 'peak' },
+        { at: start + 20 * min, label: 'Clip', kind: 'clip' },
+    ],
+    thumbs: { url: '/sprite.jpg', cols: 10, rows: 6, cellW: 160, cellH: 90, stepSec: 30, from: start },
+};
+
+const seg = T.segments(tl);
+assert.strictEqual(seg.ranges.length, 2);
+assert.deepStrictEqual(seg.gaps, [{ from: start + 10 * min, to: start + 12 * min }], 'the restart gap');
+assert.deepStrictEqual(seg.tail, { from: start + 30 * min, to: start + 32 * min }, 'the not-yet-available tail');
+
+assert.ok(T.seekable(seg, start + 11 * min) === false, 'a gap is not watchable');
+assert.ok(T.seekable(seg, start + 31 * min) === false, 'the tail is not watchable');
+assert.strictEqual(T.pinSeekable(seg, start + 11 * min + 30000), start + 12 * min, 'a seek past the middle of a gap pins forward');
+assert.strictEqual(T.pinSeekable(seg, start + 11 * min), start + 10 * min, 'dead centre of a gap pins back (the nearer-or-earlier edge)');
+assert.strictEqual(T.pinSeekable(seg, start + 10 * min + 30000), start + 10 * min, 'a seek just past a range pins back');
+assert.strictEqual(T.pinSeekable(seg, start + 31 * min), seg.liveEdge, 'a seek into the tail lands on the live edge, never beyond');
+
+assert.strictEqual(T.snapTo(start + 5 * min + 4000, tl.markers, 5000).label, 'Chat peak');
+assert.strictEqual(T.snapTo(start + 5 * min + 9000, tl.markers, 5000), null, 'too far to snap');
+
+assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 61 * 1000), { url: '/sprite.jpg', x: 320, y: 0, w: 160, h: 90 }, 'two steps in: third cell');
+assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 310 * 1000), { url: '/sprite.jpg', x: 0, y: 90, w: 160, h: 90 }, 'ten steps in: wraps to the second row');
+assert.strictEqual(T.thumbCell(null, start), null);
+assert.strictEqual(T.thumbCell({}, start), null);
+
+assert.strictEqual(T.shareUrlFor(start, 'https://openvibe.live/@alex?x=1#frag'), `https://openvibe.live/@alex?x=1&t=${new Date(start).toISOString()}`, 'share replaces t, keeps the rest, drops the hash, unencoded like the plan');
+assert.strictEqual(T.shareUrlFor(start, 'https://openvibe.live/@alex?t=old'), `https://openvibe.live/@alex?t=${new Date(start).toISOString()}`, 'an old t is replaced, not doubled');
+
+assert.match(T.clock(start), /^\d{2}:\d{2}:\d{2}$/);
+assert.strictEqual(T.behindLabel(start, start), 'live');
+assert.strictEqual(T.behindLabel(start, start + 45000), '45 s behind');
+assert.strictEqual(T.behindLabel(start, start + 12 * min), '12 min behind');
+assert.strictEqual(T.behindLabel(start, start + 125 * min), '2 h 5 min behind');
+
+// Merging and degenerate timelines stay sane.
+const merged = T.segments({ start, ranges: [{ from: start, to: start + 5 * min }, { from: start + 3 * min, to: start + 9 * min }], liveEdge: start + 9 * min });
+assert.strictEqual(merged.ranges.length, 1, 'overlapping ranges merge');
+assert.strictEqual(merged.gaps.length, 0);
+const empty = T.segments({});
+assert.ok(empty.end > empty.start && Number.isFinite(empty.liveEdge), 'an empty timeline still has a window');
+assert.strictEqual(T.pinSeekable(empty, 123), empty.start, 'nowhere to land pins to the start');
+
+const fx = T.fixture(start + 47 * min);
+assert.strictEqual(fx.ranges.length, 3, 'the fixture has disk, earlier and ram ranges');
+assert.ok(T.segments(fx).gaps.length >= 1 && T.segments(fx).tail, 'the fixture shows a gap and a tail');
+
+console.log('ov-timeline: segments, gaps, tail pinning, snapping, sprite cells, share links, labels');

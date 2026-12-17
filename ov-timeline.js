@@ -1,0 +1,523 @@
+'use strict';
+/**
+ * openvibe-shared/ov-timeline — the one seek control for a live stream (plan-dvr §4, M22, 12-17).
+ *
+ * One coordinate system (plan §1): every moment is a UTC wall-clock time in epoch milliseconds.
+ * The host feeds the control a timeline and a position; the control never guesses media time.
+ *
+ *   const tl = OpenVibeTimeline.create(el, {
+ *       timeline: {
+ *           start: 1765938000000,                       // the stream's first moment
+ *           ranges: [{ from, to, source? }, ...],       // what can be watched (ram | disk | earlier)
+ *           liveEdge: 1765941600000,                    // the newest watchable moment
+ *           windowEnd: 1765941900000,                   // optional: where the bar's scale ends (the tail past it is drawn apart)
+ *           markers: [{ at, label, kind? }, ...],       // clip | peak | topic | mine
+ *           thumbs: { url, cols, rows, cellW, cellH, stepSec, from },  // hover sprite, one cell per stepSec
+ *       },
+ *       position: 1765940000000,
+ *       onSeek(atMs, how),                // 'scrub' | 'key' | 'button'
+ *       onAction(action, atMs, extra),    // 'golive' | 'back10' | 'start' | 'share' (extra = url) | 'catchup' (extra = on)
+ *       shareUrl(atMs),                   // optional; default adds ?t=<ISO> to the page URL (plan §1)
+ *       thumbAt(atMs),                    // optional override: { url, x, y, w, h } in sprite px
+ *       snapMs: 5000,                     // touch scrub snaps to a marker within this many ms
+ *   });
+ *   tl.setTimeline(next); tl.setPosition(ms); tl.seek(ms); tl.destroy();
+ *   const detach = tl.bindVideo(video, { startMs });   // a <video> adapter: currentTime <-> wall clock
+ *
+ * The bar draws the available ranges; gaps (restarts) are hatched and cannot be landed in — a seek into a
+ * gap pins to the nearest available edge; the not-yet-available tail past the newest range is dashed apart
+ * and never landable. Hover (or a touch drag) shows the thumbnail and the wall-clock time; touch scrubbing
+ * snaps to markers. Controls: Start from the beginning, −10 s, catch-up at 1.1× until live, Go live, and
+ * share at this moment (the plan's ?t= form). Pure helpers (segments, snapping, labels) are exported for
+ * tests and for hosts that draw their own bar.
+ *
+ * Cost: pointer work is rAF-throttled to one paint; the playhead and the played fill move by transform/
+ * width on a handful of nodes (ranges and markers are rebuilt only when the timeline itself changes).
+ */
+(function (root) {
+    const CSS = `
+.ovtl { font: inherit; color: var(--text-primary, #e6edf7); box-sizing: border-box; }
+.ovtl *, .ovtl *::before, .ovtl *::after { box-sizing: border-box; }
+.ovtl-trackwrap { position: relative; padding: 74px 2px 0; }
+.ovtl-track { position: relative; height: 28px; margin: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted, #7386a3) 16%, transparent); cursor: pointer; touch-action: none; outline-offset: 4px; }
+.ovtl-track:focus-visible { outline: 2px solid var(--accent, #3b82f6); }
+.ovtl-seg { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); border-radius: 999px; overflow: hidden; }
+.ovtl-seg.is-range { background: color-mix(in srgb, var(--accent, #3b82f6) 42%, transparent); }
+.ovtl-seg.is-range[data-source=ram] { background: color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); }
+.ovtl-seg.is-gap { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--text-muted, #7386a3) 55%, transparent) 0 3px, transparent 3px 8px); height: 6px; opacity: .7; }
+.ovtl-seg.is-tail { background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--text-muted, #7386a3) 35%, transparent) 5px 6px); border: 1px dashed color-mix(in srgb, var(--text-muted, #7386a3) 60%, transparent); height: 8px; }
+.ovtl-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--accent-strong, var(--accent, #2563eb)), var(--accent, #3b82f6)); transform-origin: 0 50%; border-radius: 999px; }
+.ovtl-marker { position: absolute; top: 50%; width: 5px; height: 16px; margin-left: -2.5px; transform: translateY(-50%); border-radius: 3px; background: var(--text-secondary, #9fb2cc); pointer-events: none; }
+.ovtl-marker[data-kind=clip] { background: var(--accent, #3b82f6); }
+.ovtl-marker[data-kind=peak] { background: var(--warning, #e8a33d); }
+.ovtl-marker[data-kind=topic] { background: var(--info, #38bdf8); }
+.ovtl-marker[data-kind=mine] { background: #f472b6; }
+.ovtl-head { position: absolute; top: 50%; width: 18px; height: 18px; margin-left: -9px; transform: translateY(-50%); border-radius: 50%; background: var(--accent, #3b82f6); border: 3px solid var(--bg-card, #131c2e); box-shadow: 0 2px 8px rgba(0,0,0,.45); pointer-events: none; transition: scale var(--ov-dur-1, .12s) ease; }
+.ovtl.is-scrubbing .ovtl-head { scale: 1.3; }
+.ovtl-preview { position: absolute; left: 0; bottom: calc(100% + 8px); width: 168px; margin-left: -84px; border-radius: 12px; overflow: hidden; background: var(--bg-card, #131c2e); border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); box-shadow: 0 18px 50px rgba(0,0,0,.4); opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))) scale(.97); pointer-events: none; transition: opacity var(--ov-dur-2, .16s) ease, transform var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2,.9,.3,1)); z-index: 3; }
+.ovtl-preview.is-show { opacity: 1; transform: none; }
+.ovtl-thumb { height: 94px; background-color: #0a0f1c; background-repeat: no-repeat; }
+.ovtl-preview-t { padding: 6px 10px 8px; font-size: 12.5px; line-height: 1.35; }
+.ovtl-preview-t b { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ovtl-preview-t span { color: var(--text-muted, #7386a3); }
+.ovtl-times { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 6px 0; font-size: 12.5px; color: var(--text-muted, #7386a3); font-variant-numeric: tabular-nums; }
+.ovtl-behind { color: var(--warning, #e8a33d); font-weight: 700; }
+.ovtl-behind.is-live { color: #f87171; }
+.ovtl-controls { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.ovtl-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--border, #26344d) 75%, transparent); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); color: var(--text-primary, #e6edf7); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color var(--ov-dur-1, .12s) ease, transform var(--ov-dur-1, .12s) ease; }
+.ovtl-btn svg { width: 19px; height: 19px; flex: none; }
+.ovtl-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent); }
+.ovtl-btn:active:not(:disabled) { transform: scale(.97); }
+.ovtl-btn:disabled { opacity: .42; cursor: default; }
+.ovtl-btn[aria-pressed=true] { background: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); color: var(--on-accent, #fff); }
+.ovtl-btn.is-golive { margin-left: auto; }
+.ovtl-btn.is-golive:not(:disabled) { border-color: color-mix(in srgb, #f87171 60%, transparent); }
+.ovtl-dot { width: 8px; height: 8px; border-radius: 50%; background: #f87171; flex: none; }
+.ovtl-btn.is-golive:disabled .ovtl-dot { background: var(--text-muted, #7386a3); }
+.ovtl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, html[data-ov-motion=off] .ovtl-btn { transition: none; animation: none; }
+@media (max-width: 560px) {
+    .ovtl-btn { padding: 8px 11px; }
+    .ovtl-btn .ovtl-btn-t { display: none; }
+    .ovtl-btn.is-golive .ovtl-btn-t { display: inline; }
+    .ovtl-preview { width: 150px; margin-left: -75px; }
+    .ovtl-thumb { height: 84px; }
+}
+`;
+    function styles() {
+        if (document.getElementById('ovt-timeline-css')) return;
+        const st = document.createElement('style');
+        st.id = 'ovt-timeline-css';
+        st.textContent = CSS;
+        (document.head || document.documentElement).appendChild(st);
+    }
+
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const pad2 = (n) => String(n).padStart(2, '0');
+
+    /** Wall-clock label: 07:40:12 in the viewer's own timezone. */
+    function clock(ms, withSeconds = true) {
+        const d = new Date(ms);
+        const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+        return withSeconds ? `${hm}:${pad2(d.getSeconds())}` : hm;
+    }
+
+    /** How far behind the live edge a moment is: 0 → 'live'; else '12 min behind' / '45 s behind' / '2 h 5 min behind'. */
+    function behindLabel(posMs, liveEdgeMs) {
+        const s = Math.round((liveEdgeMs - posMs) / 1000);
+        if (s <= 1) return 'live';
+        if (s < 90) return `${s} s behind`;
+        const m = Math.round(s / 60);
+        if (m < 60) return `${m} min behind`;
+        const h = Math.floor(m / 60);
+        return `${h} h ${m % 60} min behind`;
+    }
+
+    function normRanges(timeline) {
+        const ranges = (timeline.ranges || [])
+            .map((r) => ({ from: +r.from, to: +r.to, source: r.source || '' }))
+            .filter((r) => Number.isFinite(r.from) && Number.isFinite(r.to) && r.to > r.from)
+            .sort((a, b) => a.from - b.from);
+        const merged = [];
+        for (const r of ranges) {
+            const last = merged[merged.length - 1];
+            if (last && r.from <= last.to) { if (r.to > last.to) last.to = r.to; }
+            else merged.push({ ...r });
+        }
+        return merged;
+    }
+
+    /**
+     * The bar's geometry from a timeline: the window, the watchable ranges, the gaps between them, and the
+     * not-yet-available tail (past the newest range, to windowEnd when the host draws the scale beyond the
+     * live edge). Pure: hosts and tests can draw the same bar elsewhere.
+     */
+    function segments(timeline) {
+        const t = timeline || {};
+        const ranges = normRanges(t);
+        const start = Number.isFinite(+t.start) ? +t.start : (ranges[0] ? ranges[0].from : 0);
+        const lastTo = ranges.length ? ranges[ranges.length - 1].to : start;
+        const liveEdge = Number.isFinite(+t.liveEdge) ? +t.liveEdge : lastTo;
+        const end = Math.max(lastTo, liveEdge, Number.isFinite(+t.windowEnd) ? +t.windowEnd : 0, start + 1);
+        const gaps = [];
+        let cursor = start;
+        for (const r of ranges) {
+            if (r.from > cursor) gaps.push({ from: cursor, to: r.from });
+            cursor = Math.max(cursor, r.to);
+        }
+        const tail = end > lastTo ? { from: lastTo, to: end } : null;
+        return { start, end, liveEdge, ranges, gaps, tail };
+    }
+
+    /** Is this moment watchable in the segments? The tail and the gaps are not. */
+    function seekable(seg, at) {
+        return seg.ranges.some((r) => at >= r.from && at <= r.to);
+    }
+
+    /** Pin a moment to where it can actually be watched: inside a gap → the nearer edge; in the tail → the live edge. */
+    function pinSeekable(seg, at) {
+        if (!seg.ranges.length) return clamp(at, seg.start, seg.liveEdge);
+        if (seekable(seg, at)) return at;
+        let best = null, bestD = Infinity;
+        for (const r of seg.ranges) for (const edge of [r.from, r.to]) {
+            const d = Math.abs(edge - at);
+            if (d < bestD) { bestD = d; best = edge; }
+        }
+        return clamp(best, seg.start, Math.max(seg.liveEdge, best));
+    }
+
+    /** The marker a scrub is within radius of, or null. Touch scrubbing snaps to it (haptic-style). */
+    function snapTo(at, markers, radiusMs) {
+        let best = null, bestD = Infinity;
+        for (const m of markers || []) {
+            const d = Math.abs(m.at - at);
+            if (d <= radiusMs && d < bestD) { bestD = d; best = m; }
+        }
+        return best;
+    }
+
+    /** Sprite cell for a moment: index by stepSec from thumbs.from, row-major over cols×rows. */
+    function thumbCell(thumbs, at) {
+        if (!thumbs || !thumbs.url) return null;
+        const step = (thumbs.stepSec || 10) * 1000;
+        const from = Number.isFinite(+thumbs.from) ? +thumbs.from : at;
+        const i = Math.max(0, Math.floor((at - from) / step));
+        const cols = thumbs.cols || 1;
+        const cx = i % cols, cy = Math.floor(i / cols);
+        return { url: thumbs.url, x: cx * (thumbs.cellW || 160), y: cy * (thumbs.cellH || 90), w: thumbs.cellW || 160, h: thumbs.cellH || 90 };
+    }
+
+    /** The share-at-this-moment link (plan §1): the page URL with ?t=<ISO instant>, an existing t replaced. */
+    function shareUrlFor(atMs, base) {
+        const url = new URL(base || (typeof location !== 'undefined' ? location.href : 'https://openvibe.live/'));
+        const iso = new Date(atMs).toISOString();
+        url.searchParams.set('t', iso);
+        url.hash = '';
+        return url.toString().replace(encodeURIComponent(iso), iso);
+    }
+
+    const ICONS = {
+        start: '<path d="M3.8 12.1a8.3 8.3 0 1 0 2.5-5.9L3.8 8.5M3.8 4.2v4.2h4.2M12 7.9v4.3l3.1 1.9"/>',
+        back: '<path d="M11 5.5 5.5 12 11 18.5M19 5.5 13.5 12 19 18.5"/>',
+        fast: '<path d="M4 6.4v11.2L11.6 12ZM13.1 6.4v11.2L20.7 12Z"/>',
+        share: '<path d="M20 4 3.5 10.8l6.6 3.1 3.1 6.6Z"/><path d="M10.1 13.9l9.9-9.9"/>',
+    };
+    const svg = (paths, size = 19) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+    function fixture(now = Date.now()) {
+        const start = now - 47 * 60 * 1000;
+        const gapFrom = start + 18 * 60 * 1000, gapTo = gapFrom + 3 * 60 * 1000;
+        const liveEdge = now - 4000;
+        return {
+            start,
+            ranges: [
+                { from: start, to: gapFrom, source: 'disk' },
+                { from: gapTo, to: liveEdge - 5 * 60 * 1000, source: 'earlier' },
+                { from: liveEdge - 4 * 60 * 1000, to: liveEdge, source: 'ram' },
+            ],
+            liveEdge,
+            windowEnd: liveEdge + 90 * 1000,
+            markers: [
+                { at: start + 6 * 60 * 1000, label: 'Welcome back intro', kind: 'topic' },
+                { at: start + 12 * 60 * 1000, label: 'Chat peak', kind: 'peak' },
+                { at: gapTo + 4 * 60 * 1000, label: 'Clip: the comeback', kind: 'clip' },
+                { at: liveEdge - 2 * 60 * 1000, label: 'My marker', kind: 'mine' },
+            ],
+            thumbs: { url: '', cols: 12, rows: 8, cellW: 160, cellH: 90, stepSec: 30, from: start },
+        };
+    }
+
+    function create(host, opts = {}) {
+        styles();
+        const labels = {
+            start: 'Start from the beginning', back10: 'Back 10 seconds', catchup: 'Catch up', golive: 'Go live',
+            share: 'Share at this moment', seek: 'Seek', live: 'Live', behind: null,
+            ...(opts.labels || {}),
+        };
+        let seg = segments(opts.timeline || {});
+        let markers = (opts.timeline && opts.timeline.markers) || [];
+        let thumbs = (opts.timeline && opts.timeline.thumbs) || null;
+        let position = clamp(+(opts.position) || seg.liveEdge, seg.start, Math.max(seg.liveEdge, seg.start));
+        let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false;
+        const seekHooks = [];
+
+        const root = el('div', 'ovtl');
+        const wrap = el('div', 'ovtl-trackwrap');
+        const track = el('div', 'ovtl-track');
+        track.setAttribute('role', 'slider');
+        track.setAttribute('tabindex', '0');
+        track.setAttribute('aria-label', labels.seek);
+        const preview = el('div', 'ovtl-preview');
+        preview.setAttribute('aria-hidden', 'true');
+        const thumbEl = el('div', 'ovtl-thumb');
+        const pTitle = el('b');
+        const pSub = el('span');
+        const pText = el('div', 'ovtl-preview-t');
+        pText.append(pTitle, pSub);
+        preview.append(thumbEl, pText);
+        const times = el('div', 'ovtl-times');
+        const tStart = el('span', 'ovtl-t0');
+        const tBehind = el('span', 'ovtl-behind');
+        const tEnd = el('span', 'ovtl-t1');
+        times.append(tStart, tBehind, tEnd);
+        const controls = el('div', 'ovtl-controls');
+        const mkBtn = (cls, icon, text, title) => {
+            const b = el('button', `ovtl-btn ${cls}`);
+            b.type = 'button';
+            b.setAttribute('aria-label', title);
+            b.title = text;
+            if (icon) b.insertAdjacentHTML('beforeend', svg(ICONS[icon]));
+            const s = el('span', 'ovtl-btn-t', text);
+            b.appendChild(s);
+            return b;
+        };
+        const btnStart = mkBtn('', 'start', labels.start, labels.start);
+        const btnBack = mkBtn('', 'back', '−10s', labels.back10);
+        const btnCatch = mkBtn('', 'fast', `${labels.catchup} 1.1×`, `${labels.catchup} at 1.1× until live`);
+        btnCatch.setAttribute('aria-pressed', 'false');
+        const btnLive = mkBtn('is-golive', null, labels.golive, labels.golive);
+        btnLive.querySelector('.ovtl-btn-t').before(el('span', 'ovtl-dot'));
+        const btnShare = mkBtn('', 'share', 'Share', labels.share);
+        controls.append(btnStart, btnBack, btnCatch, btnLive, btnShare);
+        wrap.append(preview, track, times);
+        root.append(wrap, controls);
+        host.appendChild(root);
+
+        const pct = (at) => ((clamp(at, seg.start, seg.end) - seg.start) / Math.max(1, seg.end - seg.start)) * 100;
+        const atForPct = (p) => seg.start + (clamp(p, 0, 100) / 100) * (seg.end - seg.start);
+
+        let segEls = [], fillEls = [], head = null;
+        function drawSegments() {
+            for (const n of track.querySelectorAll('.ovtl-seg,.ovtl-marker,.ovtl-head')) n.remove();
+            segEls = []; fillEls = [];
+            const put = (cls, from, to, attrs = {}) => {
+                const d = el('div', `ovtl-seg ${cls}`);
+                d.style.left = `${pct(from)}%`;
+                d.style.width = `${Math.max(0, pct(to) - pct(from))}%`;
+                for (const [k, v] of Object.entries(attrs)) d.dataset[k] = v;
+                track.appendChild(d);
+                segEls.push({ el: d, from, to });
+                return d;
+            };
+            const base = el('div', 'ovtl-seg is-gap');
+            base.style.left = '0%'; base.style.width = '100%';
+            track.appendChild(base);
+            for (const r of seg.ranges) {
+                const d = put('is-range', r.from, r.to, r.source ? { source: r.source } : {});
+                const fill = el('div', 'ovtl-fill');
+                d.appendChild(fill);
+                fillEls.push({ el: fill, from: r.from, to: r.to });
+            }
+            for (const g of seg.gaps) put('is-gap', g.from, g.to);
+            if (seg.tail) put('is-tail', seg.tail.from, seg.tail.to);
+            for (const m of markers) {
+                const tick = el('span', 'ovtl-marker');
+                tick.style.left = `${pct(m.at)}%`;
+                if (m.kind) tick.dataset.kind = m.kind;
+                if (m.label) tick.title = m.label;
+                track.appendChild(tick);
+            }
+            head = el('div', 'ovtl-head');
+            track.appendChild(head);
+            tStart.textContent = clock(seg.start, false);
+            tEnd.textContent = labels.live;
+        }
+
+        function paintPosition() {
+            const at = scrubbing && scrubAt != null ? scrubAt : position;
+            if (head) head.style.left = `${pct(at)}%`;
+            for (const f of fillEls) {
+                const k = clamp((at - f.from) / Math.max(1, f.to - f.from), 0, 1);
+                f.el.style.transform = `scaleX(${k})`;
+            }
+            const behind = seg.liveEdge - at;
+            tBehind.textContent = behind <= 1000 ? labels.live : behindLabel(at, seg.liveEdge);
+            tBehind.classList.toggle('is-live', behind <= 1000);
+            track.setAttribute('aria-valuemin', String(seg.start));
+            track.setAttribute('aria-valuemax', String(seg.liveEdge));
+            track.setAttribute('aria-valuenow', String(Math.round(at)));
+            track.setAttribute('aria-valuetext', `${clock(at)}, ${behindLabel(at, seg.liveEdge)}`);
+            btnLive.disabled = behind <= 1000;
+            btnCatch.disabled = behind <= 1000;
+            if (catchUp && behind <= 1000) setCatchUp(false);
+            const first = seg.ranges[0];
+            btnStart.disabled = !first || at <= first.from + 250;
+        }
+
+        function emitSeek(at, how) {
+            const pinned = pinSeekable(seg, at);
+            position = pinned;
+            if (opts.onSeek) opts.onSeek(pinned, how);
+            for (const h of seekHooks) { try { h(pinned, how); } catch { /* a host hook must not break the seek */ } }
+            paintPosition();
+            return pinned;
+        }
+
+        function setCatchUp(on) {
+            catchUp = !!on;
+            btnCatch.setAttribute('aria-pressed', catchUp ? 'true' : 'false');
+            if (opts.onAction) opts.onAction('catchup', position, catchUp);
+        }
+
+        btnLive.addEventListener('click', () => { emitSeek(seg.liveEdge, 'button'); if (opts.onAction) opts.onAction('golive', position); });
+        btnBack.addEventListener('click', () => { emitSeek(position - 10000, 'button'); if (opts.onAction) opts.onAction('back10', position); });
+        btnStart.addEventListener('click', () => { const f = seg.ranges[0]; if (f) emitSeek(f.from, 'button'); if (opts.onAction) opts.onAction('start', position); });
+        btnCatch.addEventListener('click', () => { if (!btnCatch.disabled) setCatchUp(!catchUp); });
+        btnShare.addEventListener('click', async () => {
+            const url = opts.shareUrl ? opts.shareUrl(position) : shareUrlFor(position);
+            if (opts.onShare) opts.onShare(url, position);
+            else if (navigator.clipboard && navigator.clipboard.writeText) {
+                try {
+                    await navigator.clipboard.writeText(url);
+                    const s = btnShare.querySelector('.ovtl-btn-t');
+                    const was = s.textContent;
+                    s.textContent = 'Link copied';
+                    setTimeout(() => { s.textContent = was; }, 1600);
+                } catch { /* the host owns failures; the action still reports */ }
+            }
+            if (opts.onAction) opts.onAction('share', position, url);
+        });
+
+        function thumbFor(at) {
+            if (opts.thumbAt) return opts.thumbAt(at);
+            return thumbCell(thumbs, at);
+        }
+        function showPreview(at, xPx) {
+            const inTail = seg.tail && at > seg.tail.from;
+            const cell = inTail ? null : thumbFor(at);
+            if (cell && cell.url) {
+                const dispW = thumbEl.clientWidth || 168;
+                const scale = dispW / (cell.w || 160);
+                const cols = thumbs ? thumbs.cols : 1, rows = thumbs ? thumbs.rows : 1;
+                thumbEl.style.backgroundImage = `url("${cell.url}")`;
+                thumbEl.style.backgroundSize = `${Math.round(cols * dispW)}px ${Math.round(rows * scale * (cell.h || 90))}px`;
+                thumbEl.style.backgroundPositionX = `${-cell.x * scale}px`;
+                thumbEl.style.backgroundPositionY = `${-cell.y * scale}px`;
+                thumbEl.style.display = '';
+            } else {
+                thumbEl.style.backgroundImage = '';
+                thumbEl.style.display = 'none';
+            }
+            const nearMarker = snapTo(at, markers, opts.snapMs || 5000);
+            pTitle.textContent = clock(at);
+            pSub.textContent = inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge);
+            const r = wrap.getBoundingClientRect();
+            const x = clamp(xPx, 92, Math.max(92, r.width - 92));
+            preview.style.left = `${x}px`;
+            preview.classList.add('is-show');
+        }
+        function hidePreview() { preview.classList.remove('is-show'); }
+
+        let raf = 0, pendingX = null, pendingPointer = null;
+        function schedulePaint(xPx, pointer) {
+            pendingX = xPx; pendingPointer = pointer;
+            if (raf) return;
+            raf = requestAnimationFrame(() => {
+                raf = 0;
+                if (destroyed) return;
+                const x = pendingX, pointerType = pendingPointer;
+                const r = track.getBoundingClientRect();
+                if (!r.width) return;
+                let at = atForPct(((x - r.left) / r.width) * 100);
+                let snapped = null;
+                if (scrubbing) {
+                    // A snap you have to hit within a second of time is no snap on a phone (5 s is under a
+                    // pixel of track): the radius is the wider of snapMs and 14 px of the track.
+                    const radius = Math.max(opts.snapMs || 5000, ((seg.end - seg.start) * 14) / Math.max(1, r.width));
+                    snapped = snapTo(at, markers, radius);
+                    if (snapped) at = snapped.at;
+                    if (pointerType === 'touch' && snapped !== snappedTo && navigator.vibrate) navigator.vibrate(6);
+                    snappedTo = snapped;
+                    scrubAt = clamp(at, seg.start, seg.end);
+                    paintPosition();
+                }
+                showPreview(at, x - wrap.getBoundingClientRect().left);
+            });
+        }
+
+        track.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button > 0) return;
+            scrubbing = true; snappedTo = null;
+            root.classList.add('is-scrubbing');
+            try { track.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
+            schedulePaint(e.clientX, e.pointerType);
+            e.preventDefault();
+        });
+        track.addEventListener('pointermove', (e) => {
+            if (scrubbing) schedulePaint(e.clientX, e.pointerType);
+            else if (e.pointerType === 'mouse') schedulePaint(e.clientX, e.pointerType);
+        });
+        const endScrub = (commit) => {
+            if (!scrubbing) return;
+            const at = scrubAt;
+            scrubbing = false; scrubAt = null; snappedTo = null;
+            root.classList.remove('is-scrubbing');
+            hidePreview();
+            if (commit && at != null) emitSeek(at, 'scrub');
+            else paintPosition();
+        };
+        track.addEventListener('pointerup', () => endScrub(true));
+        track.addEventListener('pointercancel', () => endScrub(false));
+        track.addEventListener('pointerleave', () => { if (!scrubbing) hidePreview(); });
+        track.addEventListener('keydown', (e) => {
+            const step = e.shiftKey ? 60000 : 10000;
+            let target = null;
+            if (e.key === 'ArrowLeft') target = position - step;
+            else if (e.key === 'ArrowRight') target = position + step;
+            else if (e.key === 'Home') target = seg.ranges[0] ? seg.ranges[0].from : seg.start;
+            else if (e.key === 'End') target = seg.liveEdge;
+            else if (e.key === 'PageDown') target = position - (seg.end - seg.start) / 10;
+            else if (e.key === 'PageUp') target = position + (seg.end - seg.start) / 10;
+            if (target == null) return;
+            e.preventDefault();
+            emitSeek(target, 'key');
+        });
+
+        drawSegments();
+        paintPosition();
+
+        return {
+            setTimeline(timeline) {
+                seg = segments(timeline || {});
+                markers = (timeline && timeline.markers) || [];
+                thumbs = (timeline && timeline.thumbs) || null;
+                position = clamp(position, seg.start, Math.max(seg.liveEdge, seg.start));
+                drawSegments();
+                paintPosition();
+            },
+            setPosition(ms) {
+                position = clamp(+ms || position, seg.start, Math.max(seg.liveEdge, seg.start));
+                if (!scrubbing) paintPosition();
+            },
+            seek(ms, how = 'api') { return emitSeek(+ms, how); },
+            position: () => position,
+            segments: () => seg,
+            bindVideo(video, { startMs } = {}) {
+                const base = Number.isFinite(+startMs) ? +startMs : seg.start;
+                const api = this;
+                const onTime = () => { if (!scrubbing) api.setPosition(base + video.currentTime * 1000); };
+                const hook = (at) => { try { video.currentTime = Math.max(0, (at - base) / 1000); } catch { /* metadata not ready */ } };
+                seekHooks.push(hook);
+                video.addEventListener('timeupdate', onTime);
+                return () => {
+                    video.removeEventListener('timeupdate', onTime);
+                    const i = seekHooks.indexOf(hook);
+                    if (i >= 0) seekHooks.splice(i, 1);
+                };
+            },
+            destroy() {
+                destroyed = true;
+                if (raf) cancelAnimationFrame(raf);
+                root.remove();
+            },
+        };
+    }
+
+    const api = {
+        create, segments, normRanges, seekable, pinSeekable, snapTo, thumbCell, shareUrlFor,
+        clock, behindLabel, fixture,
+    };
+    root.OpenVibeTimeline = api;
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
