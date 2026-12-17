@@ -45,6 +45,9 @@ assert.strictEqual(T.shareUrlFor(start, 'https://openvibe.live/@alex?x=1#frag'),
 assert.strictEqual(T.shareUrlFor(start, 'https://openvibe.live/@alex?t=old'), `https://openvibe.live/@alex?t=${new Date(start).toISOString()}`, 'an old t is replaced, not doubled');
 
 assert.match(T.clock(start), /^\d{2}:\d{2}:\d{2}$/);
+assert.strictEqual(T.elapsed(0), '0:00');
+assert.strictEqual(T.elapsed(12 * min + 34000), '12:34');
+assert.strictEqual(T.elapsed(3723000), '1:02:03');
 assert.strictEqual(T.behindLabel(start, start), 'live');
 assert.strictEqual(T.behindLabel(start, start + 45000), '45 s behind');
 assert.strictEqual(T.behindLabel(start, start + 12 * min), '12 min behind');

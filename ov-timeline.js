@@ -42,8 +42,8 @@
 .ovtl-track { position: relative; height: 28px; margin: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted, #7386a3) 16%, transparent); cursor: pointer; touch-action: none; outline-offset: 4px; }
 .ovtl-track:focus-visible { outline: 2px solid var(--accent, #3b82f6); }
 .ovtl-seg { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); border-radius: 999px; overflow: hidden; }
-.ovtl-seg.is-range { background: color-mix(in srgb, var(--accent, #3b82f6) 42%, transparent); }
-.ovtl-seg.is-range[data-source=ram] { background: color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); }
+.ovtl-seg.is-range { background: color-mix(in srgb, var(--accent, #3b82f6) 34%, var(--bg-card, #131c2e)); }
+.ovtl-seg.is-range[data-source=ram] { background: color-mix(in srgb, var(--accent, #3b82f6) 46%, var(--bg-card, #131c2e)); }
 .ovtl-seg.is-gap { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--text-muted, #7386a3) 55%, transparent) 0 3px, transparent 3px 8px); height: 6px; opacity: .7; }
 .ovtl-seg.is-tail { background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--text-muted, #7386a3) 35%, transparent) 5px 6px); border: 1px dashed color-mix(in srgb, var(--text-muted, #7386a3) 60%, transparent); height: 8px; }
 .ovtl-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--accent-strong, var(--accent, #2563eb)), var(--accent, #3b82f6)); transform-origin: 0 50%; border-radius: 999px; }
@@ -57,6 +57,9 @@
 .ovtl-preview { position: absolute; left: 0; bottom: calc(100% + 8px); width: 168px; margin-left: -84px; border-radius: 12px; overflow: hidden; background: var(--bg-card, #131c2e); border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); box-shadow: 0 18px 50px rgba(0,0,0,.4); opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))) scale(.97); pointer-events: none; transition: opacity var(--ov-dur-2, .16s) ease, transform var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2,.9,.3,1)); z-index: 3; }
 .ovtl-preview.is-show { opacity: 1; transform: none; }
 .ovtl-thumb { height: 94px; background-color: #0a0f1c; background-repeat: no-repeat; }
+.ovtl-thumb.is-empty { display: grid; place-items: center; background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); color: var(--text-muted, #7386a3); }
+.ovtl-thumb.is-empty svg { width: 34px; height: 34px; opacity: .55; }
+.ovtl-thumb:not(.is-empty) svg { display: none; }
 .ovtl-preview-t { padding: 6px 10px 8px; font-size: 12.5px; line-height: 1.35; }
 .ovtl-preview-t b { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ovtl-preview-t span { color: var(--text-muted, #7386a3); }
@@ -73,13 +76,14 @@
 .ovtl-btn.is-golive { margin-left: auto; }
 .ovtl-btn.is-golive:not(:disabled) { border-color: color-mix(in srgb, #f87171 60%, transparent); }
 .ovtl-dot { width: 8px; height: 8px; border-radius: 50%; background: #f87171; flex: none; }
+/* In a player the controls are compact icon buttons (tooltips carry the words); the labelled row is the
+   sheet/menu form (compact: false). Go live always keeps its word beside the dot. */
+.ovtl.is-compact .ovtl-btn .ovtl-btn-t { display: none; }
+.ovtl.is-compact .ovtl-btn.is-golive .ovtl-btn-t { display: inline; }
 .ovtl-btn.is-golive:disabled .ovtl-dot { background: var(--text-muted, #7386a3); }
 .ovtl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, html[data-ov-motion=off] .ovtl-btn { transition: none; animation: none; }
 @media (max-width: 560px) {
-    .ovtl-btn { padding: 8px 11px; }
-    .ovtl-btn .ovtl-btn-t { display: none; }
-    .ovtl-btn.is-golive .ovtl-btn-t { display: inline; }
     .ovtl-preview { width: 150px; margin-left: -75px; }
     .ovtl-thumb { height: 84px; }
 }
@@ -100,6 +104,13 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         const d = new Date(ms);
         const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
         return withSeconds ? `${hm}:${pad2(d.getSeconds())}` : hm;
+    }
+
+    /** Elapsed since the window opened: 0:00, 12:34, 1:02:03. */
+    function elapsed(ms) {
+        const s = Math.max(0, Math.round(ms / 1000));
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+        return h ? `${h}:${pad2(m)}:${pad2(sec)}` : `${m}:${pad2(sec)}`;
     }
 
     /** How far behind the live edge a moment is: 0 → 'live'; else '12 min behind' / '45 s behind' / '2 h 5 min behind'. */
@@ -242,7 +253,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false;
         const seekHooks = [];
 
-        const root = el('div', 'ovtl');
+        const root = el('div', 'ovtl' + (opts.compact === false ? '' : ' is-compact'));
         const wrap = el('div', 'ovtl-trackwrap');
         const track = el('div', 'ovtl-track');
         track.setAttribute('role', 'slider');
@@ -250,7 +261,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         track.setAttribute('aria-label', labels.seek);
         const preview = el('div', 'ovtl-preview');
         preview.setAttribute('aria-hidden', 'true');
-        const thumbEl = el('div', 'ovtl-thumb');
+        const thumbEl = el('div', 'ovtl-thumb is-empty', '');
+        thumbEl.innerHTML = svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9.5h18M3 14.5h18M7.5 5v14M16.5 5v14"/>', 34);
         const pTitle = el('b');
         const pSub = el('span');
         const pText = el('div', 'ovtl-preview-t');
@@ -320,7 +332,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             }
             head = el('div', 'ovtl-head');
             track.appendChild(head);
-            tStart.textContent = clock(seg.start, false);
+            tStart.textContent = '0:00';
             tEnd.textContent = labels.live;
         }
 
@@ -387,6 +399,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             const inTail = seg.tail && at > seg.tail.from;
             const cell = inTail ? null : thumbFor(at);
             if (cell && cell.url) {
+                thumbEl.classList.remove('is-empty');
                 const dispW = thumbEl.clientWidth || 168;
                 const scale = dispW / (cell.w || 160);
                 const cols = thumbs ? thumbs.cols : 1, rows = thumbs ? thumbs.rows : 1;
@@ -397,11 +410,12 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
                 thumbEl.style.display = '';
             } else {
                 thumbEl.style.backgroundImage = '';
-                thumbEl.style.display = 'none';
+                thumbEl.classList.add('is-empty');
+                thumbEl.style.display = 'grid';
             }
             const nearMarker = snapTo(at, markers, opts.snapMs || 5000);
             pTitle.textContent = clock(at);
-            pSub.textContent = inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge);
+            pSub.textContent = `${elapsed(at - seg.start)} · ${inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge)}`;
             const r = wrap.getBoundingClientRect();
             const x = clamp(xPx, 92, Math.max(92, r.width - 92));
             preview.style.left = `${x}px`;
@@ -516,7 +530,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
 
     const api = {
         create, segments, normRanges, seekable, pinSeekable, snapTo, thumbCell, shareUrlFor,
-        clock, behindLabel, fixture,
+        clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

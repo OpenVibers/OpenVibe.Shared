@@ -77,6 +77,10 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
                 markers: t.querySelectorAll('.ovtl-marker').length,
                 gaps: [...t.querySelectorAll('.ovtl-seg.is-gap')].filter((d) => d.style.width !== '100%').length,
                 behind: document.querySelector('.ovtl-behind').textContent,
+                t0: document.querySelector('.ovtl-t0').textContent,
+                compact: document.querySelector('.ovtl').classList.contains('is-compact'),
+                goliveText: getComputedStyle(document.querySelector('.ovtl-btn.is-golive .ovtl-btn-t')).display,
+                shareText: getComputedStyle(document.querySelector('[aria-label="Share at this moment"] .ovtl-btn-t')).display,
                 liveDisabled: document.querySelector('.ovtl-btn.is-golive').disabled,
                 valuetext: t.getAttribute('aria-valuetext') }; })()`);
         assert.strictEqual(drawn.ranges, 2, 'two watchable ranges drawn');
@@ -86,6 +90,10 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
         assert.match(drawn.behind, /2 min behind/, 'the behind-live label agrees with the position');
         assert.strictEqual(drawn.liveDisabled, false, 'Go live is liveable while behind');
         assert.match(drawn.valuetext, /behind/, 'the slider speaks its position');
+        assert.strictEqual(drawn.t0, '0:00', 'the start label is elapsed time, not an ambiguous wall clock');
+        assert.ok(drawn.compact, 'player controls are compact by default');
+        assert.notStrictEqual(drawn.goliveText, 'none', 'Go live keeps its word in compact form');
+        assert.strictEqual(drawn.shareText, 'none', 'the other buttons are icons with tooltips in a player');
 
         const trackBox = await p.evaluate(`(() => { const r = document.querySelector('.ovtl-track').getBoundingClientRect(); return { x: r.x, y: r.y + r.height / 2, w: r.width }; })()`);
         const xAt = (at) => trackBox.x + ((at - START) / (END - START)) * trackBox.w;
@@ -169,6 +177,20 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
         const sizes = await p.evaluate(`(() => ({ btn: Math.min(...[...document.querySelectorAll('.ovtl-btn')].map((b) => b.getBoundingClientRect().height)), w: document.documentElement.scrollWidth }))()`);
         assert.ok(sizes.btn >= 44, `every button is a 44px target (${sizes.btn}px)`);
         assert.strictEqual(sizes.w, 390, 'no sideways scroll at 390');
+
+        // No thumbnail sprite: the preview shows the quiet glyph with the time, never an empty black box.
+        const empty = await p.evaluate(`(() => {
+            const host = document.createElement('div'); host.id = 'b'; host.style.marginTop = '60px'; document.body.appendChild(host);
+            const tl2 = OpenVibeTimeline.create(host, { timeline: { start: window.__cfg.start, ranges: [{ from: window.__cfg.start, to: window.__cfg.live }], liveEdge: window.__cfg.live }, position: window.__cfg.live - 60000 });
+            const tr = host.querySelector('.ovtl-track'); const r = tr.getBoundingClientRect();
+            tr.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', clientX: r.x + r.width / 2, clientY: r.y + 4, bubbles: true }));
+            return new Promise((res) => setTimeout(() => {
+                const th = host.querySelector('.ovtl-thumb');
+                res({ empty: th.classList.contains('is-empty'), glyph: !!th.querySelector('svg'), shown: host.querySelector('.ovtl-preview').classList.contains('is-show'), title: host.querySelector('.ovtl-preview-t b').textContent, tl2: !!tl2 });
+            }, 300));
+        })()`);
+        assert.ok(empty.empty && empty.glyph && empty.shown, 'a thumb-less preview shows the glyph, not a black box');
+        assert.match(empty.title, /^\d{2}:\d{2}:\d{2}$/, '…with the wall-clock time');
 
         console.log('ov-timeline-chrome: ranges/gaps/tail drawn, hover preview, drag/pin/snap, buttons, keyboard, 44px targets at 390');
     } finally {
