@@ -158,7 +158,8 @@ const server = http.createServer((req, res) => {
         v = await p.evaluate(`(async () => {
             const base = window.__ovProbe().documentListeners;
             const host = document.body.appendChild(document.createElement('div'));
-            const view = OpenVibeAgentSession.mount(host, { status: 'running' });
+            let sent;
+            const view = OpenVibeAgentSession.mount(host, { status: 'running', composer: false, onSend: (text) => { sent = text; } });
             const feed = host.querySelector('.ovas-feed'), select = (f) => host.querySelector('[data-f="' + f + '"]').click();
             const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
             const scroll = Element.prototype.scrollIntoView, query = feed.querySelectorAll;
@@ -170,6 +171,9 @@ const server = http.createServer((req, res) => {
                 const rows = feed.children.length, replayScans = scans;
                 await frame();
                 host.querySelector('.ovas-follow').click();
+                host.querySelector('.ovas-say textarea').value = 'Next step';
+                host.querySelector('.ovas-say').requestSubmit();
+                await frame();
                 select('problems'); scans = 0;
                 view.push({ t: 'tool', id: 'edit', name: 'Edit', input: { file_path: 'src/a.js' } });
                 const group = feed.lastElementChild, hidden = group.hidden;
@@ -187,13 +191,13 @@ const server = http.createServer((req, res) => {
                 host.querySelector('.ovas-follow').click();
                 view.push({ t: 'step', text: 'Dismissed' });
                 view.destroy(); await frame();
-                return { rows, replayScans, followed, filtered, same, files, visible, listeners: window.__ovProbe().documentListeners - base };
+                return { rows, replayScans, followed, sent, filtered, same, files, visible, listeners: window.__ovProbe().documentListeners - base };
             } finally {
                 Element.prototype.scrollIntoView = scroll;
                 host.remove();
             }
         })()`);
-        assert.deepStrictEqual(v, { rows: 100, replayScans: 0, followed: ['Step 99'], filtered: [true, false, true, 0], same: true, files: 2, visible: true, listeners: 0 });
+        assert.deepStrictEqual(v, { rows: 100, replayScans: 0, followed: ['Step 99'], sent: 'Next step', filtered: [true, false, true, 0], same: true, files: 2, visible: true, listeners: 0 });
         // Tailing a command is independent of page Follow. Consume a replay burst synchronously,
         // but measure its output only once; do not scroll an unrelated replacement result.
         v = await p.evaluate(`(async () => {

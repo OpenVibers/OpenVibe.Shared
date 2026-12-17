@@ -1069,7 +1069,7 @@
                 form.classList.add('is-busy');
                 const li = el('li', 'ovas-you'); li.dataset.k = 'msg'; li.appendChild(el('span', '', text));
                 if (files.length) li.appendChild(el('small', 'ovas-you-files', files.map((f) => f.name || 'a file').join(' · ')));
-                appendLi(feed, li); keep();
+                appendLi(feed, li); scheduleScroll();
                 try { await opts.onSend(text, { files, uploads }); if (ovc && ovc.clear) ovc.clear(); else ta.value = ''; li.classList.add('is-sent'); }
                 catch (err) { li.classList.add('is-failed'); li.title = (err && err.message) || 'Not sent'; }
                 finally { form.classList.remove('is-busy'); }
