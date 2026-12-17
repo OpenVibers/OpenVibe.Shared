@@ -152,6 +152,7 @@
     "./sso-client": "./sso-client.js",
     "./test-runner": "./test-runner.js",
     "./theme-loader": "./theme-loader.js",
+    "./theme-try": "./theme-try.js",
     "./theme-sync": "./theme-sync.js",
     "./tooltip": "./tooltip.js",
     "./player": "./player.js",
