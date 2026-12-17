@@ -248,8 +248,9 @@ function load(hostname, opts = {}) {
     {
         // One pill at every width (4.189.0): the chips it stands for are not drawn beside it, and purse.js is loaded for it.
         const src = require('fs').readFileSync(NAVBAR_PATH, 'utf8');
-        assert.ok(/\n {12}\.openvibe-navbar-right\.has-chips-all \.ovnav-chip\[data-chip-id\] \{ display: none; \}/.test(src) && !/@media \(max-width: 560px\) \{\s*\.openvibe-navbar-right\.has-chips-all/.test(src), 'one pill on a phone and on a computer');
-        assert.ok(src.includes(".ovnav-chip-mini { grid-area: 1 / 1;") && src.includes(".ovnav-chip-mini.is-on { opacity: 1; }"), 'the balances share one place, one showing');
+        const navCss = require('fs').readFileSync(require('path').join(__dirname, '..', 'navbar.css'), 'utf8');
+        assert.ok(/\n {12}\.openvibe-navbar-right\.has-chips-all \.ovnav-chip\[data-chip-id\] \{ display: none; \}/.test(navCss) && !/@media \(max-width: 560px\) \{\s*\.openvibe-navbar-right\.has-chips-all/.test(navCss), 'one pill on a phone and on a computer');
+        assert.ok(navCss.includes(".ovnav-chip-mini { grid-area: 1 / 1;") && navCss.includes(".ovnav-chip-mini.is-on { opacity: 1; }"), 'the balances share one place, one showing');
         assert.ok(src.includes("sc.src = siblingV('purse.js')") && src.includes("root.OpenVibePurse.set(id, value)"), 'purse.js draws the icons and hears each change');
     }
     // A site's single counter stays a chip; a single balance is the pill (it has its own icon there).
@@ -265,7 +266,8 @@ function load(hostname, opts = {}) {
     const src = require('fs').readFileSync(NAVBAR_PATH, 'utf8');
     assert.ok(src.includes('<span class="ud-label">Across OpenVibe</span>') && src.includes('data-open-launcher>All sites</button>'), 'a header with All sites');
     assert.ok(/class="ovnav-net-grid">\$\{pick\.map\(n => `<a class="ovnav-net" data-ov-net-link href="\$\{escapeAttr\(n\.url\)\}" title="\$\{escapeAttr\(n\.tagline\)\}"><span class="ov-appicon" data-icon=/.test(src), 'each site with its app icon (design rule 142)');
-    assert.ok(src.includes('.ovnav-drawer .ov-icon { display: inline-block; flex: none; width: 24px; height: 24px;'), 'icon slots are sized before they are drawn');
+    const navCss = require('fs').readFileSync(require('path').join(__dirname, '..', 'navbar.css'), 'utf8');
+    assert.ok(navCss.includes('.ovnav-drawer .ov-icon { display: inline-block; flex: none; width: 24px; height: 24px;'), 'icon slots are sized before they are drawn');
     assert.strictEqual((src.match(/function loadIcons\(/g) || []).length, 1, 'one loadIcons (the nav glyphs); the ov-icons loader has its own name');
     assert.ok(/function queueIcons\(\)[\s\S]*?requestIdleCallback\(go/.test(src), 'ov-icons.js loads when the page settles');
 }
@@ -297,7 +299,7 @@ function load(hostname, opts = {}) {
     assert.ok(/<div class="ud-grid">/.test(dd.innerHTML) && /class="ud-tile"[^>]*data-menu-id="mp"/.test(dd.innerHTML), 'the places are a grid of tiles, the site\'s own first');
     assert.ok(!dd.innerHTML.includes('Recently used'), 'the places you went are the search menu\'s');
     assert.ok(!dd.innerHTML.includes('Across OpenVibe'), 'the other sites are the launcher\'s and the drawer\'s, not the account menu\'s');
-    assert.ok(/\.openvibe-navbar-dropdown-menu \.icon \.ovnav-ic \{ width: 1\.25em !important; height: 1em; \}/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'navbar.js'), 'utf8')), 'every menu icon in one fixed-width box');
+    assert.ok(/\.openvibe-navbar-dropdown-menu \.icon \.ovnav-ic \{ width: 1\.25em !important; height: 1em; \}/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'navbar.css'), 'utf8')), 'every menu icon in one fixed-width box');
     assert.ok(dd.innerHTML.includes('<a class="name ud-me" href="https://openvibe.network/@x"'), 'pressing your name in the menu opens your profile');
     assert.ok(['light', 'dark', 'auto'].every((m) => dd.innerHTML.includes(`data-ov-scheme="${m}"`)) && dd.innerHTML.includes('aria-label="Light or dark"'), 'Light, Dark and Auto are one press away in the account menu');
     assert.ok(dd.innerHTML.includes('<a class="ud-me" href="https://openvibe.network/@x" tabindex="-1" aria-hidden="true"><img'), 'and so does your picture (one stop for keyboards)');

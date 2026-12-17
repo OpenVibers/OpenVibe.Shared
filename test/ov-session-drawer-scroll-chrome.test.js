@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The sessions drawer scrolls as one on a phone (4.315.0; the owner's phone, 11-18: "Can't scroll!!" over Actor, Codes,
 // Your AI and a running card in the menu's Vibe tab). Only the list under them scrolled, and on a short screen those
 // rows filled it, so a drag on them moved nothing. In a real headless Chrome, at the owner's size (about 360 px wide,
@@ -31,6 +32,7 @@ window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: loca
   starters: [['code', 'Build me a landing page']] });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

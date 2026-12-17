@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu names the site it is on by a short product name (4.155.0). On 11-08 the owner sent openvibe.website's menu:
 // its first tab read "Websites that l…" and the box "Search Websites that look finished, or a…", the site's tagline
 // taken from the page title. Now: the site's own short label, the network's name for the address (a site under a path,
@@ -39,6 +40,7 @@ const PAGES = {
     '/account': page('Account settings and everything else you own'),
 };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (PAGES[u.pathname]) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGES[u.pathname]); }
     const name = u.pathname.slice(1);

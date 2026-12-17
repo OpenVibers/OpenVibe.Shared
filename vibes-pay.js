@@ -26,6 +26,21 @@
     root.OVVibesPay = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
     'use strict';
+    const CSS_REV = { 'vibes-pay.css': '712790a4c4e5' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
 
     const ORIGIN = 'https://openvibe.network';
     const TYPE = 'ov-vibes-pay';
@@ -108,43 +123,8 @@
         return promise;
     }
 
-    const CSS = `
-.ov-vibes-pay {
-    --ov-vibes-accent: #4ade80;
-    --ov-vibes-accent-light: #86efac;
-    --ov-vibes-ink: #07130a;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: .5em;
-    min-height: 44px;
-    padding: .62em 1.15em;
-    border: 1px solid rgba(34, 197, 94, .55);
-    border-radius: 999px;
-    background: var(--ov-vibes-accent);
-    color: var(--ov-vibes-ink);
-    font: inherit;
-    font-weight: 700;
-    line-height: 1.2;
-    text-decoration: none;
-    cursor: pointer;
-    box-shadow: 0 6px 18px -10px rgba(34, 197, 94, .8);
-    -webkit-tap-highlight-color: transparent;
-}
-.ov-vibes-pay:hover { background: var(--ov-vibes-accent-light); }
-.ov-vibes-pay:focus-visible { outline: 3px solid color-mix(in srgb, var(--ov-vibes-accent) 55%, transparent); outline-offset: 2px; }
-.ov-vibes-pay:disabled, .ov-vibes-pay[aria-busy="true"] { opacity: .62; cursor: progress; }
-.ov-vibes-pay { transition: background-color .15s ease; }
-`;
 
-    function ensureStyles() {
-        const doc = root.document;
-        if (!doc || doc.getElementById(STYLE_ID)) return;
-        const style = doc.createElement('style');
-        style.id = STYLE_ID;
-        style.textContent = CSS;
-        (doc.head || doc.documentElement).appendChild(style);
-    }
+    function ensureStyles() { cssLink(STYLE_ID, 'vibes-pay.css', CSS_REV['vibes-pay.css'], root.document); }
 
     /**
      * Bind every [data-ov-vibes-pay] under `scope` (default: the document) once. A bound element is

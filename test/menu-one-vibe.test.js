@@ -14,7 +14,7 @@ assert.match(hello, /\/\^\\\/vibe\(\\\/\|\$\)\/\.test\(String\(e\.data\.path/, '
 assert.match(hello, /root\.OpenVibeSearch\.door\('vibe'\)/, 'the menu\'s Vibe tab opens');
 assert.match(hello, /setTab\('vibe', true\)/, 'the Dock on its own shows its own Vibe');
 assert.match(hello, /encodeURIComponent\('\/'\)/, 'the frame goes back to Chat\'s start');
-const search = read('search.js');
+const search = read('search.css');
 assert.match(search, /\.ovs-list > \.ovh\[data-sec="wall-top"\]:not\(:has\(> :not\(:empty\)\)\) \{ display: none; \}/);
 assert.match(search, /\.ovs-livebar \.ovs-live \{ height: 36px; padding: 0 12px;/);
 assert.match(search, /\.ovs-list > \.ovs-appshome > \.ovh-sec:first-child \{ padding-top: 4px; \}/);

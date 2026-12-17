@@ -100,7 +100,8 @@ function setup(html) {
     // ── the CSS ─────
     {
         const t = setup('');
-        const css = t.document.getElementById('ov-mark-css').textContent;
+        assert.strictEqual(t.document.getElementById('ov-mark-css').tagName, 'LINK', 'its look is a stylesheet link');
+        const css = fs.readFileSync(path.join(__dirname, '..', 'ov-mark.css'), 'utf8');
         assert.match(css, /\.ov-busy\{cursor:progress;pointer-events:none\}/);
         assert.match(css, /\.ov-busy-mark\{/);
     }

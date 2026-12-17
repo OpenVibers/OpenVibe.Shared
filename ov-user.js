@@ -13,53 +13,24 @@
     else root.OVUser = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
     'use strict';
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': '55f98e14ef27' };
+    const USER_REV = { 'ov-window.js': 'bd34b9d7ddc5', 'ov-user.css': 'cc08f326fa20' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
-    const CSS = `.ovu { position: relative; display: grid; gap: 14px; padding: 0 0 18px; color: var(--text-primary, #e6edf7); font: 500 14.5px/1.4 var(--font, Inter, system-ui, sans-serif); }
-.ovu-banner { position: relative; height: 92px; overflow: hidden; background: linear-gradient(135deg, hsl(var(--ovu-h, 220) 70% 42%), hsl(calc(var(--ovu-h, 220) + 40) 70% 28%)); }
-.ovu-banner::before { content: ""; position: absolute; inset: -30%; background: var(--ovu-bg, none) center / cover; filter: blur(26px) saturate(1.5); opacity: .75; }
-.ovu-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--ovw-bg, #111826) 55%, transparent)); }
-.ovu-head { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 12px; margin: -44px 16px 0; }
-.ovu-face { position: relative; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; overflow: hidden; background: hsl(var(--ovu-h, 220) 55% 40%); color: #fff; font-size: 30px; font-weight: 800; box-shadow: 0 0 0 4px var(--ovw-bg, var(--bg-secondary, #111826)); }
-.ovu-face img { width: 100%; height: 100%; object-fit: cover; }
-.ovu-face.is-live { box-shadow: 0 0 0 3px var(--live-red, #ef4444), 0 0 0 6px var(--ovw-bg, var(--bg-secondary, #111826)); }
-.ovu-names { min-width: 0; padding-bottom: 4px; }
-.ovu-name { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
-.ovu-handle { margin: 0; color: var(--text-secondary, #a8b3c4); font-size: 14px; }
-.ovu-state { margin: 0 16px; font-size: 13px; color: var(--text-muted, #8b98ad); }
-.ovu-live { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin: 0 16px; border-radius: 12px; background: color-mix(in srgb, var(--live-red, #ef4444), #000 20%); color: #fff; font-weight: 750; text-decoration: none; }
-.ovu-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: ovu-beat 1.4s ease-in-out infinite; }
-.ovu-live small { font-weight: 600; opacity: .85; }
-.ovu-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px; padding: 0; list-style: none; }
-.ovu-chips li { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); font-size: 12.5px; color: var(--text-secondary, #a8b3c4); }
-.ovu-chips b { font-size: 14px; color: var(--text-primary, #e6edf7); }
-.ovu-sec { margin: 0 16px; }
-.ovu-sec h3 { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted, #8b98ad); }
-.ovu-sites { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.ovu-sites a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); color: inherit; text-decoration: none; font-size: 13px; font-weight: 600; }
-.ovu-sites a:hover { border-color: var(--accent, #3b82f6); }
-.ovu-acts { display: flex; gap: 8px; margin: 2px 16px 0; }
-.ovu-more { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px; }
-.ovu-more a, .ovu-more button { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer; font-size: 13.5px; font-weight: 650; color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); }
-.ovu-more .is-main { color: var(--on-accent, #fff); background: var(--accent, #3b82f6); }
-.ovu-more .is-quiet { color: var(--text-secondary, #a8b3c4); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #e6edf7) 14%, transparent); }
-.ovu-more .is-danger { color: var(--danger-text, #fca5a5); }
-.ovu-more button:disabled { opacity: .55; cursor: default; }
-.ovu-more :is(a, button):focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
-.ovu-acts a { flex: 1; display: grid; place-items: center; min-height: 42px; border-radius: 12px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); color: inherit; font-weight: 650; text-decoration: none; }
-.ovu-acts a:first-child { background: var(--accent, #3b82f6); color: var(--on-accent, #fff); }
-.ovu-acts a:hover { filter: brightness(1.1); }
-.ovu-wait { display: grid; gap: 10px; padding: 0 16px 18px; }
-.ovu-wait i { display: block; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 9%, transparent); animation: ovu-shine 1.2s ease-in-out infinite; }
-.ovu-wait i:first-child { width: 55%; height: 18px; }
-.ovu-wait i:nth-child(2) { width: 35%; }
-.ovu-wait i:nth-child(3) { width: 80%; }
-.ovu-none { margin: 0 16px; color: var(--text-secondary, #a8b3c4); }
-@keyframes ovu-beat { 50% { opacity: .35; transform: scale(.75); } }
-@keyframes ovu-shine { 50% { opacity: .45; } }
-html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i { animation: none; }`;
-    function styles(doc) { if (doc.getElementById('ovu-styles')) return; const st = doc.createElement('style'); st.id = 'ovu-styles'; st.textContent = CSS; doc.head.appendChild(st); }
+    function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
     const hueOf = (name) => { let h = 0; for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
     const compact = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n);

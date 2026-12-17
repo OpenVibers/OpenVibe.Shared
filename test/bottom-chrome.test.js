@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The bottom of a phone (plan 279, the owner: "That fixed bottom position is kind of buggy … as you scroll up and
 // down, so let's make that nice and smooth and perfect across all sites"). A real headless Chrome at 360×740,
 // 390×844 and 430×932, with the browser's toolbar sliding away under the page:
@@ -52,6 +53,7 @@ OpenVibeDock.mount({ apiBase: location.origin, token: 'tok', user: { id: 7, user
 </script></body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/clip.webm') return file(res, 'test/fixtures/ov-sync-clock.webm', 'video/webm');
     if (u.pathname === '/bottom.js' || u.pathname === '/appbar.js' || u.pathname === '/mini.js' || u.pathname === '/dock.js') return file(res, u.pathname.slice(1), 'application/javascript');

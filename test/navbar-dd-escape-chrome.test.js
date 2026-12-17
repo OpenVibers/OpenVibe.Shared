@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Escape inside a navbar dropdown (4.385.0; Codex 12-09 on openvibe.codes: Escape from the More menu's keyboard-focused
 // Run locally left focus on the page body). In a real headless Chrome at 1280: open More, focus a link inside it, press
 // Escape: focus is back on More and the menu is shut (since 4.386.0 a dropdown opens when asked, not on focus:
@@ -20,6 +21,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>OpenVibeNavbar.init({ service: 'codes', auth: 'external', apiBase: 'https://openvibe.network', user: null, presence: false, dock: false, links: ${JSON.stringify(LINKS)} });</script>
 <main><button id="after">After</button></main></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u.startsWith('/shared/')) { const f = path.join(root, u.slice(8)); if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(f)); } res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(html);

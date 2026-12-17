@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Real mobile engines: a person starts a stream with sound, opens the network menu,
 // and the same media element continues advancing. The fixture is a short loop.
 const assert = require('node:assert/strict');
@@ -19,6 +20,7 @@ const html = `<!doctype html><meta name="viewport" content="width=device-width,i
 <script>document.querySelector('#start').onclick=()=>{const v=document.querySelector('#stream');v.muted=false;v.play()};
 document.querySelector('#menu').onclick=()=>OpenVibeSearch.open({links:[],service:'Live'});</script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/media.mp4') { res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': fs.statSync(fixture).size, 'accept-ranges': 'bytes' }); return fs.createReadStream(fixture).pipe(res); }
     if (req.url === '/surfaces.js' || req.url === '/search.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return fs.createReadStream(path.join(root, req.url.slice(1))).pipe(res); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(html);

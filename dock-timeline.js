@@ -28,6 +28,21 @@
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
+    const CSS_REV = { 'dock-timeline.css': 'a13cc6db3da9' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OpenVibeDockTimeline) return;
 
     const POLL_MS = 15000;
@@ -61,76 +76,7 @@
         return d.toISOString().slice(0, 10);
     }
 
-    function styles(doc) {
-        if (!doc || doc.getElementById('ovdt-styles')) return;
-        const st = doc.createElement('style');
-        st.id = 'ovdt-styles';
-        st.textContent = [
-            // The site's own theme (Opus, 11-07): the Dock's tokens, so the panel is the navy of a dark site and the paper
-            // of a light one, never a grey card of its own. The site's font, a gutter that clears the panel's edge, one
-            // primary button per card, and a breathing dot only on what is really running.
-            '.ovdt{font:inherit;font-size:14px;line-height:1.45;color:var(--text-primary,#ececf1);padding:4px 12px 20px}',
-            '.ovdt h3{margin:14px 2px 8px;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text-muted,#93a0b4)}',
-            '.ovdt h3:first-child{margin-top:6px}',
-            '.ovdt .ovdt-gone{display:none!important}',
-            '.ovdt-card{border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;padding:12px 14px;margin:0 0 8px;background:color-mix(in srgb,var(--text-primary,#ececf1) 4%,transparent)}',
-            '.ovdt-needs .ovdt-card{border-color:color-mix(in srgb,var(--warning,#f5a524) 38%,var(--border,rgba(255,255,255,.1)));background:color-mix(in srgb,var(--warning,#f5a524) 7%,transparent)}',
-            '.ovdt-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
-            '.ovdt-needs .ovdt-card>.ovdt-mode{margin-bottom:2px;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:color-mix(in srgb,var(--warning,#f5a524) 70%,var(--text-primary,#ececf1))}',
-            '.ovdt-mode{font-weight:750}',
-            '.ovdt-title{flex:1 1 100%;min-width:0;overflow-wrap:anywhere;font-size:14.5px;font-weight:550}',
-            '.ovdt-meta{color:var(--text-muted,#93a0b4);font-size:12.5px;overflow-wrap:anywhere}',
-            '.ovdt-outcome{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary,#a8b3c4);background:color-mix(in srgb,var(--text-primary,#ececf1) 7%,transparent)}',
-            '.ovdt-outcome[data-s="running"]{color:color-mix(in srgb,var(--accent,#3b82f6) 72%,var(--text-primary,#ececf1));background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent)}',
-            '.ovdt-outcome[data-s="running"]::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:ovdt-breathe 1.8s ease-in-out infinite}',
-            '.ovdt-outcome[data-s="failed"]{color:var(--danger-light,#f87171);background:color-mix(in srgb,var(--danger,#ef4444) 14%,transparent)}',
-            '@keyframes ovdt-breathe{50%{opacity:.35;transform:scale(.8)}}',
-            '.ovdt-buttons{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}',
-            '.ovdt-btn{min-height:44px;min-width:44px;padding:0 16px;border-radius:12px;border:1px solid var(--border,rgba(255,255,255,.14));background:transparent;color:inherit;font:inherit;font-weight:650;cursor:pointer}',
-            '.ovdt-btn.is-primary{border-color:transparent;background:var(--accent,#3b82f6);color:var(--on-accent,#fff)}',
-            '.ovdt-btn.is-stop{border-color:color-mix(in srgb,var(--danger,#ef4444) 45%,transparent);color:var(--danger-light,#f87171)}',
-            '.ovdt-btn:disabled{opacity:.55;cursor:default}',
-            '.ovdt-btn:focus-visible,.ovdt-chip:focus-visible,.ovdt-fold:focus-visible{outline:2px solid var(--accent-light,var(--accent,#3b82f6));outline-offset:1px}',
-            '@media (hover:hover){.ovdt-btn:not(.is-primary):hover,.ovdt-chip:hover{background:color-mix(in srgb,var(--text-primary,#ececf1) 7%,transparent)}.ovdt-btn.is-primary:hover{filter:brightness(1.08)}}',
-            '.ovdt-chip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--border,rgba(255,255,255,.12));background:transparent;color:var(--text-secondary,#a8b3c4);font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;white-space:nowrap;flex:none}',
-            '.ovdt-chip[aria-pressed="true"]{color:color-mix(in srgb,var(--accent,#3b82f6) 72%,var(--text-primary,#ececf1));border-color:color-mix(in srgb,var(--accent,#3b82f6) 55%,transparent);background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent)}',
-            '.ovdt-chips{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;margin:4px -12px 0;padding:6px 12px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}',
-            '.ovdt-chips::-webkit-scrollbar{display:none}',
-            '.ovdt-fold{width:100%;text-align:left;min-height:44px;margin:0 0 8px;padding:0 14px;border-radius:12px;border:1px dashed var(--border,rgba(255,255,255,.16));background:transparent;color:var(--text-secondary,#a8b3c4);font:inherit;font-weight:650;cursor:pointer}',
-            '.ovdt-card.ovdt-focus{border-color:color-mix(in srgb,var(--accent,#3b82f6) 55%,transparent)}',
-            // 4.405.0, the live line (quiet: the menu's Vibe; the owner, 12-11: "these sessions, like little UI with running
-            // … ugly, it's stuck. Improve it"): one slim row like a now-playing bar, not a quarter of the phone.
-            '.ovdt.is-quiet{padding:6px 12px 2px}',
-            '.ovdt-live{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-height:56px;padding:6px 6px 6px 12px;border-radius:16px;color:inherit;text-decoration:none;cursor:pointer;background:color-mix(in srgb,var(--accent,#3b82f6) 9%,transparent);border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 26%,var(--border,rgba(255,255,255,.1)));animation:ovdt-in .32s cubic-bezier(.2,.9,.25,1) both;transition:transform .12s ease,background .2s ease}',
-            '.ovdt-live:active{transform:scale(.985)}',
-            '@media (hover:hover){.ovdt-live:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent)}}',
-            '.ovdt-live:focus-visible{outline:2px solid var(--accent-light,var(--accent,#3b82f6));outline-offset:2px}',
-            '.ovdt-live-dot{position:relative;width:12px;height:12px;border-radius:50%;background:var(--accent,#3b82f6)}',
-            '.ovdt-live-dot::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid currentColor;color:var(--accent,#3b82f6);opacity:0;animation:ovdt-ring 1.8s ease-out infinite}',
-            '.ovdt-live-t{display:grid;gap:1px;min-width:0}',
-            '.ovdt-live-t b{font-size:14.5px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}',
-            '.ovdt-live-t small{font-size:12.5px;color:var(--text-muted,#93a0b4)}',
-            '.ovdt-live.is-stale{background:color-mix(in srgb,var(--warning,#f5a524) 8%,transparent);border-color:color-mix(in srgb,var(--warning,#f5a524) 32%,var(--border,rgba(255,255,255,.1)))}',
-            '.ovdt-live.is-stale .ovdt-live-dot{background:var(--warning,#f5a524)}',
-            '.ovdt-live.is-stale .ovdt-live-dot::after{display:none}',
-            '.ovdt-live.is-stale small{color:color-mix(in srgb,var(--warning,#f5a524) 75%,var(--text-primary,#ececf1))}',
-            '.ovdt-live-acts{display:flex;gap:4px}',
-            '.ovdt-live-btn{display:inline-grid;place-items:center;min-width:44px;height:44px;padding:0 10px;border-radius:12px;border:0;background:transparent;color:var(--text-secondary,#a8b3c4);font:inherit;font-size:13px;font-weight:700;cursor:pointer}',
-            '.ovdt-live-btn.is-stop{color:var(--danger-light,#f87171)}',
-            '.ovdt-live-btn svg{width:18px;height:18px}',
-            '@media (hover:hover){.ovdt-live-btn:hover{background:color-mix(in srgb,var(--text-primary,#ececf1) 8%,transparent)}}',
-            '.ovdt-live-btn:disabled{opacity:.5}',
-            '@keyframes ovdt-in{from{opacity:0;transform:translateY(calc(-8px * var(--ov-move,1)))}}',
-            '@keyframes ovdt-ring{0%{opacity:.55;transform:scale(.6)}100%{opacity:0;transform:scale(1.5)}}',
-            'html[data-ov-motion=off] .ovdt-live,html[data-ov-motion=off] .ovdt-live-dot::after{animation:none}',
-            '.ovdt-empty{color:var(--text-muted,#93a0b4);padding:4px 2px 6px}',
-            '.ovdt-card.ovdt-empty{padding:12px 14px}',
-            '.ovdt-link{color:color-mix(in srgb,var(--accent,#3b82f6) 72%,var(--text-primary,#ececf1));font-weight:650;text-decoration:none}',
-            '@media (max-width:640px){.ovdt-link{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}}',
-            '',
-        ].join('');
-        (doc.head || doc.documentElement).appendChild(st);
-    }
+    function styles(doc) { cssLink('ovdt-styles', 'dock-timeline.css', CSS_REV['dock-timeline.css'], doc); }
 
     function mount(container, opts = {}) {
         const doc = container.ownerDocument || document;

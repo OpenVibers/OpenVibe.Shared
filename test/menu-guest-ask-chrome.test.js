@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A guest asks the menu's box (4.328.0; the plan's §V.1 guests, the owner's register #801: "anons should be able to …
 // use AI features with abuse prevention, severe rate limits … a global cap"). Signed out, a question was sent to
 // openvibe.chat/vibe to be told to sign in. In a real headless Chrome, with Network's /api/frame/ask/guest stood in for:
@@ -28,6 +29,7 @@ const issued = new Map();   // challenge → the number, as Network keeps the si
 const asked = [];
 let mode = 'ok', nextNumber = 60_000;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (u === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }

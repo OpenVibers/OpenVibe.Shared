@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's Alerts round trip (plan §AB.32; the owner, 11-14: Alerts tab → another tab → back to Alerts and the list
 // cannot scroll). In a real headless Chrome at 390 × 844, signed in, with 40 notifications, by finger (touch events): the
 // list scrolls on the first visit, after Apps, History and Feed and back, and on the list's own Deals tab after
@@ -39,6 +40,7 @@ const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
     if (m) {

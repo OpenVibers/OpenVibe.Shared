@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The Arrange editor in a real headless Chrome (make your own controls, stage 2): a surface's real parts are
 // placed from the person's layout, arrow keys move and Shift+arrows resize, a refused move says why and leaves
 // the layout alone, every move is announced, the part sheet hides a part, Undo/Reset/Save work, and OpenVibe's
@@ -51,6 +52,7 @@ window.editor = OVArrange.open({
 });
 </script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ov-arrange.js' || u.pathname === '/ov-arrange-core.js') {
         res.writeHead(200, { 'content-type': 'application/javascript' });

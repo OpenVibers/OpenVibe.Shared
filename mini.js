@@ -30,6 +30,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'mini.css': '7694230ab207' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OpenVibeMini) return;
     const KEY = 'ov-mini';
     const OLD = 6 * 3600 * 1000;      // a record older than this is forgotten: nobody is still watching it
@@ -53,53 +68,7 @@
         sound: I('M4 9.500h3l4.300-3.600a.8.8 0 0 1 1.300.6v11a.8.8 0 0 1-1.300.6L7 14.500H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1zm12.300-.2a1 1 0 0 1 1.400 0l1.300 1.300 1.300-1.300a1 1 0 1 1 1.400 1.400L20.400 12l1.300 1.300a1 1 0 0 1-1.400 1.400L19 13.400l-1.300 1.300a1 1 0 0 1-1.400-1.400l1.300-1.300-1.300-1.300a1 1 0 0 1 0-1.400z'),
     };
 
-    function style() {
-        if (document.getElementById('ov-mini-style')) return;
-        const st = document.createElement('style');
-        st.id = 'ov-mini-style';
-        st.textContent = `
-.ovmini { --mc: var(--accent, #3b82f6); box-sizing: border-box; position: fixed; z-index: var(--ovb-z-mini, 9991); left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(max(16px, env(safe-area-inset-bottom, 0px)) + var(--ovb-bar, var(--ovnav-appbar-h, 0px))); translate: 0 calc(-1 * var(--ovb-lift, 0px)); width: 340px; max-width: calc(100vw - 32px); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 2px; border: 1px solid var(--border, #1f2d47); border-radius: 16px; background: var(--bg-elevated, var(--bg-card, #101828)); color: var(--text-primary, #e6edf7); box-shadow: 0 18px 44px -18px rgba(0, 0, 0, .7), 0 2px 8px rgba(0, 0, 0, .25); overflow: hidden; font: 500 .88rem/1.3 var(--font-sans, system-ui, sans-serif); animation: ovmini-in .28s cubic-bezier(.2, .7, .2, 1) both; }
-.ovmini-pic { position: relative; grid-column: 1 / -1; display: block; aspect-ratio: 16 / 9; background: #000; cursor: pointer; }
-.ovmini-pic video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
-.ovmini-back { position: absolute; left: 8px; top: 8px; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 8px; border: 0; border-radius: 999px; background: rgba(5, 8, 15, .72); color: #fff; font: 600 .76rem/1 var(--font-sans, system-ui, sans-serif); text-decoration: none; opacity: 0; transition: opacity .16s ease; }
-.ovmini:hover .ovmini-back, .ovmini-back:focus-visible { opacity: 1; }
-.ovmini-sound { position: absolute; right: 8px; top: 8px; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px 0 8px; border: 0; border-radius: 999px; background: var(--mc); color: var(--on-accent, #fff); font: 700 .76rem/1 var(--font-sans, system-ui, sans-serif); cursor: pointer; }
-.ovmini-sound[hidden] { display: none; }
-.ovmini-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .22); }
-.ovmini-bar i { display: block; height: 100%; width: 0; background: var(--mc); transition: width .25s linear; }
-.ovmini-text { min-width: 0; padding: 9px 4px 10px 14px; color: inherit; text-decoration: none; }
-.ovmini-title { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ovmini-by { display: block; font-size: .76rem; color: var(--text-secondary, #96a7c2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ovmini-btn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; transition: background-color .15s ease, transform .12s ease; }
-.ovmini-btn:hover { background: color-mix(in srgb, var(--text-primary, #e6edf7) 9%, transparent); }
-.ovmini-btn:active { transform: scale(.92); }
-.ovmini-btn:focus-visible, .ovmini-back:focus-visible, .ovmini-sound:focus-visible, .ovmini-text:focus-visible { outline: 2px solid var(--mc); outline-offset: 2px; }
-.ovmini-btn:last-child { margin-right: 4px; }
-.ovmini-btn[hidden] { display: none; }
-.ovmini.is-broken .ovmini-bar { visibility: hidden; }
-.ovmini.is-leaving { animation: ovmini-out .18s ease both; }
-@keyframes ovmini-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
-@keyframes ovmini-out { to { opacity: 0; transform: translateY(10px); } }
-@media (max-width: 640px) {
-  /* A phone: one bar above the app bar. The picture at its left, then what is playing, then play and close. */
-  .ovmini { left: 8px; right: 8px; width: auto; max-width: none; bottom: calc(8px + var(--ovb-base, var(--ovnav-appbar-h, env(safe-area-inset-bottom, 0px)))); grid-template-columns: auto minmax(0, 1fr) auto auto; border-radius: 14px; }
-  .ovmini-pic { grid-column: 1; width: 112px; aspect-ratio: 16 / 9; }
-  .ovmini-back { display: none; }
-  .ovmini-sound { left: 4px; right: auto; top: auto; bottom: 7px; min-height: 26px; padding: 0 8px 0 5px; font-size: .75rem; }
-  .ovmini-sound span { display: none; }
-  .ovmini-bar { position: static; grid-column: 1 / -1; grid-row: 2; }
-  .ovmini-pic .ovmini-bar { display: none; }
-  .ovmini-text { padding: 6px 2px 6px 10px; }
-}
-@media (min-width: 641px) { .ovmini > .ovmini-bar { display: none; } }
-html[data-ov-motion=reduced] .ovmini { animation: ovmini-fade .2s ease both; }
-html[data-ov-motion=off] .ovmini, html[data-ov-motion=off] .ovmini.is-leaving { animation: none; }
-html[data-ov-motion=off] .ovmini-bar i { transition: none; }
-@media (prefers-reduced-motion: reduce) { html:not([data-ov-motion]) .ovmini { animation: ovmini-fade .2s ease both; } }
-@keyframes ovmini-fade { from { opacity: 0; } }
-@media print { .ovmini { display: none; } }`;
-        document.head.appendChild(st);
-    }
+    function style() { cssLink('ov-mini-style', 'mini.css', CSS_REV['mini.css']); }
 
     function note(r) {
         // Not before the element has taken the record's second: its first events (a volume set, a duration known) would

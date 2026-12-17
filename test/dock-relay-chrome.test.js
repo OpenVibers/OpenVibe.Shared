@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The Dock's three agent modules on a site: with no explicit product base they ask Network's same-origin frame relay,
 // never openvibe.codes or openvibe.actor (2026-11-09: every site's connect-src allows openvibe.network and refuses
 // them). This runs the modules in a real headless Chrome against a stand-in for Network's relay paths:
@@ -38,6 +39,7 @@ OpenVibeDockActor.mount(document.getElementById('c'), { token, frameBase: '/api/
 </script></body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page(u.searchParams.get('in') !== '0')); }
     for (const f of ['dock-agent.js', 'dock-timeline.js', 'dock-actor.js']) {

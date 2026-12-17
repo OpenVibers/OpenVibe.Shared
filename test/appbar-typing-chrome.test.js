@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The phone app bar steps aside while a text field has the focus (the keyboard is up), by html.ov-typing (4.347.0). It was
 // html.ov-has-appbar:has(:is(input…, textarea, select, [contenteditable]):focus): every restyle of html re-read the
 // whole page for a focused field, ~65 ms of a Live channel's load unthrottled (11-28 selector stats). A real Chrome:
@@ -25,6 +26,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css))$/.exec(u.pathname);

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The navbar's first render reads no layout (4.347.0). Read while a page was still being built, the bar's at-the-top
 // check (scrollY, its computed position, its height) and the first field-ring scan (every field's box) forced a layout of
 // the whole page that the next frame did again: on a live channel on a phone at 4x CPU the navbar's task was ~275 ms of
@@ -44,6 +45,7 @@ window.__atInit = { top: document.querySelector('.openvibe-navbar').classList.co
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css))$/.exec(u.pathname);

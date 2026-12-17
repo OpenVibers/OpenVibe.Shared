@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A finger's target in the session's mode row (4.428.0; Codex's 390 px walk of Actor /chat with touch, UI note #727):
 // Chat, Agent and Code (glyph-only on a phone) were 33 x 36 px, the "how it runs" chip 45 x 34 and the free AI ring
 // 36 x 34. On a touch screen each shown control of the row is at least 44 x 44 px, answers a touch across it, and the
@@ -19,6 +20,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 <script>window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: location.origin + '/api/frame', token: 'signed-in-test', sibling: (f) => '/' + f, actor: true, codes: true, title: 'Vibe' });</script></body></html>`;
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The footer sits at the window's bottom on a short page (4.386.0; the owner, 12-09, on OpenRestream's "Stream not
 // found": "kinda ugly if the page height isnt tall enough … the footer aint out here looking weird"). In a real headless
 // Chrome at 1280x900:
@@ -19,6 +20,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script src="/shared/footer.js"></script>
 <script>OpenVibeFooter.init({ service: 'openre', variant: 'compact', mount: '#ov-footer', structuredData: false });</script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u.startsWith('/shared/')) { const f = path.join(root, u.slice(8)); if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(f)); } res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(html);

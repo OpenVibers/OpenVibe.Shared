@@ -29,6 +29,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-linkcard.css': '0adc021af6a9' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (!root || root.OVLinkCard) return;
     const KINDS = ['link', 'video', 'image', 'live', 'picture', 'design', 'post', 'profile', 'game', 'deal'];
     /** 754 → "12:34", 3720 → "1:02:00"; '' for anything that is not a positive number of seconds. */
@@ -89,11 +104,7 @@ html[data-ov-motion="calm"] .ovlc { animation-duration: .18s; }
 html[data-ov-motion="off"] .ovlc { animation: none; transition: none; }
 html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-within { transform: none; }
 `;
-    function css() {
-        if (typeof document === 'undefined' || document.getElementById('ov-linkcard-css')) return;
-        const st = document.createElement('style'); st.id = 'ov-linkcard-css'; st.textContent = CSS;
-        (document.head || document.documentElement).appendChild(st);
-    }
+    function css() { cssLink('ov-linkcard-css', 'ov-linkcard.css', CSS_REV['ov-linkcard.css']); }
     function el(tag, cls, content) {
         const n = document.createElement(tag);
         if (cls) n.className = cls;

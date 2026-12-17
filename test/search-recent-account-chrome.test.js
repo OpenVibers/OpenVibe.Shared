@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Recent searches follow the account (4.252.0; plan §AB.34, the owner: "search history … across all sites"), in a real
 // headless Chrome with the menu's search (search.js) opened signed in against a stand-in Network:
 //   - Recent searches shows the account's searches (Network's history, kind `search`) first, then this browser's own;
@@ -16,6 +17,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('searc
 const ROOT = path.join(__dirname, '..');
 const NOW = new Date().toISOString();
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css))$/.exec(req.url);
     if (m) {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }

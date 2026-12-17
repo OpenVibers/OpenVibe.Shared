@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // GIFs in every composer (4.364.0; the owner, 2026-12-05: "you can't even put GIFs and emotes"). In a real headless Chrome,
 // a comment composer (the preset openvibe.video's comments use) with OpenVibe.Chat's GIF search stood in by the page:
 //   - the GIF button is there (post, chat and comment presets);
@@ -15,6 +16,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('compo
 const root = path.join(__dirname, '..');
 const GIF = 'R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==';
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/ov-composer.js' || u === '/ov-window.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' });

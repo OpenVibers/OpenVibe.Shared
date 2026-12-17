@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-stage.js in Chrome (4.309.0; plan §AD.25 "ov-stage", the owner sent Stageshow on 2026-11-17): a scripted demo of
 // our own interface. The beats play (the cursor moves, a click changes the scene, typing fills a field); a phone gets
 // the compact scene; Pause stops it and says so; Off shows the poster frame, still; the stage is one labelled picture.
@@ -25,6 +26,7 @@ const page = (motion) => `<!doctype html><html${motion ? ` data-ov-motion="${mot
   phone: { size: { w: 390, h: 640 }, beats: [{ move: '.p-go', ms: 150 }, { click: '.p-go', add: 'is-live' }, { show: '.badge' }] } });</script></body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/' || u.pathname === '/off' || u.pathname === '/calm') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

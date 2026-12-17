@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The agents' row over the menu's conversations (ov-run.js, 4.259.0; the owner, 11-15, crossing out "My Actor · Vibe ·
 // Vibe · Codes · Agent": "the actor is what the actual agent … should be. Like the default, and then there was also
 // codes"). In a real headless Chrome against a stand-in Frame:
@@ -24,6 +25,7 @@ const RUNS = [
     { id: 't_4', ref: 'actor:t_4', kind: 'task', title: 'Clip the stream', status: 'done', agent: { id: 'agt_clip', name: 'Clipper', hue: 140 }, updated_at: at(5) },
 ];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ov-run.js' || u.pathname === '/ov-face.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.pathname.slice(1)))); }
     if (u.pathname === '/') {

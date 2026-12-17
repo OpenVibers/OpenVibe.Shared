@@ -25,27 +25,26 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-stage.css': '0226f86462b2' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OpenVibeStage) return;
     const PHONE_BELOW = 520;
-    const CSS = '.ovst{position:relative;overflow:hidden;border-radius:var(--ov-radius-lg,14px);background:var(--bg-secondary,#111827);aspect-ratio:var(--ovst-ar,16/9);max-width:100%;isolation:isolate}'
-        + '.ovst-scaler{position:absolute;left:0;top:0;transform-origin:0 0}'
-        + '.ovst-cursor{position:absolute;left:0;top:0;width:22px;height:22px;pointer-events:none;z-index:5;transition:transform var(--ovst-glide,.7s) cubic-bezier(.22,.8,.25,1),opacity .25s;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}'
-        + '.ovst-cursor.is-pressing{animation:ovst-press .26s ease-out}'
-        + '.ovst.is-calm .ovst-cursor.is-pressing{animation:none}'
-        + '@keyframes ovst-press{50%{scale:.82}}'
-        + '.ovst .is-ovst-pressed{filter:brightness(1.15)}'
-        + '.ovst-pause{position:absolute;right:max(10px,env(safe-area-inset-right,0px));top:10px;z-index:6;min-width:44px;min-height:44px;padding:0 12px;border:0;border-radius:999px;background:color-mix(in srgb,var(--bg-primary,#0b0f17) 72%,transparent);color:var(--text-primary,#fff);font:600 13px/1 inherit;cursor:pointer;backdrop-filter:blur(6px)}'
-        + '.ovst-pause:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}'
-        + 'html[data-ov-motion=off] .ovst-cursor{display:none}';
     const CURSOR = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 2.5l13.5 12.2-6.1.5 3.6 6.9-2.6 1.3-3.5-6.9-4.9 4.1z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 
-    function injectCss() {
-        if (document.getElementById('ovst-css')) return;
-        const s = document.createElement('style');
-        s.id = 'ovst-css';
-        s.textContent = CSS;
-        document.head.appendChild(s);
-    }
+    function injectCss() { cssLink('ovst-css', 'ov-stage.css', CSS_REV['ov-stage.css']); }
     const motion = () => document.documentElement.getAttribute('data-ov-motion') || 'on';
 
     function mount(el, opts = {}) {
