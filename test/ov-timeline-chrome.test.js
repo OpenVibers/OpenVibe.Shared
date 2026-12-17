@@ -165,6 +165,20 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
         assert.ok(shared.clip && shared.clip.includes('?t=' + new Date(START + 20 * MIN).toISOString()), `share copied the moment link (${shared.clip})`);
         assert.ok(shared.act, 'share reported as an action');
 
+        // Moments: next/prev step marker to marker and disable at the ends (M40).
+        await p.evaluate(`window.tl.setPosition(window.__cfg.start + 20 * 60000); 1`);
+        await wait(120);
+        assert.strictEqual(await p.evaluate(`document.querySelector('[aria-label="Next moment"]').disabled`), false, 'next moment is available mid-stream');
+        await click('[aria-label="Next moment"]'); await wait(150);
+        seek = await lastSeek();
+        assert.strictEqual(seek[1], CLIP_AT, 'next moment lands on the clip marker');
+        assert.ok(await p.evaluate(`window.__events.some((e) => e[0] === 'action' && e[1] === 'nextMoment')`), 'next moment reported');
+        assert.strictEqual(await p.evaluate(`document.querySelector('[aria-label="Next moment"]').disabled`), true, 'no moment after the last one');
+        await click('[aria-label="Previous moment"]'); await wait(150);
+        seek = await lastSeek();
+        assert.strictEqual(seek[1], START + 9 * MIN, 'previous moment lands on the chat peak');
+        assert.ok(await p.evaluate(`window.__events.some((e) => e[0] === 'action' && e[1] === 'prevMoment')`), 'previous moment reported');
+
         // Keyboard: arrows step, End goes live.
         await p.evaluate(`window.tl.setPosition(window.__cfg.live - 60000); document.querySelector('.ovtl-track').focus(); 1`);
         await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });

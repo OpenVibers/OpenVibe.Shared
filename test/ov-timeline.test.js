@@ -36,6 +36,16 @@ assert.strictEqual(T.pinSeekable(seg, start + 31 * min), seg.liveEdge, 'a seek i
 assert.strictEqual(T.snapTo(start + 5 * min + 4000, tl.markers, 5000).label, 'Chat peak');
 assert.strictEqual(T.snapTo(start + 5 * min + 9000, tl.markers, 5000), null, 'too far to snap');
 
+// Stepping between moments (M40): next/prev land on the neighbouring marker; parking on one steps past it.
+assert.strictEqual(T.stepMarker(tl.markers, start, 1).at, start + 5 * min, 'next from the start is the first moment');
+assert.strictEqual(T.stepMarker(tl.markers, start + 5 * min - 1000, 1).at, start + 5 * min, 'just before a moment, next lands on it');
+assert.strictEqual(T.stepMarker(tl.markers, start + 5 * min, 1).at, start + 20 * min, 'parked on a moment, next moves past it');
+assert.strictEqual(T.stepMarker(tl.markers, start + 20 * min, 1), null, 'no moment after the last');
+assert.strictEqual(T.stepMarker(tl.markers, start + 20 * min, -1).at, start + 5 * min, 'prev from the last moment');
+assert.strictEqual(T.stepMarker(tl.markers, start + 5 * min, -1), null, 'no moment before the first');
+assert.strictEqual(T.stepMarker([], start, 1), null, 'no markers, no step');
+assert.strictEqual(T.stepMarker([null, {}, { at: 'x' }, { at: start + 60000 }], start, 1).at, start + 60000, 'malformed rows are skipped, never landed on');
+
 assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 61 * 1000), { url: '/sprite.jpg', x: 320, y: 0, w: 160, h: 90 }, 'two steps in: third cell');
 assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 310 * 1000), { url: '/sprite.jpg', x: 0, y: 90, w: 160, h: 90 }, 'ten steps in: wraps to the second row');
 assert.strictEqual(T.thumbCell(null, start), null);

@@ -46,8 +46,9 @@
  * tail past the newest range is dashed apart and never landable. Markers and chapters draw as ticks; the
  * hover preview badges the nearest marker (kind + label) and names a gap it hovers in. `gapAt` and
  * `onGapChange` tell the host when the playhead sits in a gap, for its reconnecting overlay. Hover (or a touch drag) shows the thumbnail and the wall-clock time; touch scrubbing
- * snaps to markers. Controls: Start from the beginning, −10 s, catch-up at 1.1× until live, Go live, and
- * share at this moment (the plan's ?t= form). Pure helpers (segments, snapping, labels) are exported for
+ * snaps to markers. Controls: Start from the beginning, −10 s, previous/next moment (stepping marker
+ * to marker, the highlights track), catch-up at 1.1× until live, Go live, and share at this moment
+ * (the plan's ?t= form). Pure helpers (segments, snapping, stepping, labels) are exported for
  * tests and for hosts that draw their own bar.
  *
  * Cost: pointer work is rAF-throttled to one paint; the playhead and the played fill move by transform/
@@ -350,6 +351,16 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     }
 
     /** The marker a scrub is within radius of, or null. Touch scrubbing snaps to it (haptic-style). */
+    /** The marker a step lands on (M40): the first moment past the playhead, or the last before it,
+     *  with a 250 ms tolerance so parking on a moment steps past it. Null at the ends or with no markers. */
+    function stepMarker(markers, position, dir) {
+        const rows = (markers || []).filter((m) => m && Number.isFinite(+m.at)).sort((a, b) => +a.at - +b.at);
+        const pos = Number(position);
+        if (!Number.isFinite(pos) || !rows.length) return null;
+        if (dir >= 0) return rows.find((m) => +m.at > pos + 250) || null;
+        return [...rows].reverse().find((m) => +m.at < pos - 250) || null;
+    }
+
     function snapTo(at, markers, radiusMs) {
         let best = null, bestD = Infinity;
         for (const m of markers || []) {
@@ -431,6 +442,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         start: '<path d="M3.8 12.1a8.3 8.3 0 1 0 2.5-5.9L3.8 8.5M3.8 4.2v4.2h4.2M12 7.9v4.3l3.1 1.9"/>',
         back: '<path d="M11 5.5 5.5 12 11 18.5M19 5.5 13.5 12 19 18.5"/>',
         fast: '<path d="M4 6.4v11.2L11.6 12ZM13.1 6.4v11.2L20.7 12Z"/>',
+        prev: '<path d="M17.8 5.8v12.4L9.2 12ZM6.3 5.8v12.4"/>',
+        next: '<path d="M6.2 5.8v12.4L14.8 12ZM17.7 5.8v12.4"/>',
         share: '<path d="M20 4 3.5 10.8l6.6 3.1 3.1 6.6Z"/><path d="M10.1 13.9l9.9-9.9"/>',
     };
     const svg = (paths, size = 19) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -483,7 +496,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     function create(host, opts = {}) {
         styles();
         const labels = {
-            start: 'Start from the beginning', back10: 'Back 10 seconds', catchup: 'Catch up', golive: 'Go live',
+            start: 'Start from the beginning', back10: 'Back 10 seconds', prevMoment: 'Previous moment', nextMoment: 'Next moment', catchup: 'Catch up', golive: 'Go live',
             share: 'Share at this moment', seek: 'Seek', live: 'Live', behind: null,
             ...(opts.labels || {}),
         };
@@ -547,12 +560,14 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         };
         const btnStart = mkBtn('', 'start', labels.start, labels.start);
         const btnBack = mkBtn('', 'back', '−10s', labels.back10);
+        const btnPrev = mkBtn('', 'prev', labels.prevMoment, labels.prevMoment);
+        const btnNext = mkBtn('', 'next', labels.nextMoment, labels.nextMoment);
         const btnCatch = mkBtn('', 'fast', `${labels.catchup} 1.1×`, `${labels.catchup} at 1.1× until live`);
         btnCatch.setAttribute('aria-pressed', 'false');
         const btnLive = mkBtn('is-golive', null, labels.golive, labels.golive);
         btnLive.querySelector('.ovtl-btn-t').before(el('span', 'ovtl-dot'));
         const btnShare = mkBtn('', 'share', 'Share', labels.share);
-        controls.append(btnStart, btnBack, btnCatch, btnLive, btnShare);
+        controls.append(btnStart, btnBack, btnPrev, btnNext, btnCatch, btnLive, btnShare);
         const vod = opts.mode === 'vod';
         if (vod) { btnCatch.style.display = 'none'; btnLive.style.display = 'none'; }
         wrap.append(preview, track, times);
@@ -646,6 +661,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             if (catchUp && behind <= 1000) setCatchUp(false);
             const first = seg.ranges[0];
             btnStart.disabled = !first || at <= first.from + 250;
+            btnNext.disabled = !stepMarker(markers, at, 1);
+            btnPrev.disabled = !stepMarker(markers, at, -1);
             paintGapCard();
             if (boundVideo && !boundVideo.paused && !scrubbing) savePosition();
             const gap = gapAt(seg, at);
@@ -680,6 +697,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         btnLive.addEventListener('click', () => { emitSeek(seg.liveEdge, 'button'); if (opts.onAction) opts.onAction('golive', position); });
         btnBack.addEventListener('click', () => { emitSeek(position - 10000, 'button'); if (opts.onAction) opts.onAction('back10', position); });
         btnStart.addEventListener('click', () => { const f = seg.ranges[0]; if (f) emitSeek(f.from, 'button'); if (opts.onAction) opts.onAction('start', position); });
+        btnNext.addEventListener('click', () => { const m = stepMarker(markers, position, 1); if (m) emitSeek(m.at, 'button'); if (opts.onAction) opts.onAction('nextMoment', position); });
+        btnPrev.addEventListener('click', () => { const m = stepMarker(markers, position, -1); if (m) emitSeek(m.at, 'button'); if (opts.onAction) opts.onAction('prevMoment', position); });
         btnCatch.addEventListener('click', () => { if (!btnCatch.disabled) setCatchUp(!catchUp); });
         btnShare.addEventListener('click', async () => {
             const url = opts.shareUrl ? opts.shareUrl(position) : shareUrlFor(position);
@@ -937,7 +956,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     }
 
     const api = {
-        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;
