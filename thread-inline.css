@@ -44,7 +44,7 @@
 .ovc-thread--forum .ovc-comment > header { gap: 10px; padding: 10px 14px; background: color-mix(in srgb, var(--accent, #3b82f6) 9%, transparent); border-bottom: 1px solid var(--border, rgba(148, 163, 184, .16)); }
 .ovc-thread--forum .ovc-comment > header img { width: 40px; height: 40px; }
 .ovc-thread--forum .ovc-comment > header > a:not(.ovc-n) { font-weight: 800; }
-.ovc-via { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--accent, #3b82f6); color: var(--accent, #3b82f6); font-size: 12px; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ovc-via { box-sizing: border-box; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--accent, #3b82f6); color: var(--accent, #3b82f6); font-size: 12px; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ovc-thread--forum .ovc-n { margin-left: auto; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--text-secondary, #96a7c2); text-decoration: none; font-variant-numeric: tabular-nums; }
 .ovc-thread--forum .ovc-n:hover, .ovc-thread--forum .ovc-n:focus-visible { background: color-mix(in srgb, currentColor 14%, transparent); color: var(--text-primary, #e6edf7); }
 .ovc-thread--forum .ovc-comment > p, .ovc-thread--forum .ovc-comment > .ovc-target, .ovc-thread--forum .ovc-comment > .ovc-attach { margin: 0; padding: 12px 14px 0; }
@@ -58,8 +58,9 @@
   .ovc-thread--forum .ovc-list > .ovc-comment > header { grid-row: 1 / span 20; flex-direction: column; align-items: flex-start; border-bottom: 0; border-right: 1px solid var(--border, rgba(148, 163, 184, .16)); }
   .ovc-thread--forum .ovc-list > .ovc-comment > header img { width: 64px; height: 64px; }
   .ovc-thread--forum .ovc-list > .ovc-comment > header .ovc-n { margin-left: 0; }
-  /* A long agent name in the 150 px rail: the via pill shrinks (full name in its title) and the
-     author's name wraps instead of pushing the attribution out (12-17, D19 review). */
+  /* A long agent name in the 150 px rail: the via pill shrinks (full name in its title; border-box on
+     .ovc-via keeps its padding and border inside the 100%, measured 4 px of overshoot in Chromium
+     without it, 12-17 batch 7) and the author's name wraps instead of pushing the attribution out. */
   .ovc-thread--forum .ovc-list > .ovc-comment > header .ovc-via { min-width: 0; }
   .ovc-thread--forum .ovc-list > .ovc-comment > header > a:not(.ovc-n) { overflow-wrap: anywhere; }
   .ovc-thread--forum .ovc-list > .ovc-comment > :not(header) { grid-column: 2; }

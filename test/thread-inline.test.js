@@ -51,6 +51,7 @@ assert.ok(longVia.includes('via A very long agent name that keeps going and goin
 const cssNow = fs.readFileSync(path.join(__dirname, '..', 'thread-inline.css'), 'utf8');
 assert.match(cssNow, /\.ovc-via \{[^}]*max-width: 100%; overflow: hidden; text-overflow: ellipsis;/, 'the via pill ellipsizes rather than overflowing');
 assert.match(cssNow, /header \.ovc-via \{ min-width: 0; \}/, 'the pill can shrink inside the rail');
+assert.match(cssNow, /\.ovc-via \{[^}]*box-sizing: border-box;/, 'the pill max-width includes its padding and border (no overshoot past the rail)');
 assert.match(cssNow, /header > a:not\(\.ovc-n\) \{ overflow-wrap: anywhere; \}/, 'a long author name wraps in the rail');
 const quoted = renderThread({ ...options, signedIn: true, answer: { ...answer, comments: [{ ...answer.comments[0], replies: [], reply_count: 0, message: '> Bob wrote:\n> <b>hi</b>\n\nAnd me' }] } });
 assert.match(quoted, /<blockquote class="ovc-quote"><cite>Bob wrote<\/cite><span>&lt;b&gt;hi&lt;\/b&gt;<\/span><\/blockquote><p>And me<\/p>/, 'a quote is a quote block, escaped');
