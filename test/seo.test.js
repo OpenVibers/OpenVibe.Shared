@@ -9,7 +9,7 @@ const full = seo.llmsFull({ site: { name: 'Example', url: 'https://example.test/
         { title: 'Guide', url: '/guide', body: 'First paragraph.\n\nSecond paragraph.' },
         { title: 'Short', url: '/short', body: 'abcdefghijklmnop', maxChars: 7 },
     ] });
-assert.ok(full.startsWith(seo.llmsTxt({ name: 'Example', summary: '  A useful  site ' })), 'reuses the llms.txt header');
+assert.ok(full.startsWith(seo.llmsTxt({ name: 'Example', summary: '  A useful  site ', agents: false })), 'reuses the llms.txt header');
 assert.match(full, /## Guide\n\nhttps:\/\/example\.test\/guide\n\nFirst paragraph\.\n\nSecond paragraph\./);
 assert.match(full, /## Short\n\nhttps:\/\/example\.test\/short\n\nabcdef…/);
 assert.strictEqual(seo.llmsFull({ site: 'X', maxTotal: 0 }), '');
