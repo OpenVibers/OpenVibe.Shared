@@ -71,7 +71,7 @@
 .ovtl-marker[data-kind=game] { background: var(--success, #34d399); }
 .ovtl-marker[data-kind=switch] { background: var(--text-secondary, #9fb2cc); }
 .ovtl-marker[data-kind=device] { background: var(--text-secondary, #9fb2cc); }
-.ovtl-preview-badge { display: none; margin-bottom: 5px; padding: 1px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); color: var(--accent, #3b82f6); font-size: 10.5px; font-weight: 800; letter-spacing: .02em; width: fit-content; }
+.ovtl-preview-badge { display: none; margin-bottom: 5px; padding: 1px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); color: var(--accent, #3b82f6); font-size: 12px; font-weight: 800; letter-spacing: .02em; width: fit-content; }
 .ovtl-preview-badge:not(:empty) { display: inline-block; }
 .ovtl-head { position: absolute; top: 50%; width: 18px; height: 18px; margin-left: -9px; transform: translateY(-50%); border-radius: 50%; background: var(--accent, #3b82f6); border: 3px solid var(--bg-card, #131c2e); box-shadow: 0 2px 8px rgba(0,0,0,.45); pointer-events: none; transition: scale var(--ov-dur-1, .12s) ease; }
 .ovtl.is-scrubbing .ovtl-head { scale: 1.3; }
@@ -200,7 +200,9 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
      * lands on the part before it); in the tail → the live edge.
      */
     function pinSeekable(seg, at, dir = 0) {
-        if (!seg.ranges.length) return clamp(at, seg.start, seg.liveEdge);
+        // No ranges at all (missing, invalid, or a snapshot confirming nothing watchable yet):
+        // nowhere to land but the start — never a moment invented inside the tail (batch 7).
+        if (!seg.ranges.length) return seg.start;
         if (seekable(seg, at)) return at;
         if (dir > 0) { const n = seg.ranges.find((r) => r.from >= at); if (n) return n.from; }
         if (dir < 0) { const prev = [...seg.ranges].reverse().find((r) => r.to <= at); if (prev) return prev.to; }

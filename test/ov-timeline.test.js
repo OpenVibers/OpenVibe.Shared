@@ -158,4 +158,14 @@ assert.strictEqual(T.cardFor({ kind: 'message', text: 'hello' }), null, 'ordinar
 assert.strictEqual(T.cardFor({ kind: 'deleted' }), null);
 assert.strictEqual(T.cardFor(null), null);
 
-console.log('ov-timeline: segments, gaps, tail pinning, snapping, sprite cells, share links, labels, frames, M27 markers/chapters/gaps/cards');
+// Batch 7: no ranges at all is never seekable — not into a tail the host sized with liveEdge.
+const noRanges = T.segments({ start: 5000, ranges: [], liveEdge: 65000, windowEnd: 65000 });
+assert.deepStrictEqual(noRanges.ranges, [], 'a confirmed-empty ranges list stays empty');
+assert.strictEqual(T.pinSeekable(noRanges, 30000), 5000, 'with nothing watchable a seek pins to the start, never into the tail');
+assert.strictEqual(T.pinSeekable(noRanges, 30000, 1), 5000);
+assert.strictEqual(T.seekable(noRanges, 30000), false);
+const invalidOnly = T.segments({ start: 5000, ranges: [{ from: 'x', to: 'y' }, { from: 9000, to: 8000 }], liveEdge: 65000 });
+assert.deepStrictEqual(invalidOnly.ranges, [], 'invalid ranges are dropped, not rescued into a span');
+assert.strictEqual(T.pinSeekable(invalidOnly, 20000), 5000);
+
+console.log('ov-timeline: segments, gaps, tail pinning, snapping, sprite cells, share links, labels, frames, M27 markers/chapters/gaps/cards, batch-7 empty ranges');
