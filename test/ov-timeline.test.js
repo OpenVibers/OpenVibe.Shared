@@ -168,4 +168,26 @@ const invalidOnly = T.segments({ start: 5000, ranges: [{ from: 'x', to: 'y' }, {
 assert.deepStrictEqual(invalidOnly.ranges, [], 'invalid ranges are dropped, not rescued into a span');
 assert.strictEqual(T.pinSeekable(invalidOnly, 20000), 5000);
 
-console.log('ov-timeline: segments, gaps, tail pinning, snapping, sprite cells, share links, labels, frames, M27 markers/chapters/gaps/cards, batch-7 empty ranges');
+// M29: the D17 broadcast shape — elapsed broadcast gaps merge into wall-clock segments, the
+// interrupted lifecycle surfaces as the live gap, and a trailing authoritative gap reaches the edge.
+const bcStart = 1700000000000;
+const bcSeg = T.segments({
+    start: bcStart,
+    ranges: [{ from: bcStart, to: bcStart + 20 * min }, { from: bcStart + 25 * min, to: bcStart + 40 * min }],
+    liveEdge: bcStart + 40 * min,
+    broadcast: { object_id: 'obj_b1', lifecycle: { state: 'live' }, gaps: [{ from_ms: 20 * min, to_ms: 25 * min, reason: 'network' }] },
+});
+assert.strictEqual(bcSeg.broadcastId, 'obj_b1');
+assert.deepStrictEqual(bcSeg.gaps, [{ from: bcStart + 20 * min, to: bcStart + 25 * min, reason: 'network' }], 'elapsed broadcast gaps land on the wall-clock bar');
+assert.strictEqual(T.liveGap(bcSeg), null, 'a live broadcast has no live gap');
+const downSeg = T.segments({
+    start: bcStart,
+    ranges: [{ from: bcStart, to: bcStart + 20 * min }],
+    liveEdge: bcStart + 31 * min,
+    broadcast: { object_id: 'obj_b1', lifecycle: { state: 'interrupted', interrupted_at: new Date(bcStart + 20 * min).toISOString() }, gaps: [{ from_ms: 20 * min, to_ms: 31 * min, reason: 'network' }] },
+});
+assert.deepStrictEqual(downSeg.gaps, [{ from: bcStart + 20 * min, to: bcStart + 31 * min, reason: 'network' }], 'a trailing authoritative gap is kept, reaching the live edge');
+assert.deepStrictEqual(T.liveGap(downSeg), { at: bcStart + 20 * min, reason: 'network' }, 'interrupted reads as the live gap since the drop');
+assert.strictEqual(T.liveGap(T.segments({ start: bcStart, ranges: [{ from: bcStart, to: bcStart + 20 * min }], liveEdge: bcStart + 20 * min })), null, 'an ordinary live edge is not a gap');
+
+console.log('ov-timeline: segments, gaps, tail pinning, snapping, sprite cells, share links, labels, frames, M27 markers/chapters/gaps/cards, batch-7 empty ranges, M29 broadcast gaps/liveGap');

@@ -25,7 +25,13 @@
  *               // stays the fallback for external sources.
  *       },
  *       position: 1765940000000,
- *       onSeek(atMs, how),                // 'scrub' | 'key' | 'button'
+ *       broadcastId: 'obj_…',             // the broadcast (Media object) id: resume position persists under it, not the part
+ *       skipGaps: true,                   // default: playing into a gap skips smoothly to the next part (onGapSkip fires)
+ *       gapCard: true,                    // default: the calm live "Back soon" card while the broadcast is interrupted
+ *       broadcast: { object_id, lifecycle: { state: 'live' | 'interrupted', interrupted_at }, gaps: [{ from_ms, to_ms, reason }] },
+ *       //   the D17 broadcast shape (Contracts 0.472.0), elapsed-ms gaps like frames; merged with gaps above
+ *       onGapSkip(gap, landedMs),         // optional
+ *       onSeek(atMs, how),                // 'scrub' | 'key' | 'button' | 'gap-skip'
  *       onAction(action, atMs, extra),    // 'golive' | 'back10' | 'start' | 'share' (extra = url) | 'catchup' (extra = on)
  *       shareUrl(atMs),                   // optional; default adds ?t=<ISO> to the page URL (plan §1)
  *       thumbAt(atMs),                    // optional override: { url, x, y, w, h } in sprite px
@@ -103,6 +109,13 @@
 .ovtl.is-compact .ovtl-btn.is-golive .ovtl-btn-t { display: inline; }
 .ovtl-btn.is-golive:disabled .ovtl-dot { background: var(--text-muted, #7386a3); }
 .ovtl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* The live gap card (M29): calm, holds the broadcast in place — no ending, no other stream offered. */
+.ovtl-gapcard { display: grid; gap: 2px; justify-items: center; text-align: center; padding: 14px 16px; margin: 0 4px 8px; border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); background: color-mix(in srgb, var(--text-primary, #e6edf7) 5%, var(--bg-card, #131c2e)); }
+.ovtl-gapcard[hidden] { display: none; }
+.ovtl-gapcard b { font-size: 15px; }
+.ovtl-gapcard-t { color: var(--text-secondary, #9fb2cc); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ovtl-gapcard-s { color: var(--text-muted, #7386a3); font-size: 12px; }
 html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, html[data-ov-motion=off] .ovtl-btn { transition: none; animation: none; }
 @media (max-width: 560px) {
     .ovtl-preview { width: 150px; margin-left: -75px; }
@@ -171,7 +184,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         const lastTo = ranges.length ? ranges[ranges.length - 1].to : start;
         const liveEdge = Number.isFinite(+t.liveEdge) ? +t.liveEdge : lastTo;
         const end = Math.max(lastTo, liveEdge, Number.isFinite(+t.windowEnd) ? +t.windowEnd : 0, start + 1);
-        const givenGaps = (Array.isArray(t.gaps) ? t.gaps : []).map((g) => ({
+        const bc = (t.broadcast && typeof t.broadcast === 'object') ? t.broadcast : null;
+        const givenGaps = [...(Array.isArray(t.gaps) ? t.gaps : []), ...((bc && Array.isArray(bc.gaps)) ? bc.gaps : [])].map((g) => ({
             from: Number.isFinite(+g.from) ? +g.from : (Number.isFinite(+g.from_ms) ? start + +g.from_ms : NaN),
             to: Number.isFinite(+g.to) ? +g.to : (Number.isFinite(+g.to_ms) ? start + +g.to_ms : NaN),
             reason: g.reason || null,
@@ -185,8 +199,18 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             }
             cursor = Math.max(cursor, r.to);
         }
+        // Authoritative gaps past the last range (a broadcast interrupted after its newest part):
+        // they are real gaps on the bar, not tail — the live edge sits inside one while down.
+        for (const g of givenGaps) {
+            if (g.from >= cursor - 1 && g.to > cursor) gaps.push({ from: Math.max(g.from, cursor), to: g.to, ...(g.reason ? { reason: g.reason } : {}) });
+        }
         const tail = end > lastTo ? { from: lastTo, to: end } : null;
-        return { start, end, liveEdge, ranges, gaps, tail };
+        let interrupted = null;
+        if (bc && bc.lifecycle && bc.lifecycle.state === 'interrupted') {
+            const atMs = Date.parse(bc.lifecycle.interrupted_at || '');
+            interrupted = { at: Number.isFinite(atMs) ? atMs : lastTo, reason: (gaps.length && gaps[gaps.length - 1].reason) || 'unknown' };
+        }
+        return { start, end, liveEdge, ranges, gaps, tail, broadcastId: bc && bc.object_id != null ? String(bc.object_id) : null, interrupted };
     }
 
     /** Is this moment watchable in the segments? The tail and the gaps are not. */
@@ -220,7 +244,28 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         return (seg.gaps || []).find((g) => +at >= g.from && +at < g.to) || null;
     }
 
+    /**
+     * The live interruption a viewer is sitting in, if any ({ at, reason }): the broadcast's own
+     * interrupted state when the snapshot carries it, else a gap that runs to the live edge with
+     * nothing watchable after it. Null while the stream is up (or in a sealed VOD gap mid-recording,
+     * which the host's mode decides — this helper only reads geometry + lifecycle).
+     */
+    function liveGap(seg) {
+        if (!seg) return null;
+        if (seg.interrupted) return { at: seg.interrupted.at, reason: seg.interrupted.reason || 'unknown' };
+        const g = gapAt(seg, seg.liveEdge - 1) || gapAt(seg, seg.liveEdge);
+        if (g && g.to >= seg.liveEdge - 1 && !seekable(seg, seg.liveEdge)) return { at: g.from, reason: g.reason || 'unknown' };
+        return null;
+    }
+
     const GAP_REASONS = { restart: 'Stream restarted', network: 'Network lost', away: 'Unreachable', unavailable: 'No recording there' };
+    const LIVE_GAP_REASONS = { restart: 'the stream restarted', network: 'the connection dropped', away: 'the streamer stepped away', unknown: 'the stream was interrupted' };
+    function agoText(ms) {
+        const s = Math.max(0, Math.round(ms / 1000));
+        if (s < 60) return `${s} s`;
+        const m = Math.floor(s / 60);
+        return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+    }
     const MARKER_BADGES = {
         restart: 'Restart', chapter: 'Chapter', highlight: 'Highlight', gap: 'Gap', topic: 'Topic',
         game: 'Game', switch: 'Device switch', device: 'Device switch', clip: 'Clip', peak: 'Peak', mine: 'Marker',
@@ -428,7 +473,21 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         let frames = (opts.timeline && opts.timeline.frames) || opts.frames || null;
         let boundVideo = null;
         const preloaded = new Set();
-        let position = clamp(Number.isFinite(+opts.position) ? +opts.position : seg.liveEdge, seg.start, Math.max(seg.liveEdge, seg.start));
+        let broadcastId = opts.broadcastId != null ? String(opts.broadcastId) : (seg.broadcastId || null);
+        const storedPos = (() => {
+            if (!broadcastId) return null;
+            try { const v = +localStorage.getItem(`ovt-pos:${broadcastId}`); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
+        })();
+        let position = clamp(Number.isFinite(+opts.position) ? +opts.position : (storedPos != null && seekable(seg, storedPos) ? storedPos : seg.liveEdge), seg.start, Math.max(seg.liveEdge, seg.start));
+        let saveAt = 0;
+        function savePosition(force = false) {
+            if (!broadcastId) return;
+            try {
+                if (position >= seg.liveEdge - 2000) { localStorage.removeItem(`ovt-pos:${broadcastId}`); return; }
+                const now = Date.now();
+                if (force || now - saveAt >= 5000) { saveAt = now; localStorage.setItem(`ovt-pos:${broadcastId}`, String(Math.round(position))); }
+            } catch { /* private mode: resume is a courtesy, never a fault */ }
+        }
         let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false;
         const seekHooks = [];
 
@@ -478,6 +537,30 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         wrap.append(preview, track, times);
         root.append(wrap, controls);
         host.appendChild(root);
+
+        // The live "Back soon" card (M29): calm, in place, offering nothing else — the broadcast is
+        // held, never ended, while its next part is missing. Hidden unless the stream is down.
+        const gapCard = el('div', 'ovtl-gapcard');
+        gapCard.hidden = true;
+        gapCard.setAttribute('aria-live', 'polite');
+        const gcText = el('span', 'ovtl-gapcard-t');
+        gapCard.append(el('b', '', 'Back soon'), gcText, el('span', 'ovtl-gapcard-s', 'This stream will continue right here when it returns.'));
+        root.insertBefore(gapCard, wrap);
+        let liveOverride;   // undefined: derive from the timeline; null: forced up; {at, reason}: forced down
+        let gapTimer = null;
+        function paintGapCard() {
+            const st = (opts.gapCard === false || opts.mode === 'vod') ? null : (liveOverride !== undefined ? liveOverride : liveGap(seg));
+            if (!st) {
+                gapCard.hidden = true;
+                root.classList.remove('is-live-gap');
+                if (gapTimer) { clearInterval(gapTimer); gapTimer = null; }
+                return;
+            }
+            gcText.textContent = `Dropped ${agoText(Date.now() - st.at)} ago \u00b7 ${LIVE_GAP_REASONS[st.reason] || LIVE_GAP_REASONS.unknown}`;
+            gapCard.hidden = false;
+            root.classList.add('is-live-gap');
+            if (!gapTimer) gapTimer = setInterval(paintGapCard, 15000);
+        }
 
         const pct = (at) => ((clamp(at, seg.start, seg.end) - seg.start) / Math.max(1, seg.end - seg.start)) * 100;
         const atForPct = (p) => seg.start + (clamp(p, 0, 100) / 100) * (seg.end - seg.start);
@@ -542,6 +625,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             if (catchUp && behind <= 1000) setCatchUp(false);
             const first = seg.ranges[0];
             btnStart.disabled = !first || at <= first.from + 250;
+            paintGapCard();
+            if (boundVideo && !boundVideo.paused && !scrubbing) savePosition();
             const gap = gapAt(seg, at);
             const gapKey = gap ? `${gap.from}:${gap.to}:${gap.reason || ''}` : '';
             root.classList.toggle('is-in-gap', !!gap);
@@ -555,6 +640,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             const dir = at > position ? 1 : at < position ? -1 : 0;
             const pinned = pinSeekable(seg, at, dir);
             position = pinned;
+            savePosition(true);
             if (opts.onSeek) opts.onSeek(pinned, how);
             for (const h of seekHooks) { try { h(pinned, how); } catch { /* a host hook must not break the seek */ } }
             paintPosition();
@@ -754,6 +840,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         return {
             setTimeline(timeline) {
                 seg = segments(timeline || {});
+                if (!broadcastId && seg.broadcastId) broadcastId = seg.broadcastId;
                 markers = normMarkers(timeline || {});
                 thumbs = (timeline && timeline.thumbs) || null;
                 const nextFrames = (timeline && timeline.frames) || null;
@@ -775,17 +862,42 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             },
             /** The gap the playhead sits in right now, or null (for a reconnecting overlay). */
             inGap() { return gapAt(seg, position); },
+            /**
+             * Force the live gap card's state ({ at|atMs, reason } down, null up); omit to derive it
+             * from the timeline's broadcast lifecycle again. Live mode only (never in VOD).
+             */
+            setLiveGap(state) {
+                liveOverride = state == null ? null : { at: Number.isFinite(+state.at) ? +state.at : Date.parse(state.atMs || ''), reason: state.reason || 'unknown' };
+                if (state != null && !Number.isFinite(liveOverride.at)) liveOverride = { at: Date.now(), reason: state.reason || 'unknown' };
+                paintGapCard();
+            },
+            /** The live interruption currently shown ({ at, reason }), or null while the stream is up. */
+            liveGapState() { return (opts.gapCard === false || opts.mode === 'vod') ? null : (liveOverride !== undefined ? liveOverride : liveGap(seg)); },
             bindVideo(video, { startMs } = {}) {
                 const base = Number.isFinite(+startMs) ? +startMs : seg.start;
                 const api = this;
-                const onTime = () => { if (!scrubbing) api.setPosition(base + video.currentTime * 1000); };
+                const onTime = () => {
+                    if (scrubbing) return;
+                    api.setPosition(base + video.currentTime * 1000);
+                    // Playing across a gap (M29): skip it smoothly to the next part instead of
+                    // landing the playhead in dead air. Scrubbing and paused playback never skip.
+                    if (opts.skipGaps === false || video.paused) return;
+                    const g = gapAt(seg, position);
+                    if (g && seekable(seg, g.to)) {
+                        const landed = emitSeek(g.to, 'gap-skip');
+                        if (opts.onGapSkip) { try { opts.onGapSkip(g, landed); } catch { /* a host hook must not break the skip */ } }
+                    }
+                };
+                const onPause = () => savePosition(true);
                 const hook = (at) => { try { video.currentTime = Math.max(0, (at - base) / 1000); } catch { /* metadata not ready */ } };
                 seekHooks.push(hook);
                 boundVideo = video;
                 video.addEventListener('timeupdate', onTime);
+                video.addEventListener('pause', onPause);
                 return () => {
                     if (boundVideo === video) boundVideo = null;
                     video.removeEventListener('timeupdate', onTime);
+                    video.removeEventListener('pause', onPause);
                     const i = seekHooks.indexOf(hook);
                     if (i >= 0) seekHooks.splice(i, 1);
                 };
@@ -793,13 +905,15 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             destroy() {
                 destroyed = true;
                 if (raf) cancelAnimationFrame(raf);
+                if (gapTimer) clearInterval(gapTimer);
+                savePosition(true);
                 root.remove();
             },
         };
     }
 
     const api = {
-        create, segments, normRanges, seekable, pinSeekable, gapAt, normMarkers, markerBadge, cardFor, snapTo, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;
