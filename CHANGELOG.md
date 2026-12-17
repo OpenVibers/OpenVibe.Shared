@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.463.0 — 2026-12-17
+
+- **seo-types (#824):** describe a page once (16 types) and get its head, JSON-LD, Link header, sitemap entry, feed
+  item, llms.txt line and the rules it breaks (`problems`): an answer-first sentence of at most 160 characters with
+  reading ease 60 or more, a canonical on an OpenVibe site, each type's required fields, dated facts.
+- **Navbar (#818):** the site's word sits 2 px from the OV mark on every site (it was 2–8.7 px on touch screens) and
+  is 19 px on a phone; "Skip to content" appears only for keyboard focus (no more flash on page load); a site's More
+  links sit in the bar while they fit.
+- **Icons and dropdowns (#823):** bar icons paint from a per-site cache on every visit after the first (measured
+  111–374 ms → 0 ms), nav-icons.js preloads, and bar dropdowns draw above the open menu panel.
+- **Footer (#819):** a "For AI agents" link to openvibe.network/agents in the Network column.
+
 ## 4.462.0 — 2026-12-16
 
 - **Every site welcomes AI agents and sends them on (new `openvibe-shared/agent-hospitality`):** one place that says what
