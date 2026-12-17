@@ -142,11 +142,12 @@ const server = http.createServer((req, res) => {
                 host.remove();
                 return [threw, seeked];
             };
-            const bad = run([null, { from: null, to: ${S} + 10 * ${MIN} }, { from: '', to: ${S} + 10 * ${MIN} }, { from: ${S}, to: null }, 'junk', { from: true, to: ${S} + ${MIN} }], [null, { from: null, to: ${S} + ${MIN} }]);
+            const bad = run([null, { from: null, to: ${S} + 10 * ${MIN} }, { from: '', to: ${S} + 10 * ${MIN} }, { from: '   ', to: ${S} + 10 * ${MIN} }, { from: ${S}, to: null }, 'junk', { from: true, to: ${S} + ${MIN} }, { from: [${S}], to: ${S} + ${MIN} }, { from: '12x', to: ${S} + ${MIN} }, { from: Infinity, to: ${S} + ${MIN} }], [null, { from: null, to: ${S} + ${MIN} }]);
             const mixed = run([null, { from: ${S}, to: ${S} + 10 * ${MIN} }], []);
-            return [bad, mixed];
+            const strings = run([{ from: '${S}', to: '${S + 10 * MIN}' }], []);
+            return [bad, mixed, strings];
         })()`);
-        assert.deepEqual(malformed, [[false, 0], [false, 1]], `malformed rows neither throw nor seek; valid rows still seek: ${JSON.stringify(malformed)}`);
+        assert.deepEqual(malformed, [[false, 0], [false, 1], [false, 1]], `malformed rows (incl. whitespace/array/Infinity endpoints) neither throw nor seek; valid number and numeric-string rows still seek: ${JSON.stringify(malformed)}`);
 
         console.log('ov-timeline-gap-chrome: play-across skip, paused no-skip, broadcast resume+clear, live Back-soon card lifecycle');
     } finally {

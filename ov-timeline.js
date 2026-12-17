@@ -91,8 +91,8 @@
 .ovtl-preview-t b { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ovtl-preview-t span { color: var(--text-muted, #7386a3); }
 .ovtl-times { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 6px 0; font-size: 12.5px; color: var(--text-muted, #7386a3); font-variant-numeric: tabular-nums; }
-.ovtl-behind { color: var(--warning, #e8a33d); font-weight: 700; }
-.ovtl-behind.is-live { color: #f87171; }
+.ovtl-behind { color: var(--warning-text, var(--warning, #e8a33d)); font-weight: 700; }
+.ovtl-behind.is-live { color: var(--danger-text, var(--danger, #f87171)); }
 .ovtl-controls { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .ovtl-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--border, #26344d) 75%, transparent); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); color: var(--text-primary, #e6edf7); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color var(--ov-dur-1, .12s) ease, transform var(--ov-dur-1, .12s) ease; }
 .ovtl-btn svg { width: 19px; height: 19px; flex: none; }
@@ -161,9 +161,14 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     // Endpoints must be real numbers: null/blank/boolean rows are malformed
     // input, not zero (a null row used to throw, +null coerced to 0).
     function numOrNull(v) {
-        if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
-        const n = +v;
-        return Number.isFinite(n) ? n : null;
+        if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+        if (typeof v === 'string') {
+            const t = v.trim();
+            if (!t || !/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return null;
+            const n = +t;
+            return Number.isFinite(n) ? n : null;
+        }
+        return null;
     }
 
     function normRanges(timeline) {
