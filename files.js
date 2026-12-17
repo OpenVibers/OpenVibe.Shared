@@ -121,6 +121,7 @@ const BROWSER = Object.freeze([
     'rooms.js',             // the rooms' accents, lines and motifs (OpenVibeRooms; 4.28.0)
     'openvibe-sw.js',       // Web Push service worker
     'devblog.js',           // the devblog look: title art, the banner, cards, a post's sections (OVDevblog; 4.348.0)
+    'ov-docs.js',           // openvibe-shared/docs pages: sidebar search + contents following the scroll
 ]);
 
 // Stylesheets sites serve at /shared/<file> beside the scripts.
@@ -133,6 +134,7 @@ const STYLES = Object.freeze([
     'profile-panel.css',    // the panel profile-panel.js draws
     'player.css',           // player.js's controls
     'quest.css',            // quest.js's card: the daily quest any site can show
+    'docs.css',             // openvibe-shared/docs's pages (load after kit.css and kit-layout.css)
     'kit.css',              // the OpenVibe Kit's look (kit.js / openvibe-shared/kit build the markup; docs/kit.md)
     'ov-forms.css',         // the look of ov-forms.js's select, the site-coloured checkboxes, switches and sliders, .ov-field (docs/forms.md)
     'ov-locker.css',        // ov-locker.js's look: the locked card, the locker sheets, the recovery kit (docs/locker.md)
