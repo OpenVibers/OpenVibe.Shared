@@ -28,7 +28,8 @@ const ICONS = require('../nav-icons');
 // 68.7 KB (4.437.0, 2026-12-15): the bar solid while a menu is open (4.436.0) and the site word 2 px from the mark on a phone; CI measured 68.3.
 // 70.8 KB (4.457.0, 2026-12-16): names wear their items everywhere, added later or known by username (the owner: "applies
 // to user's names everywhere across all sites"), and ov-views.js loaded where a page marks views; measured 70.5.
-const NAVBAR_BROTLI_BUDGET = 70.8 * 1024;   // was 70.3 KB (4.454.0); 69.7 KB (4.453.0); 68.7 KB (4.437.0); 68.3 KB (4.434.0); before that 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)
+// 73.5 KB (4.463.0, 2026-12-17: Task W — the adopted icon set and bar glyphs are cached in localStorage, nav-icons.js is preloaded and started at init, and the common bar-link icons are built in; measured 72.8, budgets grow for a feature). Was 70.8 KB (4.457.0).
+const NAVBAR_BROTLI_BUDGET = 73.5 * 1024;   // was 70.8 KB (4.457.0); 70.3 KB (4.454.0); 69.7 KB (4.453.0); 68.7 KB (4.437.0); 68.3 KB (4.434.0); before that 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 67.0 * 1024;   // 67.0 KB (4.393.0, 2026-12-11: Vibes keep their cents in the folded pill at par, 4.00 never 4; CI measured 66.7; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 66.6 * 1024;   // 66.6 KB (4.388.0, 2026-12-09: "Skip to content" as the first Tab on every page (UI notes #365-#367); measured 66.2; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 65.6 * 1024;   // 65.6 KB (4.383.0, 2026-12-09: navbar.js loads kit-web.js for kit markup and ov-emotes.js for emote words; measured 65.1; budgets grow for a feature)
@@ -75,14 +76,16 @@ function load(opts = {}) {
         addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
     };
     global.CustomEvent = class { constructor(t, i) { this.type = t; this.detail = i && i.detail; } };
-    global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+    const store = opts.storage || {};
+    global.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
     global.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
     global.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
     delete global.OpenVibeNavIcons;
+    delete global.OVGlyphs;
     if (opts.preloaded) global.OpenVibeNavIcons = ICONS;
     delete require.cache[require.resolve(NAVBAR_PATH)];
     const navbar = require(NAVBAR_PATH);
-    return { navbar, created, loaders: () => created.filter(e => e.tag === 'script' && e.id === 'ov-nav-icons-loader') };
+    return { navbar, created, store, loaders: () => created.filter(e => e.tag === 'script' && e.id === 'ov-nav-icons-loader'), preloads: () => created.filter(e => e.tag === 'link' && e.id === 'ov-nav-icons-preload') };
 }
 // [0, line, solid] is an OpenVibe glyph (4.71.0: one hand in the bar); [w, path] a Font Awesome one the set lacks.
 const ovg = (g) => `<svg class="ovnav-ic ovnav-ovg${g[2] ? ' has-s' : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${g[1]}${g[2] ? `<g class="ovg-s">${g[2]}</g>` : ''}</svg>`;
@@ -105,11 +108,11 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const admin = { id: 1, username: 'alex', display_name: 'Alex', role: 'admin' };
 
 (async () => {
-    // ── the default navbar draws every one of its own icons inline, with no fetch ──
+    // ── the default navbar draws every one of its own icons inline; nav-icons.js is preloaded and started at init ──
     const own = [...new Set([...fs.readFileSync(NAVBAR_PATH, 'utf8').matchAll(/navIcon\('(fa-[a-z0-9-]+)'\)/g)].map(m => m[1]))];
     assert.ok(own.length >= 10, 'found the navbar\'s own icons');
     {
-        const { navbar, created, loaders } = load();
+        const { navbar, created, loaders, preloads } = load();
         navbar.init({ service: 'network', user: admin, token: 't' });
         const out = html(created);
         for (const name of own) {
@@ -122,8 +125,10 @@ const admin = { id: 1, username: 'alex', display_name: 'Alex', role: 'admin' };
             assert.ok(out.includes(glyph(name)), `${name} drawn inline by the default navbar`);
         }
         assert.ok(!/data-ovnav-ic|fa-solid/.test(out), 'no lazy slot or icon-font fallback in the default navbar');
-        await wait(350);
-        assert.strictEqual(loaders().length, 0, 'the default navbar never fetches nav-icons.js');
+        const rev = /NAV_ICONS_REV = '([0-9a-f]{12})'/.exec(fs.readFileSync(NAVBAR_PATH, 'utf8'))[1];
+        assert.strictEqual(preloads().length, 1, 'nav-icons.js is preloaded as soon as the bar starts');
+        assert.strictEqual(preloads()[0].href, `https://openvibe.network/shared/nav-icons.js?v=${rev}`);
+        assert.strictEqual(loaders().length, 1, 'and its loader starts at init, before a lazy slot is asked for');
     }
 
     // ── every glyph in the set is available: built in, or lazy with the same width ──
@@ -132,38 +137,40 @@ const admin = { id: 1, username: 'alex', display_name: 'Alex', role: 'admin' };
         const lazy = {};
         const block = src.slice(src.indexOf('const NAV_ICONS_LAZY = {'), src.indexOf('const NAV_ICONS_REV'));
         for (const m of block.matchAll(/(\d+): '([^']+)'/g)) m[2].split(' ').forEach(n => { lazy[n] = Number(m[1]); });
+        const builtBlock = src.slice(src.indexOf('const NAV_ICONS = {'), src.indexOf('const NAV_ICONS_LAZY'));
+        const builtIn = new Set([...builtBlock.matchAll(/^        '([^']+)':/gm)].map(m => m[1]));
+        assert.ok(own.every(n => builtIn.has(n)), 'every icon the bar draws itself is built in');
+        assert.ok(builtIn.has('fa-house') && builtIn.has('fa-comments') && builtIn.has('chat'), 'common bar-link icons are built in');
         for (const [name, [w]] of Object.entries(ICONS)) {
-            if (own.includes(name)) assert.ok(src.includes(w === 0 ? `'${name}': [0, '${coarseMarkup(ICONS[name][1])}', '${coarseMarkup(ICONS[name][2] || '')}']` : `'${name}': [${w}, '${ICONS[name][1]}']`), `${name} built in, same drawing as nav-icons.js`);
+            if (builtIn.has(name)) assert.ok(src.includes(w === 0 ? `'${name}': [0, '${coarseMarkup(ICONS[name][1])}', '${coarseMarkup(ICONS[name][2] || '')}']` : `'${name}': [${w}, '${ICONS[name][1]}']`), `${name} built in, same drawing as nav-icons.js`);
             else assert.strictEqual(lazy[name], w, `${name} listed as lazy with its width`);
         }
         const rev = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'nav-icons.js'))).digest('hex').slice(0, 12);
         assert.ok(src.includes(`const NAV_ICONS_REV = '${rev}';`), 'NAV_ICONS_REV is the content hash of nav-icons.js');
     }
 
-    // ── a site's lazy icon: sized slot → fetched after paint → filled in ──
+    // ── a site's lazy icon: sized slot → loaded at init → filled in ──
     {
         const slot = stubElement('svg');
         const { navbar, created, loaders } = load({ src: 'https://openvibe.live/shared/navbar.js?v=abc123', slots: [slot] });
-        navbar.init({ service: 'live', user: admin, token: 't', links: [{ id: 'home', label: 'Home', href: '/', icon: 'fa-house' }, { id: 'x', label: 'X', href: '/x', icon: 'fa-not-a-glyph' }] });
+        navbar.init({ service: 'live', user: admin, token: 't', links: [{ id: 'home', label: 'Home', href: '/', icon: 'fa-camera' }, { id: 'x', label: 'X', href: '/x', icon: 'fa-not-a-glyph' }] });
         const out = html(created);
-        assert.strictEqual(ICONS['fa-house'][0], 0, 'the house is the OpenVibe set\'s own');
-        assert.ok(out.includes('<svg class="ovnav-ic ovnav-ovg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-ovnav-ic="fa-house" data-ovnav-cls="fa-house"></svg>'), 'lazy glyph renders as an empty slot of its exact size');
+        assert.strictEqual(ICONS['fa-camera'][0], 0, 'the camera is the OpenVibe set\'s own');
+        assert.ok(out.includes('<svg class="ovnav-ic ovnav-ovg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-ovnav-ic="fa-camera" data-ovnav-cls="fa-camera"></svg>'), 'lazy glyph renders as an empty slot of its exact size');
         assert.ok(out.includes('<i class="fa-solid fa-not-a-glyph"></i>'), 'names outside the set keep the icon-font fallback');
-        assert.strictEqual(loaders().length, 0, 'nothing fetched before first paint');
-        await wait(350);
-        assert.strictEqual(loaders().length, 1, 'nav-icons.js requested once');
+        assert.strictEqual(loaders().length, 1, 'nav-icons.js requested once, at init');
         const sc = loaders()[0];
         const rev = /NAV_ICONS_REV = '([0-9a-f]{12})'/.exec(fs.readFileSync(NAVBAR_PATH, 'utf8'))[1];
         assert.strictEqual(sc.src, `https://openvibe.live/shared/nav-icons.js?v=${rev}`, 'fetched next to navbar.js, content-hashed');
         assert.strictEqual(sc.async, true);
-        Object.assign(slot.attrs, { 'data-ovnav-ic': 'fa-house', 'data-ovnav-cls': 'fa-house' });
+        Object.assign(slot.attrs, { 'data-ovnav-ic': 'fa-camera', 'data-ovnav-cls': 'fa-camera' });
         global.OpenVibeNavIcons = ICONS;   // what nav-icons.js does when it runs
         sc.onload();
-        assert.strictEqual(slot.innerHTML, ICONS['fa-house'][1] + (ICONS['fa-house'][2] ? `<g class="ovg-s">${ICONS['fa-house'][2]}</g>` : ''), 'slot filled with the glyph: its line and solid drawings');
+        assert.strictEqual(slot.innerHTML, ICONS['fa-camera'][1] + (ICONS['fa-camera'][2] ? `<g class="ovg-s">${ICONS['fa-camera'][2]}</g>` : ''), 'slot filled with the glyph: its line and solid drawings');
         assert.strictEqual(slot.attrs['data-ovnav-ic'], undefined);
         created.length = 0;
-        navbar.setLinks([{ id: 'home', label: 'Home', href: '/', icon: 'fa-house' }]);
-        assert.ok(html(created).includes(rawGlyph('fa-house')), 'after loading, the glyph renders inline');
+        navbar.setLinks([{ id: 'home', label: 'Home', href: '/', icon: 'fa-camera' }]);
+        assert.ok(html(created).includes(rawGlyph('fa-camera')), 'after loading, the glyph renders inline');
     }
 
     // ── nav-icons.js cannot load: lazy icons fall back to the page's Font Awesome ──
@@ -172,7 +179,7 @@ const admin = { id: 1, username: 'alex', display_name: 'Alex', role: 'admin' };
         Object.assign(slot.attrs, { 'data-ovnav-ic': 'fa-video', 'data-ovnav-cls': 'fa-video extra' });
         const { navbar, created, loaders } = load({ slots: [slot] });
         navbar.init({ service: 'live', links: [{ label: 'VODs', href: '/vods', icon: 'fa-video' }] });
-        await wait(350);
+        assert.strictEqual(loaders().length, 1, 'nav-icons.js requested at init');
         assert.strictEqual(loaders()[0].src.split('?')[0], 'https://openvibe.network/shared/nav-icons.js', 'no navbar.js script URL: the network copy');
         loaders()[0].onerror();
         assert.strictEqual(slot.outerHTML, '<i class="fa-solid fa-video extra"></i>', 'slot replaced by the icon-font fallback');
@@ -192,9 +199,9 @@ const admin = { id: 1, username: 'alex', display_name: 'Alex', role: 'admin' };
 
     // ── iconsUrl override ──
     {
-        const { navbar, loaders } = load({ src: 'https://cdn.example/x/bundle.js' });
+        const { navbar, loaders, preloads } = load({ src: 'https://cdn.example/x/bundle.js' });
         navbar.init({ service: 'live', iconsUrl: '/assets/nav-icons.js', links: [{ label: 'Chat', href: '/chat', icon: 'fa-comments' }] });
-        await wait(350);
+        assert.strictEqual(preloads()[0].href, '/assets/nav-icons.js');
         assert.strictEqual(loaders()[0].src, '/assets/nav-icons.js');
     }
 
@@ -211,6 +218,41 @@ const admin = { id: 1, username: 'alex', display_name: 'Alex', role: 'admin' };
         assert.ok(!/LINE_ICONS|lineIcon/.test(src), 'no second icon set inside the navbar');
         const bell = fs.readFileSync(path.join(ROOT, 'notification-ui.js'), 'utf8');
         assert.ok(bell.includes('<svg class=\"ovnav-ovg has-s\"') || bell.includes('<svg class="ovnav-ovg has-s"'), 'the bell has both drawings too');
+    }
+
+    // ── the adopted icon set is cached under NAV_ICONS_REV and paints synchronously on the next load ──
+    {
+        const first = load({ src: 'https://openvibe.live/shared/navbar.js?v=abc123' });
+        const rev = /NAV_ICONS_REV = '([0-9a-f]{12})'/.exec(fs.readFileSync(NAVBAR_PATH, 'utf8'))[1];
+        first.navbar.init({ service: 'live', links: [{ label: 'VODs', href: '/vods', icon: 'fa-video' }] });
+        global.OpenVibeNavIcons = ICONS;
+        first.loaders()[0].onload();
+        assert.ok(first.store[`ov_nav_icons_${rev}`], 'the adopted set is kept under its NAV_ICONS_REV');
+        assert.ok(JSON.parse(first.store[`ov_nav_icons_${rev}`]).icons['fa-video'], 'the cache carries every adopted glyph');
+        const second = load({ storage: first.store, src: 'https://openvibe.live/shared/navbar.js?v=abc123' });
+        second.navbar.init({ service: 'live', links: [{ label: 'VODs', href: '/vods', icon: 'fa-video' }] });
+        const out2 = html(second.created);
+        assert.ok(out2.includes(rawGlyph('fa-video')), 'the next load paints the icon from the cache on its first frame');
+        assert.ok(!out2.includes('data-ovnav-ic'), 'no empty slot waits for nav-icons.js');
+        assert.strictEqual(second.loaders().length, 0, 'a complete cached set needs no fetch');
+        assert.strictEqual(second.preloads().length, 0, 'nor a preload');
+    }
+
+    // ── a glyph the bar drew from ov-glyphs.js is cached too, and paints inline next time ──
+    {
+        const first = load();
+        first.navbar.init({ service: 'site', links: [{ label: 'Look', href: '/look', icon: 'eye' }] });
+        const glyphLoader = first.created.find(e => e.tag === 'script' && e.id === 'ov-glyphs-loader');
+        assert.ok(glyphLoader, 'a bar glyph asks for ov-glyphs.js at once');
+        global.OVGlyphs = { raw: (n) => (n === 'eye' ? ['<path d="M1 1"/>', ''] : null), fromFa: () => null };
+        glyphLoader.onload();
+        const rev = /NAV_ICONS_REV = '([0-9a-f]{12})'/.exec(fs.readFileSync(NAVBAR_PATH, 'utf8'))[1];
+        assert.deepStrictEqual(JSON.parse(first.store[`ov_nav_icons_${rev}`] || '{}').glyphs, { eye: ['<path d="M1 1"/>', ''] }, 'the glyph drawing is kept with the icon cache');
+        const second = load({ storage: first.store });
+        second.navbar.init({ service: 'site', links: [{ label: 'Look', href: '/look', icon: 'eye' }] });
+        const out2 = html(second.created);
+        assert.ok(out2.includes('<svg class="ovnav-ic ovnav-ovg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 1"/></svg>'), 'the cached glyph paints inline on the next load');
+        assert.ok(!out2.includes('data-ov-icon'), 'no glyph waits for ov-glyphs.js');
     }
 
     console.log('nav-icons: all checks passed');
