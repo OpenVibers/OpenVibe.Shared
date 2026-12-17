@@ -401,8 +401,8 @@
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .b-core,
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .b-dot { display: none; }
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand .b-tag { display: none; }
-                /* Only the site's word beside the mark (4.437.0, the owner on Live: "move closer to OV logo"): 2 px, not 9. */
-                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand { gap: 2px; } .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .name { font-size: 19px; }
+                /* Only the site's word beside the mark (4.437.0, the owner on Live: "move closer to OV logo"): one even 6 px gap, not 9. */
+                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand { gap: 6px; } .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .name { font-size: 19px; }
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand .flame { padding-right: 0; }
             }
             .openvibe-navbar-links a .icon { margin-right: 5px; opacity: .8; }
