@@ -34,6 +34,13 @@ assert.match(forum, /<a class="ovc-n" href="#comment-12" title="Link to this pos
 assert.match(forum, /data-ovc-quote="A &lt;picture&gt;" data-ovc-quote-name="Alice">Quote<\/a>/, 'Quote carries the words, escaped');
 assert.doesNotMatch(forum, /class="ovc-open"/, 'no forum link on the forum page');
 assert.doesNotMatch(renderThread({ ...options, signedIn: true }), /ovc-n|data-ovc-quote|ovc-thread--forum/, 'comments stay as they were');
+// An agent the person authorized wrote the comment (12-17, M20; author.via): the person's name stands
+// with "via <agent>" beside it, escaped, and a comment without via carries no badge.
+const viaHtml = renderThread({ ...options, signedIn: false, answer: { ...answer, comments: [
+    { ...answer.comments[0], replies: [], author: { username: 'alice', display_name: 'Alice', via: { name: 'Chat<GPT>', by: 'agent:agt_x' } } },
+] } });
+assert.ok(viaHtml.includes('<span class="ovc-via" title="Posted by Chat&lt;GPT&gt; for this person, with their permission">via Chat&lt;GPT&gt;</span>'), 'the via badge names the agent, escaped');
+assert.ok(!signedOut.includes('ovc-via'), 'no badge without author.via');
 const quoted = renderThread({ ...options, signedIn: true, answer: { ...answer, comments: [{ ...answer.comments[0], replies: [], reply_count: 0, message: '> Bob wrote:\n> <b>hi</b>\n\nAnd me' }] } });
 assert.match(quoted, /<blockquote class="ovc-quote"><cite>Bob wrote<\/cite><span>&lt;b&gt;hi&lt;\/b&gt;<\/span><\/blockquote><p>And me<\/p>/, 'a quote is a quote block, escaped');
 assert.match(signedOut, /class="ovc-thread"/);

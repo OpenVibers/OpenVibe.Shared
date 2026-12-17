@@ -343,6 +343,13 @@ function mediaAttachment(a) {
 const author = (c) => c.author || c;
 const username = (c) => author(c).username || c.username || '';
 const name = (c) => author(c).display_name || c.display_name || username(c) || c.anon_name || 'Member';
+// An agent the person authorized wrote this comment (12-17, M20; Community's author.via): the person's
+// name stands, with who made it beside it — "via ChatGPT" — in every embedded thread on every site.
+const viaBadge = (c) => {
+    const via = (author(c) || {}).via;
+    const label = via && String(via.name || '').trim();
+    return label ? ` <span class="ovc-via" title="Posted by ${esc(label)} for this person, with their permission">via ${esc(label)}</span>` : '';
+};
 // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the answer carries is what is used.
 const OVC_SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
 const ovcSubjectOf = (c) => {
@@ -459,7 +466,7 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
             replies = `<div class="ovc-replies" data-ovc-replies="${id}">${rows.map((r, i) => comment(r, id, n ? `${n}.${i + 1}` : '')).join('')}${more ? `<a class="ovc-more ovk-btn ovk-btn--quiet" data-ovc-more="${id}" href="${query(base, sort, { replies: id })}">${more} more ${more === 1 ? 'reply' : 'replies'}</a>` : ''}</div>`;
         }
         const number = forum && n ? `<a class="ovc-n" href="#comment-${id}" title="Link to this post">#${n}</a>` : '';
-        return `<article class="ovc-comment" id="comment-${id}"><header>${avatar ? `<img src="${esc(avatar)}" alt="" width="32" height="32" loading="lazy">` : ''}${profile ? `<a href="${profile}">${ovcNameMarkup(c, name(c))}</a>` : ovcNameMarkup(c, name(c))}${when.short ? `<time datetime="${esc(c.created_at)}" data-ov-time="ago" title="${esc(when.full)}">${esc(when.short)}</time>` : ''}${number}</header>${target}${gone ? '<p>Comment removed</p>' : `${body(c.message)}${attachments(c)}`}${controls}${validReply === id ? `<div data-ovc-composer-slot>${composer_html(id)}</div>` : ''}${replies}</article>`;
+        return `<article class="ovc-comment" id="comment-${id}"><header>${avatar ? `<img src="${esc(avatar)}" alt="" width="32" height="32" loading="lazy">` : ''}${profile ? `<a href="${profile}">${ovcNameMarkup(c, name(c))}</a>` : ovcNameMarkup(c, name(c))}${viaBadge(c)}${when.short ? `<time datetime="${esc(c.created_at)}" data-ov-time="ago" title="${esc(when.full)}">${esc(when.short)}</time>` : ''}${number}</header>${target}${gone ? '<p>Comment removed</p>' : `${body(c.message)}${attachments(c)}`}${controls}${validReply === id ? `<div data-ovc-composer-slot>${composer_html(id)}</div>` : ''}${replies}</article>`;
     };
     const hasReplySlot = validReply && comments.some((c) => String(c.id) === validReply || (validExpanded === String(c.id) && Array.isArray(expandedReplies) ? expandedReplies : c.replies || []).some((r) => String(r.id) === validReply));
     // Top and Newest only when there is something to put in order.
