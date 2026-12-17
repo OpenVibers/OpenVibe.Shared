@@ -514,7 +514,7 @@
     const TRY_KEY = 'ov_try';
     const TRY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
     // The try bar's file beside this loader, by content hash (scripts/sibling-revs.js): loaded only while trying.
-    const TRY_REV = { 'theme-try.js': '369a43def5c0' };
+    const TRY_REV = { 'theme-try.js': '08129b30ba00' };
     const tryName = function (id) { return String(id).split('-').map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(' '); };
     function paintTry() {
         applyVars(_trying.vars);
@@ -574,7 +574,7 @@
         if (typeof document === 'undefined') return;
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn, { once: true }); else fn();
     }
-    // 4.460.0 (Task M, 12-16): the bar's code lives in theme-try.js; only a page that is trying a theme loads it,
+    // 4.461.0 (Task M, 12-16): the bar's code lives in theme-try.js; only a page that is trying a theme loads it,
     // beside this file and by its content hash (TRY_REV, scripts/sibling-revs.js), so first paint stays small.
     let _tryLoading = false;
     function loadThemeTry() {

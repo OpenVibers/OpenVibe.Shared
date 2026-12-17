@@ -17,7 +17,7 @@ const BROWSER = Object.freeze([
     'navbar.js',            // shared top bar (eager on every site)
     'nav-icons.js',         // navbar glyphs beyond its own, fetched by navbar.js after first paint
     'theme-loader.js',      // applies the theme before first paint
-    'theme-try.js',        // the "Trying <theme>" bar (4.460.0), loaded by theme-loader.js only while a theme is being tried
+    'theme-try.js',        // the "Trying <theme>" bar (4.461.0), loaded by theme-loader.js only while a theme is being tried
     'footer.js',            // shared footer (also required on the server by frame.js)
     'shipped.js',           // "Recently shipped" from the network changelog (openvibe.blog)
     'notification-ui.js',   // bell + notification panel

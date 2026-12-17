@@ -1,4 +1,4 @@
-// OpenVibe — the "Trying <theme>" bar (4.41.0; moved out of theme-loader.js in 4.460.0 so every page's first paint
+// OpenVibe — the "Trying <theme>" bar (4.41.0; moved out of theme-loader.js in 4.461.0 so every page's first paint
 // does not carry it): loaded by theme-loader.js only when a theme is being tried (?ov-try=<catalog name> or a try
 // active for this tab). It sits in the navbar's empty middle when that is wide enough, otherwise floats 12 px above
 // whatever is fixed at the bottom; on a phone it tucks into a 44 px edge tab after about 6 s and a tap opens it again.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.461.0 — 2026-12-16
+
+- **The theme try bar loads only while trying (#809):** the bar shown when a page is opened with `?ov-try=<theme>`
+  moved out of `theme-loader.js` into its own `theme-try.js` (exported as `openvibe-shared/theme-try`), fetched only
+  on a try. Every page's theme loader is smaller for it.
+- **Focus rings in the kit (#810):** stats links (`.ovk-stats a`), stretched card links (`.ovk-card-link`, now 2 px
+  inside the card so `overflow: hidden` cannot clip it) and room chips (`.sc-room-chips a`) show a 2 px accent ring on
+  keyboard focus, so sites can drop their own patches.
+
 ## 4.460.0 — 2026-12-16
 
 - **The search pill's focus ring (#808):** the shared search's pill is its field's focus ring, and it is now a solid
