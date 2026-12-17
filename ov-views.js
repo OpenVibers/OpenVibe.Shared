@@ -8,6 +8,7 @@
  *
  *   OpenVibeViews.track(el, ref)             an impression: at least half on screen for 1 continuous second, once per element per page
  *   OpenVibeViews.open(ref)                  a page or room opened: at once (0 s), at 5 s and 60 s of visible time, and on pagehide
+ *   OpenVibeViews.chat(ref)                  a message posted in a chat room: the poster is a chatter, not a lurker
  *   OpenVibeViews.preview(ref, ofSeconds)    a hover or muted preview: { tick(seconds), stop() }; tick adds seconds, sent at 1 s, 10 s and stop
  *   OpenVibeViews.player(videoEl, ref)       a <video>: start on the first play or a replay, 15 s heartbeats of played time only, once more on pause, ended and pagehide
  *   OpenVibeViews.counts(refs, { real })     counts for up to 50 refs a call → { "service:kind:id": counts }
@@ -223,6 +224,15 @@
         if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', onVis);
         if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
         arm();
+    }
+
+    // ── a message posted in a chat room: this visit's poster is a chatter, not a lurker (12-16, views in
+    // Chat). Seconds is a plain 1: Media counts no public view and no watch time for it, it only marks the
+    // actor as having posted in the room. Callers guard on OpenVibeViews.chat existing (older pins skip it).
+    function chat(ref) {
+        const r = normRef(ref);
+        if (!r) return;
+        send({ ref: r, how: 'chat', seconds: 1 });
     }
 
     // ── a hover or muted preview: cumulative seconds at 1 s, 10 s and stop ─────────────────────────
@@ -653,7 +663,7 @@
         }).observe(doc.body, { childList: true, subtree: true });
     }
 
-    root.OpenVibeViews = { track, open, preview, player, counts, countEl };
+    root.OpenVibeViews = { track, open, chat, preview, player, counts, countEl };
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', watch, { once: true });
     else watch();
 }(typeof window !== 'undefined' ? window : globalThis));
