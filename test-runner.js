@@ -13,6 +13,9 @@
 //   npm test -- page --allow-empty   # exit 0 when no file matches (or OV_TEST_ALLOW_EMPTY=1):
 //                                # the pin-only CI subset on a repository without those files
 //
+// In CI (CI=1/true/yes) or with OV_REQUIRE_CHROME=1, a skipped *-chrome test is a failure that names the file:
+// a browser test that proves nothing may not look green. Locally a skip stays SKIPPED (○), never counted as passed.
+//
 // Each test file runs in its own process and owns its database: openvibe-sdk/testing `createTestDb` gives it its
 // own PGlite, or under `test:pg` its own PostgreSQL schema, roles and port. Files therefore parallelize safely and
 // a repo needs no `parallel: 1` pin. `parallel` is a number (a pin), `'auto'` (min(8, cpus-1), at least 1) or unset
@@ -29,8 +32,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-/** `<label>: skipped (<why>)` on a line of its own (the convention OpenVibe.Host's acceptance runner reads too). */
-const SKIP_RE = /^[ \t]*[\w .,'()/+#-]{1,120}: skipped \((.+)\)[ \t]*$/gm;
+/** `<label>: skipped` or `<label>: skipped (<why>)` on a line of its own (the convention OpenVibe.Host reads too). */
+const SKIP_RE = /^[ \t]*[\w .,'()/+#-]{1,120}: skipped(?: \((.+)\))?[ \t]*$/gm;
 
 /** The reasons a test's output gives for what it skipped, in order, without repeats. */
 function skipsIn(output) {
@@ -100,10 +103,17 @@ async function run(opts = {}) {
     // file's limit (2026-11-19: our own CI on the shared node runs two suites side by side on four cores, and Live's
     // 120 s crawl test passed on GitHub but not there). Each file still has a limit.
     const scale = Math.min(10, Math.max(1, Number(process.env.OV_TEST_TIMEOUT_SCALE) || 1));
+    const env = { ...process.env, NODE_ENV: 'test', ...(opts.env || {}) };
     const cfg = {
         dir, cwd: opts.cwd || path.join(dir, '..'), timeoutMs: Math.round((opts.timeoutMs || 60000) * scale), nodeArgs: opts.nodeArgs || [],
-        env: { ...process.env, NODE_ENV: 'test', ...(opts.env || {}) },
+        env,
     };
+    // A Chrome test that skips in CI proves nothing: make the skip a failure that names the file. Locally, or for
+    // non-browser tests, a skip stays a visible SKIP (unless --strict/OV_TEST_STRICT=1, which fails every skip).
+    const requireChrome = opts.requireChrome !== undefined
+        ? Boolean(opts.requireChrome)
+        : /^(1|true|yes)$/i.test(String(env.CI || '')) || String(env.OV_REQUIRE_CHROME || '') === '1';
+    const isChromeTest = (file) => /-chrome\.test\.js$/.test(file);
     const parallel = resolveParallel(opts.parallel);
     const pad = opts.pad || 44;
     const queue = [], serial = [];
@@ -117,6 +127,9 @@ async function run(opts = {}) {
             const again = await runOne(file, cfg);
             r = { ...again, ms: r.ms + again.ms, retried: true };
         }
+        if (r.state === 'skip' && requireChrome && isChromeTest(file)) {
+            r = { ...r, state: 'fail', requiredChrome: true, code: 'skipped' };
+        }
         return r;
     };
     await Promise.all(Array.from({ length: parallel }, async () => {
@@ -124,31 +137,35 @@ async function run(opts = {}) {
             const r = await runFile(queue.shift());
             results.push(r);
             const mark = r.state === 'pass' ? '✓' : r.state === 'skip' ? '○' : '✗';
-            log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${r.state === 'skip' ? `  ${r.skips.join('; ')}` : ''}`);
+            const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : '';
+            log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${note}`);
         }
     }));
     for (const file of serial) {
         const r = await runFile(file);
         results.push(r);
         const mark = r.state === 'pass' ? '✓' : r.state === 'skip' ? '○' : '✗';
-        log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${r.state === 'skip' ? `  ${r.skips.join('; ')}` : ''}`);
+        const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : '';
+        log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${note}`);
     }
     results.sort((a, b) => a.file.localeCompare(b.file));
     const failed = results.filter((r) => r.state === 'fail');
     const skipped = results.filter((r) => r.state === 'skip');
     for (const r of failed) {
-        log(`\n── ${r.file} (exit ${r.code}) ──`);
+        log(`\n── ${r.file} (${r.requiredChrome ? 'required Chrome test skipped' : `exit ${r.code}`}) ──`);
         log(r.output.split('\n').filter((l) => !(opts.hide && opts.hide.test(l))).slice(-40).join('\n'));
     }
     const passed = results.length - failed.length - skipped.length;
     const second = results.filter((r) => r.retried && r.state === 'pass').map((r) => r.file);
+    const requiredSkipped = results.filter((r) => r.requiredChrome).map((r) => r.file);
     const summary = (skipped.length
-        ? `${passed}/${results.length} test files passed, ${skipped.length} skipped (${skipped.map((r) => `${r.file}: ${r.skips.join('; ')}`).join(' | ')})${strict ? ' — strict: skips fail the run' : ''}`
+        ? `${passed}/${results.length} test files passed, ${skipped.length} skipped (${skipped.map((r) => `${r.file}: ${r.skips.join('; ') || 'skipped'}`).join(' | ')})${strict ? ' — strict: skips fail the run' : ''}`
         : `${passed}/${results.length} test files passed`)
+        + (requiredSkipped.length ? `; required Chrome tests skipped: ${requiredSkipped.join(', ')}` : '')
         + (second.length ? `; passed on a second try: ${second.join(', ')}` : '');
     log(`\n${summary}`);
     const exitCode = failed.length || (strict && skipped.length) ? 1 : 0;
-    return { results, passed, skipped: skipped.length, failed: failed.length, strict, exitCode, summary, parallel, secondTry: second };
+    return { results, passed, skipped: skipped.length, failed: failed.length, strict, requireChrome, exitCode, summary, parallel, secondTry: second };
 }
 
 /** run(), then exit with its status: what a test/run.js calls. */

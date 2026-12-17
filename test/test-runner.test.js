@@ -16,15 +16,17 @@ const { run, skipsIn, resolveParallel } = require('../test-runner');
     write('c-partial.test.js', "console.log('check B: skipped (no local model)'); console.log('check B: skipped (no local model)'); console.log('c: all checks passed');\n");
     write('d-fail.test.js', "console.log('[DB] noise');\nconsole.log('d: skipped (never read on a failure)');\nthrow new Error('boom');\n");
     write('e-mention.test.js', "console.log('[Jobs] run skipped: overlapping'); console.log('e: all checks passed');\n");
+    write('h-chrome.test.js', "console.log('h-chrome: skipped'); process.exit(0);\n");
+    write('i-bare-skip.test.js', "console.log('i: skipped'); process.exit(0);\n");
     write('not-a-test.js', 'process.exit(1);\n');
     const lines = [];
     const log = (l) => lines.push(String(l));
 
-    let r = await run({ dir, argv: [], log, hide: /^\[DB\] / });
-    assert.deepStrictEqual(r.results.map((x) => [x.file, x.state]), [['a-pass.test.js', 'pass'], ['b-skip.test.js', 'skip'], ['c-partial.test.js', 'skip'], ['d-fail.test.js', 'fail'], ['e-mention.test.js', 'pass']]);
-    assert.deepStrictEqual([r.passed, r.skipped, r.failed, r.exitCode], [2, 2, 1, 1]);
+    let r = await run({ dir, argv: [], log, hide: /^\[DB\] /, requireChrome: false });
+    assert.deepStrictEqual(r.results.map((x) => [x.file, x.state]), [['a-pass.test.js', 'pass'], ['b-skip.test.js', 'skip'], ['c-partial.test.js', 'skip'], ['d-fail.test.js', 'fail'], ['e-mention.test.js', 'pass'], ['h-chrome.test.js', 'skip'], ['i-bare-skip.test.js', 'skip']]);
+    assert.deepStrictEqual([r.passed, r.skipped, r.failed, r.exitCode], [2, 4, 1, 1]);
     assert.deepStrictEqual(r.results[2].skips, ['check B: skipped (no local model)'], 'repeats once');
-    assert.match(r.summary, /^2\/5 test files passed, 2 skipped \(b-skip\.test\.js: transcript via AI: skipped \(no ffmpeg\/ffprobe\) \| c-partial/);
+    assert.match(r.summary, /^2\/7 test files passed, 4 skipped \(b-skip\.test\.js: transcript via AI: skipped \(no ffmpeg\/ffprobe\) \| c-partial/);
     assert.ok(lines.some((l) => l.startsWith('○ b-skip.test.js')), 'skips are marked ○');
     assert.ok(lines.some((l) => l.startsWith('✗ d-fail.test.js')));
     assert.ok(!lines.join('\n').includes('[DB] noise'), 'hidden lines stay out of a failure');
@@ -68,6 +70,35 @@ const { run, skipsIn, resolveParallel } = require('../test-runner');
     } finally { delete process.env.OV_TEST_ALLOW_EMPTY; }
     assert.deepStrictEqual(skipsIn('x\n  ACK test: skipped (ffmpeg not installed)  \nrollback with newer writes: skipped (no git history)\nOK B: skipped — old style'),
         ['ACK test: skipped (ffmpeg not installed)', 'rollback with newer writes: skipped (no git history)']);
+    assert.deepStrictEqual(skipsIn('not llms: skipped\n'), ['not llms: skipped'], 'a bare : skipped with no reason is still a skip');
+
+    // A bare `: skipped` is SKIPPED locally (never PASS); in strict it fails; in CI/OV_REQUIRE_CHROME a skipped
+    // *-chrome test is a failure naming the file, while a non-Chrome bare skip stays a local-style skip.
+    lines.length = 0;
+    r = await run({ dir, argv: ['h-chrome', 'a-pass'], log, requireChrome: false });
+    assert.deepStrictEqual(r.results.map((x) => [x.file, x.state]), [['a-pass.test.js', 'pass'], ['h-chrome.test.js', 'skip']]);
+    assert.deepStrictEqual([r.passed, r.skipped, r.failed, r.exitCode], [1, 1, 0, 0]);
+    assert.match(r.summary, /^1\/2 test files passed, 1 skipped \(h-chrome\.test\.js: h-chrome: skipped\)/);
+    assert.ok(lines.some((l) => l.startsWith('○ h-chrome.test.js') && l.includes('SKIPPED')), 'local skip is visible as SKIPPED');
+    assert.ok(!lines.some((l) => l.startsWith('✓ h-chrome.test.js')), 'a skipped Chrome test is never PASS locally');
+    r = await run({ dir, argv: ['h-chrome', 'a-pass', '--strict'], log, requireChrome: false });
+    assert.strictEqual(r.exitCode, 1);
+    assert.match(r.summary, /strict: skips fail the run$/);
+
+    for (const env of [{ CI: 'true' }, { OV_REQUIRE_CHROME: '1' }]) {
+        lines.length = 0;
+        r = await run({ dir, argv: ['h-chrome', 'a-pass'], log, env: { ...env, OV_REQUIRE_CHROME: env.OV_REQUIRE_CHROME || '' } });
+        const h = r.results.find((x) => x.file === 'h-chrome.test.js');
+        assert.equal(h.state, 'fail', `${JSON.stringify(env)}: skipped Chrome test fails`);
+        assert.equal(h.requiredChrome, true);
+        assert.deepStrictEqual([r.passed, r.skipped, r.failed, r.exitCode], [1, 0, 1, 1]);
+        assert.match(r.summary, /required Chrome tests skipped: h-chrome\.test\.js$/, `${JSON.stringify(env)}: names the test`);
+        assert.ok(lines.some((l) => l.startsWith('✗ h-chrome.test.js') && l.includes('required Chrome test skipped')));
+        assert.ok(lines.some((l) => l.includes('── h-chrome.test.js (required Chrome test skipped) ──')));
+    }
+    r = await run({ dir, argv: ['i-bare-skip', 'a-pass'], log, env: { CI: 'true', OV_REQUIRE_CHROME: '' } });
+    assert.equal(r.results.find((x) => x.file === 'i-bare-skip.test.js').state, 'skip', 'non-Chrome bare skip stays skip in CI');
+    assert.deepStrictEqual([r.skipped, r.exitCode], [1, 0]);
     // retry: a file that matches and fails is run once more. One that passes the second time counts as passed and is
     // named; one that fails twice is a failure; a file that does not match is not tried again.
     const flag = path.join(dir, 'ran-once');
