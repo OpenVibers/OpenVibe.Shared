@@ -15,6 +15,41 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    function ovMentionText(node, raw, refs) {
+        const doc = node.ownerDocument || document;
+        if (!Array.isArray(refs) || !refs.length || !raw.includes('@')) {
+            node.appendChild(doc.createTextNode(raw));
+            return;
+        }
+        const map = new Map();
+        for (const r of refs) {
+            if (typeof r?.username !== 'string' || !/^[a-z0-9_]{3,24}$/.test(r.username)) continue;
+            const id = r.subject_id;
+            const valid = typeof id === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(id);
+            map.set(r.username, valid && (!map.has(r.username) || map.get(r.username) === id) ? id : null);
+        }
+        let at = 0;
+        for (const m of raw.matchAll(/(?:^|[\s(\[{"'“])@([a-zA-Z0-9_]{3,24})(?=$|[\s!?,:;)\]}"'”]|\.(?:\s|$))/g)) {
+            const id = map.get(m[1].toLowerCase());
+            if (!id) continue;
+            const end = m.index + m[0].length, start = end - m[1].length - 1;
+            node.appendChild(doc.createTextNode(raw.slice(at, start)));
+            const a = doc.createElement('a');
+            a.href = 'https://openvibe.network/u/' + id;
+            a.textContent = raw.slice(start, end);
+            node.appendChild(a);
+            at = end;
+        }
+        node.appendChild(doc.createTextNode(raw.slice(at)));
+    }
+    // END username helpers
     if (typeof document === 'undefined' || root.OpenVibeDock) return;
 
     const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
@@ -94,7 +129,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '0f08ffef9e14', 'ov-tabs.js': '0e8a449da361', 'dock-vibe.js': '3111c2d47f11', 'dock-code.js': 'd76a7edd02c4', 'dock-mount.js': 'fb07dccadb8c', 'dock-runs.js': 'b2b62ef6a125', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '4b98cbf639ce', 'dock-timeline.js': 'c0e39a41c483', 'dock-actor.js': '61417043cab0', 'dock-agent.js': '1b90d8b71401', 'dock-timer.js': 'f662843a28ca', 'dock-share.js': 'e83b2e27b3ef', 'dock-card.js': '2643c20b0016', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '07479f3f8de7' };
+    const DOCK_REV = { 'ov-chat-cards.js': '3c7c6fbbb57c', 'ov-tabs.js': '0e8a449da361', 'dock-vibe.js': '0e5644b75f66', 'dock-code.js': 'd76a7edd02c4', 'dock-mount.js': 'fb07dccadb8c', 'dock-runs.js': 'b2b62ef6a125', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '4b98cbf639ce', 'dock-timeline.js': 'c0e39a41c483', 'dock-actor.js': '61417043cab0', 'dock-agent.js': '1b90d8b71401', 'dock-timer.js': 'f662843a28ca', 'dock-share.js': 'e9e68bd1a336', 'dock-card.js': '2643c20b0016', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '07479f3f8de7' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -815,11 +850,11 @@
     function avatar(p, group) {
         const a = h('span', 'ovdk-av');
         const url = p && /^https:\/\//.test(String(p.avatar_url || '')) ? p.avatar_url : '';
-        const first = () => String((p && (p.display_name || p.username)) || '?').trim().charAt(0).toUpperCase() || '?';
+        const first = () => String((p && (ovAccountLabel(p))) || '?').trim().charAt(0).toUpperCase() || '?';
         // A picture that does not load (a moved or deleted file) shows the initial, never an empty circle.
         if (url && !group) { const img = h('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.onerror = () => { img.remove(); a.textContent = first(); a.classList.add('is-initial'); }; a.append(img); }
         else a.textContent = group ? '#' : first();
-        if (!url || group) { let hue = 0; for (const c of String((p && (p.username || p.display_name)) || '')) hue = (hue * 31 + c.charCodeAt(0)) % 360; a.classList.add('is-initial'); a.style.setProperty('--ovdk-hue', String(hue)); }
+        if (!url || group) { let hue = 0; for (const c of String((p && (p.username || '')) || '')) hue = (hue * 31 + c.charCodeAt(0)) % 360; a.classList.add('is-initial'); a.style.setProperty('--ovdk-hue', String(hue)); }
         return a;
     }
     function groupAvatar(c) {
@@ -829,8 +864,10 @@
         people.forEach((p) => stack.append(avatar(p, false)));
         return stack;
     }
-    const others = (c) => (c.participants || []).filter((p) => p.username !== me());
-    const titleOf = (c) => c.name || others(c).map((p) => p.display_name || p.username).join(', ') || 'Just you';
+    // Legacy spelling is presentation only. It must never choose a recipient or grant an edit.
+    const isMe = p => o.meSubject ? subjectOf(p) === o.meSubject : !subjectOf(p) && !!me() && p.username === me();
+    const others = c => (c.participants || []).filter(p => !isMe(p));
+    const titleOf = (c) => c.name || others(c).map((p) => ovAccountLabel(p)).join(', ') || 'Just you';
     // §Z.3: the conversation's title with each person's name in a span of its own, so every name wears its effect.
     const titleInto = (el, c) => {
         if (!c) { el.textContent = 'Conversation'; return el; }
@@ -840,7 +877,7 @@
         el.textContent = '';
         people.forEach((p, i) => {
             if (i) el.appendChild(document.createTextNode(', '));
-            const s = setSubject(h('span', ''), p); s.textContent = p.display_name || p.username || '';
+            const s = setSubject(h('span', ''), p); s.textContent = ovAccountLabel(p) || '';
             el.appendChild(s);
         });
         return el;
@@ -861,7 +898,7 @@
             const mark = await markJob;
             chats.globalMore = !!mark.more || !!(glob && glob.complete === false);
             chats.globalNew = mark.unread != null ? mark.unread
-                : glob && Array.isArray(glob.messages) ? glob.messages.filter((m) => m && !m.is_deleted && m.message && Number(m.id) > mark.id && !(me() && String(m.username || '') === me())).length : 0;
+                : glob && Array.isArray(glob.messages) ? glob.messages.filter((m) => m && !m.is_deleted && m.message && Number(m.id) > mark.id && !isMe(m)).length : 0;
             chats.servers = srv && Array.isArray(srv.mine) ? srv.mine.slice(0, 12) : [];
             chats.publicServers = srv && Array.isArray(srv.public) ? srv.public.slice(0, 30) : [];
             chats.people = people && Array.isArray(people.mutual) ? { friends: people.mutual, requests: people.requests || [], asked: people.asked || [], network: true } : people && Array.isArray(people.friends) ? people : null;
@@ -900,7 +937,7 @@
                     const li = h('li'), b = h('button', 'ovdk-chat');
                     b.type = 'button';
                     const unread = Number(c.unread_count) || 0;
-                    const mine = (c.participants || []).some((p) => p.id === c.last_sender_id && p.username === me());
+                    const mine = (c.participants || []).some((p) => p.id === c.last_sender_id && isMe(p));
                     const body = h('span', 'ovdk-chat-b');
                     body.append(titleEl(c), h('span', 'ovdk-chat-p', c.last_message ? `${mine ? 'You: ' : ''}${String(c.last_message).replace(/\s+/g, ' ').slice(0, 140)}` : 'No messages yet'));
                     const meta = h('span', 'ovdk-chat-m');
@@ -962,15 +999,18 @@
     }
     // ── 4.263.0: the Chat tab's Friends, Global and Servers (the owner, 11-15) ──
     const CHAT_SITE = 'https://openvibe.chat';
-    const personKey = (p) => String((p && (p.subject || p.username)) || '');
+    const personKey = p => subjectOf(p) || (p.id != null ? 'chat:' + p.id : '');
     /** Requests you ignored stay out of the list on this device (the Network keeps no request inbox to decline). */
-    function ignoredRequests() { try { return new Set(JSON.parse(localStorage.getItem('ovdk-fr-ignored') || '[]')); } catch { return new Set(); } }
-    function ignoreRequest(p) { try { const s0 = ignoredRequests(); s0.add(personKey(p)); localStorage.setItem('ovdk-fr-ignored', JSON.stringify([...s0].slice(-200))); } catch { /* private mode */ } }
+    function ignoredRequests() { if (!o.meSubject) return new Set(); try { return new Set(JSON.parse(localStorage.getItem('ovdk-fr-ignored:' + o.meSubject) || '[]')); } catch { return new Set(); } }
+    function ignoreRequest(p) { try { if (!o.meSubject || !personKey(p)) return; const s0 = ignoredRequests(); s0.add(personKey(p)); localStorage.setItem('ovdk-fr-ignored:' + o.meSubject, JSON.stringify([...s0].slice(-200))); } catch { /* private mode */ } }
     /** Your conversation with a friend, or a new one. */
     async function talkTo(p, people) {
-        const one = (chats.list || []).find((c) => !c.is_group && others(c).some((x) => (p.id != null && Number(x.id) === Number(p.id)) || (p.username && String(x.username || '').toLowerCase() === String(p.username).toLowerCase())));
+        const sub = subjectOf(p), local = !people.network && p.id != null;
+        if (!sub && !local) return;
+        const one = (chats.list || []).find(c => !c.is_group && others(c).some(x =>
+            sub ? subjectOf(x) === sub : Number(x.id) === Number(p.id)));
         if (one) { openChat(String(one.id), true); return; }
-        try { const out = await chatCall('/api/dm/conversations', { method: 'POST', body: JSON.stringify(p.id != null && !people.network ? { user_ids: [p.id] } : { usernames: [p.username] }) }); const id = out && (out.conversation ? out.conversation.id : out.id); if (id != null) openChat(String(id), true); }
+        try { const out = await chatCall('/api/dm/conversations', { method: 'POST', body: JSON.stringify(sub ? { subject_ids: [sub] } : { user_ids: [p.id] }) }); const id = out && (out.conversation ? out.conversation.id : out.id); if (id != null) openChat(String(id), true); }
         catch { /* the list stays */ }
     }
     /** Friends, Discord-style: add someone at the top, then the requests waiting for you (Accept or Ignore), the ones
@@ -987,9 +1027,9 @@
         const sug = h('ul', 'ovdk-suggest'); sug.id = `ovdk-sug-${Math.random().toString(36).slice(2, 8)}`; sug.setAttribute('role', 'listbox'); sug.setAttribute('aria-label', 'People'); sug.hidden = true;
         input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-controls', sug.id); input.setAttribute('aria-expanded', 'false');
         const known = new Set([...(people.friends || []), ...(people.asked || [])].map((x) => String(x.username || '').toLowerCase()).filter(Boolean));
-        let sugTimer = 0, sugSeq = 0, active = -1;
+        let sugTimer = 0, sugSeq = 0, active = -1, picked = null;
         const closeSug = () => { sug.hidden = true; sug.textContent = ''; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
-        const pickSug = (u) => { input.value = u; closeSug(); if (typeof add.requestSubmit === 'function') add.requestSubmit(); else add.dispatchEvent(new Event('submit', { cancelable: true })); };
+        const pickSug = (u) => { picked = subjectOf(u); input.value = u.username; closeSug(); if (typeof add.requestSubmit === 'function') add.requestSubmit(); else add.dispatchEvent(new Event('submit', { cancelable: true })); };
         const mark = (i) => {
             const opts = [...sug.children]; if (!opts.length) return;
             active = (i + opts.length) % opts.length;
@@ -997,7 +1037,7 @@
             input.setAttribute('aria-activedescendant', opts[active].id);
         };
         input.addEventListener('input', () => {
-            clearTimeout(sugTimer);
+            picked = null; sugSeq++; clearTimeout(sugTimer);
             const q = input.value.trim().replace(/^@/, '');
             if (q.length < 2) { closeSug(); return; }
             sugTimer = setTimeout(async () => {
@@ -1008,11 +1048,11 @@
                 sug.textContent = ''; active = -1;
                 users.filter((u) => u && u.username && !known.has(String(u.username).toLowerCase())).slice(0, 6).forEach((u, k) => {
                     const li = h('li', 'ovdk-sug'); li.id = `${sug.id}-${k}`; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false');
-                    const body = h('span', 'ovdk-row-b'); body.append(named(String(u.display_name || u.username).slice(0, 60), u), h('span', 'ovdk-row-p', `@${u.username}`));
+                    const body = h('span', 'ovdk-row-b'); body.append(named(String(ovAccountLabel(u)).slice(0, 60), u), h('span', 'ovdk-row-p', `@${u.username}`));
                     const plus = icon(G.personAdd); plus.classList.add('ovdk-row-go');
                     li.append(avatar(u, false), body, plus);
                     li.addEventListener('pointerdown', (e) => e.preventDefault());   // the field keeps the focus
-                    li.addEventListener('click', () => pickSug(String(u.username)));
+                    li.addEventListener('click', () => pickSug(u));
                     sug.append(li);
                 });
                 sug.hidden = !sug.children.length; input.setAttribute('aria-expanded', String(!sug.hidden));
@@ -1028,14 +1068,15 @@
         input.addEventListener('blur', () => setTimeout(closeSug, 150));
         add.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const u = input.value.trim().replace(/^@/, ''); if (!u) return;
+            const u = input.value.replace(/^@/, '');
+            if (go.disabled || !/^[A-Za-z0-9_]{3,24}$/.test(u)) return;
             go.disabled = true; note.hidden = false; note.textContent = 'Sending…';
             try {
                 let mutual = false;
-                if (people.network) { const out = await friendsCall(`/${encodeURIComponent(u)}`, { method: 'PUT', body: '{}' }); mutual = !!(out && out.friend && out.friend.state === 'friends'); }
+                if (people.network) { const out = await friendsCall(`/${encodeURIComponent(picked || u)}`, { method: 'PUT', body: '{}' }); mutual = !!(out && out.friend && out.friend.state === 'friends'); }
                 else { const out = await chatCall('/api/dm/contacts', { method: 'POST', body: JSON.stringify({ username: u }) }); mutual = !!(out && out.status === 'friend'); }
                 note.textContent = mutual ? `You and @${u} are friends.` : `Asked @${u} to be your friend.`; input.value = ''; closeSug();
-                known.add(u.toLowerCase());
+                known.add(u.toLowerCase()); picked = null;
             }
             catch (err) { note.textContent = (err && err.message) || 'That did not send.'; }
             finally { go.disabled = false; }
@@ -1043,7 +1084,7 @@
         const addBox = h('div', 'ovdk-fr-add'); addBox.append(add, sug, note); box.append(addBox);
         const section = (title, list, row) => { if (!list.length) return; box.append(h('p', 'ovdk-sec', `${title} · ${list.length}`)); const ul = h('ul', 'ovdk-rows'); list.forEach((p, i) => { const li = row(p); li.style.setProperty('--i', String(Math.min(i, 12))); ul.append(li); }); box.append(ul); };
         const face = (p) => { const f = avatar(p, false); if (p.online) { f.classList.add('is-online'); f.title = p.site ? `Online on ${p.site}` : 'Online'; } return f; };
-        const nameOf = (p) => String(p.display_name || p.username || 'Someone').slice(0, 60);
+        const nameOf = (p) => String(ovAccountLabel(p) || 'Someone').slice(0, 60);
         const ign = ignoredRequests();
         section('Pending', (people.requests || []).filter((p) => !ign.has(personKey(p))), (p) => {
             const li = h('li', 'ovdk-row is-request');
@@ -1054,7 +1095,8 @@
             ok.addEventListener('click', async () => {
                 ok.disabled = true; no.disabled = true;
                 try {
-                    if (people.network) await friendsCall(`/${encodeURIComponent(p.subject || p.username)}/accept`, { method: 'POST', body: '{}' });
+                    if (people.network && !subjectOf(p)) throw new Error('Reopen this request in Network.');
+                    if (people.network) await friendsCall(`/${subjectOf(p)}/accept`, { method: 'POST', body: '{}' });
                     else await chatCall('/api/dm/contacts', { method: 'POST', body: JSON.stringify({ username: p.username }) });
                     people.requests = (people.requests || []).filter((x) => personKey(x) !== personKey(p));
                     people.friends = [{ ...p, online: !!p.online }, ...(people.friends || [])];
@@ -1107,7 +1149,8 @@
                     ask.addEventListener('click', async () => {
                         ask.disabled = true;
                         try {
-                            if (people.network) await friendsCall(`/${encodeURIComponent(p.username)}`, { method: 'PUT', body: '{}' });
+                            if (people.network && !subjectOf(p)) throw new Error('Reopen this request in Network.');
+                            if (people.network) await friendsCall(`/${subjectOf(p)}`, { method: 'PUT', body: '{}' });
                             else await chatCall('/api/dm/contacts', { method: 'POST', body: JSON.stringify({ username: p.username }) });
                             people.asked = [...(people.asked || []), p]; repaint();
                         } catch { ask.disabled = false; ask.lastChild.textContent = 'Try again'; }
@@ -1167,7 +1210,7 @@
         const scrollTo = (topPx, smooth) => { const el = sc(); if (el) el.scrollTo({ top: topPx, behavior: smooth && !motionOff() ? 'smooth' : 'auto' }); };
         const toEnd = (smooth) => requestAnimationFrame(() => { const el = sc(); if (el) scrollTo(el.scrollHeight, smooth); });
         const shown = (m) => m && !m.is_deleted && m.message;
-        const mine = (m) => !!me() && String(m.username || '') === me();
+        const mine = isMe;
         const byId = (a, b2) => Number(a.id) - Number(b2.id) || String(a.timestamp || '').localeCompare(String(b2.timestamp || ''));
 
         /** 4.312.0 (the owner's phone, 11-18: "tap don't open user menu"): a press on a name or a face opens the person's
@@ -1175,22 +1218,23 @@
         async function personSheet(who, anchor) {
             const u = String((who && who.username) || '');
             if (!/^[A-Za-z0-9_.-]{1,40}$/.test(u)) return;
-            const name = String(who.display_name || u).slice(0, 40);
+            const name = String(ovAccountLabel(who)).slice(0, 40);
             const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = sibling('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
-            const profile = `https://openvibe.network/@${encodeURIComponent(u)}`;
+            const sub = subjectOf(who);
+            const profile = sub ? 'https://openvibe.network/u/' + sub : `https://openvibe.network/@${encodeURIComponent(u.toLowerCase())}`;
             if (!P) { window.open(profile, '_blank', 'noopener'); return; }
-            const self = !!me() && u === me();
+            const self = isMe(who);
             const rows = [
                 { id: 'profile', name: self ? 'Your profile' : 'Profile', line: `openvibe.network/@${u}`, svg: svg(G.people) },
-                ...(!self && me() ? [{ id: 'message', name: 'Message', line: `A conversation with ${name}`, svg: svg(G.chat) }] : []),
+                ...(!self && me() && sub ? [{ id: 'message', name: 'Message', line: `A conversation with ${name}`, svg: svg(G.chat) }] : []),
                 ...(!self ? [{ id: 'mention', name: 'Mention', line: `Put @${u} in your message`, svg: svg(G.pencil) }] : []),
                 who.live && who.url ? { id: 'watch', name: 'Watch', line: `${name} is live now`, svg: svg(G.vibe) } : { id: 'channel', name: 'Channel', line: `openvibe.live/${u}`, svg: svg(G.globe) },
             ];
             P.open({ anchor, title: name, intro: `@${u}`, search: false, rows, onPick: (row) => {
                 if (row.id === 'profile') window.open(profile, '_blank', 'noopener');
-                else if (row.id === 'channel') window.open(`https://openvibe.live/${encodeURIComponent(u)}`, '_blank', 'noopener');
+                else if (row.id === 'channel') window.open('https://openvibe.live/' + (sub ? 'u/' + sub : encodeURIComponent(u)), '_blank', 'noopener');
                 else if (row.id === 'watch') window.open(who.url, '_blank', 'noopener');
-                else if (row.id === 'message') talkTo({ username: u }, { network: true });
+                else if (row.id === 'message') talkTo(who, { network: true });
                 else if (row.id === 'mention') { const at = `@${u} `; if (!field.value.includes(at)) field.value = `${at}${field.value}`; field.focus(); try { field.setSelectionRange(field.value.length, field.value.length); } catch { /* not a text field */ } }
             } });
         }
@@ -1198,7 +1242,7 @@
         const asPerson = (node, who) => {
             if (!node || !who || !who.username) return node;
             node.classList.add('ovdk-person'); node.setAttribute('role', 'button'); node.tabIndex = 0;
-            node.setAttribute('aria-label', `${who.display_name || who.username}: profile, message, mention`);
+            node.setAttribute('aria-label', `${ovAccountLabel(who)}: profile, message, mention`);
             const go = (e) => { e.preventDefault(); e.stopPropagation(); personSheet(who, node); };
             node.addEventListener('click', go);
             node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
@@ -1210,9 +1254,12 @@
             const C = root.OVChatCards; const card = C && C.of(m);
             if (card) return C.render(card);
             const li = h('li', 'ovdk-gl-row');
-            const who = { username: m.username, display_name: m.display_name, avatar_url: m.avatar_url };
-            const head = h('span', 'ovdk-gl-h'); head.append(asPerson(setSubject(h('b', '', String(m.display_name || m.username || 'Someone').slice(0, 40)), who), who), h('time', '', when(m.timestamp)));
-            const body = h('span', 'ovdk-gl-b'); body.append(head, h('span', 'ovdk-gl-t', String(m.message).replace(/\s+/g, ' ').slice(0, 500)));
+            const who = { username: m.username, display_name: ovAccountLabel(m), avatar_url: m.avatar_url, subject: subjectOf(m) };
+            const head = h('span', 'ovdk-gl-h'); head.append(asPerson(setSubject(h('b', '', String(ovAccountLabel(m) || 'Someone').slice(0, 40)), who), who), h('time', '', when(m.timestamp)));
+            const body = h('span', 'ovdk-gl-b'), line = h('span', 'ovdk-gl-t');
+            const raw = String(m.message).replace(/\s+/g, ' ');
+            ovMentionText(line, raw.slice(0, 500), raw.length <= 500 ? m.mentions : null);
+            body.append(head, line);
             li.append(asPerson(avatar(who, false), who), body);
             return li;
         }
@@ -1595,9 +1642,9 @@
         const old = chats.msgs.find((x) => Number(x.id) === Number(m && m.id));
         const li = old && list.querySelector(`[data-id="${Number(m.id)}"]`);
         if (!li || !m.edited_at || (old.edited_at && old.edited_at >= m.edited_at)) return;
-        Object.assign(old, { message: m.message, card: m.card, edited_at: m.edited_at });
+        Object.assign(old, { message: m.message, card: m.card, mentions: m.mentions, edited_at: m.edited_at });
         const words = li.querySelector('.ovdk-text');
-        words.textContent = String(m.message || ''); words.append(editedMark(m.edited_at));
+        words.textContent = ''; ovMentionText(words, String(m.message || ''), m.mentions); words.append(editedMark(m.edited_at));
         const card = li.querySelector('.ovdk-card'); if (card) card.remove();
         if (m.card) load('dock-card.js', () => !!root.OpenVibeDockCard).then((ok) => { if (ok && li.isConnected) { const c = root.OpenVibeDockCard(m.card, h); if (c) li.append(c); } });
     }
@@ -1615,7 +1662,8 @@
     }
     const sameDay = (a, b) => { const x = new Date(a), y = new Date(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); };
     /** One sender's run of messages: a new one starts with another sender, or after ten quiet minutes. */
-    const sameRun = (m, prev) => !!prev && prev.username === m.username && sentAt(m) - sentAt(prev) < 10 * 60000 && sameDay(sentAt(m), sentAt(prev));
+    const senderKey = m => subjectOf(m) || m.sender_id || m.user_id;
+    const sameRun = (m, prev) => !!prev && !!senderKey(m) && senderKey(m) === senderKey(prev) && sentAt(m) - sentAt(prev) < 10 * 60000 && sameDay(sentAt(m), sentAt(prev));
     const MEDIA = /^https:\/\/openvibe\.media\//;
     const size = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
     function filesOf(m) {
@@ -1644,7 +1692,7 @@
         return box;
     }
     function bubble(m, prev) {
-        const mine = m.username === me();
+        const mine = isMe(m);
         const cont = sameRun(m, prev);
         const li = h('li', `ovdk-msg${mine ? ' is-mine' : ''}${cont ? ' is-cont' : ''}`);
         if (!cont) {
@@ -1652,7 +1700,7 @@
             const head = h('span', 'ovdk-who-row');
             if (!mine) {
                 // §Z.3: the name wears its effect, hat and badge (the message's subject, when it carries one).
-                const who = setSubject(h('span', 'ovdk-who'), m); who.textContent = m.display_name || m.username || '';
+                const who = setSubject(h('span', 'ovdk-who'), m); who.textContent = ovAccountLabel(m) || '';
                 head.append(who);
             }
             const at = sentAt(m);
@@ -1660,14 +1708,14 @@
             if (head.childNodes.length) li.append(head);
         }
         li.dataset.id = String(m.id);
-        const words = h('span', 'ovdk-text', String(m.message || ''));
+        const words = h('span', 'ovdk-text'); ovMentionText(words, String(m.message || ''), m.mentions);
         if (m.edited_at) words.append(editedMark(m.edited_at));
         li.append(words);
         // 4.267.0 (plan §AD.8 step 5: DMs with files in the Chat tab): the files a message carries, drawn from
         // Chat's references (Media addresses only): a picture, a video or a sound that plays here, a file to open.
         const files = filesOf(m);
         if (files) { li.append(files); if (!String(m.message || '').trim()) words.hidden = true; }
-        if (mine && canWriteChat()) {
+        if (mine && o.meSubject && canWriteChat()) {
             const acts = h('span', 'ovdk-acts');
             const edit = h('button', 'ovdk-act ovdk-edit'); edit.type = 'button'; edit.setAttribute('aria-label', 'Edit message'); edit.setAttribute('data-ov-tip', 'Edit'); edit.append(icon(G.pencil));
             acts.append(edit); li.append(acts); li.classList.add('has-acts');

@@ -2,6 +2,22 @@
 
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    function ovNewSpelling(subject, version, next) {
+        if (typeof subject !== 'string' || !/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(subject) || next?.subject_id !== subject || !Number.isSafeInteger(next.identity_version) ||
+            next.identity_version <= (version || 0) || typeof next.username !== 'string' ||
+            !/^[a-z0-9_]{3,24}$/.test(next.username) || typeof next.display_name !== 'string' ||
+            ovAccountLabel(next) !== next.display_name) return null;
+        const { username, display_name, identity_version } = next;
+        return { username, display_name, identity_version };
+    }
+    // END username helpers
 
     // Cross-document view transitions (kit.css opts in) on every page with the bar, not only the account hub's
     // (account-switcher.js, 11-01): a move to a page that does not opt in, or a resize mid-way, aborts the transition,
@@ -807,7 +823,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '46a03742b1e3', 'ov-views.js': '77a9a2fbeb18', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': '88a0b3bfe4fd', 'dock.js': '5998d44a231a', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': 'e6356362cc21', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '343807aa1a5a', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': 'c30d1315c800', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '7dc45e6ae6f0', 'ov-mark.js': '74977d13c9cb', 'ov-glyphs.js': 'ff707535fffc', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': 'df174239fe2b', 'ov-fx.js': '947820d69097', 'ov-labels.js': 'f710408dc0c9', 'ov-emotes.js': '46a03742b1e3', 'ov-views.js': '77a9a2fbeb18', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': 'cb3199a7dbb6', 'dock.js': '1e8aa1a6f7ca', 'presence.js': '5f195d41f8c5', 'panels.js': '7ef633ac20b2', 'surfaces.js': '4f4eb50cd9dd', 'notification-ui.js': 'ff957ce71eab', 'history.js': 'f9fb9e096c65', 'bottom.js': '34c927fb7ad5', 'appbar.js': '9f724d895fb8', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'c8712c1f5025', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '2bc56b3cf726', 'ov-home.js': '3eb84c61a79b', 'nav-slots.js': 'b80356ddd969', 'ov-wallet.js': '0242aa118d35', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '40dac12153ca', 'ov-harness.js': '34442244d7f4', 'ov-trending.js': '20d12ae6f9e6', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '6665ab05e8c4', 'ov-drop.js': 'f0f0dbe6cce9', 'ov-tip.js': '4c7d01bf2efa', 'ov-arrange.js': '343807aa1a5a', 'soft.js': '7b962d7bfd6c', 'ov-run.js': 'e68be2a73966', 'ov-composer.js': '43ebeee5cad8', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'cd91a3349176', 'ov-session.js': '53a6d969e54b', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': 'e6ae3168452e', 'ov-embeds.js': '385383e164f0' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -2096,7 +2112,7 @@
     // ── The menu's Chat and Vibe (dock.js's panels; 4.220.0: no floating Dock). For a signed-in person dock.js reads their
     // state (a Network without the route is not asked again for a day) and paints its status on the menu button.
     const dockBase = () => String(_config.dockApiBase || 'https://openvibe.network').replace(/\/+$/, '');
-    const dockOpts = () => ({ token: () => _config.token, renew: () => renewToken(), apiBase: dockBase(), chatBase: _config.dockChatBase, agentBase: _config.dockAgentBase, me: _config.user && _config.user.username, sibling,
+    const dockOpts = () => ({ token: () => _config.token, renew: () => renewToken(), apiBase: dockBase(), chatBase: _config.dockChatBase, agentBase: _config.dockAgentBase, me: _config.user && _config.user.username, meSubject: subjectOf(_config.user), sibling,
         status: (s) => { _menuStatus = s || null; }, openMenu: (id) => openMenuOn(id), closeMenu: () => { if (root.OpenVibeSearch && menuOpen()) root.OpenVibeSearch.close(); } });
     let _menuStatus = null;
     /** The menu on one of its places ('chats', 'vibe', 'code', 'agent'): opened there, or moved there if it is open. */
@@ -2427,7 +2443,7 @@
         try {
             const seen = readList(SEEN_KEY).filter((a) => a && String(a.id) !== String(u.id));
             // §Z.3: the subject too, so the name wears its effect when it is drawn again later.
-            seen.unshift({ id: u.id, username: u.username, display_name: u.display_name || u.username, avatar_url: u.avatar_url || null, subject: subjectOf(u) });
+            seen.unshift({ id: u.id, username: u.username, display_name: ovAccountLabel(u), identity_version: u.identity_version, avatar_url: u.avatar_url || null, subject: subjectOf(u) });
             localStorage.setItem(SEEN_KEY, JSON.stringify(seen.slice(0, 10)));
         } catch { /* storage unavailable */ }
     }
@@ -2659,6 +2675,7 @@
     }
 
     let _authInFlight = null;
+    let _userEpoch = 0;   // a lookup begun before an explicit account change is stale
     let _hintPainted = false, _hintSettled = false;
 
     /** The hint the site's own server set (a sign-out writes 'guest' here), as opposed to one this script kept. */
@@ -2845,13 +2862,37 @@
         });
     }
 
+    // Rotate tokens normally, but never revert a successful edit when a delayed session still
+    // carries an older JWT spelling. Only retain presentation fields for the same subject.
+    function sessionPerson(u) {
+        if (!u) return null;
+        const current = _config.user;
+        const newer = current && ovNewSpelling(subjectOf(u), u.identity_version, {
+            subject_id: subjectOf(current), username: current.username,
+            display_name: current.display_name, identity_version: current.identity_version,
+        });
+        return newer ? { ...u, ...newer } : u.display_name === undefined ? u : { ...u, display_name: ovAccountLabel(u) };
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('ov:username-changed', ({ detail }) => {
+            const current = _config.user;
+            const next = ovNewSpelling(subjectOf(current), current?.identity_version, detail);
+            if (!next) return;
+            _config.user = { ...current, ...next };
+            rememberAccount(_config.user);
+            if (_navEl) render();
+        });
+    }
+
     function refreshAuthState() {
         if (_authInFlight) return _authInFlight;
-        _authInFlight = resolveSessionUser()
+        const epoch = _userEpoch;
+        const flight = resolveSessionUser()
             .then((session) => {
-                _authInFlight = null;
+                if (_authInFlight === flight) _authInFlight = null;
+                if (epoch !== _userEpoch) return _config.user || null;
                 if (session && session.user) {
-                    _config.user = session.user;
+                    _config.user = sessionPerson(session.user);
                     if (session.token) _config.token = session.token;
                     planTokenRefresh();
                     render();
@@ -2865,13 +2906,14 @@
                 }
                 try {
                     document.dispatchEvent(new CustomEvent('openvibe-navbar-auth', {
-                        detail: { user: session ? session.user : null, token: session ? session.token : null },
+                        detail: { user: session ? _config.user : null, token: session ? session.token : null },
                     }));
                 } catch { /* non-DOM environment */ }
-                return session ? session.user : null;
+                return session ? _config.user : null;
             })
-            .catch(() => { _authInFlight = null; return null; });
-        return _authInFlight;
+            .catch(() => { if (_authInFlight === flight) _authInFlight = null; return null; });
+        _authInFlight = flight;
+        return flight;
     }
 
     function escapeAttr(value) {
@@ -2882,7 +2924,7 @@
     }
 
     function getAvatarInitial(user) {
-        const source = user?.display_name || user?.username || 'O';
+        const source = ovAccountLabel(user) || 'O';
         return String(source).trim().charAt(0).toUpperCase() || 'O';
     }
 
@@ -2917,7 +2959,7 @@
         const current = currentAvatarUrl(user, size);
         const retry = current && current !== src ? ` data-retry-src="${escapeAttr(current)}"` : '';
         const idAttr = id ? ` id="${escapeAttr(id)}"` : '';
-        const alt = escapeAttr(user?.display_name || user?.username || 'Avatar');
+        const alt = escapeAttr(ovAccountLabel(user) || 'Avatar');
         return `<img class="${escapeAttr(className)}" src="${escapeAttr(src)}"${retry} data-fallback-src="${escapeAttr(fallback)}" alt="${alt}"${idAttr} width="${escapeAttr(size)}" height="${escapeAttr(size)}" decoding="async">`;
     }
 
@@ -3115,8 +3157,10 @@
             ${links.length ? `<div class="ovnav-drawer" id="openvibe-drawer" role="menu">${drawerOrder(links).map(l => linkHTML(l, true)).join('')}<div class="ovnav-drawer-net">${networkLinksHTML(links, true)}</div>${u ? '' : '<div class="ovnav-display" hidden></div>'}</div>` : ''}
         `;
         if (_config.className) String(_config.className).split(/\s+/).filter(Boolean).forEach(c => nav.classList.add(c));
-        const who = u ? [u.id, u.username, u.avatar_url, u.role].map((v) => String(v == null ? '' : v)).join('|') : '';
-        const sig = [nav.innerHTML, who, accounts.map((a) => a && a.id).join(','), _config.className || ''].join('\n');
+        // The account panel is built after this check. A capitalization edit does not change
+        // the canonical handle or account ID, but its visible label still needs to repaint.
+        const accountKey = (a) => [a.id, subjectOf(a), a.username, ovAccountLabel(a), a.avatar_url, Boolean(a.is_anon), a.anon_number];
+        const sig = JSON.stringify([nav.innerHTML, u && [accountKey(u), u.role], accounts.map(accountKey), _config.className || '']);
         if (oldNav && oldNav.isConnected && sig === _navSig) return oldNav;   // the same bar: nothing to redraw, nothing jumps
         _navSig = sig;
         if (oldNav) {
@@ -3149,7 +3193,7 @@
 
             const otherAccounts = accounts.filter(a => isAnon ? !a.is_anon : String(a.id) !== String(u.id));
             // The avatar and name lead to the person's profile (an anonymous visitor's account page): people press them.
-            const meHref = !isAnon && u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
+            const meHref = !isAnon && subjectOf(u) ? 'https://openvibe.network/u/' + subjectOf(u) : !isAnon && u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
             const menuCfg = _config.menu || {};
             const before = ((_config.menu && _config.menu.before) || []).concat(_runtimeMenu.before);
             const after = ((_config.menu && _config.menu.after) || []).concat(_runtimeMenu.after);
@@ -3163,7 +3207,7 @@
 
             const bell = _config.notifications !== false && !!_config.token && !isAnon;
             const places = before.concat(after).filter((it) => it && !it.sep).concat(menuCfg.defaults === false ? [] : [
-                !isAnon && u.username ? { id: 'ov-channel', label: 'My channel', short: 'Channel', drawn: navIcon('fa-tower-broadcast'), href: `https://openvibe.live/@${encodeURIComponent(u.username)}` } : null,
+                !isAnon && u.username ? { id: 'ov-channel', label: 'My channel', short: 'Channel', drawn: navIcon('fa-tower-broadcast'), href: subjectOf(u) ? 'https://openvibe.live/u/' + subjectOf(u) : `https://openvibe.live/@${encodeURIComponent(u.username)}` } : null,
                 { id: 'ov-history', label: 'History', drawn: navIcon('fa-clock-rotate-left'), href: 'https://openvibe.network/my#history' },
                 // What they saved on any site (ov-save.js, plan 10.1).
                 !isAnon ? { id: 'ov-saved', label: 'Saved', drawn: navIcon('fa-star'), href: 'https://openvibe.network/saved' } : null,
@@ -3173,7 +3217,7 @@
                 admin ? { id: 'ov-admin', label: 'Admin', drawn: navIcon('fa-shield-halved'), href: 'https://openvibe.network/admin' } : null,
                 mod ? { id: 'ov-mod', label: 'Moderation', drawn: navIcon('fa-shield-halved'), href: 'https://openvibe.live/admin' } : null,
                 !isAnon ? { id: 'ov-wallet', label: 'Wallet', drawn: navIcon('fa-wallet'), href: 'https://openvibe.network/my#wallet' } : null,
-                !isAnon && u.username ? { id: 'ov-profile', label: 'Profile', drawn: navIcon('fa-id-card'), href: `https://openvibe.network/@${encodeURIComponent(u.username)}` } : null,
+                !isAnon && u.username ? { id: 'ov-profile', label: 'Profile', drawn: navIcon('fa-id-card'), href: meHref } : null,
             ].filter(Boolean));
             _own = places.filter((p) => !/^ov-(hi|no|as|wo|do|wa|pr|sa)/.test(p.id || ''));
             const ranked = byUse(places), grid = ranked.slice(0, 8), more = ranked.slice(8);
@@ -3184,7 +3228,7 @@
                 <div class="openvibe-navbar-dropdown-header">
                     <a class="ud-me" href="${escapeAttr(meHref)}" tabindex="-1" aria-hidden="true">${avatarImg(u, 72, '', '')}</a>
                     <div class="info">
-                        <a class="name ud-me" href="${escapeAttr(meHref)}" title="${isAnon ? 'Your account' : 'Your profile'}"${subjectAttr(u)}>${escapeHtml(u.display_name || u.username)}</a>
+                        <a class="name ud-me" href="${escapeAttr(meHref)}" title="${isAnon ? 'Your account' : 'Your profile'}"${subjectAttr(u)}>${escapeHtml(ovAccountLabel(u))}</a>
                         <div class="email">${isAnon ? `Anonymous #${u.anon_number || '?'}` : '@' + escapeHtml(u.username || '')}</div>
                         ${barWallet ? '' : menuCfg.headerChips ? `<div class="ud-chips">${chipsHTML(menuCfg.headerChips, 'ovnav-chip ovnav-chip--menu')}</div>` : '<div class="ud-wallet" id="openvibe-wallet" hidden></div><div class="ud-wallet ud-vibes" id="openvibe-vibes" hidden></div>'}
                     </div>
@@ -3195,7 +3239,7 @@
                     </div>
                 </div>
                 ${_config.accounts === false || (!others.length && !switcher) ? '' : `<div class="openvibe-navbar-dropdown-accounts" role="group" aria-label="Switch account">
-                    ${others.map(a => { const t = switcher ? 'div' : 'a'; return `<${t} class="account-item" ${switcher ? `data-account-id="${escapeAttr(String(a.id))}" role="button" tabindex="0"` : `href="${escapeAttr(switchHref(a))}"`} title="Switch to ${escapeAttr(a.display_name || a.username || '')}">${avatarImg(a, 48, '', '')}<span><span${subjectAttr(a)}>${escapeHtml(a.display_name || a.username || '')}</span>${a.is_anon ? ' (anon)' : ''}</span></${t}>`; }).join('')}
+                    ${others.map(a => { const t = switcher ? 'div' : 'a'; return `<${t} class="account-item" ${switcher ? `data-account-id="${escapeAttr(String(a.id))}" role="button" tabindex="0"` : `href="${escapeAttr(switchHref(a))}"`} title="Switch to ${escapeAttr(ovAccountLabel(a) || '')}">${avatarImg(a, 48, '', '')}<span><span${subjectAttr(a)}>${escapeHtml(ovAccountLabel(a) || '')}</span>${a.is_anon ? ' (anon)' : ''}</span></${t}>`; }).join('')}
                     ${switcher && !isAnon ? `<div class="account-item ud-anon" data-account-id="anon" role="button" tabindex="0" title="Browse without your name"><span class="icon">${navIcon('fa-user-secret')}</span><span>Anonymous</span></div>` : ''}
                 </div>`}
                 <div class="openvibe-navbar-dropdown-menu">
@@ -3680,6 +3724,7 @@
         siteName(host) { const s = siteOf(host); return s ? s.name : null; },
 
         init(opts = {}) {
+            if (opts.user) { _userEpoch++; opts = { ...opts, user: sessionPerson(opts.user) }; }
             Object.assign(_config, opts);
             // Balances and Messages on every site unless it says false or brings its own (4.130.0).
             if (opts.wallet === undefined) _config.wallet = true;
@@ -3717,7 +3762,8 @@
 
         /** Update user (after account switch). */
         setUser(user) {
-            _config.user = user;
+            _userEpoch++;
+            _config.user = sessionPerson(user);
             render();
         },
 
@@ -3762,7 +3808,7 @@
         /** The signed-in user changed (sites with auth: 'external'). Pass null for signed out. */
         openWallet,
         refreshWallet() { _walletAt = 0; loadWalletChips(); },
-        setUser(user, token) { if (root.OpenVibeWallet && (_config.user !== user || (token !== undefined && token !== _config.token))) root.OpenVibeWallet.close(); _config.user = user || null; if (token !== undefined) _config.token = token; _walletLoaded = false; const result = render(); startQuestGuide(); return result; },
+        setUser(user, token) { if (root.OpenVibeWallet && (_config.user !== user || (token !== undefined && token !== _config.token))) root.OpenVibeWallet.close(); _userEpoch++; _config.user = sessionPerson(user); if (token !== undefined) _config.token = token; _walletLoaded = false; const result = render(); startQuestGuide(); return result; },
         /** Single-page apps: mark the link whose `page` matches as active. */
         setActive(page) { _activePage = page || null; renderAppBar(); if (!_navEl) return; _navEl.querySelectorAll('.ovnav-link[data-page]').forEach(a => a.classList.toggle('active', a.getAttribute('data-page') === _activePage)); },
         /** Change a status chip's text (navbar and menu header): setChip('coins', '1,234'). */

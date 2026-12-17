@@ -13,6 +13,14 @@
     else root.OVUser = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
     const NETWORK = 'https://openvibe.network';
     const USER_REV = { 'ov-window.js': '55f98e14ef27' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
@@ -129,7 +137,7 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
         // §Z.3: the name wears its effect, hat and badge. The name text sits in its own span, so the hat stands beside
         // the name (not on a line of its own) and the heading keeps its own block.
         const title = element(doc, 'h2', undefined, 'ovu-name');
-        const who = setSubject(element(doc, 'span', typeof person.display_name === 'string' && person.display_name.trim() ? person.display_name : person.username), person);
+        const who = setSubject(element(doc, 'span', ovAccountLabel(person)), person);
         title.appendChild(who);
         names.appendChild(title);
         names.appendChild(element(doc, 'p', `@${person.username}`, 'ovu-handle'));
@@ -161,7 +169,9 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
             if (list.childNodes.length) { const sec = element(doc, 'div', undefined, 'ovu-sec'); sec.append(element(doc, 'h3', 'This week'), list); section.appendChild(sec); }
         }
         const acts = element(doc, 'div', undefined, 'ovu-acts');
-        for (const [label, url] of [['Profile', person.profile_url], ['Channel', person.channel_url]]) {
+        const pinned = subjectOf(person);
+        for (const [label, url] of [['Profile', pinned ? NETWORK + '/u/' + pinned : person.profile_url],
+            ['Channel', pinned && person.channel_url ? 'https://openvibe.live/u/' + pinned : person.channel_url]]) {
             const a = link(doc, label, url);
             if (a) { a.className = ''; acts.appendChild(a); }
         }
@@ -170,13 +180,15 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
         // Message, Follow, Add friend, Tip, Watch together, Mute, Block, Report, and staff tools by capability. A link
         // opens; an action calls Network with the viewer's token, then the card reads itself again for the new state.
         const more = Array.isArray(person.actions) ? person.actions.filter((x) => x && x.id && x.label && !['profile', 'channel'].includes(x.id)).slice(0, 14) : [];
-        if (!more.length || !section.__ovuAct) return;
+        if (!more.length || !section.__ovuAct || !pinned) return;
         const row = element(doc, 'div', undefined, 'ovu-more'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Actions');
         const MAIN = new Set(['follow', 'add-friend']), QUIET = new Set(['unfollow', 'unmute', 'unblock', 'unfriend', 'cancel-request', 'mute']), DANGER = new Set(['block', 'report']);
         for (const x of more) {
             const cls = MAIN.has(x.id) ? 'is-main' : DANGER.has(x.id) ? 'is-quiet is-danger' : QUIET.has(x.id) ? 'is-quiet' : '';
             if (x.href) { const a = link(doc, String(x.label).slice(0, 40), x.href); if (a) { a.className = cls; row.appendChild(a); } continue; }
             if (!/^(PUT|POST|DELETE)$/.test(String(x.method || '')) || !/^\/api\/v1\/[A-Za-z0-9_\/%.-]{1,200}$/.test(String(x.path || ''))) continue;
+            // Do not dispatch an old producer's name-addressed action after reassignment.
+            if (!x.path.split('/').includes(pinned) && x.body?.target !== pinned) continue;
             const b = element(doc, 'button', String(x.label).slice(0, 40), cls); b.type = 'button';
             if (x.id === 'report' && x.state && x.state.reported) { b.textContent = 'Reported'; b.disabled = true; }
             b.addEventListener('click', () => section.__ovuAct(x, b));
@@ -195,7 +207,10 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
         section.setAttribute('data-ov-user-card', '');
         host.replaceChildren(section);
         let generation = 0, controller, disposed = false;
-        const profile = `${NETWORK}/@${encodeURIComponent(username)}`;
+        let expected = options.subject_id ?? host.getAttribute?.('data-ov-subject');
+        if (expected != null && (typeof expected !== 'string' || !SUBJECT_RE.test(expected))) throw new TypeError('invalid Network subject');
+        let version = 0;
+        const profile = () => expected ? NETWORK + '/u/' + expected : NETWORK + '/@' + username.toLowerCase();
         const api = {
             ready: null,
             refresh() {
@@ -215,6 +230,7 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
                 const tok = (() => { try { const t = typeof options.token === 'function' ? options.token() : options.token; if (t) return String(t); const N = root.OpenVibeNavbar; return N && typeof N.viewerToken === 'function' ? N.viewerToken() : ''; } catch { return ''; } })();
                 const auth = tok ? { Authorization: `Bearer ${tok}` } : {};
                 section.__ovuAct = tok ? async (x, button) => {
+                    if (disposed || ticket !== generation || !expected) return;
                     if (button) button.disabled = true;
                     try {
                         const r = await fetcher(`${base}${x.path}`, { method: x.method, credentials: 'omit', headers: Object.assign({ Accept: 'application/json' }, x.body ? { 'Content-Type': 'application/json' } : {}, auth), body: x.body ? JSON.stringify(x.body) : undefined });
@@ -226,14 +242,21 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
                     headers: Object.assign({ Accept: 'application/json' }, auth), signal: request.signal }))
                     .then(async response => {
                         if (!response.ok) throw new Error('Profile unavailable');
-                        const person = await response.json();
+                        let person = await response.json();
                         if (!person || !usernameOf(person.username)) throw new Error('Profile unavailable');
-                        if (!disposed && ticket === generation) render(section, person);
+                        if (disposed || ticket !== generation) return null;
+                        const subject = subjectOf(person);
+                        if (expected && subject !== expected) throw new Error('Profile unavailable');
+                        if (version && (!Number.isSafeInteger(person.identity_version) || person.identity_version < version)) throw new Error('Profile unavailable');
+                        expected = subject;
+                        version = person.identity_version || 0;
+                        if (person.display_name !== undefined) person = { ...person, display_name: ovAccountLabel(person) };
+                        render(section, person);
                         return person;
                     }).catch(() => {
                         if (!disposed && ticket === generation) {
                             const message = element(doc, 'p', 'The profile did not load.', 'ovu-none'); message.setAttribute('role', 'status');
-                            const acts = element(doc, 'div', undefined, 'ovu-acts'); const a = link(doc, 'Open the profile', profile); if (a) { a.className = ''; acts.appendChild(a); }
+                            const acts = element(doc, 'div', undefined, 'ovu-acts'); const a = link(doc, 'Open the profile', profile()); if (a) { a.className = ''; acts.appendChild(a); }
                             section.replaceChildren(element(doc, 'div', undefined, 'ovu-banner'), message, acts);
                         }
                         return null;
@@ -266,7 +289,7 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
                 needWindow().then((W) => {
                     if (!W) { openDialog(username, trigger); return; }
                     const host = element(doc, 'div');
-                    const mounted = card(host, { ...options, username });
+                    const mounted = card(host, { ...options, username, subject_id: trigger.getAttribute?.('data-ov-subject') ?? options.subject_id });
                     let win = null;
                     const cleanup = () => { mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; };
                     close = cleanup;
@@ -283,7 +306,7 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
             const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet'); dismiss.type = 'button';
             const host = element(doc, 'div');
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
-            const mounted = card(host, { ...options, username });
+            const mounted = card(host, { ...options, username, subject_id: trigger.getAttribute?.('data-ov-subject') ?? options.subject_id });
             const cleanup = () => {
                 mounted.destroy(); dialog.remove(); trigger.focus?.();
                 if (close === cleanup) close = null;
@@ -313,8 +336,10 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
                 } catch { return; }
             }
             if (!username) return;
+            const subject = target.getAttribute('data-ov-subject');
+            if (subject !== null && !SUBJECT_RE.test(subject)) { event.preventDefault(); return; }
             if (typeof options.onOpen === 'function') {
-                event.preventDefault(); options.onOpen({ username, trigger: target, event });
+                event.preventDefault(); options.onOpen({ username, ...(subject ? { subject_id: subject } : {}), trigger: target, event });
             } else if (open(username, target)) event.preventDefault();
         }
         for (const type of ['click', 'contextmenu', 'keydown']) scope.addEventListener(type, handle);

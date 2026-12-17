@@ -39,6 +39,14 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
     const API = 'https://search.openvibe.network';
     const SUGGEST = 'https://openvibe.network/api/frame/suggest';
     const CATALOG_URL = 'https://openvibe.network/api/catalog.json';
@@ -139,7 +147,7 @@
             try { const list = [q, ...recent.local().filter((x) => !sameText(x, q))].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
             if (!signedIn()) return;
             if (mine && Array.isArray(mine.searches)) mine.searches = [q, ...mine.searches.filter((x) => !sameText(x, q))].slice(0, 8);
-            try { sessionStorage.removeItem(historyKey()); } catch { /* */ }
+            try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
             try {
                 fetch(historyApi(), { method: 'POST', credentials: 'omit', keepalive: true, headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({ type: 'search', service: 'search', title: String(q).slice(0, 200), url: `${API}/?q=${encodeURIComponent(String(q).slice(0, 200))}` }) }).catch(() => {});
@@ -149,7 +157,7 @@
             try { localStorage.removeItem(RECENT_KEY); } catch { /* */ }
             if (!signedIn()) return;
             if (mine) mine.searches = [];
-            try { sessionStorage.removeItem(historyKey()); } catch { /* */ }
+            try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
             try { fetch(historyApi('/type/search'), { method: 'DELETE', credentials: 'omit', headers: { Authorization: `Bearer ${ctx.token}` } }).catch(() => {}); } catch { /* */ }
         },
     };
@@ -191,7 +199,11 @@
     const useOf = (id) => { const s = mine && mine.services.find((x) => x.service === id); return s ? s.count : 0; };
 
     /** The person's history: one request per opening, kept two minutes (signed in only; anonymous sessions keep none). */
-    function historyKey() { return `ov_hist3:${(ctx && ctx.user && (ctx.user.id || ctx.user.username)) || ''}`; }
+    function historyKey(u = ctx?.user) {
+        const sub = u?.subject_id || u?.subject?.id || u?.subject;
+        if (typeof sub === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(sub)) return 'ov_hist4:' + sub;
+        return u?.id != null && /^[0-9]+$/.test(String(u.id)) ? 'ov_hist4:id:' + u.id : null;
+    }
     /**
      * 4.292.0 (the owner, 11-17: "The history tab no longer loads"): a page open longer than its access token lives (an
      * hour) sent the Network a token it refused (401), and History said "Nothing here yet". A refused token is now
@@ -202,6 +214,7 @@
         if (!N || typeof N.refreshAuth !== 'function') return false;
         try { await N.refreshAuth(); } catch { return false; }
         const s = N.session;
+        if (s?.user && (!historyKey() || historyKey(s.user) !== historyKey())) return false;
         if (s && s.token && s.token !== ctx.token) { ctx.token = s.token; return true; }
         return false;
     }
@@ -215,17 +228,19 @@
     function moreHistory() {
         if (historyMore) return historyMore;
         if (!signedIn() || !mine || !mine.cursor) return Promise.resolve([]);
+        const account = historyKey(), page = mine;
         historyMore = (async () => {
             const read = () => fetch(historyApi(`?limit=40&cursor=${encodeURIComponent(mine.cursor)}`), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
             let r = await read();
             if (r.status === 401 && await freshToken()) r = await read();
             if (!r.ok) return [];
             const j = await r.json();
+            if (account !== historyKey() || page !== mine) return [];
             const known = new Set(mine.items.map((x) => x.url));
             const fresh = placesOf(j).filter((x) => { if (known.has(x.url)) return false; known.add(x.url); return true; });
             mine.items.push(...fresh);
             mine.cursor = typeof j.next_cursor === 'string' ? j.next_cursor : null;
-            try { sessionStorage.setItem(historyKey(), JSON.stringify({ at: Date.now(), data: mine })); } catch { /* */ }
+            try { if (account) sessionStorage.setItem(account, JSON.stringify({ at: Date.now(), data: mine })); } catch { /* */ }
             const rows = fresh.map(backRow);
             rows.end = !mine.cursor;   // the account's history has no page after this one
             return rows;
@@ -235,7 +250,7 @@
     async function loadHistory() {
         if (!signedIn()) return null;
         const key = historyKey();
-        try { const c = JSON.parse(sessionStorage.getItem(key) || 'null'); if (c && Date.now() - c.at < 120000) { historyFailed = false; return c.data; } } catch { /* */ }
+        try { const c = key && JSON.parse(sessionStorage.getItem(key) || 'null'); if (c && Date.now() - c.at < 120000) { historyFailed = false; return c.data; } } catch { /* */ }
         try {
             // The places, and the account's own recent searches (4.252.0), side by side.
             const read = () => {
@@ -255,7 +270,8 @@
                 cursor: typeof j.next_cursor === 'string' ? j.next_cursor : null,
                 services: (j.services || []).map((s) => ({ service: String(s.service || ''), count: Number(s.count) || 0 })),
             };
-            try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* */ }
+            if (key !== historyKey()) return null;
+            try { if (key) sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* */ }
             return data;
         } catch { historyFailed = true; return null; }
     }
@@ -2381,14 +2397,14 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         const meEl = document.createElement('span'); meEl.className = 'ovs-lead-me';
         const face = document.createElement('span'); face.className = 'ovs-lead-face';
         const pic = /^https:\/\//.test(String(u.avatar_url || '')) ? u.avatar_url : '';
-        const letter = String(u.display_name || u.username || '?').trim().charAt(0).toUpperCase() || '?';
+        const letter = String(ovAccountLabel(u) || '?').trim().charAt(0).toUpperCase() || '?';
         if (pic) { const img = document.createElement('img'); img.alt = ''; img.src = pic; img.decoding = 'async'; img.onerror = () => { img.remove(); face.textContent = letter; }; face.appendChild(img); }
         else face.textContent = letter;
         const dot = document.createElement('i'); dot.className = 'ovs-lead-on'; dot.setAttribute('aria-hidden', 'true');
         meEl.append(face, dot);
         lead.append(meEl);
         lead.tabIndex = 0; lead.removeAttribute('aria-hidden');
-        const name = u.display_name || u.username || 'You';
+        const name = ovAccountLabel(u) || 'You';
         lead.setAttribute('aria-label', `${name}: your account and display`);
         lead.setAttribute('aria-expanded', String(!!(el && el.classList.contains('ovs-you-open'))));
         lead.setAttribute('data-ov-tip', 'My');
@@ -3181,7 +3197,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
             }));
         }
         if (gone.length && mine && Array.isArray(mine.items)) { const g = new Set(gone); mine.items = mine.items.filter((h) => !g.has(String(h.id))); }
-        try { sessionStorage.removeItem(historyKey()); } catch { /* */ }
+        try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
         return gone;
     }
     // Which of You's tabs shows (4.284.0): the box searches inside it, Alerts and History as Apps already did. (Declared

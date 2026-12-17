@@ -98,6 +98,7 @@ const NOTES = [
 // The stand-in's state for the scenario under way.
 let scenario = {};
 const puts = [], decided = [], said = [], saidFiles = [], reads = [], started = [];
+const ME_SUBJECT = 'usr_01JAB2C3D4E5F6G7H8J9K0MNPA';
 // K-D3: the agent view Codes' API answers (dock-agent.js) and the controls the Dock pressed.
 let agentView = null;
 const controls = [];
@@ -114,7 +115,7 @@ const PAGE = (o) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <body><div id="navbar-mount"></div><main>${'<p>Fix the flaky upload test in the Media client and add a regression case.</p>'.repeat(30)}</main>
 <script src="/navbar.js"></script>
 <script>OpenVibeNavbar.init({ service: 'codes', brandName: 'OpenVibe.Codes', notifications: false, dockApiBase: location.origin, dockChatBase: location.origin, dockAgentBase: location.origin,
-  ${o.signedIn === false ? 'user: null,' : "token: 'tok_user', user: { id: 7, username: 'ada', display_name: 'Ada', avatar_url: null },"}
+  ${o.signedIn === false ? 'user: null,' : `token: 'tok_user', user: { id: 7, subject: '${ME_SUBJECT}', username: 'ada', display_name: 'Ada', avatar_url: null },`}
   links: [{ label: 'Tasks', href: '/', icon: 'fa-list' }] });</script></body></html>`;
 
 const server = http.createServer((req, res) => {
@@ -181,7 +182,7 @@ const server = http.createServer((req, res) => {
         if (u.pathname === '/api/dm/users/search') return json(200, { users: [{ id: 4, username: 'mia', display_name: 'Mia' }, { id: 5, username: 'miandra', display_name: 'Miandra' }] });
         if (u.pathname === '/api/dm/conversations' && req.method === 'POST') { started.push(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}').user_ids); return json(201, { conversation: { id: 13 } }); }
         if (u.pathname === '/api/dm/conversations') {
-            const ada = { id: 1, username: 'ada', display_name: 'Ada' }, kai = { id: 2, username: 'kai', display_name: 'Kai Moreno' }, jo = { id: 3, username: 'jo', display_name: 'Jo' };
+            const ada = { id: 1, subject: ME_SUBJECT, username: 'ada', display_name: 'Ada' }, kai = { id: 2, username: 'kai', display_name: 'Kai Moreno' }, jo = { id: 3, username: 'jo', display_name: 'Jo' };
             return json(200, { conversations: [
                 { id: 11, name: null, is_group: false, last_message: 'see the shots?', last_sender_id: 2, last_message_at: iso(240e3), unread_count: 2, participants: [ada, kai] },
                 { id: 12, name: 'Design crit', is_group: true, last_message: 'Shipped it', last_sender_id: 1, last_message_at: iso(3600e3), unread_count: 0, participants: [ada, kai, jo] },
@@ -200,8 +201,8 @@ const server = http.createServer((req, res) => {
             const bad = { kind: 'video', url: 'javascript:alert(1)', title: '<img src=x>', line: 'x', image: 'https://evil.example/p.png', action: { label: 'Go', href: 'javascript:alert(2)' } };
             const all = [{ id: 101, username: 'kai', display_name: 'Kai Moreno', message: 'see the shots?', card, created_at: iso(240e3),
                 // 4.320.0 (plan §Y.1 A8): what Chat read for another address the message carries (ov-linkcard.js).
-                embeds: [{ url: 'https://example.com/shots', title: 'The shots, all forty', site_name: 'Example', kind: 'link' }, { url: 'javascript:alert(3)', title: 'No' }] }, { id: 102, username: 'ada', display_name: 'Ada', message: '<b>on it</b>', card: bad, created_at: iso(120e3) }]
-                .concat(said.map((m, i) => ({ id: 901 + i, username: 'ada', display_name: 'Ada', message: m, created_at: iso(0),
+                embeds: [{ url: 'https://example.com/shots', title: 'The shots, all forty', site_name: 'Example', kind: 'link' }, { url: 'javascript:alert(3)', title: 'No' }] }, { id: 102, subject: ME_SUBJECT, username: 'ada', display_name: 'Ada', message: '<b>on it</b>', card: bad, created_at: iso(120e3) }]
+                .concat(said.map((m, i) => ({ id: 901 + i, subject: ME_SUBJECT, username: 'ada', display_name: 'Ada', message: m, created_at: iso(0),
                     // 4.267.0: what Chat keeps of the files (rooms/attachments.js publicReference): a picture and a file.
                     attachments: (saidFiles[i] || []).map((id, k) => (k === 0 ? { id, kind: 'image', name: 'shot.png', media_type: 'image/png', size: 1200, url: `https://openvibe.media/a/${id}`, width: 4, height: 3 } : { id, kind: 'file', name: 'notes.txt', media_type: 'text/plain', size: 2048, url: `https://openvibe.media/a/${id}` })) })));
             // Chat answers the first page newest first (getMessagesPage: ORDER BY m.id DESC), and a page after an id
@@ -408,7 +409,7 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await until(p, "!!window.OpenVibeDock", 'the panels');
             await p.evaluate(OPEN('chats'));
             const rows = await until(p, "(() => { const r = [...document.querySelectorAll('.ovdk .ovdk-chat')]; return r.length ? r.map((b) => b.getAttribute('aria-label') + ' | ' + b.querySelector('.ovdk-chat-p').textContent) : null; })()", 'the conversations');
-            assert.deepStrictEqual(rows, ['Kai Moreno, 2 unread | see the shots?', 'Design crit | You: Shipped it'], 'named for the other person (or the group), unread first, mine as "You:"');
+            assert.deepStrictEqual(rows, ['kai, 2 unread | see the shots?', 'Design crit | You: Shipped it'], 'named for the other person (or the group), unread first, mine as "You:"; an unrelated display label falls back to the handle');
             await p.evaluate("document.querySelector('.ovdk .ovdk-chat').click()");
             const thread = await until(p, "(() => { const m = [...document.querySelectorAll('.ovdk .ovdk-msg')]; return m.length === 2 ? m.map((x) => (x.classList.contains('is-mine') ? 'me: ' : 'them: ') + x.querySelector('.ovdk-text').textContent) : null; })()", 'the thread');
             assert.deepStrictEqual(thread, ['them: see the shots?', 'me: <b>on it</b>'], 'theirs and mine, oldest first though the page came newest first, and what people wrote is text, never markup');
@@ -483,9 +484,9 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             // Someone new, by their name: a name nobody has says so; the right one starts the conversation.
             await share('Friday film');
             await until(p, "!!document.querySelector('.ovdk .ovdk-share')", 'the bar again');
-            await p.evaluate("(() => { document.querySelector('.ovdk-to input').value = '@zz'; document.querySelector('.ovdk-to').requestSubmit(); })()");
+            await p.evaluate("(() => { document.querySelector('.ovdk-to input').value = '@zzz'; document.querySelector('.ovdk-to').requestSubmit(); })()");
             await until(p, "!document.querySelector('.ovdk-share .ovdk-err').hidden", 'a name nobody has');
-            await eventually(async () => assert.match(await p.evaluate("document.querySelector('.ovdk-share .ovdk-err').textContent"), /Nobody is called @zz\. Did you mean @mia\?/));
+            await eventually(async () => assert.match(await p.evaluate("document.querySelector('.ovdk-share .ovdk-err').textContent"), /Nobody is called @zzz\. Did you mean @mia\?/));
             await p.evaluate("(() => { document.querySelector('.ovdk-to input').value = 'mia'; document.querySelector('.ovdk-to').requestSubmit(); })()");
             await until(p, `document.querySelector('.ovdk-send textarea') && document.querySelector('.ovdk-send textarea').value === ${JSON.stringify(TEXT)}`, 'a new conversation with the message in the box');
             assert.deepStrictEqual(started, [[4]], 'the conversation is started with Mia, by her id');

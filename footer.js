@@ -45,6 +45,14 @@
     if (typeof window !== 'undefined') window.OpenVibeFooter = api;           // browser
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
 
     const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {});
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the session carries is what is used.
@@ -421,7 +429,7 @@
 
     // ── Signed-in row: the same account, wherever you are ──────
     function accountHTML(user, service) {
-        const name = esc(user.display_name || user.username || 'you');
+        const name = esc(ovAccountLabel(user) || 'you');
         // An openvibe.media object picture comes in sizes (Media's /o/:id?w=&fmt=): 64 px as WebP for the 24 px avatar.
         // Without one in the record, the Network's /avatar/<username>: the picture the account has now (navbar.js, the same rule).
         const media = /^https:\/\/openvibe\.media\/o\/med_[0-9A-Za-z]{10,40}$/.test(user.avatar_url || '');

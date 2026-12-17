@@ -15,6 +15,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('search-recent-account-chrome: skipped'); process.exit(0); }
 const ROOT = path.join(__dirname, '..');
 const NOW = new Date().toISOString();
+const SUBJECT = 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ';
 const server = http.createServer((req, res) => {
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css))$/.exec(req.url);
     if (m) {
@@ -39,7 +40,7 @@ const server = http.createServer((req, res) => {
       return J({}, false);
     };
     </script><script src="/shared/search.js"></script><script>
-    OpenVibeSearch.open({ service: 'site', token: ${signed ? "'tok_1'" : 'null'}, user: ${signed ? "{ id: 7, username: 'ada' }" : 'null'}, apiBase: 'https://openvibe.network', sibling: (n) => '/shared/' + n });
+    OpenVibeSearch.open({ service: 'site', token: ${signed ? "'tok_1'" : 'null'}, user: ${signed ? `{ id: 7, subject_id: '${SUBJECT}', username: 'ada' }` : 'null'}, apiBase: 'https://openvibe.network', sibling: (n) => '/shared/' + n });
     </script>`);
 });
 (async () => {
@@ -57,6 +58,8 @@ const server = http.createServer((req, res) => {
         const shown = await page.evaluate(chips);
         assert.deepStrictEqual(shown.slice(0, 2), ['lofi streams', 'local one'], 'the account\'s first, then this browser\'s own (the same words only once)');
         assert.ok(await page.evaluate(`window.__calls.some((c) => c.u.includes('/api/history?type=search') && c.auth === 'Bearer tok_1')`), 'read with the person\'s own token');
+        assert.ok(await page.evaluate(`!!sessionStorage.getItem('ov_hist4:${SUBJECT}')`), 'history state is keyed by the account subject');
+        assert.strictEqual(await page.evaluate(`sessionStorage.getItem('ov_hist4:id:7')`), null, 'never by the legacy numeric id when a subject exists');
         assert.ok(await page.evaluate(`![...document.querySelectorAll('.ovs-group')].filter((g) => /Jump back in/.test(g.textContent)).some((g) => /lofi streams/.test(g.textContent))`),
             'a search is not a place to jump back to');
 
@@ -70,7 +73,7 @@ const server = http.createServer((req, res) => {
 
         // Clear empties both.
         await page.evaluate(`(() => { const i = document.querySelector('.ovs input, input[type="search"]'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); })()`);
-        await page.evaluate(`OpenVibeSearch.close(); OpenVibeSearch.open({ service: 'site', token: 'tok_1', user: { id: 7, username: 'ada' }, apiBase: 'https://openvibe.network', sibling: (n) => '/shared/' + n })`);
+        await page.evaluate(`OpenVibeSearch.close(); OpenVibeSearch.open({ service: 'site', token: 'tok_1', user: { id: 7, subject_id: '${SUBJECT}', username: 'ada' }, apiBase: 'https://openvibe.network', sibling: (n) => '/shared/' + n })`);
         assert.ok(await wait(`(${chips}, !!document.querySelector('.ovs-recent:not([hidden]) [data-ovs-clear]'))`), 'the Clear button shows, under the field');
         assert.ok(await page.evaluate(`![...document.querySelectorAll('.ovs-group')].some((g) => /Recent searches/.test(g.textContent))`), 'and no Recent searches section on the tab');
         await page.evaluate(`document.querySelector('[data-ovs-clear]').click()`);

@@ -19,6 +19,14 @@
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
     if (typeof document === 'undefined' || root.OpenVibeHome) return;
 
     const HOME_KEY = 'ovs-home';
@@ -945,9 +953,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const who = h('a', 'ovh-who'); who.href = profile; who.setAttribute('data-ov-tip', 'Your profile');
         const av = h('span', 'ovh-av');
         const pic = /^https:\/\//.test(String(u.avatar_url || '')) ? u.avatar_url : '';
-        if (pic) faceImg(av, pic, u.display_name || u.username); else av.textContent = String(u.display_name || u.username || '?').trim().charAt(0).toUpperCase();
+        if (pic) faceImg(av, pic, ovAccountLabel(u)); else av.textContent = String(ovAccountLabel(u) || '?').trim().charAt(0).toUpperCase();
         const txt = h('span', 'ovh-who-txt');
-        txt.append(h('b', '', u.display_name || u.username || 'You'), h('small', '', [u.username ? `@${u.username}` : '', 'Online'].filter(Boolean).join(' · ')));
+        txt.append(h('b', '', ovAccountLabel(u) || 'You'), h('small', '', [u.username ? `@${u.username}` : '', 'Online'].filter(Boolean).join(' · ')));
         who.append(av, txt);
         const look = h('a', 'ovh-ib ovh-me-look-btn'); look.append(svgIcon('look')); look.href = 'https://openvibe.design/look'; look.setAttribute('data-ov-look-open', '');
         look.setAttribute('aria-expanded', 'false'); look.setAttribute('aria-label', 'Display: theme, text size, motion'); look.setAttribute('data-ov-tip', 'Display');
@@ -2048,7 +2056,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     // "Share what's new" where this site cannot post for the person: a row that opens OpenVibe.Community's Feed, whose
     // composer posts to the same network feed. The person's first name, a pen, and where it goes.
     function shareRow(box, o) {
-        const first = String((o.user && (o.user.display_name || o.user.username)) || '').split(/\s+/)[0];
+        const first = String((o.user && (ovAccountLabel(o.user))) || '').split(/\s+/)[0];
         const a = h('a', 'ovh-share');
         a.href = o.shareUrl || 'https://openvibe.community/feed';
         const pen = h('i'); pen.setAttribute('data-ov-icon', 'pen'); pen.setAttribute('aria-hidden', 'true');
@@ -2081,7 +2089,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     // with no stroke, so it could not be seen). What it posts is still the Feed's: pictures through the frame with their
     // descriptions, other files to Media, then the post or the status.
     function composer(box, o) {
-        const first = String((o.user && (o.user.display_name || o.user.username)) || '').split(/\s+/)[0];
+        const first = String((o.user && (ovAccountLabel(o.user))) || '').split(/\s+/)[0];
         const auth = { Authorization: `Bearer ${o.token}` };
         const upload = async (url, f) => {
             const fd = new FormData(); fd.append('file', f, f.name || 'file');
@@ -2623,12 +2631,12 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         box.addEventListener('input', () => { send.disabled = !box.value.trim(); box.style.height = 'auto'; box.style.height = `${Math.min(box.scrollHeight, 160)}px`; });
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true })); } });
         let thread = null, parent = null, total = 0;
-        const replyTo = (m) => { parent = m; to.hidden = false; to.textContent = ''; const name = String(m.display_name || 'them').slice(0, 60); to.append(h('span', '', `Replying to ${name}`)); const un = h('button', 'ovfd-sheet-un', 'Cancel'); un.type = 'button'; un.addEventListener('click', () => { parent = null; to.hidden = true; }); to.append(un); box.focus(); };
+        const replyTo = (m) => { parent = m; to.hidden = false; to.textContent = ''; const name = String(ovAccountLabel(m) || ovAccountLabel(m.author) || 'them').slice(0, 60); to.append(h('span', '', `Replying to ${name}`)); const un = h('button', 'ovfd-sheet-un', 'Cancel'); un.type = 'button'; un.addEventListener('click', () => { parent = null; to.hidden = true; }); to.append(un); box.focus(); };
         function row(m, nested) {
             const li = h('article', `ovfd-cm${nested ? ' is-reply' : ''}`);
             const face = h('span', 'ovfd-cm-face');
             const av = m.author && typeof m.author.avatar_url === 'string' && /^https:\/\//.test(m.author.avatar_url) ? m.author.avatar_url : '';
-            const name = String(m.display_name || (m.author && (m.author.display_name || m.author.username)) || 'Someone').slice(0, 60);
+            const name = String(ovAccountLabel(m) || ovAccountLabel(m.author) || 'Someone').slice(0, 60);
             if (av) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = av; img.onerror = () => { img.remove(); face.textContent = name.charAt(0).toUpperCase(); }; face.append(img); }
             else face.textContent = name.charAt(0).toUpperCase();
             const body = h('div', 'ovfd-cm-b');
@@ -2692,7 +2700,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(j.detail || j.error || 'That did not send');
                 const none = list.querySelector('.ovfd-sheet-none'); if (none) none.remove();
-                const mine = { display_name: (o.user && (o.user.display_name || o.user.username)) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...j, message: j.message || message };
+                const mine = { username: o.user && o.user.username, display_name: (o.user && (ovAccountLabel(o.user))) || 'You', author: o.user ? { avatar_url: o.user.avatar_url } : null, created_at: new Date().toISOString(), my_vote: 0, upvotes: 0, ...j, message: j.message || message };
                 if (parent) {
                     const at = [...list.querySelectorAll('.ovfd-cm-wrap')].find((w) => w.__id === parent.id);
                     let rs = at && at.querySelector(':scope > .ovfd-cm-replies');
