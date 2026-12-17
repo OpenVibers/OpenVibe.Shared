@@ -213,7 +213,9 @@
                gets a clear ring, without moving anything (they were 22px and 30px tall). */
             @media (pointer: coarse) {
                 .openvibe-navbar .openvibe-navbar-brand .name a { padding-top: 14px; padding-bottom: 14px; margin-top: -11px; margin-bottom: -11px; }
-                .openvibe-navbar .openvibe-navbar-brand .name .b-tld { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; box-sizing: border-box; }
+                .openvibe-navbar .openvibe-navbar-brand .name .b-tld { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 44px; box-sizing: border-box; }
+                /* The word starts at the mark and the 44px target's spare width goes right (4.463.0, the owner: "the space between the OV
+                   logo and the label is inconsistent"): centred, "Live" sat 8.7px from the mark and "Community" 2px. */
                 .openvibe-navbar .openvibe-navbar-brand .flame { position: relative; }
                 .openvibe-navbar .openvibe-navbar-brand .flame::after { content: ''; position: absolute; inset: -8px -4px -8px -12px; }
                 .openvibe-navbar .openvibe-navbar-login, .openvibe-navbar .ovnav-burger, .openvibe-navbar .ovnav-orb { position: relative; }
@@ -392,7 +394,7 @@
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .b-dot { display: none; }
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand .b-tag { display: none; }
                 /* Only the site's word beside the mark (4.437.0, the owner on Live: "move closer to OV logo"): 2 px, not 9. */
-                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand { gap: 2px; }
+                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand { gap: 2px; } .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .name { font-size: 19px; }
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand .flame { padding-right: 0; }
             }
             .openvibe-navbar-links a .icon { margin-right: 5px; opacity: .8; }
