@@ -41,6 +41,17 @@ const viaHtml = renderThread({ ...options, signedIn: false, answer: { ...answer,
 ] } });
 assert.ok(viaHtml.includes('<span class="ovc-via" title="Posted by Chat&lt;GPT&gt; for this person, with their permission">via Chat&lt;GPT&gt;</span>'), 'the via badge names the agent, escaped');
 assert.ok(!signedOut.includes('ovc-via'), 'no badge without author.via');
+// A long valid agent name on a nested reply: the full name renders (title carries it) and the
+// stylesheet constrains the pill in the 150 px author rail so it ellipsizes instead of clipping
+// the attribution (12-17, D19 review).
+const longVia = renderThread({ ...options, signedIn: false, layout: 'forum', answer: { ...answer, comments: [
+    { ...answer.comments[0], replies: [{ id: 13, parent_id: 10, message: 'Nested', author: { username: 'alice', display_name: 'Alice', via: { name: 'A very long agent name that keeps going and going', by: 'agent:agt_y' } } }] },
+] } });
+assert.ok(longVia.includes('via A very long agent name that keeps going and going'), 'the long name renders in full');
+const cssNow = fs.readFileSync(path.join(__dirname, '..', 'thread-inline.css'), 'utf8');
+assert.match(cssNow, /\.ovc-via \{[^}]*max-width: 100%; overflow: hidden; text-overflow: ellipsis;/, 'the via pill ellipsizes rather than overflowing');
+assert.match(cssNow, /header \.ovc-via \{ min-width: 0; \}/, 'the pill can shrink inside the rail');
+assert.match(cssNow, /header > a:not\(\.ovc-n\) \{ overflow-wrap: anywhere; \}/, 'a long author name wraps in the rail');
 const quoted = renderThread({ ...options, signedIn: true, answer: { ...answer, comments: [{ ...answer.comments[0], replies: [], reply_count: 0, message: '> Bob wrote:\n> <b>hi</b>\n\nAnd me' }] } });
 assert.match(quoted, /<blockquote class="ovc-quote"><cite>Bob wrote<\/cite><span>&lt;b&gt;hi&lt;\/b&gt;<\/span><\/blockquote><p>And me<\/p>/, 'a quote is a quote block, escaped');
 assert.match(signedOut, /class="ovc-thread"/);
