@@ -18,7 +18,8 @@ const ago = (ms) => new Date(Date.now() - ms).toISOString();
 const MIN = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 const NOTES = [
     { id: 'k1', type: 'WEBHOOK_FAILED', category: 'service', service: 'live', title: 'Webhook delivery failed', message: 'account 42 · 3rd try', priority: 'high', is_read: 0,
-        created_at: ago(3 * DAY), notif_key: 'webhook:acc-42', key: 'webhook:acc-42', count: 7, first_at: ago(3 * DAY), last_at: ago(5 * MIN), state: 'active', severity: null },
+        created_at: ago(3 * DAY), notif_key: 'webhook:acc-42', key: 'webhook:acc-42', count: 7, first_at: ago(3 * DAY), last_at: ago(5 * MIN), state: 'active', severity: null,
+        actions: [{ label: 'Fix it', url: '/dashboard/streams' }, { label: "Don't remind me", dismiss: true }, { label: 'Evil', url: 'https://evil.example/x' }, { label: 'Sneaky', url: '//evil.example/x' }, { label: 'Script', url: 'javascript:alert(1)' }] },
     { id: 'k2', type: 'WEBHOOK_FAILED', category: 'service', service: 'live', title: 'Webhook delivery failed', message: 'account 9 · resolved itself', priority: 'high', is_read: 1,
         created_at: ago(2 * DAY), notif_key: 'webhook:acc-9', key: 'webhook:acc-9', count: 3, first_at: ago(2 * DAY), last_at: ago(1 * DAY), state: 'resolved', severity: null, resolved_at: ago(1 * DAY) },
     { id: 'k3', type: 'DISK_LOW', category: 'system', service: 'network', title: 'Disk almost full', message: 'Root filesystem has less than 10% free', priority: 'normal', is_read: 0,
@@ -74,6 +75,13 @@ const server = http.createServer((req, res) => {
         assert.match(byId.k1.time || '', /^updated /, `its time is the last sighting: ${byId.k1.time}`);
         assert.equal(byId.k1.since, true, 'and since when, its first sighting being another day');
         assert.equal(byId.k1.muteBtn, 'Mute this alert');
+        // M28 actions (review): a same-site path resolves against the verified service origin, a
+        // dismiss action renders as the mute button, and unsafe destinations never render.
+        const k1Acts = await p.evaluate(`[...document.querySelector('[data-key="webhook:acc-42"]').querySelectorAll('.ovn-act')].map((b) => [b.textContent, b.dataset.row, b.dataset.url || null])`);
+        assert.deepEqual(k1Acts, [
+            ['Fix it', 'go', 'https://openvibe.live/dashboard/streams'],
+            ["Don't remind me", 'mute-action', null],
+        ], `relative path resolves to the service origin, dismiss renders, evil/protocol-relative/javascript dropped: ${JSON.stringify(k1Acts)}`);
         assert.equal(byId.k2.resolved, true); assert.equal(byId.k2.resolvedChip, true);
         assert.equal(byId.k2.muteBtn, null, 'a resolved row offers no mute');
         assert.equal(byId.k3.muted, true); assert.equal(byId.k3.mutedChip, true);
@@ -104,6 +112,15 @@ const server = http.createServer((req, res) => {
         const afterUnmute = await p.evaluate(`(() => { const r = document.querySelector('[data-key="webhook:acc-42"]');
             return [r.classList.contains('is-muted'), !!r.querySelector('.meta .muted-chip')]; })()`);
         assert.deepEqual(afterUnmute, [false, false], 'unmuting clears the mark in place');
+
+        // The dismiss action itself mutes the key (with the row's service), no menu needed.
+        await p.evaluate(`document.querySelector('[data-key="webhook:acc-42"] .ovn-act[data-row="mute-action"]').click()`);
+        await wait(400);
+        assert.deepEqual(posts.map(([u]) => u), ['/api/notifications/mute', '/api/notifications/unmute', '/api/notifications/mute']);
+        assert.match(posts[2][1], /webhook:acc-42/);
+        assert.match(posts[2][1], /"service":\s*"live"/, `the dismiss action posts key + service: ${posts[2][1]}`);
+        const afterDismiss = await p.evaluate(`document.querySelector('[data-key="webhook:acc-42"]').classList.contains('is-muted')`);
+        assert.equal(afterDismiss, true, 'the dismiss action muted the row in place');
         console.log('notifications-keyed-chrome: ×7 with updated/since, resolved settled, muted stamped, mute/unmute post the key');
     } finally {
         await browser.close();

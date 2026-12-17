@@ -763,10 +763,33 @@
     /** Buttons a notice carries (rich_content.actions: [{ label, url, style: 'primary'|'danger'|'' }], https only, at most
      *  three): Approve and Deny on an approval, Watch on a live notice (4.248.0; the owner, 11-14: "the approval system can
      *  go through here"). A press opens its address; the service on the other end does the action. */
+    // A notification's own service origin, verified here (never taken from the payload): a keyed
+    // action's same-site path resolves against it, and an absolute URL must match it (M28 review).
+    const SERVICE_ORIGIN = { live: 'https://openvibe.live', network: 'https://openvibe.network', media: 'https://openvibe.media', chat: 'https://openvibe.chat', games: 'https://openvibe.games', tools: 'https://openvibe.tools', actor: 'https://openvibe.actor' };
+    function safeActionUrl(n, raw) {
+        const origin = SERVICE_ORIGIN[n.service];
+        const url = String(raw || '');
+        if (!origin || !url) return null;
+        if (url.startsWith('/') && !url.startsWith('//') && !/[\\\s]/.test(url)) return origin + url;
+        try { const u = new URL(url); return u.origin === origin ? u.toString() : null; } catch { return null; }
+    }
     function actsHtml(n) {
-        const acts = (Array.isArray(richOf(n).actions) ? richOf(n).actions : (Array.isArray(n.actions) ? n.actions : [])).filter((a) => a && typeof a.label === 'string' && a.label.trim() && /^https:\/\//.test(String(a.url || ''))).slice(0, 3);
+        const fromRich = Array.isArray(richOf(n).actions);
+        const list = fromRich ? richOf(n).actions : (Array.isArray(n.actions) ? n.actions : []);
+        const keyed = n.notif_key != null || n.key != null;
+        const acts = [];
+        for (const a of list) {
+            if (!a || typeof a.label !== 'string' || !a.label.trim()) continue;
+            // dismiss:true (M28 contract): "Don't remind me" — mutes this row's key instead of navigating.
+            if (a.dismiss === true) { if (keyed) acts.push({ label: a.label, dismiss: true }); }
+            else if (fromRich) { if (/^https:\/\//.test(String(a.url || ''))) acts.push({ label: a.label, url: a.url, style: a.style }); }
+            else { const url = safeActionUrl(n, a.url); if (url) acts.push({ label: a.label, url, style: a.style }); }
+            if (acts.length >= 3) break;
+        }
         if (!acts.length) return '';
-        return `<div class="ovn-acts">${acts.map((a) => `<button type="button" class="ovn-act${a.style === 'primary' ? ' is-primary' : a.style === 'danger' ? ' is-danger' : ''}" data-row="go" data-url="${esc(a.url)}">${esc(String(a.label).slice(0, 28))}</button>`).join('')}</div>`;
+        return `<div class="ovn-acts">${acts.map((a) => a.dismiss
+            ? `<button type="button" class="ovn-act" data-row="mute-action">${esc(String(a.label).slice(0, 28))}</button>`
+            : `<button type="button" class="ovn-act${a.style === 'primary' ? ' is-primary' : a.style === 'danger' ? ' is-danger' : ''}" data-row="go" data-url="${esc(a.url)}">${esc(String(a.label).slice(0, 28))}</button>`).join('')}</div>`;
     }
     /** 4.313.0 (the owner, 11-18: "enrich"): an agent's step that waits for you gets a button that says what to do, and a
      *  finished or failed task one that opens it, when the notice has an address and no actions of its own. */
@@ -862,7 +885,7 @@
     }
     async function toggleMute(item, mute) {
         const key = item && item.dataset.key; if (!key) return;
-        try { await apiJson(mute ? '/api/notifications/mute' : '/api/notifications/unmute', { method: 'POST', body: { key } }); }
+        try { await apiJson(mute ? '/api/notifications/mute' : '/api/notifications/unmute', { method: 'POST', body: { key, ...(item.dataset.service ? { service: item.dataset.service } : {}) } }); }
         catch { return; }
         if (!_muteKeys) _muteKeys = new Set();
         if (mute) _muteKeys.add(String(key)); else _muteKeys.delete(String(key));
@@ -1386,6 +1409,7 @@
                 if (act.dataset.row === 'dismiss') ids.forEach(x => dismiss(v, x));
                 else if (act.dataset.row === 'read') markRead(ids);
                 else if (act.dataset.row === 'mute') toggleMute(item, true);
+                else if (act.dataset.row === 'mute-action') toggleMute(item, true);
                 else if (act.dataset.row === 'unmute') toggleMute(item, false);
                 else if (act.dataset.row === 'copy') copyText(act.dataset.cmd || '', act);
                 return;
@@ -1611,7 +1635,7 @@
                 const sincePart = countN > 1 && sinceAt && dayLabel(sinceAt) !== day ? `<span class="since">since ${esc(dayLabel(sinceAt).toLowerCase())}</span>` : '';
                 const label = p.label ? `<span class="dot"></span><span>${esc(p.label)}</span>` : '';
                 const thumb = p.kind === 'ops' ? null : thumbOf(n);
-                return `${head}<div class="openvibe-notif-item ${unread ? 'unread' : ''}${p.kind === 'ops' ? ' is-ops' : ''}${resolved || (p.kind === 'ops' && p.severity === 'resolved') ? ' is-resolved' : ''}${muted ? ' is-muted' : ''}" data-id="${esc(n.id)}" data-ids="${esc(ids.join(','))}"${key != null ? ` data-key="${esc(key)}"` : ''} style="--ovn-tone:${TONE[p.tone] || TONE.accent}">
+                return `${head}<div class="openvibe-notif-item ${unread ? 'unread' : ''}${p.kind === 'ops' ? ' is-ops' : ''}${resolved || (p.kind === 'ops' && p.severity === 'resolved') ? ' is-resolved' : ''}${muted ? ' is-muted' : ''}" data-id="${esc(n.id)}" data-ids="${esc(ids.join(','))}"${key != null ? ` data-key="${esc(key)}"` : ''}${n.service ? ` data-service="${esc(n.service)}"` : ''} style="--ovn-tone:${TONE[p.tone] || TONE.accent}">
                     <div class="ovn-under" aria-hidden="true"><span class="read">${svg(ICON.read)}Clear</span><span class="clear">Clear${svg(ICON.read)}</span></div>
                     <div class="ovn-row${thumb ? ' has-thumb' : ''}" tabindex="0">
                     ${unread ? '<span class="ovn-sr">Unread. </span>' : ''}
