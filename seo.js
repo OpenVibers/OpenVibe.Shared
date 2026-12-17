@@ -450,17 +450,31 @@ function feedDate(value, format) {
 
 /**
  * One feed shape for RSS 2.0 and Atom 1.0; `format` is 'rss' or 'atom', anything else throws.
- * feed: { title, link, description, language?, updated?, selfUrl?, items }
+ * feed: { title, link, description, language?, updated?, selfUrl?, publisher?, items }
+ * publisher: { name, url? } (or a name string): the feed-level Atom <author>; defaults to the site
+ * name (the feed title) and feed link. `updated` is used as given; without it the newest item time
+ * is used, else the fixed epoch (never the clock: an empty feed keeps the same ETag).
  * item: { title, link, guid?, description?, content?, author?, published, updated? } (the 2.4.0
  * `url`, `id` and `summary` names still work). Dates are Dates or ISO strings: RFC 822 in RSS,
  * RFC 3339 in Atom. Relative item links resolve against feed.link; items keep their order.
  */
-function feedXml({ title, link, description, language, updated, selfUrl, items = [] } = {}, { format = 'rss' } = {}) {
+const FEED_EPOCH = '1970-01-01T00:00:00.000Z';
+function feedPublisher(publisher, name, home) {
+    if (publisher && typeof publisher === 'object') {
+        const n = String(publisher.name || name || home || 'OpenVibe').trim() || 'OpenVibe';
+        const u = publisher.url ? absolute(publisher.url, home) : home;
+        return { name: n, url: u && /^https?:\/\//.test(u) ? u : home };
+    }
+    if (typeof publisher === 'string' && publisher.trim()) return { name: publisher.trim(), url: home && /^https?:\/\//.test(home) ? home : '' };
+    return { name: String(name || home || 'OpenVibe'), url: home && /^https?:\/\//.test(home) ? home : '' };
+}
+function feedXml({ title, link, description, language, updated, selfUrl, publisher, items = [] } = {}, { format = 'rss' } = {}) {
     if (format !== 'rss' && format !== 'atom') throw new TypeError('format must be rss or atom');
     const home = absolute(link);
     const self = absolute(selfUrl, home);
     const times = items.map((item) => new Date(item.updated || item.published || 0).getTime()).filter((t) => t > 0);
-    const built = feedDate(updated || (times.length ? Math.max(...times) : Date.now()), format);
+    const built = feedDate(updated || (times.length ? Math.max(...times) : FEED_EPOCH), format);
+    const author = feedPublisher(publisher, title, home);
     const rows = items.map((item) => {
         const url = absolute(item.link || item.url, home);
         const guid = item.guid || item.id;
@@ -472,7 +486,8 @@ function feedXml({ title, link, description, language, updated, selfUrl, items =
     });
     const body = rows.length ? `\n${rows.join('\n')}` : '';
     if (format === 'rss') return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"${self ? ' xmlns:atom="http://www.w3.org/2005/Atom"' : ''}><channel><title>${esc(title)}</title><link>${esc(home)}</link><description>${esc(description)}</description>${language ? `<language>${esc(language)}</language>` : ''}<lastBuildDate>${esc(built)}</lastBuildDate>${self ? `<atom:link href="${esc(self)}" rel="self" type="application/rss+xml"/>` : ''}${body}\n</channel></rss>\n`;
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"${language ? ` xml:lang="${esc(language)}"` : ''}><id>${esc(home)}</id><title>${esc(title)}</title>${description ? `<subtitle>${esc(description)}</subtitle>` : ''}<updated>${esc(built)}</updated><link rel="alternate" href="${esc(home)}"/>${self ? `<link rel="self" href="${esc(self)}"/>` : ''}${body}\n</feed>\n`;
+    const atomAuthor = `<author><name>${esc(author.name)}</name>${author.url ? `<uri>${esc(author.url)}</uri>` : ''}</author>`;
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"${language ? ` xml:lang="${esc(language)}"` : ''}><id>${esc(home)}</id><title>${esc(title)}</title>${description ? `<subtitle>${esc(description)}</subtitle>` : ''}<updated>${esc(built)}</updated>${atomAuthor}<link rel="alternate" href="${esc(home)}"/>${self ? `<link rel="self" href="${esc(self)}"/>` : ''}${body}\n</feed>\n`;
 }
 
 function feedLinkTags({ rss, atom, title = 'Feed' } = {}) {
@@ -489,7 +504,7 @@ function feedLinkTags({ rss, atom, title = 'Feed' } = {}) {
 const CRAWLER_RE = new RegExp(`bot|crawl|spider|slurp|archiver|facebookexternalhit|embedly|preview|headless|${AI_AND_SEARCH_BOTS.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|cohere-ai|diffbot|omgili|timpibot|imagesift|petalbot|yandex|baiduspider|sogou|seznam|qwant|mojeek|kagi|brave|ahrefs|semrush|mj12|dotbot`, 'i');
 function isCrawler(ua) { return CRAWLER_RE.test(String(ua || '')); }
 
-module.exports = { headTags, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedLinkTags, clip, esc, absolute, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
+module.exports = { headTags, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
 
 // Lazy server-only agent helpers; ordinary SEO rendering need not load the HTML parser.
 for (const name of ['agentManifest', 'markdownTwin', 'linkHeaderTags']) {

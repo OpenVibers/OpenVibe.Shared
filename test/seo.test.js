@@ -52,6 +52,20 @@ assert.match(atom, /<published>2026-10-01T12:34:56\.000Z<\/published>/);
 assert.match(atom, /<updated>2026-10-02T10:00:00\.000Z<\/updated>/);
 assert.match(atom, /<summary>A &lt;b&gt;summary&lt;\/b&gt; &amp; more<\/summary>/);
 assert.match(atom, /<author><name>A &amp; B<\/name><\/author>/);
+// Feed-level Atom author (RFC 4287 §4.1.1): from publisher or default site name/url; escaped.
+const pubAtom = seo.feedXml({ ...feed, publisher: { name: 'Example & <Co>', url: '/about' } }, { format: 'atom' });
+assert.match(pubAtom, /<updated>2026-10-02T10:00:00\.000Z<\/updated><author><name>Example &amp; &lt;Co&gt;<\/name><uri>https:\/\/example\.test\/about<\/uri><\/author><link rel="alternate"/);
+assert.match(seo.feedXml({ ...feed, publisher: 'Plain Publisher' }, { format: 'atom' }), /<author><name>Plain Publisher<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/);
+assert.match(atom, /<author><name>News &amp; Notes<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/, 'default feed author is the title and feed URL');
+// No clock in feeds: an empty feed without `updated` uses the fixed epoch, so its ETag is stable.
+const emptyFeed = { title: 'Empty', link: 'https://example.test/', description: 'Nothing yet', items: [] };
+const emptyAtomA = seo.feedXml(emptyFeed, { format: 'atom' });
+const emptyAtomB = seo.feedXml(emptyFeed, { format: 'atom' });
+assert.strictEqual(emptyAtomA, emptyAtomB, 'empty feed is byte-identical between calls');
+assert.ok(emptyAtomA.includes('<updated>1970-01-01T00:00:00.000Z</updated>'), 'empty feed fixed epoch (Atom)');
+assert.ok(seo.feedXml(emptyFeed, { format: 'rss' }).includes('<lastBuildDate>Thu, 01 Jan 1970 00:00:00 GMT</lastBuildDate>'), 'empty feed fixed epoch (RSS)');
+assert.ok(seo.feedXml({ ...emptyFeed, updated: '2026-12-01T00:00:00Z' }, { format: 'atom' }).includes('<updated>2026-12-01T00:00:00.000Z</updated>'), 'explicit updated wins on an empty feed');
+assert.match(seo.feedXml(emptyFeed, { format: 'atom' }), /<author><name>Empty<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/, 'empty feed still has its feed-level author');
 assert.throws(() => seo.feedXml(feed, { format: 'json' }), /rss or atom/);
 const links = seo.feedLinkTags({ rss: 'https://example.test/feed?a=1&b=2', atom: 'https://example.test/atom', title: 'News "A"' });
 assert.match(links, /type="application\/rss\+xml" title="News &quot;A&quot;" href="https:\/\/example\.test\/feed\?a=1&amp;b=2"/);
