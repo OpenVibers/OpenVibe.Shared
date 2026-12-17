@@ -65,4 +65,49 @@ const fx = T.fixture(start + 47 * min);
 assert.strictEqual(fx.ranges.length, 3, 'the fixture has disk, earlier and ram ranges');
 assert.ok(T.segments(fx).gaps.length >= 1 && T.segments(fx).tail, 'the fixture shows a gap and a tail');
 
-console.log('ov-timeline: segments, gaps, tail pinning, snapping, sprite cells, share links, labels');
+// The frames index (M24, frames-json-format-1217): elapsed ms, nearest tile/frame in the same
+// available range within max_distance_ms, ties to the earlier frame; the 640 px template still
+// is taken at the resolved frame's own moment.
+const framesIx = {
+    status: 'ready',
+    max_distance_ms: 10000,
+    sheets: [
+        {
+            url: '/f/s0.webp', from_ms: 0, to_ms: 10 * min, cols: 2, rows: 2, tile_w: 160, tile_h: 90,
+            tiles: [
+                { index: 0, at_ms: 0 },
+                { index: 1, at_ms: 4800 },
+                { index: 2, at_ms: 6100 },
+                { index: 3, at_ms: 590000 },
+            ],
+        },
+        {
+            url: '/f/s1.webp', from_ms: 12 * min, to_ms: 30 * min, cols: 4, rows: 1, tile_w: 160, tile_h: 90,
+            tiles: [
+                { index: 0, at_ms: 12 * min },
+                { index: 5, at_ms: 20 * min },
+            ],
+        },
+    ],
+    recent: [{ at_ms: 30 * min - 5000, url: '/f/r-late.webp' }],
+    frame_url_template: '/f/image?at_ms={at_ms}',
+};
+const rangesEl = [{ from: 0, to: 10 * min }, { from: 12 * min, to: 30 * min }];
+const near = T.frameFor(framesIx, 5000, rangesEl);
+assert.deepStrictEqual({ kind: near.kind, at: near.at, x: near.x, y: near.y, w: near.w, h: near.h, cols: near.cols, rows: near.rows },
+    { kind: 'sheet', at: 4800, x: 160, y: 0, w: 160, h: 90, cols: 2, rows: 2 }, 'the nearest tile wins, row-major cell');
+assert.strictEqual(T.frameFor(framesIx, 5450, rangesEl).at, 4800, 'a tie goes to the earlier frame');
+assert.strictEqual(T.frameFor(framesIx, 11 * min, rangesEl), null, 'a moment in the gap shows no frame');
+assert.strictEqual(T.frameFor(framesIx, 10 * min + 3000, rangesEl), null, 'past max_distance_ms in range shows no frame (590000 is 13 s away)');
+const late = T.frameFor(framesIx, 30 * min - 1000, rangesEl);
+assert.deepStrictEqual({ kind: late.kind, url: late.url }, { kind: 'frame', url: '/f/r-late.webp' }, 'a recent frame near the live edge wins');
+const across = T.frameFor(framesIx, 12 * min + 4000, rangesEl);
+assert.strictEqual(across.at, 12 * min, 'a tile across the gap is never chosen over the same-range one');
+assert.strictEqual(T.frameFor(null, 5000, rangesEl), null);
+assert.strictEqual(T.frameFor(framesIx, NaN, rangesEl), null);
+assert.strictEqual(T.frameUrlFor(framesIx, 5000, rangesEl), '/f/image?at_ms=4800', 'the 640 px still is at the resolved frame');
+assert.strictEqual(T.frameUrlFor(framesIx, 11 * min, rangesEl), null, 'no still for a gap moment');
+assert.strictEqual(T.frameUrlFor({ ...framesIx, frame_url_template: '' }, 5000, rangesEl), null, 'no template, no still');
+assert.ok(fx.frames && fx.frames.sheets.length >= 1 && fx.frames.recent.length >= 1, 'the fixture carries a frames index');
+
+console.log('ov-timeline: segments, gaps, tail pinning, snapping, sprite cells, share links, labels, frames');

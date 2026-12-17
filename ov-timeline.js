@@ -13,6 +13,14 @@
  *           windowEnd: 1765941900000,                   // optional: where the bar's scale ends (the tail past it is drawn apart)
  *           markers: [{ at, label, kind? }, ...],       // clip | peak | topic | mine
  *           thumbs: { url, cols, rows, cellW, cellH, stepSec, from },  // hover sprite, one cell per stepSec
+ *           frames: { status, max_distance_ms, sheets, recent, frame_url_template },
+ *               // the frames index (frames-json-format-1217): times are ELAPSED ms on the
+ *               // media object, so the timeline's start must be the object's first moment.
+ *               // sheets are sprite tiles with per-tile at_ms (instant hover, preloaded near
+ *               // the pointer); recent holds individual frames near the live edge; the 640 px
+ *               // template still serves a paused hover. No frame within max_distance_ms in the
+ *               // same available range shows the time on the quiet glyph. thumbs/VTT parsing
+ *               // stays the fallback for external sources.
  *       },
  *       position: 1765940000000,
  *       onSeek(atMs, how),                // 'scrub' | 'key' | 'button'
@@ -198,6 +206,54 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         return { url: thumbs.url, x: cx * (thumbs.cellW || 160), y: cy * (thumbs.cellH || 90), w: thumbs.cellW || 160, h: thumbs.cellH || 90 };
     }
 
+    /**
+     * The nearest frame in a frames index for an elapsed moment (frames-json-format-1217).
+     * Candidates are every sheet tile and every recent frame; the winner is the closest in
+     * time, ties go to the earlier frame, and it must lie within max_distance_ms AND in the
+     * same available range as the moment (a frame across a gap never illustrates it).
+     * rangesElapsed is [{ from, to }] in elapsed ms; omit it to allow any candidate.
+     * Returns { at, kind: 'sheet', url, x, y, w, h, cols, rows } or { at, kind: 'frame', url } or null.
+     */
+    function frameFor(frames, atMs, rangesElapsed) {
+        if (!frames || !Number.isFinite(+atMs)) return null;
+        const t = +atMs;
+        const ranges = (rangesElapsed || [])
+            .filter((r) => r && Number.isFinite(+r.from) && Number.isFinite(+r.to))
+            .map((r) => ({ from: +r.from, to: +r.to }));
+        const home = ranges.find((r) => t >= r.from && t <= r.to) || null;
+        if (ranges.length && !home) return null;
+        const maxD = Number.isFinite(+frames.max_distance_ms) && +frames.max_distance_ms >= 0 ? +frames.max_distance_ms : 10000;
+        let best = null;
+        const consider = (cand) => {
+            if (!Number.isFinite(cand.at)) return;
+            if (home && (cand.at < home.from || cand.at > home.to)) return;
+            const d = Math.abs(cand.at - t);
+            if (!best || d < best.d || (d === best.d && cand.at < best.at)) best = { ...cand, d };
+        };
+        for (const sh of frames.sheets || []) {
+            if (!sh || !sh.url) continue;
+            const cols = +sh.cols > 0 ? +sh.cols : 1;
+            const tw = +sh.tile_w > 0 ? +sh.tile_w : 160;
+            const th = +sh.tile_h > 0 ? +sh.tile_h : 90;
+            for (const tile of sh.tiles || []) {
+                const idx = Number.isFinite(+tile.index) ? +tile.index : 0;
+                consider({ at: +tile.at_ms, kind: 'sheet', url: sh.url, x: (idx % cols) * tw, y: Math.floor(idx / cols) * th, w: tw, h: th, cols, rows: +sh.rows > 0 ? +sh.rows : 1 });
+            }
+        }
+        for (const fr of frames.recent || []) {
+            if (fr && fr.url) consider({ at: +fr.at_ms, kind: 'frame', url: fr.url });
+        }
+        return best && best.d <= maxD ? best : null;
+    }
+
+    /** The 640 px still URL for a paused/large preview: the template at the nearest frame's own moment. */
+    function frameUrlFor(frames, atMs, rangesElapsed) {
+        if (!frames || !frames.frame_url_template) return null;
+        const f = frameFor(frames, atMs, rangesElapsed);
+        if (!f) return null;
+        return String(frames.frame_url_template).replace(/\{at_ms\}/g, String(Math.round(f.at)));
+    }
+
     /** The share-at-this-moment link (plan §1): the page URL with ?t=<ISO instant>, an existing t replaced. */
     function shareUrlFor(atMs, base) {
         const url = new URL(base || (typeof location !== 'undefined' ? location.href : 'https://openvibe.live/'));
@@ -236,6 +292,20 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
                 { at: liveEdge - 2 * 60 * 1000, label: 'My marker', kind: 'mine' },
             ],
             thumbs: { url: '', cols: 12, rows: 8, cellW: 160, cellH: 90, stepSec: 30, from: start },
+            frames: {
+                status: 'ready',
+                max_distance_ms: 45000,
+                sheets: [{
+                    url: '/frames/demo-s000.webp', from_ms: 0, to_ms: liveEdge - start,
+                    cols: 12, rows: 8, tile_w: 160, tile_h: 90,
+                    tiles: Array.from({ length: 96 }, (_, i) => ({ index: i, at_ms: i * 30000 })),
+                }],
+                recent: [
+                    { at_ms: liveEdge - start - 30000, url: '/frames/demo-recent-1.webp' },
+                    { at_ms: liveEdge - start - 5000, url: '/frames/demo-recent-2.webp' },
+                ],
+                frame_url_template: '/frames/demo-image?at_ms={at_ms}',
+            },
         };
     }
 
@@ -249,6 +319,9 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         let seg = segments(opts.timeline || {});
         let markers = (opts.timeline && opts.timeline.markers) || [];
         let thumbs = (opts.timeline && opts.timeline.thumbs) || null;
+        let frames = (opts.timeline && opts.timeline.frames) || opts.frames || null;
+        let boundVideo = null;
+        const preloaded = new Set();
         let position = clamp(+(opts.position) || seg.liveEdge, seg.start, Math.max(seg.liveEdge, seg.start));
         let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false;
         const seekHooks = [];
@@ -391,25 +464,76 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             if (opts.onAction) opts.onAction('share', position, url);
         });
 
-        function thumbFor(at) {
+        function rangesElapsed() {
+            return seg.ranges.map((r) => ({ from: r.from - seg.start, to: r.to - seg.start }));
+        }
+        function previewCell(at, large) {
             if (opts.thumbAt) return opts.thumbAt(at);
+            if (frames) {
+                const elMs = at - seg.start;
+                if (large) {
+                    const u = frameUrlFor(frames, elMs, rangesElapsed());
+                    if (u) return { url: u, cover: true };
+                }
+                return frameFor(frames, elMs, rangesElapsed());
+            }
             return thumbCell(thumbs, at);
         }
-        function showPreview(at, xPx) {
+        // Sheets near the pointer preload once each, so hovering never waits and never storms:
+        // the sheet holding the moment and its two neighbours, plus recent frames within reach.
+        function preloadAround(elapsedMs) {
+            if (!frames || destroyed) return;
+            const sheets = (frames.sheets || []).filter((sh) => sh && sh.url);
+            if (sheets.length) {
+                let idx = sheets.findIndex((sh) => elapsedMs >= +sh.from_ms && elapsedMs <= +sh.to_ms);
+                if (idx < 0) {
+                    let bd = Infinity; idx = 0;
+                    sheets.forEach((sh, i) => {
+                        const d = Math.abs((+sh.from_ms + +sh.to_ms) / 2 - elapsedMs);
+                        if (d < bd) { bd = d; idx = i; }
+                    });
+                }
+                for (const j of [idx - 1, idx, idx + 1]) {
+                    const sh = sheets[j];
+                    if (sh && !preloaded.has(sh.url)) { preloaded.add(sh.url); const im = new Image(); im.src = sh.url; }
+                }
+            }
+            const maxD = Number.isFinite(+frames.max_distance_ms) ? +frames.max_distance_ms : 10000;
+            for (const fr of frames.recent || []) {
+                if (fr && fr.url && Math.abs(+fr.at_ms - elapsedMs) <= maxD && !preloaded.has(fr.url)) {
+                    preloaded.add(fr.url); const im = new Image(); im.src = fr.url;
+                }
+            }
+        }
+        function showPreview(at, xPx, large) {
             const inTail = seg.tail && at > seg.tail.from;
-            const cell = inTail ? null : thumbFor(at);
+            const cell = inTail ? null : previewCell(at, large);
             if (cell && cell.url) {
                 thumbEl.classList.remove('is-empty');
                 const dispW = thumbEl.clientWidth || 168;
-                const scale = dispW / (cell.w || 160);
-                const cols = thumbs ? thumbs.cols : 1, rows = thumbs ? thumbs.rows : 1;
-                thumbEl.style.backgroundImage = `url("${cell.url}")`;
-                thumbEl.style.backgroundSize = `${Math.round(cols * dispW)}px ${Math.round(rows * scale * (cell.h || 90))}px`;
-                thumbEl.style.backgroundPositionX = `${-cell.x * scale}px`;
-                thumbEl.style.backgroundPositionY = `${-cell.y * scale}px`;
+                if (cell.cover || cell.kind === 'frame') {
+                    thumbEl.style.backgroundImage = `url("${cell.url}")`;
+                    thumbEl.style.backgroundSize = 'cover';
+                    thumbEl.style.backgroundPosition = '50% 50%';
+                    thumbEl.style.backgroundPositionX = '';
+                    thumbEl.style.backgroundPositionY = '';
+                } else {
+                    const scale = dispW / (cell.w || 160);
+                    const cols = cell.cols || (thumbs ? thumbs.cols : 1), rows = cell.rows || (thumbs ? thumbs.rows : 1);
+                    thumbEl.style.backgroundImage = `url("${cell.url}")`;
+                    thumbEl.style.backgroundSize = `${Math.round(cols * dispW)}px ${Math.round(rows * scale * (cell.h || 90))}px`;
+                    thumbEl.style.backgroundPosition = '';
+                    thumbEl.style.backgroundPositionX = `${-cell.x * scale}px`;
+                    thumbEl.style.backgroundPositionY = `${-cell.y * scale}px`;
+                }
                 thumbEl.style.display = '';
+                if (frames) preloadAround(at - seg.start);
             } else {
                 thumbEl.style.backgroundImage = '';
+                thumbEl.style.backgroundSize = '';
+                thumbEl.style.backgroundPosition = '';
+                thumbEl.style.backgroundPositionX = '';
+                thumbEl.style.backgroundPositionY = '';
                 thumbEl.classList.add('is-empty');
                 thumbEl.style.display = 'grid';
             }
@@ -446,7 +570,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
                     scrubAt = clamp(at, seg.start, seg.end);
                     paintPosition();
                 }
-                showPreview(at, x - wrap.getBoundingClientRect().left);
+                showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused));
             });
         }
 
@@ -496,6 +620,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
                 seg = segments(timeline || {});
                 markers = (timeline && timeline.markers) || [];
                 thumbs = (timeline && timeline.thumbs) || null;
+                const nextFrames = (timeline && timeline.frames) || null;
+                if (nextFrames !== frames) { frames = nextFrames; preloaded.clear(); }
                 position = clamp(position, seg.start, Math.max(seg.liveEdge, seg.start));
                 drawSegments();
                 paintPosition();
@@ -513,8 +639,10 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
                 const onTime = () => { if (!scrubbing) api.setPosition(base + video.currentTime * 1000); };
                 const hook = (at) => { try { video.currentTime = Math.max(0, (at - base) / 1000); } catch { /* metadata not ready */ } };
                 seekHooks.push(hook);
+                boundVideo = video;
                 video.addEventListener('timeupdate', onTime);
                 return () => {
+                    if (boundVideo === video) boundVideo = null;
                     video.removeEventListener('timeupdate', onTime);
                     const i = seekHooks.indexOf(hook);
                     if (i >= 0) seekHooks.splice(i, 1);
@@ -529,7 +657,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     }
 
     const api = {
-        create, segments, normRanges, seekable, pinSeekable, snapTo, thumbCell, shareUrlFor,
+        create, segments, normRanges, seekable, pinSeekable, snapTo, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;
