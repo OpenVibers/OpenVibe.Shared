@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.464.0 — 2026-12-17
+
+- **Menu (#825):** a page's own button or link (a Feed button, `data-ov-menu`) opens the menu at its home by the menu
+  button, not in the top-left corner (measured at 1280 px: 8–730 → 552–1274); the bar's own buttons still drop it
+  from where they are.
+  (sheets plus recent frames, nearest within the index's limit), the same in every player.
+- **player-prefs and ov-captions (#826):** captions on or off, caption language and size, volume, mute, speed,
+  quality, theater, autoplay and chat replay persist across videos and, signed in, across every site through the
+  person's Network account (newest change wins per setting); `ov-captions` draws live and VOD captions in any player.
+
 ## 4.463.0 — 2026-12-17
 
 - **seo-types (#824):** describe a page once (16 types) and get its head, JSON-LD, Link header, sitemap entry, feed
