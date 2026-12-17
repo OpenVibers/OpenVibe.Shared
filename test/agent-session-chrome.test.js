@@ -194,6 +194,31 @@ const server = http.createServer((req, res) => {
             }
         })()`);
         assert.deepStrictEqual(v, { rows: 100, replayScans: 0, followed: ['Step 99'], filtered: [true, false, true, 0], same: true, files: 2, visible: true, listeners: 0 });
+        // Tailing a command is independent of page Follow. Consume a replay burst synchronously,
+        // but measure its output only once; do not scroll an unrelated replacement result.
+        v = await p.evaluate(`(async () => {
+            const host = document.body.appendChild(document.createElement('div'));
+            const view = OpenVibeAgentSession.mount(host, { status: 'running', follow: false });
+            const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+            view.push({ t: 'tool', id: 'log', name: 'Bash', input: { command: 'npm test' } });
+            host.querySelector('.ovas-step').open = true;
+            const out = host.querySelector('.ovas-out');
+            const height = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight').get;
+            let reads = 0;
+            Object.defineProperty(out, 'scrollHeight', { get() { reads++; return height.call(this); } });
+            const output = Array.from({ length: 100 }, (_, n) => ({ t: 'tool_progress', id: 'log', chunk: n + ': ' + '.'.repeat(205) + String.fromCharCode(10) }));
+            view.pushAll(output);
+            const exact = out.textContent === output.map((e) => e.chunk).join('').slice(-20000);
+            await frame();
+            const pinned = out.scrollTop > 0 && Math.abs(height.call(out) - out.scrollTop - out.clientHeight) < 2;
+            view.push({ t: 'tool_progress', id: 'log', chunk: 'pending' });
+            view.push({ t: 'tool_result', id: 'log', output: 'Final report' });
+            await frame();
+            const result = out.textContent;
+            view.destroy(); host.remove();
+            return { exact, pinned, reads, result };
+        })()`);
+        assert.deepStrictEqual(v, { exact: true, pinned: true, reads: 1, result: 'Final report' });
         const errors = p.state.errors.filter((e) => !/Failed to load resource/.test(e.text));
         assert.deepStrictEqual(errors, [], JSON.stringify(errors));
         console.log('agent-session-chrome: groups, live output, failures, helpers, hand-offs, filters and safe text ok');

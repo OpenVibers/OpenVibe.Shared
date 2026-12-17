@@ -513,7 +513,7 @@
         const follow = el('button', 'ovas-chip ovas-follow', 'Follow'); follow.type = 'button'; follow.setAttribute('aria-pressed', String(S.follow)); follow.title = 'Keep the newest step in view'; bar.appendChild(follow);
         bar.addEventListener('click', (e) => {
             const b = e.target.closest('button'); if (!b) return;
-            if (b === follow) { S.follow = !S.follow; if (!S.follow) cancelFollow(); follow.setAttribute('aria-pressed', String(S.follow)); return; }
+            if (b === follow) { S.follow = !S.follow; if (!S.follow) followPending = false; follow.setAttribute('aria-pressed', String(S.follow)); return; }
             S.filter = b.dataset.f; bar.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); applyFilter();
         });
         box.addEventListener('click', (e) => {
@@ -596,7 +596,7 @@
             if (li.hidden !== hide) li.hidden = hide;
         }
         function applyFilter() {
-            cancelFollow();
+            followPending = false;
             const files = S.filter === 'files';
             feed.hidden = files; filesEl.hidden = !files;
             if (files) { paintFiles(); return; }
@@ -653,21 +653,24 @@
         if (Array.isArray(opts.actions)) paintActions(opts.actions, opts.actionsNote);
 
         // One SSE read can deliver hundreds of events. Keep the DOM synchronous, but
-        // force layout for Follow only once, after this frame's rows have arrived.
-        let followFrame = null;
-        function cancelFollow() {
-            if (followFrame !== null) root.cancelAnimationFrame(followFrame);
-            followFrame = null;
-        }
-        function scrollLast() {
-            followFrame = null;
+        // scroll once per frame. Each running command tails its own output even with
+        // page Follow off. A filter change cancels only the page scroll.
+        const tailOutputs = new Set();
+        let scrollFrame = null, followPending = false;
+        function flushScroll() {
+            scrollFrame = null;
+            for (const out of tailOutputs) out.scrollTop = out.scrollHeight;
+            tailOutputs.clear();
+            if (!followPending) return;
+            followPending = false;
             const last = feed.lastElementChild;
             if (last && !last.hidden && last.scrollIntoView) last.scrollIntoView({ block: 'end', behavior: 'smooth' });
         }
-        function keep() {
-            if (!S.follow || S.status !== 'running' || feed.hidden || followFrame !== null) return;
-            if (typeof root.requestAnimationFrame === 'function') followFrame = root.requestAnimationFrame(scrollLast);
-            else scrollLast();
+        function scheduleScroll() {
+            if (S.follow && S.status === 'running' && !feed.hidden) followPending = true;
+            if (scrollFrame !== null || (!followPending && !tailOutputs.size)) return;
+            if (typeof root.requestAnimationFrame === 'function') scrollFrame = root.requestAnimationFrame(flushScroll);
+            else flushScroll();
         }
 
         // A step's element: <details> with the summary row and, once opened, its detail.
@@ -849,7 +852,7 @@
             if (x.t === 'tool_progress') {
                 const step = S.steps.get(String(x.id)); if (!step || !step.outEl) return;
                 step.out = (step.out + x.chunk).slice(-20000); step.outEl.textContent = step.out; step.outEl.hidden = false; step.waitEl.hidden = true;
-                step.outEl.scrollTop = step.outEl.scrollHeight; return;
+                tailOutputs.add(step.outEl); return;
             }
             if (x.t === 'tool_result') {
                 const step = S.steps.get(String(x.id)); if (!step || step.hidden) return;
@@ -863,6 +866,7 @@
                 if (Number(x.cost_usd) > 0) step.cost = Number(x.cost_usd);
                 if (step.outEl) {
                     const out = String(x.output == null ? '' : x.output) || step.out || '';
+                    if (out !== step.out) tailOutputs.delete(step.outEl);
                     step.waitEl.hidden = true;
                     if (out.trim()) { step.outEl.textContent = out; step.outEl.hidden = false; step.outEl.classList.toggle('is-fail', !step.ok); }
                     else { step.outEl.hidden = true; step.outLabel.hidden = true; }
@@ -975,7 +979,7 @@
             lines.forEach((x) => { try { onLine(x); } catch { /* one odd line never stops the view */ } });
             // Files depend on tool inputs, not text deltas, output or usage updates.
             if (S.filter === 'files' && lines.some((x) => x && (x.t === 'tool' || x.t === 'tool_args'))) paintFiles();
-            keep();
+            scheduleScroll();
         }
 
         function paintPlan() {
@@ -1091,7 +1095,9 @@
             actions: (list, note) => paintActions(list, note),
             files: () => changedFiles().map((f) => ({ path: f.path, added: f.added, removed: f.removed, changes: f.n })),
             destroy() {
-                clearInterval(tick); cancelFollow(); document.removeEventListener('keydown', sheetKey);
+                clearInterval(tick); document.removeEventListener('keydown', sheetKey);
+                if (scrollFrame !== null) root.cancelAnimationFrame(scrollFrame);
+                tailOutputs.clear();
                 host.textContent = '';
             },
         };
