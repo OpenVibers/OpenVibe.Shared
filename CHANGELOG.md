@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.459.0 — 2026-12-16
+
+- **Composer v2 at 44 px on touch (#807):** every composer text box (post, chat, agent, comment) is at least 44 px
+  high on a touch screen, and its send button too; the round tools were already 44×44. Measured at 390 px: text
+  boxes and sends 40 → 44 px. Actor's local override (#803) is no longer needed.
+- **Tab rows wrap at tablet widths (#807):** between 600 and 1024 px a long `.ovk-tabs` row wraps onto more lines
+  (row gap 4 px, no scroll mask) instead of being cut off at the edge (Quest's local override, #474). Measured: a row
+  2,335 px wide now wraps into 5, 4 and 3 rows at 600, 768 and 1024 px.
+
 ## 4.458.0 - 2026-12-16
 
 - **Theme try bar tucks away on a phone** (UI notes #1874, #1876, #1877): floating at the bottom, the "Trying <theme>"
