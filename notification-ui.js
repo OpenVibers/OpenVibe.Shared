@@ -15,6 +15,9 @@
 //        person's network.notification.created over OpenVibe.Events with a ticket from POST /api/v1/realtime/ticket;
 //        each event or gap re-reads the count. Polling stays: every 15 s without a stream, every 2 min with one.
 // Writes: POST /:id/read, /read-batch, /read-all, /:id/dismiss, /api/push/{subscribe,unsubscribe}
+// Keyed notices (M28): a server-updated row carries notif_key, count, first_at/last_at and state;
+//        the row shows its sightings count and last update, a resolved one reads settled, and its menu
+//        mutes/unmutes the key (GET /mutes, POST /mute|unmute) — repeated sightings then never surface.
 //
 // Notifications 2.0 (2026-10-28, the owner's screenshot of three alert toasts drawn over the open menu):
 //   • a toast is an opaque, themed card: a line glyph for its category (never an emoji) or the sender's avatar with
@@ -440,6 +443,11 @@
             .openvibe-notif-item.is-ops .ovn-glyph svg { width: 24px; height: 24px; }
             .openvibe-notif-item.is-ops:not(.is-resolved) .ovn-row { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovn-tone, #f59e0b) 30%, transparent); }
             .openvibe-notif-item.is-ops .ovn-chip { font-size: 12px; padding: 3px 8px; }
+            /* M28: a keyed notice that updated in place, resolved, or muted by its key. */
+            .openvibe-notif-item.is-resolved .ovn-row { opacity: .72; }
+            .openvibe-notif-item.is-muted .ovn-row { opacity: .8; }
+            .openvibe-notif-item .meta .resolved { font-weight: 750; color: var(--success, #30a46c); }
+            .openvibe-notif-item .meta .muted-chip { font-weight: 700; color: var(--text-secondary, #b6b6c0); }
             .openvibe-notif-item .unread-dot { position: absolute; right: 14px; top: 50%; margin-top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent, #3b82f6); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }
             /* 4.260.0 (the owner, 11-15: "more minimalist … nicer organization … more icons"): unread is a tint and a dot at
                the right, not a bar down the side. */
@@ -756,7 +764,7 @@
      *  three): Approve and Deny on an approval, Watch on a live notice (4.248.0; the owner, 11-14: "the approval system can
      *  go through here"). A press opens its address; the service on the other end does the action. */
     function actsHtml(n) {
-        const acts = (Array.isArray(richOf(n).actions) ? richOf(n).actions : []).filter((a) => a && typeof a.label === 'string' && a.label.trim() && /^https:\/\//.test(String(a.url || ''))).slice(0, 3);
+        const acts = (Array.isArray(richOf(n).actions) ? richOf(n).actions : (Array.isArray(n.actions) ? n.actions : [])).filter((a) => a && typeof a.label === 'string' && a.label.trim() && /^https:\/\//.test(String(a.url || ''))).slice(0, 3);
         if (!acts.length) return '';
         return `<div class="ovn-acts">${acts.map((a) => `<button type="button" class="ovn-act${a.style === 'primary' ? ' is-primary' : a.style === 'danger' ? ' is-danger' : ''}" data-row="go" data-url="${esc(a.url)}">${esc(String(a.label).slice(0, 28))}</button>`).join('')}</div>`;
     }
@@ -824,6 +832,43 @@
         apiJson('/api/notifications/quiet-hours').then((q) => { _quiet = q && typeof q.start === 'string' ? q : null; }).catch(() => { _quiet = null; });
     }
     const minutesOf = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+    // Keyed mutes (M28; Network GET /api/notifications/mutes): the upsert keys this person muted, so a row
+    // they muted on another site opens already marked, and the row menu can unmute it in place.
+    let _muteKeys = null, _mutesAt = 0;
+    function loadMutes(force) {
+        if (!hasSession()) return;
+        if (!force && _muteKeys && Date.now() - _mutesAt < 10 * 60000) return;
+        _mutesAt = Date.now();
+        apiJson('/api/notifications/mutes').then((d) => {
+            const rows = Array.isArray(d && d.mutes) ? d.mutes : [];
+            _muteKeys = new Set(rows.filter((m) => m && m.kind === 'key').map((m) => String(m.target)));
+            paintMutes();
+        }).catch(() => { /* an older Network, or nothing muted: rows simply lack the chip */ });
+    }
+    const isMutedKey = (k) => !!(_muteKeys && k != null && _muteKeys.has(String(k)));
+    /** Re-stamp every rendered keyed row from the mute set (loads land after rows render). */
+    function paintMutes() {
+        if (!_muteKeys) return;
+        document.querySelectorAll('.openvibe-notif-item[data-key]').forEach((el) => {
+            const on = _muteKeys.has(el.dataset.key);
+            if (on === el.classList.contains('is-muted')) return;
+            el.classList.toggle('is-muted', on);
+            const meta = el.querySelector('.meta');
+            if (meta && on && !meta.querySelector('.muted-chip')) meta.insertAdjacentHTML('beforeend', '<span class="muted-chip">Muted</span>');
+            if (meta && !on) { const c = meta.querySelector('.muted-chip'); if (c) c.remove(); }
+            const b = el.querySelector('[data-row="mute"], [data-row="unmute"]');
+            if (b) { b.dataset.row = on ? 'unmute' : 'mute'; const s = b.querySelector('span'); if (s) s.textContent = on ? 'Unmute this alert' : 'Mute this alert'; }
+        });
+    }
+    async function toggleMute(item, mute) {
+        const key = item && item.dataset.key; if (!key) return;
+        try { await apiJson(mute ? '/api/notifications/mute' : '/api/notifications/unmute', { method: 'POST', body: { key } }); }
+        catch { return; }
+        if (!_muteKeys) _muteKeys = new Set();
+        if (mute) _muteKeys.add(String(key)); else _muteKeys.delete(String(key));
+        _mutesAt = Date.now();
+        paintMutes();
+    }
     function inQuiet() {
         loadQuiet();
         const q = _quiet;
@@ -1340,6 +1385,8 @@
                 if (act.dataset.row === 'settings') { navigateTo('https://openvibe.network/settings#notifications'); return; }
                 if (act.dataset.row === 'dismiss') ids.forEach(x => dismiss(v, x));
                 else if (act.dataset.row === 'read') markRead(ids);
+                else if (act.dataset.row === 'mute') toggleMute(item, true);
+                else if (act.dataset.row === 'unmute') toggleMute(item, false);
                 else if (act.dataset.row === 'copy') copyText(act.dataset.cmd || '', act);
                 return;
             }
@@ -1370,6 +1417,7 @@
         attachRowSwipe(v, list);
         if (mode === 'dock') swipeHint(v);
         refreshPushButton(v);
+        loadMutes();
         v.destroy = () => { clearTimeout(qTimer); v.seq++; };
         _views.set(root, v);
         paintTabCounts();
@@ -1545,13 +1593,25 @@
         let lastDay = append ? v.lastDay : null;
         const html = groups.map(({ n, p, ids, unread, chips, cmd, first }) => {
             try {
-                const day = dayLabel(n.created_at);
+                // M28: a keyed notice is one row that updates in place: its day and time are the last
+                // sighting, its count is the server's (folded repeats only widen it), and a resolved one
+                // reads settled. first_at says since when when that is another day.
+                const key = n.notif_key != null ? String(n.notif_key) : (n.key != null ? String(n.key) : null);
+                const countN = Math.max(Number(n.count) || 0, ids.length);
+                const shownAt = n.last_at || n.created_at;
+                const updated = !!(n.last_at && n.created_at && n.last_at !== n.created_at);
+                const day = dayLabel(shownAt);
                 const head = day !== lastDay ? `<div class="openvibe-nv-day">${esc(day)}</div>` : '';
                 lastDay = day;
-                const when = esc(timeAgo(n.created_at));
+                const when = esc(timeAgo(shownAt));
+                const whenTitle = esc([n.first_at ? `First ${parseDate(n.first_at)?.toLocaleString() || ''}` : '', n.last_at ? `Updated ${parseDate(n.last_at)?.toLocaleString() || ''}` : parseDate(n.created_at)?.toLocaleString() || ''].filter(Boolean).join(' \u00b7 '));
+                const resolved = n.state === 'resolved';
+                const muted = key != null && isMutedKey(key);
+                const sinceAt = n.first_at || (first && first.created_at);
+                const sincePart = countN > 1 && sinceAt && dayLabel(sinceAt) !== day ? `<span class="since">since ${esc(dayLabel(sinceAt).toLowerCase())}</span>` : '';
                 const label = p.label ? `<span class="dot"></span><span>${esc(p.label)}</span>` : '';
                 const thumb = p.kind === 'ops' ? null : thumbOf(n);
-                return `${head}<div class="openvibe-notif-item ${unread ? 'unread' : ''}${p.kind === 'ops' ? ` is-ops${p.severity === 'resolved' ? ' is-resolved' : ''}` : ''}" data-id="${esc(n.id)}" data-ids="${esc(ids.join(','))}" style="--ovn-tone:${TONE[p.tone] || TONE.accent}">
+                return `${head}<div class="openvibe-notif-item ${unread ? 'unread' : ''}${p.kind === 'ops' ? ' is-ops' : ''}${resolved || (p.kind === 'ops' && p.severity === 'resolved') ? ' is-resolved' : ''}${muted ? ' is-muted' : ''}" data-id="${esc(n.id)}" data-ids="${esc(ids.join(','))}"${key != null ? ` data-key="${esc(key)}"` : ''} style="--ovn-tone:${TONE[p.tone] || TONE.accent}">
                     <div class="ovn-under" aria-hidden="true"><span class="read">${svg(ICON.read)}Clear</span><span class="clear">Clear${svg(ICON.read)}</span></div>
                     <div class="ovn-row${thumb ? ' has-thumb' : ''}" tabindex="0">
                     ${unread ? '<span class="ovn-sr">Unread. </span>' : ''}
@@ -1563,9 +1623,9 @@
                         ${cmd ? `<button type="button" class="copy" data-row="copy" data-cmd="${esc(cmd)}">Copy fix command</button>` : ''}
                         ${actsHtml(n)}
                         ${needsHtml(n, p)}
-                        <div class="meta">${opsSev(p)}${ids.length > 1 ? `<span class="count" title="${ids.length} times">×${ids.length}</span>` : ''}${ids.length > 1 && first && dayLabel(first.created_at) !== dayLabel(n.created_at) ? `<span class="since">since ${esc(dayLabel(first.created_at).toLowerCase())}</span>` : ''}<span title="${esc(parseDate(n.created_at)?.toLocaleString() || '')}">${when}</span>${label}</div>
+                        <div class="meta">${opsSev(p)}${sincePart}${countN > 1 ? `<span class="count" title="${countN} times">\u00d7${countN}</span>` : ''}${resolved ? '<span class="resolved">Resolved</span>' : ''}${muted ? '<span class="muted-chip">Muted</span>' : ''}<span title="${whenTitle}">${updated ? `updated ${when}` : when}</span>${label}</div>
                     ${p.url ? `<span class="ovn-go" aria-hidden="true">${svg(ICON.go)}</span>` : ''}
-                    <div class="ovn-menu" role="menu" hidden>${unread ? '<button type="button" role="menuitem" data-row="read">' + svg(ICON.read) + '<span>Mark as read</span></button>' : ''}<button type="button" role="menuitem" data-row="dismiss">${svg(ICON.trash)}<span>Remove this notice</span></button><button type="button" role="menuitem" data-row="settings">${svg(ICON.gear)}<span>Notification settings</span></button></div>
+                    <div class="ovn-menu" role="menu" hidden>${unread ? '<button type="button" role="menuitem" data-row="read">' + svg(ICON.read) + '<span>Mark as read</span></button>' : ''}<button type="button" role="menuitem" data-row="dismiss">${svg(ICON.trash)}<span>Remove this notice</span></button>${key != null && !resolved ? `<button type="button" role="menuitem" data-row="${muted ? 'unmute' : 'mute'}">${svg(muted ? ICON.bellOn : ICON.bellOff)}<span>${muted ? 'Unmute this alert' : 'Mute this alert'}</span></button>` : ''}<button type="button" role="menuitem" data-row="settings">${svg(ICON.gear)}<span>Notification settings</span></button></div>
                     </div>
                     ${thumb ? `<img class="thumb" src="${esc(thumb)}" alt="" loading="lazy">` : ''}
                     </div>
@@ -1588,6 +1648,7 @@
             list.insertAdjacentHTML('beforeend', html);
             if (v.hasMore || earlierNext(view || v)) moreMark(view || v, list);   // the real view, never the tail's copy (its offset is stale)
         }
+        paintMutes();
         const st = v.root.querySelector('[data-role="status"]');
         if (st) st.textContent = statusText(view || v);
     }
