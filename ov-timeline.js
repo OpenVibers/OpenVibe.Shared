@@ -323,7 +323,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         let frames = (opts.timeline && opts.timeline.frames) || opts.frames || null;
         let boundVideo = null;
         const preloaded = new Set();
-        let position = clamp(+(opts.position) || seg.liveEdge, seg.start, Math.max(seg.liveEdge, seg.start));
+        let position = clamp(Number.isFinite(+opts.position) ? +opts.position : seg.liveEdge, seg.start, Math.max(seg.liveEdge, seg.start));
         let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false;
         const seekHooks = [];
 
@@ -409,7 +409,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             head = el('div', 'ovtl-head');
             track.appendChild(head);
             tStart.textContent = '0:00';
-            tEnd.textContent = labels.live;
+            tEnd.textContent = vod ? elapsed(seg.liveEdge - seg.start) : labels.live;
         }
 
         function paintPosition() {
@@ -639,7 +639,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
                 paintPosition();
             },
             setPosition(ms) {
-                position = clamp(+ms || position, seg.start, Math.max(seg.liveEdge, seg.start));
+                position = clamp(Number.isFinite(+ms) ? +ms : position, seg.start, Math.max(seg.liveEdge, seg.start));
                 if (!scrubbing) paintPosition();
             },
             seek(ms, how = 'api') { return emitSeek(+ms, how); },
