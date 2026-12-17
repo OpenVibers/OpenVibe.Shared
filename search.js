@@ -321,7 +321,10 @@
 .ovs-fly-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #ef4444; color: #fff; font: 800 11px/1 system-ui, sans-serif; }
 .ovs-panel { position: absolute; left: 50%; top: 8vh; width: min(720px, calc(100vw - 32px)); max-height: 80vh; transform: translateX(-50%); display: flex; flex-direction: column; border-radius: 18px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: var(--bg-secondary, #121826); box-shadow: 0 30px 80px rgba(0,0,0,.55); overflow: hidden; }
 .ovs-bar { display: flex; align-items: center; gap: 10px; margin: 10px 10px 6px; padding: 0 6px 0 14px; border-radius: calc(var(--ov-radius-2, 14px) + 2px); background: var(--bg-primary, rgba(0,0,0,.25)); box-shadow: inset 0 0 0 1px var(--border, rgba(255,255,255,.12)); transition: box-shadow .2s, background .2s; }
-.ovs-bar:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent, #3b82f6) 70%, transparent), 0 0 0 4px color-mix(in srgb, var(--accent, #3b82f6) 15%, transparent); }
+/* 12-16: the pill is the field's focus ring, so it must read as one: a solid 2 px accent edge (WCAG 2.2's focus
+   appearance) with the soft halo outside it. It was 1.5 px at 70 %, and Cam, News and Exchange each added their own
+   outline on the input to make it visible (notes #2098, #2118, #2051). */
+.ovs-bar:focus-within { box-shadow: inset 0 0 0 2px var(--accent, #3b82f6), 0 0 0 4px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }
 /* A site's own focus ring (the orange box on openvibe.download, 10-29) never draws on the field: the pill shows focus. */
 .ovs .ovs-input, .ovs .ovs-input:focus, .ovs .ovs-input:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; background: transparent !important; }
 .ovs-bar > svg { width: 18px; height: 18px; flex: none; color: var(--text-muted, #93a0b4); }
