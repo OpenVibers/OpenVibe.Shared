@@ -417,6 +417,13 @@ html[data-ov-motion=off] .ovc-v2 .ovc-bar { animation: none; }
 .ovc-v2[data-preset=comment] textarea { font-size: 15px; }
 /* A comment's box is a finger's target (4.388.0; UI note #397, Codex's walk of 12-09: Add a comment hit at 302 x 35 on Pics). */
 @media (pointer: coarse) { .ovc-v2[data-preset=comment] textarea { min-height: 44px; } }
+/* 12-16 (Task I): every composer v2 text box is at least 44 px on touch (post, chat, agent and comment), and the
+   send buttons are 44 px high; the round tool buttons are 44×44 in the touch rule above. */
+@media (pointer: coarse) {
+  .ovc-v2 textarea,
+  .ovc-v2:is([data-preset=chat], [data-preset=agent]) .ovc-body > textarea { min-height: 44px; }
+  .ovc-v2 .ovt-send { min-height: 44px; }
+}
 /* Emoji: a small panel above the box, on its left edge and as wide as the box on a phone, its columns filling it (4.420.0,
    the owner's phone of 12-13: "misalign", the panel 9 px in from the box and 70 px short of its right edge). */
 .ovc-emoji { position: absolute; z-index: 41; left: 0; bottom: calc(100% + 8px); box-sizing: border-box; width: min(100%, 380px); display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); justify-items: center; gap: 2px; max-height: 232px; overflow: auto; padding: 8px; border-radius: 16px; border: 1px solid var(--ovt-line, rgba(148, 163, 184, .18)); background: var(--bg-card, #131c2e); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); animation: ovc-in .16s cubic-bezier(.2, .9, .3, 1) both; }
