@@ -42,11 +42,11 @@
 .ovtl-track { position: relative; height: 28px; margin: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted, #7386a3) 16%, transparent); cursor: pointer; touch-action: none; outline-offset: 4px; }
 .ovtl-track:focus-visible { outline: 2px solid var(--accent, #3b82f6); }
 .ovtl-seg { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); border-radius: 999px; overflow: hidden; }
-.ovtl-seg.is-range { background: color-mix(in srgb, var(--accent, #3b82f6) 34%, var(--bg-card, #131c2e)); }
-.ovtl-seg.is-range[data-source=ram] { background: color-mix(in srgb, var(--accent, #3b82f6) 46%, var(--bg-card, #131c2e)); }
+.ovtl-seg.is-range { background: color-mix(in srgb, var(--accent, #3b82f6) 26%, var(--bg-card, #131c2e)); }
+.ovtl-seg.is-range[data-source=ram] { background: color-mix(in srgb, var(--accent, #3b82f6) 38%, var(--bg-card, #131c2e)); }
 .ovtl-seg.is-gap { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--text-muted, #7386a3) 55%, transparent) 0 3px, transparent 3px 8px); height: 6px; opacity: .7; }
 .ovtl-seg.is-tail { background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--text-muted, #7386a3) 35%, transparent) 5px 6px); border: 1px dashed color-mix(in srgb, var(--text-muted, #7386a3) 60%, transparent); height: 8px; }
-.ovtl-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--accent-strong, var(--accent, #2563eb)), var(--accent, #3b82f6)); transform-origin: 0 50%; border-radius: 999px; }
+.ovtl-fill { position: absolute; inset: 0 auto 0 0; width: 100%; background: linear-gradient(90deg, var(--accent-strong, var(--accent, #2563eb)), var(--accent-light, var(--accent, #3b82f6))); transform-origin: 0 50%; border-radius: 999px; }
 .ovtl-marker { position: absolute; top: 50%; width: 5px; height: 16px; margin-left: -2.5px; transform: translateY(-50%); border-radius: 3px; background: var(--text-secondary, #9fb2cc); pointer-events: none; }
 .ovtl-marker[data-kind=clip] { background: var(--accent, #3b82f6); }
 .ovtl-marker[data-kind=peak] { background: var(--warning, #e8a33d); }

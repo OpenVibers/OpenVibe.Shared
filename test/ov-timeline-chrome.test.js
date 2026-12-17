@@ -84,6 +84,11 @@ const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };
                 liveDisabled: document.querySelector('.ovtl-btn.is-golive').disabled,
                 valuetext: t.getAttribute('aria-valuetext') }; })()`);
         assert.strictEqual(drawn.ranges, 2, 'two watchable ranges drawn');
+        const fill = await p.evaluate(`(() => { const f = document.querySelectorAll('.ovtl-fill')[1]; const seg = f.parentElement;
+            const t = f.style.transform || ''; const open = t.indexOf('('), close = t.indexOf(')');
+            return { scale: open >= 0 && close > open ? +t.slice(open + 1, close) : -1, fillW: f.getBoundingClientRect().width, segW: seg.getBoundingClientRect().width }; })()`);
+        assert.ok(fill.scale > 0.85 && fill.fillW / fill.segW > 0.85, `the watched fill covers the watched part (scaleX ${fill.scale}, ${Math.round(fill.fillW)}/${Math.round(fill.segW)})`);
+        assert.ok(fill.fillW > fill.segW * 0.8, 'the fill is as wide as its range (not a zero-width sliver)');
         assert.strictEqual(drawn.tail, 1, 'the not-yet tail drawn apart');
         assert.strictEqual(drawn.markers, 2, 'markers on the track');
         assert.ok(drawn.gaps >= 1, 'the restart gap drawn hatched');
