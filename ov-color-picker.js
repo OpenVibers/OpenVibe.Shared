@@ -58,7 +58,7 @@
         input.parentNode.insertBefore(wrap, input);
         wrap.appendChild(input);
         input.classList.add('ovcp-native');
-        input.setAttribute('aria-label', input.getAttribute('aria-label') || 'Colour');
+        if (!input.getAttribute('aria-label') && !(input.labels && input.labels.length)) input.setAttribute('aria-label', 'Colour');
 
         const preview = document.createElement('button');
         preview.type = 'button'; preview.className = 'ovcp-preview'; preview.setAttribute('aria-label', 'Choose a colour');
@@ -77,7 +77,10 @@
         };
         const paint = (color, commit = false) => {
             const c = norm(color); if (!c) return;
-            hsvState = hsv(c);
+            const next = hsv(c);
+            // Grey has no hue and black has no saturation: keep the hue the person chose so a
+            // later saturation/brightness move stays on that hue instead of jumping to red.
+            hsvState = { ...next, h: (next.s === 0 || next.v === 0) ? hsvState.h : next.h };
             wrap.style.setProperty('--ovcp-color', c);
             preview.style.background = c;
             hue.value = String(Math.round(hsvState.h));
@@ -89,7 +92,7 @@
             if (input.value.toLowerCase() !== c) input.value = c;
             if (commit) emit();
         };
-        const choose = (color, commit = true) => { paint(color); if (commit) remember(color); paintRecent(); };
+        const choose = (color, commit = true) => { if (input.disabled) return; paint(color); if (commit) remember(color); paintRecent(); };
         const paintRecent = () => {
             recent.replaceChildren();
             for (const c of recents()) {
@@ -102,12 +105,21 @@
             const b = document.createElement('button'); b.type = 'button'; b.className = 'ovcp-dot'; b.style.background = c; b.title = c; b.setAttribute('aria-label', 'Use ' + c);
             b.addEventListener('click', () => choose(c)); swatches.appendChild(b);
         };
+        const syncDisabled = () => {
+            const off = !!input.disabled;
+            wrap.classList.toggle('is-disabled', off);
+            wrap.setAttribute('aria-disabled', off ? 'true' : 'false');
+            for (const control of wrap.querySelectorAll('button, input')) if (control !== input) control.disabled = off;
+            area.tabIndex = off ? -1 : 0;
+        };
+        try { new MutationObserver(syncDisabled).observe(input, { attributes: true, attributeFilter: ['disabled'] }); } catch { /* */ }
         themeSwatches().forEach(addSwatch);
-        paint(input.value || '#8b5cf6'); paintRecent();
+        paint(input.value || '#8b5cf6'); paintRecent(); syncDisabled();
 
         preview.addEventListener('click', () => { hex.focus(); hex.select(); });
-        hue.addEventListener('input', () => choose(hexFromHsv({ ...hsvState, h: Number(hue.value) }), false));
-        hue.addEventListener('change', () => choose(hexFromHsv({ ...hsvState, h: Number(hue.value) })));
+        const setHue = (commit) => { hsvState = { ...hsvState, h: Number(hue.value) }; choose(hexFromHsv(hsvState), commit); };
+        hue.addEventListener('input', () => setHue(false));
+        hue.addEventListener('change', () => setHue(true));
         hex.addEventListener('change', () => { const c = norm(hex.value); if (c) choose(c); else hex.value = input.value; });
         area.addEventListener('pointerdown', event => {
             area.setPointerCapture(event.pointerId);

@@ -3,7 +3,7 @@ const assert = require('assert'), fs = require('fs'), os = require('os'), path =
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('color-picker-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const ROOT = path.join(__dirname, '..');
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Colour</title><link rel="stylesheet" href="/ov-color-picker.css"><style>body{margin:0;padding:16px;background:#0b0f17;color:#e6edf7;font:16px/1.4 system-ui}:root{--accent:#3b82f6;--ok:#22c55e;--warn:#eab308;--bad:#ef4444;--text-primary:#e6edf7;--bg-card:#111827;--border:#334155}</style></head><body><form id="f"><input id="c" name="color" type="color" value="#8b5cf6"></form><script src="/ov-color-picker.js"></script></body></html>`;
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Colour</title><link rel="stylesheet" href="/ov-color-picker.css"><style>body{margin:0;padding:16px;background:#0b0f17;color:#e6edf7;font:16px/1.4 system-ui}:root{--accent:#3b82f6;--ok:#22c55e;--warn:#eab308;--bad:#ef4444;--text-primary:#e6edf7;--bg-card:#111827;--border:#334155}</style></head><body><form id="f"><label for="c">Accent colour</label><input id="c" name="color" type="color" value="#8b5cf6"><label for="locked">Locked colour</label><input id="locked" name="locked" type="color" value="#808080" disabled></form><script src="/ov-color-picker.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
@@ -23,6 +23,11 @@ const server = http.createServer((req, res) => {
         assert.ok(start.swatches >= 6, 'theme swatches are present');
         assert.strictEqual(start.value, '#8b5cf6', 'native value kept');
         assert.strictEqual(start.over, 0, 'no sideways scroll at 390');
+        const locked = JSON.parse(await p.evaluate(`(() => { const n=document.getElementById('locked'), w=n.closest('.ovcp'); return JSON.stringify({disabled:n.disabled,name:n.name,label:n.labels && n.labels[0] && n.labels[0].textContent,controls:[...w.querySelectorAll('button,input')].filter(x=>x!==n).every(x=>x.disabled),value:n.value}); })()`));
+        assert.strictEqual(locked.disabled, true, 'the disabled native field stays disabled');
+        assert.strictEqual(locked.name, 'locked', 'its form name is kept');
+        assert.match(locked.label || '', /Locked colour/, 'its label is kept');
+        assert.strictEqual(locked.controls, true, 'the custom controls are disabled too');
         const chosen = await p.evaluate("document.querySelectorAll('.ovcp-swatches .ovcp-dot')[0].click(), document.getElementById('c').value");
         assert.match(chosen, /^#[0-9a-f]{6}$/);
         assert.strictEqual(await p.evaluate("document.querySelector('.ovcp-hex').value"), chosen, 'hex follows the swatch');
@@ -30,9 +35,17 @@ const server = http.createServer((req, res) => {
         await p.evaluate("const a=document.querySelector('.ovcp-area'); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));");
         const afterKey = await p.evaluate("document.getElementById('c').value");
         assert.notStrictEqual(afterKey, chosen, 'the saturation area answers arrow keys');
-        const typed = await p.evaluate("const x=document.querySelector('.ovcp-hex'); x.value='#00ff00'; x.dispatchEvent(new Event('change',{bubbles:true})); document.getElementById('c').value");
+        const typed = await p.evaluate("const w=document.getElementById('c').closest('.ovcp'); const x=w.querySelector('.ovcp-hex'); x.value='#00ff00'; x.dispatchEvent(new Event('change',{bubbles:true})); document.getElementById('c').value");
         assert.strictEqual(typed, '#00ff00', 'hex entry writes the native input');
         assert.strictEqual(await p.evaluate("new FormData(document.getElementById('f')).get('color')"), '#00ff00', 'the form still posts the colour');
+        // Grey and black keep the hue the person chose instead of jumping to red.
+        const grey = await p.evaluate(`(() => { const w=document.getElementById('c').closest('.ovcp'), h=w.querySelector('.ovcp-hex'), hue=w.querySelector('.ovcp-hue'), area=w.querySelector('.ovcp-area');
+            h.value='#808080'; h.dispatchEvent(new Event('change',{bubbles:true})); hue.value='220'; hue.dispatchEvent(new Event('input',{bubbles:true})); area.focus(); for(let i=0;i<12;i++) area.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true})); for(let i=0;i<12;i++) area.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); return document.getElementById('c').value; })()`);
+        const black = await p.evaluate(`(() => { const w=document.getElementById('c').closest('.ovcp'), h=w.querySelector('.ovcp-hex'), hue=w.querySelector('.ovcp-hue'), area=w.querySelector('.ovcp-area');
+            h.value='#000000'; h.dispatchEvent(new Event('change',{bubbles:true})); hue.value='120'; hue.dispatchEvent(new Event('input',{bubbles:true})); area.focus(); for(let i=0;i<12;i++) area.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true})); for(let i=0;i<12;i++) area.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); return document.getElementById('c').value; })()`);
+        const rgb = c => [1,3,5].map(i => parseInt(c.slice(i,i+2),16));
+        assert.ok(rgb(grey)[2] > rgb(grey)[0], 'grey keeps the chosen blue hue: '+grey);
+        assert.ok(rgb(black)[1] > rgb(black)[0], 'black keeps the chosen green hue: '+black);
         console.log('color-picker-chrome: native input kept, theme swatches, HSV area, hue, hex and recents at 390 px');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch(e => { console.error(e); process.exit(1); });
