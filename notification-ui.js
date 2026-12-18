@@ -1375,7 +1375,7 @@
         } catch (e) {
             if (seq !== v.seq) return;
             list.innerHTML = `<div class="openvibe-nv-empty"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.empty}</svg><b>${e.status === 401 ? 'Sign in to see your notifications' : 'Could not load notifications'}</b>${e.status === 401 ? '' : 'Check your connection and try again.'}</div>`;
-        } finally { if (seq === v.seq) v.loading = false; }
+        } finally { if (seq === v.seq) { v.loading = false; v.refreshDeferred = false; } }
     }
     async function loadMore(v) {
         const earlier = earlierNext(v);
@@ -1412,7 +1412,10 @@
             const old = v.root.querySelector('.openvibe-nv-more'); if (old) old.remove();
             if (list && (v.hasMore || earlierNext(v))) { list.insertAdjacentHTML('beforeend', '<div class="openvibe-nv-more"><button type="button" data-act="more">Load more</button></div>'); const b = list.querySelector('[data-act="more"]'); if (b) b.addEventListener('click', () => loadMore(v)); }
         }
-        finally { v.loading = false; }
+        finally {
+            v.loading = false;
+            if (v.refreshDeferred) { v.refreshDeferred = false; refreshView(v); }
+        }
     }
     function applyReadLocally(v, ids, all) {
         const set = new Set((ids || []).map(String));
@@ -1514,6 +1517,10 @@
         // the poll's counts: refetching it would ask the same first page twice (the init
         // poll landing just after the opening load). The next poll catches up regardless.
         if (pollAt && v.loadedAt && v.loadedAt >= pollAt) return;
+        // A page load in flight owns the list right now (08:36): reloading here would clear
+        // the loaded windows and discard the in-flight page's valid response. Defer to when
+        // it settles (loadMore's finally), then refresh in place as usual.
+        if (v.loading && v.items && v.items.length > 0) { v.refreshDeferred = true; loadTabCounts(); return; }
         if (v.loading || !v.items || v.items.length === 0) return reload(v);
         const seq = ++v.seq;
         const size = v.pageSize || PAGE_SIZE;

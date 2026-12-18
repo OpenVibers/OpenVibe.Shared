@@ -19,6 +19,8 @@ let UNREAD = [1, 2, 3].map((i) => note(i, false));
 const READ = Array.from({ length: 70 }, (_, k) => note(100 + k, true));
 const queries = [];
 let lastNotifAt = 0;
+let holdOffset = -1;
+const parked = [];
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
@@ -32,7 +34,9 @@ const server = http.createServer((req, res) => {
         const q = (u.searchParams.get('q') || '').toLowerCase();
         let pool = u.searchParams.get('unread_only') === '1' ? UNREAD : u.searchParams.get('read_only') === '1' ? READ : UNREAD.concat(READ);
         if (q) pool = pool.filter((n) => n.title.toLowerCase().includes(q));
-        return setTimeout(() => json({ notifications: pool.slice(offset, offset + limit), total: pool.length, has_more: offset + limit < pool.length }), 60);
+        const respond = () => json({ notifications: pool.slice(offset, offset + limit), total: pool.length, has_more: offset + limit < pool.length });
+        if (u.searchParams.get('read_only') === '1' && offset === holdOffset) { parked.push(() => setTimeout(respond, 30)); return; }
+        return setTimeout(respond, 60);
     }
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#0b1220;color:#e6edf7">
@@ -110,6 +114,57 @@ const server = http.createServer((req, res) => {
             const finalIds = await p.evaluate("[...document.querySelectorAll('#host .openvibe-notif-item:not(.unread)')].flatMap((r) => (r.dataset.ids || r.dataset.id).split(','))");
             assert.deepEqual(finalIds, Array.from({ length: 70 }, (_, k) => String(100 + k)), 'the next pages continue after the preserved window, nothing skipped');
         }
+        // A poll landing while the next Earlier page is in flight defers instead of reloading
+        // (08:36): the held page's response stays valid, the loaded rows and focus stay put
+        // through the poll, and the refresh runs once paging settles.
+        {
+            const q3 = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+            await q3.goto(base, { maxMs: 6000 });
+            await until(q3, "!!document.querySelector('#host .openvibe-nv-earlier')", 'the Earlier line (held-page page)');
+            for (;;) {
+                const n = await q3.evaluate("document.querySelectorAll('#host .openvibe-notif-item:not(.unread)').length");
+                if (n >= 60) break;
+                await q3.evaluate("(() => { const l = document.querySelector('.ovs-list'); l.scrollTop = l.scrollHeight; })()");
+                await wait(220);
+            }
+            const endQ3 = Date.now() + 8000;
+            for (;;) {
+                const n = await q3.evaluate("[...document.querySelectorAll('#host .openvibe-notif-item:not(.unread)')].flatMap((r) => (r.dataset.ids || r.dataset.id).split(',')).length");
+                if (n >= 60 && Date.now() - lastNotifAt > 300) break;
+                if (Date.now() > endQ3) throw new Error('the held-page window never settled');
+                await wait(80);
+            }
+            const flatOf = "[...document.querySelectorAll('#host .openvibe-notif-item:not(.unread)')].flatMap((r) => (r.dataset.ids || r.dataset.id).split(','))";
+            const beforeIds = await q3.evaluate(flatOf);
+            assert.ok(beforeIds.length >= 60, `two earlier pages loaded (${beforeIds.length} read rows)`);
+            holdOffset = 60;
+            await q3.evaluate("(() => { const l = document.querySelector('.ovs-list'); l.scrollTop = l.scrollHeight; })()");
+            {
+                const endH = Date.now() + 8000;
+                while (!parked.length && Date.now() < endH) await wait(60);
+                assert.ok(parked.length === 1, 'the next earlier page is held in flight');
+            }
+            const focusId = await q3.evaluate("(() => { const rows = [...document.querySelectorAll('#host .openvibe-notif-item:not(.unread)')]; const el = rows[2].querySelector('[tabindex]'); el.focus(); return document.activeElement === el ? rows[2].dataset.id : 'UNFOCUSED'; })()");
+            assert.notEqual(focusId, 'UNFOCUSED', 'an earlier row took focus before the poll');
+            await q3.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+            await wait(700);
+            const during = await q3.evaluate(`({ ids: ${flatOf}, sep: !!document.querySelector('#host .openvibe-nv-earlier'),
+                focus: (() => { const a = document.activeElement; const r = a && a.closest ? a.closest('[data-id]') : null; return r && r.dataset.id; })() })`);
+            assert.deepEqual(during.ids, beforeIds, 'the loaded Earlier rows survive a poll during Load More (no destructive reload)');
+            assert.equal(during.sep, true, 'the Earlier line survives the held poll');
+            assert.equal(during.focus, focusId, 'focus stays on the earlier row while the page is held');
+            holdOffset = -1;
+            parked.splice(0).forEach((f) => f());
+            await scrollEnd(q3, 70);
+            await wait(800);
+            const fin = await q3.evaluate(`({ ids: ${flatOf}, sep: !!document.querySelector('#host .openvibe-nv-earlier'),
+                focus: (() => { const a = document.activeElement; const r = a && a.closest ? a.closest('[data-id]') : null; return r && r.dataset.id; })() })`);
+            assert.deepEqual(fin.ids, Array.from({ length: 70 }, (_, k) => String(100 + k)), 'the held page lands and paging continues contiguously');
+            assert.equal(fin.sep, true, 'the Earlier line is drawn after the deferred refresh');
+            assert.equal(fin.focus, focusId, 'focus is restored through the deferred refresh');
+            await q3.close();
+        }
+
         // Nothing unread: one short line, and the earlier ones follow at once.
         UNREAD = [];
         const q2 = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
