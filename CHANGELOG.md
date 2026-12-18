@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.467.0 — 2026-12-18
+
+- **Placeholders read on every theme:** a field with no placeholder style of its own showed Firefox's default (54 % of
+  the text colour, about 4.2:1 on Bright). `ov-forms.css` gives every `input` and `textarea` placeholder the theme's
+  muted text at full strength, at zero specificity, so a site's own rule still wins (UI notes #2643–#2650).
+
 ## 4.465.0 — 2026-12-17
 
 - **Feeds:** a feed-level Atom author and a stable updated time for empty feeds (#829).
