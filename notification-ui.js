@@ -282,8 +282,11 @@
             : t === 'AGENT_TASK_DONE' ? 'ok' : t === 'AGENT_TASK_FAILED' ? 'warn' : (CATEGORY_TONE[cat] || 'accent');
         const said = agent ? agentText(n, rich) : { message: readableMessage(n.message), chips: [] };
         const chips = said.chips.concat(Array.isArray(rich.chips) ? rich.chips.filter(c => typeof c === 'string') : []).slice(0, 4);
+        // A keyed notice folds only with itself (22:04): its group identity is (service, key), so
+        // two distinct alerts that share type and title never collapse into one row.
+        const keyedKey = n.notif_key != null ? String(n.notif_key) : (n.key != null ? String(n.key) : null);
         return {
-            kind: 'plain', key: [t, n.title || '', n.service || '', cat, rich.task_id || ''].join('\u0001'), tone, glyph,
+            kind: 'plain', key: keyedKey != null ? ['keyed', n.service || '', keyedKey].join('\u0001') : [t, n.title || '', n.service || '', cat, rich.task_id || ''].join('\u0001'), tone, glyph,
             title: String(n.title || ''), message: said.message, chips, severity: null, command: null,
             label: SERVICE_LABELS[n.service] || (n.service && n.service !== 'network' ? n.service : '') || CATEGORY_LABELS[cat] || '',
             url: urlOf(n), actionLabel: null,
@@ -408,22 +411,26 @@
     // Keyed mutes (M28; Network GET /api/notifications/mutes): the upsert keys this person muted, so a row
     // they muted on another site opens already marked, and the row menu can unmute it in place.
     let _muteKeys = null, _mutesAt = 0;
+    // Mute identity is (service, key) (22:04): the server scopes mutes to the authenticated
+    // service namespace, so the same key string muted under one service must not mark --
+    // or unmute -- another service's alert.
+    const muteId = (service, k) => `${service || ''}\u0001${k}`;
     function loadMutes(force) {
         if (!hasSession()) return;
         if (!force && _muteKeys && Date.now() - _mutesAt < 10 * 60000) return;
         _mutesAt = Date.now();
         apiJson('/api/notifications/mutes').then((d) => {
             const rows = Array.isArray(d && d.mutes) ? d.mutes : [];
-            _muteKeys = new Set(rows.filter((m) => m && m.kind === 'key').map((m) => String(m.target)));
+            _muteKeys = new Set(rows.filter((m) => m && m.kind === 'key').map((m) => muteId(m.service, m.target)));
             paintMutes();
         }).catch(() => { /* an older Network, or nothing muted: rows simply lack the chip */ });
     }
-    const isMutedKey = (k) => !!(_muteKeys && k != null && _muteKeys.has(String(k)));
+    const isMutedKey = (service, k) => !!(_muteKeys && k != null && _muteKeys.has(muteId(service, k)));
     /** Re-stamp every rendered keyed row from the mute set (loads land after rows render). */
     function paintMutes() {
         if (!_muteKeys) return;
         document.querySelectorAll('.openvibe-notif-item[data-key]').forEach((el) => {
-            const on = _muteKeys.has(el.dataset.key);
+            const on = _muteKeys.has(muteId(el.dataset.service, el.dataset.key));
             if (on === el.classList.contains('is-muted')) return;
             el.classList.toggle('is-muted', on);
             const meta = el.querySelector('.meta');
@@ -438,7 +445,7 @@
         try { await apiJson(mute ? '/api/notifications/mute' : '/api/notifications/unmute', { method: 'POST', body: { key, ...(item.dataset.service ? { service: item.dataset.service } : {}) } }); }
         catch { return; }
         if (!_muteKeys) _muteKeys = new Set();
-        if (mute) _muteKeys.add(String(key)); else _muteKeys.delete(String(key));
+        if (mute) _muteKeys.add(muteId(item.dataset.service, key)); else _muteKeys.delete(muteId(item.dataset.service, key));
         _mutesAt = Date.now();
         paintMutes();
     }
@@ -1180,7 +1187,7 @@
                 const when = esc(timeAgo(shownAt));
                 const whenTitle = esc([n.first_at ? `First ${parseDate(n.first_at)?.toLocaleString() || ''}` : '', n.last_at ? `Updated ${parseDate(n.last_at)?.toLocaleString() || ''}` : parseDate(n.created_at)?.toLocaleString() || ''].filter(Boolean).join(' \u00b7 '));
                 const resolved = n.state === 'resolved';
-                const muted = key != null && isMutedKey(key);
+                const muted = key != null && isMutedKey(n.service, key);
                 const sinceAt = n.first_at || (first && first.created_at);
                 const sincePart = countN > 1 && sinceAt && dayLabel(sinceAt) !== day ? `<span class="since">since ${esc(dayLabel(sinceAt).toLowerCase())}</span>` : '';
                 const label = p.label ? `<span class="dot"></span><span>${esc(p.label)}</span>` : '';

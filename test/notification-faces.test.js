@@ -65,4 +65,14 @@ assert.equal(N.present({ type: 'WELCOME', service: 'network', category: 'service
 assert.equal(N.present({ type: 'STREAM_LIVE', service: 'live', category: 'stream', title: 'x is live' }).glyph, 'live');
 assert.equal(N.present({ type: 'DEAL_FOUND', service: 'deals', category: 'economy', title: 'Deal' }).glyph, 'tag');
 
+// Keyed alerts group by (service, key) (22:04): distinct keys never fold together, the
+// same key folds with itself, and the same key string under another service is another alert.
+const keyedBase = { type: 'STREAM_ALERT', service: 'live', category: 'system', title: 'No sound on the stream', message: 'x' };
+const ka = N.present({ ...keyedBase, notif_key: 'stream-no-sound:kim' });
+const kb = N.present({ ...keyedBase, notif_key: 'other:key' });
+const kc = N.present({ ...keyedBase, service: 'chat', notif_key: 'stream-no-sound:kim' });
+assert.notEqual(ka.key, kb.key, 'distinct keyed alerts never fold into one row');
+assert.equal(ka.key, N.present({ ...keyedBase, notif_key: 'stream-no-sound:kim' }).key, 'the same keyed alert folds with itself');
+assert.notEqual(ka.key, kc.key, 'the same key string under another service is another alert');
+
 console.log('notification-faces: all checks passed');
