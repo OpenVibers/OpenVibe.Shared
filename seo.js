@@ -457,7 +457,7 @@ function feedDate(value, format) {
  * publisher: { name, url? } (or a name string): the feed-level Atom <author>; defaults to the site
  * name (the feed title) and feed link. `updated` is used as given; without it the newest item time
  * is used, else the fixed epoch (never the clock: an empty feed keeps the same ETag).
- * item: { title, link, guid?, description?, content?, author?, published, updated? } (the 2.4.0
+ * item: { title, link, guid?, description?, content?, author?, published, updated?, image? } (the 2.4.0
  * `url`, `id` and `summary` names still work). Dates are Dates or ISO strings: RFC 822 in RSS,
  * RFC 3339 in Atom. Relative item links resolve against feed.link; items keep their order.
  */
@@ -480,17 +480,36 @@ function feedXml({ title, link, description, language, updated, selfUrl, publish
     const built = feedDate(updated || (times.length ? Math.max(...times) : FEED_EPOCH), format);
     const author = feedPublisher(publisher, title, home);
     const escX = (v) => esc(xmlClean(v));
-    const rows = items.map((item) => {
+    // A feed image is HTTP(S) only, and its Atom type is claimed only when the URL proves it: an
+    // explicit fmt= request (MediaHub images: ....jpg?w=480&fmt=webp) names the served format, so the
+    // extension alone must not label that URL image/jpeg; an unknown fmt omits the type entirely.
+    const MIME = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', avif: 'image/avif' };
+    const feedImage = (raw) => {
+        if (!raw) return { url: '', type: '' };
+        const url = absolute(raw, home);
+        let parsed;
+        try { parsed = new URL(url); } catch { return { url: '', type: '' }; }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { url: '', type: '' };
+        const fmt = String(parsed.searchParams.get('fmt') || '').toLowerCase();
+        if (fmt) return { url, type: MIME[fmt] || '' };
+        const ext = ((/\.([a-z0-9]+)$/i.exec(parsed.pathname) || [])[1] || '').toLowerCase();
+        return { url, type: MIME[ext] || '' };
+    };
+    const images = items.map((item) => feedImage(item.image));
+    const rows = items.map((item, i) => {
         const url = absolute(item.link || item.url, home);
         const guid = item.guid || item.id;
         const summary = item.description || item.summary;
         const published = feedDate(item.published || item.updated, format);
         const modified = feedDate(item.updated || item.published, format);
-        if (format === 'rss') return `  <item><title>${escX(item.title)}</title><link>${escX(url)}</link><guid isPermaLink="${guid ? 'false' : 'true'}">${escX(guid || url)}</guid>${summary ? `<description>${escX(summary)}</description>` : ''}${published ? `<pubDate>${escX(published)}</pubDate>` : ''}${item.author ? `<author>${escX(item.author)}</author>` : ''}</item>`;
-        return `  <entry><id>${escX(guid ? absolute(guid, home) : url)}</id><title>${escX(item.title)}</title><link href="${escX(url)}"/>${published ? `<published>${escX(published)}</published>` : ''}${modified ? `<updated>${escX(modified)}</updated>` : ''}${summary ? `<summary>${escX(summary)}</summary>` : ''}${item.content ? `<content type="html">${escX(item.content)}</content>` : ''}${item.author ? `<author><name>${escX(item.author)}</name></author>` : ''}</entry>`;
+        const image = images[i].url;
+        const imageType = images[i].type;
+        if (format === 'rss') return `  <item><title>${escX(item.title)}</title><link>${escX(url)}</link><guid isPermaLink="${guid ? 'false' : 'true'}">${escX(guid || url)}</guid>${summary ? `<description>${escX(summary)}</description>` : ''}${published ? `<pubDate>${escX(published)}</pubDate>` : ''}${item.author ? `<author>${escX(item.author)}</author>` : ''}${image ? `<media:thumbnail url="${escX(image)}"/>` : ''}</item>`;
+        return `  <entry><id>${escX(guid ? absolute(guid, home) : url)}</id><title>${escX(item.title)}</title><link href="${escX(url)}"/>${published ? `<published>${escX(published)}</published>` : ''}${modified ? `<updated>${escX(modified)}</updated>` : ''}${summary ? `<summary>${escX(summary)}</summary>` : ''}${item.content ? `<content type="html">${escX(item.content)}</content>` : ''}${item.author ? `<author><name>${escX(item.author)}</name></author>` : ''}${image ? `<link rel="enclosure"${imageType ? ` type="${imageType}"` : ''} href="${escX(image)}"/>` : ''}</entry>`;
     });
+    const anyImage = images.some((entry) => entry.url);
     const body = rows.length ? `\n${rows.join('\n')}` : '';
-    if (format === 'rss') return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"${self ? ' xmlns:atom="http://www.w3.org/2005/Atom"' : ''}><channel><title>${escX(title)}</title><link>${escX(home)}</link><description>${escX(description)}</description>${language ? `<language>${escX(language)}</language>` : ''}<lastBuildDate>${escX(built)}</lastBuildDate>${self ? `<atom:link href="${escX(self)}" rel="self" type="application/rss+xml"/>` : ''}${body}\n</channel></rss>\n`;
+    if (format === 'rss') return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"${self ? ' xmlns:atom="http://www.w3.org/2005/Atom"' : ''}${anyImage ? ' xmlns:media="http://search.yahoo.com/mrss/"' : ''}><channel><title>${escX(title)}</title><link>${escX(home)}</link><description>${escX(description)}</description>${language ? `<language>${escX(language)}</language>` : ''}<lastBuildDate>${escX(built)}</lastBuildDate>${self ? `<atom:link href="${escX(self)}" rel="self" type="application/rss+xml"/>` : ''}${body}\n</channel></rss>\n`;
     const atomAuthor = `<author><name>${escX(author.name)}</name>${author.url ? `<uri>${escX(author.url)}</uri>` : ''}</author>`;
     return `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"${language ? ` xml:lang="${escX(language)}"` : ''}><id>${escX(home)}</id><title>${escX(title)}</title>${description ? `<subtitle>${escX(description)}</subtitle>` : ''}<updated>${escX(built)}</updated>${atomAuthor}<link rel="alternate" href="${escX(home)}"/>${self ? `<link rel="self" href="${escX(self)}"/>` : ''}${body}\n</feed>\n`;
 }
