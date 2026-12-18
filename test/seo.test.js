@@ -52,6 +52,15 @@ assert.match(atom, /<published>2026-10-01T12:34:56\.000Z<\/published>/);
 assert.match(atom, /<updated>2026-10-02T10:00:00\.000Z<\/updated>/);
 assert.match(atom, /<summary>A &lt;b&gt;summary&lt;\/b&gt; &amp; more<\/summary>/);
 assert.match(atom, /<author><name>A &amp; B<\/name><\/author>/);
+// Item images (M60): RSS media:thumbnail (namespace only when used) and Atom enclosure; absent images
+// leave both formats byte-identical.
+const rssImage = seo.feedXml({ ...feed, items: [{ ...item, image: 'https://example.test/t/1.jpg?w=480&fmt=webp' }] }, { format: 'rss' });
+assert.match(rssImage, /xmlns:media="http:\/\/search\.yahoo\.com\/mrss\//);
+assert.match(rssImage, /<media:thumbnail url="https:\/\/example\.test\/t\/1\.jpg\?w=480&amp;fmt=webp"\/>/);
+assert.ok(!rss.includes('media:thumbnail') && !rss.includes('xmlns:media'), 'no image, no media namespace');
+const atomImage = seo.feedXml({ ...feed, items: [{ ...item, image: '/t/1.webp' }] }, { format: 'atom' });
+assert.match(atomImage, /<link rel="enclosure" type="image\/webp" href="https:\/\/example\.test\/t\/1\.webp"\/>/);
+assert.ok(!atom.includes('enclosure'), 'no image, no enclosure');
 // Feed-level Atom author (RFC 4287 §4.1.1): from publisher or default site name/url; escaped.
 const pubAtom = seo.feedXml({ ...feed, publisher: { name: 'Example & <Co>', url: '/about' } }, { format: 'atom' });
 assert.match(pubAtom, /<updated>2026-10-02T10:00:00\.000Z<\/updated><author><name>Example &amp; &lt;Co&gt;<\/name><uri>https:\/\/example\.test\/about<\/uri><\/author><link rel="alternate"/);
