@@ -80,6 +80,13 @@ const go = async (env = {}) => {
     ({ cached } = await go({ OV_TEST_CACHE: 'off' }));
     assert.strictEqual(cached.size, 0, 'OV_TEST_CACHE=off runs everything');
 
+    // record (CI on main): runs everything and keeps the passes; the next normal run uses them.
+    w('data.txt', 'hello record\n');
+    ({ cached } = await go({ OV_TEST_CACHE: 'record' }));
+    assert.strictEqual(cached.size, 0, 'record runs everything');
+    ({ cached } = await go());
+    assert.ok(cached.has('reads.test.js'), 'record kept the passes for the next run');
+
     fs.rmSync(repo, { recursive: true, force: true });
     console.log('test cache: all checks passed');
 })().catch((err) => { console.error(err); fs.rmSync(repo, { recursive: true, force: true }); process.exit(1); });

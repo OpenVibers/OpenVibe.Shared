@@ -131,7 +131,8 @@ async function run(opts = {}) {
     }
     // A file the caller marks as worth a second try (browser tests on a slow machine) gets one.
     const runFile = async (file) => {
-        if (cache && cache.lookup(file)) return { file, ok: true, state: 'pass', skips: [], code: 0, ms: 0, output: '', cached: true };
+        // OV_TEST_CACHE=record (CI on main): run everything, keep the passes for branches to start from.
+        if (cache && env.OV_TEST_CACHE !== 'record' && cache.lookup(file)) return { file, ok: true, state: 'pass', skips: [], code: 0, ms: 0, output: '', cached: true };
         const t = cache ? cache.traced(cfg, file) : null;
         let r = await runOne(file, t ? t.cfg : cfg);
         if (t) {

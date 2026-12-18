@@ -7,8 +7,9 @@
  *
  * The key also holds Node's version, the lockfile (node_modules is not traced), the runner's node arguments and the
  * environment that shapes a run (OV_*, NODE_ENV, TZ, *_TEST*). Only a clean pass is kept: a failure, a skip, or a test
- * that started a child process or a worker (test-trace.js "dirty") always runs. OV_TEST_CACHE=off turns it off; CI
- * should run the full suite on main, which catches anything a trace could miss.
+ * that started a child process or a worker (test-trace.js "dirty") always runs. OV_TEST_CACHE=off turns it off;
+ * OV_TEST_CACHE=record runs everything and keeps the passes (CI on main: the full suite catches anything a trace could
+ * miss, and a new branch starts from main's record).
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
