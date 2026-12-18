@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.467.0 — 2026-12-18
+
+- M60: feed items may carry an image thumbnail (#835)
+- Shared 4.467.0: placeholders read on every theme (#839)
+- Shared 4.470.0: share cards say what OpenVibe is now, with OpenVibe.<Site> domains (#843)
+- Avatars by subject; no bare @ on display names; no person read from an href (#840)
+
 ## 4.466.0 — 2026-12-17
 
 - **After review (12-18):** the player's stall guard counts only real playback as progress (its own steps no longer
