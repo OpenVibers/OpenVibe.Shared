@@ -43,13 +43,17 @@ jobs:
           "${{ steps.chrome.outputs.chrome-path }}" --version
           "${{ steps.chrome.outputs.chromedriver-path }}" --version
       - run: npm ci --no-audit --no-fund
-      - name: Playwright driver (uses the pinned Chrome for Testing; no browser download)
-        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-save --no-package-lock playwright@1.62.1
+      - name: Playwright driver for the pinned Chrome (isolated; no project install)
+        run: |
+          dir="$RUNNER_TEMP/ov-playwright"
+          mkdir -p "$dir"
+          (cd "$dir" && npm init -y >/dev/null 2>&1 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-audit --no-fund playwright@1.62.1)
       - run: npm test
         env:
           OV_REQUIRE_CHROME: '1'
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
           CHROMEDRIVER_BIN: ${{ steps.chrome.outputs.chromedriver-path }}
+          NODE_PATH: ${{ runner.temp }}/ov-playwright/node_modules
           NAVBAR_GAP_MEASUREMENTS: ${{ runner.temp }}/navbar-gap.txt
       - name: navbar gap measurements
         run: cat "$NAVBAR_GAP_MEASUREMENTS"

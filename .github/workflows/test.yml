@@ -204,9 +204,12 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends $missing
       - name: install
         run: ${{ inputs.install }}
-      - name: Playwright driver for the pinned Chrome (no browser download)
+      - name: Playwright driver for the pinned Chrome (isolated; no project install)
         if: ${{ inputs.require-chrome }}
-        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-save --no-package-lock playwright@1.62.1
+        run: |
+          dir="$RUNNER_TEMP/ov-playwright"
+          mkdir -p "$dir"
+          (cd "$dir" && npm init -y >/dev/null 2>&1 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-audit --no-fund playwright@1.62.1)
       - name: syntax
         if: ${{ inputs.syntax-dirs != '' && steps.plan.outputs.mode == 'full' }}
         env:
@@ -229,6 +232,7 @@ jobs:
           OV_REQUIRE_CHROME: ${{ inputs.require-chrome && '1' || '' }}
           CHROME_BIN: ${{ inputs.require-chrome && steps.chrome.outputs.chrome-path || '' }}
           CHROMEDRIVER_BIN: ${{ inputs.require-chrome && steps.chrome.outputs.chromedriver-path || '' }}
+          NODE_PATH: ${{ runner.temp }}/ov-playwright/node_modules
         run: |
           case "${{ steps.plan.outputs.mode }}" in
           override)
