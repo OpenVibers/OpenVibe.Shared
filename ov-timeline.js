@@ -353,8 +353,23 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     /** The marker a scrub is within radius of, or null. Touch scrubbing snaps to it (haptic-style). */
     /** The marker a step lands on (M40): the first moment past the playhead, or the last before it,
      *  with a 250 ms tolerance so parking on a moment steps past it. Null at the ends or with no markers. */
+    // The sorted marker index, computed once per markers array (dot review): a repaint
+    // asks stepPlayable for both directions, and sorting the list twice per repaint (on
+    // every timeupdate) is wasted work. Hosts hand a fresh array on setMarkers, so the
+    // WeakMap identity key stays correct.
+    const _sortedMarkers = new WeakMap();
+    function sortedMarkers(markers) {
+        if (!Array.isArray(markers)) return [];
+        let rows = _sortedMarkers.get(markers);
+        if (!rows) {
+            rows = markers.filter((m) => m && Number.isFinite(+m.at)).sort((a, b) => +a.at - +b.at);
+            _sortedMarkers.set(markers, rows);
+        }
+        return rows;
+    }
+
     function stepMarker(markers, position, dir) {
-        const rows = (markers || []).filter((m) => m && Number.isFinite(+m.at)).sort((a, b) => +a.at - +b.at);
+        const rows = sortedMarkers(markers);
         const pos = Number(position);
         if (!Number.isFinite(pos) || !rows.length) return null;
         if (dir >= 0) return rows.find((m) => +m.at > pos + 250) || null;
@@ -372,7 +387,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         if (!seg || !seg.ranges || !seg.ranges.length) return null;
         const pos = Number(position);
         if (!Number.isFinite(pos)) return null;
-        const rows = (markers || []).filter((m) => m && Number.isFinite(+m.at)).sort((a, b) => +a.at - +b.at);
+        const rows = sortedMarkers(markers);
         const ordered = dir >= 0 ? rows : [...rows].reverse();
         for (const m of ordered) {
             const ahead = dir >= 0 ? +m.at > pos + 250 : +m.at < pos - 250;
