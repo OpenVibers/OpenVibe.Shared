@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 // This file runs in its own process. Its nested fixture runs set cache and Chrome concurrency
 // explicitly; they must not inherit the forge runner's settings (or write to its cache).
-for (const key of ['OV_TEST_CACHE_DIR', 'OV_TEST_CACHE', 'OV_SERIAL_PARALLEL']) delete process.env[key];
+for (const key of ['OV_TEST_CACHE_DIR', 'OV_TEST_CACHE', 'OV_SERIAL_PARALLEL', 'OV_TEST_PARALLEL']) delete process.env[key];
 const { run, skipsIn, resolveParallel, resolveSerialParallel } = require('../test-runner');
 
 (async () => {
@@ -58,6 +58,13 @@ console.log('[Jobs] run skipped: overlapping'); console.log('e: all checks passe
     assert.strictEqual(resolveParallel(1), 1);
     assert.strictEqual(resolveParallel(3), 3);
     assert.strictEqual(resolveParallel('nonsense'), Math.max(1, Math.min(4, cpus - 1)));
+    // 12-18: OV_TEST_PARALLEL (a CI runner's share of the machine) wins over the repository's choice; 1-32.
+    assert.strictEqual(resolveParallel('auto', { OV_TEST_PARALLEL: '2' }), 2);
+    assert.strictEqual(resolveParallel(6, { OV_TEST_PARALLEL: '1' }), 1);
+    assert.strictEqual(resolveParallel(undefined, { OV_TEST_PARALLEL: '99' }), 32);
+    assert.strictEqual(resolveParallel(3, { OV_TEST_PARALLEL: '' }), 3, 'unset: the repository decides');
+    r = await run({ dir, argv: ['a-pass', 'e-mention'], log, parallel: 'auto', env: { OV_TEST_PARALLEL: '1' } });
+    assert.strictEqual(r.parallel, 1, 'run() honours it');
     r = await run({ dir, argv: ['a-pass', 'e-mention'], log, parallel: 'auto' });
     assert.ok(Number.isInteger(r.parallel) && r.parallel >= 1);
     assert.deepStrictEqual([r.results.length, r.summary, r.exitCode], [2, '2/2 test files passed', 0]);
