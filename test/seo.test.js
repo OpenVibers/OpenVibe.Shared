@@ -9,7 +9,7 @@ const full = seo.llmsFull({ site: { name: 'Example', url: 'https://example.test/
         { title: 'Guide', url: '/guide', body: 'First paragraph.\n\nSecond paragraph.' },
         { title: 'Short', url: '/short', body: 'abcdefghijklmnop', maxChars: 7 },
     ] });
-assert.ok(full.startsWith(seo.llmsTxt({ name: 'Example', summary: '  A useful  site ' })), 'reuses the llms.txt header');
+assert.ok(full.startsWith(seo.llmsTxt({ name: 'Example', summary: '  A useful  site ', agents: false })), 'reuses the llms.txt header');
 assert.match(full, /## Guide\n\nhttps:\/\/example\.test\/guide\n\nFirst paragraph\.\n\nSecond paragraph\./);
 assert.match(full, /## Short\n\nhttps:\/\/example\.test\/short\n\nabcdef…/);
 assert.strictEqual(seo.llmsFull({ site: 'X', maxTotal: 0 }), '');
@@ -52,6 +52,32 @@ assert.match(atom, /<published>2026-10-01T12:34:56\.000Z<\/published>/);
 assert.match(atom, /<updated>2026-10-02T10:00:00\.000Z<\/updated>/);
 assert.match(atom, /<summary>A &lt;b&gt;summary&lt;\/b&gt; &amp; more<\/summary>/);
 assert.match(atom, /<author><name>A &amp; B<\/name><\/author>/);
+// Feed-level Atom author (RFC 4287 §4.1.1): from publisher or default site name/url; escaped.
+const pubAtom = seo.feedXml({ ...feed, publisher: { name: 'Example & <Co>', url: '/about' } }, { format: 'atom' });
+assert.match(pubAtom, /<updated>2026-10-02T10:00:00\.000Z<\/updated><author><name>Example &amp; &lt;Co&gt;<\/name><uri>https:\/\/example\.test\/about<\/uri><\/author><link rel="alternate"/);
+assert.match(seo.feedXml({ ...feed, publisher: 'Plain Publisher' }, { format: 'atom' }), /<author><name>Plain Publisher<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/);
+assert.match(atom, /<author><name>News &amp; Notes<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/, 'default feed author is the title and feed URL');
+// No clock in feeds: an empty feed without `updated` uses the fixed epoch, so its ETag is stable.
+const emptyFeed = { title: 'Empty', link: 'https://example.test/', description: 'Nothing yet', items: [] };
+const emptyAtomA = seo.feedXml(emptyFeed, { format: 'atom' });
+const emptyAtomB = seo.feedXml(emptyFeed, { format: 'atom' });
+assert.strictEqual(emptyAtomA, emptyAtomB, 'empty feed is byte-identical between calls');
+assert.ok(emptyAtomA.includes('<updated>1970-01-01T00:00:00.000Z</updated>'), 'empty feed fixed epoch (Atom)');
+assert.ok(seo.feedXml(emptyFeed, { format: 'rss' }).includes('<lastBuildDate>Thu, 01 Jan 1970 00:00:00 GMT</lastBuildDate>'), 'empty feed fixed epoch (RSS)');
+assert.ok(seo.feedXml({ ...emptyFeed, updated: '2026-12-01T00:00:00Z' }, { format: 'atom' }).includes('<updated>2026-12-01T00:00:00.000Z</updated>'), 'explicit updated wins on an empty feed');
+assert.match(seo.feedXml(emptyFeed, { format: 'atom' }), /<author><name>Empty<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/, 'empty feed still has its feed-level author');
+// Publisher text is normalized for XML 1.0: forbidden controls, lone surrogates and U+FFFE/U+FFFF are dropped before
+// escaping, and the parsed Atom tree carries the clean author name and URI.
+const { DOMParser } = require('linkedom');
+const dirtyPublisher = seo.feedXml({ ...feed, publisher: { name: 'Open\u0001Vibe\u000B & Co\uFFFE', url: 'https://example.test/\u0002about' } }, { format: 'atom' });
+const parsed = new DOMParser().parseFromString(dirtyPublisher, 'text/xml');
+const authorName = parsed.querySelector('author name');
+const authorUri = parsed.querySelector('author uri');
+assert.strictEqual(authorName && authorName.textContent, 'OpenVibe & Co', 'publisher name parsed clean from Atom');
+assert.strictEqual(authorUri && authorUri.textContent, 'https://example.test/about', 'publisher URI parsed clean from Atom');
+assert.ok(!/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(dirtyPublisher), 'no XML 1.0 forbidden characters in the feed');
+const parsedClean = new DOMParser().parseFromString(pubAtom, 'text/xml');
+assert.strictEqual(parsedClean.querySelector('author name').textContent, 'Example & <Co>', 'escaped publisher name parses back');
 assert.throws(() => seo.feedXml(feed, { format: 'json' }), /rss or atom/);
 const links = seo.feedLinkTags({ rss: 'https://example.test/feed?a=1&b=2', atom: 'https://example.test/atom', title: 'News "A"' });
 assert.match(links, /type="application\/rss\+xml" title="News &quot;A&quot;" href="https:\/\/example\.test\/feed\?a=1&amp;b=2"/);

@@ -34,6 +34,13 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm test
+        env:
+          OV_REQUIRE_CHROME: '1'
+          NAVBAR_GAP_MEASUREMENTS: ${{ runner.temp }}/navbar-gap.txt
+      - name: navbar gap measurements
+        run: cat "$NAVBAR_GAP_MEASUREMENTS"
+        env:
+          NAVBAR_GAP_MEASUREMENTS: ${{ runner.temp }}/navbar-gap.txt
       - name: icon audit (every icon name resolves)
         run: node scripts/icon-audit.js --root .
       - name: pin drift (openvibe-* library pins)

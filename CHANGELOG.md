@@ -1,5 +1,53 @@
 # Changelog
 
+## 4.465.0 — 2026-12-17
+
+- **Feeds:** a feed-level Atom author and a stable updated time for empty feeds (#829).
+
+## 4.464.0 — 2026-12-17
+
+- **Menu (#825):** a page's own button or link (a Feed button, `data-ov-menu`) opens the menu at its home by the menu
+  button, not in the top-left corner (measured at 1280 px: 8–730 → 552–1274); the bar's own buttons still drop it
+  from where they are.
+  (sheets plus recent frames, nearest within the index's limit), the same in every player.
+- **player-prefs and ov-captions (#826):** captions on or off, caption language and size, volume, mute, speed,
+  quality, theater, autoplay and chat replay persist across videos and, signed in, across every site through the
+  person's Network account (newest change wins per setting); `ov-captions` draws live and VOD captions in any player.
+
+## 4.463.0 — 2026-12-17
+
+- **seo-types (#824):** describe a page once (16 types) and get its head, JSON-LD, Link header, sitemap entry, feed
+  item, llms.txt line and the rules it breaks (`problems`): an answer-first sentence of at most 160 characters with
+  reading ease 60 or more, a canonical on an OpenVibe site, each type's required fields, dated facts.
+- **Navbar (#818):** the site's word sits 2 px from the OV mark on every site (it was 2–8.7 px on touch screens) and
+  is 19 px on a phone; "Skip to content" appears only for keyboard focus (no more flash on page load); a site's More
+  links sit in the bar while they fit.
+- **Icons and dropdowns (#823):** bar icons paint from a per-site cache on every visit after the first (measured
+  111–374 ms → 0 ms), nav-icons.js preloads, and bar dropdowns draw above the open menu panel.
+- **Footer (#819):** a "For AI agents" link to openvibe.network/agents in the Network column.
+
+## 4.462.0 — 2026-12-16
+
+- **Every site welcomes AI agents and sends them on (new `openvibe-shared/agent-hospitality`):** one place that says what
+  an agent can do on an OpenVibe site and where the rest of the network is. Sites get it through the agent layer and
+  `seo.js` with no code of their own:
+  - every Markdown twin ends with a **For AI agents** block: a cite line (title, address, date), how to act for a person
+    (the site's own MCP server when its descriptor names one, the network MCP server at openvibe.services/mcp, the
+    OpenAPI description or API), the `.md` and `Accept: text/markdown` convention, OpenVibe.Community, and **three
+    related sites** chosen by topic from `crawl-sites.json` and varied from page to page, so a site's pages spread
+    readers across the network. `forAgents: false` in a descriptor leaves it off;
+  - **`/.well-known/mcp.json`** (and `/.well-known/mcp`) on every site that mounts the agent layer: its own MCP server
+    first, then the network's. Before this no site had one;
+  - **robots.txt opens with a greeting** to crawlers and agents (where to start, the twins, MCP, the network map);
+    comments only, no rule changes. A site that closes itself on purpose is not greeted; `greet: false` turns it off;
+  - **llms.txt gains a "For AI agents" section** before Optional: the MCP servers, mcp.json, the agent card, the network
+    map and three related sites. `agents` may be the site's descriptor, `true` (the default) or `false`. llms-full.txt
+    keeps its lean header.
+- **IndexNow retries and cools down (#815):** `openvibe-shared/indexnow` retries 429 and 5xx answers with backoff (honouring
+  Retry-After), pings a URL at most once per 10 minutes (in memory, or a shared store), and stays silent in tests and drills.
+- **Chat views (#812):** `ov-views` `chat(ref)` records a post in a room.
+- **Feed fallback avatars (#814):** they keep their colour and pick readable initials by luminance.
+
 ## 4.461.0 — 2026-12-16
 
 - **The theme try bar loads only while trying (#809):** the bar shown when a page is opened with `?ov-try=<theme>`

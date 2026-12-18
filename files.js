@@ -51,6 +51,8 @@ const BROWSER = Object.freeze([
     'ov-feed.js',           // one live feed (plan 5.1): kept rows, rows that slide in, merged repeats ×N, moving times (window.OVFeed)
     'ov-emotes.js',         // OpenVibe's emotes (plan 2.4): codes drawn as pictures in [data-ov-emotes], and the composer's OpenVibe row
     'ov-views.js',          // the two view counts (12-16): impressions, opens, previews, player heartbeats, counts and the real-numbers sheet; navbar.js loads it where a page has [data-ov-view]
+    'player-prefs.js',      // the one set of player choices (M25): captions, volume, speed, quality… local + account-synced (OVPlayerPrefs); players load it before their first frame
+    'ov-captions.js',       // captions drawn the same way in every player (M25): two-line rolling cards, speaker colours, sound descriptions, the CC language menu (OVCaptions)
     'ov-labels.js',         // content labels (L1): each viewer's show / blur / hide; navbar.js loads it when a page has [data-ov-labels]
     'ov-related.js',        // an item's relatives on the other OpenVibe sites (4.419.0, plan 10r c); navbar.js loads it when a page has [data-ov-related]
     'ov-forms.js',          // OpenVibe's own select (a menu on a computer, a sheet on a phone); navbar.js loads it when a page has a form control
@@ -69,6 +71,8 @@ const BROWSER = Object.freeze([
     'messages.js',          // Chat's two views: room lines and texting bubbles (openvibe-shared/messages)
     'ov-thread.js',         // one conversation UI (L55 C4): the drawer, search, composer, copy, streaming turns; markup from openvibe-shared/thread, drawn with thread.css
     'ov-composer.js',       // shared composer
+    'ov-color-picker.js',   // one colour picker for every site (S6; docs/forms.md)
+    'ov-timeline.js',     // the one seek control (4.463.0)
     'ov-picker.js',         // 4.264.0: OpenVibePicker, the animated picker for every choice (the composer loads it)
     'ov-stage.js',          // 4.309.0: OpenVibeStage, our product-demo kit (scripted beats, a cursor, a phone scene, Calm/Off, Pause)
     'ov-speak.js',          // 4.308.0: OpenVibeSpeak, answers read aloud (this device's voices or OpenVibe's; ov-session loads it)
@@ -136,6 +140,7 @@ const STYLES = Object.freeze([
     'quest.css',            // quest.js's card: the daily quest any site can show
     'kit.css',              // the OpenVibe Kit's look (kit.js / openvibe-shared/kit build the markup; docs/kit.md)
     'ov-forms.css',         // the look of ov-forms.js's select, the site-coloured checkboxes, switches and sliders, .ov-field (docs/forms.md)
+    'ov-color-picker.css',  // the colour picker's look (ov-color-picker.js)
     'ov-locker.css',        // ov-locker.js's look: the locked card, the locker sheets, the recovery kit (docs/locker.md)
     'ov-wallet.css',
     'ov-ai-choice.css',     // the model chip and its choice sheet (ov-ai-choice.js)

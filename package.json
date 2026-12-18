@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.461.0",
+  "version": "4.465.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -111,6 +111,8 @@
     "./ov-locker-core": "./ov-locker-core.js",
     "./ov-emotes": "./ov-emotes.js",
     "./ov-views": "./ov-views.js",
+    "./player-prefs": "./player-prefs.js",
+    "./ov-captions": "./ov-captions.js",
     "./ov-feed": "./ov-feed.js",
     "./ov-labels": "./ov-labels.js",
     "./ov-related": "./ov-related.js",
@@ -128,6 +130,7 @@
     "./release-update": "./release-update.js",
     "./release-watch": "./release-watch.js",
     "./seo": "./seo.js",
+    "./seo-types": "./seo-types.js",
     "./minify": "./minify.js",
     "./serve": "./serve.js",
     "./shell": "./shell.js",
@@ -172,6 +175,7 @@
     "./rooms": "./rooms.js",
     "./motion": "./motion.js",
     "./agent-layer": "./agent-layer.js",
+    "./agent-hospitality": "./agent-hospitality.js",
     "./thread": "./thread.js",
     "./messages": "./messages.js",
     "./ov-thread": "./ov-thread.js",
@@ -181,6 +185,8 @@
     "./ov-combo": "./ov-combo.js",
     "./ov-searchbox": "./ov-searchbox.js",
     "./ov-composer": "./ov-composer.js",
+    "./ov-color-picker": "./ov-color-picker.js",
+    "./ov-timeline": "./ov-timeline.js",
     "./ov-picker": "./ov-picker.js",
     "./ov-session": "./ov-session.js",
     "./ov-guest-ask": "./ov-guest-ask.js",
@@ -217,7 +223,7 @@
     "docs/vibes-pay.md"
   ],
   "scripts": {
-    "test": "node test/run.js",
+    "test": "node test/run.js && node scripts/navbar-gap-report.js",
     "audit:page-end": "node scripts/audit-page-end.js",
     "create-site": "node scripts/create-site.js",
     "size": "node scripts/size-report.js",

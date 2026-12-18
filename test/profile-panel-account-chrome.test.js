@@ -130,6 +130,36 @@ const profile = (username, display_name, subject, version = 1) => ({
         assert.strictEqual(spelling.after, 'ADA', 'a case-only edit repaints the panel name');
         assert.strictEqual(spelling.later, 'ADA', 'an older identity_version is ignored');
 
+        // 5. Switching accounts while the previous account's /auth/me is pending starts a new login generation:
+        //    the new render fetches its own session instead of reusing the previous account's pending response.
+        const switchRace = await p.evaluate(`(async () => {
+            const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+            const t = document.createElement('div'); t.id = 'switch'; t.hidden = true; t.setAttribute('data-ov-profile', 'me'); document.getElementById('out').appendChild(t);
+            window.__hold('me'); window.__hold('p:alice'); window.__hold('p:bob');
+            const oldAccount = OpenVibeProfilePanel.render(t, 'me');
+            await wait();
+            const before = (window.__held.get('me') || []).length;
+            window.dispatchEvent(new Event('openvibe-auth-changed'));
+            const newAccount = OpenVibeProfilePanel.render(t, 'me');
+            await wait();
+            const after = (window.__held.get('me') || []).length;
+            window.__held.get('me')[1]({ username: 'bob', subject_id: ${JSON.stringify(SUBB)}, identity_version: 1 });
+            await wait();
+            window.__reply('p:bob', ${JSON.stringify(profile('bob', 'BOB', SUBB))});
+            await newAccount;
+            const shown = t.querySelector('.ovpp-who b').textContent;
+            window.__reply('me', { username: 'alice', subject_id: ${JSON.stringify(SUBA)}, identity_version: 1 });
+            const oldResult = await oldAccount;
+            await wait();
+            return { before, after, shown, oldResult, afterLate: t.querySelector('.ovpp-who b').textContent, hasAlice: /alice/i.test(t.textContent) };
+        })()`);
+        assert.strictEqual(switchRace.before, 1, 'first account asks /auth/me once');
+        assert.strictEqual(switchRace.after, 2, 'a new account starts a fresh /auth/me instead of reusing the pending reply');
+        assert.strictEqual(switchRace.shown, 'BOB', 'the new account renders');
+        assert.strictEqual(switchRace.oldResult, null, 'the old account render is cancelled by the login generation');
+        assert.strictEqual(switchRace.afterLate, 'BOB', 'the old account reply never repaints over the new one');
+        assert.strictEqual(switchRace.hasAlice, false, 'nothing from the old account is shown');
+
         const mismatch = await p.evaluate(`(async () => {
             const t = document.createElement('div'); document.getElementById('out').appendChild(t);
             window.__hold('p:bad');

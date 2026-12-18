@@ -1,0 +1,945 @@
+'use strict';
+/**
+ * openvibe-shared/ov-timeline — the one seek control for a live stream (plan-dvr §4, M22, 12-17).
+ *
+ * One coordinate system (plan §1): every moment is a UTC wall-clock time in epoch milliseconds.
+ * The host feeds the control a timeline and a position; the control never guesses media time.
+ *
+ *   const tl = OpenVibeTimeline.create(el, {
+ *       timeline: {
+ *           start: 1765938000000,                       // the stream's first moment
+ *           ranges: [{ from, to, source? }, ...],       // what can be watched (ram | disk | earlier)
+ *           liveEdge: 1765941600000,                    // the newest watchable moment
+ *           windowEnd: 1765941900000,                   // optional: where the bar's scale ends (the tail past it is drawn apart)
+ *           markers: [{ at, label, kind? }, ...],       // D17 kinds: restart | chapter | highlight (+ clip | peak | topic | game | switch | mine)
+ *           chapters: [{ at, title }, ...],             // chapter starts (also drawn as chapter markers)
+ *           gaps: [{ from, to, reason? }, ...],         // optional: reasons for the gaps between ranges (restart | network | away | unavailable)
+ *           thumbs: { url, cols, rows, cellW, cellH, stepSec, from },  // hover sprite, one cell per stepSec
+ *           frames: { status, max_distance_ms, sheets, recent, frame_url_template },
+ *               // the frames index (frames-json-format-1217): times are ELAPSED ms on the
+ *               // media object, so the timeline's start must be the object's first moment.
+ *               // sheets are sprite tiles with per-tile at_ms (instant hover, preloaded near
+ *               // the pointer); recent holds individual frames near the live edge; the 640 px
+ *               // template still serves a paused hover. No frame within max_distance_ms in the
+ *               // same available range shows the time on the quiet glyph. thumbs/VTT parsing
+ *               // stays the fallback for external sources.
+ *       },
+ *       position: 1765940000000,
+ *       broadcastId: 'obj_…',             // the broadcast (Media object) id: resume position persists under it, not the part
+ *       skipGaps: true,                   // default: playing into a gap skips smoothly to the next part (onGapSkip fires)
+ *       gapCard: true,                    // default: the calm live "Back soon" card while the broadcast is interrupted
+ *       broadcast: { object_id, lifecycle: { state: 'live' | 'interrupted', interrupted_at }, gaps: [{ from_ms, to_ms, reason }] },
+ *       //   the D17 broadcast shape (Contracts 0.472.0), elapsed-ms gaps like frames; merged with gaps above
+ *       onGapSkip(gap, landedMs),         // optional
+ *       onSeek(atMs, how),                // 'scrub' | 'key' | 'button' | 'gap-skip'
+ *       onAction(action, atMs, extra),    // 'golive' | 'back10' | 'start' | 'share' (extra = url) | 'catchup' (extra = on)
+ *       shareUrl(atMs),                   // optional; default adds ?t=<ISO> to the page URL (plan §1)
+ *       thumbAt(atMs),                    // optional override: { url, x, y, w, h } in sprite px
+ *       mode: 'vod',                     // a finished recording: elapsed clocks, no Go live/Catch up
+ *       snapMs: 5000,                     // touch scrub snaps to a marker within this many ms
+ *   });
+ *   tl.setTimeline(next); tl.setPosition(ms); tl.seek(ms); tl.destroy();
+ *   const detach = tl.bindVideo(video, { startMs });   // a <video> adapter: currentTime <-> wall clock
+ *
+ * The bar draws the available ranges; gaps (restarts) are hatched and cannot be landed in — a seek into a
+ * gap pins to the nearest available edge (a forward seek lands on the next part); the not-yet-available
+ * tail past the newest range is dashed apart and never landable. Markers and chapters draw as ticks; the
+ * hover preview badges the nearest marker (kind + label) and names a gap it hovers in. `gapAt` and
+ * `onGapChange` tell the host when the playhead sits in a gap, for its reconnecting overlay. Hover (or a touch drag) shows the thumbnail and the wall-clock time; touch scrubbing
+ * snaps to markers. Controls: Start from the beginning, −10 s, catch-up at 1.1× until live, Go live, and
+ * share at this moment (the plan's ?t= form). Pure helpers (segments, snapping, labels) are exported for
+ * tests and for hosts that draw their own bar.
+ *
+ * Cost: pointer work is rAF-throttled to one paint; the playhead and the played fill move by transform/
+ * width on a handful of nodes (ranges and markers are rebuilt only when the timeline itself changes).
+ */
+(function (root) {
+    const CSS = `
+.ovtl { font: inherit; color: var(--text-primary, #e6edf7); box-sizing: border-box; }
+.ovtl *, .ovtl *::before, .ovtl *::after { box-sizing: border-box; }
+.ovtl-trackwrap { position: relative; padding: 74px 2px 0; }
+.ovtl-track { position: relative; height: 28px; margin: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted, #7386a3) 16%, transparent); cursor: pointer; touch-action: none; outline-offset: 4px; }
+.ovtl-track:focus-visible { outline: 2px solid var(--accent, #3b82f6); }
+.ovtl-seg { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); border-radius: 999px; overflow: hidden; }
+.ovtl-seg.is-range { background: color-mix(in srgb, var(--accent, #3b82f6) 26%, var(--bg-card, #131c2e)); }
+.ovtl-seg.is-range[data-source=ram] { background: color-mix(in srgb, var(--accent, #3b82f6) 38%, var(--bg-card, #131c2e)); }
+.ovtl-seg.is-gap { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--text-muted, #7386a3) 55%, transparent) 0 3px, transparent 3px 8px); height: 6px; opacity: .7; }
+.ovtl-seg.is-tail { background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--text-muted, #7386a3) 35%, transparent) 5px 6px); border: 1px dashed color-mix(in srgb, var(--text-muted, #7386a3) 60%, transparent); height: 8px; }
+.ovtl-fill { position: absolute; inset: 0 auto 0 0; width: 100%; background: linear-gradient(90deg, var(--accent-strong, var(--accent, #2563eb)), var(--accent-light, var(--accent, #3b82f6))); transform-origin: 0 50%; border-radius: 999px; }
+.ovtl-marker { position: absolute; top: 50%; width: 5px; height: 16px; margin-left: -2.5px; transform: translateY(-50%); border-radius: 3px; background: var(--text-secondary, #9fb2cc); pointer-events: none; }
+.ovtl-marker[data-kind=clip] { background: var(--accent, #3b82f6); }
+.ovtl-marker[data-kind=peak] { background: var(--warning, #e8a33d); }
+.ovtl-marker[data-kind=topic] { background: var(--info, #38bdf8); }
+.ovtl-marker[data-kind=mine] { background: #f472b6; }
+.ovtl-marker[data-kind=restart] { background: var(--warning, #e8a33d); }
+.ovtl-marker[data-kind=chapter] { background: var(--accent-strong, var(--accent, #2563eb)); height: 20px; }
+.ovtl-marker[data-kind=highlight] { background: var(--info, #38bdf8); height: 18px; }
+.ovtl-marker[data-kind=game] { background: var(--success, #34d399); }
+.ovtl-marker[data-kind=switch] { background: var(--text-secondary, #9fb2cc); }
+.ovtl-marker[data-kind=device] { background: var(--text-secondary, #9fb2cc); }
+.ovtl-preview-badge { display: none; margin-bottom: 5px; padding: 1px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); color: var(--accent, #3b82f6); font-size: 12px; font-weight: 800; letter-spacing: .02em; width: fit-content; }
+.ovtl-preview-badge:not(:empty) { display: inline-block; }
+.ovtl-head { position: absolute; top: 50%; width: 18px; height: 18px; margin-left: -9px; transform: translateY(-50%); border-radius: 50%; background: var(--accent, #3b82f6); border: 3px solid var(--bg-card, #131c2e); box-shadow: 0 2px 8px rgba(0,0,0,.45); pointer-events: none; transition: scale var(--ov-dur-1, .12s) ease; }
+.ovtl.is-scrubbing .ovtl-head { scale: 1.3; }
+.ovtl-preview { position: absolute; left: 0; bottom: calc(100% + 8px); width: 168px; margin-left: -84px; border-radius: 12px; overflow: hidden; background: var(--bg-card, #131c2e); border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); box-shadow: 0 18px 50px rgba(0,0,0,.4); opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))) scale(.97); pointer-events: none; transition: opacity var(--ov-dur-2, .16s) ease, transform var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2,.9,.3,1)); z-index: 3; }
+.ovtl-preview.is-show { opacity: 1; transform: none; }
+.ovtl-thumb { height: 94px; background-color: #0a0f1c; background-repeat: no-repeat; }
+.ovtl-thumb.is-empty { display: grid; place-items: center; background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); color: var(--text-muted, #7386a3); }
+.ovtl-thumb.is-empty svg { width: 34px; height: 34px; opacity: .55; }
+.ovtl-thumb:not(.is-empty) svg { display: none; }
+.ovtl-preview-t { padding: 6px 10px 8px; font-size: 12.5px; line-height: 1.35; }
+.ovtl-preview-t b { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ovtl-preview-t span { color: var(--text-muted, #7386a3); }
+.ovtl-times { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 6px 0; font-size: 12.5px; color: var(--text-muted, #7386a3); font-variant-numeric: tabular-nums; }
+.ovtl-behind { color: var(--warning-text, var(--warning, #e8a33d)); font-weight: 700; }
+.ovtl-behind.is-live { color: var(--danger-text, var(--danger, #f87171)); }
+.ovtl-controls { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.ovtl-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--border, #26344d) 75%, transparent); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); color: var(--text-primary, #e6edf7); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color var(--ov-dur-1, .12s) ease, transform var(--ov-dur-1, .12s) ease; }
+.ovtl-btn svg { width: 19px; height: 19px; flex: none; }
+.ovtl-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent); }
+.ovtl-btn:active:not(:disabled) { transform: scale(.97); }
+.ovtl-btn:disabled { opacity: .42; cursor: default; }
+.ovtl-btn[aria-pressed=true] { background: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); color: var(--on-accent, #fff); }
+.ovtl-btn.is-golive { margin-left: auto; }
+.ovtl-btn.is-golive:not(:disabled) { border-color: color-mix(in srgb, #f87171 60%, transparent); }
+.ovtl-dot { width: 8px; height: 8px; border-radius: 50%; background: #f87171; flex: none; }
+/* In a player the controls are compact icon buttons (tooltips carry the words); the labelled row is the
+   sheet/menu form (compact: false). Go live always keeps its word beside the dot. */
+.ovtl.is-compact .ovtl-btn .ovtl-btn-t { display: none; }
+.ovtl.is-compact .ovtl-btn.is-golive .ovtl-btn-t { display: inline; }
+.ovtl-btn.is-golive:disabled .ovtl-dot { background: var(--text-muted, #7386a3); }
+.ovtl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* The live gap card (M29): calm, holds the broadcast in place — no ending, no other stream offered. */
+.ovtl-gapcard { display: grid; gap: 2px; justify-items: center; text-align: center; padding: 14px 16px; margin: 0 4px 8px; border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); background: color-mix(in srgb, var(--text-primary, #e6edf7) 5%, var(--bg-card, #131c2e)); }
+.ovtl-gapcard[hidden] { display: none; }
+.ovtl-gapcard b { font-size: 15px; }
+.ovtl-gapcard-t { color: var(--text-secondary, #9fb2cc); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ovtl-gapcard-s { color: var(--text-muted, #7386a3); font-size: 12px; }
+html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, html[data-ov-motion=off] .ovtl-btn { transition: none; animation: none; }
+@media (max-width: 560px) {
+    .ovtl-preview { width: 150px; margin-left: -75px; }
+    .ovtl-thumb { height: 84px; }
+}
+`;
+    function styles() {
+        if (document.getElementById('ovt-timeline-css')) return;
+        const st = document.createElement('style');
+        st.id = 'ovt-timeline-css';
+        st.textContent = CSS;
+        (document.head || document.documentElement).appendChild(st);
+    }
+
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const pad2 = (n) => String(n).padStart(2, '0');
+
+    /** Wall-clock label: 07:40:12 in the viewer's own timezone. */
+    function clock(ms, withSeconds = true) {
+        const d = new Date(ms);
+        const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+        return withSeconds ? `${hm}:${pad2(d.getSeconds())}` : hm;
+    }
+
+    /** Elapsed since the window opened: 0:00, 12:34, 1:02:03. */
+    function elapsed(ms) {
+        const s = Math.max(0, Math.round(ms / 1000));
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+        return h ? `${h}:${pad2(m)}:${pad2(sec)}` : `${m}:${pad2(sec)}`;
+    }
+
+    /** How far behind the live edge a moment is: 0 → 'live'; else '12 min behind' / '45 s behind' / '2 h 5 min behind'. */
+    function behindLabel(posMs, liveEdgeMs) {
+        const s = Math.round((liveEdgeMs - posMs) / 1000);
+        if (s <= 1) return 'live';
+        if (s < 90) return `${s} s behind`;
+        const m = Math.round(s / 60);
+        if (m < 60) return `${m} min behind`;
+        const h = Math.floor(m / 60);
+        return `${h} h ${m % 60} min behind`;
+    }
+
+    // Endpoints must be real numbers: null/blank/boolean rows are malformed
+    // input, not zero (a null row used to throw, +null coerced to 0).
+    function numOrNull(v) {
+        if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+        if (typeof v === 'string') {
+            const t = v.trim();
+            if (!t || !/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return null;
+            const n = +t;
+            return Number.isFinite(n) ? n : null;
+        }
+        return null;
+    }
+
+    function normRanges(timeline) {
+        const rows = Array.isArray(timeline.ranges) ? timeline.ranges : [];
+        const ranges = rows.filter((r) => r && typeof r === 'object')
+            .map((r) => ({ from: numOrNull(r.from), to: numOrNull(r.to), source: r.source || '' }))
+            .filter((r) => r.from !== null && r.to !== null && r.to > r.from)
+            .sort((a, b) => a.from - b.from);
+        const merged = [];
+        for (const r of ranges) {
+            const last = merged[merged.length - 1];
+            if (last && r.from <= last.to) { if (r.to > last.to) last.to = r.to; }
+            else merged.push({ ...r });
+        }
+        return merged;
+    }
+
+    /**
+     * The bar's geometry from a timeline: the window, the watchable ranges, the gaps between them, and the
+     * not-yet-available tail (past the newest range, to windowEnd when the host draws the scale beyond the
+     * live edge). Pure: hosts and tests can draw the same bar elsewhere.
+     */
+    function segments(timeline) {
+        const t = timeline || {};
+        const ranges = normRanges(t);
+        const start = Number.isFinite(+t.start) ? +t.start : (ranges[0] ? ranges[0].from : 0);
+        const lastTo = ranges.length ? ranges[ranges.length - 1].to : start;
+        const liveEdge = Number.isFinite(+t.liveEdge) ? +t.liveEdge : lastTo;
+        const end = Math.max(lastTo, liveEdge, Number.isFinite(+t.windowEnd) ? +t.windowEnd : 0, start + 1);
+        const bc = (t.broadcast && typeof t.broadcast === 'object') ? t.broadcast : null;
+        const givenGaps = [...(Array.isArray(t.gaps) ? t.gaps : []), ...((bc && Array.isArray(bc.gaps)) ? bc.gaps : [])]
+            .filter((g) => g && typeof g === 'object')
+            .map((g) => {
+                const fromMs = numOrNull(g.from_ms);
+                const toMs = numOrNull(g.to_ms);
+                return {
+                    from: numOrNull(g.from) ?? (fromMs !== null ? start + fromMs : null),
+                    to: numOrNull(g.to) ?? (toMs !== null ? start + toMs : null),
+                    reason: g.reason || null,
+                };
+            })
+            .filter((g) => g.from !== null && g.to !== null && g.to > g.from);
+        const gaps = [];
+        let cursor = start;
+        for (const r of ranges) {
+            if (r.from > cursor) {
+                const hit = givenGaps.find((g) => g.from <= r.from && g.to >= r.from && g.from >= cursor - 1) || givenGaps.find((g) => Math.abs(g.from - cursor) <= 1);
+                gaps.push({ from: cursor, to: r.from, ...(hit && hit.reason ? { reason: hit.reason } : {}) });
+            }
+            cursor = Math.max(cursor, r.to);
+        }
+        // Authoritative gaps past the last range (a broadcast interrupted after its newest part):
+        // they are real gaps on the bar, not tail — the live edge sits inside one while down.
+        for (const g of givenGaps) {
+            if (g.from >= cursor - 1 && g.to > cursor) gaps.push({ from: Math.max(g.from, cursor), to: g.to, ...(g.reason ? { reason: g.reason } : {}) });
+        }
+        const tail = end > lastTo ? { from: lastTo, to: end } : null;
+        let interrupted = null;
+        if (bc && bc.lifecycle && bc.lifecycle.state === 'interrupted') {
+            const atMs = Date.parse(bc.lifecycle.interrupted_at || '');
+            interrupted = { at: Number.isFinite(atMs) ? atMs : lastTo, reason: (gaps.length && gaps[gaps.length - 1].reason) || 'unknown' };
+        }
+        return { start, end, liveEdge, ranges, gaps, tail, broadcastId: bc && bc.object_id != null ? String(bc.object_id) : null, interrupted };
+    }
+
+    /** Is this moment watchable in the segments? The tail and the gaps are not. */
+    function seekable(seg, at) {
+        return seg.ranges.some((r) => at >= r.from && at <= r.to);
+    }
+
+    /**
+     * Pin a moment to where it can actually be watched: inside a gap → the nearer edge (or, with a
+     * direction, the edge the seek came from — forward across a gap lands on the next part, back
+     * lands on the part before it); in the tail → the live edge.
+     */
+    function pinSeekable(seg, at, dir = 0) {
+        // No ranges at all (missing, invalid, or a snapshot confirming nothing watchable yet):
+        // nowhere to land but the start — never a moment invented inside the tail (batch 7).
+        if (!seg.ranges.length) return seg.start;
+        if (seekable(seg, at)) return at;
+        if (dir > 0) { const n = seg.ranges.find((r) => r.from >= at); if (n) return n.from; }
+        if (dir < 0) { const prev = [...seg.ranges].reverse().find((r) => r.to <= at); if (prev) return prev.to; }
+        let best = null, bestD = Infinity;
+        for (const r of seg.ranges) for (const edge of [r.from, r.to]) {
+            const d = Math.abs(edge - at);
+            if (d < bestD) { bestD = d; best = edge; }
+        }
+        return clamp(best, seg.start, Math.max(seg.liveEdge, best));
+    }
+
+    /** The gap a moment sits in ({from, to, reason}), or null when it is watchable. */
+    function gapAt(seg, at) {
+        if (!seg || !Number.isFinite(+at)) return null;
+        return (seg.gaps || []).find((g) => +at >= g.from && +at < g.to) || null;
+    }
+
+    /**
+     * The live interruption a viewer is sitting in, if any ({ at, reason }): the broadcast's own
+     * interrupted state when the snapshot carries it, else a gap that runs to the live edge with
+     * nothing watchable after it. Null while the stream is up (or in a sealed VOD gap mid-recording,
+     * which the host's mode decides — this helper only reads geometry + lifecycle).
+     */
+    function liveGap(seg) {
+        if (!seg) return null;
+        if (seg.interrupted) return { at: seg.interrupted.at, reason: seg.interrupted.reason || 'unknown' };
+        const g = gapAt(seg, seg.liveEdge - 1) || gapAt(seg, seg.liveEdge);
+        if (g && g.to >= seg.liveEdge - 1 && !seekable(seg, seg.liveEdge)) return { at: g.from, reason: g.reason || 'unknown' };
+        return null;
+    }
+
+    const GAP_REASONS = { restart: 'Stream restarted', network: 'Network lost', away: 'Unreachable', unavailable: 'No recording there' };
+    const LIVE_GAP_REASONS = { restart: 'the stream restarted', network: 'the connection dropped', away: 'the streamer stepped away', unknown: 'the stream was interrupted' };
+    function agoText(ms) {
+        const s = Math.max(0, Math.round(ms / 1000));
+        if (s < 60) return `${s} s`;
+        const m = Math.floor(s / 60);
+        return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+    }
+    const MARKER_BADGES = {
+        restart: 'Restart', chapter: 'Chapter', highlight: 'Highlight', gap: 'Gap', topic: 'Topic',
+        game: 'Game', switch: 'Device switch', device: 'Device switch', clip: 'Clip', peak: 'Peak', mine: 'Marker',
+    };
+    /** The badge word for a marker kind (unknown kinds pass through, capitalised). */
+    function markerBadge(kind) {
+        const k = String(kind || '').toLowerCase();
+        return MARKER_BADGES[k] || (k ? `${k[0].toUpperCase()}${k.slice(1)}` : '');
+    }
+
+    /**
+     * Host markers + chapters as one sorted marker list (M27, D17): markers are wall-clock `at`
+     * (or elapsed `at_ms` against the timeline start, as Media's snapshot hands them); chapters
+     * ({at|at_ms|from_ms, title|label}) become chapter markers. Duplicates (same moment, kind and
+     * label) collapse; everything unreadable is dropped.
+     */
+    function normMarkers(timeline) {
+        const t = timeline || {};
+        const start = segments(t).start;
+        const one = (m, kindDflt) => {
+            if (!m || typeof m !== 'object') return null;
+            let at = Number.isFinite(+m.at) ? +m.at : NaN;
+            if (!Number.isFinite(at)) {
+                const elv = Number.isFinite(+m.at_ms) ? +m.at_ms : (Number.isFinite(+m.from_ms) ? +m.from_ms : NaN);
+                if (Number.isFinite(elv)) at = start + elv;
+            }
+            if (!Number.isFinite(at)) return null;
+            const label = String(m.label || m.title || '').trim();
+            const kind = String(m.kind || kindDflt || '').toLowerCase();
+            return { at, ...(label ? { label } : {}), ...(kind ? { kind } : {}), ...(m.id ? { id: String(m.id) } : {}) };
+        };
+        const out = [];
+        const seen = new Set();
+        const push = (m) => { if (!m) return; const k = `${m.at}|${m.kind || ''}|${m.label || ''}`; if (seen.has(k)) return; seen.add(k); out.push(m); };
+        for (const m of t.markers || []) push(one(m));
+        for (const c of t.chapters || []) push(one(c, 'chapter'));
+        return out.sort((a, b) => a.at - b.at);
+    }
+
+    /**
+     * The small timeline card for a chat/replay event (M27): quiet words for the moment, or null
+     * when the event is ordinary chat (messages, reactions and deletions never become cards).
+     * Grouping and hiding are the host's (Chat replay); this only names the moment.
+     */
+    function cardFor(ev) {
+        if (!ev || typeof ev !== 'object') return null;
+        const kind = String(ev.kind || '').toLowerCase();
+        const text = String(ev.title || ev.label || ev.text || '').trim();
+        if (kind === 'quiet_resume') {
+            const ms = Number(ev.gap_ms ?? ev.duration_ms);
+            return { kind, title: 'Back', body: Number.isFinite(ms) && ms > 0 ? `Back after ${elapsed(ms)}` : 'Back' };
+        }
+        if (kind === 'restart') return { kind, title: 'Stream restarted', body: text || undefined };
+        if (kind === 'chapter') return { kind, title: 'Chapter', body: text || undefined };
+        if (kind === 'highlight') return { kind, title: 'Highlight', body: text || undefined };
+        if (kind === 'gap') return { kind, title: 'Gap', body: (ev.reason && GAP_REASONS[ev.reason]) || text || undefined };
+        if (kind === 'switch' || kind === 'device') return { kind, title: 'Switched device', body: text || 'Switched to phone' };
+        if (kind === 'topic') return { kind, title: 'Topic', body: text || undefined };
+        if (kind === 'game') return { kind, title: 'Game', body: text || undefined };
+        return null;
+    }
+
+    /** The marker a scrub is within radius of, or null. Touch scrubbing snaps to it (haptic-style). */
+    function snapTo(at, markers, radiusMs) {
+        let best = null, bestD = Infinity;
+        for (const m of markers || []) {
+            const d = Math.abs(m.at - at);
+            if (d <= radiusMs && d < bestD) { bestD = d; best = m; }
+        }
+        return best;
+    }
+
+    /** Sprite cell for a moment: index by stepSec from thumbs.from, row-major over cols×rows. */
+    function thumbCell(thumbs, at) {
+        if (!thumbs || !thumbs.url) return null;
+        const step = (thumbs.stepSec || 10) * 1000;
+        const from = Number.isFinite(+thumbs.from) ? +thumbs.from : at;
+        const i = Math.max(0, Math.floor((at - from) / step));
+        const cols = thumbs.cols || 1;
+        const cx = i % cols, cy = Math.floor(i / cols);
+        return { url: thumbs.url, x: cx * (thumbs.cellW || 160), y: cy * (thumbs.cellH || 90), w: thumbs.cellW || 160, h: thumbs.cellH || 90 };
+    }
+
+    /**
+     * The nearest frame in a frames index for an elapsed moment (frames-json-format-1217).
+     * Candidates are every sheet tile and every recent frame; the winner is the closest in
+     * time, ties go to the earlier frame, and it must lie within max_distance_ms AND in the
+     * same available range as the moment (a frame across a gap never illustrates it).
+     * rangesElapsed is [{ from, to }] in elapsed ms; omit it to allow any candidate.
+     * Returns { at, kind: 'sheet', url, x, y, w, h, cols, rows } or { at, kind: 'frame', url } or null.
+     */
+    function frameFor(frames, atMs, rangesElapsed) {
+        if (!frames || !Number.isFinite(+atMs)) return null;
+        const t = +atMs;
+        const ranges = (rangesElapsed || [])
+            .filter((r) => r && Number.isFinite(+r.from) && Number.isFinite(+r.to))
+            .map((r) => ({ from: +r.from, to: +r.to }));
+        const home = ranges.find((r) => t >= r.from && t <= r.to) || null;
+        if (ranges.length && !home) return null;
+        const maxD = Number.isFinite(+frames.max_distance_ms) && +frames.max_distance_ms >= 0 ? +frames.max_distance_ms : 10000;
+        let best = null;
+        const consider = (cand) => {
+            if (!Number.isFinite(cand.at)) return;
+            if (home && (cand.at < home.from || cand.at > home.to)) return;
+            const d = Math.abs(cand.at - t);
+            if (!best || d < best.d || (d === best.d && cand.at < best.at)) best = { ...cand, d };
+        };
+        for (const sh of frames.sheets || []) {
+            if (!sh || !sh.url) continue;
+            const cols = +sh.cols > 0 ? +sh.cols : 1;
+            const tw = +sh.tile_w > 0 ? +sh.tile_w : 160;
+            const th = +sh.tile_h > 0 ? +sh.tile_h : 90;
+            for (const tile of sh.tiles || []) {
+                const idx = Number.isFinite(+tile.index) ? +tile.index : 0;
+                consider({ at: +tile.at_ms, kind: 'sheet', url: sh.url, x: (idx % cols) * tw, y: Math.floor(idx / cols) * th, w: tw, h: th, cols, rows: +sh.rows > 0 ? +sh.rows : 1 });
+            }
+        }
+        for (const fr of frames.recent || []) {
+            if (fr && fr.url) consider({ at: +fr.at_ms, kind: 'frame', url: fr.url });
+        }
+        return best && best.d <= maxD ? best : null;
+    }
+
+    /** The 640 px still URL for a paused/large preview: the template at the nearest frame's own moment. */
+    function frameUrlFor(frames, atMs, rangesElapsed) {
+        if (!frames || !frames.frame_url_template) return null;
+        const f = frameFor(frames, atMs, rangesElapsed);
+        if (!f) return null;
+        return String(frames.frame_url_template).replace(/\{at_ms\}/g, String(Math.round(f.at)));
+    }
+
+    /** The share-at-this-moment link (plan §1): the page URL with ?t=<ISO instant>, an existing t replaced. */
+    function shareUrlFor(atMs, base) {
+        const url = new URL(base || (typeof location !== 'undefined' ? location.href : 'https://openvibe.live/'));
+        const iso = new Date(atMs).toISOString();
+        url.searchParams.set('t', iso);
+        url.hash = '';
+        return url.toString().replace(encodeURIComponent(iso), iso);
+    }
+
+    const ICONS = {
+        start: '<path d="M3.8 12.1a8.3 8.3 0 1 0 2.5-5.9L3.8 8.5M3.8 4.2v4.2h4.2M12 7.9v4.3l3.1 1.9"/>',
+        back: '<path d="M11 5.5 5.5 12 11 18.5M19 5.5 13.5 12 19 18.5"/>',
+        fast: '<path d="M4 6.4v11.2L11.6 12ZM13.1 6.4v11.2L20.7 12Z"/>',
+        share: '<path d="M20 4 3.5 10.8l6.6 3.1 3.1 6.6Z"/><path d="M10.1 13.9l9.9-9.9"/>',
+    };
+    const svg = (paths, size = 19) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+    function fixture(now = Date.now()) {
+        const start = now - 47 * 60 * 1000;
+        const gapFrom = start + 18 * 60 * 1000, gapTo = gapFrom + 3 * 60 * 1000;
+        const liveEdge = now - 4000;
+        return {
+            start,
+            ranges: [
+                { from: start, to: gapFrom, source: 'disk' },
+                { from: gapTo, to: liveEdge - 5 * 60 * 1000, source: 'earlier' },
+                { from: liveEdge - 4 * 60 * 1000, to: liveEdge, source: 'ram' },
+            ],
+            liveEdge,
+            windowEnd: liveEdge + 90 * 1000,
+            markers: [
+                { at: start + 6 * 60 * 1000, label: 'Welcome back intro', kind: 'topic' },
+                { at: start + 12 * 60 * 1000, label: 'Chat peak', kind: 'peak' },
+                { at: gapTo, label: 'Back after the restart', kind: 'restart' },
+                { at: gapTo + 4 * 60 * 1000, label: 'Clip: the comeback', kind: 'clip' },
+                { at: liveEdge - 2 * 60 * 1000, label: 'My marker', kind: 'mine' },
+            ],
+            chapters: [
+                { at: start + 6 * 60 * 1000, title: 'Welcome back' },
+                { at: gapTo + 4 * 60 * 1000, title: 'The comeback' },
+                { at: liveEdge - 9 * 60 * 1000, title: 'Q and A' },
+            ],
+            gaps: [{ from: gapFrom, to: gapTo, reason: 'restart' }],
+            thumbs: { url: '', cols: 12, rows: 8, cellW: 160, cellH: 90, stepSec: 30, from: start },
+            frames: {
+                status: 'ready',
+                max_distance_ms: 45000,
+                sheets: [{
+                    url: '/frames/demo-s000.webp', from_ms: 0, to_ms: liveEdge - start,
+                    cols: 12, rows: 8, tile_w: 160, tile_h: 90,
+                    tiles: Array.from({ length: 96 }, (_, i) => ({ index: i, at_ms: i * 30000 })),
+                }],
+                recent: [
+                    { at_ms: liveEdge - start - 30000, url: '/frames/demo-recent-1.webp' },
+                    { at_ms: liveEdge - start - 5000, url: '/frames/demo-recent-2.webp' },
+                ],
+                frame_url_template: '/frames/demo-image?at_ms={at_ms}',
+            },
+        };
+    }
+
+    function create(host, opts = {}) {
+        styles();
+        const labels = {
+            start: 'Start from the beginning', back10: 'Back 10 seconds', catchup: 'Catch up', golive: 'Go live',
+            share: 'Share at this moment', seek: 'Seek', live: 'Live', behind: null,
+            ...(opts.labels || {}),
+        };
+        let seg = segments(opts.timeline || {});
+        let markers = normMarkers(opts.timeline || {});
+        let lastGapKey = null;
+        let thumbs = (opts.timeline && opts.timeline.thumbs) || null;
+        let frames = (opts.timeline && opts.timeline.frames) || opts.frames || null;
+        let boundVideo = null;
+        const preloaded = new Set();
+        let broadcastId = opts.broadcastId != null ? String(opts.broadcastId) : (seg.broadcastId || null);
+        const storedPos = (() => {
+            if (!broadcastId) return null;
+            try { const v = +localStorage.getItem(`ovt-pos:${broadcastId}`); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; }
+        })();
+        let position = clamp(Number.isFinite(+opts.position) ? +opts.position : (storedPos != null && seekable(seg, storedPos) ? storedPos : seg.liveEdge), seg.start, Math.max(seg.liveEdge, seg.start));
+        let saveAt = 0;
+        function savePosition(force = false) {
+            if (!broadcastId) return;
+            try {
+                if (position >= seg.liveEdge - 2000) { localStorage.removeItem(`ovt-pos:${broadcastId}`); return; }
+                const now = Date.now();
+                if (force || now - saveAt >= 5000) { saveAt = now; localStorage.setItem(`ovt-pos:${broadcastId}`, String(Math.round(position))); }
+            } catch { /* private mode: resume is a courtesy, never a fault */ }
+        }
+        let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false;
+        const seekHooks = [];
+
+        const root = el('div', 'ovtl' + (opts.compact === false ? '' : ' is-compact'));
+        const wrap = el('div', 'ovtl-trackwrap');
+        const track = el('div', 'ovtl-track');
+        track.setAttribute('role', 'slider');
+        track.setAttribute('tabindex', '0');
+        track.setAttribute('aria-label', labels.seek);
+        const preview = el('div', 'ovtl-preview');
+        preview.setAttribute('aria-hidden', 'true');
+        const thumbEl = el('div', 'ovtl-thumb is-empty', '');
+        thumbEl.innerHTML = svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 9.5h18M3 14.5h18M7.5 5v14M16.5 5v14"/>', 34);
+        const pTitle = el('b');
+        const pBadge = el('span', 'ovtl-preview-badge');
+        const pSub = el('span');
+        const pText = el('div', 'ovtl-preview-t');
+        pBadge.style.display = '';
+        pText.append(pBadge, pTitle, pSub);
+        preview.append(thumbEl, pText);
+        const times = el('div', 'ovtl-times');
+        const tStart = el('span', 'ovtl-t0');
+        const tBehind = el('span', 'ovtl-behind');
+        const tEnd = el('span', 'ovtl-t1');
+        times.append(tStart, tBehind, tEnd);
+        const controls = el('div', 'ovtl-controls');
+        const mkBtn = (cls, icon, text, title) => {
+            const b = el('button', `ovtl-btn ${cls}`);
+            b.type = 'button';
+            b.setAttribute('aria-label', title);
+            b.title = text;
+            if (icon) b.insertAdjacentHTML('beforeend', svg(ICONS[icon]));
+            const s = el('span', 'ovtl-btn-t', text);
+            b.appendChild(s);
+            return b;
+        };
+        const btnStart = mkBtn('', 'start', labels.start, labels.start);
+        const btnBack = mkBtn('', 'back', '−10s', labels.back10);
+        const btnCatch = mkBtn('', 'fast', `${labels.catchup} 1.1×`, `${labels.catchup} at 1.1× until live`);
+        btnCatch.setAttribute('aria-pressed', 'false');
+        const btnLive = mkBtn('is-golive', null, labels.golive, labels.golive);
+        btnLive.querySelector('.ovtl-btn-t').before(el('span', 'ovtl-dot'));
+        const btnShare = mkBtn('', 'share', 'Share', labels.share);
+        controls.append(btnStart, btnBack, btnCatch, btnLive, btnShare);
+        const vod = opts.mode === 'vod';
+        if (vod) { btnCatch.style.display = 'none'; btnLive.style.display = 'none'; }
+        wrap.append(preview, track, times);
+        root.append(wrap, controls);
+        host.appendChild(root);
+
+        // The live "Back soon" card (M29): calm, in place, offering nothing else — the broadcast is
+        // held, never ended, while its next part is missing. Hidden unless the stream is down.
+        const gapCard = el('div', 'ovtl-gapcard');
+        gapCard.hidden = true;
+        gapCard.setAttribute('aria-live', 'polite');
+        const gcText = el('span', 'ovtl-gapcard-t');
+        gapCard.append(el('b', '', 'Back soon'), gcText, el('span', 'ovtl-gapcard-s', 'This stream will continue right here when it returns.'));
+        root.insertBefore(gapCard, wrap);
+        let liveOverride;   // undefined: derive from the timeline; null: forced up; {at, reason}: forced down
+        let gapTimer = null;
+        function paintGapCard() {
+            const st = (opts.gapCard === false || opts.mode === 'vod') ? null : (liveOverride !== undefined ? liveOverride : liveGap(seg));
+            if (!st) {
+                gapCard.hidden = true;
+                root.classList.remove('is-live-gap');
+                if (gapTimer) { clearInterval(gapTimer); gapTimer = null; }
+                return;
+            }
+            gcText.textContent = `Dropped ${agoText(Date.now() - st.at)} ago \u00b7 ${LIVE_GAP_REASONS[st.reason] || LIVE_GAP_REASONS.unknown}`;
+            gapCard.hidden = false;
+            root.classList.add('is-live-gap');
+            if (!gapTimer) gapTimer = setInterval(paintGapCard, 15000);
+        }
+
+        const pct = (at) => ((clamp(at, seg.start, seg.end) - seg.start) / Math.max(1, seg.end - seg.start)) * 100;
+        const atForPct = (p) => seg.start + (clamp(p, 0, 100) / 100) * (seg.end - seg.start);
+
+        let segEls = [], fillEls = [], head = null;
+        function drawSegments() {
+            for (const n of track.querySelectorAll('.ovtl-seg,.ovtl-marker,.ovtl-head')) n.remove();
+            segEls = []; fillEls = [];
+            const put = (cls, from, to, attrs = {}) => {
+                const d = el('div', `ovtl-seg ${cls}`);
+                d.style.left = `${pct(from)}%`;
+                d.style.width = `${Math.max(0, pct(to) - pct(from))}%`;
+                for (const [k, v] of Object.entries(attrs)) d.dataset[k] = v;
+                track.appendChild(d);
+                segEls.push({ el: d, from, to });
+                return d;
+            };
+            const base = el('div', 'ovtl-seg is-gap');
+            base.style.left = '0%'; base.style.width = '100%';
+            track.appendChild(base);
+            for (const r of seg.ranges) {
+                const d = put('is-range', r.from, r.to, r.source ? { source: r.source } : {});
+                const fill = el('div', 'ovtl-fill');
+                d.appendChild(fill);
+                fillEls.push({ el: fill, from: r.from, to: r.to });
+            }
+            for (const g of seg.gaps) put('is-gap', g.from, g.to);
+            if (seg.tail) put('is-tail', seg.tail.from, seg.tail.to);
+            for (const m of markers) {
+                const tick = el('span', 'ovtl-marker');
+                tick.style.left = `${pct(m.at)}%`;
+                if (m.kind) tick.dataset.kind = m.kind;
+                if (m.label) tick.title = m.label;
+                track.appendChild(tick);
+            }
+            head = el('div', 'ovtl-head');
+            track.appendChild(head);
+            tStart.textContent = '0:00';
+            tEnd.textContent = vod ? elapsed(seg.liveEdge - seg.start) : labels.live;
+        }
+
+        function paintPosition() {
+            const at = scrubbing && scrubAt != null ? scrubAt : position;
+            if (head) head.style.left = `${pct(at)}%`;
+            for (const f of fillEls) {
+                const k = clamp((at - f.from) / Math.max(1, f.to - f.from), 0, 1);
+                f.el.style.transform = `scaleX(${k})`;
+            }
+            const behind = seg.liveEdge - at;
+            tBehind.textContent = vod
+                ? (behind <= 1000 ? '' : `${elapsed(behind)} left`)
+                : (behind <= 1000 ? labels.live : behindLabel(at, seg.liveEdge));
+            tBehind.classList.toggle('is-live', !vod && behind <= 1000);
+            track.setAttribute('aria-valuemin', String(seg.start));
+            track.setAttribute('aria-valuemax', String(seg.liveEdge));
+            track.setAttribute('aria-valuenow', String(Math.round(at)));
+            track.setAttribute('aria-valuetext', vod
+                ? `${elapsed(at - seg.start)} of ${elapsed(seg.liveEdge - seg.start)}`
+                : `${clock(at)}, ${behindLabel(at, seg.liveEdge)}`);
+            btnLive.disabled = behind <= 1000;
+            btnCatch.disabled = behind <= 1000;
+            if (catchUp && behind <= 1000) setCatchUp(false);
+            const first = seg.ranges[0];
+            btnStart.disabled = !first || at <= first.from + 250;
+            paintGapCard();
+            if (boundVideo && !boundVideo.paused && !scrubbing) savePosition();
+            const gap = gapAt(seg, at);
+            const gapKey = gap ? `${gap.from}:${gap.to}:${gap.reason || ''}` : '';
+            root.classList.toggle('is-in-gap', !!gap);
+            if (gapKey !== lastGapKey) {
+                lastGapKey = gapKey;
+                if (opts.onGapChange) { try { opts.onGapChange(gap); } catch { /* a host hook must not break the paint */ } }
+            }
+        }
+
+        function emitSeek(at, how) {
+            // No watchable range (empty or all-invalid snapshot): seeking has nowhere to land —
+            // suppress the callback entirely instead of dispatching one at seg.start (M28 re-check).
+            if (!seg.ranges.length) return position;
+            const dir = at > position ? 1 : at < position ? -1 : 0;
+            const pinned = pinSeekable(seg, at, dir);
+            position = pinned;
+            savePosition(true);
+            if (opts.onSeek) opts.onSeek(pinned, how);
+            for (const h of seekHooks) { try { h(pinned, how); } catch { /* a host hook must not break the seek */ } }
+            paintPosition();
+            return pinned;
+        }
+
+        function setCatchUp(on) {
+            catchUp = !!on;
+            btnCatch.setAttribute('aria-pressed', catchUp ? 'true' : 'false');
+            if (opts.onAction) opts.onAction('catchup', position, catchUp);
+        }
+
+        btnLive.addEventListener('click', () => { emitSeek(seg.liveEdge, 'button'); if (opts.onAction) opts.onAction('golive', position); });
+        btnBack.addEventListener('click', () => { emitSeek(position - 10000, 'button'); if (opts.onAction) opts.onAction('back10', position); });
+        btnStart.addEventListener('click', () => { const f = seg.ranges[0]; if (f) emitSeek(f.from, 'button'); if (opts.onAction) opts.onAction('start', position); });
+        btnCatch.addEventListener('click', () => { if (!btnCatch.disabled) setCatchUp(!catchUp); });
+        btnShare.addEventListener('click', async () => {
+            const url = opts.shareUrl ? opts.shareUrl(position) : shareUrlFor(position);
+            if (opts.onShare) opts.onShare(url, position);
+            else if (navigator.clipboard && navigator.clipboard.writeText) {
+                try {
+                    await navigator.clipboard.writeText(url);
+                    const s = btnShare.querySelector('.ovtl-btn-t');
+                    const was = s.textContent;
+                    s.textContent = 'Link copied';
+                    setTimeout(() => { s.textContent = was; }, 1600);
+                } catch { /* the host owns failures; the action still reports */ }
+            }
+            if (opts.onAction) opts.onAction('share', position, url);
+        });
+
+        function rangesElapsed() {
+            return seg.ranges.map((r) => ({ from: r.from - seg.start, to: r.to - seg.start }));
+        }
+        function previewCell(at, large) {
+            if (opts.thumbAt) return opts.thumbAt(at);
+            if (frames) {
+                const elMs = at - seg.start;
+                if (large) {
+                    const u = frameUrlFor(frames, elMs, rangesElapsed());
+                    if (u) return { url: u, cover: true };
+                }
+                return frameFor(frames, elMs, rangesElapsed());
+            }
+            return thumbCell(thumbs, at);
+        }
+        // Sheets near the pointer preload once each, so hovering never waits and never storms:
+        // the sheet holding the moment and its two neighbours, plus recent frames within reach.
+        function preloadAround(elapsedMs) {
+            if (!frames || destroyed) return;
+            const sheets = (frames.sheets || []).filter((sh) => sh && sh.url);
+            if (sheets.length) {
+                let idx = sheets.findIndex((sh) => elapsedMs >= +sh.from_ms && elapsedMs <= +sh.to_ms);
+                if (idx < 0) {
+                    let bd = Infinity; idx = 0;
+                    sheets.forEach((sh, i) => {
+                        const d = Math.abs((+sh.from_ms + +sh.to_ms) / 2 - elapsedMs);
+                        if (d < bd) { bd = d; idx = i; }
+                    });
+                }
+                for (const j of [idx - 1, idx, idx + 1]) {
+                    const sh = sheets[j];
+                    if (sh && !preloaded.has(sh.url)) { preloaded.add(sh.url); const im = new Image(); im.src = sh.url; }
+                }
+            }
+            const maxD = Number.isFinite(+frames.max_distance_ms) ? +frames.max_distance_ms : 10000;
+            for (const fr of frames.recent || []) {
+                if (fr && fr.url && Math.abs(+fr.at_ms - elapsedMs) <= maxD && !preloaded.has(fr.url)) {
+                    preloaded.add(fr.url); const im = new Image(); im.src = fr.url;
+                }
+            }
+        }
+        function showPreview(at, xPx, large) {
+            const inTail = seg.tail && at > seg.tail.from;
+            const cell = inTail ? null : previewCell(at, large);
+            if (cell && cell.url) {
+                thumbEl.classList.remove('is-empty');
+                const dispW = thumbEl.clientWidth || 168;
+                if (cell.cover || cell.kind === 'frame') {
+                    thumbEl.style.backgroundImage = `url("${cell.url}")`;
+                    thumbEl.style.backgroundSize = 'cover';
+                    thumbEl.style.backgroundPosition = '50% 50%';
+                    thumbEl.style.backgroundPositionX = '';
+                    thumbEl.style.backgroundPositionY = '';
+                } else {
+                    const scale = dispW / (cell.w || 160);
+                    const cols = cell.cols || (thumbs ? thumbs.cols : 1), rows = cell.rows || (thumbs ? thumbs.rows : 1);
+                    thumbEl.style.backgroundImage = `url("${cell.url}")`;
+                    thumbEl.style.backgroundSize = `${Math.round(cols * dispW)}px ${Math.round(rows * scale * (cell.h || 90))}px`;
+                    thumbEl.style.backgroundPosition = '';
+                    thumbEl.style.backgroundPositionX = `${-cell.x * scale}px`;
+                    thumbEl.style.backgroundPositionY = `${-cell.y * scale}px`;
+                }
+                thumbEl.style.display = '';
+                if (frames) preloadAround(at - seg.start);
+            } else {
+                thumbEl.style.backgroundImage = '';
+                thumbEl.style.backgroundSize = '';
+                thumbEl.style.backgroundPosition = '';
+                thumbEl.style.backgroundPositionX = '';
+                thumbEl.style.backgroundPositionY = '';
+                thumbEl.classList.add('is-empty');
+                thumbEl.style.display = 'grid';
+            }
+            const nearMarker = snapTo(at, markers, opts.snapMs || 5000);
+            const hoverGap = gapAt(seg, at);
+            if (hoverGap) {
+                pBadge.textContent = markerBadge('gap');
+                pTitle.textContent = vod ? elapsed(at - seg.start) : clock(at);
+                pSub.textContent = `${(hoverGap.reason && GAP_REASONS[hoverGap.reason]) || 'Gap in the stream'} · ${elapsed(hoverGap.to - hoverGap.from)}`;
+            } else {
+                const badge = nearMarker ? markerBadge(nearMarker.kind || (nearMarker.label ? '' : 'highlight')) : '';
+                pBadge.textContent = badge;
+                if (vod) {
+                    pTitle.textContent = elapsed(at - seg.start);
+                    pSub.textContent = nearMarker && nearMarker.label ? nearMarker.label : `${elapsed(at - seg.start)} of ${elapsed(seg.liveEdge - seg.start)}`;
+                } else {
+                    pTitle.textContent = clock(at);
+                    pSub.textContent = `${elapsed(at - seg.start)} · ${inTail ? 'Not recorded yet' : nearMarker && nearMarker.label ? nearMarker.label : behindLabel(at, seg.liveEdge)}`;
+                }
+            }
+            const r = wrap.getBoundingClientRect();
+            const x = clamp(xPx, 92, Math.max(92, r.width - 92));
+            preview.style.left = `${x}px`;
+            preview.classList.add('is-show');
+        }
+        function hidePreview() { preview.classList.remove('is-show'); }
+
+        let raf = 0, pendingX = null, pendingPointer = null;
+        function schedulePaint(xPx, pointer) {
+            pendingX = xPx; pendingPointer = pointer;
+            if (raf) return;
+            raf = requestAnimationFrame(() => {
+                raf = 0;
+                if (destroyed) return;
+                const x = pendingX, pointerType = pendingPointer;
+                const r = track.getBoundingClientRect();
+                if (!r.width) return;
+                let at = atForPct(((x - r.left) / r.width) * 100);
+                let snapped = null;
+                if (scrubbing) {
+                    // A snap you have to hit within a second of time is no snap on a phone (5 s is under a
+                    // pixel of track): the radius is the wider of snapMs and 14 px of the track.
+                    const radius = Math.max(opts.snapMs || 5000, ((seg.end - seg.start) * 14) / Math.max(1, r.width));
+                    snapped = snapTo(at, markers, radius);
+                    if (snapped) at = snapped.at;
+                    if (pointerType === 'touch' && snapped !== snappedTo && navigator.vibrate) navigator.vibrate(6);
+                    snappedTo = snapped;
+                    scrubAt = clamp(at, seg.start, seg.end);
+                    paintPosition();
+                }
+                showPreview(at, x - wrap.getBoundingClientRect().left, !!(boundVideo && boundVideo.paused));
+            });
+        }
+
+        track.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button > 0) return;
+            scrubbing = true; snappedTo = null;
+            root.classList.add('is-scrubbing');
+            try { track.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
+            schedulePaint(e.clientX, e.pointerType);
+            e.preventDefault();
+        });
+        track.addEventListener('pointermove', (e) => {
+            if (scrubbing) schedulePaint(e.clientX, e.pointerType);
+            else if (e.pointerType === 'mouse') schedulePaint(e.clientX, e.pointerType);
+        });
+        const endScrub = (commit) => {
+            if (!scrubbing) return;
+            const at = scrubAt;
+            scrubbing = false; scrubAt = null; snappedTo = null;
+            root.classList.remove('is-scrubbing');
+            hidePreview();
+            if (commit && at != null) emitSeek(at, 'scrub');
+            else paintPosition();
+        };
+        track.addEventListener('pointerup', () => endScrub(true));
+        track.addEventListener('pointercancel', () => endScrub(false));
+        track.addEventListener('pointerleave', () => { if (!scrubbing) hidePreview(); });
+        track.addEventListener('keydown', (e) => {
+            const step = e.shiftKey ? 60000 : 10000;
+            let target = null;
+            if (e.key === 'ArrowLeft') target = position - step;
+            else if (e.key === 'ArrowRight') target = position + step;
+            else if (e.key === 'Home') target = seg.ranges[0] ? seg.ranges[0].from : seg.start;
+            else if (e.key === 'End') target = seg.liveEdge;
+            else if (e.key === 'PageDown') target = position - (seg.end - seg.start) / 10;
+            else if (e.key === 'PageUp') target = position + (seg.end - seg.start) / 10;
+            if (target == null) return;
+            e.preventDefault();
+            emitSeek(target, 'key');
+        });
+
+        drawSegments();
+        paintPosition();
+
+        return {
+            setTimeline(timeline) {
+                seg = segments(timeline || {});
+                if (!broadcastId && seg.broadcastId) broadcastId = seg.broadcastId;
+                markers = normMarkers(timeline || {});
+                thumbs = (timeline && timeline.thumbs) || null;
+                const nextFrames = (timeline && timeline.frames) || null;
+                if (nextFrames !== frames) { frames = nextFrames; preloaded.clear(); }
+                position = clamp(position, seg.start, Math.max(seg.liveEdge, seg.start));
+                drawSegments();
+                paintPosition();
+            },
+            setPosition(ms) {
+                position = clamp(Number.isFinite(+ms) ? +ms : position, seg.start, Math.max(seg.liveEdge, seg.start));
+                if (!scrubbing) paintPosition();
+            },
+            seek(ms, how = 'api') { return emitSeek(+ms, how); },
+            position: () => position,
+            segments: () => seg,
+            /** The chapter starts on this timeline, for a host-drawn chapter list ([] when none). */
+            chapters() {
+                return markers.filter((m) => m.kind === 'chapter').map((m) => ({ at: m.at, label: m.label || '', ...(m.id ? { id: m.id } : {}) }));
+            },
+            /** The gap the playhead sits in right now, or null (for a reconnecting overlay). */
+            inGap() { return gapAt(seg, position); },
+            /**
+             * Force the live gap card's state ({ at|atMs, reason } down, null up); omit to derive it
+             * from the timeline's broadcast lifecycle again. Live mode only (never in VOD).
+             */
+            setLiveGap(state) {
+                liveOverride = state == null ? null : { at: Number.isFinite(+state.at) ? +state.at : Date.parse(state.atMs || ''), reason: state.reason || 'unknown' };
+                if (state != null && !Number.isFinite(liveOverride.at)) liveOverride = { at: Date.now(), reason: state.reason || 'unknown' };
+                paintGapCard();
+            },
+            /** The live interruption currently shown ({ at, reason }), or null while the stream is up. */
+            liveGapState() { return (opts.gapCard === false || opts.mode === 'vod') ? null : (liveOverride !== undefined ? liveOverride : liveGap(seg)); },
+            bindVideo(video, { startMs } = {}) {
+                const base = Number.isFinite(+startMs) ? +startMs : seg.start;
+                const api = this;
+                const onTime = () => {
+                    if (scrubbing) return;
+                    api.setPosition(base + video.currentTime * 1000);
+                    // Playing across a gap (M29): skip it smoothly to the next part instead of
+                    // landing the playhead in dead air. Scrubbing and paused playback never skip.
+                    if (opts.skipGaps === false || video.paused) return;
+                    const g = gapAt(seg, position);
+                    if (g && seekable(seg, g.to)) {
+                        const landed = emitSeek(g.to, 'gap-skip');
+                        if (opts.onGapSkip) { try { opts.onGapSkip(g, landed); } catch { /* a host hook must not break the skip */ } }
+                    }
+                };
+                const onPause = () => savePosition(true);
+                const hook = (at) => { try { video.currentTime = Math.max(0, (at - base) / 1000); } catch { /* metadata not ready */ } };
+                seekHooks.push(hook);
+                boundVideo = video;
+                video.addEventListener('timeupdate', onTime);
+                video.addEventListener('pause', onPause);
+                return () => {
+                    if (boundVideo === video) boundVideo = null;
+                    video.removeEventListener('timeupdate', onTime);
+                    video.removeEventListener('pause', onPause);
+                    const i = seekHooks.indexOf(hook);
+                    if (i >= 0) seekHooks.splice(i, 1);
+                };
+            },
+            destroy() {
+                destroyed = true;
+                if (raf) cancelAnimationFrame(raf);
+                if (gapTimer) clearInterval(gapTimer);
+                savePosition(true);
+                root.remove();
+            },
+        };
+    }
+
+    const api = {
+        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        clock, behindLabel, elapsed, fixture,
+    };
+    root.OpenVibeTimeline = api;
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

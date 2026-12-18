@@ -2320,11 +2320,38 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     const startsLine = (c, at) => [`Starts ${tf(at, 'day')}`, String(c.text || '').replace(STARTS_RE, '').trim()].filter(Boolean).join(' · ');
     const tidy = (v) => String(v || '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
     const cap = (v) => (v ? v.charAt(0).toUpperCase() + v.slice(1) : v);
+    // 12-16 (Community's Pulse fallback avatar): keep the person's colour as the background and pick the initials' colour
+    // (near-white or near-black) by the background's WCAG luminance, so every colour reads at 4.5:1 or more.
+    function faceInk(bg) {
+        const m = /^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?/i.exec(String(bg || '').trim());
+        if (!m) return null;
+        const a = m[4] === undefined ? 1 : Number(m[4]);
+        if (!(a > 0)) return null;
+        const lin = (v) => { const x = Math.max(0, Math.min(255, Number(v))) / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+        const L = 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3]);
+        return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? '#ffffff' : '#000000';
+    }
+    function paintFaceInk(face) {
+        if (!face || !face.classList || !face.classList.contains('ovfd-face') || face.classList.contains('is-site') || face.classList.contains('is-rundown')) return false;
+        if (!face.isConnected) return false;
+        const cs = typeof getComputedStyle === 'function' ? getComputedStyle : root.getComputedStyle;
+        if (typeof cs !== 'function') return false;
+        const ink = faceInk(cs(face).backgroundColor);
+        if (ink && face.style) face.style.color = ink;
+        return !!ink;
+    }
+    function inkFace(face) {
+        if (!face || !face.classList || !face.classList.contains('ovfd-face') || face.classList.contains('is-site') || face.classList.contains('is-rundown')) return;
+        if (paintFaceInk(face)) return;
+        // The face is made before its card is in the page: read its resolved background once it is attached.
+        const run = () => paintFaceInk(face);
+        if (typeof Promise === 'function') Promise.resolve().then(() => { if (!run() && typeof setTimeout === 'function') setTimeout(run, 0); });
+    }
     /** A face: the person's picture, else their initial; the site's icon on its hue when nobody is behind the card. */
     /** A face's picture; one that does not load becomes the name's first letter, never an empty ring (11-14). */
     function faceImg(face, src, name) {
         const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = src;
-        img.onerror = () => { img.remove(); face.textContent = String(name || '?').trim().charAt(0).toUpperCase() || '?'; };
+        img.onerror = () => { img.remove(); face.textContent = String(name || '?').trim().charAt(0).toUpperCase() || '?'; inkFace(face); };
         face.append(img);
         return img;
     }
@@ -2343,9 +2370,9 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
     function faceOf(c, cls) {
         const face = h('span', cls || 'ovfd-face');
         const av = c.actor && safe(c.actor.avatar);
-        if (av && /^https:/.test(av)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = av; img.onerror = () => { img.remove(); face.textContent = String((c.actor && c.actor.name) || '?').charAt(0).toUpperCase(); }; face.append(img); }
+        if (av && /^https:/.test(av)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = av; img.onerror = () => { img.remove(); face.textContent = String((c.actor && c.actor.name) || '?').charAt(0).toUpperCase(); inkFace(face); }; face.append(img); }
         else if (!c.actor) { face.classList.add('is-site'); face.append(appFace(c.site || 'ov')); }
-        else face.textContent = String(c.actor.name || '?').charAt(0).toUpperCase();
+        else { face.textContent = String(c.actor.name || '?').charAt(0).toUpperCase(); inkFace(face); }
         return face;
     }
     /**
@@ -2891,15 +2918,15 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         const face = h('span', 'ovfd-face');
         const av = personOf(c) && safe(c.actor.avatar);
         // No person behind it (the network's trending pictures, a report): the site's icon, not a "?".
-        if (av && /^https:/.test(av)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = av; img.onerror = () => { img.remove(); face.textContent = String((c.actor && c.actor.name) || '?').charAt(0).toUpperCase(); }; face.append(img); }
+        if (av && /^https:/.test(av)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = av; img.onerror = () => { img.remove(); face.textContent = String((c.actor && c.actor.name) || '?').charAt(0).toUpperCase(); inkFace(face); }; face.append(img); }
         else if (!personOf(c)) { face.classList.add('is-site'); face.append(appFace(c.site || 'ov')); }
-        else face.textContent = String(c.actor.name || '?').charAt(0).toUpperCase();
+        else { face.textContent = String(c.actor.name || '?').charAt(0).toUpperCase(); inkFace(face); }
         const who = h('span', 'ovfd-who');
         const meta = h('small', '');
         if (kind === 'rundown') {
             // 4.223.0 (the owner, 11-12: "the rundown should look visually distinct versus the live feeds"): its own face and
             // name, whom it is about, and its picture marked as the Rundown's.
-            face.textContent = ''; face.className = 'ovfd-face is-rundown'; face.append(glyph('page'));
+            face.textContent = ''; face.className = 'ovfd-face is-rundown'; face.style.color = ''; face.append(glyph('page'));
             // feed.item@1 (Contracts 0.415.0): `subject` is a person's id, so whom it is about is its actor's name.
             const about = (c.subject && typeof c.subject === 'object' && c.subject.name ? String(c.subject.name) : '') || (c.actor && c.actor.name && !/^system$/i.test(String(c.actor.name)) ? String(c.actor.name) : '')
                 || (/^Rundown:\s*([^:]{1,40}?)\s*(?:prep|:)/i.exec(String(c.title || '')) || [])[1] || '';
@@ -3232,7 +3259,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
             const f = h('span', 'ovfd-face');
             const x = p.first;
             const av = x.actor && safe(x.actor.avatar);
-            if (av && /^https:/.test(av)) faceImg(f, av, p.name); else f.textContent = String(p.name || '?').charAt(0).toUpperCase();
+            if (av && /^https:/.test(av)) faceImg(f, av, p.name); else { f.textContent = String(p.name || '?').charAt(0).toUpperCase(); inkFace(f); }
             faces.append(f);
         });
         const names = list.map((p) => p.name).filter(Boolean);
@@ -3382,7 +3409,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
         items.slice(0, 4).forEach((x) => {
             const f = h('span', 'ovfd-face');
             const av = x.actor && safe(x.actor.avatar);
-            if (av && /^https:/.test(av)) faceImg(f, av, x.actor && x.actor.name); else f.textContent = String((x.actor && x.actor.name) || '?').charAt(0).toUpperCase();
+            if (av && /^https:/.test(av)) faceImg(f, av, x.actor && x.actor.name); else { f.textContent = String((x.actor && x.actor.name) || '?').charAt(0).toUpperCase(); inkFace(f); }
             faces.append(f);
         });
         const names = items.map((x) => String((x.actor && x.actor.name) || '').slice(0, 40)).filter(Boolean);

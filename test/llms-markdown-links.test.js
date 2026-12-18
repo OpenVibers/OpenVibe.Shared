@@ -5,7 +5,7 @@ const assert = require('assert');
 const seo = require('../seo');
 
 const links = (text) => [...text.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
-const txt = seo.llmsTxt({
+const txt = seo.llmsTxt({ agents: false,
     name: 'Deals', summary: 'Hot deals.', markdown: true, base: 'https://openvibe.deals',
     sections: [{ title: 'Pages', links: [
         { title: 'Home', url: 'https://openvibe.deals/' },
@@ -35,12 +35,12 @@ assert.match(txt, /## Optional\n\n- \[Terms\]\(\/terms\.md\)/, 'the Optional sec
 assert.strictEqual(txt.indexOf('## Optional'), txt.lastIndexOf('## '));
 
 // Without base, an absolute link is still the site's own (as before 4.108.0), unless it is a file or an API path.
-const old = seo.llmsTxt({ name: 'X', markdown: true, sections: [{ title: 'P', links: [{ title: 'Home', url: 'https://example.com/' }, { title: 'Doc', url: 'https://example.com/openapi.json' }] }] });
+const old = seo.llmsTxt({ agents: false, name: 'X', markdown: true, sections: [{ title: 'P', links: [{ title: 'Home', url: 'https://example.com/' }, { title: 'Doc', url: 'https://example.com/openapi.json' }] }] });
 assert.deepStrictEqual(links(old), ['https://example.com/index.md', 'https://example.com/openapi.json']);
 // Without markdown nothing changes.
-assert.deepStrictEqual(links(seo.llmsTxt({ name: 'X', sections: [{ title: 'P', links: [{ title: 'Hot', url: '/hot' }] }] })), ['/hot']);
+assert.deepStrictEqual(links(seo.llmsTxt({ agents: false, name: 'X', sections: [{ title: 'P', links: [{ title: 'Hot', url: '/hot' }] }] })), ['/hot']);
 // 4.108.1: a page named after a domain is a page; only a real file ending makes a file.
-const domains = seo.llmsTxt({ name: 'Help', markdown: true, base: 'https://openvibe.help', sections: [{ title: 'Sites', links: [
+const domains = seo.llmsTxt({ agents: false, name: 'Help', markdown: true, base: 'https://openvibe.help', sections: [{ title: 'Sites', links: [
     { title: 'Blog', url: 'https://openvibe.help/sites/openvibe.blog' }, { title: 'Community', url: 'https://openvibe.help/sites/openvibe.community' },
     { title: 'UK', url: '/catalog/domains/co.uk' }, { title: 'Data', url: '/export.CSV' }, { title: 'Old page', url: '/legacy/index.html' }, { title: 'v2.1', url: '/releases/v2.1' },
 ] }] });

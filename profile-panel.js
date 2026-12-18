@@ -61,12 +61,17 @@
     // Every name under the scope wears its effect, hat and badge (items.js; items.css). Never throws: a name stays plain.
     const wearNames = (scope) => { try { const OV = root.OV || (root.window && root.window.OV); if (OV && typeof OV.names === 'function') OV.names(scope); } catch { /* names stay plain */ } };
 
+    // A profile fetch is coalesced only within one login generation: switching accounts clears the table and
+    // starts a new generation, so a new account and an old in-flight response can never share a promise.
+    let loginGeneration = 0;
     function load(username) {
-        const key = username.toLowerCase();
+        const key = `${loginGeneration}:${username.toLowerCase()}`;
         if (seen.has(key)) return seen.get(key);
+        const generation = loginGeneration;
         const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
-        const request = fetch(`${api()}/api/v1/profiles/${encodeURIComponent(key)}`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal })
+        const request = fetch(`${api()}/api/v1/profiles/${encodeURIComponent(username.toLowerCase())}`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal })
             .then(r => (r.ok ? r.json() : null)).then(b => b?.profile || null).catch(() => null)
+            .then((p) => generation === loginGeneration ? p : null)
             .finally(() => { if (seen.get(key) === request) seen.delete(key); });
         seen.set(key, request);
         return request;
@@ -203,13 +208,21 @@
         return card;
     }
 
-    let mePromise = null;
+    let mePromise = null, meGeneration = -1;
     function me() {
-        if (mePromise) return mePromise;
+        if (mePromise && meGeneration === loginGeneration) return mePromise;
+        const generation = loginGeneration;
         const request = fetch('/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
             .then(r => r.ok ? r.json() : null).then(b => b?.user || null).catch(() => null)
-            .finally(() => { if (mePromise === request) mePromise = null; });
-        return mePromise = request;
+            .then((u) => generation === loginGeneration ? u : null)
+            .finally(() => { if (mePromise === request) { mePromise = null; meGeneration = -1; } });
+        mePromise = request; meGeneration = generation;
+        return request;
+    }
+    function authChanged() {
+        loginGeneration++;
+        mePromise = null; meGeneration = -1;
+        seen.clear();
     }
 
     /** A delayed render, including an old /auth/me, cannot repaint a newer account or link an
@@ -219,8 +232,9 @@
         const old = panels.get(target);
         const current = { key: username, subject: null, version: 0 };
         panels.set(target, current);
+        const generation = loginGeneration;
         const user = next || (username === 'me' ? await me() : null);
-        if (panels.get(target) !== current) return null;
+        if (panels.get(target) !== current || generation !== loginGeneration) return null;
         const name = next || username === 'me' ? user?.username : username;
         const pinned = target.getAttribute?.('data-ov-subject');
         if (pinned && !SUBJECT_RE.test(pinned)) return null;
@@ -229,7 +243,7 @@
         if (old?.subject && old.subject !== current.subject) target.replaceChildren();
         if (typeof name !== 'string' || !NAME.test(name)) return null;
         const p = await load(name);
-        if (panels.get(target) !== current || typeof p?.username !== 'string' || !NAME.test(p.username)) return null;
+        if (panels.get(target) !== current || generation !== loginGeneration || typeof p?.username !== 'string' || !NAME.test(p.username)) return null;
         if (current.subject && subjectOf(p) !== current.subject) return null;
         if (current.version && (!Number.isSafeInteger(p.identity_version) || p.identity_version < current.version)) return null;
         current.subject = subjectOf(p);
@@ -249,7 +263,13 @@
     const out = { render, renderAll, _draw: draw };
     root.OpenVibeProfilePanel = out;
     if (typeof module !== 'undefined' && module.exports) module.exports = out;
+    if (root.addEventListener) {
+        root.addEventListener('openvibe-auth-changed', authChanged);
+        root.addEventListener('openvibe-switch-account', authChanged);
+    }
     if (root.document && root.document.addEventListener) {
+        root.document.addEventListener('openvibe-auth-changed', authChanged);
+        root.document.addEventListener('openvibe-switch-account', authChanged);
         root.document.addEventListener('ov:username-changed', ({ detail }) => {
             root.document.querySelectorAll('[data-ov-profile]').forEach(target => {
                 const panel = panels.get(target);
