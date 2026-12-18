@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Your online status (4.131.0), in a real headless Chrome: signed in, the navbar loads presence.js beside itself, a
 // heartbeat answers "online" and a dot shows on your picture; the picker sets Do not disturb (one PUT with
 // { state: 'dnd', show_status: true }) and the dot follows; a status line saves; Escape closes the picker; a second
@@ -42,6 +43,7 @@ const PAGE = (off) => `<!doctype html><html lang="en"><head><meta charset="utf-8
     links: [{ label: 'Rooms', href: '/', icon: 'fa-comments' }] });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/on' || u.pathname === '/off') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE(u.pathname === '/off')); }
     const name = u.pathname.replace(/^\/(shared\/)?/, '');

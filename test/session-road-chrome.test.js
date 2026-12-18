@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Where the next answer runs, before it is sent (4.297.0, plan §AD.17: "one agent system that always finds a way"; the
 // owner, 11-17: "it can use different harnesses … even with the chat mode … or API keys"). Over a local Frame at 390 px,
 // the session's context row carries a road chip from the Frame's /resources, in Actor's order:
@@ -48,6 +49,7 @@ window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: loca
 </script></body></html>`;
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) {

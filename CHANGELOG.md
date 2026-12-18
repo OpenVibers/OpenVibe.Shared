@@ -1,5 +1,116 @@
 # Changelog
 
+## 4.467.0 — 2026-12-18
+
+- M60: feed items may carry an image thumbnail (#835)
+- Shared 4.467.0: placeholders read on every theme (#839)
+- Shared 4.470.0: share cards say what OpenVibe is now, with OpenVibe.<Site> domains (#843)
+- Avatars by subject; no bare @ on display names; no person read from an href (#840)
+- Shared 4.468.0: one stream player core (ov-stream-player.js) (#841)
+- wallet-chrome fixture: allow openvibe.network images (the canonical avatar) (#847)
+- Keep agent session replays responsive by filtering incrementally and batching Follow (#806)
+- test-runner: Chrome test files 2-3 at once on a big machine (Shared CI 28 min → ~10) (#848)
+
+## 4.466.0 — 2026-12-17
+
+- **After review (12-18):** the player's stall guard counts only real playback as progress (its own steps no longer
+  refill its five tries), starts over when someone else seeks, and never steps past a `#t=a,b` clip's end; captions keep
+  exactly one CC button whether or not the player shows its own, and hand the player's CC back on destroy (a remount no
+  longer leaves the old menu attached); the colour field loads when any colour input may be upgraded, not only the first;
+  How OpenVibe works covers dictation, your own saved sandbox sign-ins, and your agents' internet being on by default
+  (Network #1477), with its code card.
+- **Colour picker (S6):** every `<input type="color">` on every site is OpenVibe's colour field, loaded by the navbar the
+  first time one is on a page (and by ov-forms.js for one that arrives later): a field with its colour and hex that opens
+  a pop-over on a computer and a sheet on a phone, with a saturation/brightness area, a hue slider, the hex (or `rgb()`),
+  the colour you had beside the new one, theme colours and a palette, recent colours, a screen eyedropper where the
+  browser has one, and `data-ov-contrast` for a "hard to read on this theme" note. Dragging previews (`input`), a choice
+  commits (`change`); the native input stays in the form; `data-ov-native` and `<html data-ov-forms="off">` keep the
+  browser's own.
+- **How OpenVibe works (S7):** rebuilt to read the way it should: four promises at the top, a diagram of where requests
+  go (your browser, OpenVibe's servers, the Link app, community computers, each with when it applies), a chip row of the
+  sections, the seven facts as cards, common questions, the self-hosted-and-rented story, and the code behind each claim
+  pinned to a commit and a line on both OpenVibe Git and GitHub. OpenVibe's sites are written OpenVibe.Report,
+  OpenVibe.Help in link text.
+- **Player:** a video that should be playing but sits still with data buffered ahead steps over the spot (0.25 s, then 1,
+  2, 4 and 8 s), so a recording whose first frame lasts seconds no longer hangs at 0:00 (Firefox 162).
+- **Navbar:** more room between the OV mark and the site's name on every site: 10 px wide, 9 px on a phone (was 7 and
+  2; the owner, 12-17: "still too close").
+- **Captions:** inside the player, the player's CC button opens the captions menu (Captions off, then each language) and
+  the overlay draws no second CC button.
+
+## 4.465.0 — 2026-12-17
+
+- **Feeds:** a feed-level Atom author and a stable updated time for empty feeds (#829).
+
+## 4.464.0 — 2026-12-17
+
+- **Menu (#825):** a page's own button or link (a Feed button, `data-ov-menu`) opens the menu at its home by the menu
+  button, not in the top-left corner (measured at 1280 px: 8–730 → 552–1274); the bar's own buttons still drop it
+  from where they are.
+  (sheets plus recent frames, nearest within the index's limit), the same in every player.
+- **player-prefs and ov-captions (#826):** captions on or off, caption language and size, volume, mute, speed,
+  quality, theater, autoplay and chat replay persist across videos and, signed in, across every site through the
+  person's Network account (newest change wins per setting); `ov-captions` draws live and VOD captions in any player.
+
+## 4.463.0 — 2026-12-17
+
+- **seo-types (#824):** describe a page once (16 types) and get its head, JSON-LD, Link header, sitemap entry, feed
+  item, llms.txt line and the rules it breaks (`problems`): an answer-first sentence of at most 160 characters with
+  reading ease 60 or more, a canonical on an OpenVibe site, each type's required fields, dated facts.
+- **Navbar (#818):** the site's word sits 2 px from the OV mark on every site (it was 2–8.7 px on touch screens) and
+  is 19 px on a phone; "Skip to content" appears only for keyboard focus (no more flash on page load); a site's More
+  links sit in the bar while they fit.
+- **Icons and dropdowns (#823):** bar icons paint from a per-site cache on every visit after the first (measured
+  111–374 ms → 0 ms), nav-icons.js preloads, and bar dropdowns draw above the open menu panel.
+- **Footer (#819):** a "For AI agents" link to openvibe.network/agents in the Network column.
+
+## 4.462.0 — 2026-12-16
+
+- **Every site welcomes AI agents and sends them on (new `openvibe-shared/agent-hospitality`):** one place that says what
+  an agent can do on an OpenVibe site and where the rest of the network is. Sites get it through the agent layer and
+  `seo.js` with no code of their own:
+  - every Markdown twin ends with a **For AI agents** block: a cite line (title, address, date), how to act for a person
+    (the site's own MCP server when its descriptor names one, the network MCP server at openvibe.services/mcp, the
+    OpenAPI description or API), the `.md` and `Accept: text/markdown` convention, OpenVibe.Community, and **three
+    related sites** chosen by topic from `crawl-sites.json` and varied from page to page, so a site's pages spread
+    readers across the network. `forAgents: false` in a descriptor leaves it off;
+  - **`/.well-known/mcp.json`** (and `/.well-known/mcp`) on every site that mounts the agent layer: its own MCP server
+    first, then the network's. Before this no site had one;
+  - **robots.txt opens with a greeting** to crawlers and agents (where to start, the twins, MCP, the network map);
+    comments only, no rule changes. A site that closes itself on purpose is not greeted; `greet: false` turns it off;
+  - **llms.txt gains a "For AI agents" section** before Optional: the MCP servers, mcp.json, the agent card, the network
+    map and three related sites. `agents` may be the site's descriptor, `true` (the default) or `false`. llms-full.txt
+    keeps its lean header.
+- **IndexNow retries and cools down (#815):** `openvibe-shared/indexnow` retries 429 and 5xx answers with backoff (honouring
+  Retry-After), pings a URL at most once per 10 minutes (in memory, or a shared store), and stays silent in tests and drills.
+- **Chat views (#812):** `ov-views` `chat(ref)` records a post in a room.
+- **Feed fallback avatars (#814):** they keep their colour and pick readable initials by luminance.
+
+## 4.461.0 — 2026-12-16
+
+- **The theme try bar loads only while trying (#809):** the bar shown when a page is opened with `?ov-try=<theme>`
+  moved out of `theme-loader.js` into its own `theme-try.js` (exported as `openvibe-shared/theme-try`), fetched only
+  on a try. Every page's theme loader is smaller for it.
+- **Focus rings in the kit (#810):** stats links (`.ovk-stats a`), stretched card links (`.ovk-card-link`, now 2 px
+  inside the card so `overflow: hidden` cannot clip it) and room chips (`.sc-room-chips a`) show a 2 px accent ring on
+  keyboard focus, so sites can drop their own patches.
+
+## 4.460.0 — 2026-12-16
+
+- **The search pill's focus ring (#808):** the shared search's pill is its field's focus ring, and it is now a solid
+  2 px accent edge with the soft halo outside (WCAG 2.2's focus appearance), not a 1.5 px line at 70 %. Keyboard
+  checks kept reporting the field had no visible focus (#2098, #2118, #2051), and Cam, News and Exchange each patched
+  an outline onto the input. Those patches can go: the field itself keeps no outline, so no box draws inside the pill.
+
+## 4.459.0 — 2026-12-16
+
+- **Composer v2 at 44 px on touch (#807):** every composer text box (post, chat, agent, comment) is at least 44 px
+  high on a touch screen, and its send button too; the round tools were already 44×44. Measured at 390 px: text
+  boxes and sends 40 → 44 px. Actor's local override (#803) is no longer needed.
+- **Tab rows wrap at tablet widths (#807):** between 600 and 1024 px a long `.ovk-tabs` row wraps onto more lines
+  (row gap 4 px, no scroll mask) instead of being cut off at the edge (Quest's local override, #474). Measured: a row
+  2,335 px wide now wraps into 5, 4 and 3 rows at 600, 768 and 1024 px.
+
 ## 4.458.0 - 2026-12-16
 
 - **Theme try bar tucks away on a phone** (UI notes #1874, #1876, #1877): floating at the bottom, the "Trying <theme>"

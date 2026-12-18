@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'search.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'search.css'), 'utf8');
 const rule = src.match(/\.ovs-link span \{([^}]*)\}/);
 assert.ok(rule, 'the menu link label is styled');
 assert.ok(!/white-space:\s*nowrap/.test(rule[1]), 'it is not held to one line');

@@ -13,6 +13,10 @@
 //   npm test -- page --allow-empty   # exit 0 when no file matches (or OV_TEST_ALLOW_EMPTY=1):
 //                                # the pin-only CI subset on a repository without those files
 //
+// With OV_REQUIRE_CHROME=1 (set on the browser-provisioned CI lane), a skipped *-chrome test is a failure that names
+// the file: a browser test that proves nothing may not look green. Elsewhere (including generic CI=true on jobs that do
+// not provision Chrome) a skip stays SKIPPED (○), never counted as passed.
+//
 // Each test file runs in its own process and owns its database: openvibe-sdk/testing `createTestDb` gives it its
 // own PGlite, or under `test:pg` its own PostgreSQL schema, roles and port. Files therefore parallelize safely and
 // a repo needs no `parallel: 1` pin. `parallel` is a number (a pin), `'auto'` (min(8, cpus-1), at least 1) or unset
@@ -29,8 +33,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-/** `<label>: skipped (<why>)` on a line of its own (the convention OpenVibe.Host's acceptance runner reads too). */
-const SKIP_RE = /^[ \t]*[\w .,'()/+#-]{1,120}: skipped \((.+)\)[ \t]*$/gm;
+/** `<label>: skipped` or `<label>: skipped (<why>)` on a line of its own (the convention OpenVibe.Host reads too). */
+const SKIP_RE = /^[ \t]*[\w .,'()/+#-]{1,120}: skipped(?: \((.+)\))?[ \t]*$/gm;
 
 /** The reasons a test's output gives for what it skipped, in order, without repeats. */
 function skipsIn(output) {
@@ -49,6 +53,13 @@ function resolveParallel(parallel) {
     const n = Math.floor(Number(parallel));
     if (Number.isFinite(n) && n >= 1) return n;
     return Math.max(1, Math.min(4, cpus - 1));
+}
+
+// A runner may explicitly overlap serial files (usually Chrome). Don't infer slots from host CPUs:
+// an isolated job may have a smaller CPU quota or memory limit than the host.
+function resolveSerialParallel(env = process.env) {
+    const slots = Number(env.OV_SERIAL_PARALLEL);
+    return Number.isInteger(slots) && slots >= 1 ? Math.min(8, slots) : 1;
 }
 
 function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
@@ -76,6 +87,8 @@ function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
  * match (which files, default /\.test\.js$/), serial (files to run alone after parallel files),
  * retry (a RegExp: a failed file that matches is run once more; a pass on the second try counts, and is named in the summary),
  * nodeArgs ([]), log (console.log).
+ * OV_TEST_CACHE_DIR enables optional reuse for stable, observed local inputs (test-cache.js). Unknown inputs run again.
+ * Keep authoritative main runs uncached or in record mode.
  */
 async function run(opts = {}) {
     const dir = opts.dir;
@@ -100,22 +113,49 @@ async function run(opts = {}) {
     // file's limit (2026-11-19: our own CI on the shared node runs two suites side by side on four cores, and Live's
     // 120 s crawl test passed on GitHub but not there). Each file still has a limit.
     const scale = Math.min(10, Math.max(1, Number(process.env.OV_TEST_TIMEOUT_SCALE) || 1));
+    const env = { ...process.env, NODE_ENV: 'test', ...(opts.env || {}) };
     const cfg = {
         dir, cwd: opts.cwd || path.join(dir, '..'), timeoutMs: Math.round((opts.timeoutMs || 60000) * scale), nodeArgs: opts.nodeArgs || [],
-        env: { ...process.env, NODE_ENV: 'test', ...(opts.env || {}) },
+        env,
     };
+    // Only the browser-provisioned lane asks for Chrome strictly (OV_REQUIRE_CHROME=1). Generic CI=true is not
+    // enough: Windows/macOS jobs have no Chrome, and a skipped Chrome test there stays SKIPPED, never PASS.
+    const requireChrome = opts.requireChrome !== undefined
+        ? Boolean(opts.requireChrome)
+        : String(env.OV_REQUIRE_CHROME || '') === '1';
+    const isChromeTest = (file) => /-chrome\.test\.js$/.test(file);
     const parallel = resolveParallel(opts.parallel);
     const pad = opts.pad || 44;
     const queue = [], serial = [];
     for (const file of files) (opts.serial && opts.serial.test(file) ? serial : queue).push(file);
     const results = [];
+    // The test-result cache (test-cache.js, 12-18): OV_TEST_CACHE_DIR set and OV_TEST_CACHE not 'off'.
+    const cacheDir = env.OV_TEST_CACHE === 'off' ? '' : (env.OV_TEST_CACHE_DIR || '');
+    let cache = null;
+    if (cacheDir) {
+        try { cache = require('./test-cache').create({ dir: cacheDir, cwd: cfg.cwd, testDir: cfg.dir, nodeArgs: cfg.nodeArgs, timeoutMs: cfg.timeoutMs, env }); }
+        catch (err) { log(`test cache off: ${err.message}`); }
+    }
     // A file the caller marks as worth a second try (browser tests on a slow machine) gets one.
     const runFile = async (file) => {
-        let r = await runOne(file, cfg);
+        // OV_TEST_CACHE=record runs every test; differing environments cannot reuse its passes.
+        // From the dot's review (12-18): the cache can only skip a verified pass; any error in it runs the test normally,
+        // and nothing it writes can change a result.
+        const safely = (fn, fallback) => { try { return fn(); } catch (err) { log(`test cache: ${file}: ${err.message}`); return fallback; } };
+        if (cache && env.OV_TEST_CACHE !== 'record' && safely(() => cache.lookup(file), null)) return { file, ok: true, state: 'pass', skips: [], code: 0, ms: 0, output: '', cached: true };
+        const t = cache ? safely(() => cache.traced(cfg, file), null) : null;
+        let r = await runOne(file, t ? t.cfg : cfg);
+        if (t) {
+            const why = safely(() => cache.store(file, r, t.out), 'not stored');
+            if (why && r.state === 'pass') r = { ...r, uncached: why };
+        }
         if (r.state === 'fail' && opts.retry && opts.retry.test(file)) {
             log(`↻ ${file.padEnd(pad)} failed once (exit ${r.code}); a second try`);
             const again = await runOne(file, cfg);
             r = { ...again, ms: r.ms + again.ms, retried: true };
+        }
+        if (r.state === 'skip' && requireChrome && isChromeTest(file)) {
+            r = { ...r, state: 'fail', requiredChrome: true, code: 'skipped' };
         }
         return r;
     };
@@ -124,31 +164,41 @@ async function run(opts = {}) {
             const r = await runFile(queue.shift());
             results.push(r);
             const mark = r.state === 'pass' ? '✓' : r.state === 'skip' ? '○' : '✗';
-            log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${r.state === 'skip' ? `  ${r.skips.join('; ')}` : ''}`);
+            const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : r.cached ? '  (cached: nothing it reads changed)' : '';
+            log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${note}`);
         }
     }));
-    for (const file of serial) {
-        const r = await runFile(file);
-        results.push(r);
-        const mark = r.state === 'pass' ? '✓' : r.state === 'skip' ? '○' : '✗';
-        log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${r.state === 'skip' ? `  ${r.skips.join('; ')}` : ''}`);
-    }
+    // The serial files still run after the parallel ones (alone with each other), serialParallel at a time.
+    const serialParallel = resolveSerialParallel(env);
+    await Promise.all(Array.from({ length: Math.min(serialParallel, serial.length) }, async () => {
+        while (serial.length) {
+            const r = await runFile(serial.shift());
+            results.push(r);
+            const mark = r.state === 'pass' ? '✓' : r.state === 'skip' ? '○' : '✗';
+            const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : r.cached ? '  (cached: nothing it reads changed)' : '';
+            log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${note}`);
+        }
+    }));
     results.sort((a, b) => a.file.localeCompare(b.file));
     const failed = results.filter((r) => r.state === 'fail');
     const skipped = results.filter((r) => r.state === 'skip');
     for (const r of failed) {
-        log(`\n── ${r.file} (exit ${r.code}) ──`);
+        log(`\n── ${r.file} (${r.requiredChrome ? 'required Chrome test skipped' : `exit ${r.code}`}) ──`);
         log(r.output.split('\n').filter((l) => !(opts.hide && opts.hide.test(l))).slice(-40).join('\n'));
     }
     const passed = results.length - failed.length - skipped.length;
     const second = results.filter((r) => r.retried && r.state === 'pass').map((r) => r.file);
+    const requiredSkipped = results.filter((r) => r.requiredChrome).map((r) => r.file);
     const summary = (skipped.length
-        ? `${passed}/${results.length} test files passed, ${skipped.length} skipped (${skipped.map((r) => `${r.file}: ${r.skips.join('; ')}`).join(' | ')})${strict ? ' — strict: skips fail the run' : ''}`
+        ? `${passed}/${results.length} test files passed, ${skipped.length} skipped (${skipped.map((r) => `${r.file}: ${r.skips.join('; ') || 'skipped'}`).join(' | ')})${strict ? ' — strict: skips fail the run' : ''}`
         : `${passed}/${results.length} test files passed`)
-        + (second.length ? `; passed on a second try: ${second.join(', ')}` : '');
+        + (requiredSkipped.length ? `; required Chrome tests skipped: ${requiredSkipped.join(', ')}` : '')
+        + (second.length ? `; passed on a second try: ${second.join(', ')}` : '')
+        + (cache ? `; ${results.filter((r) => r.cached).length} from the test cache` : '');
     log(`\n${summary}`);
     const exitCode = failed.length || (strict && skipped.length) ? 1 : 0;
-    return { results, passed, skipped: skipped.length, failed: failed.length, strict, exitCode, summary, parallel, secondTry: second };
+    return { results, passed, skipped: skipped.length, failed: failed.length, strict, requireChrome, exitCode, summary, parallel, serialParallel, secondTry: second,
+        cached: results.filter((r) => r.cached).length };
 }
 
 /** run(), then exit with its status: what a test/run.js calls. */
@@ -156,4 +206,4 @@ function main(opts) {
     run(opts).then((r) => process.exit(r.exitCode), (err) => { console.error(err); process.exit(1); });
 }
 
-module.exports = { run, main, skipsIn, resolveParallel, SKIP_RE };
+module.exports = { run, main, skipsIn, resolveParallel, resolveSerialParallel, SKIP_RE };

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The shared composer's search gets the shared suggestions (4.284.0; the owner, 11-16: "the suggestions, like animated
 // effects, like that's shared with the other sites … the same composer across sites"). In real headless Chrome:
 //   a <textarea name="q"> in a GET form (the shared composer as a search) is a search box: its placeholder gives way to
@@ -29,6 +30,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script src="/ov-trending.js"></script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }

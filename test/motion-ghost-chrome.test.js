@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The ghost cursor (motion.js [data-ov-ghost], 4.106.0, MOTION-1) in a real headless Chrome: it walks a scene's steps in
 // order and marks each one chosen (data-ov-ghost-on) in turn; the page stays its width; it is gone for good the moment
 // the reader touches the scene; and under reduced motion there is no cursor at all. Skipped (exit 0) without Chrome or
@@ -22,6 +23,7 @@ const scene = (extra = '') => `<!doctype html><html lang="en"><head><meta charse
 <span class="row" data-ov-ghost-step="2">Second</span><span class="row" data-ov-ghost-step="1">First</span><span class="row" data-ov-ghost-step="3">Third</span>
 </div></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/motion.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'motion.js'))); }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(req.url === '/still' ? scene(' data-x="1"').replace('<html lang="en">', '<html lang="en" data-ov-motion="off">') : scene());

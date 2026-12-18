@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.458.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.467.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -1246,6 +1246,11 @@ Node code, every export resolving, analytics privacy. The charter's two acceptan
 Community, Media, Tools and Sites consume pinned versions with no manual copies, and
 `openvibe.network/shared/*` keeps serving version-pinned files.
 
+Chrome tests run one at a time, after the other tests finish. On a CI runner with measured CPU and
+memory headroom, set `OV_SERIAL_PARALLEL=2` or `3` for that job to overlap Chrome tests. Unset it or
+set `OV_SERIAL_PARALLEL=1` to restore serial execution. The runner caps positive integer overrides at
+eight; invalid values leave it at one. It does not pick slots from host CPUs or enable this in CI.
+
 ## Security
 
 Reporting a vulnerability: [SECURITY.md](SECURITY.md). Shared's code runs on every site, so:
@@ -1274,5 +1279,16 @@ The Locker browser core and the arrange core are generated from the pinned SDK r
 
 <!-- versions:start -->
 - openvibe-contracts: v0.467.0
-- openvibe-sdk: v0.214.0
+- openvibe-sdk: v0.216.0
 <!-- versions:end -->
+
+### Optional test-result reuse
+
+Set `OV_TEST_CACHE_DIR` to reuse clean passes from the same checkout and
+effective environment for supported, observed local reads. Tests with
+unsupported inputs (including subprocesses, workers, async filesystem I/O,
+complex directory queries, or custom Node startup preloads) run normally.
+`OV_TEST_CACHE=off` disables reuse; `OV_TEST_CACHE=record` runs everything and
+does not seed a differently configured run. Keep required main checks full.
+Live's PGlite preload is not supported for reuse; the install/dependency cache
+is separate and unchanged.

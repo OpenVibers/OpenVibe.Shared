@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // OVFloat.action (4.239.0) in a real headless Chrome on a phone-sized page: a button with its home in the middle of a
 // long page floats at the bottom while its home is off screen (before the person reaches it and after they pass it),
 // above a fixed bottom bar, and comes back to its home when the home is on screen. It is one element the whole time
@@ -16,6 +17,7 @@ const http = require('node:http');
 if (process.env.OV_SKIP_BROWSER === '1' || !findChrome()) { console.log('float-action-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url.startsWith('/ov-float.js')) {
         res.writeHead(200, { 'content-type': 'application/javascript' });
         return res.end(fs.readFileSync(path.join(root, 'ov-float.js')));

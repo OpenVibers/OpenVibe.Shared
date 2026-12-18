@@ -21,7 +21,7 @@ const FILES = [
     'dock.js', 'dock-share.js', 'ov-share.js', 'account-switcher.js', 'footer.js', 'ov-composer.js', 'ov-thread.js',
 ];
 // A line that writes a person's name (or a handle) into markup.
-const NAME = /display_name|\busername\b|\bname\(c\)|\bnameOf\(|\w*NameMarkup\(/;
+const NAME = /ovAccountLabel\(|display_name|\busername\b|\bname\(c\)|\bnameOf\(|\w*NameMarkup\(/;
 const WRITES = /(textContent|innerHTML|outerHTML|appendChild|insertAdjacentHTML|\btext\(|\bel\(|\belement\(|\bh\(|\bhtml\(|\bsetSubject\(|\bovmSetSubject\(|\bsubjectAttr\(|\w*NameMarkup\()/;
 // The same element carrying its person's subject.
 // named(text, person) (dock.js, 4.284.0): the name on a line of its own, through setSubject.
@@ -31,7 +31,7 @@ const SKIP = [
     { file: 'ov-user.js', at: /person\.username\[0\]/, reason: 'the picture\'s initial letter — a letter, not the name' },
     { file: 'ov-user.js', at: /@\$\{person\.username\}/, reason: 'the @handle under the name — a handle, not the name' },
     { file: 'profile-panel.js', at: /@\$\{p\.username\}/, reason: 'the @handle under the name — a handle, not the name' },
-    { file: 'messages.js', at: /message\.display_name \|\| message\.username \|\| '\?'/, reason: 'the picture\'s initial letter — a letter, not the name' },
+    { file: 'messages.js', at: /ovAccountLabel\(message\) \|\| '\?'/, reason: 'the picture\'s initial letter — a letter, not the name' },
     { file: 'dock.js', at: /prev\.username === m\.username/, reason: 'a comparison that picks a class, not a name in markup' },
     { file: 'dock.js', at: /input\.name = 'username'/, reason: 'a form field\'s name attribute, not a person\'s name' },
     { file: 'dock-share.js', at: /found\[0\]\.username/, reason: 'a sentence that names a handle to say nobody is called that' },

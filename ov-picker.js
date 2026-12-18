@@ -19,65 +19,24 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-picker.css': '39139179ed65' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OpenVibePicker) return;
     const doc = root.document;
     const STYLE_ID = 'ov-picker-style';
-    const CSS = `
-.ovp-veil { position: fixed; inset: 0; z-index: 2147483000; background: color-mix(in srgb, #000 42%, transparent); opacity: 0; transition: opacity .2s ease; }
-.ovp-veil.is-in { opacity: 1; }
-.ovp-veil.is-pop { background: transparent; }
-.ovp { position: fixed; z-index: 2147483001; display: flex; flex-direction: column; box-sizing: border-box; color: var(--text-primary, #e8ecf3); background: var(--bg-elevated, var(--bg-card, #1a2030)); box-shadow: 0 0 0 1px var(--border, rgba(148,163,184,.18)), 0 24px 60px -20px rgba(0,0,0,.6); font: 14px/1.4 var(--font-body, system-ui, sans-serif); outline: none; }
-.ovp.is-sheet { left: 0; right: 0; bottom: 0; max-height: min(78vh, 640px); border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); transform: translateY(calc(100% * var(--ov-move, 1))); transition: transform .32s cubic-bezier(.2,.9,.25,1.05); }
-.ovp.is-sheet.is-in { transform: none; }
-.ovp.is-pop { width: min(360px, calc(100vw - 24px)); max-height: min(480px, calc(100vh - 24px)); border-radius: 16px; opacity: 0; transform: scale(.94) translateY(calc(-6px * var(--ov-move, 1))); transition: opacity .16s ease, transform .22s cubic-bezier(.2,.9,.25,1.15); }
-.ovp.is-pop.is-in { opacity: 1; transform: none; }
-.ovp-grab { flex: none; width: 40px; height: 5px; margin: 8px auto 2px; border-radius: 999px; background: color-mix(in srgb, var(--text-primary, #e8ecf3) 22%, transparent); }
-.ovp.is-pop .ovp-grab { display: none; }
-.ovp-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px 6px 18px; }
-.ovp-title { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovp-intro { flex: none; margin: 0 18px 8px; font-size: 13px; line-height: 1.45; color: var(--text-secondary, #a8b3c7); }
-.ovp-x, .ovp-done { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; border-radius: 999px; cursor: pointer; color: var(--text-secondary, #a8b3c4); }
-.ovp-x:hover { background: color-mix(in srgb, var(--text-primary, #e8ecf3) 8%, transparent); color: var(--text-primary, #e8ecf3); }
-.ovp-x svg { width: 20px; height: 20px; }
-.ovp-done { padding: 0 16px; font-weight: 750; color: #fff; background: var(--accent, #3b82f6); }
-.ovp-x:focus-visible, .ovp-done:focus-visible, .ovp-row:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }
-.ovp-find { flex: none; margin: 2px 12px 6px; position: relative; }
-.ovp-find input { box-sizing: border-box; width: 100%; height: 42px; padding: 0 14px 0 38px; border: 1px solid var(--border, rgba(148,163,184,.2)); border-radius: 12px; background: var(--bg-primary, rgba(0,0,0,.2)); color: inherit; font: inherit; font-size: 16px; outline: none; -webkit-appearance: none; appearance: none; box-shadow: none; margin: 0; }
-.ovp-find input::-webkit-search-decoration, .ovp-find input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
-.ovp-find input:focus { border-color: var(--accent, #3b82f6); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }
-.ovp-find svg { position: absolute; left: 12px; top: 50%; width: 17px; height: 17px; margin-top: -8.5px; color: var(--text-muted, #8b93a4); pointer-events: none; }
-.ovp-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 8px 10px; }
-.ovp-sec { margin: 10px 10px 4px; font-size: 12px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #8b93a4); }
-.ovp-row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 7px 10px; border-radius: 12px; cursor: pointer; animation: ovp-row-in .26s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 18ms); transition: background-color .14s ease; }
-.ovp-row:hover, .ovp-row.is-active { background: color-mix(in srgb, var(--text-primary, #e8ecf3) 7%, transparent); }
-.ovp-row:active { transform: scale(.985); }
-.ovp-row[aria-disabled="true"] { opacity: .45; cursor: default; }
-.ovp-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e8ecf3) 7%, transparent); font-weight: 800; }
-.ovp-ic svg, .ovp-ic i { width: 18px; height: 18px; }
-.ovp-row[aria-selected="true"] .ovp-ic { color: #fff; background: var(--accent, #3b82f6); }
-.ovp-t { display: grid; min-width: 0; gap: 1px; }
-.ovp-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
-.ovp-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-secondary, #a8b3c4); }
-.ovp.is-wrap .ovp-t small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
-.ovp-end { display: flex; align-items: center; gap: 8px; }
-.ovp-badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e8ecf3) 8%, transparent); }
-.ovp-check { width: 20px; height: 20px; color: var(--accent-light, var(--accent, #60a5fa)); opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .2s cubic-bezier(.34,1.56,.64,1); }
-.ovp-row[aria-selected="true"] .ovp-check { opacity: 1; transform: none; }
-.ovp-none { padding: 22px 12px; text-align: center; color: var(--text-secondary, #a8b3c4); }
-.ovp-list .ovp-row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
-.ovp-row.is-late { animation: none; }
-.ovp-more { height: 1px; }
-.ovp-wait { display: grid; place-items: center; padding: 28px 12px; }
-@keyframes ovp-row-in { from { opacity: 0; transform: translateY(calc(6px * var(--ov-move, 1))); } }
-html[data-ov-motion="off"] .ovp, html[data-ov-motion="off"] .ovp-veil, html[data-ov-motion="off"] .ovp-row, html[data-ov-motion="off"] .ovp-check { transition: none; animation: none; }
-.ovp-pill { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 0 12px 0 14px; border-radius: 12px; cursor: pointer; color: var(--text-primary, #e8ecf3); background: var(--bg-primary, rgba(0,0,0,.2)); box-shadow: inset 0 0 0 1px var(--border, rgba(148,163,184,.22)); font: inherit; transition: box-shadow .15s ease; }
-.ovp-pill:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); }
-.ovp-pill:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
-.ovp-pill-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovp-pill svg { flex: none; width: 16px; height: 16px; color: var(--text-muted, #8b93a4); transition: transform .2s ease; }
-.ovp-pill[aria-expanded="true"] svg { transform: rotate(180deg); }
-select[data-ov-native] { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; clip-path: inset(50%) !important; }
-`;
     const SVG = {
         x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
         find: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.4-4.4"/></svg>',
@@ -85,7 +44,7 @@ select[data-ov-native] { position: absolute !important; width: 1px !important; h
         down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
     };
     const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-    function styles() { if (doc.getElementById(STYLE_ID)) return; const s = el('style'); s.id = STYLE_ID; s.textContent = CSS; doc.head.appendChild(s); }
+    function styles() { cssLink(STYLE_ID, 'ov-picker.css', CSS_REV['ov-picker.css'], doc); }
     const phone = () => (root.matchMedia ? root.matchMedia('(max-width: 640px), (pointer: coarse) and (max-width: 900px)').matches : root.innerWidth <= 640);
     const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
     let current = null;
@@ -233,7 +192,7 @@ select[data-ov-native] { position: absolute !important; width: 1px !important; h
             list.scrollTop = 0;
         };
         const pickOne = (row) => {
-            if (!row || row.disabled) return;
+            if (closed || !row || row.disabled) return;
             const k = String(row.id);
             if (multi) {
                 if (chosen.has(k)) chosen.delete(k); else chosen.add(k);
@@ -329,11 +288,14 @@ select[data-ov-native] { position: absolute !important; width: 1px !important; h
         }
         veil.addEventListener('click', () => close());
         x.addEventListener('click', () => close());
-        if (done) done.addEventListener('click', () => { const rows = all.filter((r) => chosen.has(String(r.id))); close(true); try { if (typeof opts.onPick === 'function') opts.onPick(rows); } catch (e) { setTimeout(() => { throw e; }); } });
+        if (done) done.addEventListener('click', () => { if (closed) return; const rows = all.filter((r) => chosen.has(String(r.id))); close(true); try { if (typeof opts.onPick === 'function') opts.onPick(rows); } catch (e) { setTimeout(() => { throw e; }); } });
         const onResize = () => { if (!asSheet) place(); };
         root.addEventListener('resize', onResize);
         function close(picked) {
             if (closed) return; closed = true;
+            // Inert from the first instant (04:28): the 260 ms exit animation must not
+            // leave a clickable stale row behind -- picks are rejected once closed.
+            box.setAttribute('inert', ''); veil.setAttribute('inert', ''); box.style.pointerEvents = 'none'; veil.style.pointerEvents = 'none';
             if (seen) seen.disconnect();
             current = current && current.box === box ? null : current;
             root.removeEventListener('resize', onResize);

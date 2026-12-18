@@ -7,9 +7,9 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const navbar = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
-const orb = navbar.match(/\.openvibe-navbar \.ovnav-orb \{ all: unset;[^}]*\}/);
-assert.ok(orb, 'the menu button has its rule in navbar.js');
+const navbarCss = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
+const orb = navbarCss.match(/\.openvibe-navbar \.ovnav-orb \{ all: unset;[^}]*\}/);
+assert.ok(orb, 'the menu button has its rule in navbar.css');
 const px = (rule, prop) => { const m = rule.match(new RegExp(`(?:^|[;{ ])${prop}: (\\d+)px`)); return m ? Number(m[1]) : null; };
 
 const styles = [];
@@ -31,7 +31,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'nav-slots.js'), '
 
 sandbox.OpenVibeNavSlots.paint(nav, { icon: 'sidebar', label: 'Sidebar' }, new Map());
 assert.equal(styles.length, 1, 'the slot styles go in once');
-const css = styles[0].textContent;
+const css = fs.readFileSync(path.join(__dirname, '..', 'nav-slots.css'), 'utf8');
 const slot = css.match(/\.openvibe-navbar \.ovnav-slot \{ all: unset;[^}]*\}/)[0];
 for (const prop of ['width', 'height', 'border-radius']) {
     assert.equal(px(slot, prop), px(orb[0], prop), `the lead button's ${prop} is the menu button's`);

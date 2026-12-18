@@ -275,6 +275,11 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 .ovk-tabs a:hover { color: var(--ovk-text); background: var(--ovk-panel-2); }
 .ovk-tabs a[aria-current="page"] { color: var(--ovk-text); background: var(--ovk-panel-2); box-shadow: inset 0 0 0 1px var(--ovk-line); }
 .ovk-tabs .ovk-i { width: 16px; height: 16px; }
+/* Tablet widths (12-16, Task I): a long row of tabs wraps onto another line instead of being cut off at the edge. */
+@media (min-width: 600px) and (max-width: 1024px) {
+  .ovk-tabs { flex-wrap: wrap; row-gap: 4px; overflow: visible; }
+  .ovk-tabs[data-ovk-more] { -webkit-mask-image: none; mask-image: none; }
+}
 .ovk-tab-n { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--ovk-panel); color: var(--ovk-muted); font-size: .75rem; font-weight: 800; text-align: center; }
 
 /* ── Lists: rows that read like a phone's (a mark, the name and time on one line, one line under it) ── */
@@ -486,8 +491,7 @@ html[data-ov-motion=off] .ovk-switch, html[data-ov-motion=off] .ovk-switch::afte
 .ovk-stat--link { position: relative; transition: border-color .15s; }
 .ovk-stat--link dt a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .ovk-stat--link:hover { border-color: var(--ovk-accent); }
-.ovk-stat--link dt a:focus-visible { outline: none; }
-.ovk-stat--link:focus-within { outline: 2px solid var(--ovk-accent); outline-offset: -2px; }
+.ovk-stats a:focus-visible { outline: 2px solid var(--ovk-accent); outline-offset: 2px; border-radius: var(--ov-radius-1); }
 .ovk-stats dd { margin: 0; color: var(--ovk-text); font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .ovk-empty { display: grid; justify-items: center; gap: 8px; margin: 0 0 14px; padding: 24px 16px; border: 1px dashed var(--ovk-line); border-radius: var(--ovk-radius); color: var(--ovk-muted); text-align: center; }
 .ovk-empty > .ovk-i { width: 28px; height: 28px; }

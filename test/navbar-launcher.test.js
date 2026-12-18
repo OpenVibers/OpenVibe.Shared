@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Every open site of the network, in the Frame's groups, most used first within each: Network's /api/frame sends 40
 // entries (the navbar used to keep 12, so 28 sites were missing from the menu, owner 2026-10-17). Since 4.23.0 they are
 // the OpenVibe menu's Sites tab (search.js: the launcher and search became one menu, the owner 2026-10-28), opened by
@@ -35,6 +36,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: [{ label: 'Home', href: '/' }], countViews: false, notifications: false }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE); }
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);

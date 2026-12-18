@@ -1,0 +1,164 @@
+/*
+ * openvibe-shared/ov-color-picker.css: the look of OpenVibe's colour field and its panel (ov-color-picker.js; S6).
+ * The field matches the select's field (ov-forms.css); the panel is a pop-over on a computer and a sheet on a phone,
+ * like the select's list. Every colour is a theme token; nothing here changes a page's own sizes (:where on the field).
+ */
+.ovcp, .ovcp-panel {
+    --ovcp-accent: var(--accent, #3b82f6);
+    --ovcp-surface: var(--bg-card, var(--bg-secondary, Canvas));
+    --ovcp-input: var(--bg-input, var(--bg-tertiary, color-mix(in srgb, CanvasText 6%, Canvas)));
+    --ovcp-text: var(--text-primary, CanvasText);
+    --ovcp-muted: var(--text-muted, var(--text-secondary, color-mix(in srgb, CanvasText 58%, Canvas)));
+    --ovcp-line: var(--border, color-mix(in srgb, CanvasText 14%, transparent));
+    --ovcp-hover: var(--bg-hover, color-mix(in srgb, CanvasText 7%, transparent));
+    --ovcp-warn: var(--warning, #f59e0b);
+    --ovcp-ease: var(--ov-ease-out, cubic-bezier(.2, .9, .25, 1));
+}
+
+/* ── The field: where the input was ─────────────────────────────────────────────────────────────────── */
+:where(.ovcp) { position: relative; display: inline-flex; max-width: 100%; vertical-align: middle; }
+.ovcp-native {
+    position: absolute !important; width: 1px !important; height: 1px !important; min-width: 0 !important; min-height: 0 !important;
+    margin: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0 !important; pointer-events: none !important;
+    clip-path: inset(50%) !important; overflow: hidden !important;
+}
+:where(.ovcp-field) {
+    display: inline-flex; align-items: center; gap: 10px; min-width: 156px; max-width: 100%; min-height: 44px;
+    padding: 0 12px 0 8px; border: 1px solid var(--ovcp-line); border-radius: 10px;
+    background: var(--ovcp-input); color: var(--ovcp-text); font: inherit; font-size: 14px; cursor: pointer;
+    transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.ovcp-field:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ovcp-accent) 45%, var(--ovcp-line)); }
+.ovcp-field:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovcp-accent) 40%, transparent); border-color: var(--ovcp-accent); }
+.ovcp-field[aria-expanded="true"] { border-color: var(--ovcp-accent); }
+.ovcp-chip {
+    flex: none; width: 28px; height: 28px; border-radius: 8px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, CanvasText 18%, transparent), 0 1px 2px rgb(0 0 0 / .18);
+    transition: background-color .12s ease;
+}
+.ovcp-value { flex: 1; min-width: 0; text-align: start; font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-size: 13px; letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovcp-chev { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; color: var(--ovcp-muted); }
+.ovcp-chev svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s ease; }
+.ovcp-field[aria-expanded="true"] .ovcp-chev svg { transform: rotate(180deg); }
+.ovcp.is-disabled .ovcp-field { opacity: .55; cursor: not-allowed; }
+
+/* ── The panel ───────────────────────────────────────────────────────────────────────────────────────── */
+.ovcp-panel {
+    box-sizing: border-box; z-index: 2147483000; display: flex; flex-direction: column; gap: 12px;
+    width: 296px; max-width: calc(100vw - 16px); padding: 12px;
+    border: 1px solid var(--ovcp-line); border-radius: 14px; background: var(--ovcp-surface); color: var(--ovcp-text);
+    box-shadow: 0 18px 48px -12px rgb(0 0 0 / .42), 0 3px 10px rgb(0 0 0 / .14);
+    font-family: inherit; font-size: 14px; line-height: 1.35; text-align: start;
+}
+.ovcp-panel[popover] { margin: 0; inset: auto; overflow: visible; }
+.ovcp-panel *, .ovcp-panel *::before, .ovcp-panel *::after { box-sizing: border-box; }
+.ovcp-panel:focus { outline: none; }
+.ovcp-head { display: none; }
+
+/* The area: saturation across, brightness up; the hue under it. */
+.ovcp-area {
+    position: relative; height: 164px; border-radius: 10px; cursor: crosshair; touch-action: none;
+    background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--ovcp-hue, #f00));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, CanvasText 12%, transparent);
+}
+.ovcp-marker {
+    position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none;
+    background: var(--ovcp-c, transparent); border: 3px solid #fff;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / .35), 0 2px 6px rgb(0 0 0 / .35);
+    transition: transform .12s var(--ovcp-ease);
+}
+.ovcp-area.is-dragging .ovcp-marker { transform: scale(1.18); }
+.ovcp-hue {
+    position: relative; height: 14px; margin: 7px 11px; border-radius: 999px; cursor: pointer; touch-action: none;
+    background: linear-gradient(90deg, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, CanvasText 12%, transparent);
+}
+.ovcp-hue::before { content: ""; position: absolute; inset: -14px -11px; }   /* a finger-sized hit area around the thin track */
+.ovcp-thumb {
+    position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none;
+    background: var(--ovcp-hue, #f00); border: 3px solid #fff;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / .35), 0 2px 6px rgb(0 0 0 / .3);
+    transition: transform .12s var(--ovcp-ease);
+}
+.ovcp-hue.is-dragging .ovcp-thumb { transform: scale(1.18); }
+.ovcp-area:focus-visible, .ovcp-hue:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovcp-accent) 45%, transparent); }
+
+/* The row: the colour you had beside the new one, the hex, the eyedropper. */
+.ovcp-row { display: flex; align-items: center; gap: 8px; }
+.ovcp-was {
+    flex: none; display: flex; gap: 2px; width: 52px; height: 40px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; cursor: pointer;
+    background: var(--ovcp-surface);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, CanvasText 16%, transparent);
+}
+.ovcp-was span { flex: 1; }
+.ovcp-was-old { position: relative; }
+.ovcp-was:hover .ovcp-was-old::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(255 255 255 / .22), transparent); }
+.ovcp-was:focus-visible { outline: 2px solid var(--ovcp-accent); outline-offset: 2px; }
+.ovcp-hexbox {
+    flex: 1; min-width: 0; display: flex; align-items: center; height: 40px; padding: 0 10px; gap: 2px;
+    border: 1px solid var(--ovcp-line); border-radius: 10px; background: var(--ovcp-input); cursor: text;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+.ovcp-hexbox:focus-within { border-color: var(--ovcp-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovcp-accent) 30%, transparent); }
+.ovcp-hexbox.is-bad { border-color: var(--danger, #ef4444); }
+.ovcp-hash { color: var(--ovcp-muted); font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); }
+.ovcp-hex {
+    flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ovcp-text);
+    font: 500 14px/1 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); letter-spacing: .06em; text-transform: uppercase;
+}
+.ovcp-drop {
+    flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0;
+    border: 1px solid var(--ovcp-line); border-radius: 10px; background: var(--ovcp-input); color: var(--ovcp-text); cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+.ovcp-drop:hover { background: var(--ovcp-hover); border-color: color-mix(in srgb, var(--ovcp-accent) 45%, var(--ovcp-line)); }
+.ovcp-drop:focus-visible { outline: 2px solid var(--ovcp-accent); outline-offset: 2px; }
+.ovcp-drop svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ovcp-note { margin: -4px 0 0; color: var(--warning-text, var(--ovcp-warn)); font-size: 12.5px; }
+.ovcp-note::before { content: "●"; margin-inline-end: 6px; font-size: 9px; vertical-align: 2px; }
+
+/* The swatches: theme first, then the palette; recent under them. */
+.ovcp-swatches, .ovcp-recent { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
+.ovcp-group { display: grid; gap: 6px; }
+.ovcp-group[hidden] { display: none; }
+.ovcp-label { color: var(--ovcp-muted); font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.ovcp-dot {
+    position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; min-width: 0; padding: 0;
+    border: 0; border-radius: 50%; background: var(--ovcp-dot); cursor: pointer;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, CanvasText 16%, transparent);
+    transition: transform .14s var(--ovcp-ease), box-shadow .14s ease;
+}
+.ovcp-dot:hover { transform: scale(1.1); }
+.ovcp-dot:active { transform: scale(.92); }
+.ovcp-dot:focus-visible { outline: 2px solid var(--ovcp-accent); outline-offset: 2px; }
+.ovcp-dot svg { width: 58%; height: 58%; fill: none; stroke: var(--ovcp-ink, #fff); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(.6); transition: opacity .14s ease, transform .16s var(--ovcp-ease); }
+.ovcp-dot[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ovcp-surface), 0 0 0 4px var(--ovcp-dot); }
+.ovcp-dot[aria-pressed="true"] svg { opacity: 1; transform: none; }
+
+/* ── A phone: a sheet from the bottom, bigger targets ───────────────────────────────────────────────── */
+.ovcp-panel.is-sheet {
+    width: auto; max-width: none; gap: 14px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    border: 0; border-radius: 20px 20px 0 0; box-shadow: 0 -14px 44px rgb(0 0 0 / .38); font-size: 16px; overflow-y: auto;
+}
+.ovcp-panel.is-sheet .ovcp-head { position: relative; display: flex; align-items: center; gap: 12px; padding: 18px 0 2px; touch-action: none; cursor: grab; }
+.ovcp-grip { position: absolute; top: 7px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 99px; background: color-mix(in srgb, var(--ovcp-text) 22%, transparent); }
+.ovcp-title { flex: 1; min-width: 0; font-weight: 650; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovcp-done { min-height: 44px; padding: 0 12px; margin-inline-end: -12px; border: 0; border-radius: 10px; background: none; color: var(--ovcp-accent); font: inherit; font-weight: 650; cursor: pointer; }
+.ovcp-done:focus-visible { outline: 2px solid var(--ovcp-accent); outline-offset: 2px; }
+.ovcp-panel.is-sheet .ovcp-area { height: min(42vh, 220px); }
+.ovcp-panel.is-sheet .ovcp-hue { height: 18px; margin: 10px 14px; }
+.ovcp-panel.is-sheet .ovcp-thumb, .ovcp-panel.is-sheet .ovcp-marker { width: 28px; height: 28px; margin: -14px 0 0 -14px; }
+.ovcp-panel.is-sheet .ovcp-was, .ovcp-panel.is-sheet .ovcp-hexbox, .ovcp-panel.is-sheet .ovcp-drop { height: 46px; }
+.ovcp-panel.is-sheet .ovcp-drop { width: 46px; }
+.ovcp-panel.is-sheet .ovcp-hex { font-size: 16px; }   /* a phone does not zoom into a 16 px field */
+.ovcp-panel.is-sheet .ovcp-swatches, .ovcp-panel.is-sheet .ovcp-recent { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.ovcp-scrim { position: fixed; inset: 0; z-index: 2147482999; background: rgb(6 10 16 / .5); opacity: 0; transition: opacity .2s ease; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.ovcp-scrim[popover] { inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; }
+.ovcp-scrim.is-open { opacity: 1; }
+
+/* Without the shared surfaces (no navbar on the page), the panel makes its own entrance. */
+.ovcp-panel:not([data-ov-anchored]) { opacity: 0; transform: translateY(-4px) scale(.985); transform-origin: top left; transition: opacity .14s ease, transform .16s var(--ovcp-ease); }
+.ovcp-panel:not([data-ov-anchored]).is-open { opacity: 1; transform: none; }
+
+html[data-ov-motion="off"] .ovcp-panel, html[data-ov-motion="off"] .ovcp-panel *, html[data-ov-motion="off"] .ovcp-field, html[data-ov-motion="off"] .ovcp-scrim { transition: none !important; animation: none !important; }
+html[data-ov-motion="calm"] .ovcp-dot:hover { transform: none; }

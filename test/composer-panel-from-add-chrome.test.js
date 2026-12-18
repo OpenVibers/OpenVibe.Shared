@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A panel opened from the Add sheet stays on screen (4.387.0; Codex 12-09 on openvibe.community at 390x844: Add, then
 // GIF opened the GIF panel at 887-1302 px under an 844 px screen, its search out of sight). The reply box sits at the
 // page's end just above the phone's bottom bar, so the page cannot scroll it up: the panel opens above the box, its
@@ -51,6 +52,7 @@ new MutationObserver(() => document.body.classList.toggle('ov-panel-open', !!doc
 })();
 </script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = req.url.split('?')[0];
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);

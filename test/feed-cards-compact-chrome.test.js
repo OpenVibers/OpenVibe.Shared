@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The feed's runs and numbers in a narrow column (4.438.0; the owner's shot of Live's home feed, 12-15: "OpenVibe right
 // now" reorganized, "Alex posted 2 videos" compacter, no "…" cuts). In a real headless Chrome, a 280 px feed:
 //   - a run of videos is its pictures two a row, each with its length, no large first picture and no rows repeating it;
@@ -42,6 +43,7 @@ const page = `<!doctype html><meta name="viewport" content="width=device-width,i
     OpenVibeHome.feed(document.getElementById('feed'), { glimpse: 8, siteLines: false });
     </script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/shared/ov-home.js' || req.url === '/shared/ov-mark.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', req.url.slice('/shared/'.length)))); }
     if (req.url === '/shared/items.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end('window.OpenVibeItems = { decorate() { return 0; } };'); }
     if (req.url === '/shared/items.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); return res.end(''); }

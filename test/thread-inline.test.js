@@ -34,6 +34,30 @@ assert.match(forum, /<a class="ovc-n" href="#comment-12" title="Link to this pos
 assert.match(forum, /data-ovc-quote="A &lt;picture&gt;" data-ovc-quote-name="Alice">Quote<\/a>/, 'Quote carries the words, escaped');
 assert.doesNotMatch(forum, /class="ovc-open"/, 'no forum link on the forum page');
 assert.doesNotMatch(renderThread({ ...options, signedIn: true }), /ovc-n|data-ovc-quote|ovc-thread--forum/, 'comments stay as they were');
+// An agent the person authorized wrote the comment (12-17, M20; author.via): the person's name stands
+// with "via <agent>" beside it, escaped, and a comment without via carries no badge.
+const viaSubject = 'usr_01JKMNPQRSTVWXYZ0123456789';
+const viaHtml = renderThread({ ...options, signedIn: false, answer: { ...answer, comments: [
+    { ...answer.comments[0], replies: [], author: { subject_id: viaSubject, username: 'alice', display_name: 'Someone else', via: { name: 'Chat<GPT>', by: 'agent:agt_x' } } },
+] } });
+const viaHeader = viaHtml.match(/<article class="ovc-comment" id="comment-10"><header>(.*?)<\/header>/s)?.[1];
+assert.ok(viaHeader.includes(`src="https://openvibe.network/avatar/u/${viaSubject}?s=80"`), 'delegated comment keeps the person’s subject-based avatar');
+const viaAuthor = `<a href="https://openvibe.network/u/${viaSubject}"><span data-ov-subject="${viaSubject}">alice</span></a>`;
+const viaBadge = '<span class="ovc-via" title="Posted by Chat&lt;GPT&gt; for this person, with their permission">via Chat&lt;GPT&gt;</span>';
+assert.ok(viaHeader.includes(viaAuthor + ' ' + viaBadge), 'the canonical person link and label precede the separately escaped agent badge');
+assert.ok(!signedOut.includes('ovc-via'), 'no badge without author.via');
+// A long valid agent name on a nested reply: the full name renders (title carries it) and the
+// stylesheet constrains the pill in the 150 px author rail so it ellipsizes instead of clipping
+// the attribution (12-17, D19 review).
+const longVia = renderThread({ ...options, signedIn: false, layout: 'forum', answer: { ...answer, comments: [
+    { ...answer.comments[0], replies: [{ id: 13, parent_id: 10, message: 'Nested', author: { username: 'alice', display_name: 'Alice', via: { name: 'A very long agent name that keeps going and going', by: 'agent:agt_y' } } }] },
+] } });
+assert.ok(longVia.includes('via A very long agent name that keeps going and going'), 'the long name renders in full');
+const cssNow = fs.readFileSync(path.join(__dirname, '..', 'thread-inline.css'), 'utf8');
+assert.match(cssNow, /\.ovc-via \{[^}]*max-width: 100%; overflow: hidden; text-overflow: ellipsis;/, 'the via pill ellipsizes rather than overflowing');
+assert.match(cssNow, /header \.ovc-via \{ min-width: 0; \}/, 'the pill can shrink inside the rail');
+assert.match(cssNow, /\.ovc-via \{[^}]*box-sizing: border-box;/, 'the pill max-width includes its padding and border (no overshoot past the rail)');
+assert.match(cssNow, /header > a:not\(\.ovc-n\) \{ overflow-wrap: anywhere; \}/, 'a long author name wraps in the rail');
 const quoted = renderThread({ ...options, signedIn: true, answer: { ...answer, comments: [{ ...answer.comments[0], replies: [], reply_count: 0, message: '> Bob wrote:\n> <b>hi</b>\n\nAnd me' }] } });
 assert.match(quoted, /<blockquote class="ovc-quote"><cite>Bob wrote<\/cite><span>&lt;b&gt;hi&lt;\/b&gt;<\/span><\/blockquote><p>And me<\/p>/, 'a quote is a quote block, escaped');
 assert.match(signedOut, /class="ovc-thread"/);

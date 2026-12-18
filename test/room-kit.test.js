@@ -92,6 +92,7 @@ const sc = require('../showcase');
     assert.match(room, /@media \(pointer: coarse\), \(max-width: 759px\) \{ \.ovk-rail-more \{ min-height: 44px; \} \}/, 'See all is 44 px to the touch');
     const kitCss = fs.readFileSync(path.join(__dirname, '..', 'kit.css'), 'utf8');
     assert.match(kitCss, /\.ovk-tabs a, \.ovk-list-head a \{ min-height: 44px; \}/, 'tab pills and list links are 44 px to the touch');
+    assert.match(kitCss, /@media \(min-width: 600px\) and \(max-width: 1024px\) \{\s*\.ovk-tabs \{ flex-wrap: wrap; row-gap: 4px; overflow: visible; \}/, 'a long tab row wraps at tablet widths instead of being cut off');
     assert.match(kitCss, /\.ovk-stats dt a \{ color: inherit; text-decoration: none; \}/, 'a stats label that is a link is not underlined');
     // 4.39.1: room.css stands alone (Media's front page loads it without kit.css): the same tokens and numbers strip.
     const tok = (css) => { const at = css.search(/^(:root|:where\(:root\)) \{/m); return at < 0 ? '' : css.slice(css.indexOf('{', at), css.indexOf('}', at) + 1); };

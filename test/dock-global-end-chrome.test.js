@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Global: reaching the end reads all of it (4.316.0; the owner's phone, 11-18: "1 new message" with Mark read, "doesn't
 // work or clear on scroll"). The setup is dock-global-unread-chrome's: Chat has read up to line 40 of 60. (Its notes, kept:
 // Global opens where you stopped (4.293.0; the owner, 11-17: "remember where you were in the chat last and … save it
@@ -37,6 +38,7 @@ const range = (a, b) => Array.from({ length: Math.max(0, b - a + 1) }, (_, i) =>
 const posted = [];
 const asked = [];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://local');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }

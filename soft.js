@@ -5,8 +5,8 @@
  *   <script src="/shared/soft.js"></script>          in <head>, after theme-loader.js, not deferred
  *
  * The script has to run before the arriving page first renders, or that page cannot take part in the cross-document
- * transition; a deferred copy still opts the *next* move in. It re-appends its one <style> at DOMContentLoaded so it
- * wins the cascade over kit.css.
+ * transition; a deferred copy still opts the *next* move in. Its linked stylesheet (soft.css) is re-appended at
+ * DOMContentLoaded so it wins the cascade over kit.css.
  *
  * It adds only what is safe on every site today:
  *
@@ -29,12 +29,41 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'soft.css': '26cacd0ba39e' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    const VT_CSS_WAIT_MS = 1000;
+    function cssLink(id, file, rev, block, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        if (block && d.head && !d.body && d.readyState === 'loading' && 'blocking' in l) {
+            l.setAttribute('blocking', 'render');   // linked CSS must opt in before the incoming page's first paint
+            const transition = d.activeViewTransition;
+            const abandon = () => {
+                clearTimeout(timer);
+                try { if (transition && transition === d.activeViewTransition) transition.skipTransition(); } catch { /* optional */ }
+                l.removeAttribute('blocking');
+            };
+            const timer = setTimeout(abandon, VT_CSS_WAIT_MS);   // do not hold a page indefinitely
+            l.addEventListener('load', () => clearTimeout(timer), { once: true });
+            l.addEventListener('error', abandon, { once: true });
+        }
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (!root || typeof document === 'undefined' || root.OpenVibeSoft) return;
     const doc = document;
     const html = doc.documentElement;
     const STYLE_ID = 'ov-soft-css';
     const RULES_ID = 'ov-soft-rules';
     const NAV_KEY = 'ov-soft-press';
+    const VT_CSS_KEY = 'ov-soft-vt-css';
     const SELF = doc.currentScript || null;
     const state = { on: true, exclude: [] };
     const MAX_PREFETCH = 4, HOVER_MS = 80;
@@ -249,32 +278,44 @@
     }
 
     // ── The view transition styles ───────────────────────────────────────────────────────────────
-    const ON_CSS = '@view-transition{navigation:auto}'
-        + ':root{--ov-soft-fade:.18s}'
-        + 'html[data-ov-motion=reduced]{--ov-soft-fade:.12s}'
-        + 'html #navbar-mount{view-transition-name:ov-soft-bar}'
-        // kit.css names the mount and the nested bar the same, which skips the transition; only the mount keeps a name.
-        + 'html #navbar-mount .openvibe-navbar{view-transition-name:none}'
-        + '::view-transition-old(root),::view-transition-new(root){animation-duration:var(--ov-soft-fade,.18s)}'
-        + '::view-transition-group(ov-soft-bar),::view-transition-old(ov-soft-bar),::view-transition-new(ov-soft-bar){animation:none}';
+    // soft.css carries the transition look as a linked stylesheet. @view-transition{navigation:none} has to turn the
+    // opt-in off synchronously (Chrome ignores the IDL disabled property and a disabled or non-matching media sheet's
+    // @view-transition still counts); a constructed sheet toggled in adoptedStyleSheets does that without a new request.
     const OFF_CSS = '@view-transition{navigation:none}';
-
-    let styleEl = null;
+    let styleEl = null, offSheet = null;
+    function setOffSheet(on) {
+        const list = Array.from(doc.adoptedStyleSheets || []);
+        const without = list.filter((x) => x !== offSheet);
+        if (!on) { try { if (doc.adoptedStyleSheets) doc.adoptedStyleSheets = without; } catch { /* */ } return; }
+        if (!offSheet && typeof CSSStyleSheet === 'function') { try { offSheet = new CSSStyleSheet(); offSheet.replaceSync(OFF_CSS); } catch { offSheet = null; } }
+        if (!offSheet) return;
+        try { doc.adoptedStyleSheets = [...without, offSheet]; } catch { /* */ }
+    }
     function applyStyle() {
-        const css = !supportsTransitions() ? '' : state.on && motion() !== 'off' ? ON_CSS : OFF_CSS;
-        if (!css) {
-            if (styleEl && styleEl.remove) { styleEl.remove(); styleEl = null; }
+        if (!supportsTransitions()) {
+            if (styleEl && styleEl.remove) styleEl.remove();
+            styleEl = null;
+            setOffSheet(false);
             return;
         }
+        const wantOn = state.on && motion() !== 'off';
         if (!styleEl) {
-            styleEl = doc.createElement('style');
-            styleEl.id = STYLE_ID;
-            (doc.head || html).appendChild(styleEl);
+            let block = false;
+            try {
+                const raw = root.sessionStorage.getItem(VT_CSS_KEY);
+                root.sessionStorage.removeItem(VT_CSS_KEY);
+                const pending = JSON.parse(raw);
+                const age = pending ? Date.now() - pending.at : -1;
+                if (pending?.path === root.location.pathname && age >= 0 && age <= 10000) {
+                    holdTransition(doc.activeViewTransition);   // a skipped inbound transition (including Off) is not exposed at pagereveal
+                    block = wantOn;
+                }
+            } catch { /* no storage: ordinary non-blocking stylesheet */ }
+            // Add it once; moving a live <link> in <head> detaches/reloads the sheet and loses its opt-in again.
+            styleEl = cssLink(STYLE_ID, 'soft.css', CSS_REV['soft.css'], block);
         }
-        if (styleEl.textContent !== css) styleEl.textContent = css;
-        // Last in <head>, so @view-transition:none beats the auto kit.css declares, and so a later stylesheet cannot
-        // take the bar's name back.
-        try { if (doc.head && doc.head.lastChild !== styleEl) doc.head.appendChild(styleEl); } catch { /* */ }
+        if (!wantOn && styleEl) styleEl.removeAttribute('blocking');
+        setOffSheet(!wantOn);  // the adopted Off rule wins over the auto rule in linked author sheets
     }
 
     function on() { state.on = true; applyStyle(); applyRules(); }
@@ -293,12 +334,24 @@
     // ViewTransition opt-in disabled", 29 times): a cross-document transition the incoming page turns off (Calm, Off, a
     // page that opts out) rejects the browser's own promises, and nobody held them. Held here, on both sides of the
     // navigation; the page itself is unaffected.
-    const hold = (e) => {
-        const t = e && e.viewTransition;
+    function holdTransition(t) {
         if (!t) return;
         for (const k of ['ready', 'finished', 'updateCallbackDone']) { try { if (t[k] && t[k].catch) t[k].catch(() => {}); } catch { /* */ } }
-    };
-    try { root.addEventListener('pagereveal', hold); root.addEventListener('pageswap', hold); } catch { /* */ }
+    }
+    try {
+        root.addEventListener('pagereveal', (e) => holdTransition(e.viewTransition));
+        root.addEventListener('pageswap', (e) => {
+            holdTransition(e.viewTransition);
+            // Only an actual same-origin transition from the previous page may delay rendering for this sheet.
+            try {
+                const href = e.activation?.entry?.url;
+                if (e.viewTransition && href) {
+                    // A short-lived route hint is sufficient; keep query strings and fragments out of storage.
+                    root.sessionStorage.setItem(VT_CSS_KEY, JSON.stringify({ path: new URL(href).pathname, at: Date.now() }));
+                } else root.sessionStorage.removeItem(VT_CSS_KEY);
+            } catch { /* browsers without a navigation hint render normally */ }
+        });
+    } catch { /* */ }
 
     applyStyle();
     applyRules();

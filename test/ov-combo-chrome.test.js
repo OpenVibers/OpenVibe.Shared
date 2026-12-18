@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The one dropdown for a field (ov-combo.js, 4.202.0; ask 348) in a real headless Chrome against a stub source: the
 // field becomes a combobox (no datalist); focus shows the sections, typing asks again (the earlier answer is not
 // painted over the newer), the match is marked, the arrows and Enter pick and the address goes in; a name nobody has
@@ -20,6 +21,7 @@ const REPOS = [
 const asked = [];
 let failing = false;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ov-combo.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-combo.js'))); }
     if (u.pathname === '/repos') {

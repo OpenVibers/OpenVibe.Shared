@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A box's own typed hints are its list, never the network's trending searches (4.451.0, UI note #1254: open.shoes'
 // "Search shoes" box rotated "Nike NSW Air Max Loose Tee" while the page gave it "Air Max 90|Samba|Pegasus|New Balance
 // 990"). In a real headless Chrome, on a box shaped like showcase.js's hero search (data-ov-typed), with a trending feed
@@ -25,6 +26,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script src="/ov-trending.js"></script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }

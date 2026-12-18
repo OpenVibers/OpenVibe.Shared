@@ -13,53 +13,33 @@
     else root.OVUser = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
+
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': '55f98e14ef27' };
+    const USER_REV = { 'ov-window.js': 'bd34b9d7ddc5', 'ov-user.css': 'cc08f326fa20' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
-    const CSS = `.ovu { position: relative; display: grid; gap: 14px; padding: 0 0 18px; color: var(--text-primary, #e6edf7); font: 500 14.5px/1.4 var(--font, Inter, system-ui, sans-serif); }
-.ovu-banner { position: relative; height: 92px; overflow: hidden; background: linear-gradient(135deg, hsl(var(--ovu-h, 220) 70% 42%), hsl(calc(var(--ovu-h, 220) + 40) 70% 28%)); }
-.ovu-banner::before { content: ""; position: absolute; inset: -30%; background: var(--ovu-bg, none) center / cover; filter: blur(26px) saturate(1.5); opacity: .75; }
-.ovu-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--ovw-bg, #111826) 55%, transparent)); }
-.ovu-head { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 12px; margin: -44px 16px 0; }
-.ovu-face { position: relative; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; overflow: hidden; background: hsl(var(--ovu-h, 220) 55% 40%); color: #fff; font-size: 30px; font-weight: 800; box-shadow: 0 0 0 4px var(--ovw-bg, var(--bg-secondary, #111826)); }
-.ovu-face img { width: 100%; height: 100%; object-fit: cover; }
-.ovu-face.is-live { box-shadow: 0 0 0 3px var(--live-red, #ef4444), 0 0 0 6px var(--ovw-bg, var(--bg-secondary, #111826)); }
-.ovu-names { min-width: 0; padding-bottom: 4px; }
-.ovu-name { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
-.ovu-handle { margin: 0; color: var(--text-secondary, #a8b3c4); font-size: 14px; }
-.ovu-state { margin: 0 16px; font-size: 13px; color: var(--text-muted, #8b98ad); }
-.ovu-live { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin: 0 16px; border-radius: 12px; background: color-mix(in srgb, var(--live-red, #ef4444), #000 20%); color: #fff; font-weight: 750; text-decoration: none; }
-.ovu-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: ovu-beat 1.4s ease-in-out infinite; }
-.ovu-live small { font-weight: 600; opacity: .85; }
-.ovu-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px; padding: 0; list-style: none; }
-.ovu-chips li { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); font-size: 12.5px; color: var(--text-secondary, #a8b3c4); }
-.ovu-chips b { font-size: 14px; color: var(--text-primary, #e6edf7); }
-.ovu-sec { margin: 0 16px; }
-.ovu-sec h3 { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted, #8b98ad); }
-.ovu-sites { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.ovu-sites a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); color: inherit; text-decoration: none; font-size: 13px; font-weight: 600; }
-.ovu-sites a:hover { border-color: var(--accent, #3b82f6); }
-.ovu-acts { display: flex; gap: 8px; margin: 2px 16px 0; }
-.ovu-more { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px; }
-.ovu-more a, .ovu-more button { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer; font-size: 13.5px; font-weight: 650; color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); }
-.ovu-more .is-main { color: var(--on-accent, #fff); background: var(--accent, #3b82f6); }
-.ovu-more .is-quiet { color: var(--text-secondary, #a8b3c4); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #e6edf7) 14%, transparent); }
-.ovu-more .is-danger { color: var(--danger-text, #fca5a5); }
-.ovu-more button:disabled { opacity: .55; cursor: default; }
-.ovu-more :is(a, button):focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
-.ovu-acts a { flex: 1; display: grid; place-items: center; min-height: 42px; border-radius: 12px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); color: inherit; font-weight: 650; text-decoration: none; }
-.ovu-acts a:first-child { background: var(--accent, #3b82f6); color: var(--on-accent, #fff); }
-.ovu-acts a:hover { filter: brightness(1.1); }
-.ovu-wait { display: grid; gap: 10px; padding: 0 16px 18px; }
-.ovu-wait i { display: block; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 9%, transparent); animation: ovu-shine 1.2s ease-in-out infinite; }
-.ovu-wait i:first-child { width: 55%; height: 18px; }
-.ovu-wait i:nth-child(2) { width: 35%; }
-.ovu-wait i:nth-child(3) { width: 80%; }
-.ovu-none { margin: 0 16px; color: var(--text-secondary, #a8b3c4); }
-@keyframes ovu-beat { 50% { opacity: .35; transform: scale(.75); } }
-@keyframes ovu-shine { 50% { opacity: .45; } }
-html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i { animation: none; }`;
-    function styles(doc) { if (doc.getElementById('ovu-styles')) return; const st = doc.createElement('style'); st.id = 'ovu-styles'; st.textContent = CSS; doc.head.appendChild(st); }
+    function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
     const hueOf = (name) => { let h = 0; for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
     const compact = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n);
@@ -129,7 +109,7 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
         // §Z.3: the name wears its effect, hat and badge. The name text sits in its own span, so the hat stands beside
         // the name (not on a line of its own) and the heading keeps its own block.
         const title = element(doc, 'h2', undefined, 'ovu-name');
-        const who = setSubject(element(doc, 'span', typeof person.display_name === 'string' && person.display_name.trim() ? person.display_name : person.username), person);
+        const who = setSubject(element(doc, 'span', ovAccountLabel(person)), person);
         title.appendChild(who);
         names.appendChild(title);
         names.appendChild(element(doc, 'p', `@${person.username}`, 'ovu-handle'));
@@ -161,7 +141,9 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
             if (list.childNodes.length) { const sec = element(doc, 'div', undefined, 'ovu-sec'); sec.append(element(doc, 'h3', 'This week'), list); section.appendChild(sec); }
         }
         const acts = element(doc, 'div', undefined, 'ovu-acts');
-        for (const [label, url] of [['Profile', person.profile_url], ['Channel', person.channel_url]]) {
+        const pinned = subjectOf(person);
+        for (const [label, url] of [['Profile', pinned ? NETWORK + '/u/' + pinned : person.profile_url],
+            ['Channel', pinned && person.channel_url ? 'https://openvibe.live/u/' + pinned : person.channel_url]]) {
             const a = link(doc, label, url);
             if (a) { a.className = ''; acts.appendChild(a); }
         }
@@ -170,13 +152,15 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
         // Message, Follow, Add friend, Tip, Watch together, Mute, Block, Report, and staff tools by capability. A link
         // opens; an action calls Network with the viewer's token, then the card reads itself again for the new state.
         const more = Array.isArray(person.actions) ? person.actions.filter((x) => x && x.id && x.label && !['profile', 'channel'].includes(x.id)).slice(0, 14) : [];
-        if (!more.length || !section.__ovuAct) return;
+        if (!more.length || !section.__ovuAct || !pinned) return;
         const row = element(doc, 'div', undefined, 'ovu-more'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Actions');
         const MAIN = new Set(['follow', 'add-friend']), QUIET = new Set(['unfollow', 'unmute', 'unblock', 'unfriend', 'cancel-request', 'mute']), DANGER = new Set(['block', 'report']);
         for (const x of more) {
             const cls = MAIN.has(x.id) ? 'is-main' : DANGER.has(x.id) ? 'is-quiet is-danger' : QUIET.has(x.id) ? 'is-quiet' : '';
             if (x.href) { const a = link(doc, String(x.label).slice(0, 40), x.href); if (a) { a.className = cls; row.appendChild(a); } continue; }
             if (!/^(PUT|POST|DELETE)$/.test(String(x.method || '')) || !/^\/api\/v1\/[A-Za-z0-9_\/%.-]{1,200}$/.test(String(x.path || ''))) continue;
+            // Do not dispatch an old producer's name-addressed action after reassignment.
+            if (!x.path.split('/').includes(pinned) && x.body?.target !== pinned) continue;
             const b = element(doc, 'button', String(x.label).slice(0, 40), cls); b.type = 'button';
             if (x.id === 'report' && x.state && x.state.reported) { b.textContent = 'Reported'; b.disabled = true; }
             b.addEventListener('click', () => section.__ovuAct(x, b));
@@ -195,7 +179,10 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
         section.setAttribute('data-ov-user-card', '');
         host.replaceChildren(section);
         let generation = 0, controller, disposed = false;
-        const profile = `${NETWORK}/@${encodeURIComponent(username)}`;
+        let expected = options.subject_id ?? host.getAttribute?.('data-ov-subject');
+        if (expected != null && (typeof expected !== 'string' || !SUBJECT_RE.test(expected))) throw new TypeError('invalid Network subject');
+        let version = 0;
+        const profile = () => expected ? NETWORK + '/u/' + expected : NETWORK + '/@' + username.toLowerCase();
         const api = {
             ready: null,
             refresh() {
@@ -215,6 +202,7 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
                 const tok = (() => { try { const t = typeof options.token === 'function' ? options.token() : options.token; if (t) return String(t); const N = root.OpenVibeNavbar; return N && typeof N.viewerToken === 'function' ? N.viewerToken() : ''; } catch { return ''; } })();
                 const auth = tok ? { Authorization: `Bearer ${tok}` } : {};
                 section.__ovuAct = tok ? async (x, button) => {
+                    if (disposed || ticket !== generation || !expected) return;
                     if (button) button.disabled = true;
                     try {
                         const r = await fetcher(`${base}${x.path}`, { method: x.method, credentials: 'omit', headers: Object.assign({ Accept: 'application/json' }, x.body ? { 'Content-Type': 'application/json' } : {}, auth), body: x.body ? JSON.stringify(x.body) : undefined });
@@ -226,14 +214,21 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
                     headers: Object.assign({ Accept: 'application/json' }, auth), signal: request.signal }))
                     .then(async response => {
                         if (!response.ok) throw new Error('Profile unavailable');
-                        const person = await response.json();
+                        let person = await response.json();
                         if (!person || !usernameOf(person.username)) throw new Error('Profile unavailable');
-                        if (!disposed && ticket === generation) render(section, person);
+                        if (disposed || ticket !== generation) return null;
+                        const subject = subjectOf(person);
+                        if (expected && subject !== expected) throw new Error('Profile unavailable');
+                        if (version && (!Number.isSafeInteger(person.identity_version) || person.identity_version < version)) throw new Error('Profile unavailable');
+                        expected = subject;
+                        version = person.identity_version || 0;
+                        if (person.display_name !== undefined) person = { ...person, display_name: ovAccountLabel(person) };
+                        render(section, person);
                         return person;
                     }).catch(() => {
                         if (!disposed && ticket === generation) {
                             const message = element(doc, 'p', 'The profile did not load.', 'ovu-none'); message.setAttribute('role', 'status');
-                            const acts = element(doc, 'div', undefined, 'ovu-acts'); const a = link(doc, 'Open the profile', profile); if (a) { a.className = ''; acts.appendChild(a); }
+                            const acts = element(doc, 'div', undefined, 'ovu-acts'); const a = link(doc, 'Open the profile', profile()); if (a) { a.className = ''; acts.appendChild(a); }
                             section.replaceChildren(element(doc, 'div', undefined, 'ovu-banner'), message, acts);
                         }
                         return null;
@@ -266,7 +261,7 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
                 needWindow().then((W) => {
                     if (!W) { openDialog(username, trigger); return; }
                     const host = element(doc, 'div');
-                    const mounted = card(host, { ...options, username });
+                    const mounted = card(host, { ...options, username, subject_id: trigger.getAttribute?.('data-ov-subject') ?? options.subject_id });
                     let win = null;
                     const cleanup = () => { mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; };
                     close = cleanup;
@@ -283,7 +278,7 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
             const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet'); dismiss.type = 'button';
             const host = element(doc, 'div');
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
-            const mounted = card(host, { ...options, username });
+            const mounted = card(host, { ...options, username, subject_id: trigger.getAttribute?.('data-ov-subject') ?? options.subject_id });
             const cleanup = () => {
                 mounted.destroy(); dialog.remove(); trigger.focus?.();
                 if (close === cleanup) close = null;
@@ -303,18 +298,14 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
             if (!target || target.closest('[data-ov-user-card]')) return;
             if (event.type === 'keydown' && (!['Enter', ' '].includes(event.key) || ['A', 'BUTTON'].includes(target.tagName) || event.repeat)) return;
             let username = usernameOf(target.getAttribute('data-ov-user') || target.getAttribute('data-username'));
-            if (!username && target.tagName === 'A') {
-                try {
-                    const base = doc.baseURI || NETWORK;
-                    const url = new URL(target.getAttribute('href'), base);
-                    if (!['https:', 'http:'].includes(url.protocol) || ![new URL(base).origin, NETWORK, 'https://openvibe.live'].includes(url.origin)) return;
-                    const match = /^\/@([A-Za-z0-9_]{3,24})\/?$/.exec(url.pathname);
-                    if (match) username = match[1];
-                } catch { return; }
-            }
+            // A person is never read back out of an /@name href (the audit): only
+            // elements annotated with data-ov-user/data-username open the card;
+            // a plain profile link just navigates.
             if (!username) return;
+            const subject = target.getAttribute('data-ov-subject');
+            if (subject !== null && !SUBJECT_RE.test(subject)) { event.preventDefault(); return; }
             if (typeof options.onOpen === 'function') {
-                event.preventDefault(); options.onOpen({ username, trigger: target, event });
+                event.preventDefault(); options.onOpen({ username, ...(subject ? { subject_id: subject } : {}), trigger: target, event });
             } else if (open(username, target)) event.preventDefault();
         }
         for (const type of ['click', 'contextmenu', 'keydown']) scope.addEventListener(type, handle);

@@ -23,6 +23,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'surfaces.css': '3a5e2e21310c' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OVSurfaces || typeof document === 'undefined') return;
 
     const sheets = new Set();
@@ -104,23 +119,8 @@
 
     /* ── the anchored layer ──────────────────────────────────────────────────────────────────────────────── */
 
-    const ANCHOR_CSS = `:where([data-ov-anchored]) { position: fixed; inset: auto; margin: 0; color: inherit; box-sizing: border-box; overscroll-behavior: contain; overflow: auto;
-  padding: 0; border: 0; background: none; }
-[data-ov-anchored][data-ov-anim] { animation: ovAnchorIn var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2, .9, .25, 1)); }
-[data-ov-anchored][data-ov-side="sheet"] { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: 100% !important; min-width: 0 !important; max-width: none !important;
-  border-radius: 18px 18px 0 0 !important; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important; }
-[data-ov-anchored][data-ov-side="sheet"][data-ov-anim] { animation: ovAnchorSheet var(--ov-dur-3, .26s) var(--ov-ease-out, cubic-bezier(.2, .9, .25, 1)); }
-@keyframes ovAnchorIn { from { opacity: 0; transform: scale(.96); } }
-@keyframes ovAnchorSheet { from { transform: translateY(100%); } }
-html[data-ov-motion="off"] [data-ov-anchored] { animation: none !important; }`;
 
-    function anchorStyles() {
-        if (document.getElementById('ov-anchor-styles')) return;
-        const st = document.createElement('style');
-        st.id = 'ov-anchor-styles';
-        st.textContent = ANCHOR_CSS;
-        (document.head || document.documentElement).appendChild(st);
-    }
+    function anchorStyles() { cssLink('ov-anchor-styles', 'surfaces.css', CSS_REV['surfaces.css']); }
 
     /** The screen a person can see: the visual viewport (the keyboard and a pinch zoom count), in layout coordinates. */
     function visible() {

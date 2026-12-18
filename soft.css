@@ -1,0 +1,2 @@
+/* openvibe-shared/soft.css — the look soft.js uses, loaded beside it so a strict style-src shows it. */
+@view-transition{navigation:auto}:root{--ov-soft-fade:.18s}html[data-ov-motion=reduced]{--ov-soft-fade:.12s}html #navbar-mount{view-transition-name:ov-soft-bar}html #navbar-mount .openvibe-navbar{view-transition-name:none}::view-transition-old(root),::view-transition-new(root){animation-duration:var(--ov-soft-fade,.18s)}::view-transition-group(ov-soft-bar),::view-transition-old(ov-soft-bar),::view-transition-new(ov-soft-bar){animation:none}

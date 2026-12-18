@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The composer on a page with the classless base (kit-layout.css, `.ov-base`): the base pads every bare button
 // (.5em 1.1em), and the composer's 40 px icon buttons set a width but no padding, so on openvibe.exchange the mic and
 // the + drew 4.5 px wide, two blank boxes under the search field (11-14 review). Every icon button now sets its own
@@ -16,6 +17,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('compo
 const root = path.join(__dirname, '..');
 const files = { '/ov-composer.js': 'application/javascript', '/ov-window.js': 'application/javascript', '/ov-capture.js': 'application/javascript', '/kit-layout.css': 'text/css', '/thread.css': 'text/css' };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (files[u]) { res.writeHead(200, { 'content-type': files[u] }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' });
