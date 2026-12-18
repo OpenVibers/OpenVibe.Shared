@@ -455,4 +455,4 @@
             .openvibe-notif-item.is-resolved .ovn-row { opacity: .72; }
             .openvibe-notif-item.is-muted .ovn-row { opacity: .8; }
             .openvibe-notif-item .meta .muted-chip { font-weight: 700; color: var(--text-secondary, #b6b6c0); }
-            .openvibe-notif-item .meta .resolved { font-weight: 750; color: var(--success, #30a46c); }
+            .openvibe-notif-item .meta .resolved { font-weight: 750; color: var(--success-text, #4ade80); }

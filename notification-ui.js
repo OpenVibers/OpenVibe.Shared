@@ -1543,7 +1543,7 @@
     function stopPolling() { if (_pollTimer) clearInterval(_pollTimer); _pollTimer = null; }
 
     // notification-live.js's content hash (scripts/sibling-revs.js writes it), so a release gives it a new URL.
-    const NOTIFY_REV = { 'notification-live.js': 'cd2d64cc77d0', 'notification-ui.css': '275512305b30' };
+    const NOTIFY_REV = { 'notification-live.js': 'cd2d64cc77d0', 'notification-ui.css': '72838e2716bd' };
     // ── Realtime (notification-live.js) ─────────────────────
     function liveOpen() { return !!(_live && _live.state().state === 'open'); }
     /** One re-read for a burst of events (a go-live fan-out, a replay after a reconnect); a gap re-reads open lists too. */
