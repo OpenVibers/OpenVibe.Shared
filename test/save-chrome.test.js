@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-save.js in a real headless Chrome (4.378.0; plan 10.1, UI note #290). Against a stand-in for Network's frame:
 //   - the buttons are hidden in the markup and shown by the script, read once (one state request for the page);
 //   - one already saved shows Saved (aria-pressed), the other Save;
@@ -29,6 +30,7 @@ ${button('1', 'Rain in Seattle')}${button('2', 'Geese at dawn')}
 const saved = new Set(['openvibe.news|brief|2']);
 const asked = [];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (u.pathname === '/' || u.pathname === '/out') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page(u.pathname === '/')); }

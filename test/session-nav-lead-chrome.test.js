@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The session surface's sessions button goes where it belongs (4.285.0; the owner, 11-16, a screenshot of
 // openvibe.codes: "move to top left"; then, of the menu's Vibe: "it does have to be intelligent and aware, so that in
 // this UI it still has a way to do the button nicely, versus when you're on the site itself"), in a real headless
@@ -28,6 +29,7 @@ ${where === 'menu' ? '<div class="ovs-panel"><div class="ovs-vibe-body" id="host
 </body></html>`;
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const p = u.pathname;
     if (p === '/' || p === '/menu') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(p === '/menu' ? 'menu' : 'page')); }

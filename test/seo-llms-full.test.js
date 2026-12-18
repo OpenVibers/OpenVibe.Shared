@@ -14,7 +14,7 @@ const input = { site: 'Example', summary: '  Docs  and blog ', base: 'https://ex
 ] };
 const full = seo.llmsFull(input);
 assert.strictEqual(full, seo.llmsFull(input), 'deterministic');
-assert.ok(full.startsWith(seo.llmsTxt({ name: 'Example', summary: '  Docs  and blog ' })), 'llms.txt header');
+assert.ok(full.startsWith(seo.llmsTxt({ name: 'Example', summary: '  Docs  and blog ', agents: false })), 'llms.txt header');
 assert.ok(full.endsWith('\n') && !full.endsWith('\n\n'), 'one trailing newline');
 assert.ok(full.indexOf('## Docs') < full.indexOf('### Intro') && full.indexOf('### Intro') < full.indexOf('### API')
     && full.indexOf('### API') < full.indexOf('## Blog') && full.indexOf('## Blog') < full.indexOf('### Launch'), 'input order kept');
@@ -23,7 +23,7 @@ assert.ok(full.includes('URL: https://example.test/api/v1\n\nAPI\n\nUse get() & 
 assert.ok(!/<|alert|p\{\}|note/.test(full), 'no tags, scripts, styles or comments');
 assert.ok(full.endsWith('### Launch\n\nURL: https://other.test/launch\n'), 'a page without text lists its URL only');
 assert.ok(!full.includes('## Empty'), 'an empty section is left out');
-assert.strictEqual(seo.llmsFull({ site: 'X', summary: 's', sections: [{ title: 'None', pages: [] }] }), seo.llmsTxt({ name: 'X', summary: 's' }));
+assert.strictEqual(seo.llmsFull({ site: 'X', summary: 's', sections: [{ title: 'None', pages: [] }] }), seo.llmsTxt({ name: 'X', summary: 's', agents: false }));
 const long = 'word '.repeat(5000).trim();
 assert.ok(seo.llmsFull({ site: 'X', base: 'https://x.test', sections: [{ title: 'A', pages: [{ title: 'Long', url: '/', text: long }] }] }).includes(long), 'body never clipped');
 assert.match(seo.llmsFull({ site: { name: 'S', url: 'https://s.test/' }, sections: [{ title: 'A', pages: [{ title: 'P', url: '/p' }] }] }), /URL: https:\/\/s\.test\/p\n/, 'site.url is the base when base is absent');

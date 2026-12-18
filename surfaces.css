@@ -1,0 +1,10 @@
+/* openvibe-shared/surfaces.css — the look surfaces.js uses, loaded beside it so a strict style-src shows it. */
+:where([data-ov-anchored]) { position: fixed; inset: auto; margin: 0; color: inherit; box-sizing: border-box; overscroll-behavior: contain; overflow: auto;
+  padding: 0; border: 0; background: none; }
+[data-ov-anchored][data-ov-anim] { animation: ovAnchorIn var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2, .9, .25, 1)); }
+[data-ov-anchored][data-ov-side="sheet"] { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: 100% !important; min-width: 0 !important; max-width: none !important;
+  border-radius: 18px 18px 0 0 !important; padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important; }
+[data-ov-anchored][data-ov-side="sheet"][data-ov-anim] { animation: ovAnchorSheet var(--ov-dur-3, .26s) var(--ov-ease-out, cubic-bezier(.2, .9, .25, 1)); }
+@keyframes ovAnchorIn { from { opacity: 0; transform: scale(.96); } }
+@keyframes ovAnchorSheet { from { transform: translateY(100%); } }
+html[data-ov-motion="off"] [data-ov-anchored] { animation: none !important; }

@@ -593,7 +593,9 @@
             const hide = S.filter === 'said' ? !(k === 'msg' || k === 'done' || k === 'handoff')
                 : S.filter === 'steps' ? !(k === 'steps' || k === 'handoff')
                     : S.filter === 'problems' && li.dataset.p !== '1';
-            if (li.hidden !== hide) li.hidden = hide;
+            if (li.hidden === hide) return false;
+            li.hidden = hide;
+            return !hide;
         }
         function applyFilter() {
             followPending = false;
@@ -601,6 +603,7 @@
             feed.hidden = files; filesEl.hidden = !files;
             if (files) { paintFiles(); return; }
             feed.querySelectorAll(':scope > li').forEach(filterRow);
+            queueTailsOnReveal();
         }
         // The Files tab: one row per file, newest change last; a tap shows everything and opens that file's last step.
         function changedFiles() {
@@ -652,25 +655,47 @@
         });
         if (Array.isArray(opts.actions)) paintActions(opts.actions, opts.actionsNote);
 
-        // One SSE read can deliver hundreds of events. Keep the DOM synchronous, but
-        // scroll once per frame. Each running command tails its own output even with
-        // page Follow off. A filter change cancels only the page scroll.
+        // Keep the DOM synchronous, but measure and scroll once per frame. Tailing a
+        // command is independent of page Follow and survives a temporarily hidden output.
         const tailOutputs = new Set();
-        let scrollFrame = null, followPending = false;
+        let scrollFrame = null, followPending = false, destroyed = false;
+        const outputHidden = (out) => out.closest('[hidden], details:not([open])') !== null;
         function flushScroll() {
             scrollFrame = null;
-            for (const out of tailOutputs) out.scrollTop = out.scrollHeight;
-            tailOutputs.clear();
+            if (destroyed) return;
+            const visibleTails = [];
+            for (const out of tailOutputs) {
+                if (!feed.contains(out)) { tailOutputs.delete(out); continue; }
+                if (outputHidden(out)) continue;
+                const height = out.scrollHeight;
+                if (!height) continue;
+                tailOutputs.delete(out);
+                visibleTails.push([out, height]);
+            }
+            // Read every visible height before writing scroll offsets.
+            for (const [out, height] of visibleTails) out.scrollTop = height;
             if (!followPending) return;
             followPending = false;
             const last = feed.lastElementChild;
             if (last && !last.hidden && last.scrollIntoView) last.scrollIntoView({ block: 'end', behavior: 'smooth' });
         }
-        function scheduleScroll() {
-            if (S.follow && S.status === 'running' && !feed.hidden) followPending = true;
-            if (scrollFrame !== null || (!followPending && !tailOutputs.size)) return;
+        function queueScrollFrame() {
+            if (destroyed || scrollFrame !== null) return;
             if (typeof root.requestAnimationFrame === 'function') scrollFrame = root.requestAnimationFrame(flushScroll);
             else flushScroll();
+        }
+        function queueTailsOnReveal() {
+            if (tailOutputs.size) queueScrollFrame();
+        }
+        function onDetailsToggle(e) {
+            if (e.target.tagName === 'DETAILS' && e.target.open) queueTailsOnReveal();
+        }
+        // Native toggle does not bubble. One capture listener also covers nested steps.
+        feed.addEventListener('toggle', onDetailsToggle, true);
+        function scheduleScroll() {
+            if (!S.follow || S.status !== 'running' || feed.hidden) return;
+            followPending = true;
+            queueScrollFrame();
         }
 
         // A step's element: <details> with the summary row and, once opened, its detail.
@@ -759,7 +784,7 @@
             st.innerHTML = live ? '<span class="ovas-spin" aria-label="Running"></span>' : fails ? `${svg('fail')}<span>${fails} failed</span>` : svg('ok');
             if (fails && li.dataset.p !== '1') {
                 li.dataset.p = '1';
-                if (li.parentNode === feed && S.filter === 'problems') filterRow(li);
+                if (li.parentNode === feed && S.filter === 'problems' && filterRow(li)) queueTailsOnReveal();
             }
             // One step alone reads as itself, not as a group of one.
             g.classList.toggle('is-one', steps.length === 1);
@@ -852,7 +877,9 @@
             if (x.t === 'tool_progress') {
                 const step = S.steps.get(String(x.id)); if (!step || !step.outEl) return;
                 step.out = (step.out + x.chunk).slice(-20000); step.outEl.textContent = step.out; step.outEl.hidden = false; step.waitEl.hidden = true;
-                tailOutputs.add(step.outEl); return;
+                tailOutputs.add(step.outEl);
+                if (!outputHidden(step.outEl)) queueScrollFrame();
+                return;
             }
             if (x.t === 'tool_result') {
                 const step = S.steps.get(String(x.id)); if (!step || step.hidden) return;
@@ -975,6 +1002,7 @@
             list.forEach((s) => { const li = el('li'); const a = el('a', '', s.title); a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.appendChild(a); li.appendChild(el('small', '', s.site)); ol.appendChild(li); });
         }
         function push(event) {
+            if (destroyed) return;
             const lines = normalize(event);
             lines.forEach((x) => { try { onLine(x); } catch { /* one odd line never stops the view */ } });
             // Files depend on tool inputs, not text deltas, output or usage updates.
@@ -1095,9 +1123,11 @@
             actions: (list, note) => paintActions(list, note),
             files: () => changedFiles().map((f) => ({ path: f.path, added: f.added, removed: f.removed, changes: f.n })),
             destroy() {
+                destroyed = true;
                 clearInterval(tick); document.removeEventListener('keydown', sheetKey);
-                if (scrollFrame !== null) root.cancelAnimationFrame(scrollFrame);
-                tailOutputs.clear();
+                feed.removeEventListener('toggle', onDetailsToggle, true);
+                if (scrollFrame !== null && typeof root.cancelAnimationFrame === 'function') root.cancelAnimationFrame(scrollFrame);
+                scrollFrame = null; followPending = false; tailOutputs.clear();
                 host.textContent = '';
             },
         };

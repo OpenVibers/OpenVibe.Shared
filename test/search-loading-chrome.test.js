@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // search.js and loading.js in a real headless Chrome (4.21.0). Search: the navbar's magnifier (and "/") loads search.js
 // on first use and opens the panel; with nothing typed it shows this site's pages; typing asks OpenVibe.Search's
 // suggest (here a local stand-in) with the older request cancelled, puts this site's results first, and always offers
@@ -38,6 +39,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     search: { label: 'OpenVibe.Chat', page: '/search' } });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/suggest') {

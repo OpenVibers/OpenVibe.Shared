@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The composer's round buttons are a finger's target on a touch screen (4.388.0; Codex's 360 px walk of 12-09, UI notes
 // #391 #393: Add and Emoji measured 36 x 36 in Live's chat and 40 x 41 in Community's thread). Real Chrome at 360x780
 // with touch emulation (pointer: coarse): every round button in a chat composer and a thread composer answers a hit
@@ -22,6 +23,7 @@ OpenVibeComposer.mount(document.getElementById('chat'), { preset: 'chat', id: 'c
 OpenVibeComposer.mount(document.getElementById('thread'), { preset: 'comment', id: 't1', onSubmit: async () => true });
 </script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = req.url.split('?')[0];
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
@@ -49,7 +51,14 @@ const measure = `(() => [...document.querySelectorAll('#chat .ovt-btn, #thread .
             assert.deepStrictEqual(short, [], `every round button answers across 44 px: ${JSON.stringify(short)}`);
             assert.ok(m.every((b) => b.w >= 44 && b.h >= 44), `each is 44 px: ${JSON.stringify(m.map((b) => [b.name, b.w, b.h]))}`);
         }, { timeout: 6000 });
-        console.log(`composer-touch-targets-chrome: ${m.length} round buttons are 44 px targets on a touch screen: passed`);
+        const boxes = await p.evaluate(`(() => [...document.querySelectorAll('#chat .ovc-v2, #thread .ovc-v2')].map((f) => ({
+            preset: f.dataset.preset,
+            box: Math.round(f.querySelector('textarea').getBoundingClientRect().height),
+            send: Math.round(f.querySelector('[data-ovt-send]').getBoundingClientRect().height),
+        })))()`);
+        assert.ok(boxes.length >= 2 && boxes.every((b) => b.box >= 44), `every composer text box is at least 44 px on touch: ${JSON.stringify(boxes)}`);
+        assert.ok(boxes.every((b) => b.send >= 44), `every composer send is at least 44 px high on touch: ${JSON.stringify(boxes)}`);
+        console.log(`composer-touch-targets-chrome: ${m.length} round buttons, text boxes and sends are 44 px targets on a touch screen: passed`);
     } finally {
         await browser.close();
         server.close();

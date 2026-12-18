@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The one composer (ov-composer.js, 4.201.0; ask 349) in a real headless Chrome, on thread.composer()'s own markup:
 // files by the picker, a paste and a drop become chips and go with the form; a long paste becomes a text file that can
 // go back in the box; "/" lists the site's commands, then yours, then settings, and the arrows and Enter pick one; "@"
@@ -21,6 +22,7 @@ const form = thread.composer({
     commands: [{ name: 'fix', hint: 'Fix a bug', insert: 'Fix this: ' }, { name: 'plan', hint: 'Plan first', insert: 'Plan it first. ' }],
 });
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     const file = { '/ov-composer.js': 'application/javascript', '/ov-window.js': 'application/javascript', '/thread.css': 'text/css' }[u];
     if (file) { res.writeHead(200, { 'content-type': file }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }

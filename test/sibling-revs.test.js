@@ -11,7 +11,9 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
 assert.ok(src.includes(line(revs())), 'SIBLING_REV is current: run node scripts/sibling-revs.js');
 // 4.369.0: for a crawler a script costs no request; for everyone else the address and its hash as before
 assert.ok(/const siblingV = \(name\) => \(CRAWLER && [^?]+ \? 'data:text\/javascript,' : `\$\{sibling\(name\)\}\$\{SIBLING_REV\[name\] \? `\?v=\$\{SIBLING_REV\[name\]\}` : ''\}`\);/.test(src), 'siblingV adds the hash');
-assert.ok(src.includes("sc.src = siblingV('ov-mark.js')") && src.includes("url(${siblingV('ov-brand.woff2')})") && src.includes("sc.src = siblingV('ov-glyphs.js')"), 'the mark, the face and the glyphs load by hash');
+assert.ok(src.includes("sc.src = siblingV('ov-mark.js')") && src.includes("sc.src = siblingV('ov-glyphs.js')") && src.includes("siblingV('navbar.css')"), 'the mark, the glyphs and the navbar sheet load by hash');
+const navCss = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
+assert.ok(navCss.includes(`url(ov-brand.woff2?v=${revs()['ov-brand.woff2']})`), 'navbar.css names the brand face with its current hash');
 assert.ok(/GLYPH_ICONS = '\[data-ov-icon\],\[data-ov-brand\],i\[class\*="fa-"\]/.test(src), 'the glyphs load where an icon is shown (data-ov-icon, data-ov-brand, or a Font Awesome name), unless a site says glyphs: false');
 assert.ok(/glyphWatch = new MutationObserver[\s\S]{0,300}glyphWatch\.disconnect\(\)/.test(src), 'and when the page adds its first icon later, then the watch ends');
 assert.ok(/_config\.glyphs !== false\) watchGlyphs\(\)/.test(src), 'the render only asks; the one watch lives outside it (a Boost page move re-renders the bar)');
@@ -20,7 +22,7 @@ assert.ok(/_config\.glyphs !== false\) watchGlyphs\(\)/.test(src), 'the render o
 assert.strictEqual((src.match(/[^V]sibling\('[a-z0-9-]+\.(js|css)'\)/g) || []).filter((m) => !/nav-icons\.js/.test(m)).length, 0, 'no sibling script loads without its hash (use siblingV)');
 for (const [file, { name, files }] of Object.entries(OWN)) {
     const own = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-    assert.ok(own.includes(table(name, files)), `${file}'s ${name} is current: run node scripts/sibling-revs.js`);
+    assert.ok(own.includes(table(name, files).trimStart()), `${file}'s ${name} is current: run node scripts/sibling-revs.js`);
 }
 const dock = fs.readFileSync(path.join(__dirname, '..', 'dock.js'), 'utf8');
 assert.ok(dock.includes("sc.src = sibling(src) + (DOCK_REV[src] ? `?v=${DOCK_REV[src]}` : '');"), 'the Dock loads its siblings by hash');

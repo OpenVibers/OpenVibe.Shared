@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The conversation's approval level in the box's row (4.313.0; the owner, 11-18: "make these approvals just built into
 // the chat … adjust the approval methods in the little composer area"), over a local Frame at 390 px:
 //   - an open Actor conversation that can set its level shows the chip, in words (Asks first);
@@ -25,6 +26,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const read = (req) => new Promise((ok) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => ok(b ? JSON.parse(b) : {})); });
 const server = http.createServer(async (req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

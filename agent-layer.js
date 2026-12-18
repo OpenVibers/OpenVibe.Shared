@@ -38,7 +38,7 @@ function linkHeaderTags(canonical, llms = '/llms.txt') {
     };
 }
 
-function markdownTwin({ html, title, canonical, updated = null }) {
+function markdownTwin({ html, title, canonical, updated = null, agents = null }) {
     const { document } = parseHTML(html);
     title = title || document.querySelector('title')?.textContent || '';
     const walk = node => {
@@ -93,7 +93,8 @@ function markdownTwin({ html, title, canonical, updated = null }) {
     };
     const destination = value => String(value).replace(/[\s()<>]/g, c => encodeURIComponent(c).replace(/\(/g, '%28').replace(/\)/g, '%29'));
     const content = walk(document.querySelector('main') || document.body).replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
-    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\n---\n\n# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n`;
+    const forAgents = agents ? '\n\n' + require('./agent-hospitality').forAgents({ descriptor: agents, canonical, title, updated }) + '\n' : '';
+    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\n---\n\n# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
 }
 
 // Paths that never have a twin, whatever they answer: sign-in, machine and private surfaces.
@@ -182,6 +183,9 @@ function answersItself(req, named) {
  */
 function mount(app, { descriptor = {}, render, auto = true }) {
     const manifest = agentManifest(descriptor);
+    // Every twin ends with what an agent can do here and where to go next (4.462.0); `forAgents: false` leaves it off.
+    const agents = descriptor.forAgents === false ? null : { ...descriptor, home: manifest.home };
+    const mcpCard = JSON.stringify(require('./agent-hospitality').mcpCard({ ...descriptor, home: manifest.home }));
     let running = 0;
     const line = [];
     // Four pages are read at once; the rest wait their turn (4.370.0). Until then the fifth was answered 404, which tells a crawler
@@ -218,6 +222,12 @@ function mount(app, { descriptor = {}, render, auto = true }) {
     app.use((req, res, next) => {
         if (!['GET', 'HEAD'].includes(req.method)) return next();
         const url = new URL(req.url, 'https://agent.invalid');
+        if (url.pathname === '/.well-known/mcp.json' || url.pathname === '/.well-known/mcp') {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            return res.end(req.method === 'HEAD' ? undefined : mcpCard);
+        }
         if (url.pathname === '/.well-known/agent.json') {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -269,11 +279,11 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                     return res.end();
                 }
                 if (!own.html) return none(own.status);
-                return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated }), { negotiated: !named || !own.kept, canonical });
+                return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated, agents }), { negotiated: !named || !own.kept, canonical });
             }
             const links = linkHeaderTags(path + url.search, manifest.llms || '/llms.txt');
             res.setHeader('Link', [res.getHeader('Link'), links.header].filter(Boolean).join(', '));
-            if (isTwin) return send(req, res, markdownTwin({ ...page, canonical }), { negotiated: !named, canonical });
+            if (isTwin) return send(req, res, markdownTwin({ ...page, canonical, agents }), { negotiated: !named, canonical });
             res.setHeader('Vary', [res.getHeader('Vary'), 'Accept'].filter(Boolean).join(', '));
             res.setHeader('Cache-Control', 'public, max-age=300');
             res.setHeader('Content-Type', 'text/html; charset=utf-8');

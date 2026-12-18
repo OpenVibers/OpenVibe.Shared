@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Changing pages from the menu (owner, 11-09: "when you switch pages… it doesn't update the navigation that's highlighted…
 // the menu should animate closed when you change pages… a progress indicator at the very top… a glow"), in a real
 // headless Chrome:
@@ -43,6 +44,7 @@ document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init(
   setTimeout(function () { window.addEventListener('click', function (e) { if (e.target && e.target.id === 'plain') { window.__left = true; e.preventDefault(); } }); }, 0); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);
     if (m) {

@@ -27,6 +27,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-float.css': 'e7449626c668' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OVFloat) return;
 
     const BASE = 16 / 9;          // the shape `w` is measured for
@@ -48,40 +63,6 @@
     const LAND_MS = 300;
     const DEFAULT_IGNORE = 'a, button, input, textarea, select, [contenteditable], .ov-float-resize, [data-ov-float-resize], [data-ov-float-no-drag]';
 
-    const CSS = `:where(.ov-float) { position: absolute; box-sizing: border-box; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
-  --ov-float-tab-w: ${TAB_PX}px; --ov-float-tab-h: ${TAB_H}px; }
-@media (pointer: coarse) { :where(.ov-float) { --ov-float-tab-w: 34px; --ov-float-tab-h: 72px; } }
-.ov-float.is-floating { position: fixed; z-index: 900; }
-.ov-float.is-lifted { position: fixed; z-index: 905; will-change: transform; transition: none; }
-.ov-float.is-lifted, .ov-float.is-lifted * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-.ov-float.is-dragging { cursor: grabbing; }
-.ov-float.is-tucked { cursor: pointer; }
-.ov-float.is-tucked-right { clip-path: inset(max(0px, calc(50% - var(--ov-float-tab-h) / 2)) 0px max(0px, calc(50% - var(--ov-float-tab-h) / 2)) calc(100% - var(--ov-float-tab-w)) round 14px 0px 0px 14px); }
-.ov-float.is-tucked-left { clip-path: inset(max(0px, calc(50% - var(--ov-float-tab-h) / 2)) calc(100% - var(--ov-float-tab-w)) max(0px, calc(50% - var(--ov-float-tab-h) / 2)) 0px round 0px 14px 14px 0px); }
-.ov-float.is-tucked .ov-float-tab { display: grid; animation: ovFloatTabIn ${TUCK_MS}ms ease-out; }
-@keyframes ovFloatTabIn { from { opacity: 0; } }
-.ov-float-tab { position: absolute; top: 50%; z-index: 4; width: var(--ov-float-tab-w); height: min(var(--ov-float-tab-h), 100%); translate: 0 -50%; display: none; place-items: center; padding: 0; border: 0; cursor: pointer; touch-action: none;
-  color: #fff; font: 600 18px/1 system-ui, sans-serif; background: rgba(10, 12, 18, .62); -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2); }
-.ov-float.is-tucked-left .ov-float-tab { left: 0; border-radius: 0 14px 14px 0; box-shadow: inset -1px 0 0 rgba(255, 255, 255, .2); }
-.ov-float.is-tucked-right .ov-float-tab { right: 0; border-radius: 14px 0 0 14px; box-shadow: inset 1px 0 0 rgba(255, 255, 255, .2); }
-.ov-float-tab-l, .ov-float-tab-r { display: none; }
-.ov-float.is-tucked-left .ov-float-tab-r, .ov-float.is-tucked-right .ov-float-tab-l { display: block; }
-.ov-float-resize { position: absolute; right: 0; bottom: 0; z-index: 3; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; opacity: 0;
-  background: linear-gradient(135deg, transparent 52%, rgba(255, 255, 255, .72) 52%, rgba(255, 255, 255, .72) 60%, transparent 60%, transparent 70%, rgba(255, 255, 255, .72) 70%, rgba(255, 255, 255, .72) 78%, transparent 78%); }
-.ov-float:hover .ov-float-resize, .ov-float:focus-within .ov-float-resize, .ov-float.is-resizing .ov-float-resize { opacity: 1; }
-@media (pointer: coarse) { .ov-float-resize { width: 30px; height: 30px; opacity: .85; } }
-html[data-ov-motion="off"] .ov-float { transition: none !important; }
-html[data-ov-motion="off"] .ov-float-tab, html[data-ov-motion="off"] .ov-float-resize { transition: none !important; animation: none !important; }
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-ov-motion="on"]) .ov-float { transition: none !important; }
-}
-/* The floating action (4.239.0): its home holds the space; floating, it is fixed at the dock with a lift. */
-.ov-fab-home { position: relative; }
-.ov-fab-floating { position: fixed !important; z-index: 70; left: 0; right: 0; bottom: calc(var(--ov-fab-bottom, 12px) + env(safe-area-inset-bottom, 0px));
-  width: var(--ov-fab-w, auto); max-width: calc(100vw - 32px); margin: 0 auto !important;   /* centred by margins: the glide owns transform */
-  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, .45)) drop-shadow(0 2px 6px rgba(0, 0, 0, .3)); transition: bottom .25s cubic-bezier(.2, 1, .3, 1); }
-html[data-ov-motion=off] .ov-fab-floating { transition: none; }
-`;
 
     const instances = new Set();
     let uid = 0;
@@ -1068,13 +1049,7 @@ html[data-ov-motion=off] .ov-fab-floating { transition: none; }
         return handle;
     }
 
-    function injectStyles() {
-        if (document.getElementById('ov-float-styles')) return;
-        const st = document.createElement('style');
-        st.id = 'ov-float-styles';
-        st.textContent = CSS;
-        (document.head || document.documentElement).appendChild(st);
-    }
+    function injectStyles() { cssLink('ov-float-styles', 'ov-float.css', CSS_REV['ov-float.css']); }
 
     const defaultStore = makeDefaultStore();
     root.OVFloat = {

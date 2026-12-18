@@ -30,6 +30,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'bottom.css': '3f34bff93cec' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || !document.documentElement || root.OpenVibeBottom) return;
     const html = document.documentElement;
     let raf = 0;
@@ -37,22 +52,7 @@
     let resize = null;
     let watched = [];
 
-    function styles() {
-        if (document.getElementById('ovb-styles')) return;
-        const st = document.createElement('style');
-        st.id = 'ovb-styles';
-        st.textContent = `:root {
-    --ovb-lift: 0px;
-    --ovb-bar: 0px;
-    --ovb-mini: 0px;
-    --ovb-base: max(var(--ovb-bar, 0px), env(safe-area-inset-bottom, 0px));
-    --ovb-dock: calc(var(--ovb-base) + var(--ovb-mini, 0px));
-    --ovb-z-bar: 9990;
-    --ovb-z-mini: 9991;
-}
-.ovnav-appbar, .ovmini { will-change: translate; }`;
-        (document.head || html).appendChild(st);
-    }
+    function styles() { cssLink('ovb-styles', 'bottom.css', CSS_REV['bottom.css']); }
 
     const px = (n) => `${Math.round(n * 100) / 100}px`;
     // A page's own composer docked at the bottom moves up with the toolbar like the bar does.

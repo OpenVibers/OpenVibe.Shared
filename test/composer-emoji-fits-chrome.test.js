@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The chat box on a phone (4.420.0; the owner's phone, 2026-12-13, Chat in the menu's door: "misalign", "reduce space
 // between"). In a real headless Chrome at 390 px, a chat preset composer:
 //   - Emoji opens a panel on the box's left edge, as wide as the box, its emoji and OpenVibe's emotes in the same even
@@ -16,6 +17,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('composer-emoji-fits-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/ov-composer.js' || u === '/ov-window.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' });

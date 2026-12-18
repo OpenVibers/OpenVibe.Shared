@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's Vibe shows what is running as one slim live line (4.405.0; the owner, 12-11: "these sessions, like little UI
 // with running, which is by the way broken because it's been running 17 hours … ugly, it's stuck. Improve it"). The
 // quiet Dock timeline (dock-timeline.js, as the menu lends it) at 390 px:
@@ -26,6 +27,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 <script src="/dock-timeline.js"></script></head><body><div id="top"></div>
 <script>window.opened = []; window.m = OpenVibeDockTimeline.mount(document.getElementById('top'), { quiet: true, token: 't', base: location.origin, onOpen: (n) => window.opened.push(n.ref) });</script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     const json = (s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }

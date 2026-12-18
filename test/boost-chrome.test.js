@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // boost.js in a real headless Chrome against a local server-rendered site (plan T11): a same-site click swaps <main>
 // without a page load (styles first, head tags, inline scripts once, the load event), back restores the page and its
 // scroll, and anything that is not safely swappable (another release, other external scripts, an excluded path, a new
@@ -32,6 +33,7 @@ const PAGES = {
     '/api/thing': page({ title: 'API', canonical: '/api/thing', body: '<h1>api</h1>' }),
 };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     hits[u.pathname] = (hits[u.pathname] || 0) + 1;
     if (PAGES[u.pathname]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(PAGES[u.pathname]); }

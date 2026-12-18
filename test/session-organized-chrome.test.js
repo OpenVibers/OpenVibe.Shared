@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // 4.311.0, the owner's phone (11-18): "add custom layouts for this, explain this better, make this more organized … I'm so
 // confused … more user friendly and intuitive", over a local Frame at 390 px:
 //   - the spent free AI, refused when a session starts, is a card with its ways to keep going, never a white bubble;
@@ -25,6 +26,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 let refuse = true;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

@@ -5,6 +5,8 @@
 
     // Where this file was loaded from: route-transition.js is fetched from next to it.
     const selfSrc = document.currentScript && document.currentScript.src;
+    // 12-16 (the Stage editor's strict style-src): the loading look is web-runtime.css beside it, never an injected <style>.
+    const CSS_REV = { 'web-runtime.css': 'c2ca6d243508' };
 
     /** The key an asset is known by: its path on this site, origin + path elsewhere; the query (?v=) never counts. */
     function assetKey(src) {
@@ -224,11 +226,18 @@
             // The page that arrived server-rendered: the first enter() before any in-site move (route generation ≤ 1).
             const p = Promise.resolve(work), attr = `data-${prefix}-loading`, first = !enters++ && generation <= 1;
             if (!section) return p;
-            if (!document.getElementById(`${prefix}-rt-css`)) { const st = document.createElement('style'); st.id = `${prefix}-rt-css`; st.textContent = `[${attr}]{position:relative;min-height:40vh}[${attr}]>*{visibility:hidden}`; document.head.appendChild(st); }
+            const rtId = `${prefix}-rt-css`;
+            if (!document.getElementById(rtId)) {
+                const l = document.createElement('link'); l.id = rtId; l.rel = 'stylesheet';
+                const at = /^(https?:\/\/[^?#]*\/)/.exec(selfSrc || '');
+                l.href = (at ? at[1] : '/shared/') + 'web-runtime.css' + (CSS_REV['web-runtime.css'] ? '?v=' + CSS_REV['web-runtime.css'] : '');
+                document.head.appendChild(l);
+            }
             section.setAttribute(attr, '');
+            section.classList.add('ov-rt-loading');
             let h = null;
             if (!first && fxSrc) (root.OVRouteFx ? p.constructor.resolve() : loadScript(fxSrc)).then(() => { if (section.hasAttribute(attr)) fx = h = root.OVRouteFx.start(section, { label: opts.label, prefix }); }, () => {});
-            const done = () => { section.removeAttribute(attr); if (h) h.done(); };
+            const done = () => { section.removeAttribute(attr); section.classList.remove('ov-rt-loading'); if (h) h.done(); };
             return p.then((v) => { done(); return v; }, (e) => { done(); throw e; });
         }
 

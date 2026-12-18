@@ -14,6 +14,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-save.css': 'c47d8e1fb095' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (!root || root.OVSave || typeof document === 'undefined') return;
     const FRAME = 'https://openvibe.network/api/frame';
     const nav = () => root.OpenVibeNavbar || null;
@@ -23,22 +38,7 @@
     const keyOf = (b) => `${b.dataset.site}|${b.dataset.kind}|${b.dataset.id}`;
     const ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6.5 3.8h11a1 1 0 0 1 1 1v15.4l-6.5-4.3-6.5 4.3V4.8a1 1 0 0 1 1-1Z" fill="var(--ovsv-fill, none)" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
 
-    function styles() {
-        if (document.getElementById('ov-save-css')) return;
-        const s = document.createElement('style');
-        s.id = 'ov-save-css';
-        s.textContent = '.ov-save{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;border-radius:999px;'
-            + 'border:1px solid var(--border-light,var(--border,rgba(127,140,170,.35)));background:var(--bg-card,transparent);color:var(--text-primary,inherit);'
-            + 'font:inherit;font-size:.9rem;font-weight:650;cursor:pointer;transition:background-color .15s,border-color .15s,transform .12s}'
-            + '.ov-save:hover{border-color:var(--accent,#60a5fa)}.ov-save:active{transform:scale(.96)}'
-            + '.ov-save:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:2px}'
-            + '.ov-save[aria-pressed="true"]{--ovsv-fill:currentColor;color:var(--accent,#60a5fa);border-color:color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent);background:color-mix(in srgb,var(--accent,#60a5fa) 12%,transparent)}'
-            + '.ov-save[aria-busy="true"]{opacity:.7;cursor:progress}'
-            // A finger's target (4.388.0; UI note #377, Codex's 360 px walk: Save on a wiki article measured 88 x 40).
-            + '@media (pointer:coarse){.ov-save{min-height:44px}}'
-            + 'html[data-ov-motion=off] .ov-save{transition:none}html[data-ov-motion=off] .ov-save:active{transform:none}';
-        document.head.appendChild(s);
-    }
+    function styles() { cssLink('ov-save-css', 'ov-save.css', CSS_REV['ov-save.css']); }
 
     async function ask(method, path, body) {
         const t = token();

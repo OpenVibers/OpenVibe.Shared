@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's Chat tab in four segments (4.263.0; the owner, 11-15: "segments Messages · Friends · Global · Servers; Friends
 // Discord-style (online first with presence, pending with Accept/Decline, add a friend there …); no add field over the
 // DMs; no Vibe row"). 4.275.0 (the owner's phone, 11-15: "auto fill", "icon", "improve", "built in"): names offered as you
@@ -21,9 +22,9 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
     html,body{margin:0;height:100%;font:14px system-ui;background:#161820;color:#eee}#host{position:fixed;inset:0;display:flex;flex-direction:column}</style>
     <script>const of = window.fetch.bind(window); window.fetch = (u, i) => of(String(u).replace('https://openvibe.network', location.origin), i);</script>
     <script src="/dock.js"></script></head><body><div id="host"></div>
-    <script>OpenVibeDock.mount({token:()=>'local-token',me:'local',apiBase:location.origin,chatBase:location.origin,actorBase:location.origin,agentBase:location.origin,sibling:(n)=>'/'+n,status:()=>{},openMenu:()=>{}});
+    <script>OpenVibeDock.mount({token:()=>'local-token',me:'local',meSubject:'usr_01JAB2C3D4E5F6G7H8J9K0MNPA',apiBase:location.origin,chatBase:location.origin,actorBase:location.origin,agentBase:location.origin,sibling:(n)=>'/'+n,status:()=>{},openMenu:()=>{}});
     setTimeout(() => { window.m = OpenVibeDock.mountInto(document.getElementById('host'), { tab: 'chats' }); }, 30);</script></body></html>`;
-const me = { id: 1, username: 'local', display_name: 'Local' };
+const me = { id: 1, subject_id: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPA', username: 'local', display_name: 'Local' };
 const calls = [];
 const sent = [];
 const FIX = {
@@ -32,12 +33,13 @@ const FIX = {
     '/api/vibe/conversations': { conversations: [{ slug: 'v1', name: 'Plans', last_message_at: ago(1) }], count: 1 },
     '/api/chat/servers': { mine: [{ slug: 'saturday-raiders', name: 'Saturday Raiders', unread: 5 }, { slug: 'bad slug!', name: 'Nope' }],
         public: [{ slug: 'openvibe', name: 'OpenVibe', official: true, members: 120, description: 'Help with any OpenVibe site' }, { slug: 'saturday-raiders', name: 'Saturday Raiders', members: 9 }, { slug: 'pixel-art', name: 'Pixel Art', members: 1 }] },
-    '/api/dm/users/search': { users: [{ id: 21, username: 'lenore', display_name: 'Lenore Park' }, { id: 3, username: 'juno', display_name: 'Juno' }] },
+    '/api/dm/users/search': { users: [{ id: 21, subject_id: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPZ', username: 'lenore', display_name: 'Lenore Park' }, { id: 3, username: 'juno', display_name: 'Juno' }] },
     '/api/chat/global/history': { messages: [{ id: 1, username: 'kai', display_name: 'Kai', message: '<b>hi</b> all', timestamp: ago(3) }, { id: 2, username: 'remy', message: 'later', timestamp: ago(1) }, { id: 3, username: 'x', message: '', is_deleted: true, timestamp: ago(2) }] },
-    '/api/v1/me/friends': { mutual: [{ subject: 'usr_3', username: 'juno', display_name: 'Juno', online: false }, { subject: 'usr_1', username: 'kai', display_name: 'Kai Moreno', online: true, site: 'Live' }],
-        requests: [{ subject: 'usr_9', username: 'lena', display_name: 'Lena' }, { subject: 'usr_7', username: 'bo', display_name: 'Bo' }], asked: [{ subject: 'usr_8', username: 'otto', display_name: 'Otto' }] },
+    '/api/v1/me/friends': { mutual: [{ subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNP3', username: 'juno', display_name: 'Juno', online: false }, { subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNP1', username: 'kai', display_name: 'Kai Moreno', online: true, site: 'Live' }],
+        requests: [{ subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNP9', username: 'lena', display_name: 'Lena' }, { subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNP7', username: 'bo', display_name: 'Bo' }], asked: [{ subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNP8', username: 'otto', display_name: 'Otto' }] },
 };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://local');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
@@ -73,7 +75,7 @@ async function until(p, expression, ms = 6000) {
         assert.deepStrictEqual(segs, [['messages', 'true', '2'], ['friends', 'false', '2'], ['global', 'false', ''], ['servers', 'false', '5']], 'four segments, Messages first, each with what waits in it');
         // Messages: the conversations only (no friends strip, no add field, no Vibe row, no rail of places).
         const msgs = await until(p, "(() => { const s = document.querySelector('.ovdk-scroll'); const r = [...s.querySelectorAll('.ovdk-chat')]; return r.length ? { rows: r.map((b) => b.getAttribute('aria-label')), add: !!s.querySelector('.ovdk-addfriend'), rail: !!document.querySelector('.ovdk-rail'), vibe: /Vibe/.test(s.textContent) } : null; })()");
-        assert.deepStrictEqual(msgs, { rows: ['Kai Moreno, 2 unread', 'Mira Sol'], add: false, rail: false, vibe: false });
+        assert.deepStrictEqual(msgs, { rows: ['kai, 2 unread', 'mira'], add: false, rail: false, vibe: false });
         assert.ok(!calls.includes('GET /api/vibe/conversations'), 'Vibe\'s conversations are not read for the Chat tab');
         // Friends: add at the top, then Pending, Online, Offline, Asked.
         await p.evaluate("document.querySelector('.ovdk-seg[data-seg=friends]').click()");
@@ -81,7 +83,7 @@ async function until(p, expression, ms = 6000) {
         // 4.288.0 (the owner, 11-16: "how come the suggested friends goes away when you add someone"): the people you talk
         // to stay suggested beside your friends; a friend (Kai) is not suggested again.
         assert.deepStrictEqual(fr.secs, ['Pending · 2', 'Online · 1', 'Offline · 1', 'Asked · 1', 'People you talk to · 1']);
-        assert.deepStrictEqual(fr.names, ['Lena', 'Bo', 'Kai Moreno', 'Juno', 'Otto', 'Mira Sol'], 'requests, then online first, then the rest, then the ones you asked, then the people you talk to');
+        assert.deepStrictEqual(fr.names, ['Lena', 'Bo', 'kai', 'Juno', 'Otto', 'mira'], 'requests, then online first, then the rest, then the ones you asked, then the people you talk to');
         // The add field has the menu box's shape ("extra rounded … doesn't match"), and its button the same height.
         const shape = await p.evaluate("(() => { const i = document.querySelector('.ovdk-addfriend input'), b = document.querySelector('.ovdk-addfriend-go'); const r = (e) => parseFloat(getComputedStyle(e).borderTopLeftRadius); return { r: r(i), h: i.getBoundingClientRect().height, bh: b.getBoundingClientRect().height, br: r(b) }; })()");
         assert.ok(shape.r >= 10 && shape.r <= 20 && shape.h === 44 && shape.bh === 44 && shape.br === shape.r, `a rounded field, not a pill (${JSON.stringify(shape)})`);
@@ -89,11 +91,11 @@ async function until(p, expression, ms = 6000) {
         assert.strictEqual(await p.evaluate("(() => { const b = document.querySelector('.ovdk-addfriend-go'); return [b.getAttribute('aria-label'), !!b.querySelector('svg'), b.textContent.trim()].join('|'); })()"), 'Add friend|true|', 'Add is an icon');
         await p.evaluate("(() => { const i = document.querySelector('.ovdk-addfriend input'); i.focus(); i.value = 'len'; i.dispatchEvent(new Event('input', { bubbles: true })); })()");
         const offered = await until(p, "(() => { const l = [...document.querySelectorAll('.ovdk-suggest .ovdk-sug')]; return l.length ? l.map((x) => x.querySelector('b').textContent) : null; })()");
-        assert.deepStrictEqual(offered, ['Lenore Park'], 'names offered as you type (a friend already, Juno, is not offered)');
+        assert.deepStrictEqual(offered, ['lenore'], 'names offered as you type (a friend already, Juno, is not offered)');
         assert.strictEqual(await p.evaluate("document.querySelector('.ovdk-addfriend input').getAttribute('aria-expanded')"), 'true');
         await p.evaluate("document.querySelector('.ovdk-suggest .ovdk-sug').click()");
         await until(p, "/lenore/.test((document.querySelector('.ovdk-addfriend-note') || {}).textContent || '')");
-        assert.ok(calls.includes('PUT /api/v1/me/friends/lenore'), 'a press on a name asks them');
+        assert.ok(calls.includes('PUT /api/v1/me/friends/usr_01JAB2C3D4E5F6G7H8J9K0MNPZ'), 'a press on a name asks them');
         // A hat or a badge (items.js puts it before the name) sits on the name's line, never a row above it (the owner,
         // 11-16: "these go way off"); the empty list of names under the field takes no room.
         const line = await p.evaluate(`(() => { const b = document.querySelector('.ovdk-fr .ovdk-row-n > b'); const s = document.createElement('span'); s.className = 'ov-hat'; s.textContent = 'H'; b.parentNode.insertBefore(s, b);
@@ -101,11 +103,11 @@ async function until(p, expression, ms = 6000) {
         assert.deepStrictEqual(line, { dy: 0, left: true, sug: 0 }, `a hat sits beside the name (${JSON.stringify(line)})`);
         await p.evaluate("[...document.querySelectorAll('.ovdk-fr .is-request')].find((r) => /Lena/.test(r.textContent)).querySelector('.ovdk-request-ok').click()");
         await until(p, "!document.querySelector('.ovdk-fr .is-request') || ![...document.querySelectorAll('.ovdk-fr .is-request')].some((r) => /Lena/.test(r.textContent))");
-        assert.ok(calls.includes('POST /api/v1/me/friends/usr_9/accept'), 'Accept adds them back on the account');
+        assert.ok(calls.includes('POST /api/v1/me/friends/usr_01JAB2C3D4E5F6G7H8J9K0MNP9/accept'), 'Accept adds them back on the account');
         await p.evaluate("[...document.querySelectorAll('.ovdk-fr .is-request')].find((r) => /Bo/.test(r.textContent)).querySelector('.ovdk-request-no').click()");
         await until(p, "!document.querySelector('.ovdk-fr .is-request:not(.is-suggest)')");
         assert.ok(await p.evaluate("[...document.querySelectorAll('.ovdk-fr .ovdk-sec')].map((x) => x.textContent).join('|') === 'Online · 1|Offline · 2|Asked · 1|People you talk to · 1'"), 'Lena is a friend now (offline); Bo is ignored; Mira is still suggested');
-        assert.ok(await p.evaluate("JSON.parse(localStorage.getItem('ovdk-fr-ignored')).includes('usr_7')"), 'an ignored request stays ignored here');
+        assert.ok(await p.evaluate("JSON.parse(localStorage.getItem('ovdk-fr-ignored:usr_01JAB2C3D4E5F6G7H8J9K0MNPA')).includes('usr_01JAB2C3D4E5F6G7H8J9K0MNP7')"), 'an ignored request stays ignored here');
         // Global: what people wrote, as text, newest last, and the way into the room.
         await p.evaluate("document.querySelector('.ovdk-seg[data-seg=global]').click()");
         const gl = await until(p, "(() => { const r = [...document.querySelectorAll('.ovdk-gl-row')]; return r.length ? { rows: r.map((x) => x.querySelector('.ovdk-gl-t').textContent), bold: document.querySelectorAll('.ovdk-gl-t b').length, open: (document.querySelector('.ovdk-gl-full') || {}).href, say: !!document.querySelector('.ovdk-gl-say input'), fail: !!document.querySelector('.ovdk-gl-fail') } : null; })()");

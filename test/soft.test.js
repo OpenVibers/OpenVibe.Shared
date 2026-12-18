@@ -88,7 +88,7 @@ function browser({ rules = true, transitions = true, motion = 'full', externalRu
     const all = element('document');
     all.tagName = 'DOCUMENT';
     const doc = {
-        head, readyState: 'complete', scripts: [], currentScript: null, documentElement: element('html'), body: element('body'),
+        head, readyState: 'complete', scripts: [], currentScript: null, documentElement: element('html'), body: element('body'), adoptedStyleSheets: [],
         createElement: (tag) => element(tag),
         getElementById(id) { return head.children.find((el) => el.id === id) || null; },
         querySelector(sel) {
@@ -123,7 +123,7 @@ function browser({ rules = true, transitions = true, motion = 'full', externalRu
             setItem: (k, v) => store.set(k, String(v)),
             removeItem: (k) => store.delete(k),
         },
-        HTMLScriptElement: { supports: (kind) => kind === 'speculationrules' && rules },
+        HTMLScriptElement: { supports: (kind) => kind === 'speculationrules' && rules }, CSSStyleSheet: class { replaceSync(css) { this.css = css; } },
         matchMedia: (q) => ({ matches: q.includes('prefers-reduced-motion') ? reduced : q.includes('hover: hover') ? hover : false, addEventListener() {} }),
         addEventListener(type, fn) { (ctx.listeners[type] = ctx.listeners[type] || []).push(fn); },
         listeners: {},
@@ -149,7 +149,13 @@ const rulesIn = (doc) => {
 const conditions = (rules) => rules.prefetch[0].where.and;
 const notHref = (rules) => conditions(rules).find((c) => c.not && c.not.href_matches).not.href_matches;
 const notSelector = (rules) => conditions(rules).find((c) => c.not && c.not.selector_matches).not.selector_matches;
-const styleText = (doc) => (doc.head.children.find((el) => el.id === 'ov-soft-css') || {}).textContent || '';
+const SOFT_CSS = fs.readFileSync(path.join(__dirname, '..', 'soft.css'), 'utf8');
+const styleText = (doc) => {
+    const on = doc.head.children.find((el) => el.id === 'ov-soft-css');
+    if (!on) return '';
+    const off = (doc.adoptedStyleSheets || []).some((sheet) => /navigation:\s*none/.test(sheet.css || ''));
+    return off ? '@view-transition{navigation:none}' : SOFT_CSS;
+};
 const prefetches = (doc) => doc.head.children.filter((el) => el.rel === 'prefetch');
 
 (async () => {

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Group conversations in the session surface (4.302.0, plan §AD.19): a group is a run (group:<id>) every site opens;
 // its bar shows the people and agents (each agent's @handle and harness), someone else's words carry their name on the
 // others' side, an agent at work shows its name and waits, the Space sheet lists every file with its download, @ in the
@@ -37,6 +38,7 @@ const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function until(p, expr, ms = 6000) { const end = Date.now() + ms; while (Date.now() < end) { const v = await p.evaluate(expr); if (v) return v; await pause(50); } throw new Error(`Timed out: ${expr}`); }
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x'); const p = decodeURIComponent(u.pathname);
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) {

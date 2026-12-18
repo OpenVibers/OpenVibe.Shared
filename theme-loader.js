@@ -2,6 +2,22 @@
 
 (function (root) {
     'use strict';
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
+
+    const _selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
 
     // 4.346.0: a view transition's promises, handled on arrival (pagereveal fires before a deferred navbar.js runs).
     if (typeof document !== 'undefined' && root && typeof root.addEventListener === 'function' && !root.__ovQuietReveal) {
@@ -226,11 +242,7 @@
     function fadeNext() {
         if (typeof document === 'undefined' || !document.head || motionOf() === 'off') return;
         const el = document.documentElement;
-        if (!document.getElementById('ov-theme-fade-css')) {
-            const st = document.createElement('style'); st.id = 'ov-theme-fade-css';
-            st.textContent = 'html.ov-theme-fade,html.ov-theme-fade *,html.ov-theme-fade *::before,html.ov-theme-fade *::after{transition:background-color .4s ease,color .4s ease,border-color .4s ease,fill .4s ease,stroke .4s ease!important}';
-            document.head.appendChild(st);
-        }
+        cssLink('ov-display-css', 'theme-loader.css', TRY_REV['theme-loader.css']);
         el.classList.add('ov-theme-fade');
         clearTimeout(_fadeTimer); _fadeTimer = setTimeout(function () { el.classList.remove('ov-theme-fade'); }, 600);
     }
@@ -390,19 +402,8 @@
     // below any site's own value (4.86.0).
     // A control nobody styled wears the theme, not the browser's grey (4.186.0): only one with no class, only its face,
     // at no specificity, so any rule a site wrote still wins and no layout moves. Its shape is the kit's job.
-    const BARE = ':where(:not([class]))', FACE = '{font-family:inherit;border:1px solid var(--border-light,var(--border,color-mix(in srgb,currentColor 30%,transparent)));border-radius:10px;color:var(--text-primary,inherit);background:';
-    const BARE_CSS = ':where(button,input:is([type=submit],[type=button],[type=reset]))' + BARE + FACE + 'var(--bg-hover,var(--bg-card,color-mix(in srgb,currentColor 8%,transparent)))}'
-        + ':where(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=image],[type=submit],[type=button],[type=reset],[type=hidden]),select,textarea)' + BARE + FACE + 'var(--bg-input,var(--bg-primary,transparent))}'
-        + ':where(input:is([type=checkbox],[type=radio],[type=range]),progress)' + BARE + '{accent-color:var(--accent,auto)}';
-    const ALIAS_CSS = ':where(html){--error:var(--danger);--error-text:var(--danger-text);--ok:var(--success-text);--warn:var(--warning-text);--accent-text:var(--accent-strong);--text:var(--text-primary);--muted:var(--text-secondary);--surface:var(--bg-card)}';
     // --text, --muted and --surface (4.432.0): read on 19 sites, set by no theme (12-13: 1.18:1 in Bright).
     // Comfort (4.45.0): one <html> attribute each, !important over the inline theme (Okabe-Ito colours, OLED black).
-    const COMFORT_CSS = 'html[data-ov-contrast=more]{--text-secondary:color-mix(in srgb,var(--text-primary) 88%,var(--bg-primary))!important;--text-muted:color-mix(in srgb,var(--text-primary) 76%,var(--bg-primary))!important;--border:color-mix(in srgb,var(--text-primary) 40%,var(--bg-primary))!important;--border-light:color-mix(in srgb,var(--text-primary) 55%,var(--bg-primary))!important}'
-        + 'html[data-ov-contrast=more] :is(p,dd,td) a:not([class]){text-decoration-line:underline;text-underline-offset:2px}html[data-ov-contrast=more] :focus-visible{outline:3px solid var(--accent-strong,var(--accent))!important;outline-offset:2px}'
-        + 'html[data-ov-font=readable]{--ov-font:"Atkinson Hyperlegible",Verdana,Tahoma,"Segoe UI",system-ui,sans-serif!important}html[data-ov-font=readable] body{font-family:var(--ov-font)!important;letter-spacing:.02em;word-spacing:.06em}html[data-ov-font=readable] :is(p), html[data-ov-font=readable] :is(li), html[data-ov-font=readable] :is(dd){line-height:1.7}'
-        + 'html[data-ov-colors=cb-safe]{--success:#56b4e9!important;--success-text:#7cc6ef!important;--warning:#f0e442!important;--warning-text:#f0e442!important;--danger:#e8743b!important;--danger-text:#f0985f!important}'
-        + 'html[data-ov-colors=cb-safe][data-theme-mode=light]{--success:#0072b2!important;--success-text:#005a8c!important;--warning:#e69f00!important;--warning-text:#8a6100!important;--danger:#d55e00!important;--danger-text:#a84400!important}'
-        + 'html[data-ov-oled=on][data-theme-mode=dark]{--bg-primary:#000!important;--bg-secondary:#050608!important;--bg-tertiary:#0b0d12!important;--bg-card:#0a0c10!important;--bg-input:#0b0d12!important;--bg-hover:#12151c!important}';
     const COMFORT_ATTRS = { contrast: ['data-ov-contrast', 'normal'], font: ['data-ov-font', 'default'], colors: ['data-ov-colors', 'default'], oled: ['data-ov-oled', 'off'], icons: ['data-ov-icons', 'auto'], window: ['data-ov-window', 'glass'] };
     // ── Motion (4.183.0; the owner, 2026-11-10: "still have full motion but actually just reduce it instead of getting
     // rid of it"). auto follows the device, full plays everything, reduced is Calm (every effect, smaller and slower),
@@ -413,11 +414,6 @@
     function deviceCalm() { try { _rm = _rm || window.matchMedia('(prefers-reduced-motion: reduce)'); return !!_rm.matches; } catch (e) { return false; } }
     function motionOf(d) { const m = (d || readDisplay()).motion; return m === 'off' ? 'off' : m === 'reduced' ? 'calm' : m === 'full' ? 'full' : deviceCalm() ? 'calm' : 'full'; }
     function moveOf() { const m = motionOf(); return m === 'off' ? 0 : m === 'calm' ? CALM_MOVE : 1; }
-    const MOTION_CSS = ':where(html){--ov-move:1}html[data-ov-motion=reduced]{--ov-move:' + CALM_MOVE + ';scroll-behavior:auto!important}html[data-ov-motion=off]{--ov-move:0}'
-        + 'html[data-ov-motion=off] *:not([data-fx-demo] *),html[data-ov-motion=off] *:not([data-fx-demo] *)::before,html[data-ov-motion=off] *:not([data-fx-demo] *)::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}'
-        + 'html[data-ov-motion=off]::view-transition-group(*),html[data-ov-motion=off]::view-transition-old(*),html[data-ov-motion=off]::view-transition-new(*){animation-duration:.001ms!important}'
-        + 'html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}'
-        + '[data-ov-offscreen],[data-ov-offscreen]::before,[data-ov-offscreen]::after{animation-play-state:paused!important}';
     const _paced = typeof WeakSet === 'function' ? new WeakSet() : null;
     let _pacedN = 0;
     function paceLoops(scope) {
@@ -477,13 +473,7 @@
         if (attr) el.setAttribute('data-ov-motion', attr); else el.removeAttribute('data-ov-motion');
         if (d.text === '100') { el.style.removeProperty('--ov-text-scale'); el.removeAttribute('data-ov-text'); } else { el.style.setProperty('--ov-text-scale', String(parseInt(d.text, 10) / 100)); el.setAttribute('data-ov-text', d.text); }
         for (const k in COMFORT_ATTRS) { const [attr, off] = COMFORT_ATTRS[k]; if (d[k] && d[k] !== off) el.setAttribute(attr, d[k]); else el.removeAttribute(attr); }
-        if (!document.getElementById('ov-display-css') && document.head) {
-            const st = document.createElement('style'); st.id = 'ov-display-css';
-            // 4.342.0, the owner's 12 px floor: a <small> with no size of its own is the browser's "smaller" (10-10.7 px
-            // under 12-13 px text, on every site). :where() keeps it at no weight: any site's or part's own small size wins.
-            st.textContent = 'html[data-ov-text]{font-size:calc(100% * var(--ov-text-scale,1))}:where(small){font-size:max(.75rem,83%)}' + MOTION_CSS + BARE_CSS + ALIAS_CSS + COMFORT_CSS;
-            document.head.appendChild(st);
-        }
+        if (document.head) cssLink('ov-display-css', 'theme-loader.css', TRY_REV['theme-loader.css']);
         paceLoops();
         try { window.dispatchEvent(new CustomEvent('ov:display', { detail: d })); } catch (e) { /* */ }
     }
@@ -511,6 +501,8 @@
     // offers Use it (saves to the account) and Stop. Only a name is read from the URL, never colours.
     const TRY_KEY = 'ov_try';
     const TRY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+    // The try bar's file beside this loader, by content hash (scripts/sibling-revs.js): loaded only while trying.
+    const TRY_REV = { 'theme-try.js': '08129b30ba00', 'theme-loader.css': '89549278ba94' };
     const tryName = function (id) { return String(id).split('-').map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(' '); };
     function paintTry() {
         applyVars(_trying.vars);
@@ -541,7 +533,7 @@
             _trying = { id: id, name: label || tryName(id), vars: vars };
             fadeNext();
             paintTry();
-            whenReady(tryBar);
+            loadThemeTry();
         };
         if (THEMES[id]) return begin(THEMES[id], name);
         if (typeof fetch === 'undefined') return;
@@ -558,6 +550,7 @@
         try { sessionStorage.removeItem(TRY_KEY); } catch { /* */ }
         try {
             document.documentElement.removeAttribute('data-ov-trying');
+            if (typeof root.__ovTryBarClose === 'function') root.__ovTryBarClose();
             const bar = document.getElementById('ov-try-bar');
             if (bar) bar.remove();
             const u = new URL(location.href);
@@ -569,122 +562,25 @@
         if (typeof document === 'undefined') return;
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn, { once: true }); else fn();
     }
-    function tryBar() {
-        if (!_trying || document.getElementById('ov-try-bar') || !document.body) return;
-        const t = _trying;
-        const bar = document.createElement('div');
-        bar.id = 'ov-try-bar';
-        bar.setAttribute('role', 'status');
-        const LOOK = 'display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:4px 4px 4px 16px;border-radius:999px;border:1px solid var(--border-light,var(--border,#2c3d5c));background:var(--bg-card,#131c2e);color:var(--text-primary,#e6edf7);box-shadow:0 10px 30px rgba(0,0,0,.35);font:600 14px/1.3 var(--ov-font,system-ui,sans-serif)';
-        bar.style.cssText = LOOK;
-        const label = document.createElement('span');
-        label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0';
-        label.textContent = 'Trying ' + t.name;
-        const btn = function (text, strong) {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.textContent = text;
-            b.style.cssText = 'flex:none;min-height:44px;padding:0 16px;border-radius:999px;cursor:pointer;font:inherit;' + (strong
-                ? 'border:0;background:var(--accent-strong,var(--accent,#3b82f6));color:var(--on-accent-strong,#fff)'
-                : 'border:1px solid var(--border-light,var(--border,#2c3d5c));background:transparent;color:inherit');
-            return b;
-        };
-        const use = btn('Use it', true);
-        const stop = btn('Stop', false);
-        use.addEventListener('click', function () {
-            const inNav = bar.getAttribute('data-place') === 'nav';
-            stopTry(false);
-            save(t.id, t.vars);
-            const done = document.createElement('div');
-            done.setAttribute('role', 'status');
-            done.style.cssText = LOOK + ';padding:10px 18px';
-            done.textContent = t.name + ' is your theme now, on every OpenVibe site.';
-            placeTry(done, LOOK + ';padding:10px 18px', inNav);
-            setTimeout(function () { done.remove(); }, 3500);
-        });
-        stop.addEventListener('click', function () { stopTry(true); });
-        // 4.458.0 (notes #1874/#1876/#1877): floating, it covered page controls tryFloor cannot see; it tucks into an
-        // edge tab a few seconds in, and a tap opens it again.
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.setAttribute('aria-label', 'Trying ' + t.name + ': open to use it or stop');
-        const accent = (t.vars && (t.vars['--accent'] || t.vars['--accent-strong'])) || 'var(--accent,#3b82f6)';
-        chip.style.cssText = 'display:none;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;background:transparent;cursor:pointer';
-        const dot = document.createElement('span');
-        dot.style.cssText = 'width:18px;height:18px;border-radius:50%;background:' + accent + ';box-shadow:0 0 0 2px var(--bg-primary,#0b0f17),0 0 0 3px var(--border-light,#2c3d5c)';
-        chip.append(dot);
-        bar.append(label, use, stop, chip);
-        let tuckT = 0;
-        const tuck = function (on) {
-            if (on && bar.getAttribute('data-place') !== 'float') return;
-            [label, use, stop].forEach(function (x) { x.style.display = on ? 'none' : ''; });
-            chip.style.display = on ? 'inline-flex' : 'none';
-            if (on) {
-                bar.setAttribute('data-tucked', '');
-                bar.style.cssText = LOOK + ';position:fixed;left:auto;right:0;top:58%;bottom:auto;margin:0;width:auto;padding:0;border-right:0;border-radius:999px 0 0 999px;z-index:2147483000';
-            } else {
-                bar.removeAttribute('data-tucked');
-                bar.removeAttribute('data-place');
-                placeTry(bar, LOOK, null);
-            }
-        };
-        const later = function () {
-            clearTimeout(tuckT);
-            const ms = Number(window.__ovTryTuckMs) > 0 ? Number(window.__ovTryTuckMs) : 6000;
-            tuckT = setTimeout(function () { if (_trying === t && !bar.contains(document.activeElement)) tuck(true); }, ms);
-        };
-        chip.addEventListener('click', function () { tuck(false); later(); try { use.focus({ preventScroll: true }); } catch { /* */ } });
-        bar.addEventListener('pointerdown', later);
-        bar.addEventListener('focusin', later);
-        placeTry(bar, LOOK, null);
-        later();
-        // Kept in place while trying: a resize, or a navbar drawn again (sign-in), moves it where it fits.
-        const keep = setInterval(function () { if (_trying !== t) clearInterval(keep); else placeTry(bar, LOOK, null); }, 1500);
-        window.addEventListener('resize', function () { if (_trying === t) placeTry(bar, LOOK, null); });
-    }
-    // 4.442.0 (the owner, 12-15: "why so much empty/wasted space at the top of a lot of websites"): the bar takes no row of
-    // its own (4.439.0's row under the navbar was 70 px). It sits in the navbar's empty middle when that is wide enough
-    // (most desktop widths), centred over it without changing the navbar's layout; otherwise it floats at the bottom,
-    // above a phone's app bar (floating at the top, it covered each page's first row on a phone). nav: true/false forces.
-    function placeTry(el, look, nav) {
-        if (el.hasAttribute('data-tucked')) return;   // 4.458.0: tucked at the edge until a tap opens it
-        const sp = document.querySelector('nav.openvibe-navbar .openvibe-navbar-spacer');
-        const small = function (on) { el.querySelectorAll('button').forEach(function (b) { b.style.minHeight = on ? '36px' : '44px'; }); };
-        if (!el.isConnected) { el.style.cssText = look + ';position:fixed;visibility:hidden;top:0;left:0'; small(true); document.body.appendChild(el); }
-        const w = el.offsetWidth;
-        const room = sp && sp.offsetParent !== null ? sp.clientWidth : 0;
-        const inNav = nav == null ? room >= w + 24 : nav && room > 0;
-        const where = inNav ? 'nav' : 'float';
-        if (where === 'nav' && el.getAttribute('data-place') === 'nav' && el.parentNode === sp) return;
-        if (where === 'float' && el.getAttribute('data-place') === 'float' && el.parentNode === document.body) { el.style.bottom = tryFloor(el); return; }
-        el.setAttribute('data-place', where);
-        if (inNav) {
-            sp.style.position = 'relative';
-            small(true);
-            el.style.cssText = look + ';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;padding:2px 2px 2px 14px;box-shadow:none;z-index:1';
-            sp.appendChild(el);
-        } else {
-            small(false);
-            el.style.cssText = look + ';position:fixed;left:0;right:0;top:auto;margin:0 auto;width:max-content;z-index:2147483000';
-            document.body.appendChild(el);
-            el.style.bottom = tryFloor(el);
-        }
-    }
-    // 12 px above whatever is fixed along the screen's bottom edge (an app bar, a chat composer, a sticky sign-in): 4.428.0,
-    // at the very bottom it lay over Chat's message field and a tap there landed on Use it.
-    function tryFloor(el) {
-        let top = innerHeight;
-        [0.1, 0.5, 0.9].forEach(function (fx) {
-            const stack = document.elementsFromPoint(innerWidth * fx, innerHeight - 3);
-            for (let i = 0; i < stack.length; i++) {
-                if (el.contains(stack[i])) continue;
-                for (let a = stack[i]; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
-                    const pos = getComputedStyle(a).position;
-                    if (pos === 'fixed' || pos === 'sticky') { const r = a.getBoundingClientRect(); if (r.height < innerHeight / 2) top = Math.min(top, r.top); break; }
-                }
-            }
-        });
-        return top < innerHeight ? Math.round(innerHeight - top + 12) + 'px' : 'calc(env(safe-area-inset-bottom,0px) + 12px)';
+    // 4.461.0 (Task M, 12-16): the bar's code lives in theme-try.js; only a page that is trying a theme loads it,
+    // beside this file and by its content hash (TRY_REV, scripts/sibling-revs.js), so first paint stays small.
+    let _tryLoading = false;
+    function loadThemeTry() {
+        if (!_trying) return;
+        if (typeof root.OpenVibeThemeTry === 'function') { try { root.OpenVibeThemeTry(); } catch (e) { /* */ } return; }
+        if (typeof document === 'undefined' || !document.head || typeof document.createElement !== 'function') return;
+        if (_tryLoading || document.getElementById('ov-theme-try-loader')) return;
+        _tryLoading = true;
+        try {
+            const m = /^(https?:\/\/[^?#]*\/)theme-loader\.js(?:[?#]|$)/.exec(_selfSrc);
+            const base = m ? m[1] : 'https://openvibe.network/shared/';
+            const sc = document.createElement('script');
+            sc.id = 'ov-theme-try-loader';
+            sc.src = base + 'theme-try.js' + (TRY_REV['theme-try.js'] ? '?v=' + TRY_REV['theme-try.js'] : '');
+            sc.async = true;
+            sc.onerror = function () { _tryLoading = false; if (sc.parentNode) sc.parentNode.removeChild(sc); };
+            document.head.appendChild(sc);
+        } catch (e) { _tryLoading = false; }
     }
 
     // ── The look travels (4.64.0): each domain keeps its own copy, so a click to another OpenVibe site carries ?ov_look=
@@ -942,8 +838,10 @@
         modeOf: function (id) { return MODES[id] || null; },
         onColor: onColor,
         save: save,
-        // Try a theme on this tab without saving it (?ov-try=): start(id), stop(), current() → the id being tried, or null.
-        try: { start: function (id) { startTry(String(id || '')); }, stop: function () { stopTry(true); }, current: function () { return _trying ? _trying.id : null; } },
+        // Try a theme on this tab without saving it (?ov-try=): start(id), stop(), current() → the id being tried, or null;
+        // info() → { id, name, vars } for the ThemeTry bar (theme-try.js).
+        try: { start: function (id) { startTry(String(id || '')); }, stop: function (repaint) { stopTry(repaint !== false); }, current: function () { return _trying ? _trying.id : null; },
+            info: function () { return _trying ? { id: _trying.id, name: _trying.name, vars: _trying.vars } : null; } },
         getCurrent: getCurrent,
         // This site's id (<html data-ov-service>), the key of its theme exception on the account (4.43.0).
         site: function () { return siteService(); },

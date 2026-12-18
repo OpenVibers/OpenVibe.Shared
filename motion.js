@@ -21,6 +21,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'motion.css': '09b68f7f0b05' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined') return;
     const html = document.documentElement;
     // 'full' | 'calm' | 'off': <html data-ov-motion> is the signal (theme-loader.js); without the loader, ask the device.
@@ -63,15 +78,6 @@
         timer = setTimeout(run, 900);
     }
 
-    const GHOST_CSS = `
-.ov-ghost-host{position:relative}
-.ov-ghost{position:absolute;left:0;top:0;z-index:5;width:22px;height:22px;pointer-events:none;opacity:0;transition:transform .55s cubic-bezier(.3,.8,.3,1),opacity .3s ease;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
-.ov-ghost.is-on{opacity:1}
-html[data-ov-motion=reduced] .ov-ghost{transition-duration:.9s,.3s}
-.ov-ghost svg{display:block;width:22px;height:22px}
-.ov-ghost-ring{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;border:2px solid var(--room-accent,var(--accent,#3b82f6));opacity:0}
-.ov-ghost.is-click .ov-ghost-ring{animation:ovGhostRing .5s ease-out}
-@keyframes ovGhostRing{from{opacity:.9;transform:scale(.4)}to{opacity:0;transform:scale(1.8)}}`;
     const GHOST_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8.2-6.1 1.3 3.6 6.8-2.6 1.4-3.6-6.8L5 18.6z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="ov-ghost-ring"></span>';
 
     function ghost(scene) {
@@ -79,7 +85,7 @@ html[data-ov-motion=reduced] .ov-ghost{transition-duration:.9s,.3s}
         const steps = Array.prototype.slice.call(scene.querySelectorAll('[data-ov-ghost-step]'))
             .sort((a, b) => Number(a.getAttribute('data-ov-ghost-step')) - Number(b.getAttribute('data-ov-ghost-step')));
         if (!steps.length) return;
-        if (!document.getElementById('ov-ghost-css')) { const st = document.createElement('style'); st.id = 'ov-ghost-css'; st.textContent = GHOST_CSS; document.head.appendChild(st); }
+        cssLink('ov-ghost-css', 'motion.css', CSS_REV['motion.css']);
         if (getComputedStyle(scene).position === 'static') scene.classList.add('ov-ghost-host');
         const cur = document.createElement('span');
         cur.className = 'ov-ghost';
