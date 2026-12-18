@@ -863,15 +863,23 @@
             } });
         }
         /** A name or a face that opens its person's sheet, by press or by Enter. */
+        // Rebindable (03:48): a folded rename re-points the SAME nodes at the new identity;
+        // one listener reads whoever the node currently points at, so a tap can never open
+        // the first announcement's sheet from a card that now shows its successor.
         const asPerson = (node, who) => {
             if (!node || !who || !who.username) return node;
-            node.classList.add('ovdk-person'); node.setAttribute('role', 'button'); node.tabIndex = 0;
+            node._ovdkWho = who;
+            if (!node._ovdkPersonBound) {
+                node._ovdkPersonBound = true;
+                node.classList.add('ovdk-person'); node.setAttribute('role', 'button'); node.tabIndex = 0;
+                const go = (e) => { e.preventDefault(); e.stopPropagation(); personSheet(node._ovdkWho, node); };
+                node.addEventListener('click', go);
+                node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+            }
             node.setAttribute('aria-label', `${ovAccountLabel(who)}: profile, message, mention`);
-            const go = (e) => { e.preventDefault(); e.stopPropagation(); personSheet(who, node); };
-            node.addEventListener('click', go);
-            node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
             return node;
         };
+        const liveWhoOf = (card) => ({ username: card.username, subject: card.subject, name: card.name, display_name: card.name, live: true, url: card.url });
         function rowOf(m) {
             // An event (someone went live, a Rundown episode, a run of deploys, a widget) is a card, as on Live (4.284.0,
             // ov-chat-cards.js; the owner: Global "is missing all the styles that exist when you're out").
@@ -916,10 +924,13 @@
                 if (isNew && !divider && (initial || !keep)) { divider = newLine(); list.append(divider); }
                 const C = root.OVChatCards; const card = C && C.of(m);
                 let el;
-                if (card && C.fold(list.lastElementChild, card)) el = list.lastElementChild;
+                if (card && C.fold(list.lastElementChild, card)) {
+                    el = list.lastElementChild;
+                    if (card.kind === 'live') { const w = liveWhoOf(card); asPerson(el.querySelector('.ovcc-l b'), w); asPerson(el.querySelector('.ovcc-ic'), w); }
+                }
                 else {
                     el = card ? C.render(card) : rowOf(m); list.append(el);
-                    if (card && card.kind === 'live') { const w = { username: card.name, live: true, url: card.url }; asPerson(el.querySelector('.ovcc-l b'), w); asPerson(el.querySelector('.ovcc-ic'), w); }
+                    if (card && card.kind === 'live') { const w = liveWhoOf(card); asPerson(el.querySelector('.ovcc-l b'), w); asPerson(el.querySelector('.ovcc-ic'), w); }
                 }
                 el.dataset.id = String(m.id);
                 track(el, m);

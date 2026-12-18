@@ -180,6 +180,19 @@ const server = http.createServer((req, res) => {
         const m = /^\/api\/v1\/me\/actions\/(\w+)\/(\w+)\/(approve|decline)$/.exec(u.pathname);
         if (m && req.method === 'POST') { decided.push(m.slice(1).join(':')); return json(200, { item: ACTIONS.buckets.waiting[0] }); }
         // Chat's DM API, as OpenVibe.Chat answers it (server/chat/dm-routes.js).
+        if (u.pathname === '/api/chat/global/history') {
+            // A live announcement and its rename a minute later (same stamped subject):
+            // the Dock folds them; the name/avatar tap must follow the NEW identity.
+            const SUBJ = 'usr_' + 'A'.repeat(26);
+            const liveMsg = (id, name, username, ago) => ({ id, message_type: 'system', username: 'openvibelive', display_name: 'OpenVibe.Live',
+                message: `\u{1F534} ${name} is live. Share the stream: https://openvibe.live/@${username}`,
+                metadata: JSON.stringify({ kind: 'live_link', url: `https://openvibe.live/@${username}`, name, username, streamer_subject: SUBJ }),
+                timestamp: iso(ago), created_at: iso(ago) });
+            const all = [liveMsg(502, 'New Name', 'newname', 60e3), liveMsg(501, 'Old Name', 'oldname', 120e3)];
+            const after = Number(u.searchParams.get('after_id')) || 0;
+            const before = Number(u.searchParams.get('before')) || 0;
+            return json(200, { messages: before ? [] : after ? all.filter((m) => m.id > after) : all, complete: true });
+        }
         if (u.pathname === '/api/dm/unread') return json(200, { unread: 3 });
         if (u.pathname === '/api/dm/users/search') return json(200, { users: [{ id: 4, username: 'mia', display_name: 'Mia' }, { id: 5, username: 'miandra', display_name: 'Miandra' }] });
         if (u.pathname === '/api/dm/conversations' && req.method === 'POST') { started.push(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}').user_ids); return json(201, { conversation: { id: 13 } }); }
@@ -585,6 +598,31 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
         }
         }
         if (PART === 1) { console.log('dock-chrome (1 of 2): no pill and no floating Dock, the status on the menu button, Agents in the menu, Chats, Send to, the agent view, 320 px clean'); return; }
+        // ── A folded live card's name/avatar tap follows the rename (03:48): the sheet opens
+        //    the CURRENT subject/handle/address, never the first announcement's. ──
+        {
+            scenario = { counts: { running: 0, waiting: 0, unread: 0 } };
+            const p = await fresh(390, 780);
+            await p.goto(`${base}/page`, { maxMs: 5000 });
+            await until(p, "!!window.OpenVibeDock", 'the panels');
+            await p.evaluate(OPEN('chats'));
+            await until(p, "!!document.querySelector('.ovdk-seg[data-seg=\"global\"]')", 'the Global segment');
+            await p.evaluate("document.querySelector('.ovdk-seg[data-seg=\"global\"]').click()");
+            await until(p, "!!document.querySelector('.ovcc--live .ovcc-l b')", 'the folded live card');
+            const folded = await p.evaluate("({ name: document.querySelector('.ovcc--live .ovcc-l b').textContent, href: document.querySelector('.ovcc--live .ovcc-go').getAttribute('href'), cards: document.querySelectorAll('.ovcc--live').length })");
+            assert.strictEqual(folded.cards, 1, 'the rename announcement folds into one card');
+            assert.strictEqual(folded.name, 'New Name', 'the card shows the renamed streamer');
+            assert.match(folded.href, /@newname$/, 'the Watch link follows the rename');
+            await p.evaluate("(() => { window.__opened = null; window.open = (u) => { window.__opened = u; return null; }; document.querySelector('.ovcc--live .ovcc-l b').click(); })()");
+            const sheet1 = await until(p, "(() => { const t = document.querySelector('.ovp-title'); const w = [...document.querySelectorAll('.ovp-row')].find((r) => r.dataset.id === 'watch'); return t ? { title: t.textContent, intro: (document.querySelector('.ovp-intro') || {}).textContent, watch: w ? (w.querySelector('small') || {}).textContent : null } : null; })()", 'the person sheet from the name tap');
+            assert.deepStrictEqual(sheet1, { title: 'newname', intro: '@newname', watch: 'newname is live now' }, 'the name tap opens the CURRENT identity (handle, by ovAccountLabel), not the first announcement');
+            await p.evaluate("document.querySelector('.ovp-row[data-id=\"watch\"]').click()");
+            await eventually(async () => assert.strictEqual(await p.evaluate("window.__opened"), 'https://openvibe.live/@newname', 'the Watch row opens the current address'));
+            await p.evaluate("document.querySelector('.ovcc--live .ovcc-ic').click()");
+            const sheet2 = await until(p, "(() => { const t = document.querySelector('.ovp-title'); return t ? t.textContent : null; })()", 'the person sheet from the avatar tap');
+            assert.strictEqual(sheet2, 'newname', 'the avatar tap opens the same current identity');
+            await p.close();
+        }
         // ── 4.266.0: your Actor heads the sessions; a starter starts a session at once (your words, it working), the
         //    Frame's run carries the answer and what it did. The Dock's own Vibe panel is not used. ──
         {
