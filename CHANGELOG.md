@@ -2,10 +2,10 @@
 
 ## 4.468.0 — 2026-12-18
 
-- test-runner: a test-result cache: a passed file that read nothing changed is not run again (#845)
-- How it works: ninth heading glyph and code-backed retention claims (#837)
-- Notification UI: keyed notices — count, updated time, resolved state, mute (#828)
-- Shared: repo-hygiene static checks for every repository (#849)
+- test-runner: a test-result cache: a passed file that read nothing changed is not run again (#845) (also in 4.467.0)
+- How it works: ninth heading glyph and code-backed retention claims (#837) (also in 4.467.0)
+- Notification UI: keyed notices — count, updated time, resolved state, mute (#828) (also in 4.467.0)
+- Shared: repo-hygiene static checks for every repository (#849) (also in 4.467.0)
 - Shared: refresh repo-hygiene comment to the pinned workflow commit (#854)
 - DMCA page: align the tools retention wording with the legal profile (#851)
 - thread: label agent-made comments "via <agent>" beside the person (12-17) (#820)
