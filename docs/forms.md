@@ -118,3 +118,11 @@ The list is a `listbox` with `aria-activedescendant`. The button is named by the
 - markup added later;
 - the switch;
 - on a phone, the sheet and its 44 px rows, with no page overflow.
+
+## Colour picker
+
+Use `ov-color-picker.js` + `ov-color-picker.css` for every colour field. Attach it to a native
+`<input type="color">`; the native input stays in the form and the accessibility tree while the
+visible control offers theme swatches, hue/saturation, hex entry and recent colours. **Do not ship a
+native colour input as the visible control.** It initializes every `input[type=color]` on load;
+`OpenVibeColorPicker.attach(input)` is available for controls created later.

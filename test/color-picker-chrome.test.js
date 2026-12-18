@@ -1,0 +1,38 @@
+'use strict';
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const h = require('../browser-harness');
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('color-picker-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
+const ROOT = path.join(__dirname, '..');
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Colour</title><link rel="stylesheet" href="/ov-color-picker.css"><style>body{margin:0;padding:16px;background:#0b0f17;color:#e6edf7;font:16px/1.4 system-ui}:root{--accent:#3b82f6;--ok:#22c55e;--warn:#eab308;--bad:#ef4444;--text-primary:#e6edf7;--bg-card:#111827;--border:#334155}</style></head><body><form id="f"><input id="c" name="color" type="color" value="#8b5cf6"></form><script src="/ov-color-picker.js"></script></body></html>`;
+const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
+    const file = u.pathname === '/ov-color-picker.js' ? 'ov-color-picker.js' : u.pathname === '/ov-color-picker.css' ? 'ov-color-picker.css' : null;
+    if (file) { res.writeHead(200, { 'content-type': file.endsWith('.js') ? 'text/javascript' : 'text/css' }); return res.end(fs.readFileSync(path.join(ROOT, file))); }
+    res.writeHead(404); res.end();
+});
+(async () => {
+    await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+    const base = `http://127.0.0.1:${server.address().port}`, tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovcp-'));
+    const browser = await h.launch({ tmpDir });
+    try {
+        const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+        await p.goto(base + '/', { maxMs: 6000 });
+        const start = JSON.parse(await p.evaluate(`JSON.stringify({native:!!document.querySelector('input[type=color].ovcp-native'), swatches:document.querySelectorAll('.ovcp-swatches .ovcp-dot').length, preview:!!document.querySelector('.ovcp-preview'), area:!!document.querySelector('.ovcp-area'), hue:!!document.querySelector('.ovcp-hue'), hex:!!document.querySelector('.ovcp-hex'), value:document.getElementById('c').value, over:document.documentElement.scrollWidth-innerWidth})`));
+        assert.ok(start.native && start.preview && start.area && start.hue && start.hex, 'native input and all custom parts exist');
+        assert.ok(start.swatches >= 6, 'theme swatches are present');
+        assert.strictEqual(start.value, '#8b5cf6', 'native value kept');
+        assert.strictEqual(start.over, 0, 'no sideways scroll at 390');
+        const chosen = await p.evaluate("document.querySelectorAll('.ovcp-swatches .ovcp-dot')[0].click(), document.getElementById('c').value");
+        assert.match(chosen, /^#[0-9a-f]{6}$/);
+        assert.strictEqual(await p.evaluate("document.querySelector('.ovcp-hex').value"), chosen, 'hex follows the swatch');
+        assert.ok(await p.evaluate("document.querySelector('.ovcp-recent .ovcp-dot') !== null"), 'the chosen colour is remembered');
+        await p.evaluate("const a=document.querySelector('.ovcp-area'); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));");
+        const afterKey = await p.evaluate("document.getElementById('c').value");
+        assert.notStrictEqual(afterKey, chosen, 'the saturation area answers arrow keys');
+        const typed = await p.evaluate("const x=document.querySelector('.ovcp-hex'); x.value='#00ff00'; x.dispatchEvent(new Event('change',{bubbles:true})); document.getElementById('c').value");
+        assert.strictEqual(typed, '#00ff00', 'hex entry writes the native input');
+        assert.strictEqual(await p.evaluate("new FormData(document.getElementById('f')).get('color')"), '#00ff00', 'the form still posts the colour');
+        console.log('color-picker-chrome: native input kept, theme swatches, HSV area, hue, hex and recents at 390 px');
+    } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
+})().catch(e => { console.error(e); process.exit(1); });

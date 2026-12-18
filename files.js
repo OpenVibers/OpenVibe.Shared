@@ -70,6 +70,7 @@ const BROWSER = Object.freeze([
     'messages.js',          // Chat's two views: room lines and texting bubbles (openvibe-shared/messages)
     'ov-thread.js',         // one conversation UI (L55 C4): the drawer, search, composer, copy, streaming turns; markup from openvibe-shared/thread, drawn with thread.css
     'ov-composer.js',       // shared composer
+    'ov-color-picker.js',   // one colour picker for every site (S6; docs/forms.md)
     'ov-timeline.js',     // the one seek control (4.463.0)
     'ov-picker.js',         // 4.264.0: OpenVibePicker, the animated picker for every choice (the composer loads it)
     'ov-stage.js',          // 4.309.0: OpenVibeStage, our product-demo kit (scripted beats, a cursor, a phone scene, Calm/Off, Pause)
@@ -138,6 +139,7 @@ const STYLES = Object.freeze([
     'quest.css',            // quest.js's card: the daily quest any site can show
     'kit.css',              // the OpenVibe Kit's look (kit.js / openvibe-shared/kit build the markup; docs/kit.md)
     'ov-forms.css',         // the look of ov-forms.js's select, the site-coloured checkboxes, switches and sliders, .ov-field (docs/forms.md)
+    'ov-color-picker.css',  // the colour picker's look (ov-color-picker.js)
     'ov-locker.css',        // ov-locker.js's look: the locked card, the locker sheets, the recovery kit (docs/locker.md)
     'ov-wallet.css',
     'ov-ai-choice.css',     // the model chip and its choice sheet (ov-ai-choice.js)

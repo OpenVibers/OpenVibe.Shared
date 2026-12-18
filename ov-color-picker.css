@@ -1,0 +1,12 @@
+.ovcp { display: grid; gap: 10px; width: min(100%, 320px); }
+.ovcp-native { position: absolute !important; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ovcp-preview { width: 100%; height: 44px; border: 1px solid var(--border, rgba(255,255,255,.16)); border-radius: 10px; background: var(--ovcp-color, #8b5cf6); cursor: pointer; }
+.ovcp-swatches, .ovcp-recent { display: flex; flex-wrap: wrap; gap: 8px; }
+.ovcp-dot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--bg-card, #111827); box-shadow: 0 0 0 1px var(--border, rgba(255,255,255,.16)); cursor: pointer; }
+.ovcp-dot:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.ovcp-area { position: relative; height: 132px; border-radius: 10px; cursor: crosshair; touch-action: none; }
+.ovcp-area:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.ovcp-marker { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
+.ovcp-hue { width: 100%; height: 28px; border-radius: 999px; appearance: none; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.ovcp-hue:focus-visible, .ovcp-hex:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.ovcp-hex { min-height: 44px; padding: 0 10px; border: 1px solid var(--border, rgba(255,255,255,.16)); border-radius: 8px; background: var(--bg-card, #111827); color: var(--text-primary, #e6edf7); font: 14px/1 ui-monospace, monospace; }
