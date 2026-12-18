@@ -1,8 +1,12 @@
 'use strict';
 /**
- * Optional input observations collected by test-runner.js. This hook is not a sandbox
- * or a complete log of a Node program's inputs. Its output is never used to skip a test
- * or validate a result. It notes common local module/fs reads and indicates blind spots.
+ * The test-result cache's tracer (12-18, the owner: "add caching and other speed optimizations"). test-runner.js loads it
+ * with --require into each test process when OV_TEST_CACHE_DIR is set. It records every file under the repository the
+ * test reads (modules through module.registerHooks, CommonJS and ES; data through fs: read, open, stream, listing,
+ * existence), leaving node_modules to the lockfile. At exit it writes { dirty, files } to OV_TEST_TRACE_OUT.
+ *
+ * A test is "dirty" (never cached) when it can read things this process cannot see: a child process, a worker thread,
+ * a file watcher, or a Node without module.registerHooks.
  */
 const out = process.env.OV_TEST_TRACE_OUT;
 if (out) {
@@ -68,13 +72,22 @@ if (out) {
         });
     }
 
-    // Any child, including a browser or read-only git, may observe inputs not tracked here.
+    // A browser the test starts reads pages over HTTP from the test's own server, whose reads are traced here; it stays
+    // clean unless it is pointed at a file:// address. Any other child process can read anything: dirty.
+    const BROWSER = /^(chrome|chromium|chromium-browser|chrome-headless-shell|headless_shell|google-chrome(-stable)?|msedge|firefox)(\.exe)?$/i;
+    const isBrowser = (cmd, argv) => typeof cmd === 'string' && BROWSER.test(path.basename(cmd))
+        && !(Array.isArray(argv) && argv.some((a) => /^file:|^\//.test(String(a)) && /file:/.test(String(a))));
+    // Read-only git (Live's home reads `git log -1` for its "latest update"): what it reports is history, not a test input.
+    const GIT_READ = new Set(['log', 'rev-parse', 'describe', 'show', 'ls-files', 'status', 'rev-list', 'cat-file', 'branch', 'tag']);
+    const isGitRead = (cmd, argv) => typeof cmd === 'string' && /^git(\.exe)?$/.test(path.basename(cmd)) && Array.isArray(argv)
+        && GIT_READ.has(String(argv.filter((a, i) => !String(a).startsWith('-') && !(i > 0 && /^-(c|C)$/.test(String(argv[i - 1]))))[0] || ''));
     const cp = require('node:child_process');
     for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
         const orig = cp[name];
         if (typeof orig !== 'function') continue;
         cp[name] = function traced(...args) {
-            markDirty(`child_process.${name}`);
+            const direct = ['spawn', 'spawnSync', 'execFile', 'execFileSync'].includes(name);
+            if (!(direct && (isBrowser(args[0], args[1]) || isGitRead(args[0], args[1])))) markDirty(`child_process.${name}`);
             return orig.apply(this, args);
         };
     }

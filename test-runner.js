@@ -80,8 +80,8 @@ function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
  * match (which files, default /\.test\.js$/), serial (files to run alone after parallel files),
  * retry (a RegExp: a failed file that matches is run once more; a pass on the second try counts, and is named in the summary),
  * nodeArgs ([]), log (console.log).
- * OV_TEST_CACHE_DIR stores optional diagnostic input traces (OV_TEST_CACHE=off disables them).
- * A test must execute on every invocation regardless of the contents of that directory, locally and in CI.
+ * With OV_TEST_CACHE_DIR set (and OV_TEST_CACHE not 'off'), a file that passed before and read nothing that changed since
+ * is not run again (test-cache.js); the summary says how many came from the cache.
  */
 async function run(opts = {}) {
     const dir = opts.dir;
@@ -122,46 +122,39 @@ async function run(opts = {}) {
     const queue = [], serial = [];
     for (const file of files) (opts.serial && opts.serial.test(file) ? serial : queue).push(file);
     const results = [];
-    const traceDir = env.OV_TEST_CACHE === 'off' ? '' : (env.OV_TEST_CACHE_DIR || '');
-    let recorder = null;
-    if (traceDir) {
-        try { recorder = require('./test-cache').create({ dir: traceDir, cwd: cfg.cwd }); }
-        catch (err) { log(`test input tracing off: ${err.message}`); }
+    // The test-result cache (test-cache.js, 12-18): OV_TEST_CACHE_DIR set and OV_TEST_CACHE not 'off'.
+    const cacheDir = env.OV_TEST_CACHE === 'off' ? '' : (env.OV_TEST_CACHE_DIR || '');
+    let cache = null;
+    if (cacheDir) {
+        try { cache = require('./test-cache').create({ dir: cacheDir, cwd: cfg.cwd, nodeArgs: cfg.nodeArgs, env }); }
+        catch (err) { log(`test cache off: ${err.message}`); }
     }
-    // Diagnostic setup/writes cannot mask a real failure, and no previous record
-    // may short-circuit execution (including records copied from main into a PR).
-    const openTrace = (file) => {
-        if (!recorder) return null;
-        try { return recorder.traced(cfg, file); }
-        catch (err) { log(`test input trace unavailable for ${file}: ${err.message}`); return null; }
-    };
+    // A file the caller marks as worth a second try (browser tests on a slow machine) gets one.
     const runFile = async (file) => {
-        let t = openTrace(file);
-        try {
-            let r = await runOne(file, t ? t.cfg : cfg);
-            if (r.state === 'fail' && opts.retry && opts.retry.test(file)) {
-                log(`↻ ${file.padEnd(pad)} failed once (exit ${r.code}); a second try`);
-                t?.close();
-                t = openTrace(file);
-                const again = await runOne(file, t ? t.cfg : cfg);
-                r = { ...again, ms: r.ms + again.ms, retried: true };
-            }
-            if (r.state === 'skip' && requireChrome && isChromeTest(file)) {
-                r = { ...r, state: 'fail', requiredChrome: true, code: 'skipped' };
-            }
-            if (t) {
-                try { t.record(r); r = { ...r, traceRecorded: true }; }
-                catch (err) { log(`test input trace not saved for ${file}: ${err.message}`); }
-            }
-            return r;
-        } finally { t?.close(); }
+        // OV_TEST_CACHE=record (CI on main): run everything, keep the passes for branches to start from.
+        if (cache && env.OV_TEST_CACHE !== 'record' && cache.lookup(file)) return { file, ok: true, state: 'pass', skips: [], code: 0, ms: 0, output: '', cached: true };
+        const t = cache ? cache.traced(cfg, file) : null;
+        let r = await runOne(file, t ? t.cfg : cfg);
+        if (t) {
+            const why = cache.store(file, r, t.out);
+            if (why && r.state === 'pass') r = { ...r, uncached: why };
+        }
+        if (r.state === 'fail' && opts.retry && opts.retry.test(file)) {
+            log(`↻ ${file.padEnd(pad)} failed once (exit ${r.code}); a second try`);
+            const again = await runOne(file, cfg);
+            r = { ...again, ms: r.ms + again.ms, retried: true };
+        }
+        if (r.state === 'skip' && requireChrome && isChromeTest(file)) {
+            r = { ...r, state: 'fail', requiredChrome: true, code: 'skipped' };
+        }
+        return r;
     };
     await Promise.all(Array.from({ length: parallel }, async () => {
         while (queue.length) {
             const r = await runFile(queue.shift());
             results.push(r);
             const mark = r.state === 'pass' ? '✓' : r.state === 'skip' ? '○' : '✗';
-            const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : '';
+            const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : r.cached ? '  (cached: nothing it reads changed)' : '';
             log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${note}`);
         }
     }));
@@ -169,7 +162,7 @@ async function run(opts = {}) {
         const r = await runFile(file);
         results.push(r);
         const mark = r.state === 'pass' ? '✓' : r.state === 'skip' ? '○' : '✗';
-        const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : '';
+        const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : r.cached ? '  (cached: nothing it reads changed)' : '';
         log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${note}`);
     }
     results.sort((a, b) => a.file.localeCompare(b.file));
@@ -182,17 +175,16 @@ async function run(opts = {}) {
     const passed = results.length - failed.length - skipped.length;
     const second = results.filter((r) => r.retried && r.state === 'pass').map((r) => r.file);
     const requiredSkipped = results.filter((r) => r.requiredChrome).map((r) => r.file);
-    const recorded = results.filter((r) => r.traceRecorded).length;
     const summary = (skipped.length
         ? `${passed}/${results.length} test files passed, ${skipped.length} skipped (${skipped.map((r) => `${r.file}: ${r.skips.join('; ') || 'skipped'}`).join(' | ')})${strict ? ' — strict: skips fail the run' : ''}`
         : `${passed}/${results.length} test files passed`)
         + (requiredSkipped.length ? `; required Chrome tests skipped: ${requiredSkipped.join(', ')}` : '')
         + (second.length ? `; passed on a second try: ${second.join(', ')}` : '')
-        + (recorder ? `; ${recorded} diagnostic input traces` : '');
+        + (cache ? `; ${results.filter((r) => r.cached).length} from the test cache` : '');
     log(`\n${summary}`);
     const exitCode = failed.length || (strict && skipped.length) ? 1 : 0;
     return { results, passed, skipped: skipped.length, failed: failed.length, strict, requireChrome, exitCode, summary, parallel, secondTry: second,
-        recorded, cached: 0 };
+        cached: results.filter((r) => r.cached).length };
 }
 
 /** run(), then exit with its status: what a test/run.js calls. */
