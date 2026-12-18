@@ -361,7 +361,7 @@
     // across the network and all websites rather than using default stuff"): OpenVibe's own select and form controls,
     // loaded once the page settles, for a page with a select or a checkbox, radio, slider or file input — now, or the
     // first time one appears. <html data-ov-forms="off"> keeps the browser's own; data-ov-native keeps one control's.
-    const FORM_CONTROLS = 'select,input[type="checkbox"],input[type="radio"],input[type="range"],input[type="file"]';
+    const FORM_CONTROLS = 'select,input[type="checkbox"],input[type="radio"],input[type="range"],input[type="file"],input[type="color"]';
     let formWatch = null;
     // Only a control that is drawn counts (4.141.0): a closed dialog's or a hidden box's select does not, so a page whose
     // shell carries hidden modal forms (Live's) no longer fetches 17 KB it may never use. The hidden ones are watched,
@@ -391,7 +391,25 @@
         if (!document.querySelector(FORM_CONTROLS + ',input,textarea,button')) return;
         try { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln); } catch { /* */ }
     }
+    // 4.466.0 (S6; the owner 12-17: no native colour inputs): an <input type="color"> becomes OpenVibe's colour field,
+    // ov-color-picker.js and .css, loaded with the form kit the first time one is on the page (and by ov-forms.js for one
+    // that comes later). <html data-ov-forms="off"> and data-ov-native keep the browser's own.
+    function loadColour() {
+        if (root.OpenVibeColorPicker || document.getElementById('ov-color-loader')) return true;
+        if (document.documentElement.getAttribute('data-ov-forms') === 'off') return true;
+        // The first one that may be upgraded (an opted-out first input kept later ones native: the dot's review, 12-18).
+        const one = Array.prototype.find.call(document.querySelectorAll('input[type="color"]'), (i) => !i.closest('[data-ov-native]'));
+        if (!one) return false;
+        try {
+            if (!document.querySelector('link[href*="ov-color-picker.css"]')) {
+                const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-color-picker.css'); document.head.appendChild(ln);
+            }
+            const sc = document.createElement('script'); sc.id = 'ov-color-loader'; sc.src = siblingV('ov-color-picker.js'); sc.async = true; document.head.appendChild(sc);
+        } catch { /* */ }
+        return true;
+    }
     function loadForms(drawn = false) {
+        loadColour();
         if (root.OVForms || document.getElementById('ov-forms-loader')) return true;
         if (document.documentElement.getAttribute('data-ov-forms') === 'off') return true;
         formsCss();
@@ -3199,6 +3217,8 @@
     }
 
     const OpenVibeNavbar = {
+        /** 4.466.0: load the colour picker now (ov-forms.js calls it for a colour input that arrives later). */
+        loadColourPicker() { return loadColour(); },
         /** 4.243.0 (§Z.2): who is looking, for the menu, a site's own nav, mods and apps; also OV.viewer(). */
         viewer() { return viewer(); },
         /** 4.244.0 (§Z.3): every person's name under the scope wears its effect, hat and badge; also OV.names(scope). */
