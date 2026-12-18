@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.470.0 — 2026-12-18
+
+- **Share cards say what OpenVibe is now** (the owner, 12-18: "AI. Agents. Bots. Code. Community. Compare. Games. Live.
+  Video. Services. Exchange. And way more"; "ALWAYS capitalize 'OpenVibe' and also the domain").
+  - openvibe.network's card (`social/network.jpg`, the og:image of the front door) carries those words, each in its own
+    light, the network's site count (from the live frame) and the sites behind the words as the menu's tiles.
+  - Every card writes its domain as OpenVibe.<Site> (OpenVibe.Live, OpenVibe.Live/broadcast, yt.OpenVibe.Tools).
+  - `scripts/build-social-cards.js`: `shownDomain()` and `networkCard()`. All 66 cards re-rendered.
+
 ## 4.465.0 — 2026-12-17
 
 - **Feeds:** a feed-level Atom author and a stable updated time for empty feeds (#829).

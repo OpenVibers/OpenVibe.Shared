@@ -26,6 +26,18 @@ if (!contracts) { console.error('usage: build-social-cards.js --contracts <OpenV
 
 const OUT = path.join(__dirname, '..', 'social');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// 12-18 (the owner: "ALWAYS capitalize 'OpenVibe' and also the domain anytime it's added like 'OpenVibe.Live'"): a card
+// shows openvibe.network as OpenVibe.Network, openvibe.live/broadcast as OpenVibe.Live/broadcast, yt.openvibe.tools as
+// yt.OpenVibe.Tools. Other names (openre.stream) are left as they are.
+const shownDomain = (d) => String(d).replace(/(^|\.)openvibe\.([a-z]+)/i, (m, pre, site) => `${pre}OpenVibe.${site[0].toUpperCase()}${site.slice(1).toLowerCase()}`);
+const ovIcons = require('../ov-icons');
+// The front door's card (12-18, the owner: "We are way more than streaming", "AI. Agents. Bots. Code. Community.
+// Compare. Games. Live. Video. Services. Exchange. And way more"): the same words, each in its own light, as on the
+// home page and the YouTube banner, with the sites behind them as the menu's tiles.
+const WORDS = [['AI', '#d9c8ff', '#a77bff'], ['Agents', '#c7d2ff', '#7c8cff'], ['Bots', '#bff3ff', '#38bdf8'], ['Code', '#b6fff0', '#2dd4bf'],
+    ['Community', '#c8ffd4', '#4ade80'], ['Compare', '#f5ffb5', '#d4e157'], ['Games', '#ffe7ad', '#ffb347'], ['Live', '#ffc2cf', '#ff4d6d'],
+    ['Video', '#ffd9c2', '#ff8a5c'], ['Services', '#ffc8f0', '#f472b6'], ['Exchange', '#e5ccff', '#c084fc']];
+const TILES = ['live', 'actor', 'codes', 'bot', 'community', 'compare', 'games', 'video', 'services', 'exchange'];
 
 function get(url, headers = {}) {
     return new Promise((resolve, reject) => {
@@ -85,6 +97,50 @@ function sites() {
     return out;
 }
 
+/** How many sites the network lists, the same count as the home page and the menu (the live frame); the manifests if offline. */
+async function siteCount() {
+    try { const nav = JSON.parse((await get('https://openvibe.network/api/frame?site=network')).toString()).nav; if (Array.isArray(nav) && nav.length > 20) return nav.length; } catch { /* offline */ }
+    return fs.readdirSync(path.join(contracts, 'services')).length;
+}
+
+function networkCard(site, fonts, count) {
+    const words = WORDS.map(([w, a, b]) => `<span class="hw" style="background-image:linear-gradient(180deg, ${a}, ${b})">${w}.</span>`).join(' ');
+    const more = Math.max(0, count - WORDS.length);
+    return `<!doctype html><html><head><meta charset="utf-8"><style>
+${fonts}
+${ovIcons.CSS || ''}${ovIcons.APP_CSS || ''}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1200px;height:630px;overflow:hidden}
+body{font-family:'Inter',sans-serif;color:#f8fafc;background:#070a16;position:relative;-webkit-font-smoothing:antialiased}
+.glow{position:absolute;inset:0;background:radial-gradient(640px 420px at 10% -10%, #4f7cff4d, transparent 64%),
+  radial-gradient(600px 460px at 100% 0%, #8b5cf647, transparent 64%), radial-gradient(760px 380px at 60% 120%, #2dd4bf33, transparent 66%)}
+.grid{position:absolute;inset:0;background-image:radial-gradient(#ffffff12 1.2px, transparent 1.3px);background-size:28px 28px}
+.wrap{position:absolute;inset:0;padding:52px 72px 50px;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:20px}
+.icon{width:84px;height:84px;border-radius:22px;overflow:hidden;box-shadow:0 18px 50px -12px #8b5cf688, 0 0 0 1px #ffffff1a}
+.icon svg{width:84px;height:84px;display:block}
+.brand{font-family:'OV Brand','Inter',sans-serif;font-size:40px;font-weight:900;letter-spacing:-.01em}
+.brand .d{color:#8b9cff}.brand .p{background:linear-gradient(100deg,#7c9bff,#b48cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.words{margin-top:34px;font-size:61px;font-weight:800;letter-spacing:-.025em;line-height:1.12}
+.hw{-webkit-background-clip:text;background-clip:text;color:transparent}
+.more{display:inline-block;vertical-align:.1em;margin-left:6px;padding:6px 18px 8px;border-radius:999px;font-size:38px;font-weight:800;color:#fff;
+  background:linear-gradient(135deg,#5b7cff,#a35cf2 55%,#2bc4ad);box-shadow:0 10px 26px #7864ff66}
+.sub{margin-top:22px;font-size:31px;font-weight:600;color:#c3cff0}.sub b{color:#fff}
+.foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.dom{display:inline-flex;align-items:center;gap:14px;font-size:30px;font-weight:600;color:#e2e8f0;padding:12px 24px 12px 18px;border-radius:999px;
+  background:#ffffff0d;box-shadow:inset 0 0 0 1.5px #8b9cff55}
+.dom i{width:14px;height:14px;border-radius:50%;background:#8b9cff;box-shadow:0 0 18px #8b9cff}
+.tiles{display:flex;gap:10px;-webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent)}
+</style></head><body>
+<div class="glow"></div><div class="grid"></div>
+<div class="wrap">
+  <div class="top"><div class="icon">${icon.svg({ site: social.iconSite('network'), maskable: false })}</div><div class="brand">OpenVibe<span class="d">.</span><span class="p">Network</span></div></div>
+  <div class="words">${words} <span class="more">+${more} more</span></div>
+  <div class="sub"><b>${count} open apps</b> · one free account · open source</div>
+  <div class="foot"><span class="dom"><i></i>${esc(shownDomain(site.domain))}</span><div class="tiles">${TILES.map((t) => ovIcons.appHtml(t, { size: 56 })).join('')}</div></div>
+</div></body></html>`;
+}
+
 function card(site, fonts) {
     const [a1, a2] = site.accent;
     // The product name after "OpenVibe.", unless the product carries its own name: OpenRestream reads "OpenRe" +
@@ -136,7 +192,7 @@ body{font-family:'Inter',sans-serif;color:#f8fafc;background:#0a0f1c;position:re
   <div class="name">${brand}</div>
   <div class="tag">${esc(site.tagline)}</div>
   ${site.what ? `<div class="what">${esc(site.what)}</div>` : ''}
-  <div class="foot"><span class="dom"><i></i>${esc(site.domain)}</span><span class="part">Open source · part of the OpenVibe network</span></div>
+  <div class="foot"><span class="dom"><i></i>${esc(shownDomain(site.domain))}</span><span class="part">Open source · part of the OpenVibe network</span></div>
 </div></body></html>`;
 }
 
@@ -147,7 +203,7 @@ body{font-family:'Inter',sans-serif;color:#f8fafc;background:#0a0f1c;position:re
     const list = sites();
     for (const site of list) {
         const html = path.join(tmp, `${site.id}.html`);
-        fs.writeFileSync(html, card(site, fonts));
+        fs.writeFileSync(html, site.id === 'network' ? networkCard(site, fonts, await siteCount()) : card(site, fonts));
         const png = path.join(tmp, `${site.id}.png`);
         const jpg = path.join(OUT, `${site.id}.jpg`);
         execFileSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
