@@ -33,7 +33,10 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('legal
             cardGlyphs: [...document.querySelectorAll('.ov-how-card')].map(e => !!e.querySelector('i[data-ov-icon] svg')),
             checklistGlyphs: [...document.querySelectorAll('.ov-how-check-item')].map(e => !!e.querySelector('i[data-ov-icon] svg')),
             checklist: document.querySelectorAll('.ov-how-check-item').length,
-            map: [...document.querySelectorAll('.ov-how-map .ov-how-node')].map(e => e.textContent.trim()),
+            map: [...document.querySelectorAll('.ov-how-flow .ov-how-step')].map(e => [...e.children].map(c => c.textContent.trim()).filter(Boolean).join(' | ')),
+            flowGlyphs: [...document.querySelectorAll('.ov-how-flow .ov-how-step')].map(e => !!e.querySelector('i[data-ov-icon] svg')),
+            pillars: document.querySelectorAll('.ov-how-pillars li').length,
+            codeLinks: [...document.querySelectorAll('.ov-how-code-links a')].map(a => a.getAttribute('href')),
             overflow: document.documentElement.scrollWidth - innerWidth,
             vw: innerWidth, vh: innerHeight
         })`));
@@ -43,13 +46,17 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('legal
         assert.ok(got.cardGlyphs.length === 4 && got.cardGlyphs.every(Boolean), 'every card glyph rendered: ' + JSON.stringify(got.cardGlyphs));
         assert.ok(got.checklistGlyphs.length === 7 && got.checklistGlyphs.every(Boolean), 'every checklist glyph rendered: ' + JSON.stringify(got.checklistGlyphs));
         assert.strictEqual(got.checklist, 7, 'seven checklist items');
-        assert.strictEqual(got.map[0], 'Your device', 'diagram starts at your device');
-        assert.ok(got.map[1] === '→' || got.map[1].startsWith('OpenVibe servers'), 'diagram order');
-        assert.ok(got.map.join(' ').includes('Community computers') && got.map.join(' ').includes('only if you choose'), 'diagram ends with optional community computers');
+        assert.ok(got.map[0].startsWith('Your browser'), 'the diagram starts at your browser: ' + got.map[0]);
+        assert.ok(got.map[1].startsWith('OpenVibe servers'), 'then OpenVibe\'s servers');
+        assert.ok(got.map[2].startsWith('The Link app') && /If you install it/.test(got.map[2]), 'then the Link app, only if you install it');
+        assert.ok(got.map[3].startsWith('Community computers') && /If you choose them/.test(got.map[3]), 'ending with community computers, only if you choose them');
+        assert.ok(got.flowGlyphs.length === 4 && got.flowGlyphs.every(Boolean), 'every diagram glyph rendered');
+        assert.strictEqual(got.pillars, 4, 'the four promises');
+        assert.ok(got.codeLinks.length >= 12 && got.codeLinks.some(u => u.startsWith('https://git.openvibe.codes/')) && got.codeLinks.some(u => u.startsWith('https://github.com/OpenVibers/')), 'code cards link OpenVibe Git and GitHub');
         assert.ok(got.overflow <= 1, 'no horizontal overflow at 390px');
         assert.strictEqual(got.vw, 390, 'viewport width');
         assert.strictEqual(got.vh, 844, 'viewport height');
-        console.log('legal how-it-works chrome: 390x844, 4 cards, mounted glyphs, diagram');
+        console.log('legal how-it-works chrome: 390x844, 4 promises, 4 cards, mounted glyphs, the flow diagram, code links on both forges');
     } finally {
         await browser.close();
         await new Promise((resolve) => server.close(resolve));

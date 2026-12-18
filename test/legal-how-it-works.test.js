@@ -27,9 +27,9 @@ for (const must of [
     'github.com/OpenVibers',
     'both a small company (an LLC) and a nonprofit, charitable side',
     'paid for out of pocket',
-    'A page never installs anything.',
+    'A page never installs software on your computer.',
 ]) assert.ok(text.includes(must), `says: ${must}`);
-assert.match(html, /<time datetime="2026-12-13">December 13, 2026<\/time>/);
+assert.match(html, /<time datetime="2026-12-17">December 17, 2026<\/time>/);
 assert.match(html, /data-ov-icon=/);
 assert.match(html, /ov-how-card|ov-how-map/);
 assert.match(html, /Folding@home/);
@@ -40,7 +40,7 @@ const privacy = legal.page('privacy', { host: 'openvibe.network', name: 'OpenVib
 assert.match(privacy, /Read the code:/);
 assert.match(privacy, /account deletion and retention/);
 
-assert.ok(!/\b(he|she|his|her)\b/i.test(text.slice(text.indexOf('The short version'), text.indexOf('Questions'))), 'the founder without pronouns');
+assert.ok(!/\b(he|she|his|her)\b/i.test(text.slice(text.indexOf('At a glance'), text.indexOf('Questions'))), 'the founder without pronouns');
 
 // The handler serves it like the other documents.
 let sent = null;

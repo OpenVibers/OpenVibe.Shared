@@ -47,7 +47,9 @@ async function key(p, k, shift = false) {
     await p.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods });
     await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods });
 }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Wait for a condition on the page, never a fixed time (test/fixed-waits.test.js).
+const until = (p, expr, timeout = 4000) => h.eventually(async () => { if (!(await p.evaluate(expr))) throw new Error(`not yet: ${expr}`); return true; }, { timeout });
+const frames = (p) => p.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
 const val = (p) => p.evaluate("document.getElementById('c').value");
 
 (async () => {
@@ -73,13 +75,13 @@ const val = (p) => p.evaluate("document.getElementById('c').value");
         // Disabled: its own and a fieldset's, without a reload.
         const dis = J(await p.evaluate(`JSON.stringify({ locked: document.querySelector('#locked ~ .ovcp-field').disabled, grouped: document.querySelector('#grouped ~ .ovcp-field').disabled })`));
         assert.deepStrictEqual(dis, { locked: true, grouped: true }, 'a disabled input (or fieldset) disables its field');
-        await p.evaluate("document.getElementById('outer').disabled = false"); await wait(60);
+        await p.evaluate("document.getElementById('outer').disabled = false"); await until(p, "!document.querySelector('#grouped ~ .ovcp-field').disabled");
         assert.strictEqual(await p.evaluate("document.querySelector('#grouped ~ .ovcp-field').disabled"), false, 'enabling the fieldset enables the field');
-        await p.evaluate("document.getElementById('outer').disabled = true"); await wait(60);
+        await p.evaluate("document.getElementById('outer').disabled = true"); await until(p, "document.querySelector('#grouped ~ .ovcp-field').disabled");
 
         // Open with a real click: a pop-over under the field, focus in the area.
         const field = await click(p, '#c ~ .ovcp-field');
-        await wait(250);
+        await until(p, "!!document.querySelector('.ovcp-panel.is-open') && document.activeElement.classList.contains('ovcp-area')");
         const opened = J(await p.evaluate(`(() => { const pn = document.querySelector('.ovcp-panel'); const r = pn.getBoundingClientRect(); return JSON.stringify({ on: !!pn && pn.isConnected,
             side: pn.getAttribute('data-ov-side'), sheet: pn.classList.contains('is-sheet'), top: r.top, left: r.left, right: r.right, focus: document.activeElement.className,
             exp: document.querySelector('#c ~ .ovcp-field').getAttribute('aria-expanded'), dots: pn.querySelectorAll('.ovcp-swatches .ovcp-dot').length,
@@ -164,23 +166,23 @@ const val = (p) => p.evaluate("document.getElementById('c').value");
         assert.ok(rgbOf(grey)[2] > rgbOf(grey)[0], 'grey keeps the chosen blue hue: ' + grey);
 
         // Escape closes and gives the field its focus back.
-        await key(p, 'Escape'); await wait(120);
+        await key(p, 'Escape'); await until(p, "!document.querySelector('.ovcp-panel')");
         const closed = J(await p.evaluate("JSON.stringify({ panel: document.querySelectorAll('.ovcp-panel').length, focus: document.activeElement.className, exp: document.querySelector('#c ~ .ovcp-field').getAttribute('aria-expanded') })"));
         assert.strictEqual(closed.panel, 0, 'Escape closes the panel');
         assert.match(closed.focus, /ovcp-field/, 'focus returns to the field');
         assert.strictEqual(closed.exp, 'false');
 
         // The label opens ours (never the browser's dialog); a press outside closes it.
-        await click(p, 'label[for="c"]'); await wait(200);
+        await click(p, 'label[for="c"]'); await until(p, "!!document.querySelector('.ovcp-panel')");
         assert.strictEqual(await p.evaluate("document.querySelectorAll('.ovcp-panel').length"), 1, 'the label opens the panel');
-        await mouse(p, 'mouseMoved', 1200, 820, 0); await mouse(p, 'mousePressed', 1200, 820); await mouse(p, 'mouseReleased', 1200, 820); await wait(120);
+        await mouse(p, 'mouseMoved', 1200, 820, 0); await mouse(p, 'mousePressed', 1200, 820); await mouse(p, 'mouseReleased', 1200, 820); await until(p, "!document.querySelector('.ovcp-panel')");
         assert.strictEqual(await p.evaluate("document.querySelectorAll('.ovcp-panel').length"), 0, 'a press outside closes it');
 
         // A script that sets the value is drawn.
         await p.evaluate("document.getElementById('c').value = '#123456'");
         assert.strictEqual(await p.evaluate("document.querySelector('#c ~ .ovcp-field .ovcp-value').textContent"), '#123456', 'input.value = … is drawn');
         // A disabled field never opens.
-        await click(p, '#locked ~ .ovcp-field'); await wait(120);
+        await click(p, '#locked ~ .ovcp-field'); await frames(p);
         assert.strictEqual(await p.evaluate("document.querySelectorAll('.ovcp-panel').length"), 0, 'a disabled field does not open');
         const errs = p.state.errors.filter((e) => !/favicon/.test(e.url || ''));
         assert.deepStrictEqual(errs, [], 'no errors on the page');
@@ -189,7 +191,7 @@ const val = (p) => p.evaluate("document.getElementById('c').value");
         const q = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
         await q.goto(base + '/', { maxMs: 6000 });
         await shot(q, 'phone-1-field');
-        await tap(q, '#c ~ .ovcp-field'); await wait(380);
+        await tap(q, '#c ~ .ovcp-field'); await until(q, "(() => { const pn = document.querySelector('.ovcp-panel.is-open'); return !!pn && pn.getAnimations({ subtree: true }).every((a) => a.playState !== 'running') && Math.abs(pn.getBoundingClientRect().bottom - innerHeight) < 2; })()");
         const ph = J(await q.evaluate(`(() => { const pn = document.querySelector('.ovcp-panel'); const r = pn.getBoundingClientRect(); return JSON.stringify({ sheet: pn.classList.contains('is-sheet'),
             side: pn.getAttribute('data-ov-side'), modal: pn.getAttribute('aria-modal'), scrim: !!document.querySelector('.ovcp-scrim'), left: r.left, right: r.right, bottom: r.bottom,
             over: document.documentElement.scrollWidth - innerWidth, dot: document.querySelector('.ovcp-swatches .ovcp-dot').getBoundingClientRect().width,
@@ -207,7 +209,7 @@ const val = (p) => p.evaluate("document.getElementById('c').value");
         await tap(q, '.ovcp-swatches .ovcp-dot:nth-child(3)');
         const chosen = await q.evaluate("document.getElementById('c').value");
         assert.strictEqual(chosen, await q.evaluate("document.querySelector('.ovcp-swatches .ovcp-dot:nth-child(3)').dataset.c"), 'a tap chooses');
-        await tap(q, '.ovcp-done'); await wait(200);
+        await tap(q, '.ovcp-done'); await until(q, "!document.querySelector('.ovcp-panel, .ovcp-scrim')");
         assert.strictEqual(await q.evaluate("document.querySelectorAll('.ovcp-panel, .ovcp-scrim').length"), 0, 'Done closes the sheet and its scrim');
         console.log('color-picker-chrome: field + pop-over at 1280 (click, drag, hue keys, hex/rgb, back, contrast, Escape, label, outside, value=, disabled) and a sheet at 390');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
