@@ -30,6 +30,8 @@ if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome'
         const got = JSON.parse(await page.evaluate(`JSON.stringify({
             cards: [...document.querySelectorAll('.ov-how-card')].map(e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, text: e.textContent.trim().slice(0, 30) }; }),
             icons: document.querySelectorAll('i[data-ov-icon] svg').length,
+            cardGlyphs: [...document.querySelectorAll('.ov-how-card')].map(e => !!e.querySelector('i[data-ov-icon] svg')),
+            checklistGlyphs: [...document.querySelectorAll('.ov-how-check-item')].map(e => !!e.querySelector('i[data-ov-icon] svg')),
             checklist: document.querySelectorAll('.ov-how-check-item').length,
             map: [...document.querySelectorAll('.ov-how-map .ov-how-node')].map(e => e.textContent.trim()),
             overflow: document.documentElement.scrollWidth - innerWidth,
@@ -38,6 +40,8 @@ if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome'
         assert.strictEqual(got.cards.length, 4);
         for (const card of got.cards) { assert.ok(card.w > 0 && card.h > 0, 'card has a box'); assert.ok(card.text.length > 0, 'card has text'); }
         assert.ok(got.icons >= 4, 'glyphs mounted');
+        assert.ok(got.cardGlyphs.length === 4 && got.cardGlyphs.every(Boolean), 'every card glyph rendered');
+        assert.ok(got.checklistGlyphs.length === 7 && got.checklistGlyphs.every(Boolean), 'every checklist glyph rendered');
         assert.strictEqual(got.checklist, 7, 'seven checklist items');
         assert.strictEqual(got.map[0], 'Your device', 'diagram starts at your device');
         assert.ok(got.map[1] === '→' || got.map[1].startsWith('OpenVibe servers'), 'diagram order');
