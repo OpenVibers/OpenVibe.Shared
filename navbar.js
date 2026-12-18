@@ -2359,10 +2359,15 @@
         return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg.replace(/\s+/g, ' ').trim())}`;
     }
 
-    // The account's picture now (the Network's /avatar/<username>): a record can predate its picture (CHANGELOG 4.12.0).
+    // The account's picture now: the subject form (/avatar/u/<subject>) wherever the data
+    // carries the subject, the username form only as fallback -- a subject-only actor has
+    // no username to fall back to, and a mutable username must never be the primary key.
     function currentAvatarUrl(user, size) {
-        if (!user || user.is_anon || user.id === 'anon' || !user.username) return null;
+        if (!user || user.is_anon || user.id === 'anon') return null;
         const network = /(^|\.)openvibe\.network$/.test(currentHost()) ? '' : 'https://openvibe.network';
+        const subject = subjectOf(user);
+        if (subject) return `${network}/avatar/u/${subject}?s=${size}`;
+        if (!user.username) return null;
         return `${network}/avatar/${encodeURIComponent(user.username)}?s=${size}`;
     }
 
