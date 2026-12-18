@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The one tooltip (ov-tip.js, 4.193.0) in a real headless Chrome: it shows for a mouse after a short rest, under what
 // it names and on the screen (above when there is no room below), with its quiet second line; the keyboard's focus
 // shows it at once; a press, Escape or leaving hides it; an opened button shows none; it is hidden from assistive
@@ -13,6 +14,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-tip-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url.split('?')[0] === '/ov-tip.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-tip.js'))); }
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;height:600px">

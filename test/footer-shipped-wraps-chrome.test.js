@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The footer's "shipped" line on a phone (4.388.0; UI note #384, the 360 px walk of 12-09): one line cut the update's
 // title to "Submit a code: one tidy form; an…", so nobody could tell what shipped. In a real headless Chrome:
 //   - 360 px: the title sits under "shipped … ago", whole (two lines, nothing hidden), inside the window;
@@ -22,6 +23,7 @@ window.fetch = (url) => String(url).includes('/api/v1/changelog')
 <script src="/shared/footer.js"></script>
 <script>OpenVibeFooter.init({ service: 'coupons', variant: 'compact', mount: '#ov-footer', structuredData: false });</script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u.startsWith('/shared/')) { const f = path.join(root, u.slice(8)); if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'application/javascript' }); res.end(fs.readFileSync(f)); return; } res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(html);

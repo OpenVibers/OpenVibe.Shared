@@ -8,6 +8,21 @@
 
 (function (root) {
     'use strict';
+    const CSS_REV = { 'account-switcher.css': '6de1f48d5e77' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
 
     const STORAGE_KEY = 'openvibe_accounts';
     const TOKEN_KEY = 'ov_token';
@@ -374,89 +389,7 @@
     }
 
     // ─── Switcher Panel UI ─────────────────────────────────────
-    function injectStyles() {
-        if (document.getElementById('openvibe-switcher-styles')) return;
-        const s = document.createElement('style');
-        s.id = 'openvibe-switcher-styles';
-        s.textContent = `
-            .openvibe-switcher-overlay {
-                position: fixed; inset: 0; z-index: 20000;
-                background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
-                display: flex; align-items: center; justify-content: center;
-                animation: openvibe-sw-fadein .2s ease;
-            }
-            @keyframes openvibe-sw-fadein { from { opacity: 0; } to { opacity: 1; } }
-
-            .openvibe-switcher-panel {
-                width: 380px; max-height: 520px;
-                background: var(--bg-card, #22222c);
-                border: 1px solid var(--border, #333340); border-radius: 16px;
-                box-shadow: 0 20px 60px rgba(0,0,0,0.6);
-                overflow: hidden; animation: openvibe-sw-pop .25s cubic-bezier(.34,1.56,.64,1);
-            }
-            @keyframes openvibe-sw-pop { from { transform: scale(.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-
-            .openvibe-switcher-header {
-                text-align: center; padding: 20px 16px 12px;
-                border-bottom: 1px solid var(--border, #333340);
-            }
-            .openvibe-switcher-header h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; color: var(--text-primary, #e0e0e0); }
-            .openvibe-switcher-header p { margin: 0; font-size: 12px; color: var(--text-muted, #707080); }
-
-            .openvibe-switcher-list { padding: 8px; max-height: 300px; overflow-y: auto; }
-
-            .openvibe-switcher-item {
-                display: flex; align-items: center; gap: 12px; padding: 10px 12px;
-                border-radius: 10px; cursor: pointer; transition: background .15s;
-                position: relative;
-            }
-            .openvibe-switcher-item:hover { background: var(--bg-hover, #2f2f3d); }
-            .openvibe-switcher-item.active { background: rgba(192,150,92,0.08); }
-            .openvibe-switcher-item.active::after {
-                content: '✓'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
-                color: var(--accent, #3b82f6); font-weight: 700; font-size: 16px;
-            }
-            .openvibe-switcher-item img { width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; }
-            .openvibe-switcher-item .info { flex: 1; line-height: 1.3; }
-            .openvibe-switcher-item .info .name { font-size: 14px; font-weight: 600; color: var(--text-primary, #e0e0e0); }
-            .openvibe-switcher-item .info .sub { font-size: 12px; color: var(--text-muted, #707080); }
-            .openvibe-switcher-item .remove {
-                opacity: 0; font-size: 14px; color: var(--live-red-text, var(--live-red, #e74c3c));
-                cursor: pointer; padding: 4px 6px; border-radius: 4px;
-                transition: opacity .15s, background .15s;
-            }
-            .openvibe-switcher-item:hover .remove { opacity: .6; }
-            .openvibe-switcher-item .remove:hover { opacity: 1; background: rgba(231,76,60,0.1); }
-
-            .openvibe-switcher-anon {
-                display: flex; align-items: center; gap: 12px; padding: 10px 12px;
-                margin: 0 8px 8px; border-radius: 10px; cursor: pointer;
-                border: 1px dashed var(--border, #333340);
-                transition: all .15s; color: var(--text-muted, #707080);
-            }
-            .openvibe-switcher-anon:hover { background: var(--bg-hover, #2f2f3d); border-color: var(--accent-dark, #a07840); }
-            .openvibe-switcher-anon .anon-icon { font-size: 22px; width: 40px; text-align: center; }
-
-            .openvibe-switcher-actions {
-                padding: 8px 12px; border-top: 1px solid var(--border, #333340);
-                display: flex; gap: 8px; justify-content: center;
-            }
-            .openvibe-switcher-actions button {
-                flex: 1; padding: 8px; border: none; border-radius: 8px;
-                font-size: 12px; font-weight: 600; cursor: pointer;
-                transition: all .15s;
-            }
-            .openvibe-switcher-actions .btn-add {
-                background: var(--accent-strong, var(--accent, #3472d8)); color: var(--on-accent-strong, var(--on-accent, #fff));
-            }
-            .openvibe-switcher-actions .btn-add:hover { background: var(--accent-dark, #1d4ed8); }
-            .openvibe-switcher-actions .btn-signout {
-                background: rgba(231,76,60,0.1); color: var(--live-red-text, var(--live-red, #e74c3c));
-            }
-            .openvibe-switcher-actions .btn-signout:hover { background: rgba(231,76,60,0.2); }
-        `;
-        document.head.appendChild(s);
-    }
+    function injectStyles() { cssLink('openvibe-switcher-styles', 'account-switcher.css', CSS_REV['account-switcher.css']); }
 
     function showPanel() {
         if (_panelEl) return;

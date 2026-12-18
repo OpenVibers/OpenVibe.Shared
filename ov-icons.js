@@ -26,6 +26,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-icons.css': '425a931cfe1c' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OpenVibeIcons) return;
 
     const P = (d) => `<path d="${d}"/>`;
@@ -359,7 +374,7 @@ html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}`;
     if (typeof document === 'undefined') return;
 
     function init() {
-        if (!document.getElementById('ov-icons-css')) { const st = document.createElement('style'); st.id = 'ov-icons-css'; st.textContent = CSS; document.head.appendChild(st); }
+        cssLink('ov-icons-css', 'ov-icons.css', CSS_REV['ov-icons.css']);
         mount();
         try {
             new MutationObserver((muts) => {

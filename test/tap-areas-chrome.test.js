@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Touch targets measured to a finger, in a real headless Chrome (4.107.2, the 11-03 re-audit of every site's home:
 // tools/tap-audit.js). A target's effective size is the run of points around its centre that land on it
 // (document.elementFromPoint), so an invisible ::after hit area counts and a neighbour that covers it does not.
@@ -31,6 +32,7 @@ const PAGE = (signedIn) => `<!doctype html><html lang="en"><head><meta charset="
   OpenVibeFooter.init({ service: 'live', mount: '#footer-mount', variant: 'full' });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/in' || u.pathname === '/out') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE(u.pathname === '/in')); }
     const name = u.pathname.slice(1);

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Site families (4.364.0; the owner, 2026-12-05, on connect.openvibe.link: its menu listed "Connect" and "All OpenVibe
 // sites" and nothing else of Link). In a real headless Chrome, the page loaded as connect.openvibe.link (the name mapped to
 // this test's server): the menu's first group is "Pages on Link" with Connect's own page and every other Link page
@@ -24,6 +25,7 @@ const page = (title, links) => `<!doctype html><html lang="en"><head><meta chars
   OpenVibeNavbar.init({ service: 'x', user: null, links: ${JSON.stringify(links)} });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const host = String(req.headers.host || '').split(':')[0];
     if (u.pathname === '/') {

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-related.js (12-12, plan 10r c; the owner: "need to interconnect the websites and services between chat, community,
 // deals, pics, video, etc everything better"). A page marks <section data-ov-related data-q=… data-site=…>; the navbar
 // loads the file by itself, which asks Network's /api/frame/query once and draws "Elsewhere on OpenVibe": other OpenVibe
@@ -45,6 +46,7 @@ const PAGE = (q) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <script src="/navbar.js"></script><script>OpenVibeNavbar.init({ service: 'video', user: null, links: [], countViews: false, notifications: false });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE(u.searchParams.get('q') || 'trail run')); }
     const m = /^\/(?:shared\/)?([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);

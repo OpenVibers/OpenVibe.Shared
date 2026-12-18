@@ -21,6 +21,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-views.css': 'ab9414ad473a' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OpenVibeViews) return;
     const doc = root.document;
     if (!doc) return;
@@ -381,34 +396,7 @@
 
     // ── drawing: the eye, the compact number and the real-numbers sheet ────────────────────────────
 
-    const CSS = [
-        '.ov-view-count{display:inline-flex;align-items:center;gap:.35em;font:inherit;color:inherit;background:none;border:0;padding:0;line-height:1.2}',
-        '.ov-view-eye{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.85}',
-        '.ov-view-count[role=button]{cursor:pointer}',
-        '.ov-view-count[role=button]:hover .ov-view-num{color:var(--accent)}',
-        '.ov-view-count[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}',
-        '.ov-view-sheet{position:fixed;z-index:2147483000;box-sizing:border-box;min-width:220px;max-width:min(340px,calc(100vw - 16px));max-height:min(70vh,460px);overflow:auto;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--bg-secondary);color:var(--text-primary);box-shadow:var(--shadow-lg);font:13px/1.45 system-ui,sans-serif;animation:ov-view-in .16s ease-out}',
-        '@keyframes ov-view-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}',
-        '.ov-view-sheet h2{margin:0 0 8px;font-size:.95rem;font-weight:700;color:var(--text-primary)}',
-        '.ov-view-row{display:flex;justify-content:space-between;gap:18px;padding:3px 0}',
-        '.ov-view-k{color:var(--text-secondary)}',
-        '.ov-view-v{color:var(--text-primary);font-variant-numeric:tabular-nums}',
-        '.ov-view-sites{margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}',
-        '.ov-view-sites h3{margin:0 0 4px;font-size:.8rem;font-weight:700;color:var(--text-secondary)}',
-        '.ov-view-site{display:flex;justify-content:space-between;gap:18px;padding:2px 0}',
-        '.ov-view-site .ov-view-v{color:var(--text-secondary)}',
-        'html[data-ov-motion=reduced] .ov-view-sheet{animation-duration:.08s}',
-        'html[data-ov-motion=off] .ov-view-sheet{animation:none;transition:none}',
-        'html[data-ov-motion=off] .ov-view-sheet{animation:none}',
-        '@media (forced-colors: active){.ov-view-sheet{border-color:CanvasText}}',
-    ].join('');
-    function styles() {
-        if (doc.getElementById('ov-views-css')) return;
-        const s = doc.createElement('style');
-        s.id = 'ov-views-css';
-        s.textContent = CSS;
-        (doc.head || doc.documentElement).appendChild(s);
-    }
+    function styles() { cssLink('ov-views-css', 'ov-views.css', CSS_REV['ov-views.css'], doc); }
 
     function trim1(x) {
         const s = (Math.round(x * 10) / 10).toFixed(1);

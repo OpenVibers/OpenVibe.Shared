@@ -53,6 +53,7 @@ window.liveTl = OpenVibeTimeline.create(document.getElementById('live'), {
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ov-timeline.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-timeline.js'))); }
+    if (u.pathname === '/ov-timeline.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(root, 'ov-timeline.css'))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
 });
 (async () => {

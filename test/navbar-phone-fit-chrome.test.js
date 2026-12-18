@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The navbar on a phone, signed in with balances (4.22.1), in a real headless Chrome. On openvibe.games the site's
 // name was drawn under the launcher and the magnifier (the owner's screenshot, 2026-10-28): the right-hand group
 // (magnifier, balances, bell, picture, menu) left the brand ~19px and the name did not clip. Now, from 320px to 430px:
@@ -33,6 +34,7 @@ const PAGE = (signedIn) => `<!doctype html><html lang="en"><head><meta charset="
     links: [{ label: 'Games', href: '/', icon: 'fa-gamepad' }, { label: 'Leaderboard', href: '/top', icon: 'fa-star' }] });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/in' || u.pathname === '/out') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE(u.pathname === '/in')); }
     const name = u.pathname.slice(1);

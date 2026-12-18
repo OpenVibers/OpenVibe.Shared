@@ -5,7 +5,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '..', 'ov-composer.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'ov-composer.css'), 'utf8');
 assert.ok(src.includes('.ovc-v2 .ovt-c-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }'), 'the row still scrolls sideways');
 const room = /\.ovc-v2 \.ovt-c-tools \{ padding: (\d+)px (\d+)px; margin: -(\d+)px -(\d+)px; \}/.exec(src);
 assert.ok(room, 'the row has room around its buttons');

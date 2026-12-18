@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's alerts go on past the unread (4.274.0; the owner's phone, 11-15: "not loading": the list opened on the 11
 // unread, as asked 11-14, and the other 710 never came). In a real headless Chrome, the menu's shape (one scroller):
 //   • the list opens on what is unread, and the status says how many unread and how many in all;
@@ -18,6 +19,7 @@ let UNREAD = [1, 2, 3].map((i) => note(i, false));
 const READ = Array.from({ length: 70 }, (_, k) => note(100 + k, true));
 const queries = [];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const json = (b) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
     if (u.pathname === '/notification-ui.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'notification-ui.js'))); }

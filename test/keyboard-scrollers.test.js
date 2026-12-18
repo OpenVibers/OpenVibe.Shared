@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Every box that scrolls with nothing focusable inside it can be scrolled from a keyboard (WCAG 2.1.1; axe
 // scrollable-region-focusable, flagged on six sites' pages on 2026-11-02). The navbar gives each such box tabindex="0"
 // once the page settles, in a real headless Chrome (layout decides what overflows). Skipped (exit 0) without Chrome or
@@ -31,6 +32,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: [{ label: 'Home', href: '/' }] }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE); }
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);

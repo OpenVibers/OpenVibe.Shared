@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Menu addresses (4.229.0; the owner, 11-12: "other tools and buttons can open specific areas of the menu"), in a real
 // headless Chrome: any element with data-ov-menu="you/notifications" opens the menu there on a click; a page address
 // ending #ov-menu=… opens it as the page loads and the hash goes; OpenVibeNavbar.menuAddress reads an address the same
@@ -28,6 +29,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: ${JSON.stringify(LINKS)}, countViews: false, notifications: false }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css))$/.exec(u.pathname);
     if (m) {

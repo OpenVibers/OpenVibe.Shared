@@ -30,9 +30,10 @@ assert.strictEqual(files.path('ov-brand.woff2'), path.join(__dirname, '..', 'ov-
 
     // Declared once by the navbar, from beside itself, for the characters it has; used with a fallback everywhere.
     const nav = read('navbar.js');
-    assert.match(nav, /@font-face \{ font-family: 'OV Brand'; src: url\(\$\{siblingV\('ov-brand\.woff2'\)\}\) format\('woff2'\); font-weight: 700 900;[^}]*font-display: swap; unicode-range: U\+0020-007E/, 'navbar.js declares it, swapping in when it arrives');
+    const navCss = read('navbar.css');
+    assert.match(navCss, /@font-face \{ font-family: 'OV Brand'; src: url\(ov-brand\.woff2\?v=[0-9a-f]{12}\) format\('woff2'\); font-weight: 700 900;[^}]*font-display: swap; unicode-range: U\+0020-007E/, 'navbar.css declares it, swapping in when it arrives');
     const fallback = /font-family: ?'OV Brand', ?Nunito, ?'?Inter'?, ?-apple-system/;
-    assert.match(nav, new RegExp(`\\.openvibe-navbar-brand \\.name \\{[^}]*${fallback.source}`), 'the site name');
+    assert.match(navCss, new RegExp(`\\.openvibe-navbar-brand \\.name \\{[^}]*${fallback.source}`), 'the site name');
     assert.match(read('footer.js'), new RegExp(`\\.ovf-brand\\{[^}]*${fallback.source}`), "the footer's brand");
     const cards = read('scripts/build-social-cards.js');
     assert.ok(/function brandFace\(\)[\s\S]*ov-brand\.woff2/.test(cards) && /\.name\{[^}]*font-family:'OV Brand'/.test(cards), 'the share cards, with the face embedded');

@@ -14,26 +14,23 @@
  */
 (function () {
     'use strict';
+    const CSS_REV = { 'ov-icon-picker.css': '487ab6e0bda2' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof window === 'undefined' || window.OVIconPicker) return;
-    const CSS = `
-.ovip-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px 0 10px;border:1px solid var(--border,#2a3a55);border-radius:12px;background:var(--bg-card,#131c2e);color:var(--text-primary,#e6edf7);font:inherit;font-weight:600;cursor:pointer}
-.ovip-btn:hover,.ovip-btn:focus-visible{border-color:var(--accent,#4f7cff);outline:0}
-.ovip-btn .ovip-cur{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:color-mix(in srgb,var(--accent,#4f7cff) 14%,transparent);color:var(--accent,#4f7cff)}
-.ovip-btn .ovip-name{color:var(--text-secondary,#96a7c2);font-weight:500}
-.ovip{position:fixed;z-index:2147483000;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;width:min(420px,calc(100vw - 24px));max-height:min(460px,70vh);padding:12px;border:1px solid var(--border,#2a3a55);border-radius:16px;background:var(--bg-card,#131c2e);color:var(--text-primary,#e6edf7);box-shadow:0 24px 60px -20px rgba(0,0,0,.6);animation:ovip-in .18s cubic-bezier(.2,.8,.2,1)}
-.ovip.is-sheet{left:0;right:0;bottom:0;width:auto;max-height:72vh;border-radius:20px 20px 0 0;padding-bottom:max(12px,env(safe-area-inset-bottom));animation:ovip-up .24s cubic-bezier(.2,.8,.2,1)}
-@keyframes ovip-in{from{opacity:0;transform:translateY(calc(-6px * var(--ov-move,1)))}}
-@keyframes ovip-up{from{transform:translateY(100%)}}
-html[data-ov-motion="off"] .ovip{animation:none}
-.ovip input{width:100%;box-sizing:border-box;min-height:44px;padding:0 12px;border:1px solid var(--border,#2a3a55);border-radius:12px;background:var(--bg-primary,#0b1220);color:inherit;font:inherit}
-.ovip-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;overflow-y:auto;overscroll-behavior:contain;padding:2px}
-.ovip-grid button{display:grid;place-items:center;aspect-ratio:1;min-height:44px;border:1px solid transparent;border-radius:12px;background:color-mix(in srgb,var(--text-primary,#fff) 5%,transparent);color:inherit;cursor:pointer;font-size:22px}
-.ovip-grid button:hover,.ovip-grid button:focus-visible{border-color:var(--accent,#4f7cff);background:color-mix(in srgb,var(--accent,#4f7cff) 14%,transparent);outline:0}
-.ovip-grid button[aria-pressed="true"]{border-color:var(--accent,#4f7cff);color:var(--accent,#4f7cff)}
-.ovip-grid .ovip-none{font-size:12px;font-weight:700;color:var(--text-secondary,#96a7c2)}
-.ovip-empty{grid-column:1/-1;padding:18px 4px;text-align:center;color:var(--text-secondary,#96a7c2)}
-.ovip-scrim{position:fixed;inset:0;z-index:2147482999;background:rgba(0,0,0,.35)}`;
-    const css = () => { if (!document.getElementById('ovip-css')) { const s = document.createElement('style'); s.id = 'ovip-css'; s.textContent = CSS; document.head.appendChild(s); } };
+    const css = () => { cssLink('ovip-css', 'ov-icon-picker.css', CSS_REV['ov-icon-picker.css']); };
     const names = () => (window.OVGlyphs && typeof window.OVGlyphs.names === 'function' ? window.OVGlyphs.names() : []);
     const glyph = (name) => (window.OVGlyphs ? window.OVGlyphs.icon(name) : document.createTextNode(name.slice(0, 2)));
     const narrow = () => window.matchMedia && window.matchMedia('(max-width: 640px)').matches;

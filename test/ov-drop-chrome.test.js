@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The one dropdown (ov-drop.js, 4.191.0) in a real headless Chrome: it opens under what was pressed and stays on screen,
 // opens above when there is no room below, marks the present page, moves with the arrow keys, closes with Escape (the
 // focus goes back) and with a press outside, and the bar's name opens the site's pages with Home first.
@@ -11,6 +12,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-drop-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/ov-drop.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-drop.js'))); }
     res.writeHead(200, { 'content-type': 'text/html' });
