@@ -1,0 +1,7 @@
+/* openvibe-shared/ov-agent.css — the look ov-agent.js uses, loaded beside it so a strict style-src shows it. */
+[data-ov-agent][data-ov-agent-drawn] { display: inline-flex; align-items: center; gap: 8px; }
+[data-ov-agent][data-ov-agent-drawn] .ovag-ic { width: 16px; height: 16px; flex: none; }
+[data-ov-agent][aria-busy="true"] { cursor: progress; }
+[data-ov-agent][aria-busy="true"] .ovag-ic { animation: ovag-turn 1.1s linear infinite; }
+@keyframes ovag-turn { to { transform: rotate(360deg); } }
+html[data-ov-motion="off"] [data-ov-agent] .ovag-ic { animation: none; }

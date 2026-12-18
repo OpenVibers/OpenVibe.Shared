@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A glimpse fills its row (4.452.0, the owner's home shot 12-16: "this doesnt fill up enough anymore", two cards in a row
 // of five). A page of the feed can fold into one or two cards (a site's updates in a row fold into one card), so a glimpse
 // reads the next page until it has its cards, at most four pages. In a real headless Chrome:
@@ -29,6 +30,7 @@ const page = (mode) => `<!doctype html><meta name="viewport" content="width=devi
     OpenVibeHome.feed(document.getElementById('feed'), { glimpse: 5, siteLines: false, onMore: () => {}, feedMissing: () => {} });
     </script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(page(req.url === '/fold' ? 'fold' : 'fill'));

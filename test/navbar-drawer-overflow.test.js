@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The phone menu (the burger's drawer) opens in view even on a page that is wider than the phone. It is anchored to the
 // bar, not to the viewport: on openvibe.chat/messages a long pasted link made the page 939 px wide on a 412 px phone,
 // and the drawer, then position: fixed against that wider layout viewport, opened at x 631-931, off-screen (the owner,
@@ -23,6 +24,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: { id: 7, username: 'probe', display_name: 'Probe' }, links: [{ label: 'Rooms', href: '/rooms' }, { label: 'Messages', href: '/messages' }, { label: 'Settings', href: '/settings' }], networkLinks: false, countViews: false, notifications: false, recent: false, drawer: 'legacy' }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE); }
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);

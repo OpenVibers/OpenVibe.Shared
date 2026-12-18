@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A box's suggestion lines change one at a time (4.450.0, UI note #1260: on Exchange's /models at 390 px the outgoing and
 // incoming model names drew over each other). Under Calm the lines move a third as far (--ov-move .35), so a crossfade
 // left both half visible in the same place. In a real headless Chrome, sampling every 30 ms through two turns: no frame
@@ -22,6 +23,7 @@ const PAGE = `<!doctype html><html lang="en" style="--ov-move:.35"><head><meta c
 <body><main><h1>Models</h1><form role="search" onsubmit="event.preventDefault()"><input id="q" name="q" type="search" placeholder="Search models" data-ov-trending-items='${JSON.stringify(ITEMS)}'></form></main>
 <script src="/ov-trending.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-forms.js and ov-forms.css (4.109.0) in a real headless Chrome: every select becomes OpenVibe's own (a menu on a
 // computer, a sheet on a phone), the hidden select still holds the value a form posts, a script that sets the value
 // is followed, the keyboard works, options say their state, and data-ov-native keeps the browser's own. Skipped
@@ -40,6 +41,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 document.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); const d = new FormData(e.target); window.__sent = { agent: d.get('agent'), many: d.getAll('many'), long: d.get('long') }; });</script>
 <script src="/surfaces.js"></script><script src="/ov-forms.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/ov-forms.js' || u.pathname === '/ov-forms.css' || u.pathname === '/surfaces.js') {

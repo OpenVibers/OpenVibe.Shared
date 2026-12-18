@@ -30,6 +30,22 @@
             d.toLowerCase() === u.toLowerCase() ? d : u;
     }
     // END username helpers
+
+    const CSS_REV = { 'ov-chat-cards.css': '6d5fd552ed1c' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OVChatCards) return;
     const LIVE_RE = /^\s*\u{1F534}\s*(.+?) is live\. Share the stream:\s*(https?:\/\/\S+)\s*$/u;
     const RUNDOWN_RE = /^\s*\u{1F4F0}\s*(.+?):\s*[“"](.+)[”"]\s+(?:→|at)\s+(https?:\/\/\S+)\s*$/u;
@@ -86,35 +102,7 @@
     }
 
     let styled = false;
-    function styles() {
-        if (styled || document.getElementById('ovcc-styles')) { styled = true; return; }
-        styled = true;
-        const s = document.createElement('style'); s.id = 'ovcc-styles';
-        s.textContent = '.ovcc{--ev:var(--accent,#3b82f6);position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0 10px;min-height:44px;margin:4px 0;padding:6px 8px 6px 6px;border-radius:14px;'
-            + 'border:1px solid color-mix(in srgb,var(--ev) 26%,var(--border,rgba(148,163,184,.18)));background:color-mix(in srgb,var(--ev) 9%,var(--bg-card,#131c2e));list-style:none;animation:ovcc-in .32s cubic-bezier(.2,.8,.2,1) both}'
-            + '@keyframes ovcc-in{from{opacity:0;transform:translateY(calc(6px * var(--ov-move,1))) scale(.98)}}'
-            + '.ovcc:hover{border-color:color-mix(in srgb,var(--ev) 55%,transparent)}'
-            + '.ovcc--live{--ev:var(--live-red,var(--live,#ef4444))}.ovcc--shipped{--ev:var(--accent,#3b82f6)}.ovcc--widget{grid-template-columns:minmax(0,1fr);padding:8px}'
-            + '.ovcc-ic{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:color-mix(in srgb,var(--ev) 18%,transparent);color:var(--ev);font-size:15px;flex:none}'
-            + '.ovcc-ic img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}'
-            + '.ovcc--live .ovcc-ic{box-shadow:0 0 0 2px var(--ev);animation:ovcc-pulse 1.8s ease-out infinite}'
-            + '@keyframes ovcc-pulse{0%{box-shadow:0 0 0 2px var(--ev),0 0 0 2px color-mix(in srgb,var(--ev) 55%,transparent)}70%{box-shadow:0 0 0 2px var(--ev),0 0 0 10px transparent}100%{box-shadow:0 0 0 2px var(--ev)}}'
-            + '.ovcc-b{min-width:0}.ovcc-l{display:flex;align-items:baseline;gap:.3em;min-width:0;white-space:nowrap;color:var(--text-primary,#e6edf7)}'
-            + '.ovcc-l b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:750}.ovcc-l span{flex:none}.ovcc-t{flex:none;margin-left:.25em;font-size:.75rem;color:var(--text-muted,#7d8aa0)}'
-            + '.ovcc-s{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.86rem;color:var(--text-secondary,#a8b3c4)}'
-            + '.ovcc-go{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 14px;border-radius:999px;background:var(--ev);color:#fff;font-weight:750;font-size:.82rem;text-decoration:none;white-space:nowrap}'
-            + '.ovcc-go::after{content:"";position:absolute;inset:0;border-radius:14px}.ovcc-go svg{width:14px;height:14px}.ovcc:active .ovcc-go{transform:scale(.96)}'
-            + '.ovcc-go:focus-visible{outline:2px solid var(--ev);outline-offset:2px}'
-            + '.ovcc details{min-width:0}.ovcc summary{display:flex;align-items:baseline;gap:.35em;cursor:pointer;list-style:none;color:var(--text-primary,#e6edf7);font-weight:750}.ovcc summary::-webkit-details-marker{display:none}'
-            + '.ovcc summary::after{content:"";margin-left:auto;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);opacity:.6;transition:transform .2s}'
-            + '.ovcc summary{flex-wrap:wrap}.ovcc-pv{flex-basis:100%;order:3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:.84rem;color:var(--text-secondary,#a8b3c4)}.ovcc details[open] .ovcc-pv{display:none}.ovcc-more{display:inline-flex;align-items:center;min-height:36px;margin-top:2px;font-size:.84rem;font-weight:650;color:var(--accent,#3b82f6);text-decoration:none}'
-            + '.ovcc details[open] summary::after{transform:rotate(-135deg)}.ovcc ul{margin:6px 0 2px;padding:0 0 0 18px;font-size:.84rem;color:var(--text-secondary,#a8b3c4)}.ovcc li{margin:2px 0}'
-            + '.ovcc-wh{display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--text-muted,#7d8aa0);margin:0 2px 6px}.ovcc-wh b{color:var(--text-secondary,#a8b3c4)}'
-            + '.ovcc iframe{display:block;width:100%;border:0;border-radius:10px;background:var(--bg-primary,#0b1220)}'
-            + '@container (max-width:280px){.ovcc-go{width:34px;padding:0;justify-content:center;font-size:0}.ovcc-t{display:none}}'
-            + 'html[data-ov-motion=off] .ovcc,html[data-ov-motion=off] .ovcc--live .ovcc-ic{animation:none}';
-        document.head.appendChild(s);
-    }
+    function styles() { cssLink('ovcc-styles', 'ov-chat-cards.css', CSS_REV['ov-chat-cards.css']); }
     const SVG = {
         play: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5.5v13l10.5-6.5Z"/></svg>',
         read: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h6a2 2 0 0 1 2 2V19a1.5 1.5 0 0 0-1.5-1.5H4ZM20 5.5h-6a2 2 0 0 0-2 2V19a1.5 1.5 0 0 1 1.5-1.5H20Z"/></svg>',

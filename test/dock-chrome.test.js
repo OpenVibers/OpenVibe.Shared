@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's Chat and Vibe places (dock.js's panels; Dock plan 2026-10-30 K-D1, and 4.220.0: the owner, 11-12, "there
 // should only be the one unified UI … delete … the old tab system") in a real headless Chrome, against a local stand-in
 // for the Network's GET/PUT /api/v1/me/dock, /api/v1/me/actions, Chat's DM and Vibe APIs and Codes' agent view:
@@ -119,6 +120,7 @@ const PAGE = (o) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
   links: [{ label: 'Tasks', href: '/', icon: 'fa-list' }] });</script></body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     const chunks = [];

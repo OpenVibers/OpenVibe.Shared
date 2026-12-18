@@ -17,6 +17,22 @@
     }
     // END username helpers
 
+    const CSS_REV = { 'user-card.css': '718b49ae74f9' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
+
     let _config = { apiBase: 'https://openvibe.network', token: null, currentUserId: null, currentRole: 'user' };
     let _cardEl = null;
     const _cache = new Map();
@@ -38,81 +54,7 @@
     // Every name under the scope wears its effect, hat and badge (items.js; items.css). Never throws: a name stays plain.
     const wearNames = (scope) => { try { const OV = root.OV || (root.window && root.window.OV); if (OV && typeof OV.names === 'function') OV.names(scope); } catch { /* names stay plain */ } };
 
-    function injectStyles() {
-        if (document.getElementById('openvibe-usercard-styles')) return;
-        const s = document.createElement('style');
-        s.id = 'openvibe-usercard-styles';
-        s.textContent = `
-            @keyframes openvibe-card-in { from { transform: scale(.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-            .openvibe-usercard-overlay { position: fixed; inset: 0; z-index: 99998; }
-            .openvibe-usercard {
-                position: fixed; z-index: 99999;
-                width: 300px; background: var(--bg-card, #22222c);
-                border: 1px solid var(--border, #333340); border-radius: 12px;
-                box-shadow: var(--shadow-lg, 0 8px 32px rgba(0,0,0,0.5));
-                font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-                color: var(--text-primary, #e0e0e0);
-                animation: openvibe-card-in .2s ease; overflow: hidden;
-            }
-            .openvibe-usercard-banner {
-                height: 60px; background: linear-gradient(135deg, var(--accent-dark, #a07840), var(--accent, #3b82f6));
-                position: relative;
-            }
-            .openvibe-usercard-avatar {
-                width: 56px; height: 56px; border-radius: 50%;
-                border: 3px solid var(--bg-card, #22222c);
-                position: absolute; bottom: -28px; left: 16px;
-                background: var(--bg-tertiary, #2a2a38);
-                object-fit: cover;
-            }
-            .openvibe-usercard-body { padding: 36px 16px 12px; }
-            .openvibe-usercard-name {
-                font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 6px;
-            }
-            .openvibe-usercard-name .role-badge {
-                font-size: 12px; padding: 2px 6px; border-radius: 3px;
-                font-weight: 700; text-transform: uppercase; letter-spacing: .5px;
-            }
-            .openvibe-usercard-name .role-admin { background: rgba(231,76,60,0.15); color: #e74c3c; }
-            .openvibe-usercard-name .role-global_mod { background: rgba(46,204,113,0.15); color: #2ecc71; }
-            .openvibe-usercard-name .role-streamer { background: rgba(155,89,182,0.15); color: #9b59b6; }
-            .openvibe-usercard-username { font-size: 12px; color: var(--text-muted, #707080); margin-bottom: 8px; }
-            .openvibe-usercard-bio { font-size: 12px; color: var(--text-secondary, #b0b0b8); line-height: 1.4; margin-bottom: 10px; max-height: 40px; overflow: hidden; }
-            .openvibe-usercard-services { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
-            .openvibe-usercard-services .svc {
-                font-size: 12px; padding: 3px 8px; border-radius: 4px;
-                background: var(--bg-tertiary, #2a2a38); color: var(--text-secondary, #b0b0b8);
-                display: flex; align-items: center; gap: 4px;
-            }
-            .openvibe-usercard-services .svc .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success, #2ecc71); }
-            .openvibe-usercard-divider { height: 1px; background: var(--border, #333340); margin: 8px -16px; }
-            .openvibe-usercard-actions { display: flex; flex-direction: column; gap: 2px; }
-            .openvibe-usercard-actions button {
-                display: flex; align-items: center; gap: 8px;
-                width: 100%; padding: 8px 12px; background: none;
-                border: none; border-radius: 6px; color: var(--text-primary, #e0e0e0);
-                font-size: 12px; cursor: pointer; text-align: left;
-                transition: background .12s;
-            }
-            .openvibe-usercard-actions button:hover { background: var(--bg-hover, #2f2f3d); }
-            .openvibe-usercard-actions button.danger { color: var(--live-red-text, var(--live-red, #e74c3c)); }
-            .openvibe-usercard-actions button .icon { font-size: 14px; width: 20px; text-align: center; display: inline-grid; place-items: center; }
-            .openvibe-usercard-actions button .icon svg, .openvibe-usercard-actions button .icon i { width: 17px; height: 17px; }
-
-            /* Name effects (CSS classes applied to usernames) */
-            .openvibe-name-fx-rainbow { background: linear-gradient(90deg, #ff0000, #ff7700, #ffff00, #00ff00, #0000ff, #8b00ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; background-size: 200%; animation: openvibe-rainbow 3s linear infinite; }
-            @keyframes openvibe-rainbow { to { background-position: 200% center; } }
-            .openvibe-name-fx-glow { text-shadow: 0 0 8px currentColor, 0 0 16px currentColor; }
-            .openvibe-name-fx-fire { text-shadow: 0 0 4px #ff6600, 0 -2px 8px #ff3300, 0 -4px 12px #cc0000; }
-            .openvibe-name-fx-ice { text-shadow: 0 0 6px #00ccff, 0 0 12px #0088ff; color: #aaddff; }
-            .openvibe-name-fx-gold { background: linear-gradient(180deg, #ffd700, #daa520, #ffd700); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-shadow: none; }
-            .openvibe-name-fx-glitch { animation: openvibe-glitch .1s infinite; }
-            @keyframes openvibe-glitch { 0%,100%{transform:none} 25%{transform:translate(-1px,1px)} 50%{transform:translate(1px,-1px)} 75%{transform:translate(-1px,-1px)} }
-            .openvibe-name-fx-neon { color: #39ff14; text-shadow: 0 0 5px #39ff14, 0 0 10px #39ff14, 0 0 20px #39ff14; }
-            .openvibe-name-fx-shadow { text-shadow: 2px 2px 0 rgba(0,0,0,0.5); }
-        `;
-        document.head.appendChild(s);
-    }
+    function injectStyles() { cssLink('openvibe-usercard-styles', 'user-card.css', CSS_REV['user-card.css']); }
 
     // ── Fetch User Data ──────────────────────────────────────
     async function fetchUser(userId) {

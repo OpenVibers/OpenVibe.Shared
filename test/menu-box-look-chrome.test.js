@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's box looks the same wherever you are (4.286.0; the owner, 11-16, the Vibe door's "Plan my week" beside
 // You → Alerts' "Search your alerts": "Still inconsistent", then "I liked the bolder font you had going on, that was
 // like thicker and like had a cool animation"). In a real headless Chrome at 390 × 844, signed in: the words start at
@@ -39,6 +40,7 @@ const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
     if (m) {

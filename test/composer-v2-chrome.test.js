@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Composer v2 (ov-composer.js 4.215.0, OpenVibeComposer.mount) in a real headless Chrome at 390 px: the four presets
 // draw their own tools; a post says who sees it above the box and puts its pictures under the words; onSubmit gets the
 // words, the files and the chips' choices and the box clears after; false keeps it; the ring fills toward the limit;
@@ -14,6 +15,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('compo
 const root = path.join(__dirname, '..');
 const searched = [];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     // 4.225.0: the Frame's code search, as Network answers it (server/frame/code-search.js).
     if (u === '/api/frame/code/search') {

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // "A menu that brings them to set up their agents and their harnesses and their API keys, or to enable billing … buy
 // credits" (4.296.0; the owner's phone, 11-17). Over a local Frame at 390 px: Vibe's sessions carry "Your AI" under your
 // agents; it opens one sheet with Who works (your Actor, Codes, each coding agent ready or to set up), How it's paid
@@ -29,6 +30,7 @@ window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: loca
 </script></body></html>`;
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

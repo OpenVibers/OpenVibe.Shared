@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // No broken pictures in the feed (4.252.0; plan §AB.43, the owner 11-14: "lots of broken and missing icons and images"),
 // in a real headless Chrome, on a site's own feed proxy (frameBase '/api/v1', as Community's /pulse mounts it):
 //   - a video whose picture does not load keeps its frame and shows the site's mark (never an empty box);
@@ -37,6 +38,7 @@ const items = [
     { id: 'f:live:stream:8', kind: 'live', live_now: false, url: 'https://openvibe.live/@eve', title: 'Eve went live: games', at: at(7), site: 'live', site_name: 'Live', actor: { name: 'Eve', avatar: BROKEN } },
 ];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="feed"></div><script>

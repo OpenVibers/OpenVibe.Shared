@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A link to a part of the page stops below the fixed navbar (4.429.0; Codex's UI note #758 on Computer at 328 px:
 // opening #start put the Start a computer heading partly under the bar). With the bar mounted, going to #start leaves
 // the heading's top below the bar's bottom, at 328 and 1280 px; a site's own scroll-padding-top still wins.
@@ -18,6 +19,7 @@ ${own ? '<style>html { scroll-padding-top: 200px; }</style>' : ''}</head><body s
 <script>OpenVibeNavbar.init({ service: 'computer', auth: 'external', apiBase: 'https://openvibe.network', user: null, presence: false, dock: false, links: [] });</script>
 <main style="padding-top:64px"><div style="height:1400px">Top of the page</div><section id="start"><h2 style="margin:0">Start a computer</h2><div style="height:1400px"></div></section></main></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u.startsWith('/shared/')) { const f = path.join(root, u.slice(8)); if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(f)); } res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page(u === '/own'));

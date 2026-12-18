@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's Chat → Global and Servers (4.312.0; the owner's phone, 11-18: "tap don't open user menu", "3 updates shipped
 // … improve", the ↓ ✓ pill on the last card, and on Servers the name box and New server both showing, "dupe … float down …
 // fixed"), over a local Dock at 390 px:
@@ -30,6 +31,7 @@ const lines = [
     { id: 3, username: 'remy', display_name: 'Remy', message: 'nice', timestamp: ago(10) },
 ];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://local');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }

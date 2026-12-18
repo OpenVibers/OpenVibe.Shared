@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A composer whose parts a site moves into its own server form (OpenVibe.Community's public/js/composer.js: mount into a
 // detached host, then move every child of the composer's form into the page's <form>). Codex 12-09: Emoji opened nothing
 // there, because its panel went into the composer's own form, left detached and empty. In a real headless Chrome:
@@ -15,6 +16,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('composer-moved-panels-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/ov-composer.js' || u === '/ov-window.js' || u === '/ov-emotes.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' });

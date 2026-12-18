@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The Feed's top on a site with no Network token (4.427.0, UI note #680, 12-13): Watch keeps its own session by design
 // and Run too, so a signed-in person saw no post box at all. In a real headless Chrome, OpenVibeHome.wallTop(el, o):
 //   - known but no token: a "Share what's new, <first name>" row that opens OpenVibe.Community's Feed (o.shareUrl wins);
@@ -27,6 +28,7 @@ const cases = {
     '/cannot': [{ user: { username: 'ann' } }, false],
 };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
     const c = cases[req.url];
     res.writeHead(c ? 200 : 404, { 'Content-Type': 'text/html' });

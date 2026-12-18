@@ -1,0 +1,2 @@
+/* openvibe-shared/web-runtime.css — the look web-runtime.js uses, loaded beside it so a strict style-src shows it. */
+.ov-rt-loading{position:relative;min-height:40vh}.ov-rt-loading>*{visibility:hidden}

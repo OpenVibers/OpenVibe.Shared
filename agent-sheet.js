@@ -12,62 +12,25 @@
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
+    const CSS_REV = { 'agent-sheet.css': '45a3a3ffedbe' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OVAgentSheet) return;
 
-    const CSS = `.ovas { display: grid; gap: 12px; padding: 4px 2px 6px; }
-.ovas-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.ovas-face { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; font-weight: 800; font-size: 17px;
-  color: #fff; background: linear-gradient(135deg, var(--accent, #3b82f6), color-mix(in srgb, var(--accent, #3b82f6) 45%, #7c3aed)); box-shadow: 0 0 0 3px var(--ovas-ring, transparent); }
-.ovas-face img { width: 100%; height: 100%; object-fit: cover; }
-.ovas[data-state="working"] { --ovas-ring: color-mix(in srgb, #22c55e 55%, transparent); }
-.ovas[data-state="paused"] { --ovas-ring: color-mix(in srgb, #f59e0b 55%, transparent); }
-.ovas-name { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.ovas-name b { font-size: 16px; overflow-wrap: anywhere; }
-.ovas-name small { color: var(--text-secondary, #a8b3c4); font-size: 12.5px; overflow-wrap: anywhere; }
-.ovas-state { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 650; width: fit-content;
-  background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); }
-.ovas-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ovas-dot, #94a3b8); }
-.ovas[data-state="working"] .ovas-state { --ovas-dot: #22c55e; }
-.ovas[data-state="paused"] .ovas-state { --ovas-dot: #f59e0b; }
-.ovas-open { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 10px; color: var(--accent-light, #60a5fa);
-  font-size: 13px; font-weight: 650; text-decoration: none; }
-.ovas-open:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 12%, transparent); }
-.ovas-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 999px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); }
-.ovas-tabs::-webkit-scrollbar { display: none; }
-@media (max-width: 520px) { .ovas-tabs { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); } }
-.ovas-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 13px; border: 0; border-radius: 999px; background: none;
-  color: var(--text-secondary, #a8b3c4); font: inherit; font-size: 13px; cursor: pointer; }
-.ovas-tab[aria-selected="true"] { background: var(--bg-primary, #0b1220); color: var(--text-primary, #e6edf7); font-weight: 650; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
-.ovas-tab em { font-style: normal; font-size: 12px; font-weight: 700; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, #f59e0b 22%, transparent); color: var(--warning-text, #fbbf24); }
-.ovas-tab:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
-.ovas-part { display: grid; align-content: start; gap: 8px; min-height: 90px; }
-.ovas-part[hidden] { display: none; }
-.ovas-empty { margin: 0; padding: 18px 8px; text-align: center; color: var(--text-secondary, #a8b3c4); font-size: 13.5px; }
-.ovas-card { display: grid; gap: 4px; padding: 11px 13px; border-radius: 14px; border: 1px solid var(--border, rgba(255, 255, 255, .1));
-  background: color-mix(in srgb, var(--text-primary, #e6edf7) 3%, transparent); min-width: 0; }
-.ovas-card b { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
-.ovas-card p { margin: 0; color: var(--text-secondary, #a8b3c4); font-size: 13px; overflow-wrap: anywhere; }
-.ovas-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text-muted, #7d8aa0); font-size: 12px; font-variant-numeric: tabular-nums; }
-.ovas-chip { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 650;
-  background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); color: var(--text-primary, #e6edf7); }
-.ovas-chip.is-ok { background: color-mix(in srgb, #22c55e 18%, transparent); color: var(--success-text, #4ade80); }
-.ovas-chip.is-bad { background: color-mix(in srgb, #ef4444 18%, transparent); color: var(--danger-text, #f87171); }
-.ovas-chip.is-run { background: color-mix(in srgb, var(--accent, #3b82f6) 18%, transparent); color: var(--accent-light, #60a5fa); }
-.ovas-card.is-now { border-color: color-mix(in srgb, #22c55e 45%, transparent); }
-.ovas-card.is-ask { border-color: color-mix(in srgb, #f59e0b 50%, transparent); background: color-mix(in srgb, #f59e0b 7%, transparent); }
-.ovas-go { justify-self: start; display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 12px; text-decoration: none; font-weight: 650; font-size: 14px;
-  color: #fff; background: var(--accent, #3b82f6); }
-.ovas-wait { display: grid; justify-items: center; gap: 10px; padding: 26px 8px; color: var(--text-secondary, #a8b3c4); font-size: 13.5px; }
-.ovas-retry { min-height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border, rgba(255, 255, 255, .14)); background: none; color: inherit; font: inherit; cursor: pointer; }
-@media (pointer: coarse) { .ovas-tab { min-height: 44px; } .ovas-open { min-height: 44px; } }`;
 
-    function styles(d) {
-        if (d.getElementById('ovas-css')) return;
-        const s = d.createElement('style');
-        s.id = 'ovas-css';
-        s.textContent = CSS;
-        d.head.appendChild(s);
-    }
+    function styles(d) { cssLink('ovas-css', 'agent-sheet.css', CSS_REV['agent-sheet.css'], d); }
     const money = (n) => (Number(n) > 0 ? `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Number(n) < 0.1 ? 4 : 2 })}` : '$0');
     function when(iso) {
         const t = Date.parse(iso || '');

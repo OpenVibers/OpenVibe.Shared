@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Your Actor's pictures in the menu's card (ov-run.js, 4.287.0; the owner, 11-16: "an avatar generator for agents … on
 // the image models configured in the admin's guided setup and usable through the exchange"). In a real headless Chrome
 // at 390 px against a stand-in Frame:
@@ -21,6 +22,7 @@ const PIC = (id) => `https://pictures.test/faces/${id}`;
 const state = { actor: { id: 'act_1', name: 'Juniper', enabled: true, status: 'idle', now: {}, asks: [], avatar: null, avatar_url: null },
     faces: [{ id: 'fac_old0000000a', url: PIC('fac_old0000000a') }], asked: [], wore: [], patched: [], made: [] };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     let body = '';
     req.on('data', (c) => { body += c; });

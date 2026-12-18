@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The bar holds still (plan §AB.30; the owner: "loads multiple times and then jumps around … the logo will glitch"). In a
 // real headless Chrome: telling the navbar the same person again keeps the very same bar element (nothing redrawn,
 // nothing jumps); a real change (another person) draws a new bar but moves the mark ov-mark.js already drew into it, so
@@ -24,6 +25,7 @@ const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
     if (m) {

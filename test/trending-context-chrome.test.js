@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-trending.js knows where it is (4.283.0; the owner, 11-16: "it's not content aware … try GraveGateKeeper, that's a
 // person … dumb to have it here in the vibe … it's also spacing wrong, offset to the top"). In real headless Chrome:
 //   a site's own search (a GET form that goes somewhere, or role="search") gets what people search; a filter of the
@@ -34,6 +35,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>OVTrending.attach(document.getElementById('own'), { items: () => window.MINE }); window.MINE = ['Alpha session', 'Beta session'];</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }

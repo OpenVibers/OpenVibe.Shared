@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -9,6 +10,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('menu-
 const item = (id, title, kind, person) => ({ id, title, text: title, kind, actor: { name: person }, site: 'community', site_name: 'Community', url: `https://openvibe.community/p/${id}`, at: new Date().toISOString(), counts: {} });
 const loaded = [item('1', 'New photo of a dog', 'pic', 'Ada'), item('2', 'Clip from today', 'clip', 'Bo')];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="feed"></div><script>

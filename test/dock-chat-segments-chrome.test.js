@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's Chat tab in four segments (4.263.0; the owner, 11-15: "segments Messages · Friends · Global · Servers; Friends
 // Discord-style (online first with presence, pending with Accept/Decline, add a friend there …); no add field over the
 // DMs; no Vibe row"). 4.275.0 (the owner's phone, 11-15: "auto fill", "icon", "improve", "built in"): names offered as you
@@ -38,6 +39,7 @@ const FIX = {
         requests: [{ subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNP9', username: 'lena', display_name: 'Lena' }, { subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNP7', username: 'bo', display_name: 'Bo' }], asked: [{ subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNP8', username: 'otto', display_name: 'Otto' }] },
 };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://local');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }

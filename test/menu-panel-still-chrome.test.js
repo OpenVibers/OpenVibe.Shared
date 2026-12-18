@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's panel never scrolls as a whole (4.223.1; the owner, 11-12, two phone screenshots: the menu "loses its
 // tabs"). 4.223.0 drew a light 20% past the panel's edges and the panel was overflow: hidden, which is still a scroll
 // container: a focus or a scroll into view inside it scrolled the panel up and the search field and the tabs left the
@@ -29,6 +30,7 @@ const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 <script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: null, mount: '#navbar-mount' }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(new URL(req.url, 'http://x').pathname);
     if (m) { if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': m[1].endsWith('.js') ? 'application/javascript' : 'application/octet-stream' }); return res.end(fs.readFileSync(path.join(ROOT, m[1]))); }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page());

@@ -17,24 +17,24 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-tabs.css': 'c7e1dffe8d96' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OVTabs) return;
     let styled = false;
-    function styles() {
-        if (styled || document.getElementById('ovtb-styles')) { styled = true; return; }
-        styled = true;
-        const s = document.createElement('style');
-        s.id = 'ovtb-styles';
-        s.textContent = '.ovtb{position:relative;isolation:isolate}'
-            + '.ovtb-ink{position:absolute;left:0;top:0;z-index:-1;pointer-events:none;opacity:0;border-radius:12px;will-change:transform,width;'
-            + 'background:var(--ovtb-ink,var(--bg-elevated,color-mix(in srgb,var(--text-primary,#ececf1) 11%,transparent)));'
-            + 'box-shadow:0 0 0 1px var(--ovtb-edge,color-mix(in srgb,var(--accent,#3b82f6) 34%,transparent)),0 8px 20px -12px color-mix(in srgb,var(--accent,#3b82f6) 70%,transparent);'
-            + 'transition:transform .44s cubic-bezier(.2,.9,.25,1.14),width .44s cubic-bezier(.2,.9,.25,1.14),height .3s ease,opacity .2s ease}'
-            + '.ovtb-line .ovtb-ink{border-radius:3px;background:var(--ovtb-edge,var(--accent,#3b82f6));box-shadow:0 0 12px color-mix(in srgb,var(--accent,#3b82f6) 55%,transparent)}'
-            + '.ovtb.ovtb-pill > [aria-selected="true"]{background:transparent!important;box-shadow:none!important}'
-            + 'html[data-ov-motion=calm] .ovtb-ink{transition-duration:.26s,.26s,.2s,.15s}'
-            + 'html[data-ov-motion=off] .ovtb-ink{transition:none}';
-        document.head.appendChild(s);
-    }
+    function styles() { cssLink('ovtb-styles', 'ov-tabs.css', CSS_REV['ov-tabs.css']); }
     const memo = new Map();   // key → where the ink last was { x, y, w, h }
 
     function ink(list, o = {}) {
