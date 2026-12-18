@@ -1017,7 +1017,9 @@ working. Colours follow the site's `--accent`. `OpenVibePlayer.enhance(video)` f
 For source selection, `/shared/ov-stream-player.js` uses only the authorized playback offers the site provides.
 Its built-in MP4 and HLS adapters accept direct playback (including an omitted `delivery`), not
 `authorized_exchange` or unknown delivery modes. The core does not resolve exchange endpoints or reinterpret
-authorization; a site can explicitly register an adapter that performs the exchange.
+authorization; a site can explicitly register an adapter that performs the exchange. If a source has not started within
+15 seconds, the player cancels that attempt and tries the next offer. Callers can set a bounded per-offer
+`startTimeoutMs` (1 ms to 60 s). Stopping or manually advancing the player is not a playback failure.
 
 ### What people wear (`items.js`, `items.css`)
 

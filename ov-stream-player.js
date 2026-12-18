@@ -5,13 +5,14 @@
  * whep, mse, hls, jsmpeg, mp4, dvr…), a URL, a latency class, codecs and the path that made it.
  *
  *   OVStreamPlayer.register('jsmpeg', { canPlay(offer, env), play(box, offer, ctx) → handle })
- *   const ctl = OVStreamPlayer.play(box, offers, { onTech, onError, prefer: 'latency' })
+ *   const ctl = OVStreamPlayer.play(box, offers, { onTech, onError, prefer: 'latency', startTimeoutMs: 15000 })
  *   ctl.current → { tech, offer, handle }   ctl.capabilities → { seek, volume, clock }   ctl.next()   ctl.stop()
  *
  * A tech says whether it can play an offer on this device (codec support, MSE types, WebRTC, a canvas) and plays it,
  * returning a handle: { stop(), element?, capabilities?: { seek, volume, clock: 'media' | 'canvas' }, on?(event, fn) → unsubscribe? }.
  * A tech should honor ctx.signal while opening, and stop() must release its media and listeners.
- * The player tries the playable offers in order and moves to the next when one fails to start or reports 'failed';
+ * The player tries the playable offers in order and moves to the next when one fails to start, misses its startup deadline,
+ * or reports 'failed';
  * a tech that failed is not tried again in this page for that URL. Seeking is offered only where both the offer says
  * dvr and the tech can seek (a JSMPEG canvas cannot). The player never changes an offer's URL: the server decides who
  * may play what, and a fallback never reaches further than the list it was given.
@@ -29,6 +30,8 @@
     const LATENCY_RANK = new Map([['realtime', 0], ['low', 1], ['standard', 2]]);
     const mounted = new WeakMap();  // only one controller owns a box
     const failedHere = new Set();   // `${tech} ${url}` that failed in this page
+    const DEFAULT_START_TIMEOUT_MS = 15_000;
+    const MAX_START_TIMEOUT_MS = 60_000;
 
     function register(name, tech) {
         if (!/^[a-z][a-z0-9-]{1,23}$/.test(String(name))) throw new Error('ov-stream-player: bad tech name ' + name);
@@ -99,6 +102,8 @@
         const ctl = { current: null, capabilities: emptyCaps(), stopped: false };
         const emit = (fn, ...a) => { try { if (typeof fn === 'function') fn(...a); } catch { /* the page's handler */ } };
         const parent = opts.signal;
+        const startTimeoutMs = Number.isFinite(opts.startTimeoutMs) && opts.startTimeoutMs > 0
+            ? Math.min(MAX_START_TIMEOUT_MS, Math.max(1, opts.startTimeoutMs)) : DEFAULT_START_TIMEOUT_MS;
         const manageBox = !!box && (typeof box === 'object' || typeof box === 'function');
         const cancelled = Symbol('cancelled stream offer');
         const tried = [];
@@ -158,10 +163,17 @@
             // An old adapter may ignore cancellation. Its result must still be disposed and never published.
             const opening = Promise.resolve().then(() => signal.aborted ? cancelled : TECHS.get(offer.tech).play(box, offer, { env, signal }));
             opening.then((handle) => { if (handle !== cancelled && signal.aborted) stopHandle(a, handle); }, () => {});
+            let timer;
+            const deadline = new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('tech startup timed out')), startTimeoutMs);
+            });
             let handle;
-            try { handle = await Promise.race([opening, stopped]); }
-            catch (err) { return fail(a, err); }
-            finally { signal.removeEventListener('abort', cancelWait); }
+            try {
+                handle = await Promise.race([opening, stopped, deadline]).finally(() => {
+                    clearTimeout(timer);
+                    signal.removeEventListener('abort', cancelWait);
+                });
+            } catch (err) { return fail(a, err); }
             if (handle === cancelled) return null;
             if (!owns(a)) { stopHandle(a, handle); return null; }
             a.handle = handle;

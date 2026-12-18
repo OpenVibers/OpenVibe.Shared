@@ -5,6 +5,8 @@
 // retries a failed tech+URL in the page, offers seek only where the offer has dvr AND the tech can seek, and never
 // touches a URL (no wider access than the list).
 const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
 const P = require('openvibe-shared/ov-stream-player');
 assert.ok(require('openvibe-shared/files').BROWSER.includes('ov-stream-player.js'), 'the player is available as a /shared browser asset');
 
@@ -180,6 +182,64 @@ const offers = [
     assert.ok(signals.every(s => s.aborted));
     assert.deepStrictEqual(disposal, ['off ' + H + 'incumbent', 'stop ' + H + 'incumbent', 'off ' + H + 'replacement', 'stop ' + H + 'replacement']);
 
+    // Move the real controller's clock ourselves. An adapter that ignores abort must not block
+    // automatic fallback, mark another offer failed, or publish a handle when it finally responds.
+    const timers = new Map(), clearCalls = [];
+    let timerId = 0;
+    const mod = { exports: {} };
+    vm.runInNewContext(fs.readFileSync(require.resolve('openvibe-shared/ov-stream-player'), 'utf8'), {
+        module: mod, URL, AbortController,
+        setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; },
+        clearTimeout: (id) => { clearCalls.push(id); timers.delete(id); },
+    });
+    const clockPlayer = mod.exports, late = deferred();
+    const recorded = [], stoppedByClock = [], clockFailures = [];
+    const held = baseOffer('clock-hold'), healthy = baseOffer('clock-healthy');
+    clockPlayer.register('fixture', { play(_box, offer, { signal }) {
+        recorded.push(offer.url);
+        if (offer.url === held.url) {
+            signal.addEventListener('abort', () => recorded.push('abort'), { once: true });
+            return late.promise;
+        }
+        return { stop() { stoppedByClock.push('healthy'); }, capabilities: { seek: true } };
+    } });
+    const timed = clockPlayer.play({}, [held, held, healthy], { startTimeoutMs: 70, onError: (error) => clockFailures.push(error) });
+    await Promise.resolve();
+    assert.deepStrictEqual(recorded, [held.url]);
+    assert.equal(timers.get(1).ms, 70);
+    timers.get(1).fn();
+    assert.equal((await timed.ready).offer.url, healthy.url, 'ready resolves to the automatic fallback');
+    assert.deepStrictEqual(recorded, [held.url, 'abort', healthy.url], 'abort before fallback; do not reopen the failed pair');
+    assert.deepStrictEqual(clearCalls, [1, 2], 'both opening timers are cleaned up');
+    assert.equal(timers.size, 0, 'ready media has no startup timer');
+    assert.deepStrictEqual(clockFailures.map((error) => [error.code, error.message]), [['tech_failed', 'tech startup timed out']]);
+    assert.equal(clockPlayer.pick([held, healthy]).length, 1, 'only the hung offer is suppressed');
+    late.resolve({ stop() { stoppedByClock.push('late'); } });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(timed.current.offer.url, healthy.url, 'late completion cannot win');
+    assert.deepStrictEqual(stoppedByClock, ['late'], 'discard the late handle exactly once');
+    timed.stop();
+    assert.deepStrictEqual(stoppedByClock, ['late', 'healthy']);
+
+    clockPlayer._reset();
+    const newWait = deferred();
+    clockPlayer.register('fixture', { play() { return newWait.promise; } });
+    const cancelled = clockPlayer.play({}, [held, healthy], { startTimeoutMs: Infinity, onError: (error) => clockFailures.push(error) });
+    await Promise.resolve();
+    const staleTimer = timers.get(3);
+    assert.equal(staleTimer.ms, 15_000, 'invalid overrides retain the finite production default');
+    cancelled.stop();
+    staleTimer.fn(); // Simulate a timer callback already queued when the cancellation happened.
+    assert.equal(await cancelled.ready, null);
+    assert.equal(timers.size, 0);
+    assert.equal(clockFailures.length, 1, 'cancel does not report failure or attempt fallback');
+    assert.equal(clockPlayer.pick([held, healthy]).length, 2, 'cancel did not poison the offer');
+    const clamped = clockPlayer.play({}, [held], { startTimeoutMs: Number.MAX_VALUE });
+    assert.equal(timers.get(4).ms, 60_000, 'large finite overrides cannot disable the deadline');
+    clamped.stop();
+    await clamped.ready;
+    assert.deepStrictEqual(clearCalls, [1, 2, 3, 4]);
+
     // A normal runtime hls.js fatal, unlike the native video errors, arrives on the Hls instance.
     const media = { events: new Map(), canPlayType: () => '', load() {}, removeAttribute() {}, removed: false, remove() { this.removed = true; },
         addEventListener(name, fn) { this.events.set(name, fn); }, removeEventListener(name, fn) { if (this.events.get(name) === fn) this.events.delete(name); } };
@@ -208,5 +268,5 @@ const offers = [
     assert.equal(media.removed, true);
     hls.stop();
 
-    console.log('stream-player-core: playable offers best first, fallback on failure, no retry of a failed URL, seek only with dvr and a seeking tech');
+    console.log('stream-player-core: selection, seek, and deterministic timeout fallback; cancels the old offer once without poisoning healthy or cancelled offers');
 })().catch((e) => { console.error(e); process.exit(1); });

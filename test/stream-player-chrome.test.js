@@ -12,10 +12,10 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Stream</ti
 window.__log = [];
 const base = location.origin;
 const first = location.search ? '/held.mp4' : '/missing.mp4';
-window.__start = () => { window.__ctl = OVStreamPlayer.play(document.getElementById('box'), [
+window.__start = (startTimeoutMs) => { window.__ctl = OVStreamPlayer.play(document.getElementById('box'), [
   { tech: 'mp4', url: base + first, latency_class: 'standard', path: 'passthrough' },
   { tech: 'mp4', url: base + '/clip.mp4', latency_class: 'standard', path: 'passthrough', dvr: true },
-], { allowLoopback: true, onTech: (t) => window.__log.push('tech ' + t.tech + ' ' + t.index), onError: (e) => window.__log.push('error ' + e.code) }); };
+], { allowLoopback: true, startTimeoutMs, onTech: (t) => window.__log.push('tech ' + t.tech + ' ' + t.index), onError: (e) => window.__log.push('error ' + e.code) }); };
 if (!location.search) window.__start();
 </script></body></html>`;
 const held = [];
@@ -49,11 +49,11 @@ const server = http.createServer((req, res) => {
         // Hold the first real HTTP video open while the same controller advances. Releasing the
         // old response cannot add an orphan video or publish the stale path after the new one.
         const opened = () => 'http://127.0.0.1:' + server.address().port + '/?hold';
-        const page = async (width) => {
+        const page = async (width, startTimeoutMs) => {
             const context = await browser.newContext();
             const page = await h.openPage(browser, context, { width, height: 844 });
             await page.goto(opened(), { maxMs: 8000 });
-            await page.evaluate('window.__start()');
+            await page.evaluate('window.__start(' + JSON.stringify(startTimeoutMs) + ')');
             return { context, page };
         };
         const state = (page) => page.evaluate(`JSON.stringify({log:__log, current:__ctl.current?.offer.url.split('/').pop() || null, videos:document.querySelectorAll('#box video').length, seek:__ctl.capabilities.seek})`).then(JSON.parse);
@@ -75,7 +75,25 @@ const server = http.createServer((req, res) => {
         assert.equal(await wide.page.evaluate('__ctl.ready.then(x => x === null)'), true);
         assert.deepStrictEqual(await state(wide.page), { log: [], current: null, videos: 0, seek: false });
         await wide.context.dispose();
-        console.log('stream-player-chrome: real MP4 fallback and seek; overlapping loads and early stop cancel network and clean up');
+        // This valid media response does not finish or error. At both sizes, never call
+        // next(): the startup deadline must cancel that socket and play the healthy file.
+        for (const width of [390, 1280]) {
+            const heldIndex = held.length;
+            const automatic = await page(width, 1400);
+            await h.eventually(() => assert.ok(held[heldIndex]), { timeout: 5000 });
+            await h.eventually(async () => {
+                assert.equal(held[heldIndex].destroyed, true, 'deadline closes the held request');
+                assert.deepStrictEqual(await state(automatic.page), {
+                    log: ['error tech_failed', 'tech mp4 1'], current: 'clip.mp4', videos: 1, seek: true,
+                });
+                assert.ok(await automatic.page.evaluate("document.querySelector('#box video').videoWidth > 0"), 'the fallback decoded video');
+            }, { timeout: 10000 });
+            assert.equal(await automatic.page.evaluate('__ctl.ready.then(x => x.offer.url.endsWith("/clip.mp4"))'), true);
+            await automatic.page.evaluate('__ctl.stop()');
+            assert.equal((await state(automatic.page)).videos, 0);
+            await automatic.context.dispose();
+        }
+        console.log('stream-player-chrome: real MP4 automatic startup deadline fallback at 390 and 1280; manual next and stop cancel cleanly');
     } finally {
         await browser.close().catch(() => {});
         server.closeAllConnections();
