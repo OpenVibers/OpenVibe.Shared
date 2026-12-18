@@ -5,6 +5,27 @@ const http = require('http');
 const root = path.resolve(__dirname, '../..');
 const id = (prefix, n) => `${prefix}_${String(n).padStart(26, '0')}`;
 const subject = id('usr', 1);
+const NETWORK_ORIGIN = 'https://openvibe.network';
+const avatarUrl = `${NETWORK_ORIGIN}/avatar/u/${subject}`;
+const avatarBody = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"><rect width="7" height="7" fill="#426"/></svg>').toString('base64');
+
+// Keep the real cross-origin image URL and CSP in the fixture, but never fetch the synthetic account's avatar from Network.
+async function openWalletPage(browser, context, options) {
+    const page = await require('../../browser-harness').openPage(browser, context, options);
+    const walletAvatarUrls = [];
+    page.on('Fetch.requestPaused', ({ requestId, request, resourceType }) => {
+        const url = new URL(request.url);
+        const match = url.origin + url.pathname === avatarUrl && request.method === 'GET' && resourceType === 'Image';
+        const done = match
+            ? page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [
+                { name: 'Content-Type', value: 'image/svg+xml' }, { name: 'Cache-Control', value: 'no-store' },
+            ], body: avatarBody }).then(() => { walletAvatarUrls.push(request.url); })
+            : page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+        done.catch((err) => page.state.errors.push({ source: 'fixture', text: err.message, url: request.url }));
+    });
+    await page.send('Fetch.enable', { patterns: [{ urlPattern: `${NETWORK_ORIGIN}/avatar/*`, requestStage: 'Request' }] });
+    return { ...page, walletAvatarUrls };
+}
 const definitions = [
     { id: id('itd', 1), name: 'Rainbow Name', kind: 'live.name_effect', art: { token: 'name-fx-rainbow' }, issuer: 'service:live' },
     { id: id('itd', 2), name: 'Golden Crown', kind: 'live.hat', art: { emoji: '👑' }, issuer: 'service:live' },
@@ -76,4 +97,4 @@ function fixture({ changes = false, changeNet = 5, v2 = false } = {}) {
     });
     return { calls, wallet, server, start: async () => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${server.address().port}`; return base; }, close: () => new Promise((r) => server.close(r)) };
 }
-module.exports = { fixture };
+module.exports = { avatarUrl, fixture, openWalletPage };

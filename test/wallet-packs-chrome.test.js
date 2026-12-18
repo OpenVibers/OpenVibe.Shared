@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const h = require('../browser-harness');
 const { eventually } = h;
-const { fixture } = require('./helpers/wallet-fixture');
+const { fixture, openWalletPage } = require('./helpers/wallet-fixture');
 // 12-11: the sheet and its checkout load their parts on demand; on a busy runner (the Forge, two Chrome tests at once)
 // that took past the 5 s default twice, so the first waits get 15 s.
 if (!h.findChrome()) { console.log('wallet-packs-chrome: skipped (Chrome unavailable)'); process.exit(0); }
@@ -16,7 +16,7 @@ if (!h.findChrome()) { console.log('wallet-packs-chrome: skipped (Chrome unavail
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-wallet-packs-'));
     const browser = await h.launch({ tmpDir });
     const open = async (base, width) => {
-        const p = await h.openPage(browser, await browser.newContext(), { width, height: 900 });
+        const p = await openWalletPage(browser, await browser.newContext(), { width, height: 900 });
         await p.goto(base, { maxMs: 5000 });
         await p.evaluate(`document.querySelector('[data-chip-id]').click()`);
         await eventually(async () => assert.ok(await p.evaluate(`!![...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Add Vibes')`), 'the wallet opened'), { timeout: 15000 });
