@@ -454,11 +454,11 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
         const user = username(c);
         const subject = ovcSubjectOf(c);
         const profile = subject ? 'https://openvibe.network/u/' + subject : USERNAME.test(user) ? `https://openvibe.network/@${encodeURIComponent(user)}` : null;
-        const avatar = safeHttps(author(c).avatar_url || c.avatar_url) || (profile ? `https://openvibe.network/avatar/${encodeURIComponent(user)}?s=80` : null);
+        const avatar = safeHttps(author(c).avatar_url || c.avatar_url) || (subject ? `https://openvibe.network/avatar/u/${subject}?s=80` : profile ? `https://openvibe.network/avatar/${encodeURIComponent(user)}?s=80` : null);
         const when = date(c.created_at);
         const targetId = ID.test(String(c.reply_to_id || '')) ? String(c.reply_to_id) : null;
         const topId = root || id;
-        const target = targetId && c.reply_to ? `<a class="ovc-target" href="${query(base, sort, { replies: topId }, `comment-${targetId}`)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14" style="margin-right:4px;vertical-align:-2px"><path d="M9.2 5.8L4 11l5.1 5.1M4 11h10.3a6.2 6.2 0 0 1 6.2 6.2v1"/></svg>@${ovcNameMarkup(c.reply_to, name(c.reply_to))}</a>` : '';
+        const target = targetId && c.reply_to ? `<a class="ovc-target" href="${query(base, sort, { replies: topId }, `comment-${targetId}`)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14" style="margin-right:4px;vertical-align:-2px"><path d="M9.2 5.8L4 11l5.1 5.1M4 11h10.3a6.2 6.2 0 0 1 6.2 6.2v1"/></svg>${ovcNameMarkup(c.reply_to, name(c.reply_to))}</a>` : '';
         const quote = forum && signedIn && !gone ? `<a class="ovk-btn ovk-btn--quiet" href="${query(base, sort, { reply: id }, `comment-${id}`)}" data-ovc-reply="${id}" data-ovc-quote="${esc(String(c.message || '').slice(0, 600))}" data-ovc-quote-name="${esc(name(c))}">Quote</a>` : '';
         const controls = !gone ? `<div class="ovc-actions">${quote}${signedIn ? `<a class="ovk-btn ovk-btn--quiet" href="${query(base, sort, { reply: id }, `comment-${id}`)}" data-ovc-reply="${id}">Reply</a>` : ''}${c.can_delete && signedIn ? `<form method="post" action="${esc(remove)}"><input type="hidden" name="comment_id" value="${id}"><button class="ovk-btn ovk-btn--quiet" type="submit">Delete</button></form>` : ''}</div>` : '';
         let replies = '';
