@@ -1,16 +1,31 @@
 # Changelog
 
-## 4.470.0 — 2026-12-18
+## 4.466.0 — 2026-12-17
 
-- **Share cards say what OpenVibe is now** (the owner, 12-18: "AI. Agents. Bots. Code. Community. Compare. Games. Live.
-  Video. Services. Exchange. And way more"; "ALWAYS capitalize 'OpenVibe' and also the domain").
-  - openvibe.network's card (`social/network.jpg`, the og:image of the front door) carries those words, each in its own
-    light, the verified menu's open-app count and the sites behind the words as menu tiles. If the menu is unavailable,
-    the builder labels the count as sites from the same Contracts manifests it uses to draw the cards.
-  - Every card writes its domain as OpenVibe.<Site> (OpenVibe.Live, OpenVibe.Live/broadcast, yt.OpenVibe.Tools).
-    The existing OpenVibe.AI API card says ai.OpenVibe.Services and is not included in the site count.
-    The new Connect card uses the same Network icon set as Connect's existing favicon and has its own app manifest.
-  - `scripts/build-social-cards.js`: `shownDomain()` and `networkCard()`. All 67 shipped cards re-rendered.
+- **After review (12-18):** the player's stall guard counts only real playback as progress (its own steps no longer
+  refill its five tries), starts over when someone else seeks, and never steps past a `#t=a,b` clip's end; captions keep
+  exactly one CC button whether or not the player shows its own, and hand the player's CC back on destroy (a remount no
+  longer leaves the old menu attached); the colour field loads when any colour input may be upgraded, not only the first;
+  How OpenVibe works covers dictation, your own saved sandbox sign-ins, and your agents' internet being on by default
+  (Network #1477), with its code card.
+- **Colour picker (S6):** every `<input type="color">` on every site is OpenVibe's colour field, loaded by the navbar the
+  first time one is on a page (and by ov-forms.js for one that arrives later): a field with its colour and hex that opens
+  a pop-over on a computer and a sheet on a phone, with a saturation/brightness area, a hue slider, the hex (or `rgb()`),
+  the colour you had beside the new one, theme colours and a palette, recent colours, a screen eyedropper where the
+  browser has one, and `data-ov-contrast` for a "hard to read on this theme" note. Dragging previews (`input`), a choice
+  commits (`change`); the native input stays in the form; `data-ov-native` and `<html data-ov-forms="off">` keep the
+  browser's own.
+- **How OpenVibe works (S7):** rebuilt to read the way it should: four promises at the top, a diagram of where requests
+  go (your browser, OpenVibe's servers, the Link app, community computers, each with when it applies), a chip row of the
+  sections, the seven facts as cards, common questions, the self-hosted-and-rented story, and the code behind each claim
+  pinned to a commit and a line on both OpenVibe Git and GitHub. OpenVibe's sites are written OpenVibe.Report,
+  OpenVibe.Help in link text.
+- **Player:** a video that should be playing but sits still with data buffered ahead steps over the spot (0.25 s, then 1,
+  2, 4 and 8 s), so a recording whose first frame lasts seconds no longer hangs at 0:00 (Firefox 162).
+- **Navbar:** more room between the OV mark and the site's name on every site: 10 px wide, 9 px on a phone (was 7 and
+  2; the owner, 12-17: "still too close").
+- **Captions:** inside the player, the player's CC button opens the captions menu (Captions off, then each language) and
+  the overlay draws no second CC button.
 
 ## 4.465.0 — 2026-12-17
 

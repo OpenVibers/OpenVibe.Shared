@@ -1,5 +1,6 @@
 .ovc { position: absolute; inset: auto 0 0 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 12px; pointer-events: none; z-index: 5; font: inherit; }
 .ovc-row { align-self: flex-end; display: flex; }
+.ovc.is-in-player .ovc-row { display: none; }
 .ovc-cc { pointer-events: auto; appearance: none; border: 1px solid color-mix(in srgb, var(--border, #26344d) 70%, transparent); background: color-mix(in srgb, var(--bg-card, #131c2e) 82%, transparent); color: var(--text-primary, #e6edf7); border-radius: 9px; min-width: 40px; height: 32px; padding: 0 9px; font: 700 12px/1 inherit; letter-spacing: .04em; cursor: pointer; backdrop-filter: blur(6px); }
 .ovc-cc[aria-expanded="true"], .ovc-cc:hover { background: var(--bg-hover, #1b2740); }
 .ovc-cc:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }

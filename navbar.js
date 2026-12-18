@@ -216,7 +216,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'acb91cacb197', 'ov-glyphs.js': 'a1bb7a9e5ed6', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': 'f3ee4a459538', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9e37abbc8094', 'dock.js': '51d5ff2c52ae', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'ef0c95cf4bab', 'notification-ui.js': '1e3b17dca58a', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'fe4914dca903', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'a6af41ec773f', 'sso-client.js': 'f574ac3331a5', 'overlay.js': 'bc7f2e2ad7ba', 'ov-home.js': '9b38d3d32ba9', 'nav-slots.js': '007df880306d', 'ov-wallet.js': '568a80727a82', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '2f6692120c51', 'ov-tip.js': '280be95dd3a4', 'ov-arrange.js': '7423d261d0f0', 'soft.js': '546a095d9901', 'ov-run.js': '8a996c88674a', 'ov-composer.js': 'd83d5794fcd8', 'ov-timeline.js': '5db592670f8a', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'eaecfb820366', 'ov-session.js': '8507280ff8a3', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '427942713c87' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'acb91cacb197', 'ov-glyphs.js': 'a1bb7a9e5ed6', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': 'f3ee4a459538', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': '3e91bd80813f', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9e37abbc8094', 'dock.js': '51d5ff2c52ae', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'ef0c95cf4bab', 'notification-ui.js': '1e3b17dca58a', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'fe4914dca903', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'a6af41ec773f', 'sso-client.js': 'f574ac3331a5', 'overlay.js': 'bc7f2e2ad7ba', 'ov-home.js': '9b38d3d32ba9', 'nav-slots.js': '007df880306d', 'ov-wallet.js': '568a80727a82', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '2f6692120c51', 'ov-tip.js': '280be95dd3a4', 'ov-arrange.js': '7423d261d0f0', 'soft.js': 'c312b72b35ff', 'ov-run.js': '8a996c88674a', 'ov-composer.js': 'd83d5794fcd8', 'ov-timeline.js': '577e6769d1fc', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'eaecfb820366', 'ov-session.js': '8507280ff8a3', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '2ab9759e9cd6' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -361,7 +361,7 @@
     // across the network and all websites rather than using default stuff"): OpenVibe's own select and form controls,
     // loaded once the page settles, for a page with a select or a checkbox, radio, slider or file input — now, or the
     // first time one appears. <html data-ov-forms="off"> keeps the browser's own; data-ov-native keeps one control's.
-    const FORM_CONTROLS = 'select,input[type="checkbox"],input[type="radio"],input[type="range"],input[type="file"]';
+    const FORM_CONTROLS = 'select,input[type="checkbox"],input[type="radio"],input[type="range"],input[type="file"],input[type="color"]';
     let formWatch = null;
     // Only a control that is drawn counts (4.141.0): a closed dialog's or a hidden box's select does not, so a page whose
     // shell carries hidden modal forms (Live's) no longer fetches 17 KB it may never use. The hidden ones are watched,
@@ -391,7 +391,25 @@
         if (!document.querySelector(FORM_CONTROLS + ',input,textarea,button')) return;
         try { const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-forms.css'); document.head.appendChild(ln); } catch { /* */ }
     }
+    // 4.466.0 (S6; the owner 12-17: no native colour inputs): an <input type="color"> becomes OpenVibe's colour field,
+    // ov-color-picker.js and .css, loaded with the form kit the first time one is on the page (and by ov-forms.js for one
+    // that comes later). <html data-ov-forms="off"> and data-ov-native keep the browser's own.
+    function loadColour() {
+        if (root.OpenVibeColorPicker || document.getElementById('ov-color-loader')) return true;
+        if (document.documentElement.getAttribute('data-ov-forms') === 'off') return true;
+        // The first one that may be upgraded (an opted-out first input kept later ones native: the dot's review, 12-18).
+        const one = Array.prototype.find.call(document.querySelectorAll('input[type="color"]'), (i) => !i.closest('[data-ov-native]'));
+        if (!one) return false;
+        try {
+            if (!document.querySelector('link[href*="ov-color-picker.css"]')) {
+                const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-color-picker.css'); document.head.appendChild(ln);
+            }
+            const sc = document.createElement('script'); sc.id = 'ov-color-loader'; sc.src = siblingV('ov-color-picker.js'); sc.async = true; document.head.appendChild(sc);
+        } catch { /* */ }
+        return true;
+    }
     function loadForms(drawn = false) {
+        loadColour();
         if (root.OVForms || document.getElementById('ov-forms-loader')) return true;
         if (document.documentElement.getAttribute('data-ov-forms') === 'off') return true;
         formsCss();
@@ -3136,6 +3154,8 @@
     }
 
     const OpenVibeNavbar = {
+        /** 4.466.0: load the colour picker now (ov-forms.js calls it for a colour input that arrives later). */
+        loadColourPicker() { return loadColour(); },
         /** 4.243.0 (§Z.2): who is looking, for the menu, a site's own nav, mods and apps; also OV.viewer(). */
         viewer() { return viewer(); },
         /** 4.244.0 (§Z.3): every person's name under the scope wears its effect, hat and badge; also OV.names(scope). */
