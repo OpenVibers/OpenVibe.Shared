@@ -623,19 +623,22 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await p.evaluate("document.querySelector('.ovcc--live .ovcc-ic').click()");
             const sheet2 = await until(p, "(() => { const t = document.querySelector('.ovp-title'); return t ? t.textContent : null; })()", 'the person sheet from the avatar tap');
             assert.strictEqual(sheet2, 'newname', 'the avatar tap opens the same current identity');
-            // A closing picker is inert at once (04:28): its rows cannot be picked
-            // during the exit animation.
+            // A closing picker is inert at once (04:28, 05:00): immediate inert/pointer
+            // checks, a second click while it closes, then wait for DETACH (no sleeps)
+            // and prove the stale Watch action ran only once.
+            await p.evaluate(`window.__opens = 0; const prevOpen = window.open; window.open = (u) => { window.__opens++; window.__opened = u; return null; };`);
+            await p.evaluate(`window.__box = [...document.querySelectorAll('.ovp')].reverse().find((b) => ((b.querySelector('.ovp-title') || {}).textContent || '') === 'newname');`);
             const inertState = await p.evaluate(`(() => {
-                const row = document.querySelector('.ovp-row');
+                const box = window.__box;
+                const row = box && box.querySelector('.ovp-row[data-id="watch"]');
+                if (!row) return { inert: false, pe: '', opens: window.__opens };
                 row.click();
-                const box = document.querySelector('.ovp');
-                return { inert: !!(box && box.hasAttribute('inert')), pe: box ? getComputedStyle(box).pointerEvents : '' };
+                return { inert: box.hasAttribute('inert'), pe: getComputedStyle(box).pointerEvents, opens: window.__opens };
             })()`);
-            assert.ok(inertState.inert && inertState.pe === 'none', `the closing picker is inert immediately (${JSON.stringify(inertState)})`);
-            const urlBefore = await p.evaluate(`location.href`);
-            await p.evaluate(`(() => { const row = document.querySelector('.ovp-row'); if (row) row.click(); })()`);
-            await wait(400);
-            assert.strictEqual(await p.evaluate(`location.href`), urlBefore, 'a click during the close animation picks nothing');
+            assert.ok(inertState.inert && inertState.pe === 'none' && inertState.opens === 1, `the closing picker is inert immediately and the first pick ran (${JSON.stringify(inertState)})`);
+            await p.evaluate(`(() => { const row = window.__box && window.__box.querySelector('.ovp-row[data-id="watch"]'); if (row) row.click(); })()`);
+            await until(p, `window.__box && !window.__box.isConnected`, 'the closing picker detaches');
+            const opensNow = await p.evaluate(`window.__opens`); assert.strictEqual(opensNow, 1, `the Watch row opened once; the click during closing picked nothing (got ${opensNow})`);
             // A picker already OPEN when the next rename folds closes (04:08) rather than
             // keeping the old handle/Watch URL on screen.
             await p.evaluate("document.querySelector('.ovcc--live .ovcc-l b').click()");
@@ -700,7 +703,6 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             const p = await fresh(1280, 860);
             await p.goto(`${base}/page`, { maxMs: 5000 });
             await until(p, "!!document.querySelector('.openvibe-navbar')", 'the navbar');
-            await wait(600);
             await eventually(async () => assert.strictEqual(await p.evaluate("!!document.getElementById('ov-glyphs-loader')"), false, 'no icon on the page: no glyphs loaded'));
             await p.evaluate("(() => { const i = document.createElement('i'); i.className = 'fa-solid fa-gear'; i.id = 'late-icon'; document.querySelector('main').prepend(i); })()");
             await until(p, "!!document.getElementById('ov-glyphs-loader') && !!window.OVGlyphs", 'the glyphs load once an icon appears');
@@ -771,7 +773,6 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await p.evaluate("localStorage.removeItem('ov-dock')");
             scenario = { counts: { running: 1, waiting: 0, unread: 0 } };
             await p.goto(`${base}/page?in=0`, { maxMs: 5000 });
-            await wait(600);
             await eventually(async () => assert.strictEqual(await p.evaluate(STATUS), null, 'signed out: no status'));
             await eventually(async () => assert.strictEqual(await p.evaluate("!!document.querySelector('#ovdk-pill, .ovdk-pill')"), false, 'and no pill'));
             await p.close();
