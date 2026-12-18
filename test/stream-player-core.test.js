@@ -5,7 +5,8 @@
 // retries a failed tech+URL in the page, offers seek only where the offer has dvr AND the tech can seek, and never
 // touches a URL (no wider access than the list).
 const assert = require('assert');
-const P = require('../ov-stream-player.js');
+const P = require('openvibe-shared/ov-stream-player');
+assert.ok(require('openvibe-shared/files').BROWSER.includes('ov-stream-player.js'), 'the player is available as a /shared browser asset');
 
 const env = { webrtc: true, mse: (t) => /avc1/.test(t || ''), video: (t) => t === 'video/mp4', canvas: true, websocket: true, hlsjs: false };
 const started = [];
@@ -88,5 +89,124 @@ const offers = [
     assert.ok(seenUrls.every((u) => offers.some((o) => o.url === u) || /d\.m3u8|js2/.test(u)), 'only the offered URLs are opened');
     assert.throws(() => P.register('Bad Name', { play() {} }));
     assert.deepStrictEqual(P.techs().slice(0, 2), ['mp4', 'hls'], 'mp4 and hls are built in');
+    // Equal-latency cost comparisons must work even when the server interleaves latency classes.
+    const baseOffer = (n, extra = {}) => ({ tech: 'fixture', url: H + n, latency_class: 'standard', path: 'passthrough', dvr: true, ...extra });
+    const names = (rows) => rows.map(({ url }) => new URL(url).pathname.slice(1));
+    const fixture = (play) => P.register('fixture', { play });
+    const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
+    const dropped = [];
+    const handle = (name) => ({ stop() { dropped.push(name); }, capabilities: { seek: true } });
+    fixture(() => handle('sort'));
+    const mixed = [baseOffer('expensive', { path: 'transcode' }), baseOffer('middle', { latency_class: 'realtime' }), baseOffer('cheap', { path: 'remux' })];
+    assert.deepStrictEqual(names(P.pick(mixed)), ['cheap', 'middle', 'expensive']);
+    assert.deepStrictEqual(names(P.pick(mixed, { prefer: 'latency' })), ['middle', 'cheap', 'expensive']);
+    const local = baseOffer('local', { url: 'http://127.0.0.1:9/fixture' });
+    assert.deepStrictEqual(P.pick([local]), [], 'plain HTTP loopback is not a public offer');
+    assert.deepStrictEqual(P.pick([local], { allowLoopback: true }), [local], 'explicit local development is allowed');
+    assert.deepStrictEqual(P.pick([baseOffer('insecure', { url: 'http://media.test/fixture' })], { allowLoopback: true }), []);
+    assert.deepStrictEqual(P.pick([baseOffer('wss-media', { tech: 'mp4', url: W })], { env }), []);
+
+    // An authorized exchange endpoint is not media bytes. Only a deliberate adapter may accept one.
+    const modes = ['mp4', 'hls'].flatMap(tech => [undefined, 'direct', 'authorized_exchange', 'future-negotiation']
+        .map(delivery => baseOffer(tech + '/' + (delivery ?? 'default'), { tech, ...(delivery === undefined ? {} : { delivery }) })));
+    const exchangeEnv = { ...env, video: () => true, hlsjs: true };
+    assert.deepStrictEqual(names(P.pick(modes, { env: exchangeEnv })), ['mp4/default', 'mp4/direct', 'hls/default', 'hls/direct']);
+    const negotiated = baseOffer('negotiate', { tech: 'negotiated', delivery: 'authorized_exchange' });
+    P.register('negotiated', { canPlay: o => o.delivery === 'authorized_exchange', play: () => handle('negotiated') });
+    assert.deepStrictEqual(P.pick([negotiated], { env: exchangeEnv }), [negotiated], 'an explicit registered adapter can negotiate');
+
+    // Delayed opening 1 cannot publish or leak a handle after a later explicit next() wins.
+    const slow = deferred(), firstSignal = [];
+    const supplied = [baseOffer('slow'), baseOffer('new?sig=x%2fY&path=%3A')];
+    const newUrl = supplied[1].url, chosen = [];
+    fixture((_box, o, { signal }) => {
+        if (o.url.endsWith('/slow')) { firstSignal.push(signal); return slow.promise; }
+        assert.strictEqual(o.url, newUrl, "don't rewrite a URL or read it again from a caller-mutated offer");
+        return handle('new');
+    });
+    const own = P.play({}, supplied, { onTech: ({ offer }) => chosen.push(offer.url) });
+    await Promise.resolve();
+    supplied[1].url = H + 'changed-after-play';
+    await own.next();
+    assert.strictEqual(firstSignal[0].aborted, true);
+    assert.strictEqual(await own.ready, null, 'the abandoned opening resolves on cancellation even if the old tech ignores abort');
+    slow.resolve(handle('slow'));
+    await new Promise((r) => setImmediate(r));
+    assert.deepStrictEqual(chosen, [newUrl]);
+    assert.deepStrictEqual(dropped, ['slow'], 'late stale handle stopped once');
+    own.stop();
+    assert.deepStrictEqual(dropped, ['slow', 'new']);
+    assert.deepStrictEqual(own.capabilities, { seek: false, volume: false, clock: null });
+
+    const slowFailure = deferred(), lateErrors = [];
+    fixture((_box, o) => o.url.endsWith('/late-failure') ? slowFailure.promise : handle('okay'));
+    const active = P.play({}, [baseOffer('late-failure'), baseOffer('healthy')], { onError: (e) => lateErrors.push(e) });
+    await Promise.resolve();
+    await active.next();
+    slowFailure.reject(new Error('delayed failure'));
+    await new Promise((r) => setImmediate(r));
+    assert.strictEqual(active.current.offer.url, H + 'healthy');
+    assert.strictEqual(P.pick([baseOffer('healthy')]).length, 1, 'stale rejection did not poison healthy URL');
+    assert.deepStrictEqual(lateErrors, []);
+    active.stop();
+
+    const attempts = [];
+    fixture((_box, o) => { attempts.push(o.url); if (o.url.endsWith('/duplicate')) throw new Error('failure'); return handle('fallback'); });
+    const duplicate = baseOffer('duplicate'), fall = baseOffer('valid');
+    const dup = P.play({}, [duplicate, duplicate, fall]);
+    await dup.ready;
+    assert.deepStrictEqual(attempts, [duplicate.url, fall.url], 'do not reopen a failed tech+URL from the preselected queue');
+    dup.stop();
+
+    const sharedBox = {}, disposal = [], signals = [];
+    let fire, stale;
+    fixture((_box, o, { signal }) => {
+        signals.push(signal);
+        return {
+            stop() { disposal.push('stop ' + o.url); },
+            on(_event, fn) { fire = fn; return () => disposal.push('off ' + o.url); },
+        };
+    });
+    const oldCtl = P.play(sharedBox, [baseOffer('incumbent')]);
+    await oldCtl.ready;
+    stale = fire;
+    const parent = new AbortController();
+    const newCtl = P.play(sharedBox, [baseOffer('replacement')], { signal: parent.signal });
+    await newCtl.ready;
+    stale();
+    assert.strictEqual(oldCtl.stopped, true);
+    assert.strictEqual(newCtl.current.offer.url, H + 'replacement');
+    parent.abort();
+    assert.ok(signals.every(s => s.aborted));
+    assert.deepStrictEqual(disposal, ['off ' + H + 'incumbent', 'stop ' + H + 'incumbent', 'off ' + H + 'replacement', 'stop ' + H + 'replacement']);
+
+    // A normal runtime hls.js fatal, unlike the native video errors, arrives on the Hls instance.
+    const media = { events: new Map(), canPlayType: () => '', load() {}, removeAttribute() {}, removed: false, remove() { this.removed = true; },
+        addEventListener(name, fn) { this.events.set(name, fn); }, removeEventListener(name, fn) { if (this.events.get(name) === fn) this.events.delete(name); } };
+    const hlsEvents = new Map(), hlsOpened = [];
+    let destroys = 0;
+    class Hls {
+        static Events = { ERROR: 'error' };
+        on(name, fn) { hlsEvents.set(name, fn); }
+        off(name, fn) { if (hlsEvents.get(name) === fn) hlsEvents.delete(name); }
+        loadSource(url) { hlsOpened.push(url); }
+        attachMedia(v) { v.events.get('loadeddata')(); }
+        destroy() { destroys++; }
+    }
+    fixture((_box, o) => { hlsOpened.push(o.url); return handle('after-hls'); });
+    const hls = P.play({ ownerDocument: { defaultView: { Hls }, createElement: () => media }, appendChild() {} },
+        [baseOffer('runtime.m3u8', { tech: 'hls' }), baseOffer('after-hls')], { env: { ...env, hlsjs: true } });
+    await hls.ready;
+    assert.strictEqual(hls.current.tech, 'hls');
+    hlsEvents.get('error')('error', { fatal: true });
+    await new Promise((r) => setImmediate(r));
+    assert.strictEqual(hls.current.offer.url, H + 'after-hls');
+    assert.deepStrictEqual(hlsOpened, [H + 'runtime.m3u8', H + 'after-hls']);
+    assert.equal(destroys, 1);
+    assert.equal(hlsEvents.size, 0);
+    assert.equal(media.events.size, 0);
+    assert.equal(media.removed, true);
+    hls.stop();
+
     console.log('stream-player-core: playable offers best first, fallback on failure, no retry of a failed URL, seek only with dvr and a seeking tech');
 })().catch((e) => { console.error(e); process.exit(1); });

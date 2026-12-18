@@ -1014,6 +1014,11 @@ and fullscreen; the controls hide while playing and idle. Keys while the player 
 only the media element and listens to its events, so a page's own script (HLS, chapters, next-up, view counts) keeps
 working. Colours follow the site's `--accent`. `OpenVibePlayer.enhance(video)` for a video added later.
 
+For source selection, `/shared/ov-stream-player.js` uses only the authorized playback offers the site provides.
+Its built-in MP4 and HLS adapters accept direct playback (including an omitted `delivery`), not
+`authorized_exchange` or unknown delivery modes. The core does not resolve exchange endpoints or reinterpret
+authorization; a site can explicitly register an adapter that performs the exchange.
+
 ### What people wear (`items.js`, `items.css`)
 
 The items a person has equipped in OpenVibe.Inventory, drawn the same on every site (plan T21). Mark each name with

@@ -9,12 +9,14 @@
  *   ctl.current → { tech, offer, handle }   ctl.capabilities → { seek, volume, clock }   ctl.next()   ctl.stop()
  *
  * A tech says whether it can play an offer on this device (codec support, MSE types, WebRTC, a canvas) and plays it,
- * returning a handle: { stop(), element?, capabilities?: { seek, volume, clock: 'media' | 'canvas' }, on?(event, fn) }.
+ * returning a handle: { stop(), element?, capabilities?: { seek, volume, clock: 'media' | 'canvas' }, on?(event, fn) → unsubscribe? }.
+ * A tech should honor ctx.signal while opening, and stop() must release its media and listeners.
  * The player tries the playable offers in order and moves to the next when one fails to start or reports 'failed';
  * a tech that failed is not tried again in this page for that URL. Seeking is offered only where both the offer says
  * dvr and the tech can seek (a JSMPEG canvas cannot). The player never changes an offer's URL: the server decides who
  * may play what, and a fallback never reaches further than the list it was given.
- * Built in: mp4 and hls (native, or hls.js when the page has it). Sites register the rest (Live: webrtc, mse, jsmpeg).
+ * Built in: direct mp4 and hls (native or hls.js). The core does not perform authorization exchanges.
+ * Sites register the rest (Live: webrtc, mse, jsmpeg), or an adapter that explicitly supports negotiated delivery.
  */
 (function (root, factory) {
     const api = factory(root);
@@ -23,8 +25,9 @@
 })(typeof window !== 'undefined' ? window : null, function (root) {
     'use strict';
     const TECHS = new Map();
-    const PATH_COST = { passthrough: 0, remux: 1, transcode: 2 };
-    const LATENCY_RANK = { realtime: 0, low: 1, standard: 2 };
+    const PATH_COST = new Map([['passthrough', 0], ['remux', 1], ['transcode', 2]]);
+    const LATENCY_RANK = new Map([['realtime', 0], ['low', 1], ['standard', 2]]);
+    const mounted = new WeakMap();  // only one controller owns a box
     const failedHere = new Set();   // `${tech} ${url}` that failed in this page
 
     function register(name, tech) {
@@ -33,8 +36,18 @@
         TECHS.set(name, tech);
     }
     const techs = () => [...TECHS.keys()];
-    // https/wss only (streaming.offer@1), plus this machine's own loopback for development and tests.
-    const okUrl = (u) => typeof u === 'string' && (/^(https|wss):\/\//.test(u) || /^(http|ws):\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(u));
+    const isLoopback = (name) => name === '127.0.0.1' || name === 'localhost' || name === '[::1]';
+    // Follow the HTTPS/WSS contract. A local document may explicitly opt into local HTTP/WS fixtures.
+    function okUrl(raw, allowLoopback) {
+        if (typeof raw !== 'string' || !/^(https?|wss?):\/\//.test(raw)) return false;
+        try {
+            const u = new URL(raw);
+            if (!u.hostname) return false;
+            if (u.protocol === 'https:' || u.protocol === 'wss:') return true;
+            return allowLoopback === true && (!root || isLoopback(root.location?.hostname)) && isLoopback(u.hostname);
+        } catch { return false; }
+    }
+    const failureKey = (offer) => offer.tech + ' ' + offer.url;
 
     /** What this device can do, once (a page can pass its own for tests or a known device). */
     function deviceEnv(win = root) {
@@ -55,79 +68,202 @@
      * The offers this device can play, best first: the server's order, then (when asked) the lower latency, then the
      * cheaper path at the same latency. Offers without a registered tech, with an unsafe URL, or that failed here, go.
      */
-    function pick(offers, { env = deviceEnv(), prefer = 'server' } = {}) {
-        const list = (Array.isArray(offers) ? offers : []).map((o, i) => ({ o, i })).filter(({ o }) => {
-            if (!o || !TECHS.has(o.tech) || !okUrl(o.url)) return false;
-            if (failedHere.has(o.tech + ' ' + o.url)) return false;
+    function pick(offers, { env = deviceEnv(), prefer = 'server', allowLoopback = false } = {}) {
+        const list = (Array.isArray(offers) ? offers : []).filter((o) => {
+            if (!o || !TECHS.has(o.tech) || !okUrl(o.url, allowLoopback) || failedHere.has(failureKey(o))) return false;
             try { return TECHS.get(o.tech).canPlay ? !!TECHS.get(o.tech).canPlay(o, env) : true; } catch { return false; }
         });
-        list.sort((a, b) => {
-            if (prefer === 'latency') {
-                const d = (LATENCY_RANK[a.o.latency_class] ?? 3) - (LATENCY_RANK[b.o.latency_class] ?? 3);
-                if (d) return d;
-            }
-            if (a.o.latency_class === b.o.latency_class) {
-                const c = (PATH_COST[a.o.path] ?? 0) - (PATH_COST[b.o.path] ?? 0);
-                if (c) return c;
-            }
-            return a.i - b.i;
-        });
-        return list.map(({ o }) => o);
+        // Only reorder offers with known costs in the slots already occupied by their latency class.
+        // Comparing costs within a class and original index across classes is not a transitive sort.
+        const paths = new Map();
+        for (const o of list) {
+            if (!PATH_COST.has(o.path)) continue;
+            if (!paths.has(o.latency_class)) paths.set(o.latency_class, []);
+            paths.get(o.latency_class).push(o);
+        }
+        for (const group of paths.values()) group.sort((a, b) => PATH_COST.get(a.path) - PATH_COST.get(b.path));
+        const ranked = list.map((o) => PATH_COST.has(o.path) ? paths.get(o.latency_class).shift() : o);
+        if (prefer === 'latency') ranked.sort((a, b) => (LATENCY_RANK.get(a.latency_class) ?? 3) - (LATENCY_RANK.get(b.latency_class) ?? 3));
+        return ranked;
     }
 
     /** Play the best offer, falling back down the list; returns a controller. */
     function play(box, offers, opts = {}) {
-        const queue = pick(offers, opts);
-        const ctl = { current: null, capabilities: { seek: false, volume: false, clock: null }, stopped: false };
+        const env = opts.env ?? deviceEnv();
+        // Copy before any asynchronous start: later edits to the supplied list cannot change the approved URLs.
+        const supplied = Array.isArray(offers) ? offers.map((o) => o && Object.freeze({
+            ...o, ...(Array.isArray(o.codecs) ? { codecs: Object.freeze(o.codecs.slice()) } : {}),
+        })) : [];
+        const queue = pick(supplied, { ...opts, env });
+        const emptyCaps = () => ({ seek: false, volume: false, clock: null });
+        const ctl = { current: null, capabilities: emptyCaps(), stopped: false };
         const emit = (fn, ...a) => { try { if (typeof fn === 'function') fn(...a); } catch { /* the page's handler */ } };
-        let i = -1;
-        const stopCurrent = () => { const c = ctl.current; ctl.current = null; if (c && c.handle && c.handle.stop) { try { c.handle.stop(); } catch { /* */ } } };
-        async function next(reason) {
-            stopCurrent();
-            if (reason && queue[i]) failedHere.add(queue[i].tech + ' ' + queue[i].url);
-            i += 1;
-            if (ctl.stopped) return null;
-            if (i >= queue.length) { emit(opts.onError, { code: 'no_playable_offer', tried: queue.map((o) => o.tech) }); return null; }
-            const offer = queue[i];
-            const tech = TECHS.get(offer.tech);
-            let handle;
-            try { handle = await tech.play(box, offer, { env: opts.env, signal: opts.signal }); }
-            catch (err) { emit(opts.onError, { code: 'tech_failed', tech: offer.tech, message: String(err && err.message || err) }); return next('failed'); }
-            if (ctl.stopped) { try { handle && handle.stop && handle.stop(); } catch { /* */ } return null; }
-            const caps = (handle && handle.capabilities) || {};
-            ctl.current = { tech: offer.tech, offer, handle };
-            ctl.capabilities = { seek: !!(offer.dvr && caps.seek), volume: caps.volume !== false, clock: caps.clock || 'media' };
-            if (handle && typeof handle.on === 'function') handle.on('failed', () => { if (ctl.current && ctl.current.handle === handle) next('failed'); });
-            emit(opts.onTech, { tech: offer.tech, offer, capabilities: ctl.capabilities, index: i, of: queue.length });
-            return ctl.current;
+        const parent = opts.signal;
+        const manageBox = !!box && (typeof box === 'object' || typeof box === 'function');
+        const cancelled = Symbol('cancelled stream offer');
+        const tried = [];
+        let cursor = 0, active = null, exhausted = false, transition = 0;
+        const owns = (a) => active === a && !ctl.stopped;
+        function stopHandle(a, handle) {
+            if (!handle || handle === a.disposed) return;
+            a.disposed = handle;
+            try { handle.stop?.(); } catch { /* tech cleanup */ }
         }
-        ctl.next = () => next('skipped');
-        ctl.stop = () => { ctl.stopped = true; stopCurrent(); };
-        ctl.ready = next(null);
+        function retire() {
+            const a = active;
+            active = null;
+            ctl.current = null;
+            ctl.capabilities = emptyCaps();
+            if (!a) return;
+            emit(a.off);
+            a.abort.abort();
+            stopHandle(a, a.handle);
+        }
+        function stop() {
+            ctl.stopped = true;
+            parent?.removeEventListener('abort', stop);
+            if (manageBox && mounted.get(box) === ctl) mounted.delete(box);
+            retire();
+        }
+        function fail(a, error) {
+            if (!owns(a)) return null;
+            failedHere.add(failureKey(a.offer));
+            if (error) emit(opts.onError, { code: 'tech_failed', tech: a.offer.tech, message: String(error.message || error) });
+            return owns(a) ? next() : null;  // a handler may have already advanced or stopped
+        }
+        async function next() {
+            if (ctl.stopped || exhausted) return null;
+            const step = ++transition;
+            retire();
+            if (ctl.stopped || step !== transition) return null;
+            while (cursor < queue.length && failedHere.has(failureKey(queue[cursor]))) cursor += 1;
+            if (cursor >= queue.length) {
+                exhausted = true;
+                parent?.removeEventListener('abort', stop);
+                if (manageBox && mounted.get(box) === ctl) mounted.delete(box);
+                emit(opts.onError, { code: 'no_playable_offer', tried: tried.slice() });
+                return null;
+            }
+            const index = cursor++;
+            const offer = queue[index];
+            const a = { offer, abort: new AbortController() };
+            active = a;
+            tried.push(offer.tech);
+            const { signal } = a.abort;
+            let cancelWait;
+            const stopped = new Promise((resolve) => {
+                cancelWait = () => resolve(cancelled);
+                signal.addEventListener('abort', cancelWait, { once: true });
+            });
+            // An old adapter may ignore cancellation. Its result must still be disposed and never published.
+            const opening = Promise.resolve().then(() => signal.aborted ? cancelled : TECHS.get(offer.tech).play(box, offer, { env, signal }));
+            opening.then((handle) => { if (handle !== cancelled && signal.aborted) stopHandle(a, handle); }, () => {});
+            let handle;
+            try { handle = await Promise.race([opening, stopped]); }
+            catch (err) { return fail(a, err); }
+            finally { signal.removeEventListener('abort', cancelWait); }
+            if (handle === cancelled) return null;
+            if (!owns(a)) { stopHandle(a, handle); return null; }
+            a.handle = handle;
+            if (!handle || typeof handle.stop !== 'function') return fail(a, new Error('tech did not return a stoppable handle'));
+            if (typeof handle.on === 'function') {
+                const onFailed = () => fail(a);
+                let remove;
+                try {
+                    remove = handle.on('failed', onFailed);
+                    if (typeof remove !== 'function' && typeof handle.off === 'function') remove = () => handle.off('failed', onFailed);
+                } catch (err) { return fail(a, err); }
+                if (!owns(a)) { emit(remove); return null; }   // a tech may report failure during subscription
+                a.off = remove;
+            }
+            const caps = handle.capabilities || {};
+            ctl.current = { tech: offer.tech, offer, handle };
+            ctl.capabilities = { seek: offer.dvr === true && caps.seek === true, volume: caps.volume !== false, clock: caps.clock || 'media' };
+            emit(opts.onTech, { tech: offer.tech, offer, capabilities: ctl.capabilities, index, of: queue.length });
+            return owns(a) ? ctl.current : null;
+        }
+        ctl.next = next;
+        ctl.stop = stop;
+        if (manageBox && !parent?.aborted) {
+            const previous = mounted.get(box);
+            mounted.set(box, ctl);
+            previous?.stop();
+        }
+        if (ctl.stopped || parent?.aborted) { stop(); ctl.ready = Promise.resolve(null); }
+        else {
+            parent?.addEventListener('abort', stop, { once: true });
+            ctl.ready = next();
+        }
         return ctl;
     }
 
     // ── Built-in techs: the ones every browser has ──
     function videoTech(type) {
         return {
-            canPlay: (o, env) => type === 'hls' ? (env.video('application/vnd.apple.mpegurl') || env.hlsjs) : env.video(o.mime || 'video/mp4'),
-            play: (box, o) => new Promise((resolve, reject) => {
+            canPlay: (o, env) => (o.delivery === undefined || o.delivery === 'direct') && /^https?:\/\//.test(o.url)
+                && (type === 'hls' ? (env.video('application/vnd.apple.mpegurl') || env.hlsjs) : env.video(o.mime || 'video/mp4')),
+            play: (box, o, { signal }) => new Promise((resolve, reject) => {
                 const doc = box.ownerDocument;
                 const v = doc.createElement('video');
                 v.playsInline = true; v.autoplay = true; v.muted = true; v.controls = false;
-                let hls = null;
-                const fail = () => { cleanup(); reject(new Error(type + ' could not start')); };
-                const ok = () => { v.removeEventListener('error', fail); resolve({ element: v, capabilities: { seek: true, volume: true, clock: 'media' }, stop: cleanup, on: (ev, fn) => { if (ev === 'failed') v.addEventListener('error', fn); } }); };
-                function cleanup() { try { if (hls) hls.destroy(); } catch { /* */ } v.removeAttribute('src'); try { v.load(); } catch { /* */ } v.remove(); }
-                v.addEventListener('loadeddata', ok, { once: true });
-                v.addEventListener('error', fail, { once: true });
-                box.appendChild(v);
-                const win = doc.defaultView;
-                if (type === 'hls' && !v.canPlayType('application/vnd.apple.mpegurl') && win && win.Hls) {
-                    hls = new win.Hls({ lowLatencyMode: o.latency_class !== 'standard' });
-                    hls.on(win.Hls.Events.ERROR, (_e, d) => { if (d && d.fatal) fail(); });
-                    hls.loadSource(o.url); hls.attachMedia(v);
-                } else v.src = o.url;
+                let hls = null, hlsError = null, started = false, failed = false, closed = false;
+                const listeners = new Set();
+                function cleanup() {
+                    if (closed) return;
+                    closed = true;
+                    signal.removeEventListener('abort', cancel);
+                    v.removeEventListener('loadeddata', ready);
+                    v.removeEventListener('error', fail);
+                    listeners.clear();
+                    if (hls) {
+                        try { if (hlsError) hls.off?.(hlsError, onHlsError); } catch { /* */ }
+                        try { hls.destroy(); } catch { /* */ }
+                    }
+                    v.removeAttribute('src');
+                    try { v.load(); } catch { /* */ }
+                    v.remove();
+                }
+                function cancel() {
+                    cleanup();
+                    if (!started) reject(new Error(type + ' opening cancelled'));
+                }
+                function fail() {
+                    if (closed) return;
+                    failed = true;
+                    const notify = [...listeners];
+                    cleanup();
+                    if (!started) reject(new Error(type + ' could not start'));
+                    else for (const fn of notify) fn();
+                }
+                function onHlsError(_event, data) { if (data?.fatal) fail(); }
+                function ready() {
+                    if (closed || started) return;
+                    started = true;
+                    resolve({
+                        element: v, capabilities: { seek: true, volume: true, clock: 'media' }, stop: cleanup,
+                        on(event, fn) {
+                            if (event !== 'failed') return;
+                            if (failed) fn(); // fatal between loadeddata and the controller attaching
+                            else if (!closed) listeners.add(fn);
+                            return () => listeners.delete(fn);
+                        },
+                    });
+                }
+                if (signal.aborted) { cancel(); return; }
+                signal.addEventListener('abort', cancel, { once: true });
+                v.addEventListener('loadeddata', ready, { once: true });
+                v.addEventListener('error', fail);
+                try {
+                    box.appendChild(v);
+                    const win = doc.defaultView;
+                    if (type === 'hls' && !v.canPlayType('application/vnd.apple.mpegurl') && win?.Hls) {
+                        hls = new win.Hls({ lowLatencyMode: o.latency_class !== 'standard' });
+                        hlsError = win.Hls.Events.ERROR;
+                        hls.on(hlsError, onHlsError);
+                        hls.loadSource(o.url);
+                        if (!closed) hls.attachMedia(v);
+                    } else v.src = o.url;
+                } catch (err) { if (started) fail(); else { cleanup(); reject(err); } }
             }),
         };
     }
