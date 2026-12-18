@@ -3726,9 +3726,10 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
                 // From the button's centre to the pill's right end: the same orb, moving into the menu. When the pressed
                 // button flies into its tab instead, the orb is simply there as the close X.
                 const home = barButtonCentre();
-                // 4.411.0: into the doors' end (the first row), a 40 px close.
-                const dr = el.querySelector('.ovs-starttabs:not([hidden]) .ovs-tab') || el.querySelector('.ovs-bar'), br = dr ? dr.getBoundingClientRect() : null;
-                const tx = innerWidth - 10 - 20, ty = br && br.height ? br.top + br.height / 2 : 32;
+                // 4.411.0: into the doors' end (the first row), a 40 px close. Use the untransformed layout box: the
+                // door's own rect carries the ovs-door-in animation's -10 px / .94 scale while the menu opens.
+                const rb = orbRowBox();
+                const tx = innerWidth - 10 - 20, ty = rb ? rb.top + rb.height / 2 : 32;
                 orbEl.style.setProperty('--orb-size', '40px');
                 orbEl.style.setProperty('--orb-x', `${Math.round(tx - 20)}px`); orbEl.style.setProperty('--orb-y', `${Math.round(ty - 20)}px`);
                 settleOrb();
@@ -3874,6 +3875,31 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         }
         return null;
     }
+    /**
+     * The untransformed layout box of the row the close sits on: the doors row's first tab (or the bar without
+     * doors). getBoundingClientRect on the tab carries the ovs-door-in animation's translate -10 px / scale .94
+     * while the menu opens, which made placeOrb put the orb 1 px above the viewport on a slower (macOS) runner.
+     * The row itself is not animated: use its layout top/padding and the tab's untransformed offset height.
+     */
+    function orbRowBox() {
+        const doorsRow = el.querySelector('.ovs-starttabs:not([hidden])');
+        const doorEl = doorsRow && doorsRow.querySelector('.ovs-tab');
+        if (doorEl) {
+            const rr = doorsRow.getBoundingClientRect(), cs = getComputedStyle(doorsRow);
+            const top = rr.top + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
+            const height = doorEl.offsetHeight || parseFloat(getComputedStyle(doorEl).height) || 0;
+            if (height) return { top, height };
+        }
+        const bar = el.querySelector('.ovs-bar'); if (!bar) return null;
+        const height = bar.offsetHeight || 0; if (!height) return null;
+        const panel = el.querySelector('.ovs-panel');
+        if (panel) {
+            const pr = panel.getBoundingClientRect(), ps = getComputedStyle(panel), bs = getComputedStyle(bar);
+            return { top: pr.top + (parseFloat(ps.borderTopWidth) || 0) + (parseFloat(ps.paddingTop) || 0) + (parseFloat(bs.marginTop) || 0), height };
+        }
+        const r = bar.getBoundingClientRect();
+        return r.height ? { top: r.top, height: r.height } : null;
+    }
     /** The close sits beside the search field, centred on it and as tall as it (4.248.0; the owner, 11-14: "the close
      *  button's offset … more consistent with the search input"). Measured again once the sheet has slid in and when the
      *  window changes, never only at the first frame (the field was still moving then). */
@@ -3881,10 +3907,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
     function placeOrb() {
         if (!orbEl || !el || !el.classList.contains('is-open') || !phoneSheet()) return;
         // 4.411.0: the close sits at the end of the doors, the first row (the box under them when no doors show), 40 px.
-        const doorsRow = el.querySelector('.ovs-starttabs:not([hidden])');
-        const doorEl = doorsRow && doorsRow.querySelector('.ovs-tab');
-        const bar = doorEl || el.querySelector('.ovs-bar'); if (!bar) return;
-        const r = bar.getBoundingClientRect(); if (!r.height) return;
+        const rb = orbRowBox(); if (!rb) return;
         const size = 40;
         orbEl.style.setProperty('--orb-size', `${size}px`);
         el.style.setProperty('--ovs-orb-room', `${size + 6}px`);
@@ -3896,7 +3919,7 @@ html[data-ov-motion=off] .ovs-youpanel { animation: none; }
         // would move the close into the doors.
         if (tabs) { const t = tabs.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(tabs).paddingLeft) || 0; if (t.width) right = t.right - pad; }
         orbEl.style.setProperty('--orb-x', `${Math.round(Math.min(innerWidth - size - 4, right - size))}px`);
-        orbEl.style.setProperty('--orb-y', `${Math.round(r.top + (r.height - size) / 2)}px`);
+        orbEl.style.setProperty('--orb-y', `${Math.round(rb.top + (rb.height - size) / 2)}px`);
     }
     function settleOrb() {
         [140, 360, 700].forEach((t) => setTimeout(placeOrb, t));

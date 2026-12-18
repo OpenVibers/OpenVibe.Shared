@@ -49,7 +49,15 @@ const BUTTON = `(() => { const b = innerWidth <= 640 ? document.querySelector('.
 async function openMenu(p) {
     await p.evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true })); 1');
     for (let i = 0; i < 50 && !(await p.evaluate('!!document.querySelector(".ovs.is-open .ovs-input")')); i++) await wait(100);
-    await wait(450);   // the phone's reveal animation
+    // Sample the close through the whole reveal/doors animation (about 500 ms): its placement must come from the
+    // untransformed layout box, never from an animated door's translated/scaled rect that can sit above the viewport.
+    const tops = [];
+    for (let i = 0; i < 10; i++) {
+        await wait(50);
+        const top = await p.evaluate(`(() => { const b = document.querySelector('.ovs.is-open .ovs-orb'); return b ? b.getBoundingClientRect().top : null; })()`);
+        if (top != null) tops.push(top);
+    }
+    return tops;
 }
 
 (async () => {
@@ -62,7 +70,8 @@ async function openMenu(p) {
         const p = await h.openPage(browser, context, { width: 390, height: 844 });
         await p.goto(`${base}/`, { maxMs: 5000 });
         await wait(200);
-        await openMenu(p);
+        const tops = await openMenu(p);
+        assert.ok(tops.length && tops.every((t) => t >= 0), `the close never measures above the viewport while the menu opens: ${JSON.stringify(tops)}`);
         const x = await p.evaluate(BUTTON);
         assert.ok(x && x.shown, 'the close button shows on a phone');
         await eventually(async () => assert.strictEqual(await p.evaluate('document.body.style.position'), 'fixed', 'the menu locks the page without moving it'));
