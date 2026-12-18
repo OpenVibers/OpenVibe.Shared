@@ -247,14 +247,24 @@
      * ({at|at_ms|from_ms, title|label}) become chapter markers. Duplicates (same moment, kind and
      * label) collapse; everything unreadable is dropped.
      */
+    // A marker timestamp field, validated BEFORE conversion (03:51): +null and +'' are
+    // both 0, which used to invent a phantom marker at 0 and mask a valid at_ms. Real
+    // zero is a real moment and survives.
+    function markerAtField(v) {
+        if (v == null || v === '' || typeof v === 'boolean') return NaN;
+        const n = +v;
+        return Number.isFinite(n) ? n : NaN;
+    }
+
     function normMarkers(timeline) {
         const t = timeline || {};
         const start = segments(t).start;
         const one = (m, kindDflt) => {
             if (!m || typeof m !== 'object') return null;
-            let at = Number.isFinite(+m.at) ? +m.at : NaN;
+            let at = markerAtField(m.at);
             if (!Number.isFinite(at)) {
-                const elv = Number.isFinite(+m.at_ms) ? +m.at_ms : (Number.isFinite(+m.from_ms) ? +m.from_ms : NaN);
+                let elv = markerAtField(m.at_ms);
+                if (!Number.isFinite(elv)) elv = markerAtField(m.from_ms);
                 if (Number.isFinite(elv)) at = start + elv;
             }
             if (!Number.isFinite(at)) return null;
@@ -305,7 +315,7 @@
         if (!Array.isArray(markers)) return [];
         let rows = _sortedMarkers.get(markers);
         if (!rows) {
-            rows = markers.filter((m) => m && Number.isFinite(+m.at)).sort((a, b) => +a.at - +b.at);
+            rows = markers.filter((m) => m && Number.isFinite(markerAtField(m.at))).sort((a, b) => +a.at - +b.at);
             _sortedMarkers.set(markers, rows);
         }
         return rows;

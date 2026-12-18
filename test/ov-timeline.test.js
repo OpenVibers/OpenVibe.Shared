@@ -50,6 +50,17 @@ assert.strictEqual(T.stepPlayable(seg, tl.markers, start, 1), start + 5 * min, '
 assert.strictEqual(T.stepPlayable(seg, tl.markers, start + 5 * min, 1), start + 20 * min, 'parked on a moment, next moves past it (playable)');
 assert.strictEqual(T.stepPlayable(T.segments({ start, ranges: [] }), tl.markers, start, 1), null, 'empty ranges: no step lands anywhere');
 assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11 * min }, { at: start + 11.5 * min }], start + 10 * min, 1), start + 12 * min, 'markers pinning to the current gap edge are skipped to the next playable landing');
+
+// Marker field validation (03:51): at:null is NOT a phantom marker at 0, a valid at_ms
+// still lands when `at` is absent, and a real zero survives.
+const messy = T.normMarkers({ start, markers: [
+    { at: null, label: 'ghost' },
+    { at: null, at_ms: 300000, label: 'real' },
+    { at: 0, label: 'zero' },
+    { at: '', label: 'empty' },
+] });
+assert.deepStrictEqual(messy.map((m) => [m.at, m.label]), [[0, 'zero'], [start + 300000, 'real']], 'null/empty at never becomes 0; at_ms rescues a null at; real zero kept');
+assert.strictEqual(T.stepMarker([{ at: null, label: 'ghost' }, { at: start + 300000, label: 'real' }], 0, 1).label, 'real', 'stepping never lands on the phantom');
 assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 29 * min, 1), start + 30 * min, 'a tail marker steps to the live edge');
 assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 30 * min, 1), null, 'a tail marker at the live edge moves nowhere');
 assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11 * min }], start + 12 * min, -1), start + 10 * min, 'prev into the gap lands on its near edge');
