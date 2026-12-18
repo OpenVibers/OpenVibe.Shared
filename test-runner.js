@@ -132,11 +132,14 @@ async function run(opts = {}) {
     // A file the caller marks as worth a second try (browser tests on a slow machine) gets one.
     const runFile = async (file) => {
         // OV_TEST_CACHE=record (CI on main): run everything, keep the passes for branches to start from.
-        if (cache && env.OV_TEST_CACHE !== 'record' && cache.lookup(file)) return { file, ok: true, state: 'pass', skips: [], code: 0, ms: 0, output: '', cached: true };
-        const t = cache ? cache.traced(cfg, file) : null;
+        // From the dot's review (12-18): the cache can only skip a verified pass; any error in it runs the test normally,
+        // and nothing it writes can change a result.
+        const safely = (fn, fallback) => { try { return fn(); } catch (err) { log(`test cache: ${file}: ${err.message}`); return fallback; } };
+        if (cache && env.OV_TEST_CACHE !== 'record' && safely(() => cache.lookup(file), null)) return { file, ok: true, state: 'pass', skips: [], code: 0, ms: 0, output: '', cached: true };
+        const t = cache ? safely(() => cache.traced(cfg, file), null) : null;
         let r = await runOne(file, t ? t.cfg : cfg);
         if (t) {
-            const why = cache.store(file, r, t.out);
+            const why = safely(() => cache.store(file, r, t.out), 'not stored');
             if (why && r.state === 'pass') r = { ...r, uncached: why };
         }
         if (r.state === 'fail' && opts.retry && opts.retry.test(file)) {
