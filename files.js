@@ -40,6 +40,7 @@ const BROWSER = Object.freeze([
     'dock-timeline.js',     // the Dock's one timeline (A6); dock.js loads it with the Agent panel
     'account-switcher.js',
     'user-card.js',
+    'usernames.js',         // opt-in ASCII spelling and structured mention helpers
     'ov-user.js',           // public user-card read and opt-in mention/avatar hook; plain kit markup
     'ov-mark.js',           // the OV brand mark drop-in
     'ov-icon-picker.js',    // pick an icon from the glyphs: input[data-ov-icon-picker] (4.366.0; served from 4.366.1)

@@ -39,6 +39,15 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
+
     const CSS_REV = { 'search.css': '9308ccf54bb4' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
@@ -154,7 +163,7 @@
             try { const list = [q, ...recent.local().filter((x) => !sameText(x, q))].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
             if (!signedIn()) return;
             if (mine && Array.isArray(mine.searches)) mine.searches = [q, ...mine.searches.filter((x) => !sameText(x, q))].slice(0, 8);
-            try { sessionStorage.removeItem(historyKey()); } catch { /* */ }
+            try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
             try {
                 fetch(historyApi(), { method: 'POST', credentials: 'omit', keepalive: true, headers: { Authorization: `Bearer ${ctx.token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({ type: 'search', service: 'search', title: String(q).slice(0, 200), url: `${API}/?q=${encodeURIComponent(String(q).slice(0, 200))}` }) }).catch(() => {});
@@ -164,7 +173,7 @@
             try { localStorage.removeItem(RECENT_KEY); } catch { /* */ }
             if (!signedIn()) return;
             if (mine) mine.searches = [];
-            try { sessionStorage.removeItem(historyKey()); } catch { /* */ }
+            try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
             try { fetch(historyApi('/type/search'), { method: 'DELETE', credentials: 'omit', headers: { Authorization: `Bearer ${ctx.token}` } }).catch(() => {}); } catch { /* */ }
         },
     };
@@ -206,7 +215,11 @@
     const useOf = (id) => { const s = mine && mine.services.find((x) => x.service === id); return s ? s.count : 0; };
 
     /** The person's history: one request per opening, kept two minutes (signed in only; anonymous sessions keep none). */
-    function historyKey() { return `ov_hist3:${(ctx && ctx.user && (ctx.user.id || ctx.user.username)) || ''}`; }
+    function historyKey(u = ctx?.user) {
+        const sub = u?.subject_id || u?.subject?.id || u?.subject;
+        if (typeof sub === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(sub)) return 'ov_hist4:' + sub;
+        return u?.id != null && /^[0-9]+$/.test(String(u.id)) ? 'ov_hist4:id:' + u.id : null;
+    }
     /**
      * 4.292.0 (the owner, 11-17: "The history tab no longer loads"): a page open longer than its access token lives (an
      * hour) sent the Network a token it refused (401), and History said "Nothing here yet". A refused token is now
@@ -217,6 +230,7 @@
         if (!N || typeof N.refreshAuth !== 'function') return false;
         try { await N.refreshAuth(); } catch { return false; }
         const s = N.session;
+        if (s?.user && (!historyKey() || historyKey(s.user) !== historyKey())) return false;
         if (s && s.token && s.token !== ctx.token) { ctx.token = s.token; return true; }
         return false;
     }
@@ -230,17 +244,19 @@
     function moreHistory() {
         if (historyMore) return historyMore;
         if (!signedIn() || !mine || !mine.cursor) return Promise.resolve([]);
+        const account = historyKey(), page = mine;
         historyMore = (async () => {
             const read = () => fetch(historyApi(`?limit=40&cursor=${encodeURIComponent(mine.cursor)}`), { headers: { Authorization: `Bearer ${ctx.token}` }, credentials: 'omit' });
             let r = await read();
             if (r.status === 401 && await freshToken()) r = await read();
             if (!r.ok) return [];
             const j = await r.json();
+            if (account !== historyKey() || page !== mine) return [];
             const known = new Set(mine.items.map((x) => x.url));
             const fresh = placesOf(j).filter((x) => { if (known.has(x.url)) return false; known.add(x.url); return true; });
             mine.items.push(...fresh);
             mine.cursor = typeof j.next_cursor === 'string' ? j.next_cursor : null;
-            try { sessionStorage.setItem(historyKey(), JSON.stringify({ at: Date.now(), data: mine })); } catch { /* */ }
+            try { if (account) sessionStorage.setItem(account, JSON.stringify({ at: Date.now(), data: mine })); } catch { /* */ }
             const rows = fresh.map(backRow);
             rows.end = !mine.cursor;   // the account's history has no page after this one
             return rows;
@@ -250,7 +266,7 @@
     async function loadHistory() {
         if (!signedIn()) return null;
         const key = historyKey();
-        try { const c = JSON.parse(sessionStorage.getItem(key) || 'null'); if (c && Date.now() - c.at < 120000) { historyFailed = false; return c.data; } } catch { /* */ }
+        try { const c = key && JSON.parse(sessionStorage.getItem(key) || 'null'); if (c && Date.now() - c.at < 120000) { historyFailed = false; return c.data; } } catch { /* */ }
         try {
             // The places, and the account's own recent searches (4.252.0), side by side.
             const read = () => {
@@ -270,7 +286,8 @@
                 cursor: typeof j.next_cursor === 'string' ? j.next_cursor : null,
                 services: (j.services || []).map((s) => ({ service: String(s.service || ''), count: Number(s.count) || 0 })),
             };
-            try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* */ }
+            if (key !== historyKey()) return null;
+            try { if (key) sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* */ }
             return data;
         } catch { historyFailed = true; return null; }
     }
@@ -1658,14 +1675,14 @@
         const meEl = document.createElement('span'); meEl.className = 'ovs-lead-me';
         const face = document.createElement('span'); face.className = 'ovs-lead-face';
         const pic = /^https:\/\//.test(String(u.avatar_url || '')) ? u.avatar_url : '';
-        const letter = String(u.display_name || u.username || '?').trim().charAt(0).toUpperCase() || '?';
+        const letter = String(ovAccountLabel(u) || '?').trim().charAt(0).toUpperCase() || '?';
         if (pic) { const img = document.createElement('img'); img.alt = ''; img.src = pic; img.decoding = 'async'; img.onerror = () => { img.remove(); face.textContent = letter; }; face.appendChild(img); }
         else face.textContent = letter;
         const dot = document.createElement('i'); dot.className = 'ovs-lead-on'; dot.setAttribute('aria-hidden', 'true');
         meEl.append(face, dot);
         lead.append(meEl);
         lead.tabIndex = 0; lead.removeAttribute('aria-hidden');
-        const name = u.display_name || u.username || 'You';
+        const name = ovAccountLabel(u) || 'You';
         lead.setAttribute('aria-label', `${name}: your account and display`);
         lead.setAttribute('aria-expanded', String(!!(el && el.classList.contains('ovs-you-open'))));
         lead.setAttribute('data-ov-tip', 'My');
@@ -2458,7 +2475,7 @@
             }));
         }
         if (gone.length && mine && Array.isArray(mine.items)) { const g = new Set(gone); mine.items = mine.items.filter((h) => !g.has(String(h.id))); }
-        try { sessionStorage.removeItem(historyKey()); } catch { /* */ }
+        try { if (historyKey()) sessionStorage.removeItem(historyKey()); } catch { /* */ }
         return gone;
     }
     // Which of You's tabs shows (4.284.0): the box searches inside it, Alerts and History as Apps already did. (Declared
@@ -2987,9 +3004,10 @@
                 // From the button's centre to the pill's right end: the same orb, moving into the menu. When the pressed
                 // button flies into its tab instead, the orb is simply there as the close X.
                 const home = barButtonCentre();
-                // 4.411.0: into the doors' end (the first row), a 40 px close.
-                const dr = el.querySelector('.ovs-starttabs:not([hidden]) .ovs-tab') || el.querySelector('.ovs-bar'), br = dr ? dr.getBoundingClientRect() : null;
-                const tx = innerWidth - 10 - 20, ty = br && br.height ? br.top + br.height / 2 : 32;
+                // 4.411.0: into the doors' end (the first row), a 40 px close. Use the untransformed layout box: the
+                // door's own rect carries the ovs-door-in animation's -10 px / .94 scale while the menu opens.
+                const rb = orbRowBox();
+                const tx = innerWidth - 10 - 20, ty = rb ? rb.top + rb.height / 2 : 32;
                 orbEl.style.setProperty('--orb-size', '40px');
                 orbEl.style.setProperty('--orb-x', `${Math.round(tx - 20)}px`); orbEl.style.setProperty('--orb-y', `${Math.round(ty - 20)}px`);
                 settleOrb();
@@ -3135,6 +3153,31 @@
         }
         return null;
     }
+    /**
+     * The untransformed layout box of the row the close sits on: the doors row's first tab (or the bar without
+     * doors). getBoundingClientRect on the tab carries the ovs-door-in animation's translate -10 px / scale .94
+     * while the menu opens, which made placeOrb put the orb 1 px above the viewport on a slower (macOS) runner.
+     * The row itself is not animated: use its layout top/padding and the tab's untransformed offset height.
+     */
+    function orbRowBox() {
+        const doorsRow = el.querySelector('.ovs-starttabs:not([hidden])');
+        const doorEl = doorsRow && doorsRow.querySelector('.ovs-tab');
+        if (doorEl) {
+            const rr = doorsRow.getBoundingClientRect(), cs = getComputedStyle(doorsRow);
+            const top = rr.top + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
+            const height = doorEl.offsetHeight || parseFloat(getComputedStyle(doorEl).height) || 0;
+            if (height) return { top, height };
+        }
+        const bar = el.querySelector('.ovs-bar'); if (!bar) return null;
+        const height = bar.offsetHeight || 0; if (!height) return null;
+        const panel = el.querySelector('.ovs-panel');
+        if (panel) {
+            const pr = panel.getBoundingClientRect(), ps = getComputedStyle(panel), bs = getComputedStyle(bar);
+            return { top: pr.top + (parseFloat(ps.borderTopWidth) || 0) + (parseFloat(ps.paddingTop) || 0) + (parseFloat(bs.marginTop) || 0), height };
+        }
+        const r = bar.getBoundingClientRect();
+        return r.height ? { top: r.top, height: r.height } : null;
+    }
     /** The close sits beside the search field, centred on it and as tall as it (4.248.0; the owner, 11-14: "the close
      *  button's offset … more consistent with the search input"). Measured again once the sheet has slid in and when the
      *  window changes, never only at the first frame (the field was still moving then). */
@@ -3142,10 +3185,7 @@
     function placeOrb() {
         if (!orbEl || !el || !el.classList.contains('is-open') || !phoneSheet()) return;
         // 4.411.0: the close sits at the end of the doors, the first row (the box under them when no doors show), 40 px.
-        const doorsRow = el.querySelector('.ovs-starttabs:not([hidden])');
-        const doorEl = doorsRow && doorsRow.querySelector('.ovs-tab');
-        const bar = doorEl || el.querySelector('.ovs-bar'); if (!bar) return;
-        const r = bar.getBoundingClientRect(); if (!r.height) return;
+        const rb = orbRowBox(); if (!rb) return;
         const size = 40;
         orbEl.style.setProperty('--orb-size', `${size}px`);
         el.style.setProperty('--ovs-orb-room', `${size + 6}px`);
@@ -3157,7 +3197,7 @@
         // would move the close into the doors.
         if (tabs) { const t = tabs.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(tabs).paddingLeft) || 0; if (t.width) right = t.right - pad; }
         orbEl.style.setProperty('--orb-x', `${Math.round(Math.min(innerWidth - size - 4, right - size))}px`);
-        orbEl.style.setProperty('--orb-y', `${Math.round(r.top + (r.height - size) / 2)}px`);
+        orbEl.style.setProperty('--orb-y', `${Math.round(rb.top + (rb.height - size) / 2)}px`);
     }
     function settleOrb() {
         [140, 360, 700].forEach((t) => setTimeout(placeOrb, t));

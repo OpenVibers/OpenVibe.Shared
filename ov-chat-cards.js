@@ -22,6 +22,15 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
+
     const CSS_REV = { 'ov-chat-cards.css': '6d5fd552ed1c' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
@@ -67,7 +76,7 @@
         const at = atOf(m);
         if (meta && meta.widget && typeof meta.widget.html === 'string' && meta.widget.html.length <= 65536) {
             return { kind: 'widget', id: m.id, at, html: meta.widget.html, height: Math.max(80, Math.min(640, Number(meta.widget.height) || 240)),
-                title: String(meta.widget.title || 'A widget').slice(0, 80), by: String(m.display_name || m.username || 'Someone').slice(0, 40) };
+                title: String(meta.widget.title || 'A widget').slice(0, 80), by: String(ovAccountLabel(m) || 'Someone').slice(0, 40) };
         }
         if (m.message_type && m.message_type !== 'system' && !(meta && (meta.kind === 'live_link' || meta.rundown_episode))) return null;
         const live = text.match(LIVE_RE);

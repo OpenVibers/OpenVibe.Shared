@@ -21,7 +21,7 @@ const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 </script>
 <script src="/shared/navbar.js" defer></script></head><body><div id="navbar-mount"></div>
 <main style="padding:20px"><a id="near" href="/next">Next page</a> <a id="out" href="/logout">Sign out</a></main>
-<script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: { id: 'u1', username: 'ada', display_name: 'Ada' }, token: 'tok-1', links: [{ label: 'Home', href: '/' }], countViews: false, notifications: false }); });</script>
+<script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} window.__ada = { id: 'u1', username: 'ada', display_name: 'Ada', subject: 'usr_00000000000000000000000001', identity_version: 1 }; OpenVibeNavbar.init({ service: 'site', user: window.__ada, token: 'tok-1', links: [{ label: 'Home', href: '/' }], countViews: false, notifications: false }); });</script>
 </body></html>`;
 
 const server = http.createServer((req, res) => {
@@ -48,9 +48,23 @@ const server = http.createServer((req, res) => {
         await wait(400);
         await p.evaluate("window.__bar = document.querySelector('.openvibe-navbar'); window.__mark = document.querySelector('.openvibe-navbar-brand .ov-mark'); true");
         // The same person again: the same bar.
-        await p.evaluate("OpenVibeNavbar.setUser({ id: 'u1', username: 'ada', display_name: 'Ada' }, 'tok-1'); true");
+        await p.evaluate("OpenVibeNavbar.setUser({ ...window.__ada }, 'tok-1'); true");
         // A redraw would happen at once (render is synchronous): the same element, still, after the call returns.
         assert.strictEqual(await p.evaluate("document.querySelector('.openvibe-navbar') === window.__bar"), true, 'the same person: the bar is not drawn again');
+        const myLabel = "document.querySelector('#openvibe-user-dropdown .info .name')";
+        const meLink = await p.evaluate(`${myLabel}.getAttribute('href')`);
+        await p.evaluate("document.dispatchEvent(new CustomEvent('ov:username-changed', { detail: { subject_id: window.__ada.subject, username: 'ada', display_name: 'aDA', identity_version: 2 } })); true");
+        assert.strictEqual(await p.evaluate(`${myLabel}.textContent`), 'aDA', 'case-only edits repaint the active account name');
+        assert.strictEqual(await p.evaluate(`${myLabel}.getAttribute('href')`), meLink, 'a case-only edit preserves the profile link');
+        await p.evaluate("OpenVibeNavbar.setUser({ ...window.__ada }, 'tok-1'); true");
+        assert.strictEqual(await p.evaluate(`${myLabel}.textContent`), 'aDA', 'a delayed older session cannot revert the spelling');
+        const setOther = (display) => p.evaluate(`localStorage.setItem('openvibe_accounts', JSON.stringify([{ id: 'u3', username: 'other', display_name: ${JSON.stringify(display)} }])); OpenVibeNavbar.setUser({ ...window.__ada }, 'tok-1'); true`);
+        const otherLabel = "document.querySelector('#openvibe-user-dropdown .account-item:not(.ud-anon) span').textContent";
+        await setOther('Other');
+        assert.strictEqual(await p.evaluate(otherLabel), 'Other');
+        await setOther('oTHER');
+        assert.strictEqual(await p.evaluate(otherLabel), 'oTHER', 'a remembered account with the same ID also repaints');
+        await p.evaluate("window.__bar = document.querySelector('.openvibe-navbar'); true");
         // Another person: a new bar, the same mark.
         await p.evaluate("OpenVibeNavbar.setUser({ id: 'u2', username: 'grace', display_name: 'Grace' }, 'tok-2'); true");
         await until(p, "document.querySelector('.openvibe-navbar') !== window.__bar", 'a new bar for another person');

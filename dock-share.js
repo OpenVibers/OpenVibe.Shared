@@ -53,7 +53,7 @@
         to.addEventListener('submit', async (e) => {
             e.preventDefault();
             const want = name.value.trim().replace(/^@/, '');
-            if (want.length < 2 || busy) return;
+            if (!/^[A-Za-z0-9_]{3,24}$/.test(want) || busy) return;
             busy = true; next.disabled = true; err.hidden = true;
             try {
                 const found = (await chatCall(`/api/dm/users/search?q=${encodeURIComponent(want)}`)).users || [];
@@ -63,7 +63,10 @@
                     err.hidden = false;
                     return;
                 }
-                const made = await chatCall('/api/dm/conversations', { method: 'POST', body: JSON.stringify({ user_ids: [exact.id] }) });
+                const sub = exact.subject_id || exact.subject;
+                if (sub && (typeof sub !== 'string' || !/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(sub))) throw new Error('Unknown account');
+                if (!sub && exact.id == null) throw new Error('Unknown account');
+                const made = await chatCall('/api/dm/conversations', { method: 'POST', body: JSON.stringify(sub ? { subject_ids: [sub] } : { user_ids: [exact.id] }) });
                 const id = (made.conversation && made.conversation.id) || made.id;
                 if (!id) throw new Error('no conversation');
                 await open(id);
