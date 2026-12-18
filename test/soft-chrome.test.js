@@ -52,7 +52,9 @@ const server = http.createServer((req, res) => {
     const incoming = /^\/shared\/(two|slow|incoming-off)\/soft\.css$/.exec(u.pathname);
     if (incoming) {
         // Cold incoming opt-in CSS. The outgoing document cannot prime this distinct, no-store path.
-        return setTimeout(() => { res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'no-store' }); res.end(softCss); }, incoming[1] === 'slow' ? 1600 : 550);
+        // The cold sheet comes 250 ms late (12-18: 550 ms against soft.js's 1000 ms limit failed about one run in five,
+        // alone and on CI, and kept Shared main red); the arriving page still paints sooner, so the wait is proven.
+        return setTimeout(() => { res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'no-store' }); res.end(softCss); }, incoming[1] === 'slow' ? 1600 : 250);
     }
     res.writeHead(404); return res.end();
 });

@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.467.0 — 2026-12-18
+
+- M60: feed items may carry an image thumbnail (#835)
+- Shared 4.467.0: placeholders read on every theme (#839)
+- Shared 4.470.0: share cards say what OpenVibe is now, with OpenVibe.<Site> domains (#843)
+- Avatars by subject; no bare @ on display names; no person read from an href (#840)
+- Shared 4.468.0: one stream player core (ov-stream-player.js) (#841)
+- wallet-chrome fixture: allow openvibe.network images (the canonical avatar) (#847)
+- Keep agent session replays responsive by filtering incrementally and batching Follow (#806)
+- test-runner: Chrome test files 2-3 at once on a big machine (Shared CI 28 min → ~10) (#848)
+
 ## 4.466.0 — 2026-12-17
 
 - **After review (12-18):** the player's stall guard counts only real playback as progress (its own steps no longer

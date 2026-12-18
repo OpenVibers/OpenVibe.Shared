@@ -50,7 +50,10 @@ const text = (kind, site) => legal.build(kind, site).sections.map(([h, html]) =>
 // The older profiles read as before.
 {
     assert.match(text('terms', { host: 'x.openvibe.tools', name: 'X', profile: 'info' }), /This site is not open yet/);
-    assert.match(text('privacy', { host: 'openvibe.tools', name: 'OpenVibe.Tools', profile: 'tools' }), /deleted automatically/);
+    const toolsPrivacy = text('privacy', { host: 'openvibe.tools', name: 'OpenVibe.Tools', profile: 'tools' });
+    assert.match(toolsPrivacy, /normally expire after one hour for visitors and 24 hours for signed-in users/);
+    assert.match(toolsPrivacy, /referenced are kept until you remove the reference/);
+    assert.match(toolsPrivacy, /retention hold or whose media deletion is still failing are kept longer and retried by the pruner/);
     const dmca = text('dmca', { host: 'openvibe.tools', name: 'OpenVibe.Tools', profile: 'tools' });
     assert.match(dmca, /normally expire after one hour for visitors and 24 hours for signed-in users/, 'the DMCA page gives the tools retention periods, not "within hours"');
     assert.match(dmca, /referenced are kept until you remove the reference/, 'the DMCA page carries the referenced retention exception');
