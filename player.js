@@ -58,6 +58,65 @@
     const VOLUME_KEY = 'ov-player-volume';
     const DESCRIPTIONS_KEY = 'ov-player-descriptions';
 
+
+    /** Where to step a stalled video to: forward by `step` inside the buffered range it is in (keeping 0.3 s of buffer),
+     *  or to the start of the next range when it sits in a gap just before one. Null when there is nothing to step to. */
+    function stallTarget(buffered, t, step) {
+        if (!buffered) return null;
+        for (let k = 0; k < buffered.length; k++) {
+            const a = buffered.start(k), b = buffered.end(k);
+            if (a <= t + 0.05 && b > t) return b - t > step + 0.3 ? t + step : null;
+            if (a > t && a - t < 10) return a + 0.05;
+        }
+        return null;
+    }
+
+    /** The stalled-video guard (4.466.0): when the video should be moving, is not, and the buffer runs on past it, step
+     *  over the spot, a little further each time (0.25, 1, 2, 4, 8 s), then leave it to the browser. Its own steps never
+     *  count as progress (the dot's review, 12-18: they reset the budget, 14 seeks in a fixture); a seek someone else
+     *  makes starts a fresh budget; it never steps past the end of a #t=a,b clip or of the video. */
+    const STALL_STEPS = [0.25, 1, 2, 4, 8];
+    function stallGuard(video, now = () => Date.now()) {
+        let at = -1, since = 0, nudges = 0, target = -1, ours = false;
+        const sourceOf = () => String(video.currentSrc || video.src || '');
+        let source = sourceOf();
+        const restart = () => { at = -1; since = 0; nudges = 0; target = -1; ours = false; };
+        const syncSource = () => {
+            const next = sourceOf();
+            // currentSrc can briefly be empty at 'emptied'. Only a different URL gets a new recovery budget.
+            if (next && next !== source) { source = next; restart(); }
+        };
+        const endOf = () => {
+            const fragment = source.split('#', 2)[1] || '';
+            const m = /(?:^|&)t=[^,&]*,([\d.]+)/.exec(fragment);
+            const clip = m ? parseFloat(m[1]) : Infinity;
+            return Math.min(Number.isFinite(clip) ? clip : Infinity, Number.isFinite(video.duration) ? video.duration : Infinity);
+        };
+        return {
+            /** A 'seeking' event: ours is expected; anyone else's (a person on the bar, a chapter link) starts over. */
+            seeking() { syncSource(); if (ours) { ours = false; return; } restart(); },
+            reset() { syncSource(); at = -1; since = 0; },
+            tick() {
+                syncSource();
+                if (video.paused || video.ended || video.seeking) { at = -1; since = 0; return false; }
+                ours = false;
+                const t = video.currentTime;
+                if (t !== at) {
+                    // Progress is playback past the last step, never the step itself.
+                    if (at >= 0 && t > at && (target < 0 || t > target + 0.5)) { nudges = 0; target = -1; }
+                    at = t; since = now();
+                    return false;
+                }
+                if (!since || now() - since < 2500 || nudges >= STALL_STEPS.length) return false;
+                const to = stallTarget(video.buffered, t, STALL_STEPS[nudges]);
+                if (to == null || to >= endOf() - 0.1) return false;
+                nudges += 1; since = now(); target = to; ours = true;
+                try { video.currentTime = to; } catch { ours = false; }
+                return true;
+            },
+        };
+    }
+
     function fmt(s) {
         if (!Number.isFinite(s) || s < 0) s = 0;
         s = Math.floor(s);
@@ -481,6 +540,7 @@
         function paintCaptions() {
             const t = captionTrack(video);
             ccBtn.hidden = !t;
+            if (ccBtn.hasAttribute('data-ov-caption-options')) return; // the overlay owns selected state
             ccBtn.classList.toggle('is-on', !!t && t.mode === 'showing');
             ccBtn.setAttribute('aria-pressed', t && t.mode === 'showing' ? 'true' : 'false');
         }
@@ -714,7 +774,11 @@
             else if (k === 'End' && e.target === scrub) api.seek(duration());
             else if (k === 'm' || k === 'M') api.toggleMute();
             else if (k === 'f' || k === 'F') api.toggleFullscreen();
-            else if (k === 'c' || k === 'C') api.toggleCaptions();
+            else if (k === 'c' || k === 'C') {
+                // One captions control: an attached overlay handles the shortcut too, even when this button is hidden.
+                const request = new window.Event('ov-player-captions-request', { cancelable: true });
+                if (ccBtn.dispatchEvent(request)) api.toggleCaptions();
+            }
             else if (k === 'd' || k === 'D') api.toggleDescriptions();
             else if (/^[0-9]$/.test(k)) api.seek(duration() * Number(k) / 10);
             else if (VOLUME_KEYS.test(k)) volumeKey(api, k);
@@ -739,6 +803,21 @@
         // bar: the owner, 12-05, "the controls never go away"); a pause shows the bar for good.
         video.addEventListener('seeked', () => { stopDescriptionSpeech(); describedText = null; adLine.textContent = ''; if (!soundKnown) playedFrom = video.currentTime || 0; });
         video.addEventListener('canplay', () => root.classList.remove('is-waiting'));
+        // 4.466.0 (12-17: a recording whose first video frame lasts 8 s left Firefox 162 at 0:00 under a spinner with the
+        // next 16 s already buffered): stallGuard steps over the spot while the video plays.
+        const stall = stallGuard(video);
+        let stallTimer = 0;
+        const stallStop = () => { if (stallTimer) { clearInterval(stallTimer); stallTimer = 0; } stall.reset(); };
+        video.addEventListener('seeking', () => stall.seeking());
+        video.addEventListener('play', () => {
+            if (stallTimer || typeof setInterval !== 'function') return;
+            stallTimer = setInterval(() => {
+                if (!video.isConnected || video.paused || video.ended) { stallStop(); return; }
+                stall.tick();
+            }, 500);
+            if (stallTimer && typeof stallTimer.unref === 'function') stallTimer.unref();
+        });
+        for (const e of ['pause', 'ended', 'emptied']) video.addEventListener(e, stallStop);
         // 4.317.0 (the owner's phone, 11-18: "This video could not be played" printed across the play button, "improve"):
         // a failed video is a card of its own over the picture: the sign, what happened in plain words (offline, or the
         // file), and Try again, which loads the source again. The big play button stands down while it shows.
