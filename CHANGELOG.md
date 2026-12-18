@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.468.0 — 2026-12-18
+
+- **One stream player core (`ov-stream-player.js`; plan-streaming-core-1218):** every page plays a stream the same way,
+  whatever it is. From a `streaming.offer@1` list (openvibe-contracts 0.475.0) it keeps what this device can play with a
+  registered tech, orders it (the server's order, the cheaper path at the same latency, the lower latency when asked),
+  falls back down the list when a tech fails to start or reports failure, never retries a failed tech and URL in the
+  page, and offers seek only where the offer has `dvr` and the tech can seek (a JSMPEG canvas cannot). It never
+  rewrites a URL. Built in: `mp4` and `hls` (native, or hls.js when present); sites register the rest (`register(name,
+  { canPlay, play })`). Tests: stream-player-core, stream-player-chrome.
+
 ## 4.465.0 — 2026-12-17
 
 - **Feeds:** a feed-level Atom author and a stable updated time for empty feeds (#829).
