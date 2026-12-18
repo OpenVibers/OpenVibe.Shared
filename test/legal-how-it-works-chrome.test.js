@@ -41,7 +41,7 @@ if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome'
         for (const card of got.cards) { assert.ok(card.w > 0 && card.h > 0, 'card has a box'); assert.ok(card.text.length > 0, 'card has text'); }
         assert.ok(got.icons >= 4, 'glyphs mounted');
         assert.ok(got.cardGlyphs.length === 4 && got.cardGlyphs.every(Boolean), 'every card glyph rendered: ' + JSON.stringify(got.cardGlyphs));
-        assert.ok(got.checklistGlyphs.length === 7 && got.checklistGlyphs.every(Boolean), 'every checklist glyph rendered');
+        assert.ok(got.checklistGlyphs.length === 7 && got.checklistGlyphs.every(Boolean), 'every checklist glyph rendered: ' + JSON.stringify(got.checklistGlyphs));
         assert.strictEqual(got.checklist, 7, 'seven checklist items');
         assert.strictEqual(got.map[0], 'Your device', 'diagram starts at your device');
         assert.ok(got.map[1] === '→' || got.map[1].startsWith('OpenVibe servers'), 'diagram order');
