@@ -121,8 +121,15 @@ The list is a `listbox` with `aria-activedescendant`. The button is named by the
 
 ## Colour picker
 
-Use `ov-color-picker.js` + `ov-color-picker.css` for every colour field. Attach it to a native
-`<input type="color">`; the native input stays in the form and the accessibility tree while the
-visible control offers theme swatches, hue/saturation, hex entry and recent colours. **Do not ship a
-native colour input as the visible control.** It initializes every `input[type=color]` on load;
-`OpenVibeColorPicker.attach(input)` is available for controls created later.
+Every `<input type="color">` is OpenVibe's colour field (4.466.0): the navbar loads `ov-color-picker.js` and
+`ov-color-picker.css` the first time one is on a page, so a site writes a plain colour input and gets the field. It
+shows the colour and its hex and opens a pop-over on a computer and a sheet on a phone: a saturation/brightness area, a
+hue slider, the hex (it also reads `#abc` and `rgb(1, 2, 3)`), the colour you had beside the new one (press it to go
+back), the theme's colours and a palette, your recent colours, and a screen eyedropper where the browser has one.
+
+- The native input stays in the form and holds the value; `input.value = …` is drawn. Dragging fires `input`, a choice
+  fires `change`. Its label, name and disabled state (its own or a fieldset's) keep working.
+- `data-ov-contrast` on the input says when the colour is hard to read as text on the page's theme.
+- `data-ov-title="…"` names the panel (else the input's label).
+- `data-ov-native` (on it or an ancestor) and `<html data-ov-forms="off">` keep the browser's own.
+- `OpenVibeColorPicker.init(root)` and `.attach(input)` for markup a script draws (the picker also watches for new ones).

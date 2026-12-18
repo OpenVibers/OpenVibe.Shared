@@ -16,31 +16,44 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 }
 
 const ROOT = path.join(__dirname, '..');
-const page = (title) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title>
+const page = (title, assets = '/shared', motion = 'full') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title>
 <link rel="icon" href="data:,">
-<script>window.__vt = null; window.__nav = []; addEventListener('pagereveal', function (e) { window.__vt = e.viewTransition ? 'yes' : 'no'; });
+<script>window.__vt = null; window.__nav = []; addEventListener('pagereveal', function (e) { window.__vt = e.viewTransition ? 'yes' : 'no'; const css = document.getElementById('ov-soft-css'); window.__softReady = !!css?.sheet; window.__softBlocksPaint = css?.hasAttribute('blocking'); });
+addEventListener('pageswap', (e) => sessionStorage.setItem('soft-test-outgoing-transition', e.viewTransition ? 'yes' : 'no'));
 window.OVMark = { navStart: function (k) { window.__nav.push('start:' + k); }, navEnd: function (k) { window.__nav.push('end:' + k); } };</script>
-<script>document.documentElement.setAttribute('data-ov-motion','full');</script>
-<script src="/shared/soft.js"></script></head>
+<script>document.documentElement.setAttribute('data-ov-motion','${motion}');</script>
+<script src="${assets}/soft.js"></script></head>
 <body><div id="navbar-mount"><nav class="openvibe-navbar" aria-label="Site">bar</nav></div>
 <span class="ov-mark" data-ov-nav aria-hidden="true"></span>
 <main id="top"><h1>${title}</h1>
 <a id="ok" href="/two">two</a>
 <a id="home" href="/">home</a>
+<a id="slow" href="/slow" data-ov-no-prefetch>very slow CSS</a>
+<a id="incoming-off" href="/incoming-off" data-ov-no-prefetch>motion Off on destination</a>
 <a id="login" href="/login">login</a>
 <a id="logout" href="/logout">logout</a>
 <a id="download" href="/file.zip" download>zip</a>
 <a id="query" href="/two?delete=1">query</a>
 <a id="marked" href="/two" data-ov-no-prefetch>marked</a>
 <a id="hash" href="#top">top</a></main></body></html>`;
-const PAGES = { '/': page('Home'), '/two': page('Two') };
+const PAGES = {
+    '/': page('Home'), '/two': page('Two', '/shared/two'), '/slow': page('Slow', '/shared/slow'),
+    '/incoming-off': page('Off', '/shared/incoming-off', 'off'),
+};
+const softJs = fs.readFileSync(path.join(ROOT, 'soft.js'));
+const softCss = fs.readFileSync(path.join(ROOT, 'soft.css'));
 const hits = {};
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     hits[u.pathname] = (hits[u.pathname] || 0) + 1;
     if (PAGES[u.pathname]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(PAGES[u.pathname]); }
-    if (u.pathname === '/shared/soft.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'soft.js'))); }
+    if (/^\/shared\/(?:(?:two|slow|incoming-off)\/)?soft\.js$/.test(u.pathname)) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(softJs); }
+    const incoming = /^\/shared\/(two|slow|incoming-off)\/soft\.css$/.exec(u.pathname);
+    if (incoming) {
+        // Cold incoming opt-in CSS. The outgoing document cannot prime this distinct, no-store path.
+        return setTimeout(() => { res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'no-store' }); res.end(softCss); }, incoming[1] === 'slow' ? 1600 : 550);
+    }
     res.writeHead(404); return res.end();
 });
 
@@ -125,7 +138,9 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.getElementById('ok').click(); 1`);
         await p.settle({ quietMs: 300, maxMs: 5000 });
         assert.strictEqual(await p.evaluate('location.pathname'), '/two', 'the link moved to the next page');
-        assert.strictEqual(await p.evaluate('window.__vt'), 'yes', 'the arriving page got a view transition');
+        assert.strictEqual(await p.evaluate('window.__vt'), 'yes', 'the arriving page got a view transition despite cold opt-in CSS');
+        assert.strictEqual(await p.evaluate('window.__softReady'), true, 'the delayed opt-in stylesheet was ready at pagereveal');
+        assert.strictEqual(hits['/shared/two/soft.css'], 1, 'the stylesheet was not detached and requested again');
         assert.deepStrictEqual(await p.evaluate('window.__nav'), ['end:page'], 'the mark finished once on the next page');
 
         // With motion Off on the outgoing page there is no transition into the next one.
@@ -135,6 +150,24 @@ const server = http.createServer((req, res) => {
         await p.settle({ quietMs: 300, maxMs: 5000 });
         assert.strictEqual(await p.evaluate('location.pathname'), '/', 'the link moved back');
         assert.strictEqual(await p.evaluate('window.__vt'), 'no', 'motion Off has no transition');
+
+        // The transition is optional, so a request past the render budget cannot hold the incoming page until it loads.
+        await p.evaluate(`document.getElementById('slow').click(); 1`);
+        await p.settle({ quietMs: 300, maxMs: 5500 });
+        assert.strictEqual(await p.evaluate('location.pathname'), '/slow');
+        assert.strictEqual(await p.evaluate(`sessionStorage.getItem('soft-test-outgoing-transition')`), 'yes', 'the old page qualified for a transition');
+        assert.strictEqual(await p.evaluate('window.__vt'), 'no', 'the slow stylesheet falls back to a plain navigation');
+        assert.strictEqual(await p.evaluate('window.__softReady'), false, 'the browser revealed before the overdue stylesheet');
+        await waitSheet('ov-soft-css');
+        assert.strictEqual(hits['/shared/slow/soft.css'], 1, 'the browser can still finish the deferred sheet once');
+
+        await p.evaluate(`document.getElementById('incoming-off').click(); 1`);
+        await p.settle({ quietMs: 300, maxMs: 5000 });
+        assert.strictEqual(await p.evaluate('location.pathname'), '/incoming-off');
+        assert.strictEqual(await p.evaluate(`sessionStorage.getItem('soft-test-outgoing-transition')`), 'yes', 'the old page allowed a transition');
+        assert.strictEqual(await p.evaluate('window.__vt'), 'no', 'the arriving page can still turn the transition Off');
+        assert.strictEqual(await p.evaluate('window.__softBlocksPaint'), false, 'the incoming Off page did not block first paint for transition CSS');
+        await waitSheet('ov-soft-css');
 
         assert.deepStrictEqual(p.state.errors.filter((e) => /speculation|view.?transition|CSSViewTransition/i.test(e.text)), [], 'no speculation or view-transition error in the page');
     } finally {
