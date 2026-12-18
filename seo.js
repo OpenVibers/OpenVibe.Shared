@@ -451,15 +451,64 @@ function feedDate(value, format) {
     return Number.isNaN(date.getTime()) ? '' : (format === 'rss' ? date.toUTCString() : date.toISOString());
 }
 
+const FEED_MIME = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', avif: 'image/avif' };
+function feedImage(raw, home) {
+    if (!raw) return { url: '', type: '' };
+    const url = absolute(raw, home);
+    let parsed;
+    try { parsed = new URL(url); } catch { return { url: '', type: '' }; }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { url: '', type: '' };
+    const fmt = String(parsed.searchParams.get('fmt') || '').toLowerCase();
+    if (fmt) return { url, type: FEED_MIME[fmt] || '' };
+    const ext = ((/\.([a-z0-9]+)$/i.exec(parsed.pathname) || [])[1] || '').toLowerCase();
+    return { url, type: FEED_MIME[ext] || '' };
+}
+
+/** JSON Feed 1.1 through the same feed shape; JSON strings carry the clean text (never XML escapes). */
+function feedJson({ title, link, description, language, selfUrl, publisher, items = [] } = {}) {
+    const home = absolute(link);
+    const self = absolute(selfUrl, home);
+    const author = feedPublisher(publisher, title, home);
+    const feed = {
+        version: 'https://jsonfeed.org/version/1.1',
+        title: xmlClean(title),
+        home_page_url: home,
+        ...(self ? { feed_url: self } : {}),
+        ...(description ? { description: xmlClean(description) } : {}),
+        ...(language ? { language: xmlClean(language) } : {}),
+        authors: [{ name: author.name, ...(author.url ? { url: author.url } : {}) }],
+        items: items.map((item) => {
+            const url = absolute(item.link || item.url, home);
+            const guid = item.guid || item.id;
+            const summary = item.description || item.summary;
+            const published = feedDate(item.published || item.updated, 'atom');
+            const modified = feedDate(item.updated || item.published, 'atom');
+            const image = feedImage(item.image, home).url;
+            return {
+                id: String(guid || url),
+                url,
+                title: xmlClean(item.title),
+                ...(summary ? { content_text: xmlClean(summary) } : {}),
+                ...(item.content ? { content_html: xmlClean(item.content) } : {}),
+                ...(image ? { image } : {}),
+                ...(published ? { date_published: published } : {}),
+                ...(modified ? { date_modified: modified } : {}),
+                ...(item.author ? { authors: [{ name: xmlClean(item.author) }] } : {}),
+            };
+        }),
+    };
+    return JSON.stringify(feed, null, 2) + '\n';
+}
+
 /**
- * One feed shape for RSS 2.0 and Atom 1.0; `format` is 'rss' or 'atom', anything else throws.
+ * One feed shape for RSS 2.0, Atom 1.0 and JSON Feed 1.1; `format` is 'rss', 'atom' or 'json', anything else throws.
  * feed: { title, link, description, language?, updated?, selfUrl?, publisher?, items }
- * publisher: { name, url? } (or a name string): the feed-level Atom <author>; defaults to the site
+ * publisher: { name, url? } (or a name string): the feed-level author; defaults to the site
  * name (the feed title) and feed link. `updated` is used as given; without it the newest item time
  * is used, else the fixed epoch (never the clock: an empty feed keeps the same ETag).
  * item: { title, link, guid?, description?, content?, author?, published, updated?, image? } (the 2.4.0
  * `url`, `id` and `summary` names still work). Dates are Dates or ISO strings: RFC 822 in RSS,
- * RFC 3339 in Atom. Relative item links resolve against feed.link; items keep their order.
+ * RFC 3339 in Atom and JSON Feed. Relative item links resolve against feed.link; items keep their order.
  */
 const FEED_EPOCH = '1970-01-01T00:00:00.000Z';
 function feedPublisher(publisher, name, home) {
@@ -472,30 +521,17 @@ function feedPublisher(publisher, name, home) {
     if (typeof publisher === 'string' && xmlClean(publisher).trim()) return { name: xmlClean(publisher).trim(), url: safeUrl(home) };
     return { name: xmlClean(name || home || 'OpenVibe'), url: safeUrl(home) };
 }
-function feedXml({ title, link, description, language, updated, selfUrl, publisher, items = [] } = {}, { format = 'rss' } = {}) {
-    if (format !== 'rss' && format !== 'atom') throw new TypeError('format must be rss or atom');
+function feedXml(feed = {}, { format = 'rss' } = {}) {
+    if (format === 'json') return feedJson(feed);
+    if (format !== 'rss' && format !== 'atom') throw new TypeError('format must be rss, atom or json');
+    const { title, link, description, language, updated, selfUrl, publisher, items = [] } = feed;
     const home = absolute(link);
     const self = absolute(selfUrl, home);
     const times = items.map((item) => new Date(item.updated || item.published || 0).getTime()).filter((t) => t > 0);
     const built = feedDate(updated || (times.length ? Math.max(...times) : FEED_EPOCH), format);
     const author = feedPublisher(publisher, title, home);
     const escX = (v) => esc(xmlClean(v));
-    // A feed image is HTTP(S) only, and its Atom type is claimed only when the URL proves it: an
-    // explicit fmt= request (MediaHub images: ....jpg?w=480&fmt=webp) names the served format, so the
-    // extension alone must not label that URL image/jpeg; an unknown fmt omits the type entirely.
-    const MIME = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', avif: 'image/avif' };
-    const feedImage = (raw) => {
-        if (!raw) return { url: '', type: '' };
-        const url = absolute(raw, home);
-        let parsed;
-        try { parsed = new URL(url); } catch { return { url: '', type: '' }; }
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { url: '', type: '' };
-        const fmt = String(parsed.searchParams.get('fmt') || '').toLowerCase();
-        if (fmt) return { url, type: MIME[fmt] || '' };
-        const ext = ((/\.([a-z0-9]+)$/i.exec(parsed.pathname) || [])[1] || '').toLowerCase();
-        return { url, type: MIME[ext] || '' };
-    };
-    const images = items.map((item) => feedImage(item.image));
+    const images = items.map((item) => feedImage(item.image, home));
     const rows = items.map((item, i) => {
         const url = absolute(item.link || item.url, home);
         const guid = item.guid || item.id;
@@ -514,10 +550,11 @@ function feedXml({ title, link, description, language, updated, selfUrl, publish
     return `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"${language ? ` xml:lang="${escX(language)}"` : ''}><id>${escX(home)}</id><title>${escX(title)}</title>${description ? `<subtitle>${escX(description)}</subtitle>` : ''}<updated>${escX(built)}</updated>${atomAuthor}<link rel="alternate" href="${escX(home)}"/>${self ? `<link rel="self" href="${escX(self)}"/>` : ''}${body}\n</feed>\n`;
 }
 
-function feedLinkTags({ rss, atom, title = 'Feed' } = {}) {
+function feedLinkTags({ rss, atom, json, title = 'Feed' } = {}) {
     const out = [];
     if (rss) out.push(`<link rel="alternate" type="application/rss+xml" title="${esc(title)}" href="${esc(absolute(rss))}">`);
     if (atom) out.push(`<link rel="alternate" type="application/atom+xml" title="${esc(title)}" href="${esc(absolute(atom))}">`);
+    if (json) out.push(`<link rel="alternate" type="application/feed+json" title="${esc(title)}" href="${esc(absolute(json))}">`);
     return out.join('\n');
 }
 
@@ -528,7 +565,7 @@ function feedLinkTags({ rss, atom, title = 'Feed' } = {}) {
 const CRAWLER_RE = new RegExp(`bot|crawl|spider|slurp|archiver|facebookexternalhit|embedly|preview|headless|${AI_AND_SEARCH_BOTS.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|cohere-ai|diffbot|omgili|timpibot|imagesift|petalbot|yandex|baiduspider|sogou|seznam|qwant|mojeek|kagi|brave|ahrefs|semrush|mj12|dotbot`, 'i');
 function isCrawler(ua) { return CRAWLER_RE.test(String(ua || '')); }
 
-module.exports = { headTags, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
+module.exports = { headTags, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
 
 // Lazy server-only agent helpers; ordinary SEO rendering need not load the HTML parser.
 for (const name of ['agentManifest', 'markdownTwin', 'linkHeaderTags']) {

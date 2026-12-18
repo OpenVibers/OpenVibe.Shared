@@ -100,10 +100,33 @@ assert.strictEqual(authorUri && authorUri.textContent, 'https://example.test/abo
 assert.ok(!/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(dirtyPublisher), 'no XML 1.0 forbidden characters in the feed');
 const parsedClean = new DOMParser().parseFromString(pubAtom, 'text/xml');
 assert.strictEqual(parsedClean.querySelector('author name').textContent, 'Example & <Co>', 'escaped publisher name parses back');
-assert.throws(() => seo.feedXml(feed, { format: 'json' }), /rss or atom/);
-const links = seo.feedLinkTags({ rss: 'https://example.test/feed?a=1&b=2', atom: 'https://example.test/atom', title: 'News "A"' });
+const jsonFeed = seo.feedXml({ ...feed, selfUrl: 'https://example.test/feed.json' }, { format: 'json' });
+const jf = JSON.parse(jsonFeed);
+assert.strictEqual(jf.version, 'https://jsonfeed.org/version/1.1');
+assert.strictEqual(jf.title, 'News & Notes');
+assert.strictEqual(jf.home_page_url, 'https://example.test/');
+assert.strictEqual(jf.feed_url, 'https://example.test/feed.json');
+assert.strictEqual(jf.description, 'A <feed>');
+assert.deepStrictEqual(jf.authors, [{ name: 'News & Notes', url: 'https://example.test/' }]);
+assert.deepStrictEqual(jf.items[0], {
+    id: 'urn:example:one', url: 'https://example.test/one?a=1&b=2', title: 'One & <Two>',
+    content_text: 'A <b>summary</b> & more',
+    date_published: '2026-10-01T12:34:56.000Z', date_modified: '2026-10-02T10:00:00.000Z',
+    authors: [{ name: 'A & B' }],
+});
+assert.strictEqual(seo.feedJson(feed), seo.feedXml(feed, { format: 'json' }), 'feedJson and feedXml agree');
+const jfImage = JSON.parse(seo.feedXml({ ...feed, items: [{ ...item, image: '/t/1.webp' }] }, { format: 'json' }));
+assert.strictEqual(jfImage.items[0].image, 'https://example.test/t/1.webp');
+const jfBadImage = JSON.parse(seo.feedXml({ ...feed, items: [{ ...item, image: 'data:image/png;base64,AAAA' }] }, { format: 'json' }));
+assert.ok(!Object.hasOwn(jfBadImage.items[0], 'image'), 'non-HTTP image omitted from JSON Feed');
+const jfEmpty = seo.feedXml(emptyFeed, { format: 'json' });
+assert.strictEqual(jfEmpty, seo.feedXml(emptyFeed, { format: 'json' }), 'empty JSON feed is deterministic');
+assert.throws(() => seo.feedXml(feed, { format: 'xml' }), /rss, atom or json/);
+const links = seo.feedLinkTags({ rss: 'https://example.test/feed?a=1&b=2', atom: 'https://example.test/atom',
+    json: 'https://example.test/feed.json', title: 'News "A"' });
 assert.match(links, /type="application\/rss\+xml" title="News &quot;A&quot;" href="https:\/\/example\.test\/feed\?a=1&amp;b=2"/);
 assert.match(links, /type="application\/atom\+xml"/);
+assert.match(links, /type="application\/feed\+json" title="News &quot;A&quot;" href="https:\/\/example\.test\/feed\.json"/);
 
 const rating = seo.jsonLd.aggregateRating({ ratingValue: 4.5, ratingCount: 20 });
 assert.deepStrictEqual([rating['@type'], rating.ratingValue, rating.ratingCount], ['AggregateRating', 4.5, 20]);
