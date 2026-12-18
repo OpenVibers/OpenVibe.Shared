@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.468.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.466.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -1013,13 +1013,6 @@ and fullscreen; the controls hide while playing and idle. Keys while the player 
 ↑/↓ volume, M, F, C, 0–9. On touch, a tap shows the controls and a double tap on either side seeks ±10 s. It drives
 only the media element and listens to its events, so a page's own script (HLS, chapters, next-up, view counts) keeps
 working. Colours follow the site's `--accent`. `OpenVibePlayer.enhance(video)` for a video added later.
-
-For source selection, `/shared/ov-stream-player.js` uses only the authorized playback offers the site provides.
-Its built-in MP4 and HLS adapters accept direct playback (including an omitted `delivery`), not
-`authorized_exchange` or unknown delivery modes. The core does not resolve exchange endpoints or reinterpret
-authorization; a site can explicitly register an adapter that performs the exchange. If a source has not started within
-15 seconds, the player cancels that attempt and tries the next offer. Callers can set a bounded per-offer
-`startTimeoutMs` (1 ms to 60 s). Stopping or manually advancing the player is not a playback failure.
 
 ### What people wear (`items.js`, `items.css`)
 

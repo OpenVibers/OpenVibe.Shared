@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.468.0",
+  "version": "4.466.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -188,7 +188,6 @@
     "./ov-composer": "./ov-composer.js",
     "./ov-color-picker": "./ov-color-picker.js",
     "./ov-timeline": "./ov-timeline.js",
-    "./ov-stream-player": "./ov-stream-player.js",
     "./ov-picker": "./ov-picker.js",
     "./ov-session": "./ov-session.js",
     "./ov-guest-ask": "./ov-guest-ask.js",
