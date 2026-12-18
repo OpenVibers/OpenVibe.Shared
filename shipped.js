@@ -57,7 +57,7 @@
         codes: 'Codes', host: 'Host', ai: 'AI', search: 'Search', sources: 'Sources', events: 'Events', billing: 'Billing',
         tips: 'Tips', vip: 'VIP', openre: 'OpenRe.Stream', bot: 'Bot', sites: 'Sites', realtime: 'Realtime', space: 'Space',
         services: 'Services', actor: 'Actor', run: 'Run', watch: 'Watch', link: 'Link', zone: 'Zone', download: 'Download',
-        video: 'Video', pics: 'Pics', rent: 'Rent', homes: 'Homes', work: 'Work', food: 'Food', help: 'Help', quest: 'Quest',
+        video: 'Video', pics: 'Pics', rent: 'Rent', connect: 'Connect', homes: 'Homes', work: 'Work', food: 'Food', help: 'Help', quest: 'Quest',
         website: 'Website', fund: 'Fund', 'media-hub': 'Video', extensions: 'Extensions', contracts: 'Contracts', sdk: 'SDK',
         shared: 'Shared', examples: 'Examples', publishing: 'Publishing', play: 'Play', inventory: 'Inventory',
         bench: 'Bench', cam: 'Cam', casino: 'Casino', design: 'Design', domains: 'Domains', exchange: 'Exchange', fun: 'Fun',

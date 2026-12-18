@@ -73,6 +73,7 @@ const BROWSER = Object.freeze([
     'ov-composer.js',       // shared composer
     'ov-color-picker.js',   // one colour picker for every site (S6; docs/forms.md)
     'ov-timeline.js',     // the one seek control (4.463.0)
+    'ov-stream-player.js', // reusable playback selection and lifecycle (4.468.0); loaded by the calling player
     'ov-picker.js',         // 4.264.0: OpenVibePicker, the animated picker for every choice (the composer loads it)
     'ov-stage.js',          // 4.309.0: OpenVibeStage, our product-demo kit (scripted beats, a cursor, a phone scene, Calm/Off, Pause)
     'ov-speak.js',          // 4.308.0: OpenVibeSpeak, answers read aloud (this device's voices or OpenVibe's; ov-session loads it)

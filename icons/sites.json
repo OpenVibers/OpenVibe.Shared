@@ -59,6 +59,11 @@
     "description": "A computer for you, your AI, or both",
     "icon": "network"
   },
+  "connect": {
+    "name": "OpenVibe.Connect",
+    "description": "Your computer, on the web, privately",
+    "icon": "network"
+  },
   "coupons": {
     "name": "OpenVibe.Coupons",
     "description": "Codes that work",
