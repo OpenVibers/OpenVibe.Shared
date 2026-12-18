@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The picker with a whole catalog (4.305.0; the owner, 11-17, on the Vibe menu's model sheet: "Picker is very
 // unoptimized … lazy loading, asynchronous, dynamic loading … Search feature … less intensive"). In a real headless
 // Chrome at 390 px, 2,000 rows in five sections:
@@ -28,6 +29,7 @@ window.openBig = (value) => { const t0 = performance.now(); OpenVibePicker.open(
 window.openLater = () => OpenVibePicker.open({ anchor: document.getElementById('chip'), title: 'Model', search: true, load: () => new Promise((ok) => setTimeout(() => ok(window.__sections), 400)), onPick: (r) => window.__picked.push(r.id) });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const f = path.join(root, u.slice(1));

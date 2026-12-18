@@ -45,6 +45,20 @@
     if (typeof window !== 'undefined') window.OpenVibeFooter = api;           // browser
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
 
     const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {});
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the session carries is what is used.
@@ -690,11 +704,12 @@ html[data-ov-motion=off] .ovf-who::details-content{transition:none}
 html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each,.ovf-split-s),html[data-ov-motion=off] .ovf-now:has(>.ovf-who[open])>.ovf-tiles,html[data-ov-motion=off] .ovf-who-each[open] .ovf-who-guests{animation:none}`;
 
     function injectCSS() {
-        if (typeof document === 'undefined' || document.getElementById('ovf-css')) return;
-        const st = document.createElement('style');
-        st.id = 'ovf-css';
-        st.textContent = CSS;
-        document.head.appendChild(st);
+        const l = cssLink('ovf-css', 'footer.css', FOOTER_REV['footer.css']);
+        if (l && l.addEventListener && !l.__ovFloorHooked) {
+            l.__ovFloorHooked = true;
+            // The link loads on its own: when its margin arrives, measure the floor again.
+            l.addEventListener('load', () => { try { window.dispatchEvent(new Event('resize')); } catch { /* */ } }, { once: true });
+        }
     }
 
     // ── Phones: the columns fold ───────────────────────────────
@@ -1011,7 +1026,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '29547bbe1327' };
+    const FOOTER_REV = { 'shipped.js': 'a27880445b77', 'footer.css': 'c88118629c6d' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }

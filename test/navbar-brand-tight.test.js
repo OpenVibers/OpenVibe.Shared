@@ -7,7 +7,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
 
 const phone = src.slice(src.indexOf('@media (max-width: 480px) {'), src.indexOf('}', src.indexOf('.ovnav-brand .flame { padding-right: 0; }')) + 1);
 assert.match(phone, /\.openvibe-navbar\[data-compact="auto"\] \.openvibe-navbar-brand:not\(\.has-sub\):not\(\.joined\):not\(\.own-core\) \.ovnav-brand \{ gap: 9px; \}/);

@@ -438,6 +438,8 @@
     root.addEventListener('resize', () => { if (open && !open.sheet) place(open); if (open && open.sheet !== phone()) close(false); });
     doc.addEventListener('scroll', (e) => { if (open && !open.sheet && !(open.wrap && open.wrap.contains(e.target))) place(open); }, true);
 
+    const COLOUR_INPUT = 'input[type="color"]:not([data-ovcp-attached], [data-ov-native], [data-ov-native] *)';
+    const FORM_DESCENDANTS = `select, input[type="range"], ${COLOUR_INPUT}`;
     function enhance(scope) {
         const base = scope && scope.querySelectorAll ? scope : doc;
         if (base.tagName === 'SELECT') { enhanceOne(base); return; }
@@ -446,8 +448,9 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
-        // A colour input is OpenVibe's colour field (4.466.0): the picker attaches it, loaded by the navbar the first time.
-        if (base.querySelector('input[type="color"]:not([data-ovcp-attached])')) {
+        // The navbar owns the separate picker script and stylesheet. Opt-outs alone must not load either one.
+        if (doc.documentElement.getAttribute('data-ov-forms') !== 'off'
+            && ((base.matches && base.matches(COLOUR_INPUT)) || base.querySelector(COLOUR_INPUT))) {
             if (root.OpenVibeColorPicker) root.OpenVibeColorPicker.init(base);
             else if (root.OpenVibeNavbar && typeof root.OpenVibeNavbar.loadColourPicker === 'function') root.OpenVibeNavbar.loadColourPicker();
         }
@@ -469,7 +472,7 @@
         if (typeof root.MutationObserver !== 'function' || !doc.body) return;
         new root.MutationObserver((records) => {
             for (const r of records) for (const n of r.addedNodes) {
-                if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.tagName === 'INPUT' || (n.querySelector && n.querySelector('select, input[type="range"]')))) {
+                if (n.nodeType === 1 && (n.tagName === 'SELECT' || n.tagName === 'INPUT' || (n.querySelector && n.querySelector(FORM_DESCENDANTS)))) {
                     if (!soon) soon = setTimeout(() => { soon = 0; enhance(doc); }, 60);
                     return;
                 }

@@ -47,13 +47,82 @@ const FILES = ['ov-upload.js', 'ov-related.js', 'ov-mark.js', 'ov-glyphs.js', 'o
     // 4.318.0 (the owner, 11-18: one face system for the menu's sessions and Chat's Vibe): ov-run.js and ov-session.js load it.
     'ov-face.js',
     // 4.335.0: rich content in an answer (ov-session.js loads it only when an answer has something to show).
-    'ov-embeds.js'];
+    'ov-embeds.js',
+    // 12-16: the navbar's look as a file beside it, so no script creates a <style> element.
+    'navbar.css'];
 // The files dock.js and notification-ui.js load from beside themselves: their own tables, in their own files.
-const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js'] },
-    'notification-ui.js': { name: 'NOTIFY_REV', files: ['notification-live.js'] },
+const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css'] },
+    'notification-ui.js': { name: 'NOTIFY_REV', files: ['notification-live.js', 'notification-ui.css'] },
     'ov-feed.js': { name: 'FEED_REV', files: ['ov-feed.css'] },
-    'ov-arrange.js': { name: 'ARRANGE_CORE_REV', files: ['ov-arrange-core.js'] },
-    'footer.js': { name: 'FOOTER_REV', files: ['shipped.js'] }, 'ov-thread.js': { name: 'THREAD_REV', files: ['ov-composer.js', 'ov-combo.js', 'player.js', 'player.css'] }, 'ov-searchbox.js': { name: 'SEARCHBOX_REV', files: ['ov-combo.js'] }, 'ov-composer.js': { name: 'COMPOSER_REV', files: ['ov-window.js', 'ov-capture.js', 'ov-picker.js', 'ov-emotes.js'] }, 'ov-user.js': { name: 'USER_REV', files: ['ov-window.js'] }, 'ov-wallet.js': { name: 'WALLET_REV', files: ['ov-window.js'] }, 'ov-window.js': { name: 'WINDOW_REV', files: ['ov-float.js'] }, 'dock-vibe.js': { name: 'VIBE_REV', files: ['ov-composer.js'] }, 'boost.js': { name: 'BOOST_REV', files: ['route-transition.js'] }, 'dock-actor.js': { name: 'ACTOR_REV', files: ['ov-window.js', 'agent-sheet.js'] } };
+    'ov-arrange.js': { name: 'ARRANGE_CORE_REV', files: ['ov-arrange-core.js', 'ov-arrange.css'] },
+    'footer.js': { name: 'FOOTER_REV', files: ['shipped.js', 'footer.css'] }, 'ov-thread.js': { name: 'THREAD_REV', files: ['ov-composer.js', 'ov-combo.js', 'player.js', 'player.css'] }, 'ov-searchbox.js': { name: 'SEARCHBOX_REV', files: ['ov-combo.js', 'ov-searchbox.css'] }, 'ov-composer.js': { name: 'COMPOSER_REV', files: ['ov-window.js', 'ov-capture.js', 'ov-picker.js', 'ov-emotes.js', 'ov-composer.css'] }, 'ov-user.js': { name: 'USER_REV', files: ['ov-window.js', 'ov-user.css'] }, 'ov-wallet.js': { name: 'WALLET_REV', files: ['ov-window.js'] }, 'ov-window.js': { name: 'WINDOW_REV', files: ['ov-float.js', 'ov-window.css'] }, 'dock-vibe.js': { name: 'VIBE_REV', files: ['ov-composer.js', 'dock-vibe.css'] }, 'boost.js': { name: 'BOOST_REV', files: ['route-transition.js'] }, 'dock-actor.js': { name: 'ACTOR_REV', files: ['ov-window.js', 'agent-sheet.js', 'dock-actor.css'] },
+    // 12-16: each script's own look, linked by its sibling hash so a strict CSP shows it and no <style> is made.
+    'account-switcher.js': { name: 'CSS_REV', files: ['account-switcher.css'] },
+    'action-center.js': { name: 'CSS_REV', files: ['action-center.css'] },
+    'agent-sheet.js': { name: 'CSS_REV', files: ['agent-sheet.css'] },
+    'appbar.js': { name: 'CSS_REV', files: ['appbar.css'] },
+    'bottom.js': { name: 'CSS_REV', files: ['bottom.css'] },
+    'dock-agent.js': { name: 'CSS_REV', files: ['dock-agent.css'] },
+    'dock-card.js': { name: 'CSS_REV', files: ['dock-card.css'] },
+    'dock-code.js': { name: 'CSS_REV', files: ['dock-code.css'] },
+    'dock-mount.js': { name: 'CSS_REV', files: ['dock-mount.css'] },
+    'dock-runs.js': { name: 'CSS_REV', files: ['dock-runs.css'] },
+    'dock-share.js': { name: 'CSS_REV', files: ['dock-share.css'] },
+    'dock-timeline.js': { name: 'CSS_REV', files: ['dock-timeline.css'] },
+    'dock-timer.js': { name: 'CSS_REV', files: ['dock-timer.css'] },
+    'island.js': { name: 'CSS_REV', files: ['island.css'] },
+    'loading.js': { name: 'CSS_REV', files: ['loading.css'] },
+    'machines.js': { name: 'CSS_REV', files: ['machines.css'] },
+    'mini.js': { name: 'CSS_REV', files: ['mini.css'] },
+    'motion.js': { name: 'CSS_REV', files: ['motion.css'] },
+    'nav-slots.js': { name: 'CSS_REV', files: ['nav-slots.css'] },
+    'ov-agent.js': { name: 'CSS_REV', files: ['ov-agent.css'] },
+    'ov-canvas.js': { name: 'CSS_REV', files: ['ov-canvas.css'] },
+    'ov-chat-cards.js': { name: 'CSS_REV', files: ['ov-chat-cards.css'] },
+    'ov-chat-embed.js': { name: 'CSS_REV', files: ['ov-chat-embed.css'] },
+    'ov-combo.js': { name: 'CSS_REV', files: ['ov-combo.css'] },
+    'ov-drop.js': { name: 'CSS_REV', files: ['ov-drop.css'] },
+    'ov-embeds.js': { name: 'CSS_REV', files: ['ov-embeds.css'] },
+    'ov-emotes.js': { name: 'CSS_REV', files: ['ov-emotes.css'] },
+    'ov-face.js': { name: 'CSS_REV', files: ['ov-face.css'] },
+    'ov-float.js': { name: 'CSS_REV', files: ['ov-float.css'] },
+    'ov-fx.js': { name: 'CSS_REV', files: ['ov-fx.css'] },
+    'ov-gate.js': { name: 'CSS_REV', files: ['ov-gate.css'] },
+    'ov-harness.js': { name: 'CSS_REV', files: ['ov-harness.css'] },
+    'ov-home.js': { name: 'CSS_REV', files: ['ov-home.css'] },
+    'ov-icon-picker.js': { name: 'CSS_REV', files: ['ov-icon-picker.css'] },
+    'ov-icons.js': { name: 'CSS_REV', files: ['ov-icons.css'] },
+    'ov-labels.js': { name: 'CSS_REV', files: ['ov-labels.css'] },
+    'ov-linkcard.js': { name: 'CSS_REV', files: ['ov-linkcard.css'] },
+    'ov-look.js': { name: 'CSS_REV', files: ['ov-look.css'] },
+    'ov-mark.js': { name: 'CSS_REV', files: ['ov-mark.css'] },
+    'ov-metrics.js': { name: 'CSS_REV', files: ['ov-metrics.css'] },
+    'ov-picker.js': { name: 'CSS_REV', files: ['ov-picker.css'] },
+    'ov-related.js': { name: 'CSS_REV', files: ['ov-related.css'] },
+    'ov-run.js': { name: 'CSS_REV', files: ['ov-run.css'] },
+    'ov-save.js': { name: 'CSS_REV', files: ['ov-save.css'] },
+    'ov-scroll.js': { name: 'CSS_REV', files: ['ov-scroll.css'] },
+    'ov-session.js': { name: 'CSS_REV', files: ['ov-session.css'] },
+    'ov-stage.js': { name: 'CSS_REV', files: ['ov-stage.css'] },
+    'ov-tabs.js': { name: 'CSS_REV', files: ['ov-tabs.css'] },
+    'ov-tip.js': { name: 'CSS_REV', files: ['ov-tip.css'] },
+    'ov-trending.js': { name: 'CSS_REV', files: ['ov-trending.css'] },
+    'ov-views.js': { name: 'CSS_REV', files: ['ov-views.css'] },
+    'overlay.js': { name: 'CSS_REV', files: ['overlay.css'] },
+    'presence.js': { name: 'CSS_REV', files: ['presence.css'] },
+    'purse.js': { name: 'CSS_REV', files: ['purse.css'] },
+    'route-transition.js': { name: 'CSS_REV', files: ['route-transition.css'] },
+    'search.js': { name: 'CSS_REV', files: ['search.css'] },
+    'shipped.js': { name: 'CSS_REV', files: ['shipped.css'] },
+    'soft.js': { name: 'CSS_REV', files: ['soft.css'] },
+    'surfaces.js': { name: 'CSS_REV', files: ['surfaces.css'] },
+    'tooltip.js': { name: 'CSS_REV', files: ['tooltip.css'] },
+    'ui.js': { name: 'CSS_REV', files: ['ui.css'] },
+    'user-card.js': { name: 'CSS_REV', files: ['user-card.css'] },
+    'vibes-pay.js': { name: 'CSS_REV', files: ['vibes-pay.css'] },
+    'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
+    'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
+    'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {
@@ -69,6 +138,14 @@ const line = (r) => `    const SIBLING_REV = { ${FILES.map((f) => `'${f}': '${r[
 
 if (require.main === module) {
     writeOwn();
+    // navbar.css names the brand face with the same content hash as SIBLING_REV.
+    const fontRev = hashAsset(fs.readFileSync(path.join(ROOT, 'ov-brand.woff2')));
+    const cssPath = path.join(ROOT, 'navbar.css');
+    if (fs.existsSync(cssPath)) {
+        const navCss = fs.readFileSync(cssPath, 'utf8');
+        const nextCss = navCss.replace(/ov-brand\.woff2\?v=[0-9a-f]{12}/g, 'ov-brand.woff2?v=' + fontRev);
+        if (nextCss !== navCss) fs.writeFileSync(cssPath, nextCss);
+    }
     const p = path.join(ROOT, 'navbar.js');
     const src = fs.readFileSync(p, 'utf8');
     const next = src.replace(/^ {4}const SIBLING_REV = \{[^\n]*\};$/m, line(revs()));

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Links in running text are OpenVibe's own on every site (4.283.0; the owner, 11-16: "a completely custom link style
 // with animations and effects … rather than these default ass looking ones"). The navbar's page-wide styles, in real
 // headless Chrome on a page that boots the bar:
@@ -37,6 +38,7 @@ const page = (motion) => `<!doctype html><html lang="en"${motion ? ` data-ov-mot
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: [], networkLinks: false, countViews: false, notifications: false }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/' || u.pathname === '/off') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.pathname === '/off' ? 'off' : '')); }
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);

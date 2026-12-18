@@ -59,4 +59,34 @@ const run = (guard, v, steps, onSeek) => { for (let i = 0; i < steps; i++) { con
     run(guard, v, 7, () => guard.seeking());
     assert.ok(v.seeks[1] === 3.5, `the next stall's first step is the small one again (${v.seeks})`);
 }
-console.log('player-stall: steps inside the buffer, grows the step, stops at the end, jumps small gaps; the guard keeps its budget, starts over for others, stays inside a clip');
+{
+    const v = frozenVideo({ src: '/v.mp4' }); const guard = stallGuard(v, now);
+    const onSeek = () => guard.seeking();
+    run(guard, v, 200, onSeek);
+    const first = [0.25, 1.25, 3.25, 7.25, 15.25];
+    assert.deepStrictEqual(v.seeks, first, 'first source exhausts its recovery budget');
+    v.paused = true;
+    guard.reset();
+    run(guard, v, 5, onSeek);
+    v.paused = false;
+    run(guard, v, 200, onSeek);
+    assert.deepStrictEqual(v.seeks, first, 'pause and resume do not refill the same-source budget');
+    v.currentSrc = ''; // currentSrc can be briefly absent when the same URL is reloaded
+    guard.reset();
+    v.currentSrc = '/v.mp4';
+    run(guard, v, 200, onSeek);
+    assert.deepStrictEqual(v.seeks, first, 'an empty currentSrc and same-URL reload do not refill the budget');
+    // A new source may already be known at 'emptied', or not until playback restarts.
+    guard.reset();
+    v.advance(-v.currentTime);
+    v.currentSrc = v.src = '/next.mp4';
+    run(guard, v, 200, onSeek);
+    assert.deepStrictEqual(v.seeks, first.concat(first), 'a new frozen media URL on the same video gets all five steps');
+}
+{
+    const v = frozenVideo({ currentSrc: '/v.mp4#xywh=pixel:0,0,320,180&t=0,3' });
+    const guard = stallGuard(v, now);
+    run(guard, v, 200, () => guard.seeking());
+    assert.deepStrictEqual(v.seeks, [0.25, 1.25], 'a temporal fragment after another dimension still caps steps');
+}
+console.log('player-stall: finite growing steps, same-source budget preserved, new source recovers, external seeks reset and clips stay bounded');

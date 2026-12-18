@@ -15,7 +15,7 @@ body{margin:0;padding:24px 16px;background:var(--bg-primary);color:var(--text-pr
 <fieldset id="outer" disabled><legend>Grouped</legend><input type="color" id="grouped" name="grouped" value="#ef4444" aria-label="Grouped colour"></fieldset>
 <div><label for="mine">Native on purpose</label><input type="color" id="mine" value="#000000" data-ov-native></div></form>
 <script src="/surfaces.js"></script><script src="/ov-color-picker.js"></script></body></html>`;
-const FILES = { '/ov-color-picker.js': 'ov-color-picker.js', '/ov-color-picker.css': 'ov-color-picker.css', '/surfaces.js': 'surfaces.js' };
+const FILES = { '/ov-color-picker.js': 'ov-color-picker.js', '/ov-color-picker.css': 'ov-color-picker.css', '/surfaces.js': 'surfaces.js', '/surfaces.css': 'surfaces.css' };
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }

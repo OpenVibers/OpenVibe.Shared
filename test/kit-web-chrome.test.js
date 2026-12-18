@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // kit-web.js and kit-data-web.js in a real headless Chrome (4.55.0). Until 4.55.0 its once() marked an element as wired under the same
 // dataset name as the attribute that asks for the behaviour (data-ovk-copy="#id" is dataset.ovkCopy), so the markup had
 // already "marked" it: copy buttons stayed hidden, sheet buttons opened nothing, and a form with data-ovk-confirm was
@@ -40,6 +41,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   document.addEventListener('submit', (e) => { if (!e.defaultPrevented) { e.preventDefault(); window.__sent.push([e.target.getAttribute('action'), new FormData(e.target).get('q')]); } });
 </script><script src="/kit-web.js"></script><script src="/kit-data-web.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/kit.css' || u.pathname === '/room.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(ROOT, u.pathname.slice(1)))); }
@@ -76,7 +78,11 @@ const server = http.createServer((req, res) => {
         await p.evaluate("{ const s = document.querySelector('.ovk-tabs'); s.scrollLeft = (s.scrollWidth - s.clientWidth) / 2; }");
         await eventually(async () => assert.strictEqual(await more('.ovk-tabs'), 'both', 'in the middle: both sides'));
         assert.match(await p.evaluate("getComputedStyle(document.querySelector('.ovk-tabs')).maskImage || getComputedStyle(document.querySelector('.ovk-tabs')).webkitMaskImage"), /linear-gradient/, 'kit.css fades it');
-        await eventually(async () => assert.strictEqual(await more('[data-ovk-strip]'), 'end', 'a site\'s own strip marked data-ovk-strip gets the same cue'));
+        await eventually(async () => {
+            // The first strip starts at its left edge (a touch-screen nudge can leave it mid-scroll for a moment).
+            await p.evaluate("(() => { const s = document.querySelector('[data-ovk-strip]'); if (s.scrollLeft !== 0) { s.scrollLeft = 0; s.dispatchEvent(new Event('scroll')); } })()");
+            assert.strictEqual(await more('[data-ovk-strip]'), 'end', 'a site\'s own strip marked data-ovk-strip gets the same cue');
+        });
         assert.strictEqual(await more('#fits'), null, 'a strip that fits says nothing');
         const hasClipboard = await p.evaluate('!!navigator.clipboard');
         if (hasClipboard) assert.strictEqual(await p.evaluate("document.querySelector('[data-ovk-copy]').hidden"), false, 'the copy button shows where the clipboard works');

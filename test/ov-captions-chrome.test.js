@@ -58,6 +58,7 @@ window.__state = () => {
 const server = http.createServer((req, res) => {
     const p = req.url.split('?')[0];
     if (p === '/player-prefs.js' || p === '/ov-captions.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
+    if (p === '/ov-captions.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(root, 'ov-captions.css'))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

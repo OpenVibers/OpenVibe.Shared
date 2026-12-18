@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // One window for every little interface (ov-window.js, 4.202.0; asks 304 and 318) in a real headless Chrome: a dialog
 // grows out of its button, is named by its title, keeps the focus inside, closes with Escape and gives the focus back;
 // windows stack and Escape closes the top one; a panel floats beside its button with no scrim, moves by its head, and
@@ -14,6 +15,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-window-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url.startsWith('/ov-window.js')) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-window.js'))); }
     if (req.url.startsWith('/ov-float.js')) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-float.js'))); }
     res.writeHead(200, { 'content-type': 'text/html' });

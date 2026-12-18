@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // openvibe-shared/perf-budget (WS-T task 1): what a page's first load names and weighs, from a live server.
 const assert = require('assert');
 const http = require('http');
@@ -19,6 +20,7 @@ const { measure, check, format, assetsOf } = require('../perf-budget');
         '/s.css': 'body{color:red}'.repeat(300),
     };
     const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
         const body = files[req.url];
         if (body == null) { res.statusCode = 404; return res.end('no'); }
         res.end(body);

@@ -12,8 +12,9 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const dock = fs.readFileSync(path.join(root, 'dock.js'), 'utf8');
+const dockCss = fs.readFileSync(path.join(root, 'dock.css'), 'utf8');
 const search = fs.readFileSync(path.join(root, 'search.js'), 'utf8');
+const searchCss = fs.readFileSync(path.join(root, 'search.css'), 'utf8');
 const themes = fs.readFileSync(path.join(root, 'builtin-themes.js'), 'utf8');
 
 const lin = (c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
@@ -39,8 +40,8 @@ let failed = 0;
 const check = (name, fn) => { try { fn(); console.log(`  ok  ${name}`); } catch (e) { failed++; console.log(`  FAIL ${name}\n${e && e.stack}`); } };
 
 check('your own bubbles: white reaches 4.5:1 on every built-in theme\'s accent, its lightness capped', () => {
-    const rule = /@supports \(color: oklch\(from red l c h\)\) \{ \.ovdk-msg\.is-mine \.ovdk-text \{ background: var\(--accent-strong, linear-gradient\(160deg, oklch\(from var\(--accent, #[0-9a-f]{6}\) min\(l, ([\d.]+)\) c h\), oklch\(from var\(--accent, #[0-9a-f]{6}\) min\(l, ([\d.]+)\) c h\)\)\); \} \}/.exec(dock);
-    assert.ok(rule, 'the capped-lightness rule is in dock.js');
+    const rule = /@supports \(color: oklch\(from red l c h\)\) \{ \.ovdk-msg\.is-mine \.ovdk-text \{ background: var\(--accent-strong, linear-gradient\(160deg, oklch\(from var\(--accent, #[0-9a-f]{6}\) min\(l, ([\d.]+)\) c h\), oklch\(from var\(--accent, #[0-9a-f]{6}\) min\(l, ([\d.]+)\) c h\)\)\); \} \}/.exec(dockCss);
+    assert.ok(rule, 'the capped-lightness rule is in dock.css');
     const cap = Math.max(Number(rule[1]), Number(rule[2]));
     const accents = [...new Set([...themes.matchAll(/'--accent': '(#[0-9a-fA-F]{6})'/g)].map((m) => m[1].toLowerCase()))];
     assert.ok(accents.length >= 20, `the themes' accents (${accents.length})`);
@@ -48,7 +49,7 @@ check('your own bubbles: white reaches 4.5:1 on every built-in theme\'s accent, 
     assert.deepStrictEqual(low.map(([a, c]) => `${a} ${c.toFixed(2)}`), [], 'every accent readable');
     assert.ok(contrastWithWhite(hex('#2dd4bf')) < 2, 'the old bubble on Actor\'s teal was not');
     // Without relative colours, the fallback deepens the accent in OKLab: dark enough for the usual accents.
-    const fb = /\.ovdk-msg\.is-mine \.ovdk-text \{ background: var\(--accent-strong, linear-gradient\(160deg, color-mix\(in oklab, var\(--accent, #[0-9a-f]{6}\) (\d+)%, (#[0-9a-f]{6})\)/.exec(dock);
+    const fb = /\.ovdk-msg\.is-mine \.ovdk-text \{ background: var\(--accent-strong, linear-gradient\(160deg, color-mix\(in oklab, var\(--accent, #[0-9a-f]{6}\) (\d+)%, (#[0-9a-f]{6})\)/.exec(dockCss);
     assert.ok(fb, 'the fallback');
     const deep = oklab(hex(fb[2]));
     for (const a of ['#2dd4bf', '#3b82f6', '#22c55e', '#eab308']) {
@@ -69,8 +70,8 @@ check('the row\'s places: Chat and Vibe in their own hues, apart from each other
 });
 
 check('a tile\'s glyph is white in both themes; the chosen place is tinted in its own hue', () => {
-    assert.match(search, /\.ovs-starttabs \.ovs-tab \.ovs-tab-ic \.ovs-tab-tile \.ov-icon, :root\[data-theme-mode="light"\] \.ovs-starttabs \.ovs-tab \.ovs-tab-ic \.ovs-tab-tile \.ov-icon \{ --ovi-glyph: #fff; color: #fff; \}/);
-    assert.match(search, /\.ovs-starttabs \.ovs-tab\.has-hue\[aria-selected="true"\] \{ background: hsl\(var\(--ovh-h, 215\)/);
+    assert.match(searchCss, /\.ovs-starttabs \.ovs-tab \.ovs-tab-ic \.ovs-tab-tile \.ov-icon, :root\[data-theme-mode="light"\] \.ovs-starttabs \.ovs-tab \.ovs-tab-ic \.ovs-tab-tile \.ov-icon \{ --ovi-glyph: #fff; color: #fff; \}/);
+    assert.match(searchCss, /\.ovs-starttabs \.ovs-tab\.has-hue\[aria-selected="true"\] \{ background: hsl\(var\(--ovh-h, 215\)/);
     assert.match(search, /if \(tab\) \{ tab\.style\.setProperty\('--ovh-h', String\(hue\)\); tab\.classList\.add\('has-hue'\); \}/);
 });
 

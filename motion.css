@@ -1,0 +1,9 @@
+/* openvibe-shared/motion.css — the look motion.js uses, loaded beside it so a strict style-src shows it. */
+.ov-ghost-host{position:relative}
+.ov-ghost{position:absolute;left:0;top:0;z-index:5;width:22px;height:22px;pointer-events:none;opacity:0;transition:transform .55s cubic-bezier(.3,.8,.3,1),opacity .3s ease;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
+.ov-ghost.is-on{opacity:1}
+html[data-ov-motion=reduced] .ov-ghost{transition-duration:.9s,.3s}
+.ov-ghost svg{display:block;width:22px;height:22px}
+.ov-ghost-ring{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;border:2px solid var(--room-accent,var(--accent,#3b82f6));opacity:0}
+.ov-ghost.is-click .ov-ghost-ring{animation:ovGhostRing .5s ease-out}
+@keyframes ovGhostRing{from{opacity:.9;transform:scale(.4)}to{opacity:0;transform:scale(1.8)}}

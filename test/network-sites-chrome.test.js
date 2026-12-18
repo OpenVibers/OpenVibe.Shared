@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // "One account. 61 sites." in a real headless Chrome, in Live's design (4.291.0, plan §AD.15; was 4.256.0's folds): at
 // 390 px the page never scrolls sideways, every kind is open as one row of cards that scrolls sideways inside itself,
 // the chips are 44 px to tap, this site is "You are here" and every icon is drawn by ov-icons.js. At 1280 px a kind is
@@ -15,6 +16,7 @@ const ovi = require('../ov-icons');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('network-sites-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url.startsWith('/ov-icons.js')) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-icons.js'))); }
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // "Caption it" (4.228.0; the owner, 11-12: "auto caption using OpenVibe.Exchange, using the AI features … like some
 // Instagram"): in a real headless Chrome, on thread.composer()'s own markup, a picture's chip has ✨; a tap sends the
 // picture, made small (JPEG, 768 px at most), to the Frame's /api/frame/caption with the person's session, the caption
@@ -17,6 +18,7 @@ const box = (id) => thread.composer({ action: '/send', id, placeholder: 'Add a c
 const asked = [];
 let refuse = false;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     const file = { '/ov-composer.js': 'application/javascript', '/ov-window.js': 'application/javascript', '/thread.css': 'text/css' }[u];
     if (file) { res.writeHead(200, { 'content-type': file }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }

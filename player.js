@@ -78,16 +78,26 @@
     const STALL_STEPS = [0.25, 1, 2, 4, 8];
     function stallGuard(video, now = () => Date.now()) {
         let at = -1, since = 0, nudges = 0, target = -1, ours = false;
+        const sourceOf = () => String(video.currentSrc || video.src || '');
+        let source = sourceOf();
+        const restart = () => { at = -1; since = 0; nudges = 0; target = -1; ours = false; };
+        const syncSource = () => {
+            const next = sourceOf();
+            // currentSrc can briefly be empty at 'emptied'. Only a different URL gets a new recovery budget.
+            if (next && next !== source) { source = next; restart(); }
+        };
         const endOf = () => {
-            const m = /#t=[^,#&]*,([\d.]+)/.exec(String(video.currentSrc || video.src || ''));
+            const fragment = source.split('#', 2)[1] || '';
+            const m = /(?:^|&)t=[^,&]*,([\d.]+)/.exec(fragment);
             const clip = m ? parseFloat(m[1]) : Infinity;
             return Math.min(Number.isFinite(clip) ? clip : Infinity, Number.isFinite(video.duration) ? video.duration : Infinity);
         };
         return {
             /** A 'seeking' event: ours is expected; anyone else's (a person on the bar, a chapter link) starts over. */
-            seeking() { if (ours) { ours = false; return; } nudges = 0; target = -1; at = -1; since = 0; },
-            reset() { at = -1; since = 0; },
+            seeking() { syncSource(); if (ours) { ours = false; return; } restart(); },
+            reset() { syncSource(); at = -1; since = 0; },
             tick() {
+                syncSource();
                 if (video.paused || video.ended || video.seeking) { at = -1; since = 0; return false; }
                 ours = false;
                 const t = video.currentTime;
@@ -530,6 +540,7 @@
         function paintCaptions() {
             const t = captionTrack(video);
             ccBtn.hidden = !t;
+            if (ccBtn.hasAttribute('data-ov-caption-options')) return; // the overlay owns selected state
             ccBtn.classList.toggle('is-on', !!t && t.mode === 'showing');
             ccBtn.setAttribute('aria-pressed', t && t.mode === 'showing' ? 'true' : 'false');
         }
@@ -763,7 +774,11 @@
             else if (k === 'End' && e.target === scrub) api.seek(duration());
             else if (k === 'm' || k === 'M') api.toggleMute();
             else if (k === 'f' || k === 'F') api.toggleFullscreen();
-            else if (k === 'c' || k === 'C') api.toggleCaptions();
+            else if (k === 'c' || k === 'C') {
+                // One captions control: an attached overlay handles the shortcut too, even when this button is hidden.
+                const request = new window.Event('ov-player-captions-request', { cancelable: true });
+                if (ccBtn.dispatchEvent(request)) api.toggleCaptions();
+            }
             else if (k === 'd' || k === 'D') api.toggleDescriptions();
             else if (/^[0-9]$/.test(k)) api.seek(duration() * Number(k) / 10);
             else if (VOLUME_KEYS.test(k)) volumeKey(api, k);

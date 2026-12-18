@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // soft.js in a real headless Chrome: the speculation rules are in the page, a hover prefetches, the navbar mark starts
 // at the press and ends on the next page, the bar has exactly one view-transition name (kit.css's duplicate would skip
 // the transition), and Calm/Off and on/off/exclude behave. Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
@@ -35,6 +36,7 @@ window.OVMark = { navStart: function (k) { window.__nav.push('start:' + k); }, n
 const PAGES = { '/': page('Home'), '/two': page('Two') };
 const hits = {};
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     hits[u.pathname] = (hits[u.pathname] || 0) + 1;
     if (PAGES[u.pathname]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(PAGES[u.pathname]); }
@@ -54,16 +56,20 @@ const server = http.createServer((req, res) => {
         await p.goto(`${base}/`, { maxMs: 5000 });
         await p.evaluate(`new Promise((r) => (window.OpenVibeSoft ? r() : addEventListener('load', () => r())))`);
 
-        const seen = await p.evaluate(`(() => {
+        const waitSheet = (id) => p.evaluate(`new Promise((r) => { const t = () => { const l = document.getElementById('${id}'); if (l && l.sheet && l.sheet.cssRules && l.sheet.cssRules.length) r(); else setTimeout(t, 20); }; t(); })`);
+        const activeCss = () => p.evaluate(`(async () => { const isOff = (document.adoptedStyleSheets || []).some((s) => [...s.cssRules].some((r) => r.cssText.includes('navigation: none'))); if (isOff) return '@view-transition{navigation:none}'; const l = document.getElementById('ov-soft-css'); return l ? await (await fetch(l.href)).text() : ''; })()`);
+        const seen = await p.evaluate(`(async () => {
             const rules = document.querySelector('script[type="speculationrules"]');
-            const style = document.querySelector('#ov-soft-css');
+            const isOff = (document.adoptedStyleSheets || []).some((s) => [...s.cssRules].some((r) => r.cssText.includes('navigation: none')));
+            const l = document.getElementById('ov-soft-css');
+            const style = isOff ? '@view-transition{navigation:none}' : (l ? await (await fetch(l.href)).text() : '');
             const named = [...document.querySelectorAll('*')]
                 .map((el) => getComputedStyle(el).viewTransitionName)
                 .filter((n) => n && n !== 'none');
             return {
                 rules: rules ? JSON.parse(rules.textContent) : null,
                 api: Object.keys(window.OpenVibeSoft || {}).sort(),
-                style: style ? style.textContent : '',
+                style,
                 named,
                 mount: getComputedStyle(document.getElementById('navbar-mount')).viewTransitionName,
                 bar: getComputedStyle(document.querySelector('.openvibe-navbar')).viewTransitionName,
@@ -99,19 +105,23 @@ const server = http.createServer((req, res) => {
         assert.deepStrictEqual(await p.evaluate(`window.__nav`), ['start:page'], 'the mark started on the press');
 
         // Calm keeps the fade and shortens it; Off removes the transition; on()/off()/exclude() work.
-        const calm = await p.evaluate(`document.documentElement.setAttribute('data-ov-motion','reduced'); new Promise((r) => setTimeout(() => r(document.querySelector('#ov-soft-css').textContent), 50))`);
+        await p.evaluate("document.documentElement.setAttribute('data-ov-motion','reduced'); 1");
+        const calm = await activeCss();
         assert.ok(calm.includes('navigation:auto') && calm.includes('--ov-soft-fade:.12s'), 'Calm keeps a shorter fade');
-        const still = await p.evaluate(`document.documentElement.setAttribute('data-ov-motion','off'); new Promise((r) => setTimeout(() => r(document.querySelector('#ov-soft-css').textContent), 50))`);
+        await p.evaluate("document.documentElement.setAttribute('data-ov-motion','off'); 1");
+        const still = await activeCss();
         assert.ok(still.includes('@view-transition{navigation:none}'), 'Off has no transition');
         await p.evaluate(`document.documentElement.setAttribute('data-ov-motion','full'); OpenVibeSoft.off(); 1`);
-        const off = await p.evaluate(`({ rules: !!document.querySelector('script[type="speculationrules"]'), style: document.querySelector('#ov-soft-css').textContent })`);
+        const off = await p.evaluate(`({ rules: !!document.querySelector('script[type="speculationrules"]') })`);
         assert.strictEqual(off.rules, false, 'off() removes the rules');
-        assert.ok(off.style.includes('navigation:none'), 'off() has no transition');
-        const back = await p.evaluate(`OpenVibeSoft.on(); OpenVibeSoft.exclude('#marked'); ({ rules: JSON.parse(document.querySelector('script[type="speculationrules"]').textContent), style: document.querySelector('#ov-soft-css').textContent })`);
-        assert.ok(back.style.includes('navigation:auto'), 'on() restores the transition');
+        assert.ok((await activeCss()).includes('navigation:none'), 'off() has no transition');
+        const back = await p.evaluate(`({ rules: (OpenVibeSoft.on(), OpenVibeSoft.exclude('#marked'), JSON.parse(document.querySelector('script[type="speculationrules"]').textContent)) })`);
+        assert.ok((await activeCss()).includes('navigation:auto'), 'on() restores the transition');
         assert.ok(JSON.stringify(back.rules).includes('"#marked"'), 'exclude(selector) joins the rule');
 
         // A real move between two pages runs a cross-document transition and ends the ring on the next page.
+        await waitSheet('ov-soft-css');
+        await p.evaluate('new Promise((r) => setTimeout(r, 100))');
         await p.evaluate(`document.getElementById('ok').click(); 1`);
         await p.settle({ quietMs: 300, maxMs: 5000 });
         assert.strictEqual(await p.evaluate('location.pathname'), '/two', 'the link moved to the next page');
@@ -120,7 +130,7 @@ const server = http.createServer((req, res) => {
 
         // With motion Off on the outgoing page there is no transition into the next one.
         await p.evaluate(`document.documentElement.setAttribute('data-ov-motion','off'); new Promise((r) => setTimeout(r, 50))`);
-        assert.ok((await p.evaluate(`document.querySelector('#ov-soft-css').textContent`)).includes('navigation:none'), 'the outgoing page turned its transition off');
+        assert.ok((await activeCss()).includes('navigation:none'), 'the outgoing page turned its transition off');
         await p.evaluate(`document.getElementById('home').click(); 1`);
         await p.settle({ quietMs: 300, maxMs: 5000 });
         assert.strictEqual(await p.evaluate('location.pathname'), '/', 'the link moved back');

@@ -18,16 +18,16 @@ const text = html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g
 for (const must of [
     'Visiting a site never uses your computer for anyone else.',
     'pass anyone\'s traffic through your connection',
-    'Nothing of yours is shared unless you turn it on.',
+    'Your computer is not lent to anyone unless you turn lending on.',
     'OpenVibe Link, a separate app you install yourself',
-    'so the websites it opens see your connection\'s address for those visits',
-    'It sees their prompts and nothing of yours',
+    'the websites it visits see your connection\'s public address',
+    "The requester's prompt is sent to your model",
     'every answer is labelled Community',
     'We do not sell or rent personal information',
     'github.com/OpenVibers',
     'both a small company (an LLC) and a nonprofit, charitable side',
     'paid for out of pocket',
-    'A page never installs software on your computer.',
+    'Watching, reading chat and playing in your browser do not install software on your computer.',
 ]) assert.ok(text.includes(must), `says: ${must}`);
 assert.match(html, /<time datetime="2026-12-17">December 17, 2026<\/time>/);
 assert.match(html, /data-ov-icon=/);
@@ -36,6 +36,34 @@ assert.match(html, /Folding@home/);
 assert.match(html, /Seven things to know/);
 assert.match(html, /ov-how-check-item/);
 assert.match(html, /Read the code:/);
+// Keep the privacy qualifiers next to the claims. A linked path on whole /main is not evidence for these.
+assert.match(text, /composer camera.*dictate a message.*speak a search.*talk to Vibe.*short recording to OpenVibe for transcription/);
+assert.match(text, /named sandbox.*tools and sign-ins you choose to save.*person who operates that computer could still look inside/);
+assert.match(text, /Files sent to the job, configured mounts and sign-ins saved in the requester's named sandbox/);
+assert.match(text, /If you haven't saved a choice, this starts on for your own agents.*This does not lend your connection to anyone else/);
+assert.match(text, /Borrowing a community machine and lending yours are separate choices\. Lending starts off/);
+assert.match(text, /aggregate traffic from our server logs/);
+assert.doesNotMatch(text, /fewer "are you a robot\?"|every request OpenVibe|Nothing of yours to write to|none of your sign-ins or keys/);
+const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+const gh = 'https://github.com/OpenVibers/';
+assert.ok(hrefs.includes(gh + 'OpenVibe.Network/blob/36772d9a957c08f5bf656bdcdcda11578ce293ef/migrations/0106_own_agent_internet_default_on.sql#L1-L5'));
+for (const [file, lines] of [['search.js', '1734-L1746'], ['ov-composer.js', '1263-L1285'], ['ov-composer.js', '981-L1000'], ['dock-vibe.js', '346-L375']]) {
+    assert.ok(hrefs.includes(gh + `OpenVibe.Shared/blob/66ca3badf6f6309c3db09a62433df19ecfce6b20/${file}#L${lines}`), `capture evidence: ${file}:${lines}`);
+}
+const rows = [...html.matchAll(/class="ov-how-code-links"><a href="([^"]+)">OpenVibe Git<\/a><a href="([^"]+)">GitHub<\/a>/g)];
+assert.ok(rows.length >= 7);
+for (const [, gitHref, ghHref] of rows) {
+    const github = /^https:\/\/github\.com\/OpenVibers\/(OpenVibe\.[^/]+)\/blob\/([0-9a-f]{40})\/(.+)#L(\d+)(?:-L\d+)?$/.exec(ghHref);
+    assert.ok(github, `GitHub proof is pinned to a commit and a source line: ${ghHref}`);
+    const [, repo, sha, file, line] = github;
+    const forge = new URL(gitHref);
+    assert.strictEqual(forge.origin, 'https://git.openvibe.codes');
+    assert.strictEqual(forge.pathname, `/openvibers/${repo.toLowerCase()}/blob`);
+    assert.strictEqual(forge.searchParams.get('ref'), sha);
+    assert.strictEqual(forge.searchParams.get('path'), file);
+    assert.strictEqual(forge.hash, '#L' + line);
+}
+
 const privacy = legal.page('privacy', { host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' });
 assert.match(privacy, /Read the code:/);
 assert.match(privacy, /account deletion and retention/);

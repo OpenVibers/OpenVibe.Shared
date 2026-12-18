@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The one run thread (ov-run.js, 4.224.0) in a real headless Chrome, against a stand-in for the Frame's Run API
 // (Network /api/frame/runs): the list puts what needs you first and filters by kind without losing the words being
 // typed; a thread draws your words, the agent's (links, numbered sources), thinking folded, a tool row, an approval card
@@ -41,6 +42,7 @@ const ACTIONS = { buckets: {
     scheduled: [], done: [], failed: [] } };
 const seen = { auth: new Set(), kinds: [], lastIds: [], posts: [] };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ov-run.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-run.js'))); }
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#0b1020;color:#e6edf7"><div id="host" style="height:100vh"></div><script src="/ov-run.js"></script>'); }

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A box the kit gives Try examples rotates those, never the network's trending searches (4.448.0, UI note #1440:
 // dig.openvibe.tools' Domain box showed "Nike Dri-FIT Indy Bra" while its Try chips were real domains). In a real
 // headless Chrome, on a page shaped like a kit tool (a form, the box, Try chips aimed at it by data-ovk-for):
@@ -27,6 +28,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script src="/ov-trending.js"></script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }

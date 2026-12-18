@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The Dock's Chat is OpenVibe.Chat's own app (4.405.0; the owner, 12-11: "Just use openvibe.chat, like use the interface
 // from there … make sure that it just uses the same code unified from openvibe.chat"). On another site the panel frames
 // Chat's /embed/app; the frame says hello and gets this person's token, posted only to Chat's origin; a frame that keeps
@@ -43,6 +44,7 @@ let keeps = true;
 let silent = false;
 let remembered = null;   // a conversation the Dock remembers (12-12: it opened /inbox/<id>, "Inbox not found")
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://local');
     // The site (127.0.0.1) reads Chat's API (localhost) across origins, as openvibe.live reads openvibe.chat.
     if (req.headers.origin) {

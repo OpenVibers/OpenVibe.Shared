@@ -1,0 +1,7 @@
+/* openvibe-shared/ov-chat-embed.css — the look ov-chat-embed.js uses, loaded beside it so a strict style-src shows it. */
+.ov-chat-embed{position:relative;flex:1 1 auto;min-height:0;width:100%;height:100%;overflow:hidden;border:0;border-radius:0;background:none}
+.ov-chat-embed>iframe{display:block;width:100%;height:100%;border:0;background:transparent;opacity:0;transition:opacity .32s cubic-bezier(.2,1,.3,1)}
+.ov-chat-embed.is-ready>iframe{opacity:1}
+.ov-chat-embed-wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;margin:0;pointer-events:none;color:var(--text-muted,#94a3b8);font-size:.88rem;font-weight:600;transition:opacity .2s}
+.ov-chat-embed.is-ready>.ov-chat-embed-wait{opacity:0}
+html[data-ov-motion=off] .ov-chat-embed>iframe{transition:none}

@@ -15,7 +15,9 @@ const fs = require('fs');
 const path = require('path');
 
 const search = fs.readFileSync(path.join(__dirname, '..', 'search.js'), 'utf8');
+const searchCss = fs.readFileSync(path.join(__dirname, '..', 'search.css'), 'utf8');
 const home = fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'), 'utf8');
+const homeCss = fs.readFileSync(path.join(__dirname, '..', 'ov-home.css'), 'utf8');
 
 // The door fits its name: measured when the name changes (each beat of the roll, its end, the menu opening).
 const fit = search.slice(search.indexOf('    function fitDoor(b) {'), search.indexOf('    function rollStop() {'));
@@ -24,8 +26,8 @@ assert.match(fit, /b\.classList\.add\('is-tight'\);\n\s+if \(t\.scrollWidth <= t
 assert.match(search, /t\.textContent = st\.label;\n.*\n\s+fitDoor\(b\);/, 'each beat of the roll');
 assert.match(search, /b\.classList\.remove\('is-rolling'\);\n\s+fitDoor\(b\);/, 'back to its own name');
 assert.match(search, /requestAnimationFrame\(\(\) => fitDoor\(tabsEl && tabsEl\.querySelector\('\.ovs-tab\[data-tab="here"\]'\)\)\)/, 'the menu opening');
-assert.match(search, /\.ovs-starttabs \.ovs-tab\.is-tight > span:not\(\.ovs-tab-ic\) \{ font-size: \.86em; letter-spacing: -\.01em; \}/);
-assert.match(search, /\.ovs-starttabs \.ovs-tab\.is-tighter \.ovs-tab-ic \{ display: none; \}/);
+assert.match(searchCss, /\.ovs-starttabs \.ovs-tab\.is-tight > span:not\(\.ovs-tab-ic\) \{ font-size: \.86em; letter-spacing: -\.01em; \}/);
+assert.match(searchCss, /\.ovs-starttabs \.ovs-tab\.is-tighter \.ovs-tab-ic \{ display: none; \}/);
 
 // One day line per day: a time ahead of this clock counts as now.
 assert.match(home, /const t = Math\.min\(Date\.parse\(String\(\(x && x\.at\) \|\| ''\)\), Date\.now\(\)\);\n\s+if \(!Number\.isFinite\(t\)\) return;/);
@@ -40,10 +42,10 @@ assert.match(home, /const t = Math\.min\(Date\.parse\(String\(\(x && x\.at\) \|\
 // The views stay whole: the words are one box that gives way; since 4.438.0 it wraps rather than cutting with "…" (the
 // owner: "avoid '...' truncation"), and the time stands apart from it ("put time separate").
 assert.match(home, /const words = h\('span', 'ovfd-act-mt'\);\n\s+joinMeta\(words, \[what, site \? brandOf\(c\) : ''\]\);\n\s+meta\.append\(words\);\n\s+const t = when\(c\.at\);\n\s+if \(t\) meta\.append\(h\('span', 'ovfd-act-when', t\)\);/);
-assert.match(home, /\.ovfd-act-txt small \.ovfd-act-mt\{min-width:0;flex:1 1 auto;overflow-wrap:anywhere;line-height:1\.35\}/);
-assert.match(home, /\.ovfd-act-txt small \.ovfd-act-when\{flex:none;white-space:nowrap;/);
-assert.match(home, /\.ovfd-act-txt small \.ovfd-act-views\{flex:none;/, 'the views never shrink');
+assert.match(homeCss, /\.ovfd-act-txt small \.ovfd-act-mt\{min-width:0;flex:1 1 auto;overflow-wrap:anywhere;line-height:1\.35\}/);
+assert.match(homeCss, /\.ovfd-act-txt small \.ovfd-act-when\{flex:none;white-space:nowrap;/);
+assert.match(homeCss, /\.ovfd-act-txt small \.ovfd-act-views\{flex:none;/, 'the views never shrink');
 
 // A glimpse's chip bar and examples are hidden for real (4.414.0: display:flex beat [hidden], an empty 16 px strip over the cards).
-assert.match(home, /\n\.ovfd-chips\[hidden\],\.ovfd-examples\[hidden\]\{display:none\}\n/);
+assert.match(homeCss, /\n\.ovfd-chips\[hidden\],\.ovfd-examples\[hidden\]\{display:none\}\n/);
 console.log('menu and feed fit: the door fits its name, one Today, the views stay whole');

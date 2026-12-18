@@ -29,7 +29,7 @@ const ICONS = require('../nav-icons');
 // 70.8 KB (4.457.0, 2026-12-16): names wear their items everywhere, added later or known by username (the owner: "applies
 // to user's names everywhere across all sites"), and ov-views.js loaded where a page marks views; measured 70.5.
 // 73.5 KB (4.463.0, 2026-12-17: Task W — the adopted icon set and bar glyphs are cached in localStorage, nav-icons.js is preloaded and started at init, and the common bar-link icons are built in; measured 72.8, budgets grow for a feature). Was 70.8 KB (4.457.0).
-const NAVBAR_BROTLI_BUDGET = 73.9 * 1024;   // 4.466.0 (12-18): + the colour field's loader (first eligible input, the dot's review); 73.7 = 73.5 + 0.2 KB from main's 4.463.0 brand gap/skip link/inline More (71.0); was 70.8 KB (4.457.0); 70.3 KB (4.454.0); 69.7 KB (4.453.0); 68.7 KB (4.437.0); 68.3 KB (4.434.0); before that 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)
+const NAVBAR_BROTLI_BUDGET = 73.7 * 1024;   // 73.5 + 0.2 KB from main's 4.463.0 brand gap/skip link/inline More (71.0); was 70.8 KB (4.457.0); 70.3 KB (4.454.0); 69.7 KB (4.453.0); 68.7 KB (4.437.0); 68.3 KB (4.434.0); before that 67.8 KB (4.418.0, 2026-12-12: the navbar loads ov-gate.js (18+ and other one-time confirmations), hands out sibling addresses and rescues avatars that do not load (UI: "broken avatar images"); measured 67.6; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 67.0 * 1024;   // 67.0 KB (4.393.0, 2026-12-11: Vibes keep their cents in the folded pill at par, 4.00 never 4; CI measured 66.7; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 66.6 * 1024;   // 66.6 KB (4.388.0, 2026-12-09: "Skip to content" as the first Tab on every page (UI notes #365-#367); measured 66.2; budgets grow for a feature)
 // Before: NAVBAR_BROTLI_BUDGET = 65.6 * 1024;   // 65.6 KB (4.383.0, 2026-12-09: navbar.js loads kit-web.js for kit markup and ov-emotes.js for emote words; measured 65.1; budgets grow for a feature)
@@ -213,8 +213,9 @@ const admin = { id: 1, username: 'alex', display_name: 'Alex', role: 'admin' };
         covered.forEach((n) => assert.strictEqual(ICONS[n][0], 0, `${n} is an OpenVibe glyph`));
         assert.deepStrictEqual(ICONS['fa-bell'], [0, glyphs.path('bell'), glyphs.solid('bell')]);
         const src = fs.readFileSync(NAVBAR_PATH, 'utf8');
-        assert.ok(src.includes('html[data-ov-icons=solid] .ovnav-ovg.has-s'), 'a person who prefers solid icons gets them in the bar');
-        assert.ok(src.includes('.ovnav-ab.is-here .ovnav-ovg.has-s > .ovg-s { display: inline; }'), 'the app bar\'s tab you are on wears the solid one');
+        const navCss = fs.readFileSync(path.join(ROOT, 'navbar.css'), 'utf8');
+        assert.ok(navCss.includes('html[data-ov-icons=solid] .ovnav-ovg.has-s'), 'a person who prefers solid icons gets them in the bar');
+        assert.ok(navCss.includes('.ovnav-ab.is-here .ovnav-ovg.has-s > .ovg-s { display: inline; }'), 'the app bar\'s tab you are on wears the solid one');
         assert.ok(!/LINE_ICONS|lineIcon/.test(src), 'no second icon set inside the navbar');
         const bell = fs.readFileSync(path.join(ROOT, 'notification-ui.js'), 'utf8');
         assert.ok(bell.includes('<svg class=\"ovnav-ovg has-s\"') || bell.includes('<svg class="ovnav-ovg has-s"'), 'the bell has both drawings too');

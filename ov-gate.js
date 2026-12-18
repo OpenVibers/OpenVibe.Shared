@@ -29,6 +29,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-gate.css': 'ef93340082d5' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (!root || !root.document || root.OVGate) return;
     const doc = root.document;
     const STORE = 'ov_gates_v1';
@@ -365,78 +380,7 @@
     }
 
     // ── look and motion ──────────────────────────────────────────────────────
-    const CSS = `
-.ov-gated{position:relative;overflow:hidden;isolation:isolate}
-.ov-gated>:not(.ov-gate-cover){filter:blur(24px) saturate(.65) brightness(.8);transform:scale(1.06);transition:filter .5s cubic-bezier(.2,.8,.2,1),transform .5s cubic-bezier(.2,.8,.2,1)}
-.ov-gated.ov-gate-opening>:not(.ov-gate-cover){filter:none;transform:none}
-.ov-gate-cover{all:unset;box-sizing:border-box;position:absolute;inset:0;z-index:4;display:grid;place-content:center;justify-items:center;gap:8px;padding:12px;cursor:pointer;text-align:center;
-  font:600 .82rem/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;background:radial-gradient(120% 90% at 50% 40%,rgba(8,10,18,.18),rgba(8,10,18,.62));transition:opacity .4s ease}
-.ov-gate-cover.is-leaving{opacity:0}
-.ov-gate-cover:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:-4px}
-.ov-gate-badge{display:grid;place-items:center;min-width:46px;height:46px;padding:0 10px;border-radius:999px;font:800 1rem/1 system-ui,sans-serif;letter-spacing:.02em;color:#fff;
-  background:var(--ov-gate-grad);box-shadow:0 0 0 1px rgba(255,255,255,.22) inset,0 8px 24px -6px var(--ov-gate-glow);transition:transform .2s cubic-bezier(.3,1.4,.5,1),box-shadow .2s ease}
-.ov-gate-badge svg,.ov-gate-sigil svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.ov-gate-cue{max-width:22ch;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.34);font-size:.76rem;font-weight:600;letter-spacing:.01em;text-shadow:0 1px 2px rgba(0,0,0,.5)}
-.ov-gate-cover:hover .ov-gate-badge,.ov-gate-cover:focus-visible .ov-gate-badge{transform:scale(1.08);box-shadow:0 0 0 1px rgba(255,255,255,.3) inset,0 10px 30px -4px var(--ov-gate-glow)}
-.ov-gate-cover,.ov-gate-layer{--ov-gate-grad:linear-gradient(135deg,#f59e0b,#ef4444);--ov-gate-glow:rgba(245,158,11,.55)}
-.ov-gate-cover[data-tone=adult],.ov-gate-layer[data-tone=adult]{--ov-gate-grad:linear-gradient(135deg,#fb3b6b 0%,#c026d3 55%,#7c3aed 100%);--ov-gate-glow:rgba(217,70,239,.55)}
-.ov-gate-cover[data-tone=calm],.ov-gate-layer[data-tone=calm]{--ov-gate-grad:linear-gradient(135deg,#38bdf8,#6366f1);--ov-gate-glow:rgba(99,102,241,.5)}
-@media (max-width:420px){.ov-gate-badge{min-width:40px;height:40px;font-size:.9rem}.ov-gate-cue{font-size:.7rem}}
-.ov-gate-layer{position:fixed;inset:0;z-index:2147483000;font:400 15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text-primary,#e8edf6)}
-.ov-gate-scrim{position:absolute;inset:0;background:rgba(4,6,12,.5);-webkit-backdrop-filter:blur(6px) saturate(1.1);backdrop-filter:blur(6px) saturate(1.1);opacity:0;transition:opacity .26s ease}
-.ov-gate-pop{position:absolute;box-sizing:border-box;width:min(380px,calc(100vw - 32px));padding:26px 22px 18px;border-radius:22px;text-align:center;
-  background:radial-gradient(130% 70% at 50% -10%,color-mix(in srgb,var(--ov-gate-glow) 26%,transparent),transparent 62%),var(--bg-card,var(--bg-secondary,#0f1522));
-  border:1px solid color-mix(in srgb,var(--text-primary,#e8edf6) 12%,transparent);box-shadow:0 30px 70px -20px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.03) inset;
-  opacity:0;transform:translateY(var(--ov-gate-from,10px)) scale(.94);transform-origin:var(--ov-gate-arrow-x,50%) 0;transition:opacity .22s ease,transform .42s cubic-bezier(.2,1.25,.32,1)}
-.ov-gate-layer[data-side=above] .ov-gate-pop{transform-origin:var(--ov-gate-arrow-x,50%) 100%;--ov-gate-from:-10px}
-.ov-gate-layer.is-center .ov-gate-pop{left:50%;top:50%;translate:-50% -50%}
-.ov-gate-layer.is-open .ov-gate-scrim{opacity:1}
-.ov-gate-layer.is-open .ov-gate-pop{opacity:1;transform:none}
-.ov-gate-layer.is-closing .ov-gate-pop{transition-duration:.18s,.22s;transform:scale(.97)}
-.ov-gate-arrow{position:absolute;left:var(--ov-gate-arrow-x,50%);top:-7px;width:14px;height:14px;margin-left:-7px;rotate:45deg;background:inherit;border-left:1px solid color-mix(in srgb,var(--text-primary,#e8edf6) 12%,transparent);border-top:1px solid color-mix(in srgb,var(--text-primary,#e8edf6) 12%,transparent);display:none}
-.ov-gate-layer[data-side=below] .ov-gate-arrow{display:block;background:var(--bg-card,var(--bg-secondary,#0f1522))}
-.ov-gate-layer[data-side=above] .ov-gate-arrow{display:block;top:auto;bottom:-7px;rotate:225deg;background:var(--bg-card,var(--bg-secondary,#0f1522))}
-.ov-gate-mark{position:relative;width:76px;height:76px;margin:0 auto 14px;display:grid;place-items:center}
-.ov-gate-sigil{position:relative;z-index:2;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;color:#fff;font:800 1.32rem/1 system-ui,sans-serif;letter-spacing:.01em;
-  background:var(--ov-gate-grad);box-shadow:0 0 0 1px rgba(255,255,255,.25) inset,0 12px 32px -8px var(--ov-gate-glow);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
-.ov-gate-sigil svg{width:28px;height:28px}
-.ov-gate-ring{position:absolute;inset:6px;border-radius:50%;border:2px solid var(--ov-gate-glow);opacity:0;animation:ov-gate-ring 2.6s cubic-bezier(.2,.7,.3,1) infinite}
-.ov-gate-ring.is-2{animation-delay:1.3s}
-@keyframes ov-gate-ring{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.55);opacity:0}}
-.ov-gate-layer.is-open .ov-gate-sigil{animation:ov-gate-pop .5s cubic-bezier(.3,1.6,.5,1) .06s both}
-@keyframes ov-gate-pop{0%{transform:scale(.6) rotate(-8deg)}100%{transform:none}}
-.ov-gate-layer.is-passed .ov-gate-sigil{transform:scale(1.12);background:linear-gradient(135deg,#22c55e,#10b981);box-shadow:0 0 0 1px rgba(255,255,255,.3) inset,0 0 36px -2px rgba(34,197,94,.65)}
-.ov-gate-layer.is-passed .ov-gate-sigil svg path{stroke-dasharray:24;stroke-dashoffset:24;animation:ov-gate-check .34s ease-out forwards}
-@keyframes ov-gate-check{to{stroke-dashoffset:0}}
-.ov-gate-title{margin:0 0 6px;font-size:1.22rem;font-weight:750;line-height:1.25;letter-spacing:-.01em;text-wrap:balance;color:inherit}
-.ov-gate-text{margin:0 auto 18px;max-width:32ch;color:var(--text-secondary,#a3afc2);font-size:.95rem}
-.ov-gate-acts{display:grid;gap:8px}
-.ov-gate-acts button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:14px;font:700 .98rem/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer;text-align:center;transition:transform .14s ease,filter .14s ease,background-color .14s ease}
-.ov-gate-acts .ov-gate-yes{color:#fff;background:var(--ov-gate-grad);box-shadow:0 10px 24px -10px var(--ov-gate-glow),0 0 0 1px rgba(255,255,255,.16) inset}
-.ov-gate-acts .ov-gate-yes:hover{filter:brightness(1.08)}
-.ov-gate-acts .ov-gate-no{color:inherit;background:color-mix(in srgb,var(--text-primary,#e8edf6) 7%,transparent)}
-.ov-gate-acts .ov-gate-no:hover{background:color-mix(in srgb,var(--text-primary,#e8edf6) 12%,transparent)}
-.ov-gate-acts button:active{transform:scale(.97)}
-.ov-gate-acts button:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:2px}
-.ov-gate-foot{margin:14px 0 0;font-size:.78rem;color:var(--text-muted,var(--text-secondary,#8592a6))}
-.ov-gate-layer.is-sheet .ov-gate-pop{left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;margin:0 auto;padding:12px 20px calc(18px + env(safe-area-inset-bottom,0px));border-radius:24px 24px 0 0;
-  transform:translateY(100%);transition:transform .44s cubic-bezier(.2,1,.3,1),opacity .2s ease;opacity:1}
-.ov-gate-layer.is-sheet .ov-gate-pop::before{content:"";display:block;width:40px;height:5px;margin:0 auto 14px;border-radius:99px;background:color-mix(in srgb,var(--text-primary,#e8edf6) 22%,transparent)}
-.ov-gate-layer.is-sheet.is-open .ov-gate-pop{transform:none}
-.ov-gate-layer.is-sheet.is-closing .ov-gate-pop{transform:translateY(100%)}
-html[data-ov-motion=calm] .ov-gate-pop{--ov-gate-from:4px}
-html[data-ov-motion=calm] .ov-gate-ring{animation-iteration-count:2}
-html[data-ov-motion=off] .ov-gate-pop,html[data-ov-motion=off] .ov-gate-scrim,html[data-ov-motion=off] .ov-gated>*{transition:none!important}
-html[data-ov-motion=off] .ov-gate-ring,html[data-ov-motion=off] .ov-gate-sigil{animation:none!important}
-@media (prefers-reduced-motion:reduce){html:not([data-ov-motion]) .ov-gate-ring{animation-iteration-count:2}html:not([data-ov-motion]) .ov-gate-pop{--ov-gate-from:4px}}
-@media (forced-colors:active){.ov-gate-pop{border:2px solid CanvasText}.ov-gate-yes{border:2px solid ButtonText}}`;
-    function injectCSS() {
-        if (doc.getElementById('ov-gate-css')) return;
-        const st = doc.createElement('style');
-        st.id = 'ov-gate-css';
-        st.textContent = CSS;
-        (doc.head || doc.documentElement).appendChild(st);
-    }
+    function injectCSS() { cssLink('ov-gate-css', 'ov-gate.css', CSS_REV['ov-gate.css'], doc); }
 
     // ── start ────────────────────────────────────────────────────────────────
     function start() {

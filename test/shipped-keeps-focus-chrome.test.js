@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A shipped list that fills in late keeps the focused control where it was (4.388.0; UI note #421, Codex's keyboard walk of
 // 12-09: Tab reached Services' footer link, then the shipped list above it filled in and pushed the link 361 px below the
 // window). In Chrome at 1280 x 900:
@@ -28,6 +29,7 @@ window.fetch = (url) => String(url).includes('/api/v1/changelog')
     : Promise.resolve({ ok: false, status: 404, json: async () => ({}), text: async () => '' });</script>
 <script src="/shared/shipped.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u.startsWith('/shared/')) { const f = path.join(root, u.slice(8)); if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(f)); } }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
