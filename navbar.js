@@ -216,7 +216,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'acb91cacb197', 'ov-glyphs.js': 'a1bb7a9e5ed6', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': 'f3ee4a459538', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9e37abbc8094', 'dock.js': '51d5ff2c52ae', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'ef0c95cf4bab', 'notification-ui.js': '1e3b17dca58a', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'fe4914dca903', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'a6af41ec773f', 'sso-client.js': 'f574ac3331a5', 'overlay.js': 'bc7f2e2ad7ba', 'ov-home.js': '9b38d3d32ba9', 'nav-slots.js': '007df880306d', 'ov-wallet.js': '568a80727a82', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '2f6692120c51', 'ov-tip.js': '280be95dd3a4', 'ov-arrange.js': '7423d261d0f0', 'soft.js': '546a095d9901', 'ov-run.js': '8a996c88674a', 'ov-composer.js': 'd83d5794fcd8', 'ov-timeline.js': '5db592670f8a', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'eaecfb820366', 'ov-session.js': '8507280ff8a3', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '427942713c87' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'acb91cacb197', 'ov-glyphs.js': 'a1bb7a9e5ed6', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': 'f3ee4a459538', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9e37abbc8094', 'dock.js': '51d5ff2c52ae', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'ef0c95cf4bab', 'notification-ui.js': '1e3b17dca58a', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'fe4914dca903', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'a6af41ec773f', 'sso-client.js': 'f574ac3331a5', 'overlay.js': 'bc7f2e2ad7ba', 'ov-home.js': '998671ab70a7', 'nav-slots.js': '007df880306d', 'ov-wallet.js': '568a80727a82', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '2f6692120c51', 'ov-tip.js': '280be95dd3a4', 'ov-arrange.js': '7423d261d0f0', 'soft.js': '546a095d9901', 'ov-run.js': '8a996c88674a', 'ov-composer.js': 'd83d5794fcd8', 'ov-timeline.js': '5db592670f8a', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'eaecfb820366', 'ov-session.js': '8507280ff8a3', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '9652e005bf6a' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -1957,6 +1957,71 @@
         } catch { /* storage unavailable */ }
     }
 
+    function finishSignOut() {
+        clearAuthState();
+        _config.user = null;
+        _config.token = null;
+        try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
+        try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+    }
+
+    let networkLogoutPending = false;
+    async function signOutOnNetwork() {
+        if (networkLogoutPending) return;
+        networkLogoutPending = true;
+        const next = window.location.pathname + window.location.search;
+        // Stay on the current page until Network confirms it cleared the HttpOnly SSO cookie.
+        let dialog = document.getElementById('ovnav-network-signout');
+        if (!dialog) {
+            dialog = document.createElement('dialog');
+            dialog.id = 'ovnav-network-signout';
+            dialog.setAttribute('aria-label', 'Sign out of Network');
+            const message = document.createElement('p');
+            message.setAttribute('role', 'status');
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = 'Try again';
+            retry.addEventListener('click', () => { void signOutOnNetwork(); });
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.textContent = 'Close';
+            close.addEventListener('click', () => dialog.close());
+            dialog.addEventListener('cancel', (e) => { if (networkLogoutPending) e.preventDefault(); });
+            dialog.addEventListener('close', () => dialog.remove());
+            dialog.append(message, retry, close);
+            document.body.appendChild(dialog);
+        }
+        const [message, retry, close] = dialog.children;
+        message.textContent = 'Signing out of Network…';
+        retry.hidden = close.hidden = true;
+        if (!dialog.open) dialog.showModal();
+
+        const controller = new AbortController();
+        const deadline = setTimeout(() => controller.abort(), 8000);
+        try {
+            const res = await fetch('/api/auth/logout', {
+                method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
+                redirect: 'error', signal: controller.signal,
+            });
+            if (!res.ok || (await res.json())?.ok !== true) throw new Error('Sign-out not confirmed');
+        } catch {
+            networkLogoutPending = false;
+            message.textContent = 'Could not confirm sign-out. Try again.';
+            retry.hidden = close.hidden = false;
+            retry.focus();
+            return;
+        } finally { clearTimeout(deadline); }
+
+        _userEpoch++;
+        finishSignOut();
+        try {
+            localStorage.removeItem('openvibe_accounts');
+            localStorage.removeItem('openvibe_anon_tokens');
+        } catch { /* storage unavailable */ }
+        // The existing fanout makes a best-effort pass through the configured sites in this browser.
+        window.location.replace(`/sso/fanout?action=logout&next=${encodeURIComponent(next)}`);
+    }
+
     function persistToken(token) {
         try { localStorage.setItem(TOKEN_KEY, token); } catch { /* storage unavailable */ }
         setAuthCookie(token);
@@ -2714,12 +2779,10 @@
             dropdown.querySelector('#openvibe-logout-btn')?.addEventListener('click', () => {
                 dropdown.classList.remove('open');
                 if (_config.onLogout) _config.onLogout();
-                else {
-                    clearAuthState();
-                    _config.user = null;
-                    _config.token = null;
-                    try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
-                    try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+                else if (!_config.logoutUrl && /^(www\.)?openvibe\.network$/i.test(currentHost())) {
+                    void signOutOnNetwork();
+                } else {
+                    finishSignOut();
                     if (_config.logoutUrl) {
                         // The site ends its own server-side session too, then sends us back.
                         window.location.href = fillUrl(_config.logoutUrl, window.location.href);
@@ -2727,11 +2790,6 @@
                         // The gateway also clears the Domain=.openvibe.tools cookie
                         // and the httpOnly refresh cookie, then sends us back here.
                         window.location.href = `https://${TOOLS_APEX}/auth/logout?next=${encodeURIComponent(window.location.href)}`;
-                    } else if (/^(www\.)?openvibe\.network$/i.test(currentHost())) {
-                        // 4.469.0 (the owner, 12-18: "idk how to sign out of network"): on Network itself a reload kept
-                        // the httpOnly session cookie, so Sign out signed you straight back in. Network is the account:
-                        // its sign-out page ends that session and every site's in this browser, then comes back here.
-                        window.location.href = `/sso/fanout?action=logout&next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
                     } else {
                         window.location.reload();
                     }

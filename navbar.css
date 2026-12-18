@@ -1,4 +1,11 @@
 /* openvibe-shared/navbar.css — the navbar's look (navbar.js), loaded beside it so a strict style-src shows it. */
+/* Default Network logout waits in place for its own session to be cleared. */
+#ovnav-network-signout { box-sizing: border-box; max-width: calc(100vw - 32px); padding: 16px 20px;
+    border: 1px solid var(--border, #64748b); border-radius: 12px;
+    color: var(--text-primary, CanvasText); background: var(--bg-card, Canvas); }
+#ovnav-network-signout::backdrop { background: rgba(0, 0, 0, .45); }
+#ovnav-network-signout p { margin: 0; }
+#ovnav-network-signout button { margin: 12px 8px 0 0; min-height: 36px; font: inherit; }
 /* The first Tab on every page (4.388.0): "Skip to content", out of sight until it has focus. */
             .ovnav-skip {
                 position: fixed; left: 8px; top: 8px; z-index: 2147483646; padding: 10px 16px; border-radius: 10px;

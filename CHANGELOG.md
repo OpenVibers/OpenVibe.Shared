@@ -2,12 +2,11 @@
 
 ## 4.469.0 — 2026-12-18
 
-- **Sign out on openvibe.network really signs out** (the owner, 12-18: "idk how to sign out of network, the gui is
-  confusing and bad"). On Network itself the bar had no `logoutUrl`, so Sign out cleared the page and reloaded, and the
-  httpOnly session cookie signed the person straight back in. It now goes to Network's sign-out page
-  (`/sso/fanout?action=logout`), which ends that session and every site's in the browser, then returns to the same
-  page. Other hosts are unchanged. The account menu also names the account: "Sign out of @alex". Test:
-  network-signout-chrome (fails on 4.468.0 at both).
+- **Sign out on openvibe.network:** a reload left the Network session in place. The default
+  Network sign-out now waits for Network to clear its session cookies before continuing to the existing
+  sign-out page for configured sites in this browser. If Network cannot confirm sign-out, the page
+  stays put and offers a retry. Other sites' sign-out actions are unchanged, and the account menu
+  identifies the account (for example, "Sign out of @alex"). Covered by `network-signout-chrome`.
 
 ## 4.465.0 — 2026-12-17
 
