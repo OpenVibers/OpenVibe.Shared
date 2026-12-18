@@ -5,9 +5,9 @@
  *
  *   node scripts/repo-hygiene.js [dir] [--base <main ref or sha>] [--open-prs-json <file>] [--pr <number>] [--json]
  *
- * The shared test workflow runs the copy in the repository's pinned `openvibe-shared` package
- * (`node node_modules/openvibe-shared/scripts/repo-hygiene.js "$GITHUB_WORKSPACE" --base "$BASE_SHA"`), never a
- * mutable download. On a pull request the workflow fetches the base commit and fails if that fetch fails.
+ * The shared test workflow loads this file from the Shared commit that pins the workflow itself (`job.workflow_sha`
+ * in `.github/workflows/test.yml`), independent of the caller's package install, and never from a mutable branch. It
+ * fails if that download or the pull request's base fetch fails.
  *
  * Four rules, each naming file:line and what to do:
  *   1. tracked node_modules and absolute symlinks (git index; POSIX, drive-letter and Windows UNC targets). A
