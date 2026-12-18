@@ -43,6 +43,8 @@ jobs:
           "${{ steps.chrome.outputs.chrome-path }}" --version
           "${{ steps.chrome.outputs.chromedriver-path }}" --version
       - run: npm ci --no-audit --no-fund
+      - name: Playwright driver (uses the pinned Chrome for Testing; no browser download)
+        run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-save --no-package-lock playwright@1.62.1
       - run: npm test
         env:
           OV_REQUIRE_CHROME: '1'
