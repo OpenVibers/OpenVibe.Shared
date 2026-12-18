@@ -147,28 +147,53 @@ async function githubOpenPrs(opts = {}, warnings = []) {
     const repo = process.env.GITHUB_REPOSITORY;
     if (!repo) return null;
     const token = process.env.GITHUB_TOKEN || '';
-    const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'openvibe-repo-hygiene' };
+    const baseHeaders = { Accept: 'application/vnd.github+json', 'User-Agent': 'openvibe-repo-hygiene' };
+    const authHeaders = token ? { ...baseHeaders, Authorization: `Bearer ${token}` } : baseHeaders;
     const timeoutMs = Number(opts.apiTimeoutMs) || API_TIMEOUT_MS;
     const budgetMs = Number(opts.openPrsBudgetMs) || OPEN_PRS_BUDGET_MS;
     const maxOpenPrs = Number(opts.maxOpenPrs) || MAX_OPEN_PRS;
+    const maxFilePages = Number(opts.filePages) || MAX_FILE_PAGES;
     const started = Date.now();
-    async function get(url) {
-        const remain = budgetMs - (Date.now() - started);
+    const remainingBudget = () => budgetMs - (Date.now() - started);
+    const incomplete = (what) => warnings.push(`open pull request migration scan incomplete: ${what}`);
+
+    async function requestOnce(url, headers) {
+        const remain = remainingBudget();
         if (remain <= 0) throw new Error(`GitHub API request budget (${budgetMs} ms) ran out before ${url}`);
+        const limit = Math.max(1, Math.min(timeoutMs, remain));
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), Math.max(1, Math.min(timeoutMs, remain)));
+        let timer = null;
+        // Race against our own timer: a transport that ignores AbortSignal cannot stall the check forever.
+        const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => {
+                try { ctrl.abort(); } catch { /* already aborted */ }
+                reject(new Error(`GitHub API did not answer within ${limit} ms: ${url}`));
+            }, limit);
+        });
         try {
-            let res = await fetch(url, { headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers, signal: ctrl.signal });
-            if (!res.ok && token && (res.status === 401 || res.status === 403)) {
-                res = await fetch(url, { headers, signal: ctrl.signal });
-            }
-            if (!res.ok) throw new Error(`GitHub API answered ${res.status} for ${url}${res.status === 403 ? ' (private repositories need pull-requests: read on GITHUB_TOKEN)' : ''}`);
-            return await res.json();
-        } catch (err) {
-            if (err && (err.name === 'AbortError' || (ctrl.signal && ctrl.signal.aborted))) throw new Error(`GitHub API did not answer within ${Math.min(timeoutMs, remain)} ms: ${url}`);
-            throw err;
-        } finally { clearTimeout(timer); }
+            return await Promise.race([
+                (async () => {
+                    const res = await fetch(url, { headers, signal: ctrl.signal });
+                    if (!res || typeof res !== 'object') throw new Error(`GitHub API returned no response for ${url}`);
+                    if (!res.ok) {
+                        if ((res.status === 401 || res.status === 403) && headers.Authorization) return { retryWithoutToken: true };
+                        throw new Error(`GitHub API answered ${res.status} for ${url}${res.status === 403 ? ' (private repositories need pull-requests: read on GITHUB_TOKEN)' : ''}`);
+                    }
+                    return { body: await res.json() };
+                })(),
+                timeout,
+            ]);
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
     }
+    async function get(url) {
+        let r = await requestOnce(url, authHeaders);
+        if (r && r.retryWithoutToken) r = await requestOnce(url, baseHeaders);
+        if (!r || !('body' in r)) throw new Error(`GitHub API returned no body for ${url}`);
+        return r.body;
+    }
+
     let current = opts.pr;
     if (current == null && process.env.GITHUB_EVENT_PATH) {
         try {
@@ -181,16 +206,18 @@ async function githubOpenPrs(opts = {}, warnings = []) {
         if (m) current = Number(m[1]);
     }
     const list = [];
-    for (let page = 1; page <= 2; page++) {
+    const listPages = 2;
+    for (let page = 1; page <= listPages; page++) {
         const rows = await get(`https://api.github.com/repos/${repo}/pulls?state=open&per_page=100&page=${page}`);
         if (!Array.isArray(rows)) break;
         list.push(...rows);
         if (rows.length < 100) break;
+        if (page === listPages) incomplete(`the open pull request list has more than ${page * 100} entries; later pull requests were not checked`);
     }
     let candidates = list.filter((p) => p && (current == null || Number(p.number) !== Number(current)));
     candidates.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || Number(a.number) - Number(b.number));
     if (candidates.length > maxOpenPrs) {
-        warnings.push(`open pull request check inspected the oldest ${maxOpenPrs} of ${candidates.length} open pull requests`);
+        incomplete(`only the oldest ${maxOpenPrs} of ${candidates.length} open pull requests were checked for migrations`);
         candidates = candidates.slice(0, maxOpenPrs);
     }
     const out = [];
@@ -199,20 +226,21 @@ async function githubOpenPrs(opts = {}, warnings = []) {
         while (true) {
             const idx = next++;
             if (idx >= candidates.length) return;
-            if (Date.now() - started > budgetMs) throw new Error(`GitHub API budget (${budgetMs} ms) ran out while reading open pull requests`);
+            if (remainingBudget() <= 0) throw new Error(`GitHub API budget (${budgetMs} ms) ran out while reading open pull requests`);
             const p = candidates[idx];
             const files = [];
-            for (let page = 1; page <= MAX_FILE_PAGES; page++) {
+            for (let page = 1; page <= maxFilePages; page++) {
                 const rows = await get(`https://api.github.com/repos/${repo}/pulls/${p.number}/files?per_page=100&page=${page}`);
                 if (!Array.isArray(rows)) break;
                 files.push(...rows.map((f) => ({ filename: f.filename, status: f.status })));
                 if (rows.length < 100) break;
+                if (page === maxFilePages) incomplete(`open pull request #${p.number} has more than ${page * 100} changed files; its later files were not checked for migrations`);
             }
             out.push({ number: p.number, files });
         }
     }
     await Promise.all(Array.from({ length: Math.min(API_CONCURRENCY, candidates.length) }, worker));
-    warnings.push(`open pull requests checked: ${out.length}`);
+    warnings.push(`open pull requests checked for migrations: ${out.length}`);
     return out;
 }
 
@@ -220,7 +248,7 @@ async function loadOpenPrs(opts, warnings) {
     if (opts.openPrsJson) return normalizeOpenPrs(JSON.parse(fs.readFileSync(opts.openPrsJson, 'utf8')));
     if (process.env.REPO_HYGIENE_OPEN_PRS_JSON) return normalizeOpenPrs(JSON.parse(process.env.REPO_HYGIENE_OPEN_PRS_JSON));
     if (!process.env.GITHUB_REPOSITORY) {
-        warnings.push('open pull request migration check skipped: GITHUB_REPOSITORY is not set (pass --open-prs-json or run in GitHub Actions)');
+        warnings.push('open pull request migration scan incomplete: GITHUB_REPOSITORY is not set (pass --open-prs-json or run in GitHub Actions)');
         return null;
     }
     return await githubOpenPrs(opts, warnings);
@@ -302,12 +330,10 @@ function scanMigrations(dir, opts, openPrs, warnings, errors, plan) {
     }
 }
 
-function readAllowlist(dir) {
+function parseAllowlist(text) {
     const selectors = new Set();
     const perFile = new Map();
-    let text = '';
-    try { text = fs.readFileSync(path.join(dir, ALLOW_FILE), 'utf8'); } catch { return { selectors, perFile }; }
-    for (const rawLine of text.split(/\r?\n/)) {
+    for (const rawLine of String(text || '').split(/\r?\n/)) {
         const trimmed = rawLine.trim();
         if (!trimmed || /^#(\s|$)/.test(trimmed) || trimmed.startsWith('//')) continue; // "# comment" only, never "#id"
         const line = trimmed.replace(/\s+\/\/.*$/, '').trim();
@@ -323,6 +349,18 @@ function readAllowlist(dir) {
         }
     }
     return { selectors, perFile };
+}
+
+function readAllowlist(dir) {
+    let text = '';
+    try { text = fs.readFileSync(path.join(dir, ALLOW_FILE), 'utf8'); } catch { return parseAllowlist(''); }
+    return parseAllowlist(text);
+}
+
+function readAllowlistTree(dir, ref) {
+    let text = '';
+    try { text = git(dir, ['show', `${ref}:${ALLOW_FILE}`]); } catch { return parseAllowlist(''); }
+    return parseAllowlist(text);
 }
 
 function stripComments(css) {
@@ -476,6 +514,32 @@ function cssFilesInTree(dir, ref) {
     } catch { return []; }
 }
 
+/** Words in the base commit's markup and JS (same file filter as the working tree), for the base CSS comparison. */
+function baseUsedTokens(dir, ref, warnings) {
+    const used = new Set();
+    const globs = [...USED_EXT].map((ext) => `*${ext}`).concat([
+        ':(glob,exclude)**/node_modules/**', ':(glob,exclude)node_modules/**',
+        ':(glob,exclude)**/dist/**', ':(glob,exclude)dist/**',
+        ':(glob,exclude)**/build/**', ':(glob,exclude)build/**',
+        ':(glob,exclude)**/coverage/**', ':(glob,exclude)coverage/**',
+        ':(glob,exclude)**/vendor/**', ':(glob,exclude)vendor/**',
+        ':(glob,exclude)**/public/css/**', ':(glob,exclude)public/css/**',
+        ':(glob,exclude)**/package-lock.json', ':(glob,exclude)package-lock.json',
+    ]);
+    let out = '';
+    try {
+        out = execFileSync('git', ['-C', dir, 'grep', '-I', '-h', '-o', '-E', '[A-Za-z_][A-Za-z0-9_-]*', ref, '--', ...globs], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    } catch (err) {
+        if (err && err.status === 1) return used;
+        warnings.push(`could not read base markup/JS at ${ref}: ${err && err.message ? err.message : err}`);
+        return used;
+    }
+    const re = /[A-Za-z_][A-Za-z0-9_-]*/g;
+    let m;
+    while ((m = re.exec(out))) used.add(m[0]);
+    return used;
+}
+
 function scanCss(dir, warnings, errors, reports, baseRef) {
     const cssFiles = walk(dir, 'public/css', (rel, name) => name.endsWith('.css'));
     if (!cssFiles.length) return;
@@ -494,13 +558,16 @@ function scanCss(dir, warnings, errors, reports, baseRef) {
         try { css = fs.readFileSync(path.join(dir, file), 'utf8'); } catch (err) { warnings.push(`could not read ${file}: ${err.message}`); continue; }
         scanCssFile(file, css, used, allow, curErrors, curReports);
     }
-    // Compare with the base tree: pre-existing selector/colour debt in unchanged CSS must not block an unrelated PR.
+    // Compare with the base tree: old CSS is judged against the base markup and base allowlist, so a selector whose
+    // last use this PR removes is newly dead and reported, while unchanged debt stays quiet.
     const baseErrors = [], baseReports = [];
     if (baseRef) {
+        const baseUsed = baseUsedTokens(dir, baseRef, warnings);
+        const baseAllow = readAllowlistTree(dir, baseRef);
         for (const file of cssFilesInTree(dir, baseRef)) {
             let css;
             try { css = git(dir, ['show', `${baseRef}:${file}`]); } catch { continue; }
-            scanCssFile(file, css, used, allow, baseErrors, baseReports);
+            scanCssFile(file, css, baseUsed, baseAllow, baseErrors, baseReports);
         }
     }
     errors.push(...subtractBaseline(curErrors, baseErrors));
@@ -549,7 +616,7 @@ async function main(argv) {
         for (const w of res.warnings) console.log(`repo hygiene: note: ${w}`);
         for (const r of res.reports) console.log(`${r.file}:${r.line}: warning [rule ${r.rule}] ${r.message} — fix: ${r.fix}`);
         for (const e of res.errors) console.log(`${e.file}:${e.line}: error [rule ${e.rule}] ${e.message} — fix: ${e.fix}`);
-        console.log(`repo hygiene: ${res.errors.length} error${res.errors.length === 1 ? '' : 's'}, ${res.reports.length} report${res.reports.length === 1 ? '' : 's'}`);
+        console.log(`repo hygiene: ${res.errors.length} error${res.errors.length === 1 ? '' : 's'}, ${res.reports.length} report${res.reports.length === 1 ? '' : 's'}, ${res.warnings.length} note${res.warnings.length === 1 ? '' : 's'}`);
     }
     return res.errors.length ? 1 : 0;
 }

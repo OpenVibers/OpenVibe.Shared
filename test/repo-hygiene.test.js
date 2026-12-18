@@ -89,34 +89,40 @@ try {
     // dynamic class and a #id (comments are "# "), and JS/markup count as uses.
     {
         const repo = initRepo();
-        write(repo, 'public/css/site.css', '.used-class { color: var(--text-primary); }\n.old-unused { color: var(--text-primary); }\n');
-        write(repo, 'public/index.html', '<div class="used-class"></div>\n');
+        write(repo, 'public/css/site.css', '.used-class { color: var(--text-primary); }\n.old-unused { color: var(--text-primary); }\n.removed-use { color: var(--text-primary); }\n.legacy-allowed { color: var(--text-primary); }\n');
+        write(repo, 'public/index.html', '<div class="used-class removed-use"></div>\n');
+        write(repo, 'repo-hygiene-allowlist.txt', '.legacy-allowed\n');
         git(repo, 'add', '.');
         git(repo, 'commit', '-q', '-m', 'base styles');
         write(repo, 'public/css/site.css', [
             '.used-class { color: var(--text-primary); }',
             '.old-unused { color: var(--text-primary); }',
+            '.removed-use { color: var(--text-primary); }',
             '.unused-selector .inner { padding: 4px; }',
             '#gone-id { margin: 0; }',
             '#js-only { margin: 0; }',
             '.allowed-dynamic { display: none; }',
             '.allowed-file { display: none; }',
             '#allowed-id { display: none; }',
+            '.legacy-allowed { display: none; }',
             '',
         ].join('\n'));
+        write(repo, 'public/index.html', '<div class="used-class"></div>\n');
         write(repo, 'public/app.js', "document.querySelector('#js-only');\n");
         write(repo, 'repo-hygiene-allowlist.txt', '# dynamic classes and ids\n.allowed-dynamic\npublic/css/site.css .allowed-file\n#allowed-id\n');
         const r = run(repo);
         assert.strictEqual(r.status, 0, 'unused selectors are report-only: ' + r.out);
-        assert.match(r.out, /public\/css\/site\.css:3: warning \[rule 3\] selector \.unused-selector \.inner matches no class or id.*fix:.*repo-hygiene-allowlist\.txt/i, r.out);
-        assert.match(r.out, /public\/css\/site\.css:4: warning \[rule 3\] selector #gone-id matches no class or id/i, r.out);
+        assert.match(r.out, /public\/css\/site\.css:3: warning \[rule 3\] selector \.removed-use matches no class or id/i, r.out);
+        assert.match(r.out, /public\/css\/site\.css:4: warning \[rule 3\] selector \.unused-selector \.inner matches no class or id.*fix:.*repo-hygiene-allowlist\.txt/i, r.out);
+        assert.match(r.out, /public\/css\/site\.css:5: warning \[rule 3\] selector #gone-id matches no class or id/i, r.out);
+        assert.match(r.out, /public\/css\/site\.css:10: warning \[rule 3\] selector \.legacy-allowed matches no class or id/i, r.out);
         assert.doesNotMatch(r.out, /old-unused/, 'existing debt in unchanged CSS is compared with base and not reported');
         assert.doesNotMatch(r.out, /used-class/, 'a class in markup is used');
         assert.doesNotMatch(r.out, /js-only/, 'an id used in JS is used');
         assert.doesNotMatch(r.out, /allowed-dynamic/, 'a global allowlist entry silences the selector');
         assert.doesNotMatch(r.out, /allowed-file/, 'a file-prefixed allowlist entry silences the selector');
         assert.doesNotMatch(r.out, /allowed-id/, 'a #id allowlist entry is not mistaken for a comment');
-        assert.match(r.out, /0 errors, 2 reports/);
+        assert.match(r.out, /0 errors, 4 reports/);
     }
 
     // Rule 4: literal #hex and rgb() text colours fail only when new against base; token definitions, var(),
@@ -152,8 +158,13 @@ try {
     {
         const yml = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'test.yml'), 'utf8');
         assert.match(yml, /pull-requests: read/, 'pull-requests: read is granted');
-        assert.match(yml, /node_modules\/openvibe-shared\/scripts\/repo-hygiene\.js/, 'the pinned package script runs');
-        assert.doesNotMatch(yml, /raw\.githubusercontent\.com\/[^\s]*\/scripts\/repo-hygiene\.js/, 'no mutable main download for repo hygiene');
+        assert.match(yml, /job\.workflow_sha/, 'the checker comes from the reusable workflow\'s own pinned Shared commit');
+        assert.match(yml, /job\.workflow_repository/, 'the checker comes from the workflow repository');
+        assert.match(yml, /raw\.githubusercontent\.com\/\$\{CHECKER_REPO:-OpenVibers\/OpenVibe\.Shared\}\/\$\{CHECKER_SHA\}\/scripts\/repo-hygiene\.js/, 'the checker URL is pinned to that commit');
+        assert.doesNotMatch(yml, /OpenVibe\.Shared\/main\/scripts\/repo-hygiene\.js/, 'no mutable main download for repo hygiene');
+        assert.doesNotMatch(yml, /node_modules\/openvibe-shared\/scripts\/repo-hygiene\.js/, 'callers do not need Shared installed');
+        assert.match(yml, /set -euo pipefail[\s\S]*curl -fsSL --retry 3 --retry-all-errors[^\n]*repo-hygiene\.js" -o "\$checker"/, 'a failed checker download fails the step');
+        assert.doesNotMatch(yml, /repo-hygiene\.js" -o "\$checker"[^\n]*\|\|/, 'the checker download is not swallowed');
         assert.match(yml, /git fetch -q --depth 1 origin "\$HYGIENE_BASE"\n\s+args\+=\(--base "\$HYGIENE_BASE"\)/, 'a failed base fetch fails the step');
         assert.doesNotMatch(yml, /if git fetch[^\n]*HYGIENE_BASE/, 'the base fetch is not swallowed');
     }
@@ -169,11 +180,35 @@ try {
             "process.env.GITHUB_REPOSITORY = 'OpenVibers/Fixture';",
             "delete process.env.GITHUB_TOKEN; delete process.env.GITHUB_REF; delete process.env.GITHUB_EVENT_PATH;",
             'let calls = 0;',
-            'global.fetch = () => { calls++; return new Promise(() => {}); };',
-            "(async () => { const t0 = Date.now(); let err = null; try { await h.githubOpenPrs({ pr: 7, apiTimeoutMs: 30, openPrsBudgetMs: 150 }, []); } catch (e) { err = e; } if (!err || !/did not answer|budget/i.test(err.message)) throw new Error('expected a bounded timeout, got ' + (err && err.message)); if (Date.now() - t0 > 1500 || calls > 3) throw new Error('not bounded: ' + calls + ' calls in ' + (Date.now() - t0) + ' ms'); })().catch((e) => { console.error(e.message); process.exit(1); });",
+            'global.fetch = (url, opts = {}) => { calls++; return new Promise((resolve, reject) => { const sig = opts && opts.signal; if (!sig) return; if (sig.aborted) return reject(new Error("aborted")); sig.addEventListener("abort", () => reject(new Error("aborted")), { once: true }); }); };',
+            "(async () => { const t0 = Date.now(); let err = null; try { await h.githubOpenPrs({ pr: 7, apiTimeoutMs: 30, openPrsBudgetMs: 150 }, []); } catch (e) { err = e; } if (!err || !/did not answer|budget/i.test(err.message)) throw new Error('expected a bounded timeout, got ' + (err && err.message)); if (Date.now() - t0 > 1500 || calls > 3) throw new Error('not bounded: ' + calls + ' calls in ' + (Date.now() - t0) + ' ms'); process.stdout.write('bounded-ok'); })().catch((e) => { process.stderr.write(String(e.stack || e) + String.fromCharCode(10)); process.exit(1); });",
         ].join('\n');
         const r = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', timeout: 5000 });
         assert.strictEqual(r.status, 0, String(r.stdout || '') + String(r.stderr || ''));
+        assert.match(String(r.stdout || ''), /bounded-ok/, 'the timeout assertions actually ran');
+    }
+
+    // Paging that stops early says the open-PR migration scan is incomplete instead of reporting clean.
+    {
+        const code = [
+            `const h = require(${JSON.stringify(SCRIPT)});`,
+            "process.env.GITHUB_REPOSITORY = 'OpenVibers/Fixture';",
+            "delete process.env.GITHUB_TOKEN; delete process.env.GITHUB_REF; delete process.env.GITHUB_EVENT_PATH;",
+            'const ok = (body) => ({ ok: true, status: 200, json: async () => body });',
+            'global.fetch = async (url) => {',
+            '    const u = String(url);',
+            "    if (/\\/pulls\\?/.test(u)) return ok([{ number: 11, created_at: '1' }, { number: 12, created_at: '2' }]);",
+            "    if (/\\/pulls\\/11\\/files\\?/.test(u)) return ok(Array.from({ length: 100 }, (_, i) => ({ filename: `f${i}.txt`, status: 'modified' })));",
+            '    return ok([]);',
+            '};',
+            "(async () => { const w = []; const out = await h.githubOpenPrs({ pr: 7, maxOpenPrs: 1, filePages: 1, apiTimeoutMs: 500, openPrsBudgetMs: 3000 }, w); if (!w.some((x) => /scan incomplete/.test(x))) throw new Error('no incomplete warning: ' + JSON.stringify(w)); if (out.length !== 1) throw new Error('expected one checked PR, got ' + out.length); process.stdout.write('incomplete-ok'); })().catch((e) => { process.stderr.write(String(e.stack || e) + String.fromCharCode(10)); process.exit(1); });",
+        ].join('\n');
+        const r = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', timeout: 5000 });
+        assert.strictEqual(r.status, 0, String(r.stdout || '') + String(r.stderr || ''));
+        assert.match(String(r.stdout || ''), /incomplete-ok/, 'incomplete scan warnings are asserted');
+    }
+
+    {
     }
 
     console.log('repo hygiene: rules 1-4, baseline CSS comparison, allowlist #ids, bounded open-PR reads and pinned workflow hold on fixture repositories');
