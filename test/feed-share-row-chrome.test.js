@@ -21,7 +21,7 @@ const page = (opts, canPost = true) => `<!doctype html><meta name="viewport" con
     OpenVibeHome.wallTop(document.getElementById('top'), Object.assign({ pulseReady: Promise.resolve({ viewer: { can_post: ${canPost} } }) }, ${JSON.stringify(opts)}));
     </script>`;
 const cases = {
-    '/known': [{ user: { username: 'maticus', display_name: 'Maticus Prime' } }],
+    '/known': [{ user: { username: 'maticus', display_name: 'Maticus' } }],
     '/known-own-url': [{ user: { username: 'ann' }, shareUrl: 'https://openvibe.my/#feed' }],
     '/token': [{ user: { username: 'ann', display_name: 'Ann' }, token: 'tok' }],
     '/guest': [{ user: { is_anon: true } }],
