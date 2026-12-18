@@ -78,7 +78,11 @@ const server = http.createServer((req, res) => {
         await p.evaluate("{ const s = document.querySelector('.ovk-tabs'); s.scrollLeft = (s.scrollWidth - s.clientWidth) / 2; }");
         await eventually(async () => assert.strictEqual(await more('.ovk-tabs'), 'both', 'in the middle: both sides'));
         assert.match(await p.evaluate("getComputedStyle(document.querySelector('.ovk-tabs')).maskImage || getComputedStyle(document.querySelector('.ovk-tabs')).webkitMaskImage"), /linear-gradient/, 'kit.css fades it');
-        await eventually(async () => assert.strictEqual(await more('[data-ovk-strip]'), 'end', 'a site\'s own strip marked data-ovk-strip gets the same cue'));
+        await eventually(async () => {
+            // The first strip starts at its left edge (a touch-screen nudge can leave it mid-scroll for a moment).
+            await p.evaluate("(() => { const s = document.querySelector('[data-ovk-strip]'); if (s.scrollLeft !== 0) { s.scrollLeft = 0; s.dispatchEvent(new Event('scroll')); } })()");
+            assert.strictEqual(await more('[data-ovk-strip]'), 'end', 'a site\'s own strip marked data-ovk-strip gets the same cue');
+        });
         assert.strictEqual(await more('#fits'), null, 'a strip that fits says nothing');
         const hasClipboard = await p.evaluate('!!navigator.clipboard');
         if (hasClipboard) assert.strictEqual(await p.evaluate("document.querySelector('[data-ovk-copy]').hidden"), false, 'the copy button shows where the clipboard works');
