@@ -840,10 +840,13 @@
         /** 4.312.0 (the owner's phone, 11-18: "tap don't open user menu"): a press on a name or a face opens the person's
          *  sheet: their profile, a message, a mention in the box, their channel (Watch when they are live). */
         async function personSheet(who, anchor) {
+            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = sibling('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
+            // A rename rebind during the load wins (04:08): the sheet opens for whoever the
+            // anchor points at NOW, never the identity captured when the tap began.
+            if (anchor && anchor._ovdkWho && anchor._ovdkWho !== who) who = anchor._ovdkWho;
             const u = String((who && who.username) || '');
             if (!/^[A-Za-z0-9_.-]{1,40}$/.test(u)) return;
             const name = String(ovAccountLabel(who)).slice(0, 40);
-            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = sibling('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
             const sub = subjectOf(who);
             const profile = sub ? 'https://openvibe.network/u/' + sub : `https://openvibe.network/@${encodeURIComponent(u.toLowerCase())}`;
             if (!P) { window.open(profile, '_blank', 'noopener'); return; }
@@ -854,13 +857,14 @@
                 ...(!self ? [{ id: 'mention', name: 'Mention', line: `Put @${u} in your message`, svg: svg(G.pencil) }] : []),
                 who.live && who.url ? { id: 'watch', name: 'Watch', line: `${name} is live now`, svg: svg(G.vibe) } : { id: 'channel', name: 'Channel', line: `openvibe.live/${u}`, svg: svg(G.globe) },
             ];
-            P.open({ anchor, title: name, intro: `@${u}`, search: false, rows, onPick: (row) => {
+            const handle = P.open({ anchor, title: name, intro: `@${u}`, search: false, rows, onClose: () => { if (anchor && anchor._ovdkPicker === handle) anchor._ovdkPicker = null; }, onPick: (row) => {
                 if (row.id === 'profile') window.open(profile, '_blank', 'noopener');
                 else if (row.id === 'channel') window.open('https://openvibe.live/' + (sub ? 'u/' + sub : encodeURIComponent(u)), '_blank', 'noopener');
                 else if (row.id === 'watch') window.open(who.url, '_blank', 'noopener');
                 else if (row.id === 'message') talkTo(who, { network: true });
                 else if (row.id === 'mention') { const at = `@${u} `; if (!field.value.includes(at)) field.value = `${at}${field.value}`; field.focus(); try { field.setSelectionRange(field.value.length, field.value.length); } catch { /* not a text field */ } }
             } });
+            if (anchor) anchor._ovdkPicker = handle;
         }
         /** A name or a face that opens its person's sheet, by press or by Enter. */
         // Rebindable (03:48): a folded rename re-points the SAME nodes at the new identity;
@@ -868,6 +872,13 @@
         // the first announcement's sheet from a card that now shows its successor.
         const asPerson = (node, who) => {
             if (!node || !who || !who.username) return node;
+            // A picker already open on this node still shows the OLD identity (04:08):
+            // close it when a rename rebinds the node underneath it.
+            const prevWho = node._ovdkWho;
+            if (prevWho && node._ovdkPicker && (prevWho.username !== who.username || prevWho.subject !== who.subject || prevWho.url !== who.url || prevWho.name !== who.name)) {
+                try { node._ovdkPicker.close(); } catch { /* already gone */ }
+                node._ovdkPicker = null;
+            }
             node._ovdkWho = who;
             if (!node._ovdkPersonBound) {
                 node._ovdkPersonBound = true;

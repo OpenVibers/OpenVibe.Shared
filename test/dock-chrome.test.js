@@ -98,6 +98,7 @@ const NOTES = [
 
 // The stand-in's state for the scenario under way.
 let scenario = {};
+let globalMsgs = [];
 const puts = [], decided = [], said = [], saidFiles = [], reads = [], started = [];
 const ME_SUBJECT = 'usr_01JAB2C3D4E5F6G7H8J9K0MNPA';
 // K-D3: the agent view Codes' API answers (dock-agent.js) and the controls the Dock pressed.
@@ -188,7 +189,8 @@ const server = http.createServer((req, res) => {
                 message: `\u{1F534} ${name} is live. Share the stream: https://openvibe.live/@${username}`,
                 metadata: JSON.stringify({ kind: 'live_link', url: `https://openvibe.live/@${username}`, name, username, streamer_subject: SUBJ }),
                 timestamp: iso(ago), created_at: iso(ago) });
-            const all = [liveMsg(502, 'New Name', 'newname', 60e3), liveMsg(501, 'Old Name', 'oldname', 120e3)];
+            if (!globalMsgs.length) globalMsgs = [liveMsg(502, 'New Name', 'newname', 60e3), liveMsg(501, 'Old Name', 'openvibelive', 120e3)];
+            const all = globalMsgs;
             const after = Number(u.searchParams.get('after_id')) || 0;
             const before = Number(u.searchParams.get('before')) || 0;
             return json(200, { messages: before ? [] : after ? all.filter((m) => m.id > after) : all, complete: true });
@@ -621,6 +623,24 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await p.evaluate("document.querySelector('.ovcc--live .ovcc-ic').click()");
             const sheet2 = await until(p, "(() => { const t = document.querySelector('.ovp-title'); return t ? t.textContent : null; })()", 'the person sheet from the avatar tap');
             assert.strictEqual(sheet2, 'newname', 'the avatar tap opens the same current identity');
+            // A picker already OPEN when the next rename folds closes (04:08) rather than
+            // keeping the old handle/Watch URL on screen.
+            await p.evaluate("document.querySelector('.ovcc--live .ovcc-l b').click()");
+            await until(p, "!!document.querySelector('.ovp-title')", 'the picker reopened by the name tap');
+            globalMsgs.unshift({ id: 503, message_type: 'system', username: 'openvibelive', display_name: 'OpenVibe.Live',
+                message: '\u{1F534} Third Name is live. Share the stream: https://openvibe.live/@thirdname',
+                metadata: JSON.stringify({ kind: 'live_link', url: 'https://openvibe.live/@thirdname', name: 'Third Name', username: 'thirdname', streamer_subject: 'usr_' + 'A'.repeat(26) }),
+                timestamp: iso(5e3), created_at: iso(5e3) });
+            const closedAt = Date.now() + 25000;
+            let closed = false;
+            while (Date.now() < closedAt && !closed) {
+                closed = await p.evaluate("!document.querySelector('.ovp-title')");
+                if (!closed) await new Promise((r) => setTimeout(r, 400));
+            }
+            assert.ok(closed, 'the open picker closes when its card rebinds to the newer rename');
+            const third = await p.evaluate("({ name: document.querySelector('.ovcc--live .ovcc-l b')?.textContent, href: document.querySelector('.ovcc--live .ovcc-go')?.getAttribute('href') })");
+            assert.strictEqual(third.name, 'Third Name', 'the card itself followed the rename');
+            assert.match(third.href, /@thirdname$/, 'and its Watch link too');
             await p.close();
         }
         // ── 4.266.0: your Actor heads the sessions; a starter starts a session at once (your words, it working), the
