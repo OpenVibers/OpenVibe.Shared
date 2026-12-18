@@ -13,7 +13,8 @@ if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome'
     const server = http.createServer((req, res) => {
         if (req.url === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end(html); }
         if (req.url.startsWith('/shared/')) {
-            const file = path.join(root, req.url.slice('/shared/'.length));
+            const rel = decodeURIComponent(String(req.url).split('?')[0].slice('/shared/'.length)).replace(/^[/\\]+/, '');
+            const file = path.join(root, rel);
             if (fs.existsSync(file) && fs.statSync(file).isFile()) { res.end(fs.readFileSync(file)); return; }
         }
         res.statusCode = 404; res.end('not found');
@@ -23,7 +24,7 @@ if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome'
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-how-'));
     const browser = await h.launch({ tmpDir: tmp });
     try {
-        const page = await h.openPage(browser, await browser.newContext({ viewport: { width: 390, height: 844 } }), { width: 390, height: 844 });
+        const page = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
         await page.goto(base + '/', { maxMs: 30000 });
         await page.evaluate(`new Promise((resolve) => { const start = Date.now(); const tick = () => { const cards = document.querySelectorAll('.ov-how-card'); const icons = document.querySelectorAll('i[data-ov-icon] svg'); if (cards.length === 4 && icons.length >= 4 && document.readyState === 'complete') return resolve(true); if (Date.now() - start > 8000) return resolve(false); setTimeout(tick, 40); }; tick(); })`);
         const got = JSON.parse(await page.evaluate(`JSON.stringify({
@@ -44,7 +45,7 @@ if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome'
         console.log('legal how-it-works chrome: 4 cards, mounted glyphs, 390px diagram');
     } finally {
         await browser.close();
-        server.close();
-        fs.rmSync(tmp, { recursive: true, force: true });
+        await new Promise((resolve) => server.close(resolve));
+        try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* Windows may still hold a Chrome temp file */ }
     }
 })().catch((e) => { console.error(e.stack || e); process.exit(1); });
