@@ -32,7 +32,8 @@ if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome'
             icons: document.querySelectorAll('i[data-ov-icon] svg').length,
             checklist: document.querySelectorAll('.ov-how-check-item').length,
             map: [...document.querySelectorAll('.ov-how-map .ov-how-node')].map(e => e.textContent.trim()),
-            overflow: document.documentElement.scrollWidth - innerWidth
+            overflow: document.documentElement.scrollWidth - innerWidth,
+            vw: innerWidth, vh: innerHeight
         })`));
         assert.strictEqual(got.cards.length, 4);
         for (const card of got.cards) { assert.ok(card.w > 0 && card.h > 0, 'card has a box'); assert.ok(card.text.length > 0, 'card has text'); }
@@ -42,7 +43,9 @@ if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome'
         assert.ok(got.map[1] === '→' || got.map[1].startsWith('OpenVibe servers'), 'diagram order');
         assert.ok(got.map.join(' ').includes('Community computers') && got.map.join(' ').includes('only if you choose'), 'diagram ends with optional community computers');
         assert.ok(got.overflow <= 1, 'no horizontal overflow at 390px');
-        console.log('legal how-it-works chrome: 4 cards, mounted glyphs, 390px diagram');
+        assert.strictEqual(got.vw, 390, 'viewport width');
+        assert.strictEqual(got.vh, 844, 'viewport height');
+        console.log('legal how-it-works chrome: 390x844, 4 cards, mounted glyphs, diagram');
     } finally {
         await browser.close();
         await new Promise((resolve) => server.close(resolve));
