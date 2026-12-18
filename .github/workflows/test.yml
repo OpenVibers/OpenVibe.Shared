@@ -115,6 +115,10 @@ on:
         description: OpenVibe.Shared ref scripts/pin-only.js is fetched from (a branch name for workflow development; consumers leave it at main).
         type: string
         default: main
+      require-chrome:
+        description: Install pinned Chrome for Testing and its ChromeDriver on the Ubuntu runner, expose CHROME_BIN/CHROMEDRIVER_BIN, and fail skipped Chrome tests (OV_REQUIRE_CHROME=1). Off by default so repositories without browser tests stay unprovisioned.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -175,6 +179,18 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: ${{ inputs.cache && inputs.package-manager || '' }}
           cache-dependency-path: ${{ inputs.working-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || 'package-lock.json' }}
+      - name: Chrome for Testing and ChromeDriver (pinned, opt-in)
+        id: chrome
+        if: ${{ inputs.require-chrome }}
+        uses: browser-actions/setup-chrome@v2
+        with:
+          chrome-version: 159.0.8154.112
+          install-chromedriver: true
+      - name: verify Chrome and its driver
+        if: ${{ inputs.require-chrome }}
+        run: |
+          "${{ steps.chrome.outputs.chrome-path }}" --version
+          "${{ steps.chrome.outputs.chromedriver-path }}" --version
       - name: packages
         if: ${{ inputs.apt-packages != '' }}
         env:
@@ -188,6 +204,12 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends $missing
       - name: install
         run: ${{ inputs.install }}
+      - name: Playwright driver for the pinned Chrome (isolated; no project install)
+        if: ${{ inputs.require-chrome }}
+        run: |
+          dir="$RUNNER_TEMP/ov-playwright"
+          mkdir -p "$dir"
+          (cd "$dir" && npm init -y >/dev/null 2>&1 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-audit --no-fund playwright@1.62.1)
       - name: syntax
         if: ${{ inputs.syntax-dirs != '' && steps.plan.outputs.mode == 'full' }}
         env:
@@ -206,6 +228,11 @@ jobs:
       - name: test
         # A case, not if/elif: the override branch holds only the pin-only-test input, and an empty
         # branch is a syntax error under if (`then` + `elif` with no command) but legal under case.
+        env:
+          OV_REQUIRE_CHROME: ${{ inputs.require-chrome && '1' || '' }}
+          CHROME_BIN: ${{ inputs.require-chrome && steps.chrome.outputs.chrome-path || '' }}
+          CHROMEDRIVER_BIN: ${{ inputs.require-chrome && steps.chrome.outputs.chromedriver-path || '' }}
+          NODE_PATH: ${{ runner.temp }}/ov-playwright/node_modules
         run: |
           case "${{ steps.plan.outputs.mode }}" in
           override)
