@@ -322,7 +322,7 @@ function howItWorks(site = {}) {
         'The code is public at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. So are the numbers: <a href="https://openvibe.report/traffic">openvibe.report</a> shows every request OpenVibe\'s sites answer, people and bots apart, which bots and AI crawlers visit and how much, and what the sites cost to run. The machines are the live list above. Nothing here is a press release: it is the same data we look at.')]);
     S.push(['Money', P(
         'Watching, chatting and most tools are free. Some things cost real money to run, like AI models and rented graphics cards; those are paid with credits (Vibes), priced to cover what they cost plus a small margin that goes to keeping OpenVibe running.')]);
-    S.push(['Questions', P(`Read the code: the main claims on this page are backed by code you can open: <a href="https://github.com/OpenVibers/OpenVibe.Live/blob/main/public/js/stream-player.js">video playback</a>, <a href="https://github.com/OpenVibers/OpenVibe.Bot/blob/main/server/nodes.js">the machine list</a>, <a href="https://github.com/OpenVibers/OpenVibe.Network/blob/main/public/js/my/machines.js">the sharing switches</a>, and <a href="https://github.com/OpenVibers/OpenVibe.Link">OpenVibe Link</a>. Ask in any OpenVibe chat, open a ticket on <a href="https://openvibe.help/">openvibe.help</a>, or write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`)]);
+    S.push(['Questions', P(`Read the code: the main claims on this page are backed by code you can open: <a href="https://github.com/OpenVibers/OpenVibe.Live/blob/main/public/js/stream-player.js">video playback</a>, <a href="https://github.com/OpenVibers/OpenVibe.Bot/blob/main/server/api/v1.js">the machine list</a>, <a href="https://github.com/OpenVibers/OpenVibe.Network/blob/main/public/js/my/machines.js">the sharing switches</a>, and <a href="https://github.com/OpenVibers/OpenVibe.Link">OpenVibe Link</a>. Ask in any OpenVibe chat, open a ticket on <a href="https://openvibe.help/">openvibe.help</a>, or write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`)]);
     return S;
 }
 
@@ -361,7 +361,7 @@ ${d.sections.map(([h, html], i) => `<section><h2 id="s${i + 1}">${kind === 'how-
 const HOW_ICONS = ['bolt', 'play', 'server', 'people-group', 'desktop', 'code', 'coins', 'circle-question'];
 const HOW_CODE = {
     'What a page does on your device': 'https://github.com/OpenVibers/OpenVibe.Live/blob/main/public/js/stream-player.js',
-    'Where OpenVibe runs': 'https://github.com/OpenVibers/OpenVibe.Bot/blob/main/server/nodes.js',
+    'Where OpenVibe runs': 'https://github.com/OpenVibers/OpenVibe.Bot/blob/main/server/api/v1.js',
     'Official and community machines': 'https://github.com/OpenVibers/OpenVibe.Network/blob/main/public/js/my/machines.js',
     'Sharing your computer, only if you choose to': 'https://github.com/OpenVibers/OpenVibe.Link',
     'Everything is open': 'https://github.com/OpenVibers',
