@@ -60,6 +60,19 @@ assert.match(rssImage, /<media:thumbnail url="https:\/\/example\.test\/t\/1\.jpg
 assert.ok(!rss.includes('media:thumbnail') && !rss.includes('xmlns:media'), 'no image, no media namespace');
 const atomImage = seo.feedXml({ ...feed, items: [{ ...item, image: '/t/1.webp' }] }, { format: 'atom' });
 assert.match(atomImage, /<link rel="enclosure" type="image\/webp" href="https:\/\/example\.test\/t\/1\.webp"\/>/);
+// The full MediaHub URL shape: a .jpg path asking for fmt=webp is WebP, never labelled JPEG.
+const atomFmtImage = seo.feedXml({ ...feed, items: [{ ...item, image: 'https://example.test/t/1.jpg?w=480&fmt=webp' }] }, { format: 'atom' });
+assert.match(atomFmtImage, /<link rel="enclosure" type="image\/webp" href="https:\/\/example\.test\/t\/1\.jpg\?w=480&amp;fmt=webp"\/>/);
+assert.ok(!atomFmtImage.includes('image\/jpeg'), 'fmt=webp is not mislabelled jpeg');
+// An unknown fmt proves nothing: the enclosure stays, the unverified type is omitted.
+const atomUnknownFmt = seo.feedXml({ ...feed, items: [{ ...item, image: 'https://example.test/t/1.jpg?fmt=xyz' }] }, { format: 'atom' });
+assert.match(atomUnknownFmt, /<link rel="enclosure" href="https:\/\/example\.test\/t\/1\.jpg\?fmt=xyz"\/>/);
+// Non-HTTP(S) image URLs are rejected outright in both formats.
+for (const bad of ['data:image/png;base64,AAAA', 'ftp://example.test/t/1.png']) {
+    assert.ok(!seo.feedXml({ ...feed, items: [{ ...item, image: bad }] }, { format: 'atom' }).includes('enclosure'), `atom rejects ${bad}`);
+    const badRss = seo.feedXml({ ...feed, items: [{ ...item, image: bad }] }, { format: 'rss' });
+    assert.ok(!badRss.includes('media:thumbnail') && !badRss.includes('xmlns:media'), `rss rejects ${bad}`);
+}
 assert.ok(!atom.includes('enclosure'), 'no image, no enclosure');
 // Feed-level Atom author (RFC 4287 §4.1.1): from publisher or default site name/url; escaped.
 const pubAtom = seo.feedXml({ ...feed, publisher: { name: 'Example & <Co>', url: '/about' } }, { format: 'atom' });
