@@ -192,7 +192,7 @@
             list.scrollTop = 0;
         };
         const pickOne = (row) => {
-            if (!row || row.disabled) return;
+            if (closed || !row || row.disabled) return;
             const k = String(row.id);
             if (multi) {
                 if (chosen.has(k)) chosen.delete(k); else chosen.add(k);
@@ -288,11 +288,14 @@
         }
         veil.addEventListener('click', () => close());
         x.addEventListener('click', () => close());
-        if (done) done.addEventListener('click', () => { const rows = all.filter((r) => chosen.has(String(r.id))); close(true); try { if (typeof opts.onPick === 'function') opts.onPick(rows); } catch (e) { setTimeout(() => { throw e; }); } });
+        if (done) done.addEventListener('click', () => { if (closed) return; const rows = all.filter((r) => chosen.has(String(r.id))); close(true); try { if (typeof opts.onPick === 'function') opts.onPick(rows); } catch (e) { setTimeout(() => { throw e; }); } });
         const onResize = () => { if (!asSheet) place(); };
         root.addEventListener('resize', onResize);
         function close(picked) {
             if (closed) return; closed = true;
+            // Inert from the first instant (04:28): the 260 ms exit animation must not
+            // leave a clickable stale row behind -- picks are rejected once closed.
+            box.setAttribute('inert', ''); veil.setAttribute('inert', ''); box.style.pointerEvents = 'none'; veil.style.pointerEvents = 'none';
             if (seen) seen.disconnect();
             current = current && current.box === box ? null : current;
             root.removeEventListener('resize', onResize);

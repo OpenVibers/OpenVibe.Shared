@@ -623,6 +623,19 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             await p.evaluate("document.querySelector('.ovcc--live .ovcc-ic').click()");
             const sheet2 = await until(p, "(() => { const t = document.querySelector('.ovp-title'); return t ? t.textContent : null; })()", 'the person sheet from the avatar tap');
             assert.strictEqual(sheet2, 'newname', 'the avatar tap opens the same current identity');
+            // A closing picker is inert at once (04:28): its rows cannot be picked
+            // during the exit animation.
+            const inertState = await p.evaluate(`(() => {
+                const row = document.querySelector('.ovp-row');
+                row.click();
+                const box = document.querySelector('.ovp');
+                return { inert: !!(box && box.hasAttribute('inert')), pe: box ? getComputedStyle(box).pointerEvents : '' };
+            })()`);
+            assert.ok(inertState.inert && inertState.pe === 'none', `the closing picker is inert immediately (${JSON.stringify(inertState)})`);
+            const urlBefore = await p.evaluate(`location.href`);
+            await p.evaluate(`(() => { const row = document.querySelector('.ovp-row'); if (row) row.click(); })()`);
+            await wait(400);
+            assert.strictEqual(await p.evaluate(`location.href`), urlBefore, 'a click during the close animation picks nothing');
             // A picker already OPEN when the next rename folds closes (04:08) rather than
             // keeping the old handle/Watch URL on screen.
             await p.evaluate("document.querySelector('.ovcc--live .ovcc-l b').click()");
