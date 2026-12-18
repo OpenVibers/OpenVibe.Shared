@@ -1,4 +1,39 @@
 'use strict';
+// BEGIN username helpers (scripts/build-usernames.js)
+function ovAccountLabel(p) {
+    const u = p?.username, d = p?.display_name;
+    if (typeof u !== 'string') return '';
+    return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+        d.toLowerCase() === u.toLowerCase() ? d : u;
+}
+function ovMentionText(node, raw, refs) {
+    const doc = node.ownerDocument || document;
+    if (!Array.isArray(refs) || !refs.length || !raw.includes('@')) {
+        node.appendChild(doc.createTextNode(raw));
+        return;
+    }
+    const map = new Map();
+    for (const r of refs) {
+        if (typeof r?.username !== 'string' || !/^[a-z0-9_]{3,24}$/.test(r.username)) continue;
+        const id = r.subject_id;
+        const valid = typeof id === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(id);
+        map.set(r.username, valid && (!map.has(r.username) || map.get(r.username) === id) ? id : null);
+    }
+    let at = 0;
+    for (const m of raw.matchAll(/(?:^|[\s(\[{"'“])@([a-zA-Z0-9_]{3,24})(?=$|[\s!?,:;)\]}"'”]|\.(?:\s|$))/g)) {
+        const id = map.get(m[1].toLowerCase());
+        if (!id) continue;
+        const end = m.index + m[0].length, start = end - m[1].length - 1;
+        node.appendChild(doc.createTextNode(raw.slice(at, start)));
+        const a = doc.createElement('a');
+        a.href = 'https://openvibe.network/u/' + id;
+        a.textContent = raw.slice(start, end);
+        node.appendChild(a);
+        at = end;
+    }
+    node.appendChild(doc.createTextNode(raw.slice(at)));
+}
+// END username helpers
 /**
  * Render Chat messages as a compact room or grouped conversation bubbles.
  *
@@ -13,15 +48,15 @@
  * on a tap on a phone, never in the words. "edited" is one quiet word after them, never a line of its own.
  */
 const text = (parent, value) => parent.appendChild(document.createTextNode(String(value == null ? '' : value)));
-function safeLinkify(node, value) {
+function safeLinkify(node, value, refs) {
     const raw = String(value || ''), re = /https?:\/\/[^\s<>"']+/g;
     let last = 0, match;
     while ((match = re.exec(raw))) {
-        if (match.index > last) text(node, raw.slice(last, match.index));
+        if (match.index > last) ovMentionText(node, raw.slice(last, match.index), refs);
         const a = document.createElement('a'); a.className = 'ovm-link'; a.href = match[0]; a.rel = 'nofollow noopener noreferrer'; a.target = '_blank'; text(a, match[0]); node.appendChild(a);
         last = match.index + match[0].length;
     }
-    if (last < raw.length) text(node, raw.slice(last));
+    if (last < raw.length) ovMentionText(node, raw.slice(last), refs);
 }
 // 4.320.0 (plan §Y.1 A8): the cards Chat read for a message's addresses (its `embeds`), drawn by ov-linkcard.js, loaded
 // from beside this file the first time a message has one. Three at most per message.
@@ -141,6 +176,8 @@ function tapToAct(root) {
         if (noHover && row && !t.closest('a, button, input, textarea')) row.classList.toggle('is-acting');
     });
 }
+// Group by the original user, never by a handle that may have since been reassigned.
+const ovmSender = m => ovmSubjectOf(m) || String(m.sender_id ?? m.user_id ?? m.from ?? '');
 function render(root, { messages = [], view = 'room', me = null, now = new Date(), actions: offer = null, onAction = null } = {}) {
     if (!root || !root.ownerDocument) throw new TypeError('A message list element is required');
     if (view !== 'room' && view !== 'bubbles') throw new TypeError('view must be "room" or "bubbles"');
@@ -150,31 +187,32 @@ function render(root, { messages = [], view = 'room', me = null, now = new Date(
         const date = timeValue(message), stamp = date ? date.getTime() : 0;
         const day = date ? dayLabel(date, now) : '';
         if (view === 'bubbles' && day && day !== activeDay) { const separator = document.createElement('li'); separator.className = 'ovm-day'; text(separator, day); root.appendChild(separator); activeDay = day; }
-        const sender = String(message.sender_id || message.user_id || message.from || message.username || '');
-        const mine = me != null && String(message.sender_id || message.user_id || '') === String(me);
-        const same = previous && sender === previous.sender && stamp && previous.stamp && stamp - previous.stamp >= 0 && stamp - previous.stamp <= 180000;
+        const sender = ovmSender(message);
+        const mine = me != null && (typeof me === 'string' && me.startsWith('usr_')
+            ? ovmSubjectOf(message) === me : String(message.sender_id ?? message.user_id ?? '') === String(me));
+        const same = previous && sender && sender === previous.sender && stamp && previous.stamp && stamp - previous.stamp >= 0 && stamp - previous.stamp <= 180000;
         if (view === 'room') {
             const row = document.createElement('li'); row.className = 'ovm-room'; row.dataset.id = String(message.id || '');
             const time = document.createElement('time'); if (date) { time.dateTime = date.toISOString(); text(time, new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(date)); } row.appendChild(time);
             // §Z.3: the name wears its effect, hat and badge (the message's subject, when it carries one).
-            const author = ovmSetSubject(document.createElement('span'), message); author.className = 'ovm-room-author'; author.style.setProperty('--ovm-h', String(hueOf(sender))); text(author, message.display_name || message.username || 'Someone');
+            const author = ovmSetSubject(document.createElement('span'), message); author.className = 'ovm-room-author'; author.style.setProperty('--ovm-h', String(hueOf(sender))); text(author, ovAccountLabel(message) || 'Someone');
             row.appendChild(author);
-            const body = document.createElement('span'); body.className = 'ovm-room-text'; safeLinkify(body, message.message || message.text); row.appendChild(body); root.appendChild(row);
+            const body = document.createElement('span'); body.className = 'ovm-room-text'; safeLinkify(body, message.message || message.text, message.mentions); row.appendChild(body); root.appendChild(row);
             if (message.edited_at) edited(body, message.edited_at);
             ovmCardBox(row, message);
             const ids = typeof offer === 'function' ? offer(message, { mine }) : offer;
             if (ids && ids.length) actions(row, ids, { onAction, message, mine });
         } else {
-            const group = document.createElement('li'); group.className = 'ovm-group'; group.dataset.id = String(message.id || ''); group.dataset.mine = String(mine); group.dataset.tail = String(!messages[index + 1] || String(messages[index + 1].sender_id || messages[index + 1].user_id || messages[index + 1].from || messages[index + 1].username || '') !== sender);
+            const group = document.createElement('li'); group.className = 'ovm-group'; group.dataset.id = String(message.id || ''); group.dataset.mine = String(mine); group.dataset.tail = String(!messages[index + 1] || !sender || ovmSender(messages[index + 1]) !== sender);
             if (same) group.dataset.continued = 'true';
             if (!mine && !same && safeAvatar(message.avatar_url)) { const avatar = document.createElement('img'); avatar.className = 'ovm-avatar'; avatar.alt = ''; avatar.loading = 'lazy'; avatar.referrerPolicy = 'no-referrer'; avatar.src = safeAvatar(message.avatar_url); group.appendChild(avatar); }
-            else if (!mine && !same) { const spacer = document.createElement('span'); spacer.className = 'ovm-avatar is-initial'; spacer.setAttribute('aria-hidden', 'true'); spacer.style.setProperty('--ovm-h', String(hueOf(sender))); text(spacer, String(message.display_name || message.username || '?').trim().charAt(0).toUpperCase()); group.appendChild(spacer); }
+            else if (!mine && !same) { const spacer = document.createElement('span'); spacer.className = 'ovm-avatar is-initial'; spacer.setAttribute('aria-hidden', 'true'); spacer.style.setProperty('--ovm-h', String(hueOf(sender))); text(spacer, String(ovAccountLabel(message) || '?').trim().charAt(0).toUpperCase()); group.appendChild(spacer); }
             else if (!mine) { const gap = document.createElement('span'); gap.className = 'ovm-avatar is-gap'; gap.setAttribute('aria-hidden', 'true'); group.appendChild(gap); }   // a run keeps the avatar's column
             const body = document.createElement('div'); body.className = 'ovm-group-body';
             if (!mine && !same) {
                 const author = document.createElement('div'); author.className = 'ovm-author';
                 // §Z.3: the name wears its effect, hat and badge; it sits in its own span, so the hat stands beside it.
-                const who = ovmSetSubject(document.createElement('span'), message); text(who, message.display_name || message.username || 'Someone');
+                const who = ovmSetSubject(document.createElement('span'), message); text(who, ovAccountLabel(message) || 'Someone');
                 author.appendChild(who);
                 body.appendChild(author);
             }
@@ -182,12 +220,12 @@ function render(root, { messages = [], view = 'room', me = null, now = new Date(
             if (message.reply_to) { const quote = document.createElement('span'); quote.className = 'ovm-reply'; text(quote, message.reply_to.message || message.reply_to.text || 'Reply'); bubble.appendChild(quote); }
             const content = document.createElement('span'); content.className = 'ovm-text'; const value = String(message.message || message.text || '');
             if (/^(?:\p{Extended_Pictographic}|\s)+$/u.test(value) && value.trim()) bubble.classList.add('ovm-emoji-only');
-            safeLinkify(content, value); bubble.appendChild(content); body.appendChild(bubble);
+            safeLinkify(content, value, message.mentions); bubble.appendChild(content); body.appendChild(bubble);
             if (message.edited_at) edited(content, message.edited_at);
             ovmCardBox(body, message);
             const ids = typeof offer === 'function' ? offer(message, { mine }) : offer;
             if (ids && ids.length) actions(bubble, ids, { onAction, message, mine });
-            if (!messages[index + 1] || String(messages[index + 1].sender_id || messages[index + 1].user_id || messages[index + 1].from || messages[index + 1].username || '') !== sender || !stamp || !timeValue(messages[index + 1]) || timeValue(messages[index + 1]).getTime() - stamp > 180000) {
+            if (!messages[index + 1] || !sender || ovmSender(messages[index + 1]) !== sender || !stamp || !timeValue(messages[index + 1]) || timeValue(messages[index + 1]).getTime() - stamp > 180000) {
                 const meta = document.createElement('div'); meta.className = 'ovm-meta'; const time = document.createElement('time'); if (date) { time.dateTime = date.toISOString(); text(time, new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)); } meta.appendChild(time);
                 if (mine && message.read) { const tick = document.createElement('span'); tick.className = 'ovm-tick'; tick.setAttribute('aria-label', 'Read'); text(tick, '✓✓'); meta.appendChild(tick); }
                 body.appendChild(meta);

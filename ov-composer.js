@@ -39,6 +39,15 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
+
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -1045,7 +1054,7 @@
     // A site no longer draws its own box: OpenVibeComposer.mount(host, options) draws one of the presets, and everything
     // enhance() gives (files, paste, drop, uploads, commands, mentions, voice, drafts, keys, the count) comes with it.
     //   options: { preset: 'post' | 'chat' | 'agent' | 'comment', id, name ('text'), placeholder, label, maxLength,
-    //     user: { display_name | username, avatar_url }, tools: ['photo', 'file', 'attach', 'emoji', 'voice'] (the
+    //     user: { username, display_name?, avatar_url }, tools: ['photo', 'file', 'attach', 'emoji', 'voice'] (the
     //     preset's own when absent), accept, maxFiles, maxMb, required (true), noDraft,
     //     media (4.247.0: true sends each file to Media's composer attachments as it is picked, at Media's limits per kind,
     //     and the form carries the ids in `attachments`, or idsName; a page without a viewer token keeps the plain upload),
@@ -1607,7 +1616,7 @@
         if (!/^[\w-]{1,30}$/.test(id || '') || !spec) return;
         TOOL[id] = Object.assign({}, TOOL[id] || {}, spec);
     }
-    const initial = (u) => String((u && (u.display_name || u.username)) || '?').trim().charAt(0).toUpperCase() || '?';
+    const initial = (u) => String((u && (ovAccountLabel(u))) || '?').trim().charAt(0).toUpperCase() || '?';
     const FRAME = 'https://openvibe.network/api/frame';
     const VERBS = { post: { icon: 'send', hint: 'to people' }, ask: { icon: 'spark', word: 'Ask', hint: 'AI answers you' }, do: { icon: 'bolt', word: 'Do', hint: 'Actor does it for you' } };
     const SOURCES = [['web', 'Web', 'globe'], ['openvibe', 'OpenVibe', 'layers'], ['mine', 'Mine', 'file'], ['page', 'This page', 'photo']];
@@ -1678,7 +1687,7 @@
             if (src) { av.src = src; av.alt = ''; av.loading = 'lazy'; } else av.textContent = initial(o.user);
             av.setAttribute('aria-hidden', 'true');
             // §Z.3: the name wears its effect, hat and badge (the account's subject, when it carries one).
-            const nm = setSubject(el('span', 'ovc-head-n'), o.user); nm.textContent = String(o.user.display_name || o.user.username || '');
+            const nm = setSubject(el('span', 'ovc-head-n'), o.user); nm.textContent = String(ovAccountLabel(o.user) || '');
             head.append(av, nm);
             wearNames(head);
         }

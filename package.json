@@ -166,6 +166,7 @@
     "./crawlable": "./crawlable.js",
     "./ui": "./ui.js",
     "./url-resolver": "./url-resolver.js",
+    "./usernames": "./usernames.js",
     "./ov-user": "./ov-user.js",
     "./user-card": "./user-card.js",
     "./web-runtime": "./web-runtime.js",
