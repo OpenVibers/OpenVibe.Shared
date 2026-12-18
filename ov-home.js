@@ -360,7 +360,8 @@
         if (!(o.user && o.user.is_anon)) item('star', 'Saved', 'https://openvibe.network/saved');
         item('gear', 'Account and settings', 'https://openvibe.network/my');
         if (m.add && safe(m.add)) item('plus', 'Add or switch account', m.add);
-        if (typeof m.out === 'function') item('out', 'Sign out', () => m.out(), true);
+        // 4.469.0: which account it signs out of, by name (the owner had two accounts on two sites and could not tell).
+        if (typeof m.out === 'function') item('out', u.username && !u.is_anon ? `Sign out of @${u.username}` : 'Sign out', () => m.out(), true);
         let anchored = null;
         const onDown = (e) => { if (!menu.contains(e.target) && !acct.contains(e.target)) close(); };
         const onKey = (e) => { if (e.key === 'Escape') { close(); acct.focus(); } };
