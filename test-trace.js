@@ -19,7 +19,13 @@ if (out && require('node:worker_threads').isMainThread) {
     const deps = new Map();
     let dirty = typeof Module.registerHooks !== 'function' ? 'Node cannot observe modules' : null;
     const mark = (why) => { if (!dirty) dirty = why; };
-    const underRoot = (s) => s === root || s.startsWith(root + path.sep);
+    // macOS (12-18, the macOS CI of #845): the temp folder is /var/..., a link to /private/var/..., and module paths come
+    // back real. The repository is recognised by either form; a file is keyed relative to the one it is under.
+    let rootReal = root;
+    try { rootReal = fs.realpathSync(root); } catch { /* keep the given form */ }
+    const baseOf = (s) => (s === root || s.startsWith(root + path.sep) ? root
+        : s === rootReal || s.startsWith(rootReal + path.sep) ? rootReal : null);
+    const underRoot = (s) => baseOf(s) !== null;
     let observing = false;
     const observed = (p, kind) => {
         if (observing) return;
@@ -27,10 +33,11 @@ if (out && require('node:worker_threads').isMainThread) {
         try {
             const s = typeof p === 'string' ? p : p instanceof URL && p.protocol === 'file:' ? url.fileURLToPath(p) : null;
             const abs = s && path.resolve(s);
-            if (!abs || !underRoot(abs) || path.relative(root, abs).split(path.sep).some((v) => v === 'node_modules' || v === '.git')) {
+            const base = abs && baseOf(abs);
+            if (!abs || !base || path.relative(base, abs).split(path.sep).some((v) => v === 'node_modules' || v === '.git')) {
                 return mark('unobserved external, generated, or non-path input');
             }
-            const rel = path.relative(root, abs) || '.';
+            const rel = path.relative(base, abs) || '.';
             const id = `${kind}:${rel}`;
             const fp = fingerprint(root, rel, kind);
             if (fp == null) return mark('unobserved file kind, metadata, or read error');
