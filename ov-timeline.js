@@ -46,8 +46,9 @@
  * tail past the newest range is dashed apart and never landable. Markers and chapters draw as ticks; the
  * hover preview badges the nearest marker (kind + label) and names a gap it hovers in. `gapAt` and
  * `onGapChange` tell the host when the playhead sits in a gap, for its reconnecting overlay. Hover (or a touch drag) shows the thumbnail and the wall-clock time; touch scrubbing
- * snaps to markers. Controls: Start from the beginning, −10 s, catch-up at 1.1× until live, Go live, and
- * share at this moment (the plan's ?t= form). Pure helpers (segments, snapping, labels) are exported for
+ * snaps to markers. Controls: Start from the beginning, −10 s, previous/next moment (stepping marker
+ * to marker, the highlights track), catch-up at 1.1× until live, Go live, and share at this moment
+ * (the plan's ?t= form). Pure helpers (segments, snapping, stepping, labels) are exported for
  * tests and for hosts that draw their own bar.
  *
  * Cost: pointer work is rAF-throttled to one paint; the playhead and the played fill move by transform/
@@ -246,14 +247,29 @@
      * ({at|at_ms|from_ms, title|label}) become chapter markers. Duplicates (same moment, kind and
      * label) collapse; everything unreadable is dropped.
      */
+    // A marker timestamp field, validated BEFORE conversion (03:51): +null and +'' are
+    // both 0, which used to invent a phantom marker at 0 and mask a valid at_ms. Real
+    // zero is a real moment and survives.
+    function markerAtField(v) {
+        if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+        if (typeof v === 'string') {
+            const t = v.trim();
+            if (!t) return NaN;
+            const n = +t;
+            return Number.isFinite(n) ? n : NaN;
+        }
+        return NaN;
+    }
+
     function normMarkers(timeline) {
         const t = timeline || {};
         const start = segments(t).start;
         const one = (m, kindDflt) => {
             if (!m || typeof m !== 'object') return null;
-            let at = Number.isFinite(+m.at) ? +m.at : NaN;
+            let at = markerAtField(m.at);
             if (!Number.isFinite(at)) {
-                const elv = Number.isFinite(+m.at_ms) ? +m.at_ms : (Number.isFinite(+m.from_ms) ? +m.from_ms : NaN);
+                let elv = markerAtField(m.at_ms);
+                if (!Number.isFinite(elv)) elv = markerAtField(m.from_ms);
                 if (Number.isFinite(elv)) at = start + elv;
             }
             if (!Number.isFinite(at)) return null;
@@ -293,6 +309,53 @@
     }
 
     /** The marker a scrub is within radius of, or null. Touch scrubbing snaps to it (haptic-style). */
+    /** The marker a step lands on (M40): the first moment past the playhead, or the last before it,
+     *  with a 250 ms tolerance so parking on a moment steps past it. Null at the ends or with no markers. */
+    // The sorted marker index, computed once per markers array (dot review): a repaint
+    // asks stepPlayable for both directions, and sorting the list twice per repaint (on
+    // every timeupdate) is wasted work. Hosts hand a fresh array on setMarkers, so the
+    // WeakMap identity key stays correct.
+    const _sortedMarkers = new WeakMap();
+    function sortedMarkers(markers) {
+        if (!Array.isArray(markers)) return [];
+        let rows = _sortedMarkers.get(markers);
+        if (!rows) {
+            rows = markers.filter((m) => m && Number.isFinite(markerAtField(m.at))).sort((a, b) => +a.at - +b.at);
+            _sortedMarkers.set(markers, rows);
+        }
+        return rows;
+    }
+
+    function stepMarker(markers, position, dir) {
+        const rows = sortedMarkers(markers);
+        const pos = Number(position);
+        if (!Number.isFinite(pos) || !rows.length) return null;
+        if (dir >= 0) return rows.find((m) => +m.at > pos + 250) || null;
+        return [...rows].reverse().find((m) => +m.at < pos - 250) || null;
+    }
+
+    /**
+     * Where a moment step would actually land (M40 re-check): scan markers in the step direction and
+     * return the first whose pinned, playable position moves in the requested direction. A marker
+     * inside a gap or the tail may pin back to (or behind) where we already are — pinSeekable's
+     * nearest-edge fallback can even land opposite the step — and empty ranges land nowhere. Null
+     * when no step moves; buttons enable and handlers fire only then.
+     */
+    function stepPlayable(seg, markers, position, dir) {
+        if (!seg || !seg.ranges || !seg.ranges.length) return null;
+        const pos = Number(position);
+        if (!Number.isFinite(pos)) return null;
+        const rows = sortedMarkers(markers);
+        const ordered = dir >= 0 ? rows : [...rows].reverse();
+        for (const m of ordered) {
+            const ahead = dir >= 0 ? +m.at > pos + 250 : +m.at < pos - 250;
+            if (!ahead) continue;
+            const pinned = pinSeekable(seg, +m.at, dir >= 0 ? 1 : -1);
+            if (dir >= 0 ? pinned > pos : pinned < pos) return pinned;
+        }
+        return null;
+    }
+
     function snapTo(at, markers, radiusMs) {
         let best = null, bestD = Infinity;
         for (const m of markers || []) {
@@ -374,6 +437,8 @@
         start: '<path d="M3.8 12.1a8.3 8.3 0 1 0 2.5-5.9L3.8 8.5M3.8 4.2v4.2h4.2M12 7.9v4.3l3.1 1.9"/>',
         back: '<path d="M11 5.5 5.5 12 11 18.5M19 5.5 13.5 12 19 18.5"/>',
         fast: '<path d="M4 6.4v11.2L11.6 12ZM13.1 6.4v11.2L20.7 12Z"/>',
+        prev: '<path d="M17.8 5.8v12.4L9.2 12ZM6.3 5.8v12.4"/>',
+        next: '<path d="M6.2 5.8v12.4L14.8 12ZM17.7 5.8v12.4"/>',
         share: '<path d="M20 4 3.5 10.8l6.6 3.1 3.1 6.6Z"/><path d="M10.1 13.9l9.9-9.9"/>',
     };
     const svg = (paths, size = 19) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -426,7 +491,7 @@
     function create(host, opts = {}) {
         styles();
         const labels = {
-            start: 'Start from the beginning', back10: 'Back 10 seconds', catchup: 'Catch up', golive: 'Go live',
+            start: 'Start from the beginning', back10: 'Back 10 seconds', prevMoment: 'Previous moment', nextMoment: 'Next moment', catchup: 'Catch up', golive: 'Go live',
             share: 'Share at this moment', seek: 'Seek', live: 'Live', behind: null,
             ...(opts.labels || {}),
         };
@@ -490,12 +555,14 @@
         };
         const btnStart = mkBtn('', 'start', labels.start, labels.start);
         const btnBack = mkBtn('', 'back', '−10s', labels.back10);
+        const btnPrev = mkBtn('', 'prev', labels.prevMoment, labels.prevMoment);
+        const btnNext = mkBtn('', 'next', labels.nextMoment, labels.nextMoment);
         const btnCatch = mkBtn('', 'fast', `${labels.catchup} 1.1×`, `${labels.catchup} at 1.1× until live`);
         btnCatch.setAttribute('aria-pressed', 'false');
         const btnLive = mkBtn('is-golive', null, labels.golive, labels.golive);
         btnLive.querySelector('.ovtl-btn-t').before(el('span', 'ovtl-dot'));
         const btnShare = mkBtn('', 'share', 'Share', labels.share);
-        controls.append(btnStart, btnBack, btnCatch, btnLive, btnShare);
+        controls.append(btnStart, btnBack, btnPrev, btnNext, btnCatch, btnLive, btnShare);
         const vod = opts.mode === 'vod';
         if (vod) { btnCatch.style.display = 'none'; btnLive.style.display = 'none'; }
         wrap.append(preview, track, times);
@@ -589,6 +656,8 @@
             if (catchUp && behind <= 1000) setCatchUp(false);
             const first = seg.ranges[0];
             btnStart.disabled = !first || at <= first.from + 250;
+            btnNext.disabled = stepPlayable(seg, markers, at, 1) == null;
+            btnPrev.disabled = stepPlayable(seg, markers, at, -1) == null;
             paintGapCard();
             if (boundVideo && !boundVideo.paused && !scrubbing) savePosition();
             const gap = gapAt(seg, at);
@@ -623,6 +692,8 @@
         btnLive.addEventListener('click', () => { emitSeek(seg.liveEdge, 'button'); if (opts.onAction) opts.onAction('golive', position); });
         btnBack.addEventListener('click', () => { emitSeek(position - 10000, 'button'); if (opts.onAction) opts.onAction('back10', position); });
         btnStart.addEventListener('click', () => { const f = seg.ranges[0]; if (f) emitSeek(f.from, 'button'); if (opts.onAction) opts.onAction('start', position); });
+        btnNext.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, 1); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('nextMoment', position); });
+        btnPrev.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, -1); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('prevMoment', position); });
         btnCatch.addEventListener('click', () => { if (!btnCatch.disabled) setCatchUp(!catchUp); });
         btnShare.addEventListener('click', async () => {
             const url = opts.shareUrl ? opts.shareUrl(position) : shareUrlFor(position);
@@ -880,7 +951,7 @@
     }
 
     const api = {
-        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, stepPlayable, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;
