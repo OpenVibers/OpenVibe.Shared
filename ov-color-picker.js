@@ -92,7 +92,7 @@
             if (input.value.toLowerCase() !== c) input.value = c;
             if (commit) emit();
         };
-        const choose = (color, commit = true) => { if (input.disabled) return; paint(color); if (commit) remember(color); paintRecent(); };
+        const choose = (color, commit = true) => { if (input.matches(':disabled')) return; paint(color); if (commit) remember(color); paintRecent(); };
         const paintRecent = () => {
             recent.replaceChildren();
             for (const c of recents()) {
@@ -106,13 +106,13 @@
             b.addEventListener('click', () => choose(c)); swatches.appendChild(b);
         };
         const syncDisabled = () => {
-            const off = !!input.disabled;
+            const off = input.matches(':disabled');
             wrap.classList.toggle('is-disabled', off);
             wrap.setAttribute('aria-disabled', off ? 'true' : 'false');
             for (const control of wrap.querySelectorAll('button, input')) if (control !== input) control.disabled = off;
             area.tabIndex = off ? -1 : 0;
         };
-        try { new MutationObserver(syncDisabled).observe(input, { attributes: true, attributeFilter: ['disabled'] }); } catch { /* */ }
+        try { const observer = new MutationObserver(syncDisabled); observer.observe(input, { attributes: true, attributeFilter: ['disabled'] }); const fieldset = input.closest('fieldset'); if (fieldset) observer.observe(fieldset, { attributes: true, attributeFilter: ['disabled'] }); } catch { /* */ }
         themeSwatches().forEach(addSwatch);
         paint(input.value || '#8b5cf6'); paintRecent(); syncDisabled();
 

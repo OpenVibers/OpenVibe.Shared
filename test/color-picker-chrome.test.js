@@ -3,7 +3,7 @@ const assert = require('assert'), fs = require('fs'), os = require('os'), path =
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('color-picker-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const ROOT = path.join(__dirname, '..');
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Colour</title><link rel="stylesheet" href="/ov-color-picker.css"><style>body{margin:0;padding:16px;background:#0b0f17;color:#e6edf7;font:16px/1.4 system-ui}:root{--accent:#3b82f6;--ok:#22c55e;--warn:#eab308;--bad:#ef4444;--text-primary:#e6edf7;--bg-card:#111827;--border:#334155}</style></head><body><form id="f"><label for="c">Accent colour</label><input id="c" name="color" type="color" value="#8b5cf6"><label for="locked">Locked colour</label><input id="locked" name="locked" type="color" value="#808080" disabled></form><script src="/ov-color-picker.js"></script></body></html>`;
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Colour</title><link rel="stylesheet" href="/ov-color-picker.css"><style>body{margin:0;padding:16px;background:#0b0f17;color:#e6edf7;font:16px/1.4 system-ui}:root{--accent:#3b82f6;--ok:#22c55e;--warn:#eab308;--bad:#ef4444;--text-primary:#e6edf7;--bg-card:#111827;--border:#334155}</style></head><body><form id="f"><label for="c">Accent colour</label><input id="c" name="color" type="color" value="#8b5cf6"><label for="locked">Locked colour</label><input id="locked" name="locked" type="color" value="#808080" disabled><fieldset disabled><legend>Disabled group</legend><label for="grouped">Grouped colour</label><input id="grouped" name="grouped" type="color" value="#123456"></fieldset></form><script src="/ov-color-picker.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
@@ -28,6 +28,9 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(locked.name, 'locked', 'its form name is kept');
         assert.match(locked.label || '', /Locked colour/, 'its label is kept');
         assert.strictEqual(locked.controls, true, 'the custom controls are disabled too');
+        const grouped = JSON.parse(await p.evaluate(`(() => { const n=document.getElementById('grouped'), w=n.closest('.ovcp'); return JSON.stringify({disabled:n.matches(':disabled'),value:n.value,controls:[...w.querySelectorAll('button,input')].filter(x=>x!==n).every(x=>x.disabled)}); })()`));
+        assert.strictEqual(grouped.disabled, true, 'a fieldset-disabled native field is effectively disabled');
+        assert.strictEqual(grouped.controls, true, 'a fieldset-disabled picker disables its custom controls');
         const chosen = await p.evaluate("document.querySelectorAll('.ovcp-swatches .ovcp-dot')[0].click(), document.getElementById('c').value");
         assert.match(chosen, /^#[0-9a-f]{6}$/);
         assert.strictEqual(await p.evaluate("document.querySelector('.ovcp-hex').value"), chosen, 'hex follows the swatch');
