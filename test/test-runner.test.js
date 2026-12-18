@@ -6,7 +6,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { run, skipsIn, resolveParallel } = require('../test-runner');
+const { run, skipsIn, resolveParallel, resolveSerialParallel } = require('../test-runner');
 
 (async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-test-runner-'));
@@ -57,6 +57,28 @@ const { run, skipsIn, resolveParallel } = require('../test-runner');
     assert.deepStrictEqual([r.results.length, r.summary, r.exitCode], [2, '2/2 test files passed', 0]);
     r = await run({ dir, argv: ['a-pass', 'e-mention'], log, parallel: 1 });
     assert.deepStrictEqual([r.parallel, r.results.length], [1, 2]);
+
+    // serialParallel (12-18): the serial (Chrome) files run N at once; unset stays one at a time; the env wins.
+    assert.strictEqual(resolveSerialParallel(undefined, {}), 1);
+    assert.strictEqual(resolveSerialParallel('auto', {}, 32), 3);
+    assert.strictEqual(resolveSerialParallel('auto', {}, 8), 2);
+    assert.strictEqual(resolveSerialParallel('auto', {}, 4), 1);
+    assert.strictEqual(resolveSerialParallel(2, {}), 2);
+    assert.strictEqual(resolveSerialParallel('auto', { OV_SERIAL_PARALLEL: '1' }, 32), 1, 'the env pins it');
+    assert.strictEqual(resolveSerialParallel(1, { OV_SERIAL_PARALLEL: '50' }), 8, 'at most 8');
+    // Two serial files that each wait for the other to start: they pass only when they really overlap.
+    const meet = (me, other) => `const fs = require('fs'), path = require('path'); const d = ${JSON.stringify(dir)};
+fs.writeFileSync(path.join(d, '${me}.started'), '1'); const end = Date.now() + 3000;
+(function wait() { if (fs.existsSync(path.join(d, '${other}.started'))) return console.log('met');
+  if (Date.now() > end) { console.error('ran alone'); process.exit(1); } setTimeout(wait, 20); })();\n`;
+    fs.writeFileSync(path.join(dir, 'm1-meet.test.js'), meet('m1', 'm2'));
+    fs.writeFileSync(path.join(dir, 'm2-meet.test.js'), meet('m2', 'm1'));
+    r = await run({ dir, argv: ['meet'], log, serial: /-meet\.test\.js$/, serialParallel: 2 });
+    assert.deepStrictEqual([r.serialParallel, r.summary, r.exitCode], [2, '2/2 test files passed', 0], 'serial files overlap');
+    for (const f of ['m1.started', 'm2.started']) fs.rmSync(path.join(dir, f), { force: true });
+    r = await run({ dir, argv: ['meet'], log, serial: /-meet\.test\.js$/, env: { OV_SERIAL_PARALLEL: '' } });
+    assert.deepStrictEqual([r.serialParallel, r.exitCode], [1, 1], 'unset: one at a time (the first waits alone and fails)');
+    for (const f of ['m1-meet.test.js', 'm2-meet.test.js', 'm1.started', 'm2.started']) fs.rmSync(path.join(dir, f), { force: true });
 
     r = await run({ dir, argv: ['nothing-matches'], log });
     assert.strictEqual(r.exitCode, 1);

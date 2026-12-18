@@ -55,6 +55,19 @@ function resolveParallel(parallel) {
     return Math.max(1, Math.min(4, cpus - 1));
 }
 
+/**
+ * How many of the `serial` files (the headless-Chrome ones) run at once (12-18): OV_SERIAL_PARALLEL wins (1..8), then
+ * the option: a number, or 'auto' = 3 on 16+ CPUs, 2 on 8+, else 1. Unset keeps them one at a time. Shared's 244 Chrome
+ * files ran one at a time on 32-core forge runners: 26 of a 28-minute run.
+ */
+function resolveSerialParallel(option, env = process.env, cpus = os.cpus().length) {
+    const fromEnv = Math.floor(Number(env.OV_SERIAL_PARALLEL));
+    if (Number.isFinite(fromEnv) && fromEnv >= 1) return Math.min(8, fromEnv);
+    if (option === 'auto') return cpus >= 16 ? 3 : cpus >= 8 ? 2 : 1;
+    const n = Math.floor(Number(option));
+    return Number.isFinite(n) && n >= 1 ? Math.min(8, n) : 1;
+}
+
 function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
     return new Promise((resolve) => {
         const started = Date.now();
@@ -142,13 +155,17 @@ async function run(opts = {}) {
             log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${note}`);
         }
     }));
-    for (const file of serial) {
-        const r = await runFile(file);
-        results.push(r);
-        const mark = r.state === 'pass' ? '✓' : r.state === 'skip' ? '○' : '✗';
-        const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : '';
-        log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${note}`);
-    }
+    // The serial files still run after the parallel ones (alone with each other), serialParallel at a time.
+    const serialParallel = resolveSerialParallel(opts.serialParallel, env);
+    await Promise.all(Array.from({ length: Math.min(serialParallel, serial.length) }, async () => {
+        while (serial.length) {
+            const r = await runFile(serial.shift());
+            results.push(r);
+            const mark = r.state === 'pass' ? '✓' : r.state === 'skip' ? '○' : '✗';
+            const note = r.state === 'skip' ? `  SKIPPED${r.skips.length ? ` — ${r.skips.join('; ')}` : ''}` : r.requiredChrome ? '  required Chrome test skipped' : '';
+            log(`${mark} ${r.file.padEnd(pad)} ${String(r.ms).padStart(6)}ms${note}`);
+        }
+    }));
     results.sort((a, b) => a.file.localeCompare(b.file));
     const failed = results.filter((r) => r.state === 'fail');
     const skipped = results.filter((r) => r.state === 'skip');
@@ -166,7 +183,7 @@ async function run(opts = {}) {
         + (second.length ? `; passed on a second try: ${second.join(', ')}` : '');
     log(`\n${summary}`);
     const exitCode = failed.length || (strict && skipped.length) ? 1 : 0;
-    return { results, passed, skipped: skipped.length, failed: failed.length, strict, requireChrome, exitCode, summary, parallel, secondTry: second };
+    return { results, passed, skipped: skipped.length, failed: failed.length, strict, requireChrome, exitCode, summary, parallel, serialParallel, secondTry: second };
 }
 
 /** run(), then exit with its status: what a test/run.js calls. */
@@ -174,4 +191,4 @@ function main(opts) {
     run(opts).then((r) => process.exit(r.exitCode), (err) => { console.error(err); process.exit(1); });
 }
 
-module.exports = { run, main, skipsIn, resolveParallel, SKIP_RE };
+module.exports = { run, main, skipsIn, resolveParallel, resolveSerialParallel, SKIP_RE };
