@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A site's search suggests from where it is (4.287.0; the owner, 11-16: "more curated based on the content on the page …
 // intelligent … smart based on where it is and what it's being used for"). In a real headless Chrome at 390 px:
 //   • the empty box's chips mix your recent searches here, the page's own titles (its main content, never its nav),
@@ -23,6 +24,7 @@ const page = (people) => `<!doctype html><html><head><meta charset="utf-8"><meta
 <a href="/@ada">@ada</a> <a href="/@bo">@bo</a> <div hidden><h2>Hidden heading</h2></div></main>
 <script src="/ov-trending.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-trending.js'))); }
     if (u.pathname === '/api/frame/trending') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ trending: [{ query: 'speedrun world record' }, { query: 'lofi beats' }, { query: 'chess blitz' }] })); }

@@ -5,8 +5,8 @@
  *   <script src="/shared/soft.js"></script>          in <head>, after theme-loader.js, not deferred
  *
  * The script has to run before the arriving page first renders, or that page cannot take part in the cross-document
- * transition; a deferred copy still opts the *next* move in. It re-appends its one <style> at DOMContentLoaded so it
- * wins the cascade over kit.css.
+ * transition; a deferred copy still opts the *next* move in. Its linked stylesheet (soft.css) is re-appended at
+ * DOMContentLoaded so it wins the cascade over kit.css.
  *
  * It adds only what is safe on every site today:
  *
@@ -29,6 +29,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'soft.css': '26cacd0ba39e' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (!root || typeof document === 'undefined' || root.OpenVibeSoft) return;
     const doc = document;
     const html = doc.documentElement;
@@ -249,29 +264,29 @@
     }
 
     // ── The view transition styles ───────────────────────────────────────────────────────────────
-    const ON_CSS = '@view-transition{navigation:auto}'
-        + ':root{--ov-soft-fade:.18s}'
-        + 'html[data-ov-motion=reduced]{--ov-soft-fade:.12s}'
-        + 'html #navbar-mount{view-transition-name:ov-soft-bar}'
-        // kit.css names the mount and the nested bar the same, which skips the transition; only the mount keeps a name.
-        + 'html #navbar-mount .openvibe-navbar{view-transition-name:none}'
-        + '::view-transition-old(root),::view-transition-new(root){animation-duration:var(--ov-soft-fade,.18s)}'
-        + '::view-transition-group(ov-soft-bar),::view-transition-old(ov-soft-bar),::view-transition-new(ov-soft-bar){animation:none}';
+    // soft.css carries the transition look as a linked stylesheet. @view-transition{navigation:none} has to turn the
+    // opt-in off synchronously (Chrome ignores the IDL disabled property and a disabled or non-matching media sheet's
+    // @view-transition still counts); a constructed sheet toggled in adoptedStyleSheets does that without a new request.
     const OFF_CSS = '@view-transition{navigation:none}';
-
-    let styleEl = null;
+    let styleEl = null, offSheet = null;
+    function setOffSheet(on) {
+        const list = Array.from(doc.adoptedStyleSheets || []);
+        const without = list.filter((x) => x !== offSheet);
+        if (!on) { try { if (doc.adoptedStyleSheets) doc.adoptedStyleSheets = without; } catch { /* */ } return; }
+        if (!offSheet && typeof CSSStyleSheet === 'function') { try { offSheet = new CSSStyleSheet(); offSheet.replaceSync(OFF_CSS); } catch { offSheet = null; } }
+        if (!offSheet) return;
+        try { doc.adoptedStyleSheets = [...without, offSheet]; } catch { /* */ }
+    }
     function applyStyle() {
-        const css = !supportsTransitions() ? '' : state.on && motion() !== 'off' ? ON_CSS : OFF_CSS;
-        if (!css) {
-            if (styleEl && styleEl.remove) { styleEl.remove(); styleEl = null; }
+        if (!supportsTransitions()) {
+            if (styleEl && styleEl.remove) styleEl.remove();
+            styleEl = null;
+            setOffSheet(false);
             return;
         }
-        if (!styleEl) {
-            styleEl = doc.createElement('style');
-            styleEl.id = STYLE_ID;
-            (doc.head || html).appendChild(styleEl);
-        }
-        if (styleEl.textContent !== css) styleEl.textContent = css;
+        const wantOn = state.on && motion() !== 'off';
+        if (!styleEl) styleEl = cssLink(STYLE_ID, 'soft.css', CSS_REV['soft.css']);
+        setOffSheet(!wantOn);
         // Last in <head>, so @view-transition:none beats the auto kit.css declares, and so a later stylesheet cannot
         // take the bar's name back.
         try { if (doc.head && doc.head.lastChild !== styleEl) doc.head.appendChild(styleEl); } catch { /* */ }

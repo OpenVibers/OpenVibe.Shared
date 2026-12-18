@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The composer's Tools (ov-composer.js 4.280.0) in a real headless Chrome, at 390 px: the + has a Tools row; it opens a
 // panel with the most used tools; a search finds tools (a tool that takes a file or needs a sign-in is left out); a tool
 // opens its input with what you wrote already in its first text field; Run asks openvibe.tools with no cookie; the answer
@@ -16,6 +17,7 @@ const searched = [];
 const COUNT = { id: 'count', name: 'Word Counter', summary: 'Words, characters, sentences and reading time.', status: 'stable', api: true, files: null, auth: { anonymous: true, capability: 'tools.tool.run' }, hosts: ['count.openvibe.tools'] };
 const json = (res, body, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/api/v1/tools/popular') return json(res, { tools: [{ id: 'count', name: 'Word Counter', description: 'Words and characters.' }, { id: 'dig', name: 'Online dig', description: 'DNS records.' }] });
     if (u.pathname === '/api/v1/tools' && u.searchParams.get('q')) {

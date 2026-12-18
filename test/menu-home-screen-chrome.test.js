@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's You and Feed tabs, redone (plan 2026-11-09, ov-home.js), in a real headless Chrome:
 //   You: the home grid of the most popular places until the person arranges it, the Tools and Build folders; a
 //   long-press starts Edit and the same press drags an app to a new place; in Edit the arrow keys move the focused
@@ -81,6 +82,7 @@ const page = (signed) => `<!doctype html><html lang="en"><head><meta charset="ut
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
     if (m) {

@@ -38,25 +38,18 @@ html[data-ov-motion="reduced"] .ovfeed { --ovfeed-pace: .6; }
 html[data-ov-motion="off"] .ovfeed-item, html[data-ov-motion="off"] .ovfeed-count { animation: none !important; }`;
 
     // 4.384.0: the look is ov-feed.css beside this file (Codex 12-09: Bot's pages send default-src 'self' with no
-    // 'unsafe-inline', so the injected <style> was refused and nothing slid in or bumped). A page that loaded this file
-    // from somewhere we cannot tell gets the inline <style>, as before.
+    // 'unsafe-inline', so the injected <style> was refused and nothing slid in or bumped). The stylesheet is always a
+    // file (12-16: no Shared script creates a <style> element); CSS stays exported for OVFeed.CSS.
     const FEED_REV = { 'ov-feed.css': '08bd433042b0' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles() {
         if (typeof document === 'undefined' || document.getElementById('ovfeed-css')) return;
         const at = /^(https?:\/\/[^?#]*\/)ov-feed(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
-        if (at) {
-            const l = document.createElement('link');
-            l.id = 'ovfeed-css';
-            l.rel = 'stylesheet';
-            l.href = at[1] + 'ov-feed.css' + (FEED_REV['ov-feed.css'] ? '?v=' + FEED_REV['ov-feed.css'] : '');
-            (document.head || document.documentElement).appendChild(l);
-            return;
-        }
-        const s = document.createElement('style');
-        s.id = 'ovfeed-css';
-        s.textContent = CSS;
-        (document.head || document.documentElement).appendChild(s);
+        const l = document.createElement('link');
+        l.id = 'ovfeed-css';
+        l.rel = 'stylesheet';
+        l.href = (at ? at[1] : '/shared/') + 'ov-feed.css' + (FEED_REV['ov-feed.css'] ? '?v=' + FEED_REV['ov-feed.css'] : '');
+        (document.head || document.documentElement).appendChild(l);
     }
     const motionOff = () => typeof document !== 'undefined' && document.documentElement.getAttribute('data-ov-motion') === 'off';
 

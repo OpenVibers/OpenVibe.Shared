@@ -22,6 +22,21 @@
    smooth paging into jumps. Never throws: an element it cannot handle stays a plain scroller. */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-scroll.css': '9c92625dad60' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OpenVibeScroll) return;
     const doc = root.document;
     if (!doc) return;
@@ -31,36 +46,7 @@
     const coarse = () => !!(root.matchMedia && root.matchMedia('(hover: none), (pointer: coarse)').matches);
     const raf = root.requestAnimationFrame ? root.requestAnimationFrame.bind(root) : (fn) => setTimeout(fn, 16);
 
-    const CSS = `
-.ovs-host{scrollbar-width:none}.ovs-host::-webkit-scrollbar{display:none}
-.ovs-btn{position:sticky;z-index:3;flex:none;align-self:center;display:grid;place-items:center;width:34px;height:34px;margin:0;padding:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--text-primary,#e6edf7) 16%,transparent);background:color-mix(in srgb,var(--bg-card,var(--bg-secondary,#111827)) 88%,transparent);color:var(--text-primary,#e6edf7);box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s,background .15s;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-.ovs-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.ovs-btn:hover{background:color-mix(in srgb,var(--accent,#60a5fa) 22%,var(--bg-card,#111827));border-color:color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent)}
-.ovs-btn:active{transform:scale(.92)}
-.ovs-btn:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:2px}
-.ovs-prev{left:4px;order:-9999;margin-right:-34px}.ovs-next{right:4px;order:9999;margin-left:-34px}
-.ovs-strip.ovs-can-prev>.ovs-prev,.ovs-strip.ovs-can-next>.ovs-next{opacity:1;pointer-events:auto}
-.ovs-strip.ovs-touch>.ovs-btn{display:none}
-.ovs-strip.ovs-touch.ovs-can-next:not(.ovs-can-prev){-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
-.ovs-strip.ovs-touch.ovs-can-prev:not(.ovs-can-next){-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(270deg,#000 calc(100% - 36px),transparent)}
-.ovs-strip.ovs-touch.ovs-can-prev.ovs-can-next{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
-.ovs-rail{position:sticky;top:0;z-index:4;width:0;height:0;margin:0;padding:0;overflow:visible;pointer-events:none;flex:none;align-self:flex-end;justify-self:end;margin-left:auto}
-.ovs-track{position:absolute;top:2px;right:0;width:12px;pointer-events:auto;cursor:default;opacity:0;transition:opacity .25s}
-.ovs-thumb{position:absolute;right:2px;top:0;width:6px;min-height:28px;border-radius:999px;background:color-mix(in srgb,var(--text-primary,#e6edf7) 34%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--bg-primary,#0b1220) 40%,transparent);transition:width .15s,right .15s,background .15s;will-change:transform;cursor:grab;touch-action:none}
-.ovs-overlay:hover>.ovs-rail .ovs-track,.ovs-overlay.ovs-moving>.ovs-rail .ovs-track,.ovs-overlay.ovs-dragging>.ovs-rail .ovs-track{opacity:1}
-.ovs-track:hover .ovs-thumb,.ovs-dragging .ovs-thumb{width:9px;right:1px;background:color-mix(in srgb,var(--accent,#60a5fa) 70%,var(--text-primary,#e6edf7))}
-.ovs-dragging .ovs-thumb{cursor:grabbing}
-.ovs-overlay.ovs-fits>.ovs-rail{display:none}
-.ovs-end{position:sticky;bottom:12px;z-index:5;align-self:center;justify-self:center;display:inline-flex;align-items:center;gap:6px;margin:-40px auto 0;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent,#60a5fa) 45%,transparent);background:color-mix(in srgb,var(--accent,#60a5fa) 18%,var(--bg-card,#111827));color:var(--text-primary,#e6edf7);font:inherit;font-size:.82rem;font-weight:700;box-shadow:0 8px 22px rgba(0,0,0,.35);cursor:pointer;opacity:0;transform:scale(.92);pointer-events:none;transition:opacity .2s,transform .2s}
-.ovs-end svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.ovs-away>.ovs-end{opacity:1;transform:none;pointer-events:auto}
-html[data-ov-motion=off] .ovs-btn,html[data-ov-motion=off] .ovs-track,html[data-ov-motion=off] .ovs-thumb,html[data-ov-motion=off] .ovs-end{transition:none}
-@media (forced-colors: active){.ovs-thumb{background:CanvasText}.ovs-btn,.ovs-end{border-color:ButtonText}}`;
-    function styles() {
-        if (doc.getElementById('ov-scroll-css')) return;
-        const s = doc.createElement('style'); s.id = 'ov-scroll-css'; s.textContent = CSS;
-        (doc.head || doc.documentElement).appendChild(s);
-    }
+    function styles() { cssLink('ov-scroll-css', 'ov-scroll.css', CSS_REV['ov-scroll.css'], doc); }
     const ICON = {
         prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
         next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',

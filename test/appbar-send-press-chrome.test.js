@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Send at phone size with the app bar (4.423.0, 12-13: Send did nothing on Chat's Vibe and Actor's chat; Codex's traces
 // send-events-1213 and send-moves-1213). A box sits just above the bar; typing puts the bar aside (html.ov-typing,
 // --ovnav-appbar-h 0) and the box drops to the bottom. Pressing Send moved the focus off the field, the bar came back at
@@ -29,6 +30,7 @@ OpenVibeNavbar.init({ service: 'site', user: null, appBar: true, countViews: fal
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css))$/.exec(u.pathname);

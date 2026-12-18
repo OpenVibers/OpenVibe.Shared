@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The one search field (ov-searchbox.js, 4.229.0; the owner, 11-12: "autocomplete, dropdown, animated effects … a shared,
 // universal, reusable search input component") in a real headless Chrome against a stub source: the field becomes a pill
 // that loads the one dropdown from beside itself; the placeholder names the first example; typing asks the source and the
@@ -19,6 +20,7 @@ const ITEMS = [
 ];
 const asked = [];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const file = /^\/shared\/(ov-searchbox|ov-combo)\.js$/.exec(u.pathname);
     if (file) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, `${file[1]}.js`))); }

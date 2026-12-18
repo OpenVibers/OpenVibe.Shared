@@ -63,7 +63,7 @@ assert.strictEqual(p.html.getAttribute('data-ov-contrast'), 'more');
 assert.strictEqual(p.html.getAttribute('data-ov-colors'), 'cb-safe');
 
 // 5. The CSS: every rule is behind its attribute and wins over the theme's inline values.
-const css = (SRC.match(/const COMFORT_CSS = ([\s\S]*?);\n/) || [])[1] || '';
+const css = fs.readFileSync(path.join(__dirname, '..', 'theme-loader.css'), 'utf8');
 assert.ok(/html\[data-ov-contrast=more\]\{--text-secondary:[^}]*!important/.test(css), 'contrast overrides the inline theme');
 assert.ok(/html\[data-ov-oled=on\]\[data-theme-mode=dark\]\{--bg-primary:#000!important/.test(css), 'OLED black only on a dark theme');
 assert.ok(/html\[data-ov-colors=cb-safe\]\[data-theme-mode=light\]/.test(css), 'colour-blind-safe colours have a light half');
@@ -91,7 +91,7 @@ assert.strictEqual(p.html.getAttribute('data-ov-window'), 'outline', 'an unknown
 p.L.display.set({ window: 'glass' }, { local: true });
 assert.strictEqual(p.html.getAttribute('data-ov-window'), null, 'glass (the default) paints nothing');
 assert.ok(/const PAINT_ATTRS = \[[^\]]*'data-ov-window'/.test(SRC), 'the window style travels with the look');
-const glyphCss = require('fs').readFileSync(require('path').join(__dirname, '..', 'ov-glyphs.js'), 'utf8');
+const glyphCss = require('fs').readFileSync(require('path').join(__dirname, '..', 'ov-glyphs.css'), 'utf8');
 assert.ok(glyphCss.includes('html[data-ov-icons=solid]{--ovg-pref:99999px}html[data-ov-icons=line]{--ovg-pref:0px}'), 'the glyphs read the preference');
 assert.ok(glyphCss.includes('var(--ovg-pref, var(--ovg-solid-below, 18.4px))'), 'the person\'s preference wins over an area\'s switch point');
 const lookSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'ov-look.js'), 'utf8');

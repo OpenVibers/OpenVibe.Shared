@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The top bar is modular (4.263.0; the owner, 11-15: "add a friend … from the top bar"): a script offers rows for what is
 // typed with OpenVibeSearch.provide({ id, rows(q) }), or pushes the same object to window.OVSearchProviders before the menu
 // loads. The rows lead the list as "Do it"; a press runs one, and Enter runs the first when the words were an @name.
@@ -13,6 +14,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('searc
 
 const ROOT = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css))$/.exec(req.url);
     if (m) {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }

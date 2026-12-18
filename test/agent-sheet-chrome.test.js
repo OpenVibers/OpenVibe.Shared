@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Your agent, edited in place (4.295.0; the owner's phone, 11-17: "you can't even edit these properly, or like edit and
 // configure them easily"). Over a local Frame, in a real headless Chrome at 390 px: the Actor row's edit button opens
 // "Juniper, your agent" with its face and name; a new name saves (PATCH /actor) and shows on the row; its pictures are
@@ -27,6 +28,7 @@ window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: loca
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const read = (req) => new Promise((ok) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => ok(b ? JSON.parse(b) : {})); });
 const server = http.createServer(async (req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

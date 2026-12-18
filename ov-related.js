@@ -19,6 +19,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-related.css': '73fb5bcf2d12' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (!root || root.OVRelated) return;
     const QUERY = 'https://openvibe.network/api/frame/query';
     const MEDIA = /^https:\/\/openvibe\.media\/[^\s"'<>]+$/;
@@ -39,37 +54,7 @@
         return `${Math.floor(d / 365)} y ago`;
     };
     const count = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K` : String(n));
-    const CSS = `
-.ovrl[hidden], .ovrl:empty { display: none; }
-.ovrl { margin: 18px 0 6px; }
-.ovrl-h { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: var(--text-primary, #e6edf7); }
-.ovrl-row { list-style: none; margin: 0; padding: 2px 2px 8px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 190px); gap: 10px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
-.ovrl-row > li { scroll-snap-align: start; min-width: 0; }
-.ovrl-card { display: grid; gap: 6px; height: 100%; box-sizing: border-box; padding: 6px 6px 10px; border-radius: 12px; border: 1px solid var(--border, rgba(148, 163, 184, .22)); background: var(--bg-card, var(--bg-secondary, #131c2e)); color: var(--text-primary, #e6edf7); text-decoration: none; transition: border-color .15s, transform .15s; animation: ovrl-in .28s cubic-bezier(.2, .8, .2, 1) both; }
-.ovrl-card:hover, .ovrl-card:focus-visible { border-color: var(--accent, #4f8cff); transform: translateY(-1px); }
-.ovrl-card:focus-visible { outline: 2px solid var(--accent, #4f8cff); outline-offset: 2px; }
-.ovrl-pic { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--accent, #4f8cff) 12%, transparent); color: var(--text-secondary, #96a7c2); font-size: 12px; font-weight: 700; }
-.ovrl-pic > img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ovrl-pic { position: relative; }
-.ovrl-pic.is-text { place-items: center start; padding: 10px 12px; box-sizing: border-box; text-align: left; background: color-mix(in srgb, var(--accent, #4f8cff) 9%, var(--bg-secondary, #182235)); }
-.ovrl-quote { font-size: 12.5px; line-height: 1.35; color: var(--text-primary, #e6edf7); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.ovrl-quote::before { content: '\\201C'; color: var(--accent-light, var(--accent, #4f8cff)); font-weight: 800; margin-right: 2px; }
-.ovrl-big { justify-self: center; font-size: 15px; font-weight: 800; letter-spacing: .02em; color: var(--accent-light, var(--accent, #6ea8ff)); }
-.ovrl-kind { position: absolute; left: 6px; bottom: 6px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; background: rgb(0 0 0 / .62); }
-.ovrl-pic.is-text .ovrl-kind { display: none; }
-.ovrl-by { display: flex; align-items: center; gap: 6px; padding: 0 2px; min-width: 0; font-size: 12px; font-weight: 650; color: var(--text-primary, #e6edf7); }
-.ovrl-by > img { width: 18px; height: 18px; border-radius: 50%; flex: none; object-fit: cover; }
-.ovrl-by > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovrl-t { padding: 0 2px; font-size: 13.5px; font-weight: 650; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.ovrl-s { padding: 0 2px; font-size: 12px; line-height: 1.35; color: var(--text-secondary, #96a7c2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-@keyframes ovrl-in { from { opacity: 0; transform: translateY(calc(6px * var(--ov-move, 1))); } }
-html[data-ov-motion="off"] .ovrl-card { animation: none; transition: none; }
-`;
-    function css() {
-        if (typeof document === 'undefined' || document.getElementById('ov-related-css')) return;
-        const st = document.createElement('style'); st.id = 'ov-related-css'; st.textContent = CSS;
-        (document.head || document.documentElement).appendChild(st);
-    }
+    function css() { cssLink('ov-related-css', 'ov-related.css', CSS_REV['ov-related.css']); }
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' ? u : null; } catch { return null; } };
 

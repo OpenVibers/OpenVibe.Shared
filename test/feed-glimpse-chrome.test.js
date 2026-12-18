@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A glimpse of the feed (4.329.0; the plan's §V.1 guests, the owner's #800: "a glimpse into the feed … on the homepage
 // that shows the beginning and then opens … the feed"), in a real headless Chrome: OpenVibeHome.feed(el, { glimpse })
 //   - draws the first cards only (here 4 of 9), with no chips, no example searches and no day lines;
@@ -27,6 +28,7 @@ const page = (feedUp) => `<!doctype html><meta name="viewport" content="width=de
     OpenVibeHome.feed(document.getElementById('feed'), { glimpse: 4, siteLines: false, onMore: () => { window.__more++; }, feedMissing: () => { window.__missing++; } });
     </script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(page(req.url !== '/down'));

@@ -15,68 +15,28 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-canvas.css': 'ee2db734e2a5' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OVCanvas) return;
 
     const MEDIA = /^https:\/\/openvibe\.media\/[A-Za-z0-9._~/%-]{1,1024}(\?[A-Za-z0-9._~=&%-]{0,200})?$/;
     const HTTPS = /^https:\/\/[^\s"'<>]{1,2048}$/;
     const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
     const MAX_BLOCKS = 60;
-    const CSS = `
-.ovc { --ovc-bg: var(--bg-secondary, #111a2c); --ovc-panel: var(--bg-tertiary, #16213a); --ovc-text: var(--text-primary, #e6edf7);
-  --ovc-muted: var(--text-secondary, #9fb0c8); --ovc-line: var(--border-color, var(--border, rgba(255, 255, 255, .12))); --ovc-accent: var(--accent, #60a5fa);
-  --ovc-on-accent: var(--on-accent-strong, var(--on-accent, #0a0f1c)); --ovc-c1: var(--ovc-accent); --ovc-c2: #22d3ee; --ovc-c3: #f59e0b; --ovc-c4: #a78bfa;
-  display: grid; gap: 12px; min-width: 0; padding: 14px; border-radius: 14px; background: var(--ovc-bg); border: 1px solid var(--ovc-line);
-  color: var(--ovc-text); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
-:root[data-theme-mode="light"] .ovc { --ovc-c2: #0e7490; --ovc-c3: #b45309; --ovc-c4: #6d28d9; }
-.ovc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.ovc-title { font-size: 15px; font-weight: 800; letter-spacing: -.01em; min-width: 0; }
-.ovc-when { flex: none; font-size: 12px; color: var(--ovc-muted); }
-.ovc h3, .ovc h4 { margin: 4px 0 0; line-height: 1.25; text-wrap: balance; }
-.ovc h3 { font-size: 17px; font-weight: 800; } .ovc h4 { font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ovc-muted); }
-.ovc-text { margin: 0; white-space: pre-wrap; }
-.ovc-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
-.ovc-check { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.ovc-check label { display: flex; align-items: flex-start; gap: 10px; min-height: 40px; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
-.ovc-check label:hover { background: var(--ovc-panel); }
-.ovc-check input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--ovc-accent); }
-.ovc-check input:checked + span { color: var(--ovc-muted); text-decoration: line-through; }
-.ovc-check input:disabled { cursor: default; }
-.ovc-table { max-width: 100%; overflow-x: auto; overflow-y: auto; border-radius: 10px; border: 1px solid var(--ovc-line); }
-.ovc-table table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.ovc-table th, .ovc-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--ovc-line); white-space: nowrap; }
-.ovc-table th { font-size: 12px; font-weight: 800; color: var(--ovc-muted); background: var(--ovc-panel); }
-.ovc-table tr:last-child td { border-bottom: 0; }
-.ovc-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
-.ovc-metric { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--ovc-panel); }
-.ovc-metric-l { font-size: 12px; font-weight: 700; color: var(--ovc-muted); }
-.ovc-metric-v { font-size: 26px; font-weight: 850; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.ovc-metric-n { font-size: 12.5px; color: var(--ovc-muted); }
-.ovc-chart { margin: 0; display: grid; gap: 6px; }
-.ovc-chart svg { width: 100%; max-width: 100%; height: auto; display: block; }
-.ovc-chart .ax { stroke: var(--ovc-line); stroke-width: 1; }
-.ovc-chart text { fill: var(--ovc-muted); font-size: 10px; font-family: inherit; }
-.ovc-chart figcaption { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--ovc-muted); }
-.ovc-chart figcaption i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; vertical-align: -1px; }
-.ovc-s1 { --c: var(--ovc-c1); } .ovc-s2 { --c: var(--ovc-c2); } .ovc-s3 { --c: var(--ovc-c3); } .ovc-s4 { --c: var(--ovc-c4); }
-.ovc-chart rect.v { fill: var(--c); } .ovc-chart polyline.v { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.ovc-chart circle.v { fill: var(--c); } .ovc-chart figcaption i { background: var(--c); }
-.ovc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.ovc-img { display: block; width: 100%; max-width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--ovc-line); background: var(--ovc-panel); }
-.ovc-link { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--ovc-line); color: var(--ovc-text); text-decoration: none; }
-.ovc-link:hover, .ovc-link:focus-visible { border-color: var(--ovc-accent); }
-.ovc-link b { font-weight: 700; color: var(--ovc-accent); } .ovc-link span { font-size: 12px; color: var(--ovc-muted); }
-.ovc-btn { justify-self: start; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--ovc-accent); color: var(--ovc-on-accent);
-  font: inherit; font-weight: 750; cursor: pointer; }
-.ovc-btn:disabled { opacity: .55; cursor: default; }
-.ovc-btn:focus-visible, .ovc-check input:focus-visible, .ovc-table:focus-visible { outline: 2px solid var(--ovc-accent); outline-offset: 2px; }
-`;
-    function styles(doc) {
-        if (doc.getElementById('ov-canvas-css')) return;
-        const st = doc.createElement('style');
-        st.id = 'ov-canvas-css';
-        st.textContent = CSS;
-        (doc.head || doc.documentElement).appendChild(st);
-    }
+    function styles(doc) { cssLink('ov-canvas-css', 'ov-canvas.css', CSS_REV['ov-canvas.css'], doc); }
 
     const str = (v, n) => String(v == null ? '' : v).slice(0, n);
     function make(doc, tag, cls, text) {

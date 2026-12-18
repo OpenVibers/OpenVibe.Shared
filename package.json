@@ -138,6 +138,7 @@
     "./devblog": "./devblog.js",
     "./devblog.css": "./devblog.css",
     "./ov-feed.css": "./ov-feed.css",
+    "./ov-picker.css": "./ov-picker.css",
     "./showcase-stage": "./showcase-stage.js",
     "./ai-marks": "./ai-marks.js",
     "./ai-marks-data": "./ai-marks-data.js",
@@ -165,6 +166,7 @@
     "./crawlable": "./crawlable.js",
     "./ui": "./ui.js",
     "./url-resolver": "./url-resolver.js",
+    "./usernames": "./usernames.js",
     "./ov-user": "./ov-user.js",
     "./user-card": "./user-card.js",
     "./web-runtime": "./web-runtime.js",
@@ -184,6 +186,7 @@
     "./ov-combo": "./ov-combo.js",
     "./ov-searchbox": "./ov-searchbox.js",
     "./ov-composer": "./ov-composer.js",
+    "./ov-color-picker": "./ov-color-picker.js",
     "./ov-timeline": "./ov-timeline.js",
     "./ov-picker": "./ov-picker.js",
     "./ov-session": "./ov-session.js",
@@ -221,7 +224,7 @@
     "docs/vibes-pay.md"
   ],
   "scripts": {
-    "test": "node test/run.js",
+    "test": "node test/run.js && node scripts/navbar-gap-report.js",
     "audit:page-end": "node scripts/audit-page-end.js",
     "create-site": "node scripts/create-site.js",
     "size": "node scripts/size-report.js",

@@ -1,0 +1,217 @@
+/* openvibe-shared/footer.css — the look footer.js uses, loaded beside it so a strict style-src shows it. */
+.ovf{background:var(--bg-secondary,#12131c);border-top:1px solid var(--border,rgba(255,255,255,.08));margin-top:32px;font-family:var(--ov-font,'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif);
+  padding:clamp(24px,4vw,40px) clamp(14px,4vw,32px) calc(clamp(20px,3vw,28px) + env(safe-area-inset-bottom,0px));}
+.ovf[data-variant="compact"]{margin-top:32px;padding:14px clamp(12px,3vw,24px) calc(14px + env(safe-area-inset-bottom,0px));}
+.ovf-inner{max-width:1240px;margin:0 auto}
+.ovf-inner--compact{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 18px;text-align:center}
+.ovf-cols{display:grid;gap:clamp(20px,3vw,36px);grid-template-columns:minmax(230px,1.6fr) repeat(auto-fit,minmax(120px,1fr));align-items:start}
+.ovf-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ovf-col h2{margin:0 0 2px;font-size:.75rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted,#8b93ad)}
+.ovf-fold>summary{list-style:none;cursor:default;pointer-events:none}
+.ovf-fold>summary::-webkit-details-marker{display:none}
+.ovf-fold-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.ovf-fold-n{display:none}
+.ovf-col a{color:var(--text-secondary,#b6bdd2);font-size:.86rem;text-decoration:none;line-height:1.4;width:fit-content;transition:color .15s,transform .15s}
+.ovf-col a:hover{color:var(--accent,#60a5fa);transform:translateX(2px)}
+@media (pointer:coarse){.ovf-col a{display:inline-flex;align-items:center;min-height:44px}.ovf-col .ovf-social a{--t:44px}.ovf-legal-inline a,.ovf-compact-links a{position:relative}.ovf-legal-inline a::after,.ovf-compact-links a::after{content:'';position:absolute;left:-5px;right:-5px;top:-15px;bottom:-15px}}
+.ovf-more{font-weight:600;opacity:.85}.ovf-ic{flex:none;vertical-align:-.14em}.ovf-more .ovf-ic{width:18px;height:18px;font-size:18px;margin-left:4px;transition:transform .15s}.ovf-more:hover .ovf-ic{transform:translateX(3px)}.ovf-social .ovf-ic{font-size:17px}.ovf-account-links .ovf-ic{font-size:1.05em;opacity:.85}
+.ovf-brand{position:relative;display:inline-flex;align-items:center;gap:9px;color:var(--text-primary,#f1f4fb);font-family:'OV Brand',Nunito,Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-size:1.12rem;font-weight:800;letter-spacing:-.1px;text-decoration:none}
+.ovf-brand--sm{font-size:.9rem}
+.ovf-brand::after{content:'';position:absolute;inset:-6px 0}
+.ovf-tagline{margin:0;font-size:.82rem;line-height:1.55;color:var(--text-muted,#8b93ad);max-width:46ch}
+.ovf-social{display:flex;gap:8px;margin-top:4px}
+.ovf-social a{--t:40px;width:var(--t);height:var(--t);border-radius:calc(var(--t) * .3);display:grid;place-items:center;color:var(--text-secondary,#b6bdd2);
+  background:radial-gradient(130% 130% at 28% 18%,color-mix(in srgb,var(--text-secondary,#b6bdd2) 16%,transparent),color-mix(in srgb,var(--text-secondary,#b6bdd2) 6%,transparent) 72%);border:0;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text-secondary,#b6bdd2) 16%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 10%,transparent);transition:color .15s,box-shadow .15s,transform .15s}
+.ovf-social a svg,.ovf-social a .ovf-ic,.ovf-social a i{display:block;width:calc(var(--t) * .58);height:calc(var(--t) * .58);font-size:calc(var(--t) * .58)}
+.ovf-social a:hover{color:var(--accent,#60a5fa);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent),inset 0 1px 0 color-mix(in srgb,#fff 12%,transparent);transform:translateY(-2px)}
+.ovf-account{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;
+  margin-top:clamp(18px,2.5vw,26px);padding:10px 14px;border-radius:14px;
+  background:color-mix(in srgb, var(--accent,#60a5fa) 8%, var(--bg-tertiary,#1a1b28));
+  border:1px solid color-mix(in srgb, var(--accent,#60a5fa) 26%, var(--border,rgba(255,255,255,.08)));
+  animation:ovfIn .4s ease-out both}
+@keyframes ovfIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.ovf-account-who{display:inline-flex;align-items:center;gap:8px;font-size:.84rem;color:var(--text-secondary,#b6bdd2)}
+.ovf-account-who strong{color:var(--text-primary,#f1f4fb)}
+.ovf-avatar{width:24px;height:24px;border-radius:50%;overflow:hidden;display:grid;place-items:center;
+  background:var(--accent-strong,var(--accent,#3472d8));color:var(--on-accent-strong,var(--on-accent,#fff));font-size:.75rem;font-weight:800;flex:none}
+.ovf-avatar img{width:100%;height:100%;object-fit:cover}
+.ovf-account-links{display:flex;flex-wrap:wrap;gap:6px}
+.ovf-account-links a{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:.78rem;font-weight:600;
+  color:var(--text-secondary,#b6bdd2);background:var(--bg-secondary,#12131c);border:1px solid var(--border,rgba(255,255,255,.08));
+  text-decoration:none;transition:color .15s,border-color .15s,transform .15s}
+.ovf-account-links a:hover{color:var(--accent,#60a5fa);border-color:var(--accent,#60a5fa);transform:translateY(-1px)}
+.ovf-account-links i{font-size:.72rem;opacity:.8}
+.ovf-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:clamp(20px,3vw,30px);padding-top:16px;border-top:1px solid var(--border,rgba(255,255,255,.08));
+  padding-inline:clamp(0px, calc(84px - (100vw - 1240px) / 2), 84px)}
+.ovf-copy{color:var(--text-muted,#8b93ad);font-size:.78rem}
+.ovf-legal-inline,.ovf-compact-links{display:flex;flex-wrap:wrap;gap:14px}
+.ovf-compact-links{justify-content:center}
+.ovf [hidden],.ovf-account[hidden]{display:none!important}
+.ovf .ovf-shipped.ov-shipped-latest{max-width:min(520px,100%);background:transparent}
+@media (pointer:coarse){.ovf .ovf-shipped.ov-shipped-latest{min-height:48px}}
+/* A phone (12-09, UI note #384): the change's title shows whole, on up to two lines, under "Shipped · 4h ago" (the
+   shipped card's own phone layout, 4.410.0). */
+.ovf-legal-inline a,.ovf-compact-links a{color:var(--text-muted,#8b93ad);font-size:.78rem;text-decoration:none;transition:color .15s}
+.ovf-legal-inline a:hover,.ovf-compact-links a:hover{color:var(--accent,#60a5fa)}
+.ovf-compact-meta{color:var(--text-muted,#8b93ad);font-size:.75rem}
+.ovf-expand{max-width:1240px;margin:8px auto 0}
+.ovf[data-variant="compact"]{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;column-gap:18px}
+.ovf[data-variant="compact"]>.ovf-inner--compact{flex:0 1 auto;min-width:0;margin:0}
+.ovf[data-variant="compact"]>.ovf-expand{margin:0}
+.ovf[data-variant="compact"]>.ovf-expand:not([open])>summary{padding:0;border:0;border-radius:0;font-size:.78rem;font-weight:400;line-height:inherit}
+.ovf[data-variant="compact"]>.ovf-expand[open]{flex:1 1 100%;margin:10px auto 0}
+.ovf-expand>summary{list-style:none;cursor:pointer;width:fit-content;margin:0 auto;padding:4px 12px;border-radius:999px;font-size:.76rem;font-weight:600;color:var(--text-muted,#8b93ad);border:1px solid var(--border,rgba(255,255,255,.08));transition:color .15s,border-color .15s}
+.ovf-expand>summary::-webkit-details-marker{display:none}
+.ovf-expand>summary::after{content:"";display:inline-block;width:.42em;height:.42em;margin-left:.5em;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-.15em) rotate(45deg);transition:transform .2s}
+.ovf-expand[open]>summary::after{transform:translateY(.05em) rotate(-135deg)}
+.ovf-expand>summary:hover{color:var(--accent,#60a5fa);border-color:var(--accent,#60a5fa)}
+.ovf-expand[open]>summary{margin-bottom:clamp(16px,2.5vw,24px)}
+.ovf-inner--expanded{animation:ovfIn .3s ease-out both}
+.ovf-pulse{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 clamp(18px,2.5vw,24px);padding:9px 14px;border-radius:12px;font-size:.8rem;color:var(--text-secondary,#b6bdd2);
+  background:color-mix(in srgb, var(--accent,#60a5fa) 6%, var(--bg-tertiary,#1a1b28));border:1px solid var(--border,rgba(255,255,255,.08));animation:ovfIn .4s ease-out both}
+.ovf-pulse.is-waiting{min-height:var(--ovf-pulse-h,96px);box-sizing:border-box}
+.ovf-pulse a{color:inherit;text-decoration:none;font-weight:600}
+.ovf-now{flex:1 1 100%;min-width:0;display:grid;gap:8px}
+.ovf-who>summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;min-height:36px;color:var(--text-primary,#f1f4fb)}
+.ovf-who>summary{cursor:pointer;border-radius:10px}
+.ovf-who>summary::-webkit-details-marker{display:none}
+.ovf-who>summary::after{content:"";width:.45em;height:.45em;margin:0 4px 3px auto;border:solid var(--text-muted,#8b93ad);border-width:0 1.8px 1.8px 0;transform:rotate(45deg);transition:transform .2s}
+.ovf-who[open]>summary::after{transform:translateY(3px) rotate(-135deg)}
+.ovf-who>summary:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:3px}
+.ovf-who-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:var(--success-text,#34d399);box-shadow:0 0 0 3px color-mix(in srgb,var(--success-text,#34d399) 22%,transparent)}
+.ovf-who-dot::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid color-mix(in srgb,var(--success-text,#34d399) 40%,transparent);pointer-events:none;animation:ovf-on 2.4s ease-out infinite}
+@keyframes ovf-on{0%{transform:scale(1);opacity:1}100%{transform:scale(calc(1 + .6*var(--ov-move,1)));opacity:0}}
+html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
+.ovf-who-n{font-weight:500}.ovf-who-n b{font-size:1.05em;font-weight:800;font-variant-numeric:tabular-nums}
+.ovf-who-when{margin:6px 2px 0;color:var(--text-muted,#8b93ad)}
+/* 4.390.0 (the owner, 12-10: "align nicely when there is space for it"): the last half hour and today share one row,
+   one at each end, when the box is wide enough; on a phone they stack as before. */
+.ovf-who-facts{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 24px;margin:6px 2px 0}
+.ovf-who-facts>p{margin:0}
+.ovf-who-faces{display:inline-flex;padding-left:7px}
+.ovf-who-faces img,.ovf-who-faces i{width:24px;height:24px;margin-left:-7px;border-radius:50%;box-shadow:0 0 0 2px var(--bg-secondary,#0f1420);object-fit:cover}
+.ovf-who i{display:grid;place-items:center;font-style:normal;font-size:.75rem;font-weight:800;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--accent,#3b82f6) 38%,var(--bg-secondary,#0f1420))}
+/* Guests by number (12-11): smaller chips after the members, each opening the site the guest is on. */
+.ovf-who-g{font-weight:500;color:var(--text-secondary,#a8b3c4)}.ovf-who-g b{font-variant-numeric:tabular-nums}
+.ovf-who-gh{margin:12px 0 0;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted,#8793a3)}
+.ovf-who-guests{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0;padding:0}
+.ovf-who-guests a,.ovf-who-guests li>span{display:inline-flex;align-items:baseline;gap:6px;min-height:36px;box-sizing:border-box;padding:7px 12px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);text-decoration:none;font-size:13px}
+.ovf-who-guests b{font-variant-numeric:tabular-nums}.ovf-who-guests small{color:var(--text-muted,#8793a3);font-size:12px}
+.ovf-who-guests a:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent)}
+.ovf-who-list{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;animation:ovf-list .3s cubic-bezier(.2,.9,.3,1.1) both}
+@keyframes ovf-list{from{opacity:0;transform:translateY(calc(-6px*var(--ov-move,1)))}}
+.ovf-who-list a{display:inline-flex;align-items:center;gap:7px;min-height:36px;box-sizing:border-box;padding:3px 12px 3px 4px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);transition:background-color .15s,transform .12s}
+.ovf-who-list a:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent);color:var(--text-primary,#f1f4fb)}
+.ovf-who-list a:active{transform:scale(.96)}
+.ovf-who-list img,.ovf-who-list i{flex:none;width:26px;height:26px;border-radius:50%;object-fit:cover}
+.ovf-who-list small{color:var(--text-muted,#8b93ad);font-weight:500;font-size:.75rem}
+.ovf-who-more{margin:8px 2px 0;color:var(--text-muted,#8b93ad)}
+/* 4.248.0 (the owner, 11-14): who is live wears red; where the guests are; today; open, everything stacks. */
+.ovf-who img.is-live,.ovf-who i.is-live{box-shadow:0 0 0 2px var(--bg-secondary,#0f1420),0 0 0 4px var(--live-red-text,#ef4444)!important}
+.ovf-who-list li.is-live a{background:color-mix(in srgb,var(--live-red-text,#ef4444) 14%,transparent)}
+.ovf-who-live{font-style:normal;font-size:.75rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;color:#fff;background:var(--live-red,#dc2626)}
+.ovf-who-today{margin:4px 2px 0;color:var(--text-secondary,#b6bdd2)}.ovf-who-today b{color:var(--text-primary,#f1f4fb);font-variant-numeric:tabular-nums}
+.ovf-split{display:flex;gap:2px;height:10px;margin:12px 0 0;border-radius:999px;overflow:hidden;background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent)}
+.ovf-split-s{flex:1 1 0;min-width:4px;transition:filter .15s,flex-grow .4s cubic-bezier(.2,.9,.3,1)}.ovf-split-s:hover{filter:brightness(1.25)}
+.ovf-split-l{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:4px 12px;margin:10px 0 0;padding:0}
+.ovf-split-l a,.ovf-split-l li>span{display:flex;align-items:center;gap:7px;min-width:0;min-height:30px;padding:3px 8px;border-radius:9px;color:var(--text-secondary,#b6bdd2);text-decoration:none}
+.ovf-split-l a:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 12%,transparent);color:var(--text-primary,#f1f4fb)}
+.ovf-who .ovf-split-l i{display:block;flex:none;width:10px;height:10px;border-radius:3px;align-self:center}
+.ovf-split-l b{color:var(--text-primary,#f1f4fb);font-variant-numeric:tabular-nums}.ovf-split-l small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted,#8b93ad)}
+.ovf-who .ovf-c0{background:var(--accent,#60a5fa)}.ovf-who .ovf-c1{background:var(--success-text,#34d399)}.ovf-who .ovf-c2{background:var(--warning-text,#fbbf24)}.ovf-who .ovf-c3{background:#a78bfa}.ovf-who .ovf-c4{background:#f472b6}.ovf-who .ovf-c5{background:#22d3ee}.ovf-who .ovf-c6{background:#fb923c}.ovf-who .ovf-c7{background:#94a3b8}.ovf-who .ovf-c8{background:#64748b}
+/* Open, the box is a column: the people one per line, the tiles stacked (11-14: "start stacking vertically"). */
+/* 4.249.0 (the owner, 11-14: "compact … condensed on mobile … better on desktop"): open, the people stay chips that wrap
+   (a name and its site, no full-width rows), the sites split into two tight columns, the tiles a dense grid. */
+.ovf-who[open] .ovf-who-list{gap:5px}
+.ovf-who[open] .ovf-who-list a{min-height:32px;padding:2px 10px 2px 3px}
+.ovf-who[open] .ovf-who-list img,.ovf-who[open] .ovf-who-list i{width:24px;height:24px}
+.ovf-who[open] .ovf-split-l{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;margin-top:6px}
+.ovf-who[open] .ovf-split-l a,.ovf-who[open] .ovf-split-l li>span{min-height:26px;padding:1px 6px;font-size:12.5px}
+.ovf-who[open] .ovf-split-l small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:8px;margin:6px 0 0;padding:0;overflow:visible}
+/* 4.390.0 (the owner, 12-10: the tiles "look fucked up … not using full space"): open, the row is filled edge to edge
+   (auto-fit: no empty columns kept) and each tile is a small card: its mark on the left, the number large, what it
+   counts and its detail on their own lines, never a word broken across three. */
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-flow:row;align-items:center;align-content:center;column-gap:10px;row-gap:1px;min-width:0;min-height:64px;padding:10px 14px;border-radius:14px;white-space:nowrap}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-ic),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-dot){grid-column:1;grid-row:1/span 3;align-self:center}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(b),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(span),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(small){grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(span),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(small){white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>b{font-size:1.3rem;line-height:1.1}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>span{line-height:1.25;color:var(--text-primary,#f1f4fb);font-weight:600}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>small{line-height:1.25}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile .ovf-ic{font-size:22px}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile.is-channel{grid-template-columns:minmax(0,1fr)}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile.is-channel>span{grid-column:1}
+@media (max-width:480px){.ovf-now:has(>.ovf-who[open])>.ovf-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile:last-child:nth-child(odd){grid-column:1/-1}.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{min-height:58px;padding:8px 12px}}
+@media (min-width:900px){.ovf-who[open] .ovf-split-l{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.ovf-tiles{display:flex;gap:6px;margin:0 -14px;padding:0 14px 2px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+.ovf-tiles::-webkit-scrollbar{display:none}
+.ovf-tiles.ovf-more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles.ovf-more{-webkit-mask-image:none;mask-image:none}
+.ovf-tile{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:0 12px 0 10px;border-radius:999px;white-space:nowrap;font-weight:500!important;color:var(--text-secondary,#b6bdd2);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 5%,transparent);transition:background-color .15s,transform .12s}
+a.ovf-tile:hover{color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--accent,#3b82f6) 15%,transparent)}
+a.ovf-tile:active{transform:scale(.96)}
+.ovf-tile b{color:var(--text-primary,#f1f4fb);font-weight:800;font-variant-numeric:tabular-nums}
+.ovf-tile small{color:var(--text-secondary,#a8b3c4);font-size:.75rem}
+.ovf-tile .ovf-ic{font-size:18px;color:var(--accent-light,var(--accent,#60a5fa))}
+.ovf-tile.is-live{background:color-mix(in srgb,var(--live-red-text,#ef4444) 15%,transparent)}
+.ovf-tile.is-channel{padding:0 12px;color:var(--text-primary,#f1f4fb)}
+@media (pointer:coarse){.ovf-who>summary,.ovf-tile,.ovf-who-list a{min-height:44px}}
+.ovf-pulse a:hover{color:var(--accent,#60a5fa)}
+.ovf-pulse .ovf-sep{color:var(--text-muted,#8b93ad)}
+.ovf-pulse-live{display:inline-flex;align-items:center;gap:7px;color:var(--text-primary,#f1f4fb)!important}
+.ovf-dot{width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 0 rgba(239,68,68,.6);animation:ovfLive 1.8s ease-out infinite}
+@keyframes ovfLive{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}70%{box-shadow:0 0 0 7px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
+.ovf-pulse-quiet{font-weight:500!important;color:var(--text-secondary,#b6bdd2)!important}
+@media (max-width:900px){.ovf-cols{grid-template-columns:repeat(2,minmax(0,1fr))}.ovf-col--brand{grid-column:1/-1}}
+@media (max-width:760px){.ovf,.ovf[data-variant="compact"]{margin-top:24px}}
+@media (max-width:560px){
+  .ovf{padding-bottom:calc(20px + var(--ov-footer-clearance,0px) + env(safe-area-inset-bottom,0px))}
+  .ovf[data-variant="compact"]{padding-bottom:calc(14px + var(--ov-footer-clearance,0px) + env(safe-area-inset-bottom,0px))}
+  .ovf-cols{gap:0 16px}
+  .ovf-col--brand{margin-bottom:14px}
+  .ovf-col:not(.ovf-col--brand){grid-column:1/-1;border-top:1px solid var(--border,rgba(255,255,255,.08))}
+  .ovf-col:not(.ovf-col--brand):last-child{border-bottom:1px solid var(--border,rgba(255,255,255,.08))}
+  .ovf-fold>summary{pointer-events:auto;cursor:pointer;display:flex;align-items:center;justify-content:space-between;min-height:48px}
+  .ovf-fold>summary h2{margin:0}
+  .ovf-fold-n{display:inline;margin-left:auto;margin-right:10px;color:var(--text-muted,#8b93ad);font-size:.82rem;font-weight:600;font-variant-numeric:tabular-nums}
+  .ovf-fold>summary::after{content:"";width:.5em;height:.5em;margin-right:4px;border:solid var(--text-muted,#8b93ad);border-width:0 1.8px 1.8px 0;transform:translateY(-.2em) rotate(45deg);transition:transform .2s}
+  .ovf-fold[open]>summary::after{transform:translateY(.1em) rotate(-135deg)}
+  .ovf-fold-body{margin-top:0;padding-bottom:14px}
+  .ovf-bar{justify-content:center;text-align:center;padding-inline:0}
+  .ovf-legal-inline{justify-content:center}
+  .ovf-account{flex-direction:column;align-items:flex-start}
+}
+html[data-ov-motion=off] .ovf-col a:hover,html[data-ov-motion=off] .ovf-social a:hover,html[data-ov-motion=off] .ovf-account-links a:hover{transform:none}
+.ovf{-webkit-tap-highlight-color:transparent}
+:where(.ovf) :where(a):active, :where(.ovf) :where(button):active{scale:.97}
+:where(.ovf) :where(a):focus-visible,:where(.ovf) :where(button):focus-visible{outline:2px solid var(--accent-light,var(--accent,#3b82f6));outline-offset:2px;border-radius:4px}
+html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off] :where(.ovf) :where(button):active{scale:none;opacity:.82}
+/* 4.422.0 (the owner's phone, 12-13: "compact and consolidate … transitions to all on expanded, add anims and effects"):
+   the box glides open, its parts rise in turn and the guests' bar grows in; the stats are one compact row of three; each
+   guest is folded under one line. Calm moves less, Off not at all. */
+.ovf-who::details-content{block-size:0;overflow:clip;transition:block-size .38s cubic-bezier(.2,.8,.2,1),content-visibility .38s allow-discrete}
+.ovf-who[open]::details-content{block-size:auto}
+@supports (interpolate-size:allow-keywords){.ovf-now{interpolate-size:allow-keywords}}
+.ovf-who[open] :is(.ovf-who-facts),.ovf-who[open] :is(.ovf-split),.ovf-who[open] :is(.ovf-split-l),.ovf-who[open] :is(.ovf-who-list),.ovf-who[open] :is(.ovf-who-more),.ovf-who[open] :is(.ovf-who-each){animation:ovf-rise .44s cubic-bezier(.2,.9,.3,1) both}
+.ovf-who[open] .ovf-split{animation-delay:.04s}.ovf-who[open] .ovf-split-l{animation-delay:.08s}.ovf-who[open] .ovf-who-list{animation-delay:.12s}.ovf-who[open] .ovf-who-each{animation-delay:.16s}
+@keyframes ovf-rise{from{opacity:0;transform:translateY(calc(8px * var(--ov-move,1)))}}
+.ovf-who[open] .ovf-split-s{transform-origin:left center;animation:ovf-grow .7s cubic-bezier(.2,.9,.3,1) both}
+@keyframes ovf-grow{from{transform:scaleX(0);opacity:.4}}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles{animation:ovf-rise .44s .18s cubic-bezier(.2,.9,.3,1) both;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{min-height:52px;padding:8px 10px;column-gap:8px;transition:transform .2s ease,background-color .2s ease}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile:hover{transform:translateY(calc(-2px * var(--ov-move,1)))}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>b{font-size:1.12rem;font-variant-numeric:tabular-nums}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>span{font-size:12px}
+@media (max-width:440px){.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{grid-template-columns:minmax(0,1fr)}.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-ic),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-dot),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(b),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(span),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(small){grid-column:1;grid-row:auto}}
+.ovf-who-each{margin:8px 0 0}
+.ovf-who-each>summary{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;cursor:pointer;list-style:none;font-size:13px;color:var(--text-secondary,#b4bfcf);background:color-mix(in srgb,var(--text-primary,#fff) 6%,transparent);transition:background-color .2s ease}
+.ovf-who-each>summary::-webkit-details-marker{display:none}
+.ovf-who-each>summary:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent)}
+.ovf-who-each>summary small{color:var(--text-muted,#8793a3)}
+.ovf-who-each[open]>summary{background:color-mix(in srgb,var(--accent,#3b82f6) 18%,transparent)}
+.ovf-who-each[open] .ovf-who-guests{animation:ovf-rise .36s cubic-bezier(.2,.9,.3,1) both}
+html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-split),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-split-l),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-list),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-more),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-each),html[data-ov-motion=reduced] .ovf-now:has(>.ovf-who[open])>.ovf-tiles{animation-duration:.24s}
+html[data-ov-motion=off] .ovf-who::details-content{transition:none}
+html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-split),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-split-l),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-list),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-more),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-each),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-split-s),html[data-ov-motion=off] .ovf-now:has(>.ovf-who[open])>.ovf-tiles,html[data-ov-motion=off] .ovf-who-each[open] .ovf-who-guests{animation:none}

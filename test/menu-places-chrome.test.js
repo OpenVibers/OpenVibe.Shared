@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's head is one row of places (4.194.0) in a real headless Chrome. The owner, 2026-11-10, with the menu and the
 // Dock side by side: "combine and consolidate these two menus into one unified menu … It just seems a little much with
 // all the buttons on the first one". Where the bar can open the Dock for the person: this site, Feed, Messages, AI, You,
@@ -16,6 +17,7 @@ const root = path.join(__dirname, '..');
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chat</title><link rel="icon" href="data:,"></head>
 <body style="margin:0;min-height:100vh;background:#0b1120"><script>window.fetch = async () => new Response('{}', { status: 404 });</script><script src="/search.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     const f = path.join(root, u.slice(1));

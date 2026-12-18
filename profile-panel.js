@@ -13,19 +13,37 @@
  *                                                      a line) is shown with it
  *
  * It reads OpenVibe.Network's public profile (GET https://openvibe.network/api/v1/profiles/:username: profile@1, CORS
- * open, no credentials, cached 60 s by the Network), which gathers Inventory, Quest and Play. The panel replaces the
+ * open, no credentials, fresh at each render), which gathers Inventory, Quest and Play. The panel replaces the
  * element's content (a plain link is the no-JavaScript fallback). Every value is set as text, never markup; pictures
  * load only from openvibe.media and openvibe.network. A private profile shows its name and picture only; an answer
  * that does not come leaves the fallback as it was.
  */
 (function (root) {
     'use strict';
-    const NAME = /^[A-Za-z0-9_]{1,32}$/;
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    function ovNewSpelling(subject, version, next) {
+        if (typeof subject !== 'string' || !/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(subject) || next?.subject_id !== subject || !Number.isSafeInteger(next.identity_version) ||
+            next.identity_version <= (version || 0) || typeof next.username !== 'string' ||
+            !/^[a-z0-9_]{3,24}$/.test(next.username) || typeof next.display_name !== 'string' ||
+            ovAccountLabel(next) !== next.display_name) return null;
+        const { username, display_name, identity_version } = next;
+        return { username, display_name, identity_version };
+    }
+    // END username helpers
+    const NAME = /^[A-Za-z0-9_]{3,24}$/;
     const MEDIA_ID = /^[A-Za-z0-9_-]{1,80}$/;
     const RARITY = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
     const SAFE_HOST = /^(?:[a-z0-9-]+\.)*(?:openvibe\.[a-z]+|openre\.stream)$/;
     const api = () => String((root.OpenVibeProfilePanelConfig && root.OpenVibeProfilePanelConfig.api) || 'https://openvibe.network').replace(/\/+$/, '');
-    const seen = new Map();   // username \u2192 Promise(profile | null), once a page
+    // Coalesce concurrent reads only. Never keep an alias → owner answer for the lifetime of a page.
+    const seen = new Map();
+    const panels = new WeakMap();
 
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the profile carries is what is used.
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -43,16 +61,20 @@
     // Every name under the scope wears its effect, hat and badge (items.js; items.css). Never throws: a name stays plain.
     const wearNames = (scope) => { try { const OV = root.OV || (root.window && root.window.OV); if (OV && typeof OV.names === 'function') OV.names(scope); } catch { /* names stay plain */ } };
 
+    // A profile fetch is coalesced only within one login generation: switching accounts clears the table and
+    // starts a new generation, so a new account and an old in-flight response can never share a promise.
+    let loginGeneration = 0;
     function load(username) {
-        if (!seen.has(username)) {
-            // At most eight seconds, and a failure is not kept: a request held while Network restarted used to stay in
-            // this map for the page's life, so that person's panel never opened again (11-03, the Live name card).
-            const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
-            seen.set(username, fetch(`${api()}/api/v1/profiles/${encodeURIComponent(username)}`, { credentials: 'omit', headers: { Accept: 'application/json' }, signal })
-                .then((r) => (r.ok ? r.json() : null)).then((b) => (b && b.profile) || null)
-                .catch(() => { seen.delete(username); return null; }));
-        }
-        return seen.get(username);
+        const key = `${loginGeneration}:${username.toLowerCase()}`;
+        if (seen.has(key)) return seen.get(key);
+        const generation = loginGeneration;
+        const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+        const request = fetch(`${api()}/api/v1/profiles/${encodeURIComponent(username.toLowerCase())}`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal })
+            .then(r => (r.ok ? r.json() : null)).then(b => b?.profile || null).catch(() => null)
+            .then((p) => generation === loginGeneration ? p : null)
+            .finally(() => { if (seen.get(key) === request) seen.delete(key); });
+        seen.set(key, request);
+        return request;
     }
 
     function el(tag, cls, text) {
@@ -110,15 +132,16 @@
 
     function draw(target, p) {
         const card = el('section', 'ovpp');
-        card.setAttribute('aria-label', `${p.display_name || p.username} on OpenVibe`);
-        const head = link(p.profile_url, 'ovpp-head');
+        card.setAttribute('aria-label', `${ovAccountLabel(p)} on OpenVibe`);
+        const profile = subjectOf(p) ? 'https://openvibe.network/u/' + subjectOf(p) : p.profile_url;
+        const head = link(profile, 'ovpp-head');
         const pic = el('img', 'ovpp-pic');
         pic.src = `${api()}/avatar/${encodeURIComponent(p.username)}?s=96`;
         pic.alt = ''; pic.width = 48; pic.height = 48;
         head.appendChild(pic);
         const who = el('span', 'ovpp-who');
         // §Z.3: the name wears its effect, hat and badge (the profile's subject, when it carries one).
-        const nameEl = setSubject(el('b', null, p.display_name || p.username), p);
+        const nameEl = setSubject(el('b', null, ovAccountLabel(p)), p);
         who.appendChild(nameEl);
         who.appendChild(el('small', null, `@${p.username}`));
         head.appendChild(who);
@@ -177,7 +200,7 @@
             card.appendChild(s);
         }
         const foot = el('p', 'ovpp-links');
-        foot.appendChild(link(p.profile_url, null, 'Full profile'));
+        foot.appendChild(link(profile, null, 'Full profile'));
         if (p.inventory_url) { foot.appendChild(root.document.createTextNode(' \u00b7 ')); foot.appendChild(link(p.inventory_url, null, 'Inventory')); }
         card.appendChild(foot);
         target.replaceChildren(card);
@@ -185,27 +208,47 @@
         return card;
     }
 
-    /** Draw `username`'s panel into `target`. → the panel, or null (the fallback stays) when there is no answer. */
-    /** The signed-in person's username from this site's own /auth/me (the navbar's session lookup), once a page. */
-    let mePromise = null;
+    let mePromise = null, meGeneration = -1;
     function me() {
-        if (!mePromise) {
-            mePromise = fetch('/auth/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-                .then((r) => (r.ok ? r.json() : null)).then((b) => {
-                    const u = b && b.user;
-                    const name = u && (u.username || u.name);
-                    return NAME.test(String(name || '')) ? String(name) : null;
-                }).catch(() => null);
-        }
-        return mePromise;
+        if (mePromise && meGeneration === loginGeneration) return mePromise;
+        const generation = loginGeneration;
+        const request = fetch('/auth/me', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+            .then(r => r.ok ? r.json() : null).then(b => b?.user || null).catch(() => null)
+            .then((u) => generation === loginGeneration ? u : null)
+            .finally(() => { if (mePromise === request) { mePromise = null; meGeneration = -1; } });
+        mePromise = request; meGeneration = generation;
+        return request;
+    }
+    function authChanged() {
+        loginGeneration++;
+        mePromise = null; meGeneration = -1;
+        seen.clear();
     }
 
-    async function render(target, username) {
-        // "me": whoever is signed in on this site; nobody signed in leaves the element as it was (hidden stays hidden).
-        const name = String(username || '') === 'me' ? await me() : String(username || '');
-        if (!target || !NAME.test(String(name || ''))) return null;
+    /** A delayed render, including an old /auth/me, cannot repaint a newer account or link an
+     * old mention to the new owner. data-ov-subject makes that binding explicit for integrations. */
+    async function render(target, username, next) {
+        if (!target || typeof username !== 'string') return null;
+        const old = panels.get(target);
+        const current = { key: username, subject: null, version: 0 };
+        panels.set(target, current);
+        const generation = loginGeneration;
+        const user = next || (username === 'me' ? await me() : null);
+        if (panels.get(target) !== current || generation !== loginGeneration) return null;
+        const name = next || username === 'me' ? user?.username : username;
+        const pinned = target.getAttribute?.('data-ov-subject');
+        if (pinned && !SUBJECT_RE.test(pinned)) return null;
+        current.subject = pinned || subjectOf(user) || (old?.key === username && username !== 'me' ? old.subject : null);
+        current.version = Math.max(current.subject && old?.subject === current.subject ? old.version : 0, user?.identity_version || 0);
+        if (old?.subject && old.subject !== current.subject) target.replaceChildren();
+        if (typeof name !== 'string' || !NAME.test(name)) return null;
         const p = await load(name);
-        return p ? draw(target, p) : null;
+        if (panels.get(target) !== current || generation !== loginGeneration || typeof p?.username !== 'string' || !NAME.test(p.username)) return null;
+        if (current.subject && subjectOf(p) !== current.subject) return null;
+        if (current.version && (!Number.isSafeInteger(p.identity_version) || p.identity_version < current.version)) return null;
+        current.subject = subjectOf(p);
+        current.version = p.identity_version || 0;
+        return draw(target, p);
     }
 
     function renderAll(node) {
@@ -220,7 +263,25 @@
     const out = { render, renderAll, _draw: draw };
     root.OpenVibeProfilePanel = out;
     if (typeof module !== 'undefined' && module.exports) module.exports = out;
+    if (root.addEventListener) {
+        root.addEventListener('openvibe-auth-changed', authChanged);
+        root.addEventListener('openvibe-switch-account', authChanged);
+    }
     if (root.document && root.document.addEventListener) {
+        root.document.addEventListener('openvibe-auth-changed', authChanged);
+        root.document.addEventListener('openvibe-switch-account', authChanged);
+        root.document.addEventListener('ov:username-changed', ({ detail }) => {
+            root.document.querySelectorAll('[data-ov-profile]').forEach(target => {
+                const panel = panels.get(target);
+                if (!panel || !ovNewSpelling(panel.subject, panel.version, detail)) return;
+                // Invalidate the same normalized generation key load() uses: an in-flight read for the old spelling must
+                // not be reused for the refresh (it would fail the newer version check and leave the old spelling drawn).
+                const gen = `${loginGeneration}:${String(detail.username || '').toLowerCase()}`;
+                seen.delete(gen);
+                if (panel.key && typeof panel.key === 'string') seen.delete(`${loginGeneration}:${panel.key.toLowerCase()}`);
+                render(target, panel.key, detail);
+            });
+        });
         if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', () => renderAll());
         else renderAll();
     }

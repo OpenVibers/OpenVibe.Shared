@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A navbar dropdown opens when it is asked to, not when its link takes focus (4.386.0; UI notes #199 #201, Codex 12-09
 // on Exchange and Deals: "Tab goes from More straight into Rankings … without activating More"). In a real headless
 // Chrome at 1280, with real key presses:
@@ -26,6 +27,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>OpenVibeNavbar.init({ service: 'codes', auth: 'external', apiBase: 'https://openvibe.network', user: null, presence: false, dock: false, links: ${JSON.stringify(LINKS)} });</script>
 <main><button id="after">After</button></main></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u.startsWith('/shared/')) { const f = path.join(root, u.slice(8)); if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(f)); } res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(html);

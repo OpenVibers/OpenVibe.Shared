@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-trending.js suggests the page's own titles in a search box; a count beside a title is not part of it (12-11:
 // Network's home showed "Latest recordings 4" from <h3><span>Latest recordings</span><em class="now-n">4</em></h3>),
 // while a number in the title's own words stays ("Top 10 picks"). Skipped without Chrome.
@@ -19,6 +20,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><script
 <main><h3 class="now-h"><span>Latest recordings</span><em class="now-n">4</em></h3><h2>Top 10 picks</h2><h3>Streams <span>1.2k</span></h3></main>
 <script src="/ov-trending.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page); }
     if (req.url === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }
     res.writeHead(200, { 'content-type': 'application/json' });

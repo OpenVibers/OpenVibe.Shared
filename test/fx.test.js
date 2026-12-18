@@ -42,7 +42,8 @@ function setup({ reduce = false, calm = false, off = false, timeline = false, ht
         const a = t.document.getElementById('a');
         assert.deepStrictEqual(['glint', 'lift', 'press', 'glow'].map((n) => a.classList.contains(`ovfx-${n}`)), [true, true, true, true]);
         assert.ok(t.document.getElementById('s').classList.contains('ovfx-shimmer') && t.document.getElementById('r').classList.contains('ovfx-ripple'));
-        const css = t.document.getElementById('ov-fx-css').textContent;
+        assert.strictEqual(t.document.getElementById('ov-fx-css').tagName, 'LINK', 'its look is a stylesheet link');
+        const css = fs.readFileSync(path.join(__dirname, '..', 'ov-fx.css'), 'utf8');
         assert.match(css, /--ov-dur-1:\.12s;--ov-dur-2:\.2s;--ov-dur-3:\.32s;--ov-dur-4:\.52s/, 'the motion tokens');
         assert.match(css, /html\[data-ov-motion=reduced\]\{--ov-move:\.35;--ov-dur-1:\.15s;[^}]*--ov-ease-spring:var\(--ov-ease-out\)\}/, 'Calm: a third of the distance, the calm lengths, no overshoot; never zero');
         assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{html:not\(\[data-ov-motion\]\)\{--ov-move:\.35;/, 'the same when the device asks and no loader has spoken');
@@ -64,7 +65,8 @@ function setup({ reduce = false, calm = false, off = false, timeline = false, ht
     // ── the reveal's CSS (278): heading out of a blur, rule from the left, six card steps, scroll timeline first ──
     {
         const t = setup();
-        const css = t.document.getElementById('ov-fx-css').textContent;
+        assert.strictEqual(t.document.getElementById('ov-fx-css').tagName, 'LINK', 'its look is a stylesheet link');
+        const css = fs.readFileSync(path.join(__dirname, '..', 'ov-fx.css'), 'utf8');
         assert.ok(css.includes('--ovfx-rise:12px') && css.includes('@media (max-width:600px){.ovfx-head{--ovfx-rise:8px}'), '12 px on a computer, 8 on a phone');
         assert.ok(css.includes('@keyframes ovfxHeadRise{from{opacity:0;transform:translateY(calc(var(--ovfx-rise,12px) * var(--ov-move,1)));filter:blur(4px)}'), 'the heading rises and sharpens from 4 px of blur');
         assert.ok(css.includes('@keyframes ovfxRuleDraw{from{transform:scaleX(0)'), 'the rule is drawn, not faded in');
@@ -75,7 +77,7 @@ function setup({ reduce = false, calm = false, off = false, timeline = false, ht
         assert.ok(css.includes('animation:ovfxHeadRise linear backwards'), 'backwards fill: once past the range the page\'s own styles are back, and nothing is filled forward');
         assert.ok(!/\.ovfx-head\{[^}]*opacity:0/.test(css), 'content is visible by default; only a start state the script or @supports adds hides it');
         assert.ok(css.includes('html[data-ov-motion=reduced] :is(.ovfx-head,.ovfx-card,.ovfx-rule).ovfx-scroll:not([data-fx-demo] *){animation-name:ovfxFadeIn'), 'Calm keeps only the fade');
-        assert.ok(css.includes('html[data-ov-motion=off] :is(.ovfx-head,.ovfx-card,.ovfx-rule,.ovfx-fade):not([data-fx-demo] *){animation:none!important'), 'Off removes the motion');
+        assert.ok(css.includes('html[data-ov-motion=off] :is(.ovfx-head):not([data-fx-demo] *)') && css.includes('{animation:none!important;transition:none!important}'), 'Off removes the motion');
     }
 
     // ── reveal: below the fold it waits for the screen; heading, rule and cards step; on screen it is never hidden ──

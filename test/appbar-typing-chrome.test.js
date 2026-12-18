@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The phone app bar steps aside while a text field has the focus (the keyboard is up), by html.ov-typing (4.347.0). It was
 // html.ov-has-appbar:has(:is(input…, textarea, select, [contenteditable]):focus): every restyle of html re-read the
 // whole page for a focused field, ~65 ms of a Live channel's load unthrottled (11-28 selector stats). A real Chrome:
@@ -10,6 +11,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const h = require('../browser-harness');
+const { eventually } = h;
 
 const ROOT = path.join(__dirname, '..');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('appbar-typing-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
@@ -25,6 +27,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css))$/.exec(u.pathname);
@@ -48,19 +51,21 @@ const STATE = `JSON.stringify({ typing: document.documentElement.classList.conta
         assert.ok(rest.bar === 'visible' && !rest.typing && rest.h !== '0px', `at rest the bar shows: ${JSON.stringify(rest)}`);
 
         await p.evaluate("(document.getElementById('text').focus(), 1)");
-        await wait(300);
-        const typing = JSON.parse(await p.evaluate(STATE));
-        assert.deepStrictEqual([typing.typing, typing.h], [true, '0px'], `a focused text field: html.ov-typing and no room for the bar (${JSON.stringify(typing)})`);
-        assert.strictEqual(typing.bar, 'hidden', 'the bar steps aside');
+        await eventually(async () => {
+            const typing = JSON.parse(await p.evaluate(STATE));
+            assert.deepStrictEqual([typing.typing, typing.h], [true, '0px'], `a focused text field: html.ov-typing and no room for the bar (${JSON.stringify(typing)})`);
+            assert.strictEqual(typing.bar, 'hidden', 'the bar steps aside');
+        });
 
         await p.evaluate("(document.getElementById('area').focus(), 1)");
         assert.strictEqual(JSON.parse(await p.evaluate(STATE)).typing, true, 'field to field: still typing');
         await p.evaluate("(document.getElementById('check').focus(), 1)");
         assert.strictEqual(JSON.parse(await p.evaluate(STATE)).typing, false, 'a checkbox is not typing');
         await p.evaluate("(document.getElementById('text').focus(), document.getElementById('text').blur(), 1)");
-        await wait(300);
-        const left = JSON.parse(await p.evaluate(STATE));
-        assert.ok(!left.typing && left.h !== '0px' && left.bar === 'visible', `leaving the field brings the bar back: ${JSON.stringify(left)}`);
+        await eventually(async () => {
+            const left = JSON.parse(await p.evaluate(STATE));
+            assert.ok(!left.typing && left.h !== '0px' && left.bar === 'visible', `leaving the field brings the bar back: ${JSON.stringify(left)}`);
+        });
 
         // Removed while focused: no focusout; the next press lets it go.
         await p.evaluate("(document.getElementById('area').focus(), document.getElementById('area').remove(), 1)");

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // mountInto uses the Dock's actual panel siblings against local service stand-ins. Also checks six cleanup laps.
 // 4.220.0 (the owner, 11-12: "one unified UI"): the panels live only where the menu places them. No pill, no floating
 // card: open() asks the menu (opts.openMenu) and the counts reach the bar's menu button (opts.status).
@@ -22,6 +23,7 @@ const page = `<!doctype html><html><head><meta name="viewport" content="width=de
     </style><script src="/dock.js"></script></head><body><main>Local Dock mount test</main><div id="host"></div>
     <script>window.__status=[];window.__menu=[];OpenVibeDock.mount({token:()=> 'local-token',apiBase:location.origin,chatBase:location.origin,actorBase:location.origin,agentBase:location.origin,sibling:(name)=>'/'+name,status:(s)=>window.__status.push(s),openMenu:(id)=>window.__menu.push(id),closeMenu:()=>window.__menu.push('close')});</script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://local');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page); }
