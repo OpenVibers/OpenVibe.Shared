@@ -6,6 +6,9 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+// This file runs in its own process. Its nested fixture runs set cache and Chrome concurrency
+// explicitly; they must not inherit the forge runner's settings (or write to its cache).
+for (const key of ['OV_TEST_CACHE_DIR', 'OV_TEST_CACHE', 'OV_SERIAL_PARALLEL']) delete process.env[key];
 const { run, skipsIn, resolveParallel, resolveSerialParallel } = require('../test-runner');
 
 (async () => {
@@ -15,7 +18,10 @@ const { run, skipsIn, resolveParallel, resolveSerialParallel } = require('../tes
     write('b-skip.test.js', "console.log('transcript via AI: skipped (no ffmpeg/ffprobe)'); process.exit(0);\n");
     write('c-partial.test.js', "console.log('check B: skipped (no local model)'); console.log('check B: skipped (no local model)'); console.log('c: all checks passed');\n");
     write('d-fail.test.js', "console.log('[DB] noise');\nconsole.log('d: skipped (never read on a failure)');\nthrow new Error('boom');\n");
-    write('e-mention.test.js', "console.log('[Jobs] run skipped: overlapping'); console.log('e: all checks passed');\n");
+    // This fixture uses no explicit options: outer CI controls must not leak to a nested run.
+    write('e-mention.test.js', `const assert = require('node:assert/strict');
+for (const key of ['OV_TEST_CACHE_DIR', 'OV_TEST_CACHE', 'OV_SERIAL_PARALLEL']) assert.equal(process.env[key], undefined, key);
+console.log('[Jobs] run skipped: overlapping'); console.log('e: all checks passed');\n`);
     write('h-chrome.test.js', "console.log('h-chrome: skipped'); process.exit(0);\n");
     write('i-bare-skip.test.js', "console.log('i: skipped'); process.exit(0);\n");
     write('not-a-test.js', 'process.exit(1);\n');
