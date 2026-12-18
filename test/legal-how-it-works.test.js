@@ -33,6 +33,8 @@ assert.match(html, /<time datetime="2026-12-13">December 13, 2026<\/time>/);
 assert.match(html, /data-ov-icon=/);
 assert.match(html, /ov-how-card|ov-how-map/);
 assert.match(html, /Folding@home/);
+assert.match(html, /Seven things to know/);
+assert.match(html, /ov-how-check-item/);
 assert.match(html, /Read the code:/);
 const privacy = legal.page('privacy', { host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' });
 assert.match(privacy, /Read the code:/);

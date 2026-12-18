@@ -29,13 +29,17 @@ if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome'
         const got = JSON.parse(await page.evaluate(`JSON.stringify({
             cards: [...document.querySelectorAll('.ov-how-card')].map(e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, text: e.textContent.trim().slice(0, 30) }; }),
             icons: document.querySelectorAll('i[data-ov-icon] svg').length,
+            checklist: document.querySelectorAll('.ov-how-check-item').length,
             map: [...document.querySelectorAll('.ov-how-map .ov-how-node')].map(e => e.textContent.trim()),
             overflow: document.documentElement.scrollWidth - innerWidth
         })`));
         assert.strictEqual(got.cards.length, 4);
         for (const card of got.cards) { assert.ok(card.w > 0 && card.h > 0, 'card has a box'); assert.ok(card.text.length > 0, 'card has text'); }
         assert.ok(got.icons >= 4, 'glyphs mounted');
-        assert.ok(got.map.length >= 3, 'run diagram mounted');
+        assert.strictEqual(got.checklist, 7, 'seven checklist items');
+        assert.strictEqual(got.map[0], 'Your device', 'diagram starts at your device');
+        assert.ok(got.map[1] === '→' || got.map[1].startsWith('OpenVibe servers'), 'diagram order');
+        assert.ok(got.map.join(' ').includes('Community computers') && got.map.join(' ').includes('only if you choose'), 'diagram ends with optional community computers');
         assert.ok(got.overflow <= 1, 'no horizontal overflow at 390px');
         console.log('legal how-it-works chrome: 4 cards, mounted glyphs, 390px diagram');
     } finally {
