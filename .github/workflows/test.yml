@@ -115,6 +115,10 @@ on:
         description: OpenVibe.Shared ref scripts/pin-only.js is fetched from (a branch name for workflow development; consumers leave it at main).
         type: string
         default: main
+      require-chrome:
+        description: Install pinned Chrome for Testing and its ChromeDriver on the Ubuntu runner, expose CHROME_BIN/CHROMEDRIVER_BIN, and fail skipped Chrome tests (OV_REQUIRE_CHROME=1). Off by default so repositories without browser tests stay unprovisioned.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -149,8 +153,6 @@ jobs:
   test:
     runs-on: ubuntu-latest
     needs: [changes]
-    env:
-      OV_REQUIRE_CHROME: '1'
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
@@ -177,6 +179,18 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: ${{ inputs.cache && inputs.package-manager || '' }}
           cache-dependency-path: ${{ inputs.working-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || 'package-lock.json' }}
+      - name: Chrome for Testing and ChromeDriver (pinned, opt-in)
+        id: chrome
+        if: ${{ inputs.require-chrome }}
+        uses: browser-actions/setup-chrome@v2
+        with:
+          chrome-version: 159.0.8154.112
+          install-chromedriver: true
+      - name: verify Chrome and its driver
+        if: ${{ inputs.require-chrome }}
+        run: |
+          "${{ steps.chrome.outputs.chrome-path }}" --version
+          "${{ steps.chrome.outputs.chromedriver-path }}" --version
       - name: packages
         if: ${{ inputs.apt-packages != '' }}
         env:
@@ -208,6 +222,10 @@ jobs:
       - name: test
         # A case, not if/elif: the override branch holds only the pin-only-test input, and an empty
         # branch is a syntax error under if (`then` + `elif` with no command) but legal under case.
+        env:
+          OV_REQUIRE_CHROME: ${{ inputs.require-chrome && '1' || '' }}
+          CHROME_BIN: ${{ inputs.require-chrome && steps.chrome.outputs.chrome-path || '' }}
+          CHROMEDRIVER_BIN: ${{ inputs.require-chrome && steps.chrome.outputs.chromedriver-path || '' }}
         run: |
           case "${{ steps.plan.outputs.mode }}" in
           override)
