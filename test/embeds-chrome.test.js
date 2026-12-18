@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // OVEmbeds (4.335.0; the owner, 11-21, on Actor's chat: "improve the formatting of these links and make more rich embedded
 // content in the chat … a system that's able to just detect shit that it can add or make using custom HTML, or just
 // generate code just like in the chat"): an answer's links become cards when there is more to show, a ```chart block is
@@ -30,6 +31,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <body style="margin:0;padding:16px;background:#0b0f19;color:#e6edf7;font:14px system-ui">${ANSWER}
 <script src="/ov-embeds.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; style-src 'self' 'unsafe-inline'" }); return res.end(PAGE); }
     if (u.pathname === '/ov-embeds.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-embeds.js'))); }

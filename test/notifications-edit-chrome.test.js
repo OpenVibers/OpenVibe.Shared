@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Alerts' Edit (4.284.0; the owner, 11-16: "people want to completely delete their notifications … the edit mode … all
 // three … multi-select … easy and seamless"): with Edit on, a tap picks a notice (it never opens), the bar counts them;
 // Mark read sends one read-batch; Delete dismisses each picked notice on the account and they fold away; Select all, then a
@@ -16,6 +17,7 @@ const root = path.join(__dirname, '..');
 let notes = Array.from({ length: 5 }, (_, i) => ({ id: 200 + i, type: 'system', category: 'system', title: `Notice ${i + 1}`, message: 'Something happened.', is_read: 0, created_at: new Date(Date.now() - i * 3600e3).toISOString() }));
 const calls = [];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     const json = (o) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
     let body = ''; req.on('data', (c) => { body += c; });

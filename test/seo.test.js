@@ -52,6 +52,54 @@ assert.match(atom, /<published>2026-10-01T12:34:56\.000Z<\/published>/);
 assert.match(atom, /<updated>2026-10-02T10:00:00\.000Z<\/updated>/);
 assert.match(atom, /<summary>A &lt;b&gt;summary&lt;\/b&gt; &amp; more<\/summary>/);
 assert.match(atom, /<author><name>A &amp; B<\/name><\/author>/);
+// Item images (M60): RSS media:thumbnail (namespace only when used) and Atom enclosure; absent images
+// leave both formats byte-identical.
+const rssImage = seo.feedXml({ ...feed, items: [{ ...item, image: 'https://example.test/t/1.jpg?w=480&fmt=webp' }] }, { format: 'rss' });
+assert.match(rssImage, /xmlns:media="http:\/\/search\.yahoo\.com\/mrss\//);
+assert.match(rssImage, /<media:thumbnail url="https:\/\/example\.test\/t\/1\.jpg\?w=480&amp;fmt=webp"\/>/);
+assert.ok(!rss.includes('media:thumbnail') && !rss.includes('xmlns:media'), 'no image, no media namespace');
+const atomImage = seo.feedXml({ ...feed, items: [{ ...item, image: '/t/1.webp' }] }, { format: 'atom' });
+assert.match(atomImage, /<link rel="enclosure" type="image\/webp" href="https:\/\/example\.test\/t\/1\.webp"\/>/);
+// The full MediaHub URL shape: a .jpg path asking for fmt=webp is WebP, never labelled JPEG.
+const atomFmtImage = seo.feedXml({ ...feed, items: [{ ...item, image: 'https://example.test/t/1.jpg?w=480&fmt=webp' }] }, { format: 'atom' });
+assert.match(atomFmtImage, /<link rel="enclosure" type="image\/webp" href="https:\/\/example\.test\/t\/1\.jpg\?w=480&amp;fmt=webp"\/>/);
+assert.ok(!atomFmtImage.includes('image\/jpeg'), 'fmt=webp is not mislabelled jpeg');
+// An unknown fmt proves nothing: the enclosure stays, the unverified type is omitted.
+const atomUnknownFmt = seo.feedXml({ ...feed, items: [{ ...item, image: 'https://example.test/t/1.jpg?fmt=xyz' }] }, { format: 'atom' });
+assert.match(atomUnknownFmt, /<link rel="enclosure" href="https:\/\/example\.test\/t\/1\.jpg\?fmt=xyz"\/>/);
+// Non-HTTP(S) image URLs are rejected outright in both formats.
+for (const bad of ['data:image/png;base64,AAAA', 'ftp://example.test/t/1.png']) {
+    assert.ok(!seo.feedXml({ ...feed, items: [{ ...item, image: bad }] }, { format: 'atom' }).includes('enclosure'), `atom rejects ${bad}`);
+    const badRss = seo.feedXml({ ...feed, items: [{ ...item, image: bad }] }, { format: 'rss' });
+    assert.ok(!badRss.includes('media:thumbnail') && !badRss.includes('xmlns:media'), `rss rejects ${bad}`);
+}
+assert.ok(!atom.includes('enclosure'), 'no image, no enclosure');
+// Feed-level Atom author (RFC 4287 §4.1.1): from publisher or default site name/url; escaped.
+const pubAtom = seo.feedXml({ ...feed, publisher: { name: 'Example & <Co>', url: '/about' } }, { format: 'atom' });
+assert.match(pubAtom, /<updated>2026-10-02T10:00:00\.000Z<\/updated><author><name>Example &amp; &lt;Co&gt;<\/name><uri>https:\/\/example\.test\/about<\/uri><\/author><link rel="alternate"/);
+assert.match(seo.feedXml({ ...feed, publisher: 'Plain Publisher' }, { format: 'atom' }), /<author><name>Plain Publisher<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/);
+assert.match(atom, /<author><name>News &amp; Notes<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/, 'default feed author is the title and feed URL');
+// No clock in feeds: an empty feed without `updated` uses the fixed epoch, so its ETag is stable.
+const emptyFeed = { title: 'Empty', link: 'https://example.test/', description: 'Nothing yet', items: [] };
+const emptyAtomA = seo.feedXml(emptyFeed, { format: 'atom' });
+const emptyAtomB = seo.feedXml(emptyFeed, { format: 'atom' });
+assert.strictEqual(emptyAtomA, emptyAtomB, 'empty feed is byte-identical between calls');
+assert.ok(emptyAtomA.includes('<updated>1970-01-01T00:00:00.000Z</updated>'), 'empty feed fixed epoch (Atom)');
+assert.ok(seo.feedXml(emptyFeed, { format: 'rss' }).includes('<lastBuildDate>Thu, 01 Jan 1970 00:00:00 GMT</lastBuildDate>'), 'empty feed fixed epoch (RSS)');
+assert.ok(seo.feedXml({ ...emptyFeed, updated: '2026-12-01T00:00:00Z' }, { format: 'atom' }).includes('<updated>2026-12-01T00:00:00.000Z</updated>'), 'explicit updated wins on an empty feed');
+assert.match(seo.feedXml(emptyFeed, { format: 'atom' }), /<author><name>Empty<\/name><uri>https:\/\/example\.test\/<\/uri><\/author>/, 'empty feed still has its feed-level author');
+// Publisher text is normalized for XML 1.0: forbidden controls, lone surrogates and U+FFFE/U+FFFF are dropped before
+// escaping, and the parsed Atom tree carries the clean author name and URI.
+const { DOMParser } = require('linkedom');
+const dirtyPublisher = seo.feedXml({ ...feed, publisher: { name: 'Open\u0001Vibe\u000B & Co\uFFFE', url: 'https://example.test/\u0002about' } }, { format: 'atom' });
+const parsed = new DOMParser().parseFromString(dirtyPublisher, 'text/xml');
+const authorName = parsed.querySelector('author name');
+const authorUri = parsed.querySelector('author uri');
+assert.strictEqual(authorName && authorName.textContent, 'OpenVibe & Co', 'publisher name parsed clean from Atom');
+assert.strictEqual(authorUri && authorUri.textContent, 'https://example.test/about', 'publisher URI parsed clean from Atom');
+assert.ok(!/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(dirtyPublisher), 'no XML 1.0 forbidden characters in the feed');
+const parsedClean = new DOMParser().parseFromString(pubAtom, 'text/xml');
+assert.strictEqual(parsedClean.querySelector('author name').textContent, 'Example & <Co>', 'escaped publisher name parses back');
 assert.throws(() => seo.feedXml(feed, { format: 'json' }), /rss or atom/);
 const links = seo.feedLinkTags({ rss: 'https://example.test/feed?a=1&b=2', atom: 'https://example.test/atom', title: 'News "A"' });
 assert.match(links, /type="application\/rss\+xml" title="News &quot;A&quot;" href="https:\/\/example\.test\/feed\?a=1&amp;b=2"/);

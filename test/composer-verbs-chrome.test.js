@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Post · Ask · Do (ov-composer.js 4.218.0; research-2026-11-12/composer-post-ask-do.md) in a real headless Chrome at 390 px,
 // against a fake Network Frame:
 //   - a box that opts in shows the three verbs; Ask and Do bring the Model, Sources and Depth chips; Post hides them;
@@ -27,6 +28,7 @@ const CHOICES = { task: 'chat', recommended: { model: 'deepseek/v4.1-flash', sou
     { id: 'machines', title: 'Your computers', rows: [] },
 ] };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (['/ov-composer.js', '/ov-window.js', '/ov-capture.js'].includes(u)) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }
     if (u === '/api/frame/choices') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(CHOICES)); }

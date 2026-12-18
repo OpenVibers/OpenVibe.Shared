@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -39,6 +40,7 @@ d.addEventListener('toggle', () => d.open ? surf.open() : surf.close());
 window.far = () => { const m = document.getElementById('farmenu'); m.hidden = false; return OVSurfaces.anchor(m, document.getElementById('far'), { place: 'bottom-end' }); };
 </script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/anchor') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(anchorPage); }
     if (req.url === '/surfaces.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'surfaces.js'))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);

@@ -21,6 +21,21 @@
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
+    const CSS_REV = { 'dock-agent.css': '3aec3320baa5' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OpenVibeDockAgent) return;
 
     const POLL_MS = 20000;
@@ -38,45 +53,7 @@
     };
 
     // The style goes into the document the view lives in: the page, or the Dock's own window when it is popped out.
-    function styles(doc) {
-        const d = doc || (typeof document !== 'undefined' ? document : null);
-        if (!d || d.getElementById('ovda-styles')) return;
-        const st = d.createElement('style');
-        st.id = 'ovda-styles';
-        st.textContent = `
-            .ovda { display: none; flex: none; padding: 8px 8px 2px; border-bottom: 1px solid var(--border, rgba(255,255,255,.08)); }
-            .ovda.on { display: block; }
-            .ovda-stage { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 14px; background: #0a0c11; border: 1px solid var(--border, rgba(255,255,255,.1)); }
-            .ovda-frame, .ovda-still { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: contain; background: #0a0c11; }
-            .ovda-still { object-fit: cover; opacity: .92; }
-            .ovda-stage[hidden] { display: none; }
-            .ovda-wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted, #8b8b96); font-size: 12.5px; text-align: center; padding: 12px; }
-            .ovda-line { display: flex; align-items: center; gap: 6px; min-height: 34px; font-size: 12.5px; color: var(--text-secondary, #b6b6c0); }
-            .ovda-line b { color: var(--text-primary, #ececf1); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .ovda-line b a { color: inherit; text-decoration: none; }
-            .ovda-line b a:hover { text-decoration: underline; }
-            .ovda-line .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent, #3b82f6); flex: none; }
-            .ovda-line .dot.live { background: var(--live-red, #e5484d); animation: ovda-pulse 1.6s ease-in-out infinite; }
-            .ovda-line .dot.off { background: var(--text-muted, #8b8b96); }
-            .ovda-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted, #8b8b96); }
-            .ovda-acts { display: flex; gap: 6px; margin-left: auto; }
-            .ovda-acts button, .ovda-acts a { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12));
-                background: transparent; color: var(--text-secondary, #b6b6c0); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; }
-            .ovda-acts button:hover, .ovda-acts a:hover { color: var(--text-primary, #ececf1); background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); }
-            .ovda-acts button:disabled { opacity: .5; cursor: default; }
-            .ovda-acts svg { width: 14px; height: 14px; }
-            .ovda-acts button[data-act="end"] { color: color-mix(in srgb, var(--live-red, #e5484d) 65%, var(--text-primary, #ececf1)); }
-            /* A session that ended is two lines of words with its one way out beside them, not a button on a row of its own. */
-            .ovda.is-ended .ovda-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 2px 4px 6px; }
-            .ovda.is-ended .ovda-line, .ovda.is-ended .ovda-meta { grid-column: 1; }
-            .ovda.is-ended .ovda-acts { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
-            .ovda.is-ended .ovda-acts:empty { display: none; }
-            @media (pointer: coarse) { .ovda-acts button, .ovda-acts a { min-height: 44px; min-width: 44px; justify-content: center; } }
-            .ovda svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-            @keyframes ovda-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-        `;
-        (d.head || d.documentElement).appendChild(st);
-    }
+    function styles(doc) { cssLink('ovda-styles', 'dock-agent.css', CSS_REV['dock-agent.css'], doc); }
 
     const mins = (s) => {
         const m = Math.max(0, Math.round((Number(s) || 0) / 60));

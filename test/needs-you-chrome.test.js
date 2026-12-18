@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // What the menu button's amber dot means, kept plain (4.295.0; the owner's phone, 11-17: "What is this yellow dot trying to
 // indicate? Like when I click it, like it just like opens this menu … it's not clear what it's trying to do"). Over a
 // local Frame at 390 px: an agent's task waiting for your answer is first, under Needs you, and its row says "Waiting for
@@ -27,6 +28,7 @@ window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: loca
 </script></body></html>`;
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x'); const p = u.pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.searchParams.get('needs') === '1')); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

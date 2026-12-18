@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Sticky kit things follow a phone's navbar (4.276.0; the owner's /search screenshot, 11-15): navbar.js slides the bar
 // away while reading down (.ovnav-hide), and a sticky .ovk-head used to keep stopping 52 px down, a see-through strip
 // with the page showing through above it. With the bar away, --ovk-top is 0 and the head rides at the very top; with the
@@ -22,6 +23,7 @@ html{--ovnav-real-h:52px}.ovk-head{transition:none}</style></head>
 <body><div id="navbar-mount"><nav class="openvibe-navbar">bar</nav></div><main style="padding:0 16px"><header class="ovk-head"><div class="ovk-head-row"><div class="ovk-head-id"><h1>Search</h1></div></div></header>
 <div style="height:4000px">long page</div></main></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/kit.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(ROOT, 'kit.css'))); }

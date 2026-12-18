@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Menu History when the page's token is stale (4.292.0; the owner, 11-17: "The history tab no longer loads or is
 // broken"), in a real headless Chrome with the menu (search.js and ov-home.js) open on You → History against a
 // stand-in Network that refuses the old token:
@@ -16,6 +17,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('histo
 const ROOT = path.join(__dirname, '..');
 const NOW = new Date().toISOString();
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css))$/.exec(req.url);
     if (m) {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }

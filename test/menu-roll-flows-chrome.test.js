@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The site tab's roll goes through the sites people go to next from this one (4.253.0; plan §AB.33, the owner 11-14:
 // "keep that randomized roll, I like that … not randomized, but connected sites … stuff people go to from"), in a real
 // headless Chrome: on Chat, with the Frame's `next` naming Live, Community and Bot, the tab rolls Live → Community → Bot
@@ -12,6 +13,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('menu-roll-flows-chrome: skipped'); process.exit(0); }
 const ROOT = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css))$/.exec(req.url);
     if (m) {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }

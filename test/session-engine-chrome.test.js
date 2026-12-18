@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // What Actor runs on, and whose turn it is (4.311.0; the owner, 11-18: "choose Actor so that it uses an API key … or
 // Claude Code as a harness … make it clear how it's working", and a group "stuck waiting for you even though it's not
 // waiting"), over a local Frame at 390 px:
@@ -29,6 +30,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const read = (req) => new Promise((ok) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => ok(b ? JSON.parse(b) : {})); });
 const server = http.createServer(async (req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

@@ -7,8 +7,9 @@ const path = require('path');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const search = read('search.js');
+const searchCss = read('search.css');
 const navbar = read('navbar.js');
-const trending = read('ov-trending.js');
+const trendingCss = read('ov-trending.css');
 
 // focus: only from the keyboard (or with something to type); the bar notes the last input for a lazily loaded menu
 assert.match(navbar, /root\.__ovLastInput = \{ by: 'key', at: Date\.now\(\) \}/, 'the bar notes a key');
@@ -17,10 +18,10 @@ assert.match(search, /const byKeys = li && li\.at \? li\.by === 'key' : lastKeyA
 assert.match(search, /panel\.focus\(\{ preventScroll: true \}\)/, 'else focus rests in the menu');
 // suggestions in the flow, under the box
 assert.match(search, /el\.querySelector\('\.ovs-bar'\)\.after\(recentEl\);/, 'after the box, not inside it');
-assert.match(search, /\.ovs-recent \{ position: relative; margin: 0 10px 6px;/, 'in the flow');
-assert.ok(!/\.ovs-recent \{ position: absolute/.test(search), 'never over the page');
+assert.match(searchCss, /\.ovs-recent \{ position: relative; margin: 0 10px 6px;/, 'the suggestions sit in the flow');
+assert.ok(!/\.ovs-recent \{ position: absolute/.test(searchCss), 'never over the page');
 // a computer: the site's pages are chips
-assert.match(search, /@media \(hover: hover\) and \(pointer: fine\) and \(min-width: 760px\) \{\s*\.ovs-links \{ display: flex; flex-wrap: wrap;/, 'chips on a computer');
+assert.match(searchCss, /@media \(hover: hover\) and \(pointer: fine\) and \(min-width: 760px\) \{\s*\.ovs-links \{ display: flex; flex-wrap: wrap;/, 'chips on a computer');
 // the Tab hint is a keycap of its own
-assert.match(trending, /\.ovt-tab\{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:1\.65em;max-height:calc\(100% - 4px\)/, 'a small keycap, never the field\'s line box');
+assert.match(trendingCss, /\.ovt-tab\{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:1\.65em;max-height:calc\(100% - 4px\)/, 'a small keycap, never the field\'s line box');
 console.log('menu-calm: a click opens the menu to look at, suggestions in the flow, chips on a computer, a keycap hint: passed');

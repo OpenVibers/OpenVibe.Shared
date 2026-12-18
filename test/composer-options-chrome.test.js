@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The composer's Options, examples and the navbar's lead slot (11-09, the owner on openvibe.codes: "too many options…
 // hidden under a cog… less cluttered but still has the power features"; the sidebar button "to the left of the logo"),
 // in a real headless Chrome: one button opens the pickers (a sheet on a phone, the page behind stays put), a tap outside
@@ -33,6 +34,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script src="/kit-web.js"></script><script src="/ov-thread.js"></script></body></html>`;
 const FILES = new Set(['/kit.css', '/thread.css', '/navbar.js', '/nav-slots.js', '/kit-web.js', '/ov-thread.js']);
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (FILES.has(u.pathname)) { res.writeHead(200, { 'content-type': u.pathname.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, u.pathname.slice(1)))); }

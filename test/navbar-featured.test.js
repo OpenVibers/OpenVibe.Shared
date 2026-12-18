@@ -71,7 +71,7 @@ const between = (html, a, b) => { const i = html.indexOf(a); const j = html.inde
 }
 {
     // The stylesheet carries the pill: one hairline, one tint, the glyph, and nothing that moves.
-    const src = require('fs').readFileSync(NAVBAR_PATH, 'utf8');
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'navbar.css'), 'utf8');
     assert.ok(src.includes('.openvibe-navbar-links a.ovnav-link--featured'), 'the pill has its own rule');
     assert.ok(/ovnav-link--featured \{[^}]*border-radius: 999px/.test(src), 'the pill is round');
     assert.ok(/ovnav-link--featured \{[^}]*transition: none/.test(src), 'and it does not animate');

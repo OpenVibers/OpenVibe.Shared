@@ -7,7 +7,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
 
 const rule = /body:has\(\.ovs\.is-open\) \.openvibe-navbar, \.openvibe-navbar\.openvibe-navbar:has\(\.open, \[aria-expanded="true"\]\) \{ background-color: var\(--bg-secondary, #252530\); border-bottom-color: var\(--border, #333340\); \}/;
 assert.match(src, rule, 'the OpenVibe menu (on <body>) or one of the bar\'s own menus: a solid bar');

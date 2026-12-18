@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // OpenVibe.Chat in any page (4.454.0; the owner, 12-16: "access all the other features of our chat system like friends,
 // servers … from the chat tab of live … a modular and versatile system we can reuse on other sites for different purposes
 // … servers or even a specific channel being a whole page on a site"). In real Chrome, with a stand-in Chat on another
@@ -23,6 +24,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-ch
 let hostPort = 0;
 // The stand-in Chat: /embed/app says hello as the sign-in step, echoes what it gets, then opens the path, which says hello too.
 const chat = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const host = `http://127.0.0.1:${hostPort}`;
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -46,6 +48,7 @@ window.__h2 = OpenVibeChatEmbed.mount(document.getElementById('box2'), { base: '
 window.__h2.frame.src = 'http://127.0.0.1:${chatPort}/silent';</script>`;
 let chatPort = 0;
 const host = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/ov-chat-embed.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-chat-embed.js'))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page(chatPort));
 });

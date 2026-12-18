@@ -4,6 +4,7 @@ const { parseHTML } = require('linkedom');
 const OVUser = require('../ov-user');
 const { document, window } = parseHTML('<html><body><div id="host"></div></body></html>');
 const host = document.getElementById('host');
+const subject = 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ';
 const person = { username: 'Example', display_name: '<img src=x onerror=alert(1)>', avatar_url: 'https://openvibe.network/avatar/Example?s=160', profile_url: 'https://openvibe.network/@Example', channel_url: 'https://openvibe.live/@Example', level: 4, streak: 3, badges_count: 0, followers: 12, live: { now: true, site: 'live', url: 'https://openvibe.live/@Example' }, active_sites: [{ id: 'live', name: '<Live>', url: 'https://openvibe.live' }] };
 const event = (type, extras = {}) => { const e = new window.Event(type, { bubbles: true, cancelable: true }); Object.assign(e, extras); return e; };
 (async () => {
@@ -41,7 +42,7 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
     newer.destroy();
     const unavailable = OVUser.card(host, { username: 'Example', fetchImpl: async () => ({ ok: false, status: 503 }) });
     assert.strictEqual(await unavailable.ready, null);
-    assert.ok(host.textContent.includes('The profile did not load.') && host.querySelector('a').href === person.profile_url);
+    assert.ok(host.textContent.includes('The profile did not load.') && host.querySelector('a').href === 'https://openvibe.network/@example');
     unavailable.destroy();
 
     const mention = document.createElement('a'); mention.href = person.profile_url; mention.textContent = '@Example'; document.body.appendChild(mention);
@@ -50,28 +51,34 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
     const foreign = document.createElement('a'); foreign.href = 'https://example.org/@Example'; document.body.appendChild(foreign);
     const opened = [];
     let unbind = OVUser.bind(document, { onOpen: value => opened.push(value.username) });
-    mention.dispatchEvent(event('click')); avatar.firstChild.dispatchEvent(event('click')); marked.dispatchEvent(event('keydown', { key: 'Enter' }));
-    assert.deepStrictEqual(opened, ['Example', 'Example', 'Example']);
+    // Only ANNOTATED names/avatars open the card now (04:08): a plain profile link keeps
+    // native navigation -- the click is not intercepted at all.
+    const mentionEv = event('click');
+    mention.dispatchEvent(mentionEv);
+    assert.strictEqual(mentionEv.defaultPrevented, false, 'an unannotated profile link navigates natively');
+    avatar.firstChild.dispatchEvent(event('click')); marked.dispatchEvent(event('keydown', { key: 'Enter' }));
+    assert.deepStrictEqual(opened, ['Example', 'Example']);
     mention.dispatchEvent(event('click', { ctrlKey: true })); foreign.dispatchEvent(event('click'));
-    assert.strictEqual(opened.length, 3, 'modified and foreign links keep their native behavior');
+    assert.strictEqual(opened.length, 2, 'modified and foreign links keep their native behavior');
     body = person;
     const inCard = OVUser.card(host, { username: 'Example', fetchImpl }); await inCard.ready;
     host.querySelector('a').dispatchEvent(event('click'));
-    assert.strictEqual(opened.length, 3, 'links inside the card remain navigation');
+    assert.strictEqual(opened.length, 2, 'links inside the card remain navigation');
     inCard.destroy();
     unbind = OVUser.bind(document, { onOpen: value => opened.push(value.username) });
-    mention.dispatchEvent(event('click')); assert.strictEqual(opened.length, 4, 'rebinding does not duplicate listeners');
-    unbind(); mention.dispatchEvent(event('click')); assert.strictEqual(opened.length, 4);
+    avatar.firstChild.dispatchEvent(event('click')); assert.strictEqual(opened.length, 3, 'rebinding does not duplicate listeners');
+    unbind(); avatar.firstChild.dispatchEvent(event('click')); assert.strictEqual(opened.length, 3);
 
     // 4.242.0 (plan §Y.1 A2): with the viewer's token the card reads with it and draws Network's actions for them; an
     // action calls Network with the token and the card reads itself again.
     {
         const sent = [];
-        body = Object.assign({}, person, { actions: [
+        body = Object.assign({}, person, { subject, identity_version: 3, actions: [
             { id: 'profile', label: 'Profile', href: person.profile_url },
             { id: 'message', label: 'Message', href: 'https://openvibe.chat/messages' },
-            { id: 'follow', label: 'Follow', method: 'PUT', path: '/api/v1/me/follows/channel/Example', state: { following: false } },
-            { id: 'block', label: 'Block', method: 'PUT', path: '/api/v1/me/blocks/Example', state: { blocked: false } },
+            { id: 'follow', label: 'Follow', method: 'PUT', path: '/api/v1/me/follows/channel/' + subject, state: { following: false } },
+            { id: 'block', label: 'Block', method: 'PUT', path: '/api/v1/me/blocks/' + subject, state: { blocked: false } },
+            { id: 'legacy', label: 'Fallback', method: 'PUT', path: '/api/v1/me/blocks/Example' },
             { id: 'evil', label: 'Evil', method: 'PUT', path: 'https://evil.example/x' },
         ] });
         const withToken = async (url, options) => { sent.push({ url, options }); return { ok: true, json: async () => body }; };
@@ -84,7 +91,7 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
         host.querySelector('.ovu-more button').dispatchEvent(event('click'));
         await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
         const put = sent.find((c) => c.options && c.options.method === 'PUT');
-        assert.ok(put && put.url === 'https://openvibe.network/api/v1/me/follows/channel/Example' && put.options.headers.Authorization === 'Bearer tok_viewer', 'the action goes to Network with the token');
+        assert.ok(put && put.url === 'https://openvibe.network/api/v1/me/follows/channel/' + subject && put.options.headers.Authorization === 'Bearer tok_viewer', 'the action goes to Network with the token');
         assert.ok(sent.filter((c) => /\/card$/.test(c.url)).length >= 2, 'then the card reads itself again');
         mine.destroy();
         const anonymous = OVUser.card(host, { username: 'Example', fetchImpl });
@@ -98,7 +105,7 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
     const create = document.createElement.bind(document);
     document.createElement = name => { const el = create(name); if (name === 'dialog') el.showModal = () => el.setAttribute('open', ''); return el; };
     unbind = OVUser.bind(document, { fetchImpl });
-    mention.dispatchEvent(event('click'));
+    avatar.firstChild.dispatchEvent(event('click'));
     await new Promise(resolve => setImmediate(resolve));
     const dialog = document.querySelector('dialog');
     assert.ok(dialog?.hasAttribute('open'));

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Names everywhere (4.457.0; the owner, 12-16: "users are still missing their hats/equips/name effects and other shit they
 // have setup in their network inventory account … that needs to applies to user's names everywhere across all sites using
 // a shared vesatile reusable system"). In real Chrome, with navbar.js and no call from the page:
@@ -41,6 +42,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <script>OpenVibeNavbar.init({ service: 'live', user: null, links: [{ label: 'Home', href: '/' }], countViews: false, notifications: false, wallet: false, messages: false });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css|woff2))$/.exec(u.pathname);

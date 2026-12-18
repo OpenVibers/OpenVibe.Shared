@@ -8,10 +8,35 @@
 
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
+
+    const CSS_REV = { 'user-card.css': '718b49ae74f9' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
 
     let _config = { apiBase: 'https://openvibe.network', token: null, currentUserId: null, currentRole: 'user' };
     let _cardEl = null;
-    let _cache = new Map();
+    const _cache = new Map();
+    let _generation = 0;
     const _menuItems = new Map();
     const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the card carries is what is used.
@@ -29,81 +54,7 @@
     // Every name under the scope wears its effect, hat and badge (items.js; items.css). Never throws: a name stays plain.
     const wearNames = (scope) => { try { const OV = root.OV || (root.window && root.window.OV); if (OV && typeof OV.names === 'function') OV.names(scope); } catch { /* names stay plain */ } };
 
-    function injectStyles() {
-        if (document.getElementById('openvibe-usercard-styles')) return;
-        const s = document.createElement('style');
-        s.id = 'openvibe-usercard-styles';
-        s.textContent = `
-            @keyframes openvibe-card-in { from { transform: scale(.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-            .openvibe-usercard-overlay { position: fixed; inset: 0; z-index: 99998; }
-            .openvibe-usercard {
-                position: fixed; z-index: 99999;
-                width: 300px; background: var(--bg-card, #22222c);
-                border: 1px solid var(--border, #333340); border-radius: 12px;
-                box-shadow: var(--shadow-lg, 0 8px 32px rgba(0,0,0,0.5));
-                font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-                color: var(--text-primary, #e0e0e0);
-                animation: openvibe-card-in .2s ease; overflow: hidden;
-            }
-            .openvibe-usercard-banner {
-                height: 60px; background: linear-gradient(135deg, var(--accent-dark, #a07840), var(--accent, #3b82f6));
-                position: relative;
-            }
-            .openvibe-usercard-avatar {
-                width: 56px; height: 56px; border-radius: 50%;
-                border: 3px solid var(--bg-card, #22222c);
-                position: absolute; bottom: -28px; left: 16px;
-                background: var(--bg-tertiary, #2a2a38);
-                object-fit: cover;
-            }
-            .openvibe-usercard-body { padding: 36px 16px 12px; }
-            .openvibe-usercard-name {
-                font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 6px;
-            }
-            .openvibe-usercard-name .role-badge {
-                font-size: 12px; padding: 2px 6px; border-radius: 3px;
-                font-weight: 700; text-transform: uppercase; letter-spacing: .5px;
-            }
-            .openvibe-usercard-name .role-admin { background: rgba(231,76,60,0.15); color: #e74c3c; }
-            .openvibe-usercard-name .role-global_mod { background: rgba(46,204,113,0.15); color: #2ecc71; }
-            .openvibe-usercard-name .role-streamer { background: rgba(155,89,182,0.15); color: #9b59b6; }
-            .openvibe-usercard-username { font-size: 12px; color: var(--text-muted, #707080); margin-bottom: 8px; }
-            .openvibe-usercard-bio { font-size: 12px; color: var(--text-secondary, #b0b0b8); line-height: 1.4; margin-bottom: 10px; max-height: 40px; overflow: hidden; }
-            .openvibe-usercard-services { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
-            .openvibe-usercard-services .svc {
-                font-size: 12px; padding: 3px 8px; border-radius: 4px;
-                background: var(--bg-tertiary, #2a2a38); color: var(--text-secondary, #b0b0b8);
-                display: flex; align-items: center; gap: 4px;
-            }
-            .openvibe-usercard-services .svc .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success, #2ecc71); }
-            .openvibe-usercard-divider { height: 1px; background: var(--border, #333340); margin: 8px -16px; }
-            .openvibe-usercard-actions { display: flex; flex-direction: column; gap: 2px; }
-            .openvibe-usercard-actions button {
-                display: flex; align-items: center; gap: 8px;
-                width: 100%; padding: 8px 12px; background: none;
-                border: none; border-radius: 6px; color: var(--text-primary, #e0e0e0);
-                font-size: 12px; cursor: pointer; text-align: left;
-                transition: background .12s;
-            }
-            .openvibe-usercard-actions button:hover { background: var(--bg-hover, #2f2f3d); }
-            .openvibe-usercard-actions button.danger { color: var(--live-red-text, var(--live-red, #e74c3c)); }
-            .openvibe-usercard-actions button .icon { font-size: 14px; width: 20px; text-align: center; display: inline-grid; place-items: center; }
-            .openvibe-usercard-actions button .icon svg, .openvibe-usercard-actions button .icon i { width: 17px; height: 17px; }
-
-            /* Name effects (CSS classes applied to usernames) */
-            .openvibe-name-fx-rainbow { background: linear-gradient(90deg, #ff0000, #ff7700, #ffff00, #00ff00, #0000ff, #8b00ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; background-size: 200%; animation: openvibe-rainbow 3s linear infinite; }
-            @keyframes openvibe-rainbow { to { background-position: 200% center; } }
-            .openvibe-name-fx-glow { text-shadow: 0 0 8px currentColor, 0 0 16px currentColor; }
-            .openvibe-name-fx-fire { text-shadow: 0 0 4px #ff6600, 0 -2px 8px #ff3300, 0 -4px 12px #cc0000; }
-            .openvibe-name-fx-ice { text-shadow: 0 0 6px #00ccff, 0 0 12px #0088ff; color: #aaddff; }
-            .openvibe-name-fx-gold { background: linear-gradient(180deg, #ffd700, #daa520, #ffd700); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-shadow: none; }
-            .openvibe-name-fx-glitch { animation: openvibe-glitch .1s infinite; }
-            @keyframes openvibe-glitch { 0%,100%{transform:none} 25%{transform:translate(-1px,1px)} 50%{transform:translate(1px,-1px)} 75%{transform:translate(-1px,-1px)} }
-            .openvibe-name-fx-neon { color: #39ff14; text-shadow: 0 0 5px #39ff14, 0 0 10px #39ff14, 0 0 20px #39ff14; }
-            .openvibe-name-fx-shadow { text-shadow: 2px 2px 0 rgba(0,0,0,0.5); }
-        `;
-        document.head.appendChild(s);
-    }
+    function injectStyles() { cssLink('openvibe-usercard-styles', 'user-card.css', CSS_REV['user-card.css']); }
 
     // ── Fetch User Data ──────────────────────────────────────
     async function fetchUser(userId) {
@@ -113,19 +64,18 @@
             if (_config.token) headers['Authorization'] = `Bearer ${_config.token}`;
             // At most eight seconds: a click never waits on a service that is restarting (11-03).
             const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
-            const res = await fetch(`${_config.apiBase}/api/users/${userId}/card`, { headers, credentials: 'include', signal });
-            if (!res.ok) return null;
-            const data = await res.json();
-            _cache.set(userId, data);
-            setTimeout(() => _cache.delete(userId), 120_000); // 2min cache
-            return data;
+            const request = fetch(`${_config.apiBase}/api/users/${userId}/card`, { headers, credentials: 'include', cache: 'no-store', signal })
+                .then(res => res.ok ? res.json() : null).catch(() => null)
+                .finally(() => { if (_cache.get(userId) === request) _cache.delete(userId); });
+            _cache.set(userId, request);
+            return request;
         } catch { return null; }
     }
 
     // ── Render Card ──────────────────────────────────────────
     function renderCard(data, x, y) {
         closeCard();
-        const user = data.user;
+        const user = { ...data.user, display_name: ovAccountLabel(data.user) };
         const linked = data.linked_accounts || [];
 
         const roleBadge = user.role !== 'user'
@@ -136,7 +86,7 @@
 
         const services = linked.map(l => {
             const icons = { openvibelive: '📡', openvibegames: '⚔️', openvibemaps: '🗺️' };
-            return `<span class="svc"><span class="dot"></span>${icons[l.service] || '🔗'} ${l.service_username || l.service}</span>`;
+            return `<span class="svc"><span class="dot"></span>${icons[l.service] || '🔗'} ${escapeHtml(l.service_username || l.service)}</span>`;
         }).join('');
 
         const isSelf = _config.currentUserId && String(_config.currentUserId) === String(user.id);
@@ -178,13 +128,13 @@
         const avatarUrl = user.avatar_url || `${_config.apiBase}/data/avatars/default.png`;
         card.innerHTML = `
             <div class="openvibe-usercard-banner" style="${user.profile_color ? `background: linear-gradient(135deg, ${user.profile_color}88, ${user.profile_color})` : ''}"></div>
-            <img class="openvibe-usercard-avatar" src="${avatarUrl}" alt="${user.username}" width="56" height="56" decoding="async" onerror="this.style.display='none'">
+            <img class="openvibe-usercard-avatar" src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(user.username)}" width="56" height="56" decoding="async" onerror="this.style.display='none'">
             <div class="openvibe-usercard-body">
                 <div class="openvibe-usercard-name">
-                    <span class="${nameClass}" style="${nameColor}"${subjectAttr(user)}>${escapeHtml(user.display_name || user.username)}</span>
+                    <span class="${nameClass}" style="${nameColor}"${subjectAttr(user)}>${escapeHtml(ovAccountLabel(user))}</span>
                     ${roleBadge}
                 </div>
-                <div class="openvibe-usercard-username">@${user.username}${data.anon_number ? ` · Anon #${data.anon_number}` : ''}</div>
+                <div class="openvibe-usercard-username">@${escapeHtml(user.username)}${data.anon_number ? ` · Anon #${data.anon_number}` : ''}</div>
                 ${user.bio ? `<div class="openvibe-usercard-bio">${user.bio}</div>` : ''}
                 ${services ? `<div class="openvibe-usercard-services">${services}</div>` : ''}
                 <div class="openvibe-usercard-divider"></div>
@@ -219,7 +169,7 @@
                     try { siteItem.onSelect(user); } catch (err) { console.error('[OpenVibeUserMenu] item failed:', err); }
                 } else if (act === 'profile') {
                     const url = isSelf ? `${_config.apiBase}/my`
-                        : `${_config.apiBase}/user/${user.username}`;
+                        : subjectOf(user) ? 'https://openvibe.network/u/' + subjectOf(user) : `${_config.apiBase}/user/${encodeURIComponent(user.username)}`;
                     window.open(url, '_blank');
                 } else if (act === 'message') {
                     // Dispatch custom event for the host app to handle
@@ -246,6 +196,7 @@
     // ── Public API ───────────────────────────────────────────
     const OpenVibeUserCard = {
         init(opts = {}) {
+            _generation++; _cache.clear();
             Object.assign(_config, opts);
             injectStyles();
         },
@@ -255,27 +206,27 @@
             el.style.cursor = 'pointer';
             el.addEventListener('contextmenu', async e => {
                 e.preventDefault();
-                const data = await fetchUser(userId);
-                if (data) renderCard(data, e.clientX, e.clientY);
+                const ticket = ++_generation, data = await fetchUser(userId);
+                if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
             });
             // Also support click on mobile
             el.addEventListener('click', async e => {
                 if (e.ctrlKey || e.metaKey) {
                     e.preventDefault();
-                    const data = await fetchUser(userId);
-                    if (data) renderCard(data, e.clientX, e.clientY);
+                    const ticket = ++_generation, data = await fetchUser(userId);
+                    if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
                 }
             });
         },
 
         /** Programmatically show a card at position. */
         async show(userId, x, y) {
-            const data = await fetchUser(userId);
-            if (data) renderCard(data, x, y);
+            const ticket = ++_generation, data = await fetchUser(userId);
+            if (data && ticket === _generation) renderCard(data, x, y);
         },
 
         close: closeCard,
-        clearCache() { _cache.clear(); },
+        clearCache() { _generation++; _cache.clear(); },
 
         /** Apply name effect CSS class to an element. */
         applyNameEffect(el, effectName) {

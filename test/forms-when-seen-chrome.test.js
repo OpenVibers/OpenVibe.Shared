@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The forms kit loads when a form control is drawn, not merely present (4.141.0, the owner 11-07: "make things faster
 // and more optimized"). Live's shell carries hidden modal forms, so every Live page fetched ov-forms.js and .css
 // (17 KB) for selects nobody saw. A real headless Chrome; skipped without Chrome.
@@ -25,6 +26,7 @@ const HIDDEN = page('<main><h1>Home</h1><div id="modal" hidden><label>Voice <sel
 const SHOWN = page('<main><h1>Settings</h1><label>Voice <select id="voice"><option>One</option><option>Two</option></select></label></main>');
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/hidden') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(HIDDEN); }
     if (u.pathname === '/shown') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(SHOWN); }

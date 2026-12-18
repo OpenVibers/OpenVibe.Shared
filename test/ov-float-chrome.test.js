@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-float.js (4.208.0) in a real headless Chrome: a box docked in its frame, lifted on the first move and floating
 // over the page, dropped back over its frame it docks, thrown past a side it tucks into a small handle that slides
 // along that side and pulls out, the tab brings it
@@ -16,6 +17,7 @@ const http = require('node:http');
 if (process.env.OV_SKIP_BROWSER === '1' || !findChrome()) { console.log('ov-float-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url.startsWith('/ov-float.js')) {
         res.writeHead(200, { 'content-type': 'application/javascript' });
         return res.end(fs.readFileSync(path.join(root, 'ov-float.js')));

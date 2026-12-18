@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The bar holds one row at every width (4.190.0), in a real headless Chrome. The owner, 2026-11-10, with openvibe.chat in
 // Chrome's desktop mode on a phone: "Global chat" on two lines, the balances cut, the bell under the Ask button. With
 // eight links and a signed-in person: nothing wraps, nothing is cut, and the links that do not fit step out whole.
@@ -20,6 +21,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>OpenVibeNavbar.init({ service: 'chat', auth: 'external', apiBase: 'https://openvibe.network', user: { id: 7, subject: 'usr_7', username: 'maya', display_name: 'Maya' }, token: 'tok', presence: false, dock: false,
   links: ${JSON.stringify(LINKS.map(([id, label]) => ({ id, label, href: `/${id}`, icon: 'fa-circle' })))} });</script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u.startsWith('/shared/')) { const f = path.join(root, u.slice(8)); if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { 'content-type': f.endsWith('.woff2') ? 'font/woff2' : 'application/javascript' }); return res.end(fs.readFileSync(f)); } res.writeHead(404); return res.end(''); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(html);

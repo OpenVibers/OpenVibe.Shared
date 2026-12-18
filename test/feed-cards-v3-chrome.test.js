@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The feed, polished (4.456.0; the owner's shot of Live's "On OpenVibe now", 12-16). In real Chrome, with navbar.js:
 //   - "instead of this tiny icon use the actual branding from the site it came from, short or long name format depending
 //     on space": a card's site is its brand (the mark and OpenVibe.Community, or Community where the card is narrow); a
@@ -54,6 +55,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>OpenVibeHome.feed(document.getElementById('feed'), { frameBase: '/api/v1', glimpse: 8, siteLines: false, masonry: 300, token: 'tok_test', user: { id: 1, username: 'me' } });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css|woff2))$/.exec(u.pathname);

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The first Tab on every page (4.388.0; Codex's keyboard walk of 12-09, UI notes #365-#367: Community and Tips had no
 // skip link, Codes' own came at the 27th Tab, after the whole bar). Real key presses in Chrome at 1280:
 //   - a page with a <main> and no skip link: the first Tab is "Skip to content", Enter puts focus in the main;
@@ -28,6 +29,7 @@ const PAGES = {
     '/nomount': pageOf('<main style="padding:16px"><h1>Privacy</h1></main>').replace('<div id="navbar-mount"></div>', ''),
 };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = req.url.split('?')[0];
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGES[p] || PAGES['/bare']);
@@ -106,7 +108,7 @@ const KEY = { Tab: 9, Enter: 13 };
         const ring = await again.page.evaluate("(() => { const b = document.querySelector('.ovnav-burger'); if (!b) return 'none'; b.style.display = 'inline-flex'; b.focus({ focusVisible: true }); const s = getComputedStyle(b); return b.matches(':focus-visible') ? s.outlineStyle + ' ' + s.outlineWidth : 'not focus-visible'; })()");
         assert.ok(/^solid 2px$/.test(ring) || ring === 'not focus-visible', `the Menu button's focus ring: ${ring}`);
         if (ring === 'not focus-visible') console.log('navbar-skip-link-chrome: (focusVisible option unsupported here; the ring rule is checked in the source)');
-        assert.ok(/\.openvibe-navbar \.ovnav-burger:focus-visible/.test(fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8')), 'the Menu button has its own focus-visible rule');
+        assert.ok(/\.openvibe-navbar \.ovnav-burger:focus-visible/.test(fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8')), 'the Menu button has its own focus-visible rule');
 
         const off = await open('/off');
         assert.strictEqual(await off.page.evaluate("document.querySelectorAll('.ovnav-skip').length"), 0, 'skipLink: false adds nothing');

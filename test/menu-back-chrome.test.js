@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Back to the menu (4.229.0; the owner, 11-12: "fix the history back button so it properly brings you back to this GUI
 // rather than the page behind it"), in a real headless Chrome: a page left from the menu, then Back, opens the menu again
 // where it was, on the same history entry (Forward still works); closing it then leaves the page as it was; a site's
@@ -48,6 +49,7 @@ document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init(
   setTimeout(function () { window.addEventListener('click', function (e) { if (e.target && e.target.id === 'plain') { window.__left = true; e.preventDefault(); } }); }, 0); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);
     if (m) {

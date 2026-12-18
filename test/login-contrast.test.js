@@ -16,11 +16,11 @@ const lum = (hex) => {
 };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-const css = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
 assert.match(css, /\.openvibe-navbar-login \{[^}]*background: var\(--accent-strong, #1d4ed8\); color: var\(--on-accent-strong, #fff\)/, 'the button uses --accent-strong and --on-accent-strong');
 // The same pair on the selected filter chip of the shared update log (shipped.js), which the browser check
 // (openvibe-shared/browser-harness) found at 3.67:1 on every site's /updates page.
-const shipped = fs.readFileSync(path.join(__dirname, '..', 'shipped.js'), 'utf8');
+const shipped = fs.readFileSync(path.join(__dirname, '..', 'shipped.css'), 'utf8');
 assert.match(shipped, /\.ov-shipped-chip\[aria-pressed="true"\]\{background:var\(--accent-strong,#1d4ed8\);border-color:var\(--accent-strong,#1d4ed8\);color:var\(--on-accent-strong,#fff\)\}/, 'the pressed chip uses the pair');
 const low = [];
 for (const t of BUILTIN_THEMES) {

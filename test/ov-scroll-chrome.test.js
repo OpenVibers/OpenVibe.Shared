@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // OpenVibe's scrollbars (4.454.0; the owner, 12-16: "custom shared … scrollbars with anims and effects and cross
 // platform/browser support that float on top and dont disturb shit … built in nav scroll buttons for horizontal or
 // vertical scrolls or mobile device support … sdk/api enabled"). In real Chrome:
@@ -17,8 +18,9 @@ const h = require('../browser-harness');
 
 const ROOT = path.join(__dirname, '..');
 const navbar = fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8');
-assert.ok(navbar.includes('* { scrollbar-width: thin; }') && /html \{ scrollbar-color: color-mix\(in srgb, var\(--text-primary/.test(navbar), 'every scrollbar thin, in the theme');
-assert.ok(/::-webkit-scrollbar-thumb:hover \{ background: color-mix\(in srgb, var\(--accent/.test(navbar), 'the thumb takes the accent under the pointer (Safari)');
+const navbarCss = fs.readFileSync(path.join(ROOT, 'navbar.css'), 'utf8');
+assert.ok(navbarCss.includes('* { scrollbar-width: thin; }') && /html \{ scrollbar-color: color-mix\(in srgb, var\(--text-primary/.test(navbarCss), 'every scrollbar thin, in the theme');
+assert.ok(/::-webkit-scrollbar-thumb:hover \{ background: color-mix\(in srgb, var\(--accent/.test(navbarCss), 'the thumb takes the accent under the pointer (Safari)');
 assert.ok(/sc\.src = siblingV\('ov-scroll\.js'\)/.test(navbar) && /document\.querySelector\('\[data-ov-scroll\]'\)/.test(navbar), 'loaded where a page asks');
 assert.ok(require('../files').isBrowserFile('ov-scroll.js'), 'sites serve it');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-scroll-chrome: source checks passed; browser part skipped (no Chrome)'); process.exit(0); }
@@ -34,6 +36,7 @@ const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content
 window.__before = { chip: document.querySelector('#strip .chip').getBoundingClientRect().left, row: document.querySelector('#list .row').getBoundingClientRect().top - document.getElementById('list').getBoundingClientRect().top };</script>
 <script src="/ov-scroll.js"></script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/ov-scroll.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-scroll.js'))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
 });

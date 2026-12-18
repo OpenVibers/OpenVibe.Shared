@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The navbar loads what a page's markup asks for (4.419.0: one table and one MutationObserver, where ov-labels, ov-gate,
 // ov-emotes and kit-web each had a loader and an observer of their own), in a real headless Chrome with the real
 // navbar.js:
@@ -26,6 +27,7 @@ const page = (own) => `<!doctype html><html><head><meta charset="utf-8"><meta na
 ${own ? '<script src="/site/kit-web.js"></script>' : ''}<script src="/shared/navbar.js" defer></script></head><body><main id="main"><h1>Page</h1></main>
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: [], networkLinks: false, countViews: false, notifications: false }); });</script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/' || u.pathname === '/own') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.pathname === '/own')); }
     if (u.pathname === '/site/kit-web.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'kit-web.js'))); }
