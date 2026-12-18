@@ -4,23 +4,28 @@
  * Repository hygiene (Task SC): static checks every OpenVibers repository can run from the shared test workflow.
  *
  *   node scripts/repo-hygiene.js [dir] [--base <main ref or sha>] [--open-prs-json <file>] [--pr <number>] [--json]
- *   curl -fsSL https://raw.githubusercontent.com/OpenVibers/OpenVibe.Shared/main/scripts/repo-hygiene.js \
- *     | node - "$GITHUB_WORKSPACE" --base "$BASE_SHA"
+ *
+ * The shared test workflow runs the copy in the repository's pinned `openvibe-shared` package
+ * (`node node_modules/openvibe-shared/scripts/repo-hygiene.js "$GITHUB_WORKSPACE" --base "$BASE_SHA"`), never a
+ * mutable download. On a pull request the workflow fetches the base commit and fails if that fetch fails.
  *
  * Four rules, each naming file:line and what to do:
- *   1. tracked node_modules and absolute symlinks (git index). A dependency tree committed by accident breaks
- *      installs on every machine; an absolute symlink only works on the machine that made it.
- *   2. migrations/NNNN_*.sql numbered at or below main's highest, or sharing a number with another open pull
- *      request in the repository. Compare with --base (default origin/main, then main; HYGIENE_BASE is honoured)
- *      and open pull requests from --open-prs-json (tests/offline) or the GitHub API (GITHUB_REPOSITORY and
- *      GITHUB_TOKEN; a read-only token that cannot list pull requests retries without it). A PR number from
- *      --pr, HYGIENE_PR, GITHUB_REF or the event payload is skipped.
+ *   1. tracked node_modules and absolute symlinks (git index; POSIX, drive-letter and Windows UNC targets). A
+ *      dependency tree committed by accident breaks installs on every machine; an absolute symlink only works on
+ *      the machine that made it.
+ *   2. migrations/NNNN_*.sql numbered at or below main's highest, sharing a number with another open pull request
+ *      in the repository, or used twice in the same change. The migration additions are detected before any
+ *      network call; open pull requests come from --open-prs-json (tests/offline) or the GitHub API
+ *      (GITHUB_REPOSITORY and GITHUB_TOKEN; private repositories need `pull-requests: read`). Requests are bounded
+ *      by a count, per-request timeout and total budget. A PR number from --pr, HYGIENE_PR, GITHUB_REF or the
+ *      event payload is skipped.
  *   3. CSS selectors under public/css whose classes/ids appear in no markup or JS in the repository. Reported
- *      only (exit stays 0), with a repo-root allowlist file `repo-hygiene-allowlist.txt`: one selector (or
- *      `.class` / `#id`) per line, optionally prefixed by the css file path; `#` comments. Use it for classes
- *      assembled by script.
+ *      only (exit stays 0), and framed against --base so existing debt in unchanged CSS is not re-reported. The
+ *      repo-root allowlist file `repo-hygiene-allowlist.txt` takes one selector (or `.class` / `#id`) per line,
+ *      optionally prefixed by the css file path; `# ` (hash + space) starts a comment, so `#id` is a selector.
  *   4. literal colours (#hex, rgb()/rgba()) used as the CSS `color` property outside token definitions (custom
- *      properties and `var()` are not literals). Use a shared theme token instead.
+ *      properties and `var()` are not literals). Only new findings compared with --base fail; use a shared theme
+ *      token instead.
  *
  * Exit 0 = no errors (reports alone do not fail), 1 = errors, 2 = the check could not run.
  */
@@ -31,6 +36,11 @@ const { execFileSync } = require('child_process');
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', 'vendor', '.cache']);
 const USED_EXT = new Set(['.html', '.htm', '.xhtml', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.vue', '.svelte', '.astro', '.hbs', '.handlebars', '.ejs', '.njk', '.pug', '.php', '.erb', '.rb', '.py', '.go', '.rs', '.java', '.json']);
 const ALLOW_FILE = 'repo-hygiene-allowlist.txt';
+const API_TIMEOUT_MS = 5000;
+const OPEN_PRS_BUDGET_MS = 20000;
+const MAX_OPEN_PRS = 60;
+const MAX_FILE_PAGES = 2;
+const API_CONCURRENCY = 8;
 
 function git(dir, args) {
     return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
@@ -79,7 +89,7 @@ function scanTracked(dir, errors) {
         if (mode === '120000') {
             let target = '';
             try { target = git(dir, ['cat-file', '-p', hash]).trim(); } catch { /* not readable */ }
-            if (/^(?:\/|[A-Za-z]:[\\/])/.test(target)) {
+            if (/^(?:\/|\\\\|[A-Za-z]:[\\/])/.test(target)) {
                 errors.push({
                     rule: 1, file, line: 1,
                     message: `absolute symlink -> ${target} (it resolves only on this machine)`,
@@ -91,14 +101,13 @@ function scanTracked(dir, errors) {
 }
 
 function resolveBase(dir, explicit) {
-    const candidates = [];
-    if (explicit) candidates.push(String(explicit));
-    if (process.env.HYGIENE_BASE) candidates.push(String(process.env.HYGIENE_BASE));
-    if (!explicit && !process.env.HYGIENE_BASE) candidates.push('origin/main', 'main');
+    const wanted = explicit || process.env.HYGIENE_BASE || null;
+    const candidates = wanted ? [String(wanted)] : ['origin/main', 'main', 'HEAD'];
     for (const ref of candidates) {
         if (!ref) continue;
         try { git(dir, ['rev-parse', '--verify', `${ref}^{commit}`]); return ref; } catch { /* try next */ }
     }
+    if (wanted) throw new Error(`base ref ${JSON.stringify(String(wanted))} was not found; fetch it before running the check (the test workflow fetches the pull request base commit and fails if it cannot)`);
     return null;
 }
 
@@ -134,16 +143,31 @@ function normalizeOpenPrs(data) {
     }));
 }
 
-async function githubOpenPrs(opts, warnings) {
+async function githubOpenPrs(opts = {}, warnings = []) {
     const repo = process.env.GITHUB_REPOSITORY;
     if (!repo) return null;
     const token = process.env.GITHUB_TOKEN || '';
     const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'openvibe-repo-hygiene' };
+    const timeoutMs = Number(opts.apiTimeoutMs) || API_TIMEOUT_MS;
+    const budgetMs = Number(opts.openPrsBudgetMs) || OPEN_PRS_BUDGET_MS;
+    const maxOpenPrs = Number(opts.maxOpenPrs) || MAX_OPEN_PRS;
+    const started = Date.now();
     async function get(url) {
-        let res = await fetch(url, { headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers });
-        if (!res.ok && token && (res.status === 401 || res.status === 403)) res = await fetch(url, { headers });
-        if (!res.ok) throw new Error(`GitHub API answered ${res.status}`);
-        return res.json();
+        const remain = budgetMs - (Date.now() - started);
+        if (remain <= 0) throw new Error(`GitHub API request budget (${budgetMs} ms) ran out before ${url}`);
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), Math.max(1, Math.min(timeoutMs, remain)));
+        try {
+            let res = await fetch(url, { headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers, signal: ctrl.signal });
+            if (!res.ok && token && (res.status === 401 || res.status === 403)) {
+                res = await fetch(url, { headers, signal: ctrl.signal });
+            }
+            if (!res.ok) throw new Error(`GitHub API answered ${res.status} for ${url}${res.status === 403 ? ' (private repositories need pull-requests: read on GITHUB_TOKEN)' : ''}`);
+            return await res.json();
+        } catch (err) {
+            if (err && (err.name === 'AbortError' || (ctrl.signal && ctrl.signal.aborted))) throw new Error(`GitHub API did not answer within ${Math.min(timeoutMs, remain)} ms: ${url}`);
+            throw err;
+        } finally { clearTimeout(timer); }
     }
     let current = opts.pr;
     if (current == null && process.env.GITHUB_EVENT_PATH) {
@@ -157,48 +181,75 @@ async function githubOpenPrs(opts, warnings) {
         if (m) current = Number(m[1]);
     }
     const list = [];
-    for (let page = 1; page <= 5; page++) {
+    for (let page = 1; page <= 2; page++) {
         const rows = await get(`https://api.github.com/repos/${repo}/pulls?state=open&per_page=100&page=${page}`);
         if (!Array.isArray(rows)) break;
         list.push(...rows);
         if (rows.length < 100) break;
     }
-    const out = [];
-    for (const p of list) {
-        if (current != null && Number(p.number) === Number(current)) continue;
-        const files = [];
-        for (let page = 1; page <= 10; page++) {
-            const rows = await get(`https://api.github.com/repos/${repo}/pulls/${p.number}/files?per_page=100&page=${page}`);
-            if (!Array.isArray(rows)) break;
-            files.push(...rows.map((f) => ({ filename: f.filename, status: f.status })));
-            if (rows.length < 100) break;
-        }
-        out.push({ number: p.number, files });
+    let candidates = list.filter((p) => p && (current == null || Number(p.number) !== Number(current)));
+    candidates.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || Number(a.number) - Number(b.number));
+    if (candidates.length > maxOpenPrs) {
+        warnings.push(`open pull request check inspected the oldest ${maxOpenPrs} of ${candidates.length} open pull requests`);
+        candidates = candidates.slice(0, maxOpenPrs);
     }
+    const out = [];
+    let next = 0;
+    async function worker() {
+        while (true) {
+            const idx = next++;
+            if (idx >= candidates.length) return;
+            if (Date.now() - started > budgetMs) throw new Error(`GitHub API budget (${budgetMs} ms) ran out while reading open pull requests`);
+            const p = candidates[idx];
+            const files = [];
+            for (let page = 1; page <= MAX_FILE_PAGES; page++) {
+                const rows = await get(`https://api.github.com/repos/${repo}/pulls/${p.number}/files?per_page=100&page=${page}`);
+                if (!Array.isArray(rows)) break;
+                files.push(...rows.map((f) => ({ filename: f.filename, status: f.status })));
+                if (rows.length < 100) break;
+            }
+            out.push({ number: p.number, files });
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(API_CONCURRENCY, candidates.length) }, worker));
     warnings.push(`open pull requests checked: ${out.length}`);
     return out;
 }
 
 async function loadOpenPrs(opts, warnings) {
-    if (opts.openPrsJson) {
-        return normalizeOpenPrs(JSON.parse(fs.readFileSync(opts.openPrsJson, 'utf8')));
+    if (opts.openPrsJson) return normalizeOpenPrs(JSON.parse(fs.readFileSync(opts.openPrsJson, 'utf8')));
+    if (process.env.REPO_HYGIENE_OPEN_PRS_JSON) return normalizeOpenPrs(JSON.parse(process.env.REPO_HYGIENE_OPEN_PRS_JSON));
+    if (!process.env.GITHUB_REPOSITORY) {
+        warnings.push('open pull request migration check skipped: GITHUB_REPOSITORY is not set (pass --open-prs-json or run in GitHub Actions)');
+        return null;
     }
-    if (process.env.REPO_HYGIENE_OPEN_PRS_JSON) {
-        return normalizeOpenPrs(JSON.parse(process.env.REPO_HYGIENE_OPEN_PRS_JSON));
-    }
-    try { return await githubOpenPrs(opts, warnings); }
-    catch (err) { warnings.push(`open pull request migration check skipped: ${err.message}`); return null; }
+    return await githubOpenPrs(opts, warnings);
 }
 
-function scanMigrations(dir, opts, openPrs, warnings, errors) {
+function migrationPlan(dir, opts) {
     const disk = migrationsOnDisk(dir);
-    if (!disk.length) return;
     const base = resolveBase(dir, opts.base);
     const baseTree = base ? migrationsInTree(dir, base) : new Map();
     let highest = 0;
     for (const n of baseTree.values()) if (n > highest) highest = n;
-    if (!base) warnings.push('main base ref not found; the above-main migration check was skipped');
     const added = disk.filter((m) => !baseTree.has(m.file));
+    const duplicates = [];
+    const byNumber = new Map();
+    for (const m of added) {
+        if (!byNumber.has(m.number)) byNumber.set(m.number, []);
+        byNumber.get(m.number).push(m);
+    }
+    for (const [number, list] of byNumber) {
+        if (list.length > 1) duplicates.push({ number, files: list.map((m) => m.file) });
+    }
+    return { disk, base, baseTree, highest, added, duplicates };
+}
+
+function scanMigrations(dir, opts, openPrs, warnings, errors, plan) {
+    if (!plan) plan = migrationPlan(dir, opts);
+    const { base, highest, added, duplicates } = plan;
+    if (!plan.disk.length) return;
+    if (!base) warnings.push('main base ref not found; the above-main migration and CSS baseline checks were skipped');
     for (const m of added) {
         const num = String(m.number).padStart(4, '0');
         if (base && m.number <= highest) {
@@ -206,6 +257,17 @@ function scanMigrations(dir, opts, openPrs, warnings, errors) {
                 rule: 2, file: m.file, line: m.line,
                 message: `migration ${num} is not above main's highest migration (${String(highest).padStart(4, '0')})`,
                 fix: `renumber it to ${String(highest + 1).padStart(4, '0')} or later, above main and every other open pull request`,
+            });
+        }
+    }
+    for (const dup of duplicates) {
+        const num = String(dup.number).padStart(4, '0');
+        for (const file of dup.files) {
+            const others = dup.files.filter((f) => f !== file).join(', ');
+            errors.push({
+                rule: 2, file, line: 1,
+                message: `migration number ${num} is used by more than one migration in this change (also ${others})`,
+                fix: `give each migration a unique number above main's highest (${String(highest).padStart(4, '0')})`,
             });
         }
     }
@@ -246,7 +308,9 @@ function readAllowlist(dir) {
     let text = '';
     try { text = fs.readFileSync(path.join(dir, ALLOW_FILE), 'utf8'); } catch { return { selectors, perFile }; }
     for (const rawLine of text.split(/\r?\n/)) {
-        const line = rawLine.replace(/#.*$/, '').trim();
+        const trimmed = rawLine.trim();
+        if (!trimmed || /^#(\s|$)/.test(trimmed) || trimmed.startsWith('//')) continue; // "# comment" only, never "#id"
+        const line = trimmed.replace(/\s+\/\/.*$/, '').trim();
         if (!line) continue;
         const parts = line.split(/\s+/);
         if (parts.length > 1 && /\.css$/i.test(parts[0])) {
@@ -355,7 +419,64 @@ function isAllowed(allow, cssFile, selector, tokens) {
     return false;
 }
 
-function scanCss(dir, warnings, errors, reports) {
+function scanCssFile(file, css, used, allow, outErrors, outReports) {
+    const clean = stripComments(css);
+    // 3: selectors matching no class/id in markup or JS (report only, allowlist file).
+    const seen = new Set();
+    for (const rule of cssRules(css)) {
+        for (const selector of splitSelectors(rule.prelude)) {
+            const tokens = selectorTokens(selector);
+            if (!tokens.length) continue;
+            if (tokens.some((t) => used.has(t.name))) continue;
+            if (isAllowed(allow, file, selector, tokens)) continue;
+            const key = `${rule.line}|${selector}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            outReports.push({
+                rule: 3, file, line: rule.line,
+                message: `selector ${selector} matches no class or id in the repository's markup or JS`,
+                fix: `add it to ${ALLOW_FILE} (one selector or .class/#id per line) if it is built by script, or remove it`,
+            });
+        }
+    }
+    // 4: literal #hex / rgb() colours used as the text `color` property (custom properties are token definitions).
+    const colorRe = /(?:^|[;{}])(\s*)color\s*:\s*([^;{}]+)/g;
+    let m;
+    while ((m = colorRe.exec(clean))) {
+        const value = m[2].trim();
+        if (/\bvar\s*\(/i.test(value)) continue;
+        if (!/#[0-9a-f]{3,8}\b|\brgba?\s*\(/i.test(value)) continue;
+        const at = m.index + m[0].indexOf('color');
+        outErrors.push({
+            rule: 4, file, line: lineAt(clean, at),
+            message: `literal text colour ${value} (use a theme token instead)`,
+            fix: 'replace it with a token such as var(--text-primary) or var(--on-accent), or define a named token in :root',
+        });
+    }
+}
+
+function findingKey(f) { return `${f.rule}\0${f.file}\0${f.message}`; }
+
+function subtractBaseline(current, baseline) {
+    const remaining = new Map();
+    for (const f of baseline) remaining.set(findingKey(f), (remaining.get(findingKey(f)) || 0) + 1);
+    const out = [];
+    for (const f of current) {
+        const key = findingKey(f);
+        const left = remaining.get(key) || 0;
+        if (left > 0) { remaining.set(key, left - 1); continue; }
+        out.push(f);
+    }
+    return out;
+}
+
+function cssFilesInTree(dir, ref) {
+    try {
+        return git(dir, ['ls-tree', '-r', '--name-only', ref, '--', 'public/css']).split('\n').map((x) => x.trim()).filter((x) => x.endsWith('.css'));
+    } catch { return []; }
+}
+
+function scanCss(dir, warnings, errors, reports, baseRef) {
     const cssFiles = walk(dir, 'public/css', (rel, name) => name.endsWith('.css'));
     if (!cssFiles.length) return;
     const used = new Set();
@@ -367,52 +488,33 @@ function scanCss(dir, warnings, errors, reports) {
         while ((m = re.exec(text))) used.add(m[0]);
     }
     const allow = readAllowlist(dir);
+    const curErrors = [], curReports = [];
     for (const file of cssFiles) {
         let css;
         try { css = fs.readFileSync(path.join(dir, file), 'utf8'); } catch (err) { warnings.push(`could not read ${file}: ${err.message}`); continue; }
-        const clean = stripComments(css);
-        // 3: selectors matching no class/id in markup or JS (report only, allowlist file).
-        const seen = new Set();
-        for (const rule of cssRules(css)) {
-            for (const selector of splitSelectors(rule.prelude)) {
-                const tokens = selectorTokens(selector);
-                if (!tokens.length) continue;
-                if (tokens.some((t) => used.has(t.name))) continue;
-                if (isAllowed(allow, file, selector, tokens)) continue;
-                const key = `${rule.line}|${selector}`;
-                if (seen.has(key)) continue;
-                seen.add(key);
-                reports.push({
-                    rule: 3, file, line: rule.line,
-                    message: `selector ${selector} matches no class or id in the repository's markup or JS`,
-                    fix: `add it to ${ALLOW_FILE} (one selector or .class/#id per line) if it is built by script, or remove it`,
-                });
-            }
-        }
-        // 4: literal #hex / rgb() colours used as the text `color` property (custom properties are token definitions).
-        const colorRe = /(?:^|[;{}])(\s*)color\s*:\s*([^;{}]+)/g;
-        let m;
-        while ((m = colorRe.exec(clean))) {
-            const value = m[2].trim();
-            if (/\bvar\s*\(/i.test(value)) continue;
-            if (!/#[0-9a-f]{3,8}\b|\brgba?\s*\(/i.test(value)) continue;
-            const at = m.index + m[0].indexOf('color');
-            errors.push({
-                rule: 4, file, line: lineAt(clean, at),
-                message: `literal text colour ${value.slice(0, 48)} (use a theme token instead)`,
-                fix: 'replace it with a token such as var(--text-primary) or var(--on-accent), or define a named token in :root',
-            });
+        scanCssFile(file, css, used, allow, curErrors, curReports);
+    }
+    // Compare with the base tree: pre-existing selector/colour debt in unchanged CSS must not block an unrelated PR.
+    const baseErrors = [], baseReports = [];
+    if (baseRef) {
+        for (const file of cssFilesInTree(dir, baseRef)) {
+            let css;
+            try { css = git(dir, ['show', `${baseRef}:${file}`]); } catch { continue; }
+            scanCssFile(file, css, used, allow, baseErrors, baseReports);
         }
     }
+    errors.push(...subtractBaseline(curErrors, baseErrors));
+    reports.push(...subtractBaseline(curReports, baseReports));
 }
 
-function inspect(dir, opts, openPrs) {
+function inspect(dir, opts, openPrs, plan) {
     const errors = [];
     const reports = [];
     const warnings = [];
+    if (!plan) plan = migrationPlan(dir, opts);
     scanTracked(dir, errors);
-    scanMigrations(dir, opts, openPrs, warnings, errors);
-    scanCss(dir, warnings, errors, reports);
+    scanMigrations(dir, opts, openPrs, warnings, errors, plan);
+    scanCss(dir, warnings, errors, reports, plan.base);
     errors.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule - b.rule);
     reports.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.message.localeCompare(b.message));
     return { errors, reports, warnings };
@@ -436,8 +538,10 @@ function parseArgs(argv) {
 async function main(argv) {
     const opts = parseArgs(argv);
     const warnings = [];
-    const openPrs = await loadOpenPrs(opts, warnings);
-    const res = inspect(opts.dir, opts, openPrs);
+    const plan = migrationPlan(opts.dir, opts);
+    // Only ask GitHub about open pull requests when this change actually adds a migration.
+    const openPrs = plan.added.length ? await loadOpenPrs(opts, warnings) : null;
+    const res = inspect(opts.dir, opts, openPrs, plan);
     res.warnings.push(...warnings);
     if (opts.json) {
         console.log(JSON.stringify(res, null, 2));
@@ -450,8 +554,8 @@ async function main(argv) {
     return res.errors.length ? 1 : 0;
 }
 
-module.exports = { inspect, parseArgs, cssRules, selectorTokens, splitSelectors, migrationsOnDisk, migrationsInTree, scanTracked, scanCss };
+module.exports = { inspect, parseArgs, cssRules, selectorTokens, splitSelectors, migrationsOnDisk, migrationsInTree, migrationPlan, githubOpenPrs, scanTracked, scanCss, subtractBaseline };
 
 if (require.main === module || !module.parent) {
-    main(process.argv.slice(2)).then((code) => process.exit(code), (err) => { console.error(`repo-hygiene: ${err && err.stack || err}`); process.exit(2); });
+    main(process.argv.slice(2)).then((code) => process.exit(code), (err) => { console.error(`repo-hygiene: ${err && err.message || err}`); process.exit(2); });
 }
