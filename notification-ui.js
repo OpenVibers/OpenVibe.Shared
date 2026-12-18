@@ -226,8 +226,11 @@
         if (release || failing) summary = [release ? `Release ${String(release).slice(0, 7)}` : null, failing ? `${failing} failing check${failing === '1' ? '' : 's'}` : null].filter(Boolean).join(' · ');
         const severity = rich.severity || (n.priority === 'critical' ? 'critical' : n.priority === 'high' ? 'warning' : 'info');
         const tone = state === 'resolved' ? 'ok' : severity === 'critical' ? 'danger' : 'warn';
+        // Keyed identity applies here too (01:52): an operator alert carrying a key folds
+        // only with itself under (service, key), never with a distinct alert sharing a label.
+        const keyedKey = n.notif_key != null ? String(n.notif_key) : (n.key != null ? String(n.key) : null);
         return {
-            kind: 'ops', key: `ops:${name}:${state === 'resolved' ? 'resolved' : 'open'}`, tone, glyph: state === 'resolved' ? 'check' : 'pulse',
+            kind: 'ops', key: keyedKey != null ? ['keyed', n.service || '', keyedKey].join('\u0001') : `ops:${name}:${state === 'resolved' ? 'resolved' : 'open'}`, tone, glyph: state === 'resolved' ? 'check' : 'pulse',
             // A sender that wrote its own title and summary (rich_content.title / .summary) is shown as written: the
             // humanizer lowercased "Porkbun secret API key saved" and "OpenVibe.Domains" ("Ai settings changed: open
             // vibe.domains", 12-05).
