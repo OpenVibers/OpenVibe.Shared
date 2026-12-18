@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.468.0 — 2026-12-18
+
+- test-runner: a test-result cache: a passed file that read nothing changed is not run again (#845)
+- How it works: ninth heading glyph and code-backed retention claims (#837)
+- Notification UI: keyed notices — count, updated time, resolved state, mute (#828)
+- Shared: repo-hygiene static checks for every repository (#849)
+- Shared: refresh repo-hygiene comment to the pinned workflow commit (#854)
+- DMCA page: align the tools retention wording with the legal profile (#851)
+- thread: label agent-made comments "via <agent>" beside the person (12-17) (#820)
+- Shared 4.469.0: Sign out on openvibe.network really signs out, and says whose account (#842)
+- test-runner: OV_TEST_PARALLEL sets a CI run's share of the machine (#855)
+
 ## 4.467.0 — 2026-12-18
 
 - M60: feed items may carry an image thumbnail (#835)
