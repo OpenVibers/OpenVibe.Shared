@@ -47,6 +47,10 @@ assert.doesNotMatch(text, /fewer "are you a robot\?"|every request OpenVibe|Noth
 const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
 const gh = 'https://github.com/OpenVibers/';
 assert.ok(hrefs.includes(gh + 'OpenVibe.Network/blob/36772d9a957c08f5bf656bdcdcda11578ce293ef/migrations/0106_own_agent_internet_default_on.sql#L1-L5'));
+assert.ok(hrefs.includes(gh + 'OpenVibe.Bot/blob/eb91e24c8851c8c5a1692fcc214b2e9dbdf097e8/server/jobs/dispatch.js#L127-L136'),
+    'a service-job refusal is pinned to the Bot dispatcher, not asserted across other services');
+assert.match(text, /For jobs sent through the Bot dispatcher , a service’s own job with no person attached is refused on a person’s machine/);
+assert.doesNotMatch(text, /cost plus a small margin|where it is cheapest|runs best and cheapest|own services never send|own work never goes/i);
 for (const [file, lines] of [['search.js', '1734-L1746'], ['ov-composer.js', '1263-L1285'], ['ov-composer.js', '981-L1000'], ['dock-vibe.js', '346-L375']]) {
     assert.ok(hrefs.includes(gh + `OpenVibe.Shared/blob/66ca3badf6f6309c3db09a62433df19ecfce6b20/${file}#L${lines}`), `capture evidence: ${file}:${lines}`);
 }
