@@ -36,6 +36,42 @@ assert.strictEqual(T.pinSeekable(seg, start + 31 * min), seg.liveEdge, 'a seek i
 assert.strictEqual(T.snapTo(start + 5 * min + 4000, tl.markers, 5000).label, 'Chat peak');
 assert.strictEqual(T.snapTo(start + 5 * min + 9000, tl.markers, 5000), null, 'too far to snap');
 
+// Stepping between moments (M40): next/prev land on the neighbouring marker; parking on one steps past it.
+assert.strictEqual(T.stepMarker(tl.markers, start, 1).at, start + 5 * min, 'next from the start is the first moment');
+assert.strictEqual(T.stepMarker(tl.markers, start + 5 * min - 1000, 1).at, start + 5 * min, 'just before a moment, next lands on it');
+assert.strictEqual(T.stepMarker(tl.markers, start + 5 * min, 1).at, start + 20 * min, 'parked on a moment, next moves past it');
+assert.strictEqual(T.stepMarker(tl.markers, start + 20 * min, 1), null, 'no moment after the last');
+assert.strictEqual(T.stepMarker(tl.markers, start + 20 * min, -1).at, start + 5 * min, 'prev from the last moment');
+assert.strictEqual(T.stepMarker(tl.markers, start + 5 * min, -1), null, 'no moment before the first');
+assert.strictEqual(T.stepMarker([], start, 1), null, 'no markers, no step');
+assert.strictEqual(T.stepMarker([null, {}, { at: 'x' }, { at: start + 60000 }], start, 1).at, start + 60000, 'malformed rows are skipped, never landed on');
+// Playable stepping (re-check): the target is the pinned position, and only when it differs.
+assert.strictEqual(T.stepPlayable(seg, tl.markers, start, 1), start + 5 * min, 'next lands on the first playable moment');
+assert.strictEqual(T.stepPlayable(seg, tl.markers, start + 5 * min, 1), start + 20 * min, 'parked on a moment, next moves past it (playable)');
+assert.strictEqual(T.stepPlayable(T.segments({ start, ranges: [] }), tl.markers, start, 1), null, 'empty ranges: no step lands anywhere');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11 * min }, { at: start + 11.5 * min }], start + 10 * min, 1), start + 12 * min, 'markers pinning to the current gap edge are skipped to the next playable landing');
+
+// Marker field validation (03:51): at:null is NOT a phantom marker at 0, a valid at_ms
+// still lands when `at` is absent, and a real zero survives.
+const messy = T.normMarkers({ start, markers: [
+    { at: null, label: 'ghost' },
+    { at: null, at_ms: 300000, label: 'real' },
+    { at: 0, label: 'zero' },
+    { at: '', label: 'empty' },
+    { at: '   ', at_ms: 600000, label: 'whitespace' },
+    { at: [], at_ms: 900000, label: 'array' },
+    { at: ' 1200000 ', label: 'padded-number' },
+] });
+assert.deepStrictEqual(messy.map((m) => [m.at, m.label]), [[0, 'zero'], [1200000, 'padded-number'], [start + 300000, 'real'], [start + 600000, 'whitespace'], [start + 900000, 'array']], 'null/blank/array at never becomes 0; at_ms rescues; real zero and padded numeric strings kept');
+assert.strictEqual(T.stepMarker([{ at: null, label: 'ghost' }, { at: start + 300000, label: 'real' }], 0, 1).label, 'real', 'stepping never lands on the phantom');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 29 * min, 1), start + 30 * min, 'a tail marker steps to the live edge');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 30 * min, 1), null, 'a tail marker at the live edge moves nowhere');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11 * min }], start + 12 * min, -1), start + 10 * min, 'prev into the gap lands on its near edge');
+// Direction (re-check): a fallback pin landing opposite the step is skipped, never landed on.
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min + 30000 }], start + 31 * min, 1), null, 'a tail marker pinning back to the last range end is not a next step');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start - 60000 }], start - 30000, -1), null, 'a pre-range marker pinning forward to the first range is not a previous step');
+assert.strictEqual(T.stepPlayable(seg, [{ at: start + 11.5 * min }], start + 11 * min, 1), start + 12 * min, 'from inside the gap, next lands on the far edge it pins to');
+
 assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 61 * 1000), { url: '/sprite.jpg', x: 320, y: 0, w: 160, h: 90 }, 'two steps in: third cell');
 assert.deepStrictEqual(T.thumbCell(tl.thumbs, start + 310 * 1000), { url: '/sprite.jpg', x: 0, y: 90, w: 160, h: 90 }, 'ten steps in: wraps to the second row');
 assert.strictEqual(T.thumbCell(null, start), null);

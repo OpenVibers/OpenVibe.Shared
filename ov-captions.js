@@ -23,8 +23,9 @@
 (function (root) {
     'use strict';
     if (root.OVCaptions) return;
+    let captionMenuSerial = 0;
 
-    const CSS_REV = { 'ov-captions.css': 'ebf4a9855786' };
+    const CSS_REV = { 'ov-captions.css': '3dc377115b87' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -99,6 +100,10 @@
         row.appendChild(ccBtn);
         const menu = doc.createElement('div');
         menu.className = 'ovc-menu';
+        menu.id = `ovc-caption-choices-${++captionMenuSerial}`;
+        menu.setAttribute('role', 'group');
+        menu.setAttribute('aria-label', 'Caption choices');
+        ccBtn.setAttribute('aria-controls', menu.id);
         menu.hidden = true;
         const lines = doc.createElement('div');
         lines.className = 'ovc-lines';
@@ -184,11 +189,12 @@
                 const b = doc.createElement('button');
                 b.type = 'button';
                 b.className = 'ovc-mi';
+                b.setAttribute('aria-pressed', String(active));
                 const s = doc.createElement('span');
                 s.textContent = label;
                 b.appendChild(s);
                 if (active) { const on = doc.createElement('span'); on.className = 'ovc-on'; on.textContent = 'On'; b.appendChild(on); }
-                b.addEventListener('click', (e) => { e.stopPropagation(); fn(); closeMenu(); });
+                b.addEventListener('click', (e) => { e.stopPropagation(); fn(); closeMenu(true); });
                 menu.appendChild(b);
                 return b;
             };
@@ -202,14 +208,60 @@
                 });
             }
         }
-        function closeMenu() { menu.hidden = true; ccBtn.setAttribute('aria-expanded', 'false'); }
-        ccBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (menu.hidden) { buildMenu(); menu.hidden = false; ccBtn.setAttribute('aria-expanded', 'true'); }
-            else closeMenu();
-        });
-        const onDocClick = (e) => { if (!menu.hidden && !el.contains(e.target)) closeMenu(); };
-        const onKey = (e) => { if (e.key === 'Escape') closeMenu(); };
+        let playerCc = null, playerCcState = null, ccSync = null;
+        const captionControl = () => playerCc && !playerCc.hidden ? playerCc : ccBtn;
+        function syncExpanded() {
+            ccBtn.setAttribute('aria-expanded', String(!menu.hidden && captionControl() === ccBtn));
+            if (playerCc) playerCc.setAttribute('aria-expanded', String(!menu.hidden && captionControl() === playerCc));
+        }
+        function closeMenu(refocus = false) {
+            menu.hidden = true;
+            syncExpanded();
+            if (refocus) captionControl().focus({ preventScroll: true });
+        }
+        function toggleMenu() {
+            if (!menu.hidden) { closeMenu(true); return; }
+            buildMenu();
+            menu.hidden = false;
+            syncExpanded();
+            const first = menu.querySelector('[aria-pressed="true"]') || menu.querySelector('button');
+            if (first) first.focus({ preventScroll: true });
+        }
+        ccBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(); });
+        // The visible player CC and its C shortcut open these same choices. Keep the fallback button for overlay-only
+        // captions, and give native controls and their original attributes back when this attachment is destroyed.
+        const onPlayerCc = (e) => { e.stopImmediatePropagation(); e.preventDefault(); toggleMenu(); };
+        const onPlayerShortcut = (e) => { e.preventDefault(); toggleMenu(); };
+        const syncCc = () => {
+            if (!playerCc) return;
+            const shown = !playerCc.hidden;
+            ccBtn.hidden = shown;
+            el.classList.toggle('is-in-player', shown);
+            playerCc.classList.toggle('is-on', prefGet('captions', true) !== false);
+            syncExpanded();
+        };
+        const adoptPlayerCc = () => {
+            const b = !playerCc && !destroyed && box.querySelector ? box.querySelector('.ov-player-cc') : null;
+            if (!b) return;
+            playerCc = b;
+            const names = ['aria-haspopup', 'aria-pressed', 'aria-expanded', 'aria-controls', 'data-ov-caption-options'];
+            playerCcState = { attrs: names.map((name) => [name, b.getAttribute(name)]), on: b.classList.contains('is-on') };
+            b.removeAttribute('aria-haspopup'); // a disclosure of ordinary buttons, not an ARIA menu
+            b.removeAttribute('aria-pressed');
+            b.setAttribute('aria-controls', menu.id);
+            b.setAttribute('data-ov-caption-options', '');
+            b.addEventListener('click', onPlayerCc, true);
+            b.addEventListener('ov-player-captions-request', onPlayerShortcut);
+            syncCc();
+            if (typeof root.MutationObserver === 'function') {
+                ccSync = new root.MutationObserver(syncCc);
+                ccSync.observe(b, { attributes: true, attributeFilter: ['hidden'] });
+            }
+        };
+        adoptPlayerCc();
+        if (!playerCc) { setTimeout(adoptPlayerCc, 0); if (video) video.addEventListener('loadedmetadata', adoptPlayerCc, { once: true }); }
+        const onDocClick = (e) => { if (!menu.hidden && !el.contains(e.target) && !(playerCc && playerCc.contains(e.target))) closeMenu(); };
+        const onKey = (e) => { if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); closeMenu(true); } };
         doc.addEventListener('click', onDocClick);
         doc.addEventListener('keydown', onKey);
 
@@ -258,6 +310,19 @@
                 doc.removeEventListener('click', onDocClick);
                 doc.removeEventListener('keydown', onKey);
                 if (offMenu) offMenu();
+                if (video) video.removeEventListener('loadedmetadata', adoptPlayerCc);
+                if (ccSync) { ccSync.disconnect(); ccSync = null; }
+                if (playerCc) {
+                    playerCc.removeEventListener('click', onPlayerCc, true);
+                    playerCc.removeEventListener('ov-player-captions-request', onPlayerShortcut);
+                    for (const [name, value] of playerCcState.attrs) {
+                        if (value === null) playerCc.removeAttribute(name);
+                        else playerCc.setAttribute(name, value);
+                    }
+                    playerCc.classList.toggle('is-on', playerCcState.on);
+                    playerCc = null;
+                    playerCcState = null;
+                }
                 el.remove();
             },
         };
@@ -278,7 +343,7 @@
         }
         if (prefs && typeof prefs.on === 'function') {
             offMenu = prefs.on((k) => {
-                if (k === 'captions' || k === 'captionSize') { lastKey = ''; paint(); }
+                if (k === 'captions' || k === 'captionSize') { lastKey = ''; paint(); syncCc(); }
                 if (k === 'captionLang') handle.setLanguage(prefs.get('captionLang'));
             });
         }
