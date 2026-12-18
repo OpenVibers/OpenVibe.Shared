@@ -9,7 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const h = require('../browser-harness');
-const { fixture } = require('./helpers/wallet-fixture');
+const { fixture, openWalletPage } = require('./helpers/wallet-fixture');
 const { BUILTIN_THEMES } = require('../builtin-themes');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('wallet-theme-lines-chrome: skipped'); process.exit(0); }
 
@@ -21,7 +21,7 @@ const lum = (rgb) => {
 };
 
 async function lines(browser, base, id) {
-    const p = await h.openPage(browser, await browser.newContext(), { width: 960, height: 900 });
+    const p = await openWalletPage(browser, await browser.newContext(), { width: 960, height: 900 });
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     await p.goto(base, { maxMs: 5000 });
     await p.evaluate(`(() => { const v = ${JSON.stringify(theme(id).variables)}; for (const k in v) document.documentElement.style.setProperty(k, v[k]); return 1; })()`);
