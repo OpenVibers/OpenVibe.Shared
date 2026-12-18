@@ -66,6 +66,12 @@ const server = http.createServer((req, res) => {
             time: (r.querySelector('.meta span[title]:not(.count)') || {}).textContent || null,
             since: /^since /.test(((r.querySelector('.meta .since') || {}).textContent) || ''),
             resolvedChip: !!r.querySelector('.meta .resolved'), mutedChip: !!r.querySelector('.meta .muted-chip'),
+            resolvedContrast: (() => { const chip = r.querySelector('.meta .resolved'); if (!chip) return null;
+                const lum = (rgb) => { const nums = (String(rgb).match(/[0-9]+/g) || []).slice(0, 3).map(Number); if (nums.length < 3) return null; const m = nums.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+                let bg = getComputedStyle(r).backgroundColor, node = r;
+                while ((bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent') && node.parentElement) { node = node.parentElement; bg = getComputedStyle(node).backgroundColor; }
+                const a = lum(getComputedStyle(chip).color), b = lum(bg);
+                return a == null || b == null ? null : Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 10) / 10; })(),
             muteBtn: (r.querySelector('[data-row="mute"] > span') || {}).textContent || null,
             unmuteBtn: (r.querySelector('[data-row="unmute"] > span') || {}).textContent || null,
         }))`);
@@ -83,6 +89,7 @@ const server = http.createServer((req, res) => {
             ["Don't remind me", 'mute-action', null],
         ], `relative path resolves to the service origin, dismiss renders, evil/protocol-relative/javascript dropped: ${JSON.stringify(k1Acts)}`);
         assert.equal(byId.k2.resolved, true); assert.equal(byId.k2.resolvedChip, true);
+        assert.ok(byId.k2.resolvedContrast >= 4.5, `the Resolved label reads at ${byId.k2.resolvedContrast}:1 (no row opacity over text, 02:49)`);
         assert.equal(byId.k2.muteBtn, null, 'a resolved row offers no mute');
         assert.equal(byId.k3.muted, true); assert.equal(byId.k3.mutedChip, true);
         assert.equal(byId.k3.unmuteBtn, 'Unmute this alert');

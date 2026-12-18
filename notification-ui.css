@@ -452,7 +452,10 @@
             .openvibe-notif-item .meta, .openvibe-notif-item .title .count, .openvibe-notif-item .meta .count { font-size: 12px; }
             .openvibe-notif-dock .openvibe-nv-tabs button, .openvibe-notif-dock .ovn-bar-b { min-height: 44px; }
             /* M28: a keyed notice that updated in place, resolved, or muted by its key. */
-            .openvibe-notif-item.is-resolved .ovn-row { opacity: .72; }
+            /* Settled, without dimming text: row opacity multiplied into the 12px Resolved
+               label and dropped it under 4.5:1 in the light themes (02:49). A faint
+               ground tint carries the settled read instead. */
+            .openvibe-notif-item.is-resolved { background: color-mix(in srgb, var(--text-secondary, #b6b6c0) 7%, transparent); }
             .openvibe-notif-item.is-muted .ovn-row { opacity: .8; }
             .openvibe-notif-item .meta .muted-chip { font-weight: 700; color: var(--text-secondary, #b6b6c0); }
             .openvibe-notif-item .meta .resolved { font-weight: 750; color: var(--success-text, #4ade80); }
