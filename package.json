@@ -221,7 +221,7 @@
     "docs/vibes-pay.md"
   ],
   "scripts": {
-    "test": "node test/run.js",
+    "test": "node test/run.js && node scripts/navbar-gap-report.js",
     "audit:page-end": "node scripts/audit-page-end.js",
     "create-site": "node scripts/create-site.js",
     "size": "node scripts/size-report.js",
