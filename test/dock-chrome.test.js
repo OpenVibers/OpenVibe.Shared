@@ -628,15 +628,18 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             // and prove the stale Watch action ran only once.
             await p.evaluate(`window.__opens = 0; const prevOpen = window.open; window.open = (u) => { window.__opens++; window.__opened = u; return null; };`);
             await p.evaluate(`window.__box = [...document.querySelectorAll('.ovp')].reverse().find((b) => ((b.querySelector('.ovp-title') || {}).textContent || '') === 'newname');`);
+            // Both clicks run in ONE evaluation (follow-up): the second is guaranteed
+            // to land inside the close animation, never after detach/reopen races.
             const inertState = await p.evaluate(`(() => {
                 const box = window.__box;
                 const row = box && box.querySelector('.ovp-row[data-id="watch"]');
-                if (!row) return { inert: false, pe: '', opens: window.__opens };
+                if (!row) return { inert: false, pe: '', opens: window.__opens, opensAfterSecond: window.__opens };
                 row.click();
-                return { inert: box.hasAttribute('inert'), pe: getComputedStyle(box).pointerEvents, opens: window.__opens };
+                const mid = { inert: box.hasAttribute('inert'), pe: getComputedStyle(box).pointerEvents, opens: window.__opens };
+                row.click();
+                return { ...mid, opensAfterSecond: window.__opens };
             })()`);
-            assert.ok(inertState.inert && inertState.pe === 'none' && inertState.opens === 1, `the closing picker is inert immediately and the first pick ran (${JSON.stringify(inertState)})`);
-            await p.evaluate(`(() => { const row = window.__box && window.__box.querySelector('.ovp-row[data-id="watch"]'); if (row) row.click(); })()`);
+            assert.ok(inertState.inert && inertState.pe === 'none' && inertState.opens === 1 && inertState.opensAfterSecond === 1, `the closing picker is inert immediately and the click during closing picked nothing (${JSON.stringify(inertState)})`);
             await until(p, `window.__box && !window.__box.isConnected`, 'the closing picker detaches');
             const opensNow = await p.evaluate(`window.__opens`); assert.strictEqual(opensNow, 1, `the Watch row opened once; the click during closing picked nothing (got ${opensNow})`);
             // A picker already OPEN when the next rename folds closes (04:08) rather than
