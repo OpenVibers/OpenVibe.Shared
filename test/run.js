@@ -15,5 +15,4 @@
 'use strict';
 // A headless-Chrome file that fails is run once more (a slow runner, not a wrong page); the summary names any that
 // needed it. 90 s, not 60: dock-chrome takes ~57 s on a macos runner (2026-11-10), so 60 killed a healthy test.
-// Chrome files: one at a time on a small machine, 2-3 at once on a big one (serialParallel 'auto', 12-18).
-require('../test-runner').main({ dir: __dirname, timeoutMs: 90000, pad: 36, serial: /-chrome\.test\.js$/, serialParallel: 'auto', retry: /-chrome\.test\.js$/ });
+require('../test-runner').main({ dir: __dirname, timeoutMs: 90000, pad: 36, serial: /-chrome\.test\.js$/, retry: /-chrome\.test\.js$/ });

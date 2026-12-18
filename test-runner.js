@@ -55,17 +55,11 @@ function resolveParallel(parallel) {
     return Math.max(1, Math.min(4, cpus - 1));
 }
 
-/**
- * How many of the `serial` files (the headless-Chrome ones) run at once (12-18): OV_SERIAL_PARALLEL wins (1..8), then
- * the option: a number, or 'auto' = 3 on 16+ CPUs, 2 on 8+, else 1. Unset keeps them one at a time. Shared's 244 Chrome
- * files ran one at a time on 32-core forge runners: 26 of a 28-minute run.
- */
-function resolveSerialParallel(option, env = process.env, cpus = os.cpus().length) {
-    const fromEnv = Math.floor(Number(env.OV_SERIAL_PARALLEL));
-    if (Number.isFinite(fromEnv) && fromEnv >= 1) return Math.min(8, fromEnv);
-    if (option === 'auto') return cpus >= 16 ? 3 : cpus >= 8 ? 2 : 1;
-    const n = Math.floor(Number(option));
-    return Number.isFinite(n) && n >= 1 ? Math.min(8, n) : 1;
+// A runner may explicitly overlap serial files (usually Chrome). Don't infer slots from host CPUs:
+// an isolated job may have a smaller CPU quota or memory limit than the host.
+function resolveSerialParallel(env = process.env) {
+    const slots = Number(env.OV_SERIAL_PARALLEL);
+    return Number.isInteger(slots) && slots >= 1 ? Math.min(8, slots) : 1;
 }
 
 function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
@@ -156,7 +150,7 @@ async function run(opts = {}) {
         }
     }));
     // The serial files still run after the parallel ones (alone with each other), serialParallel at a time.
-    const serialParallel = resolveSerialParallel(opts.serialParallel, env);
+    const serialParallel = resolveSerialParallel(env);
     await Promise.all(Array.from({ length: Math.min(serialParallel, serial.length) }, async () => {
         while (serial.length) {
             const r = await runFile(serial.shift());
