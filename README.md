@@ -1246,6 +1246,11 @@ Node code, every export resolving, analytics privacy. The charter's two acceptan
 Community, Media, Tools and Sites consume pinned versions with no manual copies, and
 `openvibe.network/shared/*` keeps serving version-pinned files.
 
+Chrome tests run one at a time, after the other tests finish. On a CI runner with measured CPU and
+memory headroom, set `OV_SERIAL_PARALLEL=2` or `3` for that job to overlap Chrome tests. Unset it or
+set `OV_SERIAL_PARALLEL=1` to restore serial execution. The runner caps positive integer overrides at
+eight; invalid values leave it at one. It does not pick slots from host CPUs or enable this in CI.
+
 ## Security
 
 Reporting a vulnerability: [SECURITY.md](SECURITY.md). Shared's code runs on every site, so:
