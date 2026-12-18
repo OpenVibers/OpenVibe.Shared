@@ -1276,3 +1276,12 @@ The Locker browser core and the arrange core are generated from the pinned SDK r
 - openvibe-contracts: v0.467.0
 - openvibe-sdk: v0.216.0
 <!-- versions:end -->
+
+### Test input diagnostics
+
+Set `OV_TEST_CACHE_DIR` to collect optional per-test diagnostic records, or set
+`OV_TEST_CACHE=off` to turn recording off. `OV_TEST_CACHE=record` also runs every
+matching test. The records list observed local dependencies and the result of
+that execution. They do not capture every input, and no prior record can skip
+a test or count as a pass, locally or in CI. Existing dependency/install caches
+are separate and unchanged.
