@@ -34,7 +34,7 @@ const FILES = ['ov-upload.js', 'ov-related.js', 'ov-mark.js', 'ov-glyphs.js', 'o
     // 2026-11-10: soft pages (intent prefetch, cross-document view transitions); not loaded by navbar.js yet.
     'soft.js',
     // 4.224.0: Vibe's runs in the menu, and the one composer they write with.
-    'ov-run.js', 'ov-composer.js',
+    'ov-run.js', 'ov-composer.js', 'ov-timeline.js',
     // 4.244.0 (§Z.3): what people wear on their names (items.js; items.css), loaded by the navbar the first time a page
     // draws a name that carries a subject.
     'items.js', 'items.css',
@@ -120,7 +120,9 @@ const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'the
     'ui.js': { name: 'CSS_REV', files: ['ui.css'] },
     'user-card.js': { name: 'CSS_REV', files: ['user-card.css'] },
     'vibes-pay.js': { name: 'CSS_REV', files: ['vibes-pay.css'] },
-    'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] } };
+    'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
+    'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
+    'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {

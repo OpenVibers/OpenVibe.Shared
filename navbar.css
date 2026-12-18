@@ -4,9 +4,12 @@
                 position: fixed; left: 8px; top: 8px; z-index: 2147483646; padding: 10px 16px; border-radius: 10px;
                 background: var(--accent, #3b82f6); color: var(--on-accent, #fff); text-decoration: none;
                 font: 600 14px/1.2 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-                transform: translateY(calc(-100% - 16px)); transition: transform .15s ease;
+                transform: translateY(calc(-100% - 16px)); opacity: 0; pointer-events: none;
             }
-            .ovnav-skip:focus, .ovnav-skip:focus-visible { transform: none; outline: 2px solid var(--text-primary, #fff); outline-offset: 2px; }
+            /* Only a keyboard brings it out, and only then does it move (4.463.0, the owner: "buttons do weird crap like this in
+               the top left"): it used to slide out of view on every page load, and showed on a mouse click's focus too. */
+            .ovnav-skip:focus-visible { transform: none; opacity: 1; pointer-events: auto; transition: transform .15s ease, opacity .15s ease;
+                outline: 2px solid var(--text-primary, #fff); outline-offset: 2px; }
             html[data-ov-motion="off"] .ovnav-skip { transition: none; }
             /* The main the bar made focusable for the skip: no ring around the whole page when it takes focus. */
             [data-ovnav-skip-target]:focus { outline: none; }
@@ -42,6 +45,11 @@
             .openvibe-navbar.ovnav-top { background-color: transparent; border-bottom-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
             /* The bar is sticky, but a #navbar-mount wrapper exactly its height gave it no room to stick in: the wrapper sticks. */
             #navbar-mount { position: sticky; top: 0; z-index: 10000; }
+            /* An anchored menu panel starts under the bar; keep the bar and its dropdowns above the panel's scrim while it
+               is open on a computer, so More, chips and the account menu draw above it and stay clickable. Phones use a full sheet. */
+            @media (min-width: 641px) {
+                body:has(.ovs.is-open.ovs-anchored) .openvibe-navbar, body:has(.ovs.is-open.ovs-anchored) #navbar-mount { z-index: 10021; }
+            }
             body.ov-nav-overlay .openvibe-navbar.ovnav-top::before { opacity: 1; }
             /* In-page links stop below the bar (4.429.0, note #758); a site's own value wins. */
             :where(html) { scroll-padding-top: calc(var(--ovnav-h, 56px) + 12px); }
@@ -126,7 +134,9 @@
                gets a clear ring, without moving anything (they were 22px and 30px tall). */
             @media (pointer: coarse) {
                 .openvibe-navbar .openvibe-navbar-brand .name a { padding-top: 14px; padding-bottom: 14px; margin-top: -11px; margin-bottom: -11px; }
-                .openvibe-navbar .openvibe-navbar-brand .name .b-tld { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; box-sizing: border-box; }
+                .openvibe-navbar .openvibe-navbar-brand .name .b-tld { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 44px; box-sizing: border-box; }
+                /* The word starts at the mark and the 44px target's spare width goes right (4.463.0, the owner: "the space between the OV
+                   logo and the label is inconsistent"): centred, "Live" sat 8.7px from the mark and "Community" 2px. */
                 .openvibe-navbar .openvibe-navbar-brand .flame { position: relative; }
                 .openvibe-navbar .openvibe-navbar-brand .flame::after { content: ''; position: absolute; inset: -8px -4px -8px -12px; }
                 .openvibe-navbar .openvibe-navbar-login, .openvibe-navbar .ovnav-burger, .openvibe-navbar .ovnav-orb { position: relative; }
@@ -171,7 +181,7 @@
             /* 4.119.0: the featured link's phone button */
             .openvibe-navbar .ovnav-featured-phone { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: none; width: 38px; height: 38px; border-radius: 999px; align-items: center; justify-content: center; flex: none; color: var(--accent-light, #60a5fa); background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 35%, transparent); }
             .openvibe-navbar .ovnav-featured-phone::after { content: ''; position: absolute; inset: -5px; }
-            .openvibe-navbar .ovnav-featured-phone :is(.ovnav-ic),.openvibe-navbar .ovnav-featured-phone :is(svg),.openvibe-navbar .ovnav-featured-phone :is(i) { width: 17px; height: 17px; font-size: 16px; }
+            .openvibe-navbar .ovnav-featured-phone :is(.ovnav-ic, svg, i) { width: 17px; height: 17px; font-size: 16px; }
             .openvibe-navbar .ovnav-featured-phone:focus-visible { outline: 2px solid var(--accent-light, #60a5fa); outline-offset: 2px; }
             .openvibe-navbar .ovnav-burger { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: none; width: 38px; height: 38px; border-radius: 11px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; flex: none; }
             .openvibe-navbar .ovnav-burger span { display: block; width: 18px; height: 2px; border-radius: 2px; background: currentColor; transition: transform .2s, opacity .2s; }
@@ -304,8 +314,8 @@
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .b-core,
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .b-dot { display: none; }
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand .b-tag { display: none; }
-                /* Only the site's word beside the mark (4.437.0, the owner on Live: "move closer to OV logo"): 2 px, not 9. */
-                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand { gap: 2px; }
+                /* Only the site's word beside the mark (4.437.0, the owner on Live: "move closer to OV logo"): one even 6 px gap, not 9. */
+                .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand { gap: 6px; } .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .name { font-size: 19px; }
                 .openvibe-navbar[data-compact="auto"] .openvibe-navbar-brand:not(.has-sub):not(.joined):not(.own-core) .ovnav-brand .flame { padding-right: 0; }
             }
             .openvibe-navbar-links a .icon { margin-right: 5px; opacity: .8; }
@@ -324,6 +334,8 @@
             .openvibe-navbar-links > *, .openvibe-navbar-right { flex: none; white-space: nowrap; }
             @media (min-width: 861px) { .openvibe-navbar .openvibe-navbar-brand { flex: none; } }
             .openvibe-navbar-links > .ovnav-out { display: none; }
+            .openvibe-navbar-links > .ovnav-mi { display: contents; }
+            .openvibe-navbar-links > .ovnav-mi.ovnav-out { display: none; }
             .openvibe-navbar-links a {
                 display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px;
                 padding: 0 13px; border-radius: 12px; font-size: 14.5px; font-weight: 600; letter-spacing: -.005em; line-height: 1;
@@ -631,7 +643,7 @@
             /* No square tap flash: a slight press (scale composes with transforms) and one accent focus ring, at zero specificity. */
             .openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer { -webkit-tap-highlight-color: transparent; }
             :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a):not(:disabled):active, :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(button):not(:disabled):active, :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([role="button"]):not(:disabled):active { scale: .96; }
-            :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a):focus-visible,:where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(button):focus-visible,:where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([role="button"]):focus-visible,:where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([tabindex]:not([tabindex="-1"])):focus-visible {
+            :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a, button, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
                 outline: 2px solid var(--accent-light, var(--accent, #3b82f6)); outline-offset: 2px;
             }
             html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a):not(:disabled):active, html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(button):not(:disabled):active, html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([role="button"]):not(:disabled):active{scale: none;opacity: .82}
@@ -660,5 +672,5 @@
             :where(p, dd, blockquote, figcaption, label, small, .ov-prose, .prose, .markdown-body) :where(a[href]:not([class])):not(:where(nav, menu, [role="navigation"], [role="menu"], [role="tablist"], .openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer, .ovf, .ovs, .ovfd) *):active { background-size: 100% 2px, 100% 1px, 100% 100%; transition-duration: .12s; }
             html[data-ov-motion=off] :where(p, dd, blockquote, figcaption, label, small, .ov-prose, .prose, .markdown-body) :where(a[href]:not([class])):not(:where(nav, menu, [role="navigation"], [role="menu"], [role="tablist"], .openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer, .ovf, .ovs, .ovfd) *) { transition: none; }
             @media (forced-colors: active) { :where(p, dd, blockquote, figcaption, label, small, .ov-prose, .prose, .markdown-body) a[href]:not([class]):not(:where(nav, menu, [role="navigation"], [role="menu"], [role="tablist"], .openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer, .ovf, .ovs, .ovfd) *) { text-decoration: underline; background-image: none; } }
-        
+
 :where(html:not([data-ov-forms="off"])) [data-ov-field="inner"]{border-color:transparent!important}:where(html:not([data-ov-forms="off"])) :is([data-ov-field="inner"]):focus-visible,:where(html:not([data-ov-forms="off"])) :is([data-ov-field="bare"]):focus-visible{outline:none!important;box-shadow:none!important}:where(html:not([data-ov-forms="off"])) [data-ov-fieldbox]:focus-within{border-color:var(--accent,#3b82f6)}:where(html:not([data-ov-forms="off"])) [data-ov-field="own"]:focus-visible{outline-offset:0!important}

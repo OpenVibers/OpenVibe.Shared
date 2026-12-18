@@ -13,7 +13,9 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('navbar-dd-escape-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const LINKS = [{ id: 'chat', label: 'Chat', href: '/chat', icon: 'fa-circle' }, { id: 'tasks', label: 'Tasks', href: '/tasks', icon: 'fa-circle' },
-    { id: 'run', label: 'Run locally', href: '/run', icon: 'fa-circle', more: true }, { id: 'docs', label: 'Docs', href: '/docs', icon: 'fa-circle', more: true }];
+    { id: 'run', label: 'Run locally', href: '/run', icon: 'fa-circle', more: true }, { id: 'docs', label: 'Docs', href: '/docs', icon: 'fa-circle', more: true },
+    // Since 4.463.0 a site's More links sit in the bar while they fit: enough of them that they do not, so More is there.
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `extra${i}`, label: `Another place with a long name ${i + 1}`, href: `/extra/${i}`, icon: 'fa-circle', more: true }))];
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bar</title></head><body style="margin:0;min-height:120vh">
 <script>const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b, text: async () => JSON.stringify(b) });
   window.fetch = (u) => { const s = String(u); if (s.includes('/api/frame?')) return J({ nav: [], groups: [], soon: [], footer: {} }); return J({}, false, 404); };</script>

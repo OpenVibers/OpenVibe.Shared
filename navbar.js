@@ -93,9 +93,13 @@
     // The glyphs the navbar draws itself: [0, line, solid], OpenVibe glyphs on a 24-unit grid. The rest of the set is nav-icons.js.
     const NAV_ICONS = {
         'fa-bell': [0, '<path d="M12 3.5a1 1 0 0 1 1 1v0.5a5.5 5.5 0 0 1 4 5.5v3.5c0 1 0.5 1.5 1 2.5l1 1a1 1 0 0 1-0.5 1.5H5.5a1 1 0 0 1-0.5-1.5l1-1c0.5-0.5 1-1.5 1-2v-3.5a5.5 5.5 0 0 1 4-5v-0.5A1 1 0 0 1 12 3.5ZM10 19a2 2 0 0 0 4 0"/>', '<path d="M12 2.5a1.5 1.5 0 0 1 1.5 1.5v0.5a6 6 0 0 1 4.5 5.5v3.5c0 1 0.5 1.5 1 2l1 1a1 1 0 0 1-0.5 2H5a1 1 0 0 1-0.5-2l1-1c0.5-0.5 1-1.5 1-2v-3.5a6 6 0 0 1 4.5-5.5v-0.5A1.5 1.5 0 0 1 12 2.5ZM9.5 19h5a2.5 2.5 0 0 1-5 0Z"/>'],
+        'fa-book': [0, '<path d="M5 5.5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2Z"/><path d="M5 18.5V5.5"/>', '<path d="M4.5 5A2.5 2.5 0 0 1 7 2.5h12v14.5H7a2.5 2.5 0 0 0-2.5 2.5Z"/><path class="ln" d="M7 20h11"/>'],
         'fa-clock-rotate-left': [0, '<path d="M4 12a8.5 8.5 0 1 0 2.5-6L4 8.5M4 4v4h4"/><path d="M12 8v4.5l3 2"/>', '<path d="M6 6A9 9 0 1 1 3 12h3a6 6 0 1 0 2-4.5ZM2.5 2.5v7h7ZM11 8h2v3.5l2.5 1.5l-1 2l-4-2.5Z"/>'],
         'fa-coins': [0, '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9c-0.5-1-1.5-1-2.5-1-1.5 0-2.5 1-2.5 2s1 1.5 2.5 2 2.5 1 2.5 2-1 2-2.5 2c-1 0-2-0.5-2.5-1M12 6.5v11"/>', '<path fill-rule="evenodd" d="M13 2.5a9.5 9.5 0 1 0 0 18.5a9.5 9.5 0 0 0 0-18.5ZM12 6h2v1c1 0 2 1 2.5 1.5l-1.5 1c-0.5-0.5-1-1-2-1c-1 0-1.5 0.5-1.5 1s0.5 1 2 1c2 0.5 3.5 1 3.5 3c0 1.5-1 2.5-3 3V18h-2v-1.5c-1 0-2.5-1-3-2l1.5-1c0.5 0.5 1 1 2 1c1 0 1.5-0.5 1.5-1s-0.5-1-2-1c-1.5-0.5-3.5-1-3.5-3c0-1.5 1-2.5 2.5-2.5Z"/>'],
+        'fa-comments': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 3h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 22Z"/>'],
+        'fa-house': [0, '<path d="M3.5 10.5L12 3.5l8.5 7.5v8.5a1 1 0 0 1-1 1h-4v-6.5h-6.5v6.5H4.5a1 1 0 0 1-1-1Z"/>', '<path d="M2.5 10.5L12 2.5l9.5 8v9.5a1 1 0 0 1-1 1h-5.5v-7h-5.5v7H4a1 1 0 0 1-1-1Z"/>'],
         'fa-id-card': [0, '<rect x="3.7" y="5.5" width="16.7" height="13" rx="1.9"/><circle cx="9.2" cy="11" r="1.9"/><path d="M6.5 15.5c0.5-1.5 1.5-2 3-2s2.5 1 3 2M15 10h3M15 13.5h3"/>', '<path fill-rule="evenodd" d="M5 4.5h14.5a2.5 2.5 0 0 1 2.5 2.5v10.5a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 17V7A2.5 2.5 0 0 1 5 4.5Zm4 4a2 2 0 1 0 0 4.5a2 2 0 0 0 0-4.5Zm-3 7.5h6.5c-0.5-1.5-2-2.5-3-2.5s-2.5 1-3 2.5Zm9-7v1.5h4V9.5Zm0 3.5v1.5h4v-1.5Z"/>'],
+        'fa-list-check': [0, '<path d="M9.5 5.5h11M9.5 12h11M9.5 18h11"/><path d="M3.5 5.5l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>', '<path fill-rule="evenodd" d="M3 4h5v5H3Zm1 2.5l1-1l1 1l1.5-1.5l1 1l-2.5 2.5ZM3 9.5h5v5H3Zm1 2.5l1-1l1 1l1.5-1.5l1 1l-2.5 2.5ZM3 15h5v5H3Zm1 2.5l1-1l1 1l1.5-1.5l1 1l-2.5 2.5Z"/><path class="ln" d="M10.5 6.5H20.5M10.5 12H20.5M10.5 17.5H20.5"/>'],
         'fa-palette': [0, '<path d="M12 4a8.5 8.5 0 1 0 0 17c1 0 1.5-1 1.5-1.5c0-1-1-1.5-1-2.5s1-1.5 2-1.5H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7 17 4 12 4Z"/><circle cx="8" cy="11.4" r="1.1"/><circle cx="10.3" cy="7.9" r="1.1"/><circle cx="14.5" cy="7.9" r="1.1"/>', '<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19c1.5 0 2-1 2-2c0-1-1-1.5-1-2.5s1-1.5 2-1.5H17.5a4.5 4.5 0 0 0 4.5-4.5C21.5 6.5 17.5 2.5 12 2.5ZM8 9.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Zm2.5-3.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Zm4.5 0a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Z"/>'],
         'fa-people-group': [0, '<circle cx="9.2" cy="7.9" r="3"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5M15.5 5a3 3 0 0 1 0 6M17.5 14.5c2 0.5 3 2.5 3 5"/>', '<circle cx="9.1" cy="7.1" r="3.5"/><path d="M2.5 19.5c0-3.5 3-6.5 6.5-6.5s6.5 2.5 6.5 6.5Z"/><circle cx="16.5" cy="6.6" r="2.8"/><path d="M16.5 12.5c3 0.5 4.5 2.5 4.5 6V19.5h-4.5c0-3-1-5-2.5-6.5Z"/>'],
         'fa-plus': [0, '<path d="M12 3.5v17M3.5 12h17"/>', ''],
@@ -104,17 +108,41 @@
         'fa-tower-broadcast': [0, '<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M6.5 6a8 8 0 0 0 0 12M17.5 6a8 8 0 0 1 0 12"/>', '<circle cx="12" cy="12" r="2.5"/><path class="ln" d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M6 6.5a8 8 0 0 0 0 11.5M18 6.5a8 8 0 0 1 0 11.5"/>'],
         'fa-user-secret': [0, '<circle cx="12" cy="7.4" r="3.8"/><path d="M4.5 20.5c0-4 3.5-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/>', '<circle cx="12" cy="6.7" r="4.5"/><path d="M3.5 21c0-4.5 4-8 8.5-8s8.5 3 8.5 8Z"/>'],
         'fa-wallet': [0, '<path d="M3.5 7A2.5 2.5 0 0 1 6 4H18.5v4M3.5 7V18a2 2 0 0 0 2 2h15V8.5H6A2.5 2.5 0 0 1 3.5 7Z"/><path d="M16 14h0"/>', '<path fill-rule="evenodd" d="M5.5 3H19v4.5h1.5a1 1 0 0 1 1 1v12.5H5a2.5 2.5 0 0 1-2.5-2.5V6a3 3 0 0 1 3-3Zm0 2a1 1 0 0 0 0 2h11V5ZM16.5 13a1.5 1.5 0 1 0 0 3a1.5 1.5 0 0 0 0-3Z"/>'],
+        'fa-wand-magic-sparkles': [0, '<path d="M3.5 20.5L14 10M12 8.5l3.5 3.5"/><path d="M18 3.5l1 2.5l2.5 1l-2.5 1l-1 2.5l-1-2.5l-2.5-1l2.5-1Z"/>', '<path class="ln" d="M3.5 20.5L14 10M12 8.5l3.5 3.5"/><path d="M18 3.5l1 2.5l2.5 1l-2.5 1l-1 2.5l-1-2.5l-2.5-1l2.5-1Z"/>'],
         'fa-chevron-down': [0, '<path d="M3.5 8l8.5 8.5l8.5-8.5"/>', ''],
         'fa-gear': [0, '<path d="M10.5 5.5L10.5 3.5A8.5 8.5 0 0 1 13.5 3.5L13.5 5.5A6.5 6.5 0 0 1 15.5 6.5L17 5A8.5 8.5 0 0 1 19 7L17.5 8.5A6.5 6.5 0 0 1 18.5 10.5L20.5 10.5A8.5 8.5 0 0 1 20.5 13.5L18.5 13.5A6.5 6.5 0 0 1 17.5 15.5L19 17A8.5 8.5 0 0 1 17 19L15.5 17.5A6.5 6.5 0 0 1 13.5 18.5L13.5 20.5A8.5 8.5 0 0 1 10.5 20.5L10.5 18.5A6.5 6.5 0 0 1 8.5 17.5L7 19A8.5 8.5 0 0 1 5 17L6.5 15.5A6.5 6.5 0 0 1 5.5 13.5L3.5 13.5A8.5 8.5 0 0 1 3.5 10.5L5.5 10.5A6.5 6.5 0 0 1 6.5 8.5L5 7A8.5 8.5 0 0 1 7 5L8.5 6.5A6.5 6.5 0 0 1 10.5 5.5Z"/><circle cx="12" cy="12" r="2.4"/>', '<path fill-rule="evenodd" d="M10 5L10.5 2.5A9.5 9.5 0 0 1 13.5 2.5L14 5A7.5 7.5 0 0 1 16 5.5L17.5 4.5A9.5 9.5 0 0 1 19.5 6.5L18.5 8A7.5 7.5 0 0 1 19 10L21.5 10.5A9.5 9.5 0 0 1 21.5 13.5L19 14A7.5 7.5 0 0 1 18.5 16L19.5 17.5A9.5 9.5 0 0 1 17.5 19.5L16 18.5A7.5 7.5 0 0 1 14 19L13.5 21.5A9.5 9.5 0 0 1 10.5 21.5L10 19A7.5 7.5 0 0 1 8 18.5L6.5 19.5A9.5 9.5 0 0 1 4.5 17.5L5.5 16A7.5 7.5 0 0 1 5 14L2.5 13.5A9.5 9.5 0 0 1 2.5 10.5L5 10A7.5 7.5 0 0 1 5.5 8L4.5 6.5A9.5 9.5 0 0 1 6.5 4.5L8 5.5A7.5 7.5 0 0 1 10 5ZM14.5 12A2.5 2.5 0 1 0 9.5 12A2.5 2.5 0 1 0 14.5 12Z"/>'],
         'fa-circle-half-stroke': [0, '<circle cx="11.7" cy="12" r="8.4"/><path d="M11.5 3.5v16.5M11.5 8h6.5M11.5 12h8.5M11.5 16h6.5"/>', '<path fill-rule="evenodd" d="M12.5 2.5a9.5 9.5 0 1 0 0 18.5a9.5 9.5 0 0 0 0-18.5Zm0 2a7 7 0 0 1 0 14.5Z"/>'],
         'fa-moon': [0, '<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"/>', '<path d="M21.5 14.5A9.5 9.5 0 1 1 9.5 2.5a8 8 0 0 0 12.5 12.5Z"/>'],
         'fa-sun': [0, '<circle cx="11.9" cy="11.9" r="3.4"/><path d="M12 3.5v2M12 18.5v2M6 6l1 1M16.5 16.5l1 1M3.5 12h2M18.5 12h2M6 18l1-1M16.5 7l1-1"/>', '<circle cx="12" cy="12" r="3.8"/><path class="ln" d="M12 4v1.5M12 18.5v1.5M6.5 6l1 1M17 17L18 18M4 12h1.5M18.5 12h1.5M6.5 18l1-1M17 7L18 6"/>'],
+        'fa-clock': [0, '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', '<path fill-rule="evenodd" d="M13 2.5a9.5 9.5 0 1 0 0 18.5a9.5 9.5 0 0 0 0-18.5ZM12 6.5h2.5v5l3.5 2l-1 2l-4.5-2.5Z"/>'],
         'fa-star': [0, '<path d="M12 4L14.5 9.5L20.5 10L16 14L17 20L12 17L7 20L8 14L3.5 10L9.5 9.5Z"/>', '<path d="M12 3L15 9L21.5 10L16.5 14.5L18 21L12 17.5L6 21L7.5 14.5L2.5 10L9 9Z"/>'],
+        'fa-heart': [0, '<path d="M12 20.5C12 20.5 3.5 15 3.5 8.5A5 5 0 0 1 12 5.5A5 5 0 0 1 20.5 8.5C20.5 15 12 20.5 12 20.5Z"/>', '<path d="M12 21.5C12 21.5 2.5 15.5 2.5 8A5.5 5.5 0 0 1 12 4.5A5.5 5.5 0 0 1 21.5 8C21.5 15.5 12 21.5 12 21.5Z"/>'],
+        'fa-play': [0, '<path d="M5.5 3.5v17l13.5-8.5Z"/>', '<path d="M5 3.5v17a1 1 0 0 0 1.5 1l13-8.5a1 1 0 0 0 0-1.5L6.5 2.5a1 1 0 0 0-1.5 1Z"/>'],
+        'fa-circle-info': [0, '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h0"/>', '<path fill-rule="evenodd" d="M13 2.5a9.5 9.5 0 1 0 0 18.5a9.5 9.5 0 0 0 0-18.5ZM11.5 10.5h2.5V17h-2.5ZM13 6.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3Z"/>'],
+        'fa-globe': [0, '<circle cx="11.9" cy="11.9" r="8.3"/><path d="M3.5 12h16.5M12 3.5c2.5 2.5 2.5 14 0 16.5M12 3.5c-2.5 2.5-2.5 14 0 16.5"/>', '<path d="M2.5 11A9.5 9.5 0 0 1 12 2.5a4.5 9.5 0 0 0-4.5 8.5ZM21.5 11A9.5 9.5 0 0 0 12 2.5a4.5 9.5 0 0 1 4.5 8.5ZM2.5 13A9.5 9.5 0 0 0 12 21.5a4.5 9.5 0 0 1-4.5-8.5ZM21.5 13A9.5 9.5 0 0 1 12 21.5a4.5 9.5 0 0 0 4.5-8.5ZM12 2.5a2.5 9.5 0 0 0-2.5 8.5h5.5A2.5 9.5 0 0 0 12 2.5ZM12 21.5a2.5 9.5 0 0 1-2.5-8.5h5.5A2.5 9.5 0 0 1 12 21.5Z"/>'],
+        'fa-code': [0, '<path d="M8 8l-4 4l4 4M16 8l4 4l-4 4M14 4.5l-4 15"/>', ''],
+        'fa-robot': [0, '<rect x="5.4" y="8.3" width="13.2" height="10.4" rx="2.8"/><path d="M12 4.5v4M9 13h0M15 13h0M9.5 16.5h4.5M3.5 13v2M20.5 13v2"/>', '<path fill-rule="evenodd" d="M8.5 8.5h7a3 3 0 0 1 3 3v4.5A3 3 0 0 1 15.5 19.5H8.5A3 3 0 0 1 5.5 16v-4.5A3 3 0 0 1 8.5 8.5Zm1 4a1 1 0 1 0 0 2.5a1 1 0 0 0 0-2.5Zm5 0a1 1 0 1 0 0 2.5a1 1 0 0 0 0-2.5ZM9.5 16v1.5h4.5v-1.5Z"/><path class="ln" d="M12 5.5v3.5M4 13v3M20 13v3"/>'],
+        'fa-photo-film': [0, '<rect x="3.5" y="4.4" width="17" height="15.1" rx="1.9"/><path d="M7.5 4.5v15M16.5 4.5v15M3.5 9h4.5M3.5 15h4.5M16.5 9H20.5M16.5 15H20.5"/>', '<path fill-rule="evenodd" d="M5 3.5h14.5a2.5 2.5 0 0 1 2.5 2.5v12.5a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 18V6A2.5 2.5 0 0 1 5 3.5Zm4 2v13h7V5.5ZM4.5 6v2h2V6Zm0 5v2h2v-2Zm0 5v2h2v-2Zm13-10v2h2V6Zm0 5v2h2v-2Zm0 5v2h2v-2Z"/>'],
+        'fa-comment-dots': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 3h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 22Z"/>'],
+        'fa-newspaper': [0, '<path d="M3.5 3.5h14v15a2 2 0 0 0 2 2H5.5a2 2 0 0 1-2-2Z"/><path d="M17.5 7.5h3v10.5a2 2 0 0 1-2 2M7 7.5h6.5M7 11.5h6.5M7 15h3.5"/>', '<path fill-rule="evenodd" d="M3 2.5h14v15a2 2 0 0 0 2 2H5A2 2 0 0 1 3 19ZM6.5 6.5h7v1.5H6.5Zm0 3.5h7v1.5H6.5Zm0 3.5h4v1.5H6.5Z"/><path class="ln" d="M17 7.5H20V18a2 2 0 0 1-2 2"/>'],
+        'fa-tag': [0, '<path d="M4 11V4h7.5l9.5 9.5l-7.5 7.5Z"/><circle cx="8" cy="8" r="1.2"/>', '<path fill-rule="evenodd" d="M3 3.5A1.5 1.5 0 0 1 4.5 3h7l10 10l-8.5 8.5L3 10.5Zm5 2.5a2 2 0 1 0 0 3.5a2 2 0 0 0 0-3.5Z"/>'],
+        'fa-bolt': [0, '<path d="M13.5 3.5L6 13h5.5l-1 7.5l7.5-9.5h-5.5Z"/>', '<path d="M14 2.5L5 13.5h6l-1 8l8.5-11h-6Z"/>'],
         'fa-brain': [0, '<path d="M9 4a3 3 0 0 0-3 3a3 3 0 0 0-2 5a3 3 0 0 0 2 5a3 3 0 0 0 5.5 1V6A2 2 0 0 0 9 4ZM15 4a3 3 0 0 1 3 3a3 3 0 0 1 2 5a3 3 0 0 1-2 5a3 3 0 0 1-5.5 1M12 6A2 2 0 0 1 15 4"/>', '<path d="M9 4a3 3 0 0 0-3 3a3 3 0 0 0-2 5.5a3 3 0 0 0 2 5a3 3 0 0 0 5.5 1.5V5.5A2.5 2.5 0 0 0 9 4Z"/><path d="M15 4a3 3 0 0 1 3 3a3 3 0 0 1 2 5.5a3 3 0 0 1-2 5a3 3 0 0 1-5.5 1.5V5.5A2.5 2.5 0 0 1 15 4Z"/>'],
+        'fa-microchip': [0, '<rect x="7.3" y="7.3" width="9.4" height="9.4" rx="1.4"/><path d="M10 3.5v4M14 3.5v4M10 16.5v4M14 16.5v4M3.5 10h4M3.5 14h4M16.5 10h4M16.5 14h4"/>', '<path fill-rule="evenodd" d="M8.5 7h7a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8.5a1.5 1.5 0 0 1-1.5-1.5V8.5a1.5 1.5 0 0 1 1.5-1.5Zm1.5 3v3.5h3.5v-3.5Z"/><path class="ln" d="M10 4v3M14 4v3M10 17V20M14 17V20M4 10h3M4 14h3M17 10H20M17 14H20"/>'],
+        'fa-location-dot': [0, '<path d="M12 20.5s-6-5.5-6-10.5a6 6 0 0 1 12.5 0C18 15 12 20.5 12 20.5Z"/><circle cx="12" cy="10" r="2.3"/>', '<path fill-rule="evenodd" d="M12 3a7 7 0 0 0-7 7c0 5.5 7 12 7 12s7-6.5 7-12A7 7 0 0 0 12 3Zm0 4.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0-5Z"/>'],
+        'fa-utensils': [0, '<path d="M8 4v6.5M6.5 4v4a2 2 0 0 0 3.5 0V4M8 10.5v10M17.5 21V4c-2 1-3 3.5-3 6.5v3H17.5"/>', '<path d="M4.5 3.5h1.5v4.5h0.5V3.5h1.5v4.5h0.5V3.5h1.5v5A3 3 0 0 1 8.5 11V21.5H6.5V11a3 3 0 0 1-2-2.5ZM19 21.5h-2.5v-7.5h-3V10.5c0-4 1.5-6.5 5-7.5Z"/>'],
+        'fa-earth-americas': [0, '<circle cx="11.9" cy="11.9" r="8.3"/><path d="M3.5 12h16.5M12 3.5c2.5 2.5 2.5 14 0 16.5M12 3.5c-2.5 2.5-2.5 14 0 16.5"/>', '<path d="M2.5 11A9.5 9.5 0 0 1 12 2.5a4.5 9.5 0 0 0-4.5 8.5ZM21.5 11A9.5 9.5 0 0 0 12 2.5a4.5 9.5 0 0 1 4.5 8.5ZM2.5 13A9.5 9.5 0 0 0 12 21.5a4.5 9.5 0 0 1-4.5-8.5ZM21.5 13A9.5 9.5 0 0 1 12 21.5a4.5 9.5 0 0 0 4.5-8.5ZM12 2.5a2.5 9.5 0 0 0-2.5 8.5h5.5A2.5 9.5 0 0 0 12 2.5ZM12 21.5a2.5 9.5 0 0 1-2.5-8.5h5.5A2.5 9.5 0 0 1 12 21.5Z"/>'],
+        'fa-hashtag': [0, '<path d="M5 9h15M4 15h15M10 3.5 8 20.5M16 3.5l-2 17"/>', ''],
+        'fa-inbox': [0, '<path d="M3.5 12.5L6 5h12l2.5 8V18a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1ZM3.5 12.5h4.5l1.5 2.5h4.5l1.5-2.5h4.5"/>', '<path fill-rule="evenodd" d="M2.5 12.5L5 3.5h13.5l2.5 9V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18ZM6.5 5.5L4.5 11.5h4l1.5 2.5h4.5l1.5-2.5h4L17.5 5.5Z"/>'],
+        'fa-folder': [0, '<path d="M4 7.5a2 2 0 0 1 2-2h3.5l2 2h7.5a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/>', '<path d="M2.5 6.5a2 2 0 0 1 2-2h4.5l2 2h8a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'],
+        'chat': [0, '<path d="M4 4.5h17v11.5H8l-4 4Z"/>', '<path d="M2.5 4.5A2 2 0 0 1 4.5 3h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.5L2.5 22Z"/>'],
+        'clipboard': [0, '<rect x="5.7" y="5" width="12.6" height="15.5" rx="1.9"/><path d="M9 5V3.5h6V5M9 11h6M9 14.5h4"/>', '<path fill-rule="evenodd" d="M7.5 4h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2ZM9 10v1.5h6v-1.5Zm0 4v1.5h4v-1.5Z"/><rect x="8.7" y="2.5" width="6.6" height="3.7" rx="1.2"/>'],
+        'zap': [0, '<path d="M13.5 3.5L6 13h5.5l-1 7.5l7.5-9.5h-5.5Z"/>', '<path d="M14 2.5L5 13.5h6l-1 8l8.5-11h-6Z"/>'],
+        'plus': [0, '<path d="M12 3.5v17M3.5 12h17"/>', ''],
     };
     // Every other glyph in nav-icons.js, by width (0: a 24-unit OpenVibe glyph), so its slot has its size before the path arrives.
     const NAV_ICONS_LAZY = {
-        0: 'fa-book fa-camera fa-comments fa-gamepad fa-gauge-high fa-hand-fist fa-house fa-link fa-list-check fa-network-wired fa-paste fa-people-arrows fa-scissors fa-screwdriver-wrench fa-shirt fa-text-height fa-user fa-video fa-wand-magic-sparkles fa-arrow-up-right-from-square fa-chevron-right fa-bars fa-xmark fa-magnifying-glass fa-file-pdf fa-arrow-down fa-arrow-right fa-clock fa-envelope fa-heart fa-play fa-circle-info fa-triangle-exclamation fa-check fa-globe fa-code fa-robot fa-photo-film fa-tower-cell fa-diagram-project fa-toolbox fa-comment-dots fa-money-bill-wave fa-crown fa-server fa-newspaper fa-tag fa-ticket fa-chart-line fa-pen-nib fa-key fa-plug fa-bolt fa-satellite-dish fa-microchip fa-circle-nodes fa-download fa-upload fa-image fa-music fa-file-lines fa-font fa-location-dot fa-lock fa-wave-square fa-map fa-utensils fa-user-shield fa-gauge fa-pen fa-earth-americas fa-hashtag fa-inbox fa-folder fa-puzzle-piece fa-shield fa-display fa-microphone fa-infinity fa-list fa-flag-checkered fa-tv fa-compass',
+        0: 'fa-camera fa-gamepad fa-gauge-high fa-hand-fist fa-link fa-network-wired fa-paste fa-people-arrows fa-scissors fa-screwdriver-wrench fa-shirt fa-text-height fa-user fa-video fa-arrow-up-right-from-square fa-chevron-right fa-bars fa-xmark fa-magnifying-glass fa-file-pdf fa-arrow-down fa-arrow-right fa-envelope fa-triangle-exclamation fa-check fa-tower-cell fa-diagram-project fa-toolbox fa-money-bill-wave fa-crown fa-server fa-ticket fa-chart-line fa-pen-nib fa-key fa-plug fa-satellite-dish fa-circle-nodes fa-download fa-upload fa-image fa-music fa-file-lines fa-font fa-lock fa-wave-square fa-map fa-user-shield fa-gauge fa-pen fa-puzzle-piece fa-shield fa-display fa-microphone fa-infinity fa-list fa-flag-checkered fa-tv fa-compass',
     };
     const NAV_ICONS_REV = '15a1def3a425';   // sha256(nav-icons.js), first 12 hex: its ?v= (cacheable forever)
     // END generated
@@ -123,6 +151,33 @@
     const _selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     let _lazyWidth = null;
     let _iconState = 0;     // 0 idle, 1 loading, 2 loaded, 3 unavailable
+    // The adopted nav-icons.js set and any glyphs the bar needed from ov-glyphs.js live on this device under this
+    // release's NAV_ICONS_REV, so the next page paints them on its first frame instead of waiting for the scripts.
+    const ICON_CACHE_KEY = `ov_nav_icons_${NAV_ICONS_REV}`;
+    const _barGlyphs = {};   // glyph name or "fa:<class>" → [line, solid]
+    const _barGlyphKeys = new Set();
+    let _adoptedSet = null, _iconCacheText = '', _iconCacheDirty = false;
+    function storeIconCache() {
+        try {
+            const body = JSON.stringify({ v: 1, icons: _adoptedSet, glyphs: _barGlyphs });
+            if (body !== _iconCacheText) { localStorage.setItem(ICON_CACHE_KEY, body); _iconCacheText = body; }
+            _iconCacheDirty = false;
+        } catch { /* storage off: the next page loads the set again */ }
+    }
+    function loadIconCache() {
+        try {
+            const raw = localStorage.getItem(ICON_CACHE_KEY);
+            if (!raw) return;
+            const o = JSON.parse(raw);
+            if (!o || typeof o !== 'object') return;
+            if (o.icons && typeof o.icons === 'object' && !Array.isArray(o.icons)) {
+                for (const k in o.icons) if (Array.isArray(o.icons[k]) && typeof o.icons[k][1] === 'string') NAV_ICONS[k] = o.icons[k];
+                _adoptedSet = o.icons; _iconCacheText = raw; _iconState = 2;
+            }
+            if (o.glyphs && typeof o.glyphs === 'object') for (const k in o.glyphs) { const g = o.glyphs[k]; if (Array.isArray(g) && typeof g[0] === 'string') _barGlyphs[k] = g; }
+        } catch { /* a bad or unavailable cache is ignored and the scripts load as before */ }
+    }
+    loadIconCache();
     // "Ask Vibe": the selected text (≤1000) and the page's address (≤400) into a new chat with Vibe.
     function selectedText() { try { const s = root.getSelection(); return s && !s.isCollapsed ? String(s).replace(/\s+/g, ' ').trim().slice(0, 1000) : ''; } catch { return ''; } }
     function askVibeHref(t) {
@@ -135,8 +190,9 @@
     }
     function adoptIcons() {
         const set = root.OpenVibeNavIcons;
-        if (!set || typeof set !== 'object') return false;
+        if (!set || typeof set !== 'object') return _iconState === 2;
         Object.assign(NAV_ICONS, set); _iconState = 2;
+        _adoptedSet = set; storeIconCache();
         return true;
     }
     /**
@@ -144,7 +200,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'acb91cacb197', 'ov-glyphs.js': 'fc41d0d5476c', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': 'f3ee4a459538', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': '133bc20245ba', 'dock.js': 'f27631bea52d', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'ef0c95cf4bab', 'notification-ui.js': '1e3b17dca58a', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'fe4914dca903', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'a6af41ec773f', 'sso-client.js': 'f574ac3331a5', 'overlay.js': 'bc7f2e2ad7ba', 'ov-home.js': '9b900fce8bf8', 'nav-slots.js': '007df880306d', 'ov-wallet.js': '568a80727a82', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '2f6692120c51', 'ov-tip.js': '280be95dd3a4', 'ov-arrange.js': '7423d261d0f0', 'soft.js': '546a095d9901', 'ov-run.js': '8a996c88674a', 'ov-composer.js': 'a65b947f283f', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'eaecfb820366', 'ov-session.js': '8507280ff8a3', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '90a9435e3c73' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'acb91cacb197', 'ov-glyphs.js': 'a1bb7a9e5ed6', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': 'f3ee4a459538', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': '2ab7980daf1d', 'ov-forms.css': 'a97d7f64dd94', 'ov-share.js': '573d744ddb31', 'ov-share.css': 'd609a71f611a', 'search.js': '133bc20245ba', 'dock.js': 'f27631bea52d', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'ef0c95cf4bab', 'notification-ui.js': '1e3b17dca58a', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'fe4914dca903', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': 'a6af41ec773f', 'sso-client.js': 'f574ac3331a5', 'overlay.js': 'bc7f2e2ad7ba', 'ov-home.js': '9b900fce8bf8', 'nav-slots.js': '007df880306d', 'ov-wallet.js': '568a80727a82', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '2f6692120c51', 'ov-tip.js': '280be95dd3a4', 'ov-arrange.js': '7423d261d0f0', 'soft.js': '546a095d9901', 'ov-run.js': '8a996c88674a', 'ov-composer.js': 'a65b947f283f', 'ov-timeline.js': '5db592670f8a', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'eaecfb820366', 'ov-session.js': '8507280ff8a3', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'bb3b05f9bb50' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -169,10 +225,39 @@
     // mutation only schedules one look 250 ms later, and the watch ends once the glyphs are loading.
     const GLYPH_ICONS = '[data-ov-icon],[data-ov-brand],i[class*="fa-"],span[class*="fa-"]';
     let glyphWatch = null;
-    function loadGlyphs() {
-        if (root.OVGlyphs || document.getElementById('ov-glyphs-loader') || document.querySelector('script[src*="/ov-glyphs.js"]')) return true;
-        if (!document.querySelector(GLYPH_ICONS)) return false;
-        try { const sc = document.createElement('script'); sc.id = 'ov-glyphs-loader'; sc.src = siblingV('ov-glyphs.js'); sc.async = true; document.head.appendChild(sc); } catch { /* */ }
+    function rawGlyphFor(G, key) {
+        let name = key.startsWith('fa:') ? null : key;
+        if (!name) for (const tok of key.slice(3).split(/\s+/)) { const g = tok.startsWith('fa-') && G.fromFa ? G.fromFa(tok) : null; if (g) { name = g; break; } }
+        return name && G.raw ? G.raw(name) : null;
+    }
+    function cachedGlyph(key) {
+        if (_barGlyphs[key]) return _barGlyphs[key];
+        const G = root.OVGlyphs, raw = G && typeof G.raw === 'function' ? rawGlyphFor(G, key) : null;
+        if (!raw) return null;
+        _barGlyphs[key] = raw; _iconCacheDirty = true;
+        return raw;
+    }
+    function captureBarGlyphs() {
+        const G = root.OVGlyphs;
+        if (!G || typeof G.raw !== 'function') return false;
+        for (const key of _barGlyphKeys) {
+            if (_barGlyphs[key]) continue;
+            const raw = rawGlyphFor(G, key);
+            if (raw) { _barGlyphs[key] = raw; _iconCacheDirty = true; }
+        }
+        if (_iconCacheDirty) storeIconCache();
+        return true;
+    }
+    function loadGlyphs(force = false) {
+        if (root.OVGlyphs) { captureBarGlyphs(); return true; }
+        const existing = document.getElementById('ov-glyphs-loader') || (document.querySelector && document.querySelector('script[src*="/ov-glyphs.js"]'));
+        if (existing) {
+            if (!existing.__ovCapture) { existing.__ovCapture = true; if (existing.addEventListener) existing.addEventListener('load', () => captureBarGlyphs(), { once: true }); }
+            if (root.OVGlyphs) captureBarGlyphs();
+            return true;
+        }
+        if (!force && (!document.querySelector || !document.querySelector(GLYPH_ICONS))) return false;
+        try { const sc = document.createElement('script'); sc.id = 'ov-glyphs-loader'; sc.src = siblingV('ov-glyphs.js'); sc.async = true; sc.onload = () => captureBarGlyphs(); document.head.appendChild(sc); } catch { /* */ }
         return true;
     }
     // 4.398.0 (12-11, the owner: "any other browser compatibility issues"): ov-compat.js on every page, early. Speech,
@@ -693,6 +778,15 @@
         if (_config.iconsUrl) return _config.iconsUrl;
         return `${sibling('nav-icons.js')}?v=${NAV_ICONS_REV}`;
     }
+    /** Start fetching nav-icons.js the moment the bar starts (before first paint), so its icons are ready sooner. */
+    function preloadIcons() {
+        try {
+            if (CRAWLER || _iconState || root.OpenVibeNavIcons || document.getElementById('ov-nav-icons-preload')) return;
+            if (typeof document.querySelector === 'function' && document.querySelector('script[src*="/nav-icons.js"]')) return;
+            const l = document.createElement('link'); l.id = 'ov-nav-icons-preload'; l.rel = 'preload'; l.as = 'script'; l.href = iconsUrl();
+            document.head.appendChild(l);
+        } catch { /* the loader still fetches it when an icon needs it */ }
+    }
     function iconSlots() {
         const out = new Set();
         [_navEl, typeof document !== 'undefined' ? document : null].forEach((r) => {
@@ -713,21 +807,14 @@
     }
     function loadIcons() {
         if (_iconState) return; _iconState = 1;
-        let started = false;
-        const start = () => {
-            if (started) return; started = true;
-            if (adoptIcons()) return fillIcons();
-            try {
-                const sc = document.createElement('script'); sc.id = 'ov-nav-icons-loader'; sc.src = iconsUrl(); sc.async = true;
-                try { sc.fetchPriority = 'low'; } catch { /* */ }
-                sc.onload = () => { if (adoptIcons()) fillIcons(); else iconsUnavailable(); };
-                sc.onerror = iconsUnavailable;
-                document.head.appendChild(sc);
-            } catch { iconsUnavailable(); }
-        };
-        // After first paint: the frame that shows the navbar goes out before the request does.
-        try { requestAnimationFrame(() => setTimeout(start, 0)); } catch { /* */ }
-        setTimeout(start, 300);     // background tabs get no animation frames
+        if (adoptIcons()) return fillIcons();
+        try {
+            const sc = document.createElement('script'); sc.id = 'ov-nav-icons-loader'; sc.src = iconsUrl(); sc.async = true;
+            try { sc.fetchPriority = 'low'; } catch { /* */ }
+            sc.onload = () => { if (adoptIcons()) fillIcons(); else iconsUnavailable(); };
+            sc.onerror = iconsUnavailable;
+            document.head.appendChild(sc);
+        } catch { iconsUnavailable(); }
     }
     // One hand in the bar (4.71.0; the owner, 2026-11-01: "both solid and border-line icons… weird"): every glyph the
     // OpenVibe set has is drawn from it (openvibe-shared/glyphs, the line drawing and, where there is one, the solid one);
@@ -740,8 +827,11 @@
         // Not one of the bar's own: an OpenVibe glyph by name (<i data-ov-icon>, drawn by ov-glyphs.js), or, while a
         // site still passes a Font Awesome name the bar's set lacks, that name for ov-glyphs.js to map (4.231.0).
         if (!key) {
-            const name = String(cls).trim();
-            if (/^[a-z][a-z0-9-]*$/.test(name) && !name.startsWith('fa-')) return `<i class="ovnav-ic" data-ov-icon="${escapeAttr(name)}" aria-hidden="true"></i>`;
+            const name = String(cls).trim(), gkey = /^[a-z][a-z0-9-]*$/.test(name) && !name.startsWith('fa-') ? name : `fa:${name}`;
+            const cached = cachedGlyph(gkey);
+            if (cached) return ovSvg([0, cached[0], cached[1] || '']);
+            _barGlyphKeys.add(gkey);
+            if (!gkey.startsWith('fa:')) return `<i class="ovnav-ic" data-ov-icon="${escapeAttr(name)}" aria-hidden="true"></i>`;
             return `<i class="fa-solid ${escapeAttr(cls)}"></i>`;
         }
         const g = NAV_ICONS[key] || (adoptIcons() ? NAV_ICONS[key] : null);
@@ -2430,7 +2520,7 @@
         nav.innerHTML = `
             ${brandHTML(brand)}
             <div class="openvibe-navbar-links">
-                ${links.filter(l => !l.more).map(l => linkHTML(l, false)).join('')}${links.some(l => l.more && !l.hidden) ? linkHTML({ id: 'ovnav-more', label: 'More', href: '#', children: links.filter(l => l.more) }, false) : ''}
+                ${links.filter(l => !l.more).map(l => linkHTML(l, false)).join('')}${links.filter(l => l.more && !l.hidden).map(l => `<span class="ovnav-mi">${linkHTML(l, false)}</span>`).join('')}${links.some(l => l.more && !l.hidden) ? linkHTML({ id: 'ovnav-more', label: 'More', href: '#', children: links.filter(l => l.more) }, false) : ''}
                 ${networkLinksHTML(links)}
                 ${u && u.role === 'admin' && _config.adminLink !== false && !flatLinks(links).some(l => l.id === 'admin') ? `<a href="https://openvibe.network/admin">${navIcon('fa-shield-halved')} Admin</a>` : ''}
             </div>
@@ -2444,6 +2534,8 @@
             </div>
             ${links.length ? `<div class="ovnav-drawer" id="openvibe-drawer" role="menu">${drawerOrder(links).map(l => linkHTML(l, true)).join('')}<div class="ovnav-drawer-net">${networkLinksHTML(links, true)}</div>${u ? '' : '<div class="ovnav-display" hidden></div>'}</div>` : ''}
         `;
+        if (_config.glyphs !== false && /data-ov-icon|fa-solid/.test(nav.innerHTML)) loadGlyphs(true);
+        if (_iconCacheDirty) storeIconCache();
         if (_config.className) String(_config.className).split(/\s+/).filter(Boolean).forEach(c => nav.classList.add(c));
         const who = u ? [u.id, u.username, u.avatar_url, u.role].map((v) => String(v == null ? '' : v)).join('|') : '';
         const sig = [nav.innerHTML, who, accounts.map((a) => a && a.id).join(','), _config.className || ''].join('\n');
@@ -2665,9 +2757,17 @@
     /** The OpenVibe menu (search.js, loaded on first use): search, every site and every tool. tab: 'you' | 'sites' | 'tools'. */
     function openSearch(q, tab, fromEl, section, door, extra) {
         // The orb that waves while the menu loads: the one pressed (the phone's menu button is an orb too, 4.148.0).
-        const orb = (fromEl && fromEl.classList && fromEl.classList.contains('ovnav-orb') ? fromEl : null) || (_navEl && _navEl.querySelector('#openvibe-search-btn'));
-        // The menu drops from the button that opened it (the orb, or the burger), under the bar.
-        const from = fromEl || orb;
+        // The visible one: on a desktop #openvibe-search-btn has no box (the burger is the menu's button there), and
+        // anchoring to it put the menu at x=0 (4.464.0).
+        const shown = (el) => !!(el && el.getBoundingClientRect && el.getBoundingClientRect().width > 0);
+        const orb = (fromEl && fromEl.classList && fromEl.classList.contains('ovnav-orb') ? fromEl : null)
+            || (_navEl && ['#openvibe-search-btn', '.ovnav-orb', '#openvibe-burger', '.ovnav-burger'].map((q) => _navEl.querySelector(q)).find(shown))
+            || (_navEl && _navEl.querySelector('#openvibe-search-btn'));
+        // The menu drops from the button that opened it when that button is in the bar (the orb, the burger, a bar link).
+        // Anything else (a page's own "Feed" button, a link in a card) opens it at its home by the orb, never under a
+        // page element on the other side of the screen (4.464.0, the owner: "it opens on the wrong side and is weird").
+        const inBar = !!(fromEl && _navEl && _navEl.contains && _navEl.contains(fromEl));
+        const from = (inBar ? fromEl : null) || orb;
         const anchor = () => {
             if (!_navEl || !from || !from.getBoundingClientRect) return null;
             const bar = _navEl.getBoundingClientRect(), at = from.getBoundingClientRect();
@@ -2739,7 +2839,16 @@
         const kids = Array.from(box.children);
         kids.forEach((k) => k.classList.remove('ovnav-out'));
         const more = (k) => !!(k.querySelector && k.querySelector('[data-link-id="ovnav-more"]'));
-        const order = kids.filter((k) => !more(k)).reverse().concat(kids.filter(more));
+        // A site's "More" links sit in the bar while they fit; only when they don't does "More" take them (4.463.0, the owner:
+        // "if more only has 1 link why even put it under more, especially when there is this much space").
+        const inline = kids.filter((k) => k.classList && k.classList.contains('ovnav-mi'));
+        if (inline.length) {
+            kids.filter(more).forEach((k) => k.classList.add('ovnav-out'));
+            if (nav.scrollWidth <= nav.clientWidth + 1) return;
+            inline.forEach((k) => k.classList.add('ovnav-out'));
+            kids.filter(more).forEach((k) => k.classList.remove('ovnav-out'));
+        }
+        const order = kids.filter((k) => !more(k) && !inline.includes(k)).reverse().concat(kids.filter(more));
         for (let i = 0; i < order.length && nav.scrollWidth > nav.clientWidth + 1; i += 1) order[i].classList.add('ovnav-out');
     }
     let _fitWatch = null, _fitSeen = null;
@@ -3014,6 +3123,7 @@
             // Balances and Messages on every site unless it says false or brings its own (4.130.0).
             if (opts.wallet === undefined) _config.wallet = true;
             if (opts.messages === undefined) _config.messages = { __default: true };
+            if (!CRAWLER) { preloadIcons(); loadIcons(); }
             injectStyles();
             if (!root.OVSurfaces && !document.getElementById('ov-surfaces-loader')) {
                 const sc = document.createElement('script'); sc.id = 'ov-surfaces-loader'; sc.src = siblingV('surfaces.js'); sc.async = true; document.head.appendChild(sc);

@@ -134,6 +134,9 @@
     ];
     const groupHref = (id) => `${NETWORK_URL}/sites#group-${encodeURIComponent(id)}`;
     const NETWORK = GROUP_LINKS.map(({ id, name }) => ({ id, name, url: groupHref(id), desc: '' }));
+    // The front door for agents (12-17, M19): people land on the HTML page; agents get the Markdown by the
+    // .md convention. Appended after the Frame's groups too (see buildHTML), not only here.
+    const AGENTS_LINK = { id: 'agents', name: 'For AI agents', url: `${NETWORK_URL}/agents`, desc: '' };
     // Tool subdomains have no site of their own; brandFor names them "<Sub>.OpenVibe.Tools".
     const TOOL_FAMILIES = new Set(['dev', 'net', 'img', 'audio', 'docs', 'text', 'yt']);
 
@@ -395,7 +398,7 @@
         // showed two when a site passed empty groups).
         const cols = (c.links || []).filter(group => group && String(group.heading || '').trim() && Array.isArray(group.items) && group.items.length)
             .map(group => fold(group.heading, group.heading, group.items.map(linkTag).join(''), group.items.length)).join('');
-        const networkLinks = network.slice(0, 8);
+        const networkLinks = [...network.filter((x) => x.id !== AGENTS_LINK.id).slice(0, 8), AGENTS_LINK];   // 8 groups, then the agents door (12-17, M19)
         // The family's pages first, the one you are on marked (4.416.0).
         const fam = typeof location !== 'undefined' ? familyOf(location.hostname) : null;
         const here = typeof location !== 'undefined' ? String((location.origin || '') + (location.pathname || '')).replace(/\/+$/, '') : '';

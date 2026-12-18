@@ -39,7 +39,10 @@ ${COLORS.map((c, i) => `<div class="case" id="c${i}" style="--accent:${c.accent}
 ${COLORS.map((c, i) => `OpenVibeHome.feed(document.getElementById('m${i}'), { frameBase: '/api/v1', siteLines: false });`).join('\n')}
 </script></body></html>`;
 const server = http.createServer((req, res) => {
-    if (req.url === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
+    const pathname = req.url.split('?')[0];
+    if (pathname === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
+    if (pathname === '/ov-home.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.css'))); }
+    if (pathname.startsWith('/shared/')) { const f = path.basename(pathname); const file = path.join(__dirname, '..', f); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': f.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(file)); } }
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(page);
 });
