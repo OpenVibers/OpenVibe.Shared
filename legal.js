@@ -177,7 +177,7 @@ function privacy(site) {
 function dmca(site) {
     const n = esc(site.name), host = esc(site.host);
     const S = [];
-    const position = has(site, 'tools') ? ` The tools here process material at a user's request and do not keep a library of it: uploads and results are deleted automatically within hours, and downloaders neither host nor index what they fetch. If the material you are concerned about lives on another platform, a notice to that platform removes it at the source.`
+    const position = has(site, 'tools') ? ` The tools here process material at a user's request and do not keep a library of it: uploads and results normally expire after one hour for visitors and 24 hours for signed-in users; results you have referenced are kept until you remove the reference, and results under a retention hold or whose media deletion is still failing are kept longer and retried by the pruner. Downloaders neither host nor index what they fetch. If the material you are concerned about lives on another platform, a notice to that platform removes it at the source.`
         : has(site, 'info') ? ` ${n} currently publishes only its own material and does not host uploads from the public.`
         : has(site, 'public') ? ` ${n} shows public information gathered from OpenVibe and other public sources and does not host uploads from the public. Material that lives on another OpenVibe site is removed through that site's notice process, which removes it here too.`
         : has(site, 'service') ? ` ${n} keeps what its users make for themselves, and most of it is private to them. A notice about something they chose to publish works as below.`
