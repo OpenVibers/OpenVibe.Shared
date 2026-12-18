@@ -38,10 +38,15 @@ ${COLORS.map((c, i) => `<div class="case" id="c${i}" style="--accent:${c.accent}
 <script>
 ${COLORS.map((c, i) => `OpenVibeHome.feed(document.getElementById('m${i}'), { frameBase: '/api/v1', siteLines: false });`).join('\n')}
 </script></body></html>`;
+let cssDelayMs = 0;
 const server = http.createServer((req, res) => {
     const pathname = req.url.split('?')[0];
     if (pathname === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
-    if (pathname === '/ov-home.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.css'))); }
+    if (pathname === '/ov-home.css') {
+        const sendCss = () => { res.writeHead(200, { 'Content-Type': 'text/css' }); res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.css'))); };
+        if (cssDelayMs) return setTimeout(sendCss, cssDelayMs);
+        return sendCss();
+    }
     if (pathname.startsWith('/shared/')) { const f = path.basename(pathname); const file = path.join(__dirname, '..', f); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': f.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(file)); } }
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(page);
@@ -68,7 +73,26 @@ const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (M
         }
         assert.strictEqual(got[0].ink, 'rgb(0, 0, 0)', 'light yellow gets near-black initials');
         assert.strictEqual(got[2].ink, 'rgb(255, 255, 255)', 'dark blue gets near-white initials');
-        console.log('feed-face-contrast-chrome: light yellow, mid grey and dark blue keep their background and get readable initials');
+
+        // A slow stylesheet: faces are drawn before ov-home.css arrives; when it loads, their ink is repainted so a
+        // light background still gets near-black initials and a dark one near-white, never white-on-light.
+        cssDelayMs = 450;
+        const slow = await h.openPage(browser, await browser.newContext(), { width: 540, height: 900 });
+        try {
+            await slow.goto(`http://127.0.0.1:${server.address().port}/?slow`, { maxMs: 6000 });
+            const waitSlow = async (expr, tries = 120) => { for (let n = 0; n < tries; n++) { if (await slow.evaluate(expr)) return true; await new Promise((ok) => setTimeout(ok, 50)); } return false; };
+            assert.ok(await waitSlow(`(() => { const f = [0, 1, 2].map((i) => document.querySelector('#m' + i + ' .ovfd-face')); return f.length === 3 && f.every((x) => x && x.textContent === 'A'); })()`), 'faces exist while the stylesheet is still loading');
+            assert.ok(await waitSlow(`(() => [0, 1, 2].every((i) => { const f = document.querySelector('#m' + i + ' .ovfd-face'); return f && f.style.color && getComputedStyle(f).backgroundColor !== 'rgba(0, 0, 0, 0)'; }))()`), 'the delayed stylesheet resolves backgrounds and repaints ink');
+            const slowGot = await slow.evaluate(`[0, 1, 2].map((i) => { const f = document.querySelector('#m' + i + ' .ovfd-face'); const cs = getComputedStyle(f); return { bg: cs.backgroundColor, ink: cs.color }; })`);
+            for (let i = 0; i < COLORS.length; i++) {
+                assert.strictEqual(slowGot[i].bg, COLORS[i].bg, `${COLORS[i].name}: delayed CSS keeps the background`);
+                assert.ok(contrast(slowGot[i].ink, slowGot[i].bg) >= 4.5, `${COLORS[i].name}: delayed CSS contrast ${contrast(slowGot[i].ink, slowGot[i].bg).toFixed(2)} is at least 4.5:1`);
+            }
+            assert.strictEqual(slowGot[0].ink, 'rgb(0, 0, 0)', 'slow light-yellow face gets near-black initials');
+        } finally {
+            await slow.close();
+        }
+        console.log('feed-face-contrast-chrome: light yellow, mid grey and dark blue keep their background and get readable initials, also after a delayed CSS load');
     } finally {
         await browser.close();
         server.close();

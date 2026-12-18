@@ -26,10 +26,18 @@
         d = d || (typeof document !== 'undefined' ? document : null);
         if (!d) return null;
         const have = d.getElementById(id);
-        if (have) return have;
+        if (have) {
+            if (!have.__ovInkLoad && typeof have.addEventListener === 'function') {
+                have.__ovInkLoad = 1;
+                have.addEventListener('load', () => repaintFaces());
+            }
+            return have;
+        }
         const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
         const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
         l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        l.__ovInkLoad = 1;
+        l.addEventListener('load', () => repaintFaces());
         (d.head || d.documentElement).appendChild(l);
         return l;
     }
@@ -1711,6 +1719,15 @@
         // The face is made before its card is in the page: read its resolved background once it is attached.
         const run = () => paintFaceInk(face);
         if (typeof Promise === 'function') Promise.resolve().then(() => { if (!run() && typeof setTimeout === 'function') setTimeout(run, 0); });
+    }
+    function repaintFaces() {
+        if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+        document.querySelectorAll('.ovfd-face').forEach((face) => { try { paintFaceInk(face); } catch { /* */ } });
+    }
+    // A slow stylesheet still resolves the face's background after the first paint: repaint when its link loads.
+    if (typeof root.addEventListener === 'function') {
+        root.addEventListener('load', repaintFaces);
+        if (root.document && typeof root.document.addEventListener === 'function') root.document.addEventListener('load', repaintFaces);
     }
     /** A face: the person's picture, else their initial; the site's icon on its hue when nobody is behind the card. */
     /** A face's picture; one that does not load becomes the name's first letter, never an empty ring (11-14). */
