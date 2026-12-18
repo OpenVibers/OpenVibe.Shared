@@ -5,6 +5,27 @@ const http = require('http');
 const root = path.resolve(__dirname, '../..');
 const id = (prefix, n) => `${prefix}_${String(n).padStart(26, '0')}`;
 const subject = id('usr', 1);
+const NETWORK_ORIGIN = 'https://openvibe.network';
+const avatarUrl = `${NETWORK_ORIGIN}/avatar/u/${subject}`;
+const avatarBody = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"><rect width="7" height="7" fill="#426"/></svg>').toString('base64');
+
+// Keep the real cross-origin image URL and CSP in the fixture, but never fetch the synthetic account's avatar from Network.
+async function openWalletPage(browser, context, options) {
+    const page = await require('../../browser-harness').openPage(browser, context, options);
+    const walletAvatarUrls = [];
+    page.on('Fetch.requestPaused', ({ requestId, request, resourceType }) => {
+        const url = new URL(request.url);
+        const match = url.origin + url.pathname === avatarUrl && request.method === 'GET' && resourceType === 'Image';
+        const done = match
+            ? page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [
+                { name: 'Content-Type', value: 'image/svg+xml' }, { name: 'Cache-Control', value: 'no-store' },
+            ], body: avatarBody }).then(() => { walletAvatarUrls.push(request.url); })
+            : page.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+        done.catch((err) => page.state.errors.push({ source: 'fixture', text: err.message, url: request.url }));
+    });
+    await page.send('Fetch.enable', { patterns: [{ urlPattern: `${NETWORK_ORIGIN}/avatar/*`, requestStage: 'Request' }] });
+    return { ...page, walletAvatarUrls };
+}
 const definitions = [
     { id: id('itd', 1), name: 'Rainbow Name', kind: 'live.name_effect', art: { token: 'name-fx-rainbow' }, issuer: 'service:live' },
     { id: id('itd', 2), name: 'Golden Crown', kind: 'live.hat', art: { emoji: '👑' }, issuer: 'service:live' },
@@ -64,7 +85,7 @@ function fixture({ changes = false, changeNet = 5, v2 = false } = {}) {
             return json({ unread: 0, notifications: [], items: [] });
         }
         if (pathname === '/') {
-            res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'" });
+            res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://openvibe.network; connect-src 'self'; font-src 'self'" });
             return res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wallet preview</title><link rel="icon" href="data:,"><style>body{margin:0;background:#111820;color:#e9edf2;font:16px system-ui;min-height:150vh}main{padding:90px 7%}h1{font-size:50px;letter-spacing:-2px}p{max-width:470px;line-height:1.6}@media(prefers-color-scheme:light){body{background:#f1f4f6;color:#25303d}}</style><script>if(location.search.includes('off=1'))document.documentElement.setAttribute('data-ov-motion','off');if(location.search.includes('calm=1'))document.documentElement.setAttribute('data-ov-motion','reduced');window._purseEffects=[];window._pursePieces=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1&&n.classList.contains('ovp-delta'))window._purseEffects.push(n.textContent);if(n.nodeType===1&&n.classList.contains('ovp-bit'))window._pursePieces.push(n.textContent)}))).observe(document.documentElement,{childList:true,subtree:true});const originalFetch=window.fetch.bind(window);window.fetch=(u,o)=>new URL(u,location.href).origin===location.origin?originalFetch(u,o):Promise.resolve(new Response(JSON.stringify({items:[],notifications:[],unread:0}),{headers:{'Content-Type':'application/json'}}));</script><script src="/navbar.js"></script><main><p>OPENVIBE LIVE</p><h1>Good company.<br>Anywhere.</h1><p>A local fixture for the shared Wallet. Balances, store items and activity below are sample data.</p></main><script>OpenVibeNavbar.init({service:'live',auth:'external',apiBase:${JSON.stringify(base)},frameBase:${JSON.stringify(base + '/api/frame')},user:{id:1,subject:${JSON.stringify(subject)},display_name:'Maya'},token:'wallet-fixture',wallet:true,search:false,presence:false,dock:false,networkBase:${JSON.stringify(base)}});</script></html>`);
         }
         const name = pathname.slice(1);
@@ -76,4 +97,4 @@ function fixture({ changes = false, changeNet = 5, v2 = false } = {}) {
     });
     return { calls, wallet, server, start: async () => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${server.address().port}`; return base; }, close: () => new Promise((r) => server.close(r)) };
 }
-module.exports = { fixture };
+module.exports = { avatarUrl, fixture, openWalletPage };

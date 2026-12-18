@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const h = require('../browser-harness');
-const { fixture } = require('./helpers/wallet-fixture');
+const { avatarUrl, fixture, openWalletPage } = require('./helpers/wallet-fixture');
 if (!h.findChrome()) { console.log('wallet-chrome: skipped (Chrome unavailable)'); process.exit(0); }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
@@ -14,10 +14,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const browser = await h.launch({ tmpDir });
     try {
         for (const width of [390, 1280]) for (const scheme of ['dark', 'light']) {
-            const context = await browser.newContext(), p = await h.openPage(browser, context, { width, height: 900 });
+            const context = await browser.newContext(), p = await openWalletPage(browser, context, { width, height: 900 });
             await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
             await p.goto(base, { maxMs: 5000 });
             assert(!p.state.urls.some((u) => u.includes('ov-wallet.js')), 'sheet is lazy');
+            await eventually(async () => {
+                assert(p.walletAvatarUrls.includes(`${avatarUrl}?s=64`), 'the fixture served the canonical subject avatar request');
+                assert(await p.evaluate(`[...document.images].some(img => img.currentSrc === ${JSON.stringify(avatarUrl + '?s=64')} && img.complete && img.naturalWidth === 7)`),
+                    'Chrome decoded the fixture response rather than the fallback avatar');
+            });
             await p.evaluate(`document.querySelector('[data-chip-id]').click()`); await wait(500);
             // 4.202.0: the wallet opens in the one window, which grows in (.28 s): measure once it has settled.
             { const end = Date.now() + 4000; while (Date.now() < end && !(await p.evaluate(`(() => { const w = document.querySelector('.ovw'); return !w || (w.getAnimations ? w.getAnimations().every((a) => a.playState !== 'running') : true); })()`))) await wait(50); }
