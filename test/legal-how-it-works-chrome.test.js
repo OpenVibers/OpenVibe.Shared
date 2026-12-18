@@ -26,10 +26,12 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('legal
     try {
         const page = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
         await page.goto(base + '/', { maxMs: 30000 });
-        await page.evaluate(`new Promise((resolve) => { const start = Date.now(); const tick = () => { const cards = document.querySelectorAll('.ov-how-card'); const icons = document.querySelectorAll('i[data-ov-icon] svg'); if (cards.length === 4 && icons.length >= 4 && document.readyState === 'complete') return resolve(true); if (Date.now() - start > 8000) return resolve(false); setTimeout(tick, 40); }; tick(); })`);
+        await page.evaluate(`new Promise((resolve) => { const start = Date.now(); const tick = () => { const cards = document.querySelectorAll('.ov-how-card'); const icons = document.querySelectorAll('i[data-ov-icon] svg'); const heads = document.querySelectorAll('.ov-legal h2 i[data-ov-icon] svg'); if (cards.length === 4 && icons.length >= 4 && heads.length === 9 && document.readyState === 'complete') return resolve(true); if (Date.now() - start > 8000) return resolve(false); setTimeout(tick, 40); }; tick(); })`);
         const got = JSON.parse(await page.evaluate(`JSON.stringify({
             cards: [...document.querySelectorAll('.ov-how-card')].map(e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, text: e.textContent.trim().slice(0, 30) }; }),
             icons: document.querySelectorAll('i[data-ov-icon] svg').length,
+            sections: document.querySelectorAll('.ov-legal > section').length,
+            headingGlyphs: [...document.querySelectorAll('.ov-legal h2 i[data-ov-icon]')].map(e => !!e.querySelector('svg')),
             cardGlyphs: [...document.querySelectorAll('.ov-how-card')].map(e => !!e.querySelector('i[data-ov-icon] svg')),
             checklistGlyphs: [...document.querySelectorAll('.ov-how-check-item')].map(e => !!e.querySelector('i[data-ov-icon] svg')),
             checklist: document.querySelectorAll('.ov-how-check-item').length,
@@ -40,6 +42,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('legal
         assert.strictEqual(got.cards.length, 4);
         for (const card of got.cards) { assert.ok(card.w > 0 && card.h > 0, 'card has a box'); assert.ok(card.text.length > 0, 'card has text'); }
         assert.ok(got.icons >= 4, 'glyphs mounted');
+        assert.strictEqual(got.sections, 9, 'nine sections');
+        assert.ok(got.headingGlyphs.length === 9 && got.headingGlyphs.every(Boolean), 'all nine heading glyphs rendered: ' + JSON.stringify(got.headingGlyphs));
         assert.ok(got.cardGlyphs.length === 4 && got.cardGlyphs.every(Boolean), 'every card glyph rendered: ' + JSON.stringify(got.cardGlyphs));
         assert.ok(got.checklistGlyphs.length === 7 && got.checklistGlyphs.every(Boolean), 'every checklist glyph rendered: ' + JSON.stringify(got.checklistGlyphs));
         assert.strictEqual(got.checklist, 7, 'seven checklist items');
