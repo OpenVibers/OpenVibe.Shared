@@ -7,6 +7,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { run, skipsIn, resolveParallel } = require('../test-runner');
+// These checks run without the settings of the run around them (12-18: the forge runners set OV_TEST_CACHE_DIR, and
+// every inner run here then said "; 2 from the test cache"). Checks that want a setting pass it themselves.
+for (const k of ['OV_TEST_CACHE_DIR', 'OV_TEST_CACHE', 'OV_SERIAL_PARALLEL']) delete process.env[k];
 
 (async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-test-runner-'));
