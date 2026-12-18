@@ -8,6 +8,15 @@
 
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
+
     const CSS_REV = { 'user-card.css': '718b49ae74f9' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
@@ -26,7 +35,8 @@
 
     let _config = { apiBase: 'https://openvibe.network', token: null, currentUserId: null, currentRole: 'user' };
     let _cardEl = null;
-    let _cache = new Map();
+    const _cache = new Map();
+    let _generation = 0;
     const _menuItems = new Map();
     const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the card carries is what is used.
@@ -54,19 +64,18 @@
             if (_config.token) headers['Authorization'] = `Bearer ${_config.token}`;
             // At most eight seconds: a click never waits on a service that is restarting (11-03).
             const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
-            const res = await fetch(`${_config.apiBase}/api/users/${userId}/card`, { headers, credentials: 'include', signal });
-            if (!res.ok) return null;
-            const data = await res.json();
-            _cache.set(userId, data);
-            setTimeout(() => _cache.delete(userId), 120_000); // 2min cache
-            return data;
+            const request = fetch(`${_config.apiBase}/api/users/${userId}/card`, { headers, credentials: 'include', cache: 'no-store', signal })
+                .then(res => res.ok ? res.json() : null).catch(() => null)
+                .finally(() => { if (_cache.get(userId) === request) _cache.delete(userId); });
+            _cache.set(userId, request);
+            return request;
         } catch { return null; }
     }
 
     // ── Render Card ──────────────────────────────────────────
     function renderCard(data, x, y) {
         closeCard();
-        const user = data.user;
+        const user = { ...data.user, display_name: ovAccountLabel(data.user) };
         const linked = data.linked_accounts || [];
 
         const roleBadge = user.role !== 'user'
@@ -77,7 +86,7 @@
 
         const services = linked.map(l => {
             const icons = { openvibelive: '📡', openvibegames: '⚔️', openvibemaps: '🗺️' };
-            return `<span class="svc"><span class="dot"></span>${icons[l.service] || '🔗'} ${l.service_username || l.service}</span>`;
+            return `<span class="svc"><span class="dot"></span>${icons[l.service] || '🔗'} ${escapeHtml(l.service_username || l.service)}</span>`;
         }).join('');
 
         const isSelf = _config.currentUserId && String(_config.currentUserId) === String(user.id);
@@ -119,13 +128,13 @@
         const avatarUrl = user.avatar_url || `${_config.apiBase}/data/avatars/default.png`;
         card.innerHTML = `
             <div class="openvibe-usercard-banner" style="${user.profile_color ? `background: linear-gradient(135deg, ${user.profile_color}88, ${user.profile_color})` : ''}"></div>
-            <img class="openvibe-usercard-avatar" src="${avatarUrl}" alt="${user.username}" width="56" height="56" decoding="async" onerror="this.style.display='none'">
+            <img class="openvibe-usercard-avatar" src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(user.username)}" width="56" height="56" decoding="async" onerror="this.style.display='none'">
             <div class="openvibe-usercard-body">
                 <div class="openvibe-usercard-name">
-                    <span class="${nameClass}" style="${nameColor}"${subjectAttr(user)}>${escapeHtml(user.display_name || user.username)}</span>
+                    <span class="${nameClass}" style="${nameColor}"${subjectAttr(user)}>${escapeHtml(ovAccountLabel(user))}</span>
                     ${roleBadge}
                 </div>
-                <div class="openvibe-usercard-username">@${user.username}${data.anon_number ? ` · Anon #${data.anon_number}` : ''}</div>
+                <div class="openvibe-usercard-username">@${escapeHtml(user.username)}${data.anon_number ? ` · Anon #${data.anon_number}` : ''}</div>
                 ${user.bio ? `<div class="openvibe-usercard-bio">${user.bio}</div>` : ''}
                 ${services ? `<div class="openvibe-usercard-services">${services}</div>` : ''}
                 <div class="openvibe-usercard-divider"></div>
@@ -160,7 +169,7 @@
                     try { siteItem.onSelect(user); } catch (err) { console.error('[OpenVibeUserMenu] item failed:', err); }
                 } else if (act === 'profile') {
                     const url = isSelf ? `${_config.apiBase}/my`
-                        : `${_config.apiBase}/user/${user.username}`;
+                        : subjectOf(user) ? 'https://openvibe.network/u/' + subjectOf(user) : `${_config.apiBase}/user/${encodeURIComponent(user.username)}`;
                     window.open(url, '_blank');
                 } else if (act === 'message') {
                     // Dispatch custom event for the host app to handle
@@ -187,6 +196,7 @@
     // ── Public API ───────────────────────────────────────────
     const OpenVibeUserCard = {
         init(opts = {}) {
+            _generation++; _cache.clear();
             Object.assign(_config, opts);
             injectStyles();
         },
@@ -196,27 +206,27 @@
             el.style.cursor = 'pointer';
             el.addEventListener('contextmenu', async e => {
                 e.preventDefault();
-                const data = await fetchUser(userId);
-                if (data) renderCard(data, e.clientX, e.clientY);
+                const ticket = ++_generation, data = await fetchUser(userId);
+                if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
             });
             // Also support click on mobile
             el.addEventListener('click', async e => {
                 if (e.ctrlKey || e.metaKey) {
                     e.preventDefault();
-                    const data = await fetchUser(userId);
-                    if (data) renderCard(data, e.clientX, e.clientY);
+                    const ticket = ++_generation, data = await fetchUser(userId);
+                    if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
                 }
             });
         },
 
         /** Programmatically show a card at position. */
         async show(userId, x, y) {
-            const data = await fetchUser(userId);
-            if (data) renderCard(data, x, y);
+            const ticket = ++_generation, data = await fetchUser(userId);
+            if (data && ticket === _generation) renderCard(data, x, y);
         },
 
         close: closeCard,
-        clearCache() { _cache.clear(); },
+        clearCache() { _generation++; _cache.clear(); },
 
         /** Apply name effect CSS class to an element. */
         applyNameEffect(el, effectName) {

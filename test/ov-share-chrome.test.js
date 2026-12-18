@@ -137,7 +137,7 @@ const server = http.createServer((req, res) => {
         await wait(150);
         await eventually(async () => assert.strictEqual(await p.evaluate(`${q('aud-people')}.checked`), true, 'adding someone to Only me switches to Specific people'));
         await eventually(async () => assert.strictEqual(await p.evaluate('window.__xss'), undefined, 'a display name is never markup'));
-        await eventually(async () => assert.strictEqual(await p.evaluate("[...document.querySelectorAll('dialog.ov-share .ov-share-display')].map((n) => n.textContent)[1]"), PEOPLE.quinn.display_name));
+        await eventually(async () => assert.strictEqual(await p.evaluate("[...document.querySelectorAll('dialog.ov-share .ov-share-display')].map((n) => n.textContent)[1]"), PEOPLE.quinn.username, 'an unrelated display label falls back to the handle'));
         await eventually(async () => assert.strictEqual(await p.evaluate(`${q('done')}.textContent`), 'Save', 'a change asks to be saved'));
         assert.ok(!calls.some((c) => c.startsWith('PUT')), 'nothing is saved before Save');
 

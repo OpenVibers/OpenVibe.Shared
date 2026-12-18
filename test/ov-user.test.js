@@ -4,6 +4,7 @@ const { parseHTML } = require('linkedom');
 const OVUser = require('../ov-user');
 const { document, window } = parseHTML('<html><body><div id="host"></div></body></html>');
 const host = document.getElementById('host');
+const subject = 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ';
 const person = { username: 'Example', display_name: '<img src=x onerror=alert(1)>', avatar_url: 'https://openvibe.network/avatar/Example?s=160', profile_url: 'https://openvibe.network/@Example', channel_url: 'https://openvibe.live/@Example', level: 4, streak: 3, badges_count: 0, followers: 12, live: { now: true, site: 'live', url: 'https://openvibe.live/@Example' }, active_sites: [{ id: 'live', name: '<Live>', url: 'https://openvibe.live' }] };
 const event = (type, extras = {}) => { const e = new window.Event(type, { bubbles: true, cancelable: true }); Object.assign(e, extras); return e; };
 (async () => {
@@ -41,7 +42,7 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
     newer.destroy();
     const unavailable = OVUser.card(host, { username: 'Example', fetchImpl: async () => ({ ok: false, status: 503 }) });
     assert.strictEqual(await unavailable.ready, null);
-    assert.ok(host.textContent.includes('The profile did not load.') && host.querySelector('a').href === person.profile_url);
+    assert.ok(host.textContent.includes('The profile did not load.') && host.querySelector('a').href === 'https://openvibe.network/@example');
     unavailable.destroy();
 
     const mention = document.createElement('a'); mention.href = person.profile_url; mention.textContent = '@Example'; document.body.appendChild(mention);
@@ -67,11 +68,12 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
     // action calls Network with the token and the card reads itself again.
     {
         const sent = [];
-        body = Object.assign({}, person, { actions: [
+        body = Object.assign({}, person, { subject, identity_version: 3, actions: [
             { id: 'profile', label: 'Profile', href: person.profile_url },
             { id: 'message', label: 'Message', href: 'https://openvibe.chat/messages' },
-            { id: 'follow', label: 'Follow', method: 'PUT', path: '/api/v1/me/follows/channel/Example', state: { following: false } },
-            { id: 'block', label: 'Block', method: 'PUT', path: '/api/v1/me/blocks/Example', state: { blocked: false } },
+            { id: 'follow', label: 'Follow', method: 'PUT', path: '/api/v1/me/follows/channel/' + subject, state: { following: false } },
+            { id: 'block', label: 'Block', method: 'PUT', path: '/api/v1/me/blocks/' + subject, state: { blocked: false } },
+            { id: 'legacy', label: 'Fallback', method: 'PUT', path: '/api/v1/me/blocks/Example' },
             { id: 'evil', label: 'Evil', method: 'PUT', path: 'https://evil.example/x' },
         ] });
         const withToken = async (url, options) => { sent.push({ url, options }); return { ok: true, json: async () => body }; };
@@ -84,7 +86,7 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
         host.querySelector('.ovu-more button').dispatchEvent(event('click'));
         await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
         const put = sent.find((c) => c.options && c.options.method === 'PUT');
-        assert.ok(put && put.url === 'https://openvibe.network/api/v1/me/follows/channel/Example' && put.options.headers.Authorization === 'Bearer tok_viewer', 'the action goes to Network with the token');
+        assert.ok(put && put.url === 'https://openvibe.network/api/v1/me/follows/channel/' + subject && put.options.headers.Authorization === 'Bearer tok_viewer', 'the action goes to Network with the token');
         assert.ok(sent.filter((c) => /\/card$/.test(c.url)).length >= 2, 'then the card reads itself again');
         mine.destroy();
         const anonymous = OVUser.card(host, { username: 'Example', fetchImpl });
