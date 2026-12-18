@@ -89,7 +89,9 @@
             const subject = meta && typeof meta.streamer_subject === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(meta.streamer_subject) ? meta.streamer_subject : null;
             const streamerUsername = meta && typeof meta.username === 'string' && meta.username ? meta.username : null;
             const name = (live && live[1]) || (meta && meta.name) || streamerUsername || 'Someone';
-            const key = subject ? `live-subj:${subject}` : streamerUsername ? `live-user:${streamerUsername.toLowerCase()}` : `live-row:${m.id}`;
+            // No verified subject: the row stands alone (03:27). Folding by the mutable
+            // handle would join a renamed-away stranger's announcements to this card.
+            const key = subject ? `live-subj:${subject}` : `live-row:${m.id}`;
             return { kind: 'live', id: m.id, at, name, username: streamerUsername, url, subject, key };
         }
         const rd = text.match(RUNDOWN_RE);

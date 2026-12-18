@@ -33,6 +33,8 @@ const RUN = `(() => {
   const kinds = [
     add({ id: 1, message_type: 'system', username: 'OpenVibe.Live', sender_subject_id: 'usr_0123456789ABCDEFGHJKMNPQRT', message: '\\u{1F534} Alice_1 is live. Share the stream: https://openvibe.live/@Alice_1?section=vods#x', metadata: JSON.stringify({ kind: 'live_link', url: 'https://openvibe.live/@Alice_1', name: 'Alice_1', username: 'alice_1', streamer_subject: 'usr_0123456789ABCDEFGHJKMNPQRS' }), timestamp: at }),
     add({ id: 9, message_type: 'system', username: 'OpenVibe.Live', message: '\\u{1F534} Alice Renamed is live. Share the stream: https://openvibe.live/@alice_renamed', metadata: JSON.stringify({ kind: 'live_link', url: 'https://openvibe.live/@alice_renamed', name: 'Alice Renamed', username: 'alice_renamed', streamer_subject: 'usr_0123456789ABCDEFGHJKMNPQRS' }), timestamp: '2026-11-16T04:05:00Z' }),
+    add({ id: 21, message_type: 'system', username: 'OpenVibe.Live', message: '\\u{1F534} Old Timer is live. Share the stream: https://openvibe.live/@oldtimer', metadata: JSON.stringify({ kind: 'live_link', url: 'https://openvibe.live/@oldtimer', name: 'Old Timer', username: 'oldtimer' }), timestamp: '2026-11-16T04:06:00Z' }),
+    add({ id: 22, message_type: 'system', username: 'OpenVibe.Live', message: '\\u{1F534} Old Timer is live. Share the stream: https://openvibe.live/@oldtimer', metadata: JSON.stringify({ kind: 'live_link', url: 'https://openvibe.live/@oldtimer', name: 'Old Timer', username: 'oldtimer' }), timestamp: '2026-11-16T04:07:00Z' }),
     add({ id: 2, message_type: 'system', message: '\\u{1F4F0} Bob: \\u201CThe long night\\u201D at https://openvibe.live/rundown/e/42', timestamp: at }),
     add({ id: 3, message_type: 'system', message: '\\u{1F680} 2 updates shipped: Faster menu \\u00B7 Tabs glide', timestamp: at }),
     add({ id: 4, message_type: 'system', message: '\\u{1F680} 1 update shipped: Cards in Global', timestamp: at }),
@@ -44,7 +46,7 @@ const RUN = `(() => {
   kinds.push(add({ id: 8, message_type: 'chat', message: 'x', metadata: { poll: 'Pizza?' } }));
   const live = list.querySelector('.ovcc--live'), rd = list.querySelector('.ovcc--rundown'), sh = list.querySelectorAll('.ovcc--shipped'), w = list.querySelector('.ovcc--widget iframe');
   return {
-    kinds, cards: list.children.length,
+    kinds, cards: list.children.length, liveCards: list.querySelectorAll('.ovcc--live').length,
     watch: live && live.querySelector('.ovcc-go').getAttribute('href'), watchText: live && live.querySelector('.ovcc-go').textContent, who: live && live.querySelector('.ovcc-l b').textContent,
     face: live && live.querySelector('.ovcc-ic img').getAttribute('src'),
     read: rd && rd.querySelector('.ovcc-go').textContent, title: rd && rd.querySelector('.ovcc-s').textContent,
@@ -66,7 +68,8 @@ const RUN = `(() => {
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
         for (let i = 0; i < 60 && !(await p.evaluate('typeof OVChatCards !== "undefined"')); i++) await wait(50);
         const r = await p.evaluate(RUN);
-        assert.deepStrictEqual(r.kinds, ['live', 'live', 'rundown', 'shipped', 'shipped', null, null, 'widget', 'poll'], `what each message is (${JSON.stringify(r.kinds)})`);
+        assert.deepStrictEqual(r.kinds, ['live', 'live', 'live', 'live', 'rundown', 'shipped', 'shipped', null, null, 'widget', 'poll'], `what each message is (${JSON.stringify(r.kinds)})`);
+        assert.strictEqual(r.liveCards, 3, 'legacy announcements without a verified subject never fold by handle: each stands alone');
         assert.strictEqual(r.watch, 'https://openvibe.live/@alice_renamed', 'the folded rename refreshes Watch to the current handle');
         assert.strictEqual(r.watchText, 'Watch');
         assert.strictEqual(r.who, 'Alice Renamed', 'the folded card shows the new name');
@@ -77,7 +80,7 @@ const RUN = `(() => {
         assert.strictEqual(r.sandbox, 'allow-scripts', 'a widget runs in a sandbox: scripts, no same origin, no forms, no pop-ups');
         assert.ok(/Counter/.test(r.by) && /Dave/.test(r.by), `a widget says what it is and who made it (${r.by})`);
         assert.ok(r.poll, 'a site\'s own kind draws its own card');
-        assert.strictEqual(r.cards, 5, 'live, Rundown, one shipped, the widget, the poll');
+        assert.strictEqual(r.cards, 7, 'folded subject live, two standalone legacy lives, Rundown, one shipped, the widget, the poll');
         assert.strictEqual(r.wide, 390, 'nothing wider than the phone');
         await h.eventually(async () => {
             const sz = await p.evaluate("(() => { const live = document.querySelector('.ovcc--live'); return { goH: live && live.querySelector('.ovcc-go').offsetHeight, icW: live && live.querySelector('.ovcc-ic').offsetWidth }; })()");
