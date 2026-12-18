@@ -162,6 +162,48 @@ if (out && require('node:worker_threads').isMainThread) {
     wrap(globalThis, ['fetch', 'setTimeout', 'setInterval', 'setImmediate'], (name) => mark(`global.${name}`));
     wrap(Math, ['random'], () => mark('Math.random'));
     wrap(Date, ['now'], () => mark('Date.now'));
+    // Date() always ignores its arguments and reads now. Construction reads now
+    // only with no arguments; even new Date(undefined) is fixed (an invalid date).
+    const nativeDate = Date;
+    const tracedDate = new Proxy(nativeDate, {
+        apply(target, receiver, args) {
+            if (!observing) mark('Date() reads the clock');
+            return Reflect.apply(target, receiver, args);
+        },
+        construct(target, args, newTarget) {
+            if (!observing && args.length === 0) mark('new Date() reads the clock');
+            return Reflect.construct(target, args, newTarget);
+        },
+    });
+    // Keep the native prototype/statics and cover date.constructor() and subclass super().
+    globalThis.Date = tracedDate;
+    Object.defineProperty(nativeDate.prototype, 'constructor', { value: tracedDate });
+
+    // Both format and formatToParts use now when their first argument is undefined.
+    // format is a getter for a stable bound function, including when later detached.
+    const dateTimeFormat = Intl.DateTimeFormat.prototype;
+    const nativeGetFormat = Object.getOwnPropertyDescriptor(dateTimeFormat, 'format').get;
+    const boundFormats = new WeakMap();
+    const traceImplicitNow = (fn, reason) => new Proxy(fn, {
+        apply(target, receiver, args) {
+            if (!observing && args[0] === undefined) mark(reason);
+            return Reflect.apply(target, receiver, args);
+        },
+    });
+    Object.defineProperty(dateTimeFormat, 'format', {
+        get() {
+            const fn = Reflect.apply(nativeGetFormat, this, []);
+            let traced = boundFormats.get(fn);
+            if (!traced) {
+                traced = traceImplicitNow(fn, 'Intl.DateTimeFormat.format reads the clock');
+                boundFormats.set(fn, traced);
+            }
+            return traced;
+        },
+    });
+    Object.defineProperty(dateTimeFormat, 'formatToParts', {
+        value: traceImplicitNow(dateTimeFormat.formatToParts, 'Intl.DateTimeFormat.formatToParts reads the clock'),
+    });
     wrap(process, ['chdir', 'uptime', 'hrtime', 'dlopen'], (name) => mark(`process.${name}`));
     wrap(process.hrtime, ['bigint'], () => mark('process.hrtime.bigint'));
     Module.syncBuiltinESMExports();
