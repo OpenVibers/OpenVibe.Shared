@@ -21,6 +21,8 @@ const queries = [];
 let lastNotifAt = 0;
 let holdOffset = -1;
 const parked = [];
+let holdUnread0 = false;
+const parkedUnread = [];
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
@@ -36,6 +38,7 @@ const server = http.createServer((req, res) => {
         if (q) pool = pool.filter((n) => n.title.toLowerCase().includes(q));
         const respond = () => json({ notifications: pool.slice(offset, offset + limit), total: pool.length, has_more: offset + limit < pool.length });
         if (u.searchParams.get('read_only') === '1' && offset === holdOffset) { parked.push(() => setTimeout(respond, 30)); return; }
+        if (u.searchParams.get('unread_only') === '1' && offset === 0 && holdUnread0) { parkedUnread.push(() => setTimeout(respond, 30)); return; }
         return setTimeout(respond, 60);
     }
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -163,6 +166,36 @@ const server = http.createServer((req, res) => {
             assert.equal(fin.sep, true, 'the Earlier line is drawn after the deferred refresh');
             assert.equal(fin.focus, focusId, 'focus is restored through the deferred refresh');
             await q3.close();
+        }
+
+        // A notification landing DURING a background refresh drains when that refresh
+        // finishes (08:49) -- manual pagination must not be the only way the deferred
+        // refresh ever runs. The unread first page is held here on purpose.
+        {
+            const flatNow = "[...document.querySelectorAll('#host .openvibe-notif-item:not(.unread)')].flatMap((r) => (r.dataset.ids || r.dataset.id).split(','))";
+            const readCount = () => queries.filter((q) => /[?&]unread_only=1/.test(q) && /[?&]offset=0/.test(q)).length;
+            const beforeIds = await p.evaluate(flatNow);
+            assert.strictEqual(beforeIds.length, 70, 'the full earlier window is loaded');
+            const q0 = readCount();
+            holdUnread0 = true;
+            await p.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+            {
+                const endP = Date.now() + 8000;
+                while (!parkedUnread.length && Date.now() < endP) await wait(60);
+                assert.ok(parkedUnread.length === 1, 'the background refresh is held in flight');
+            }
+            await p.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+            await wait(500);
+            assert.deepEqual(await p.evaluate(flatNow), beforeIds, 'the rows stay put while the second poll defers');
+            holdUnread0 = false;
+            parkedUnread.splice(0).forEach((f) => f());
+            {
+                const endD = Date.now() + 8000;
+                while (readCount() <= q0 + 1 && Date.now() < endD) await wait(60);
+                assert.ok(readCount() > q0 + 1, 'the deferred refresh drains when the active refresh finishes, no pagination needed');
+            }
+            await wait(400);
+            assert.deepEqual(await p.evaluate(flatNow), beforeIds, 'the earlier window survives the drained refresh');
         }
 
         // Nothing unread: one short line, and the earlier ones follow at once.

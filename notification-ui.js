@@ -1608,7 +1608,14 @@
             }
             if (typeof v.onCount === 'function') { try { v.onCount(v.total); } catch { /* */ } }
         } catch { /* keep the current rows: a failed poll refresh changes nothing */ }
-        finally { if (seq === v.seq) v.loading = false; }
+        finally {
+            if (seq === v.seq) {
+                v.loading = false;
+                // A poll that landed mid-refresh deferred (08:49): drain it here, while this
+                // refresh still owns the view -- manual pagination must not be the only drain.
+                if (v.refreshDeferred) { v.refreshDeferred = false; refreshView(v); }
+            }
+        }
     }
     function reloadOpenViews() {
         for (const [el, v] of _views) {
