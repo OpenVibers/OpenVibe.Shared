@@ -181,7 +181,7 @@
             /* 4.119.0: the featured link's phone button */
             .openvibe-navbar .ovnav-featured-phone { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: none; width: 38px; height: 38px; border-radius: 999px; align-items: center; justify-content: center; flex: none; color: var(--accent-light, #60a5fa); background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 35%, transparent); }
             .openvibe-navbar .ovnav-featured-phone::after { content: ''; position: absolute; inset: -5px; }
-            .openvibe-navbar .ovnav-featured-phone :is(.ovnav-ic, svg, i) { width: 17px; height: 17px; font-size: 16px; }
+            .openvibe-navbar .ovnav-featured-phone :is(.ovnav-ic),.openvibe-navbar .ovnav-featured-phone :is(svg),.openvibe-navbar .ovnav-featured-phone :is(i) { width: 17px; height: 17px; font-size: 16px; }
             .openvibe-navbar .ovnav-featured-phone:focus-visible { outline: 2px solid var(--accent-light, #60a5fa); outline-offset: 2px; }
             .openvibe-navbar .ovnav-burger { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: none; width: 38px; height: 38px; border-radius: 11px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; flex: none; }
             .openvibe-navbar .ovnav-burger span { display: block; width: 18px; height: 2px; border-radius: 2px; background: currentColor; transition: transform .2s, opacity .2s; }
@@ -643,7 +643,7 @@
             /* No square tap flash: a slight press (scale composes with transforms) and one accent focus ring, at zero specificity. */
             .openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer { -webkit-tap-highlight-color: transparent; }
             :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a):not(:disabled):active, :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(button):not(:disabled):active, :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([role="button"]):not(:disabled):active { scale: .96; }
-            :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a, button, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+            :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a):focus-visible,:where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(button):focus-visible,:where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([role="button"]):focus-visible,:where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([tabindex]:not([tabindex="-1"])):focus-visible {
                 outline: 2px solid var(--accent-light, var(--accent, #3b82f6)); outline-offset: 2px;
             }
             html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(a):not(:disabled):active, html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where(button):not(:disabled):active, html[data-ov-motion=off] :where(.openvibe-navbar, .openvibe-navbar-dropdown, .ovnav-drawer) :where([role="button"]):not(:disabled):active{scale: none;opacity: .82}
