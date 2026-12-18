@@ -26,12 +26,13 @@ const NOTES = [
         created_at: ago(6 * HOUR), notif_key: 'disk:root', key: 'disk:root', count: 2, first_at: ago(6 * HOUR), last_at: ago(6 * HOUR), state: 'active', severity: null },
     { id: 'p1', type: 'STREAM_LIVE', category: 'stream', service: 'live', title: 'Maticus is live!', message: 'ROBOT', priority: 'normal', is_read: 0, created_at: ago(20 * MIN) },
 ];
-const MUTES = [{ target: 'disk:root', kind: 'key', service: 'network', created_at: ago(1 * HOUR) }];
+const MUTES = [{ target: 'disk:root', kind: 'key', service: 'network', created_at: ago(1 * HOUR) }, { target: 'webhook:acc-9', kind: 'key', service: 'live', created_at: ago(1 * HOUR) }];
 const posts = [];
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     const json = (b) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
     if (u.pathname === '/notification-ui.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'notification-ui.js'))); }
+    if (u.pathname === '/notification-ui.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(root, 'notification-ui.css'))); }
     if (u.pathname === '/api/notifications/mutes') return json({ ok: true, mutes: MUTES });
     if (u.pathname === '/api/notifications/mute' || u.pathname === '/api/notifications/unmute') {
         let body = ''; req.on('data', (c) => { body += c; }); req.on('end', () => { posts.push([u.pathname, body]); json({ ok: true }); });
@@ -89,7 +90,7 @@ const server = http.createServer((req, res) => {
             ["Don't remind me", 'mute-action', null],
         ], `relative path resolves to the service origin, dismiss renders, evil/protocol-relative/javascript dropped: ${JSON.stringify(k1Acts)}`);
         assert.equal(byId.k2.resolved, true); assert.equal(byId.k2.resolvedChip, true);
-        assert.ok(byId.k2.resolvedContrast >= 4.5, `the Resolved label reads at ${byId.k2.resolvedContrast}:1 (no row opacity over text, 02:49)`);
+        assert.ok(byId.k2.resolvedContrast >= 4.5, `the Resolved+muted label reads at ${byId.k2.resolvedContrast}:1 on the real stylesheet (no row opacity over text, 02:49/02:58)`);
         assert.equal(byId.k2.muteBtn, null, 'a resolved row offers no mute');
         assert.equal(byId.k3.muted, true); assert.equal(byId.k3.mutedChip, true);
         assert.equal(byId.k3.unmuteBtn, 'Unmute this alert');
