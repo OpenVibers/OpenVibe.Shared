@@ -274,7 +274,11 @@
             root.document.querySelectorAll('[data-ov-profile]').forEach(target => {
                 const panel = panels.get(target);
                 if (!panel || !ovNewSpelling(panel.subject, panel.version, detail)) return;
-                seen.delete(detail.username);
+                // Invalidate the same normalized generation key load() uses: an in-flight read for the old spelling must
+                // not be reused for the refresh (it would fail the newer version check and leave the old spelling drawn).
+                const gen = `${loginGeneration}:${String(detail.username || '').toLowerCase()}`;
+                seen.delete(gen);
+                if (panel.key && typeof panel.key === 'string') seen.delete(`${loginGeneration}:${panel.key.toLowerCase()}`);
                 render(target, panel.key, detail);
             });
         });
