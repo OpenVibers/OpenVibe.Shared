@@ -58,8 +58,11 @@ const messy = T.normMarkers({ start, markers: [
     { at: null, at_ms: 300000, label: 'real' },
     { at: 0, label: 'zero' },
     { at: '', label: 'empty' },
+    { at: '   ', at_ms: 600000, label: 'whitespace' },
+    { at: [], at_ms: 900000, label: 'array' },
+    { at: ' 1200000 ', label: 'padded-number' },
 ] });
-assert.deepStrictEqual(messy.map((m) => [m.at, m.label]), [[0, 'zero'], [start + 300000, 'real']], 'null/empty at never becomes 0; at_ms rescues a null at; real zero kept');
+assert.deepStrictEqual(messy.map((m) => [m.at, m.label]), [[0, 'zero'], [1200000, 'padded-number'], [start + 300000, 'real'], [start + 600000, 'whitespace'], [start + 900000, 'array']], 'null/blank/array at never becomes 0; at_ms rescues; real zero and padded numeric strings kept');
 assert.strictEqual(T.stepMarker([{ at: null, label: 'ghost' }, { at: start + 300000, label: 'real' }], 0, 1).label, 'real', 'stepping never lands on the phantom');
 assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 29 * min, 1), start + 30 * min, 'a tail marker steps to the live edge');
 assert.strictEqual(T.stepPlayable(seg, [{ at: start + 31 * min }], start + 30 * min, 1), null, 'a tail marker at the live edge moves nowhere');

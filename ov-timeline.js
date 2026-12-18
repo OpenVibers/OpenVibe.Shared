@@ -251,9 +251,14 @@
     // both 0, which used to invent a phantom marker at 0 and mask a valid at_ms. Real
     // zero is a real moment and survives.
     function markerAtField(v) {
-        if (v == null || v === '' || typeof v === 'boolean') return NaN;
-        const n = +v;
-        return Number.isFinite(n) ? n : NaN;
+        if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+        if (typeof v === 'string') {
+            const t = v.trim();
+            if (!t) return NaN;
+            const n = +t;
+            return Number.isFinite(n) ? n : NaN;
+        }
+        return NaN;
     }
 
     function normMarkers(timeline) {
