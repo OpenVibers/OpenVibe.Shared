@@ -31,6 +31,10 @@ name: test
 #                README versions block yet and a default-on check would fail its CI; a repository turns it on
 #                with `docs-status: true` once its README carries the `<!-- versions:start -->` block and its
 #                STATUS.json contracts/sdk/shared fields match its pins
+#   repo hygiene scripts/repo-hygiene.js from OpenVibe.Shared main over the whole repository: tracked
+#                node_modules or absolute symlinks, migrations numbered at/below main or duplicated by another
+#                open pull request, unused public/css selectors (report-only, repo-hygiene-allowlist.txt) and
+#                literal #hex/rgb() text colours outside tokens (Task SC)
 #   floating     scripts/floating-promises.js from OpenVibe.Shared main over the whole repository: an
 #                async call whose result nobody awaits is listed as a warning for now, and fails the build once
 #                every repository is clean (acorn installed first; plan T0)
@@ -282,6 +286,18 @@ jobs:
         if: ${{ steps.plan.outputs.mode == 'full' }}
         working-directory: .
         run: curl -fsSL https://raw.githubusercontent.com/OpenVibers/OpenVibe.Shared/main/scripts/browser-compat.js | node - "$GITHUB_WORKSPACE" || echo "::warning title=browser compat::the check could not run"
+      - name: repo hygiene (tracked dependencies, migration numbers, unused selectors report, literal text colours)
+        if: ${{ steps.plan.outputs.mode == 'full' }}
+        working-directory: .
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # read-only; open pull requests are read when a migration is added
+          HYGIENE_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          args=("$GITHUB_WORKSPACE")
+          if [ -n "$HYGIENE_BASE" ]; then
+            if git fetch -q --depth 1 origin "$HYGIENE_BASE"; then args+=(--base "$HYGIENE_BASE"); fi
+          fi
+          curl -fsSL https://raw.githubusercontent.com/OpenVibers/OpenVibe.Shared/main/scripts/repo-hygiene.js | node - "${args[@]}"
       - name: extra
         if: ${{ inputs.extra != '' && steps.plan.outputs.mode == 'full' }}
         env:
