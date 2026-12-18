@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const h = require('openvibe-shared/browser-harness');
 const legal = require('../legal');
-if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome');
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('legal-how-it-works-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 (async () => {
     const html = legal.page('how-it-works', { host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' });
     const root = path.join(__dirname, '..');
