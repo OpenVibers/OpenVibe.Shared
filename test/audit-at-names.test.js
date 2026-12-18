@@ -26,4 +26,7 @@ assert.ok(!cards.includes('decodeURIComponent(handle)'), 'chat live card name ne
 assert.match(cards, /avatar\/u\/\$\{[^}]+\}\?s=64/, 'chat live card avatar prefers the subject form');
 const ovUser = read('ov-user.js');
 assert.ok(!ovUser.includes('exec(url.pathname)'), 'ov-user card never reads a person out of an /@name href');
+assert.match(cards, /meta\.streamer_subject/, 'chat live cards read the dedicated streamer subject from metadata');
+assert.ok(!cards.includes('sender_subject_id'), 'the announcement sender is never read as the streamer');
+assert.match(cards, /live-subj:/, 'live cards fold by verified streamer identity');
 console.log('audit-at-names (Shared): checks passed');
