@@ -26,7 +26,7 @@ const NOTES = [
         created_at: ago(6 * HOUR), notif_key: 'disk:root', key: 'disk:root', count: 2, first_at: ago(6 * HOUR), last_at: ago(6 * HOUR), state: 'active', severity: null },
     { id: 'p1', type: 'STREAM_LIVE', category: 'stream', service: 'live', title: 'Maticus is live!', message: 'ROBOT', priority: 'normal', is_read: 0, created_at: ago(20 * MIN) },
 ];
-const MUTES = [{ target: 'disk:root', kind: 'key', created_at: ago(1 * HOUR) }];
+const MUTES = [{ target: 'disk:root', kind: 'key', service: 'network', created_at: ago(1 * HOUR) }];
 const posts = [];
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
@@ -101,6 +101,7 @@ const server = http.createServer((req, res) => {
         await wait(400);
         assert.deepEqual(posts.map(([u]) => u), ['/api/notifications/mute']);
         assert.match(posts[0][1], /webhook:acc-42/, `the mute posts the key: ${posts[0][1]}`);
+        assert.match(posts[0][1], /"service":\s*"live"/, `the mute posts key + service: ${posts[0][1]}`);
         const afterMute = await p.evaluate(`(() => { const r = document.querySelector('[data-key="webhook:acc-42"]');
             return [r.classList.contains('is-muted'), !!r.querySelector('.meta .muted-chip'),
                 (r.querySelector('[data-row="unmute"] > span') || {}).textContent]; })()`);
