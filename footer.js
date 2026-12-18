@@ -442,7 +442,8 @@
         // An openvibe.media object picture comes in sizes (Media's /o/:id?w=&fmt=): 64 px as WebP for the 24 px avatar.
         // Without one in the record, the Network's /avatar/<username>: the picture the account has now (navbar.js, the same rule).
         const media = /^https:\/\/openvibe\.media\/o\/med_[0-9A-Za-z]{10,40}$/.test(user.avatar_url || '');
-        const sized = media ? `${user.avatar_url}?w=64&fmt=webp` : (user.username && !user.is_anon ? `${NETWORK_URL}/avatar/${encodeURIComponent(user.username)}?s=32` : '');
+        const subject = subjectOf(user);
+        const sized = media ? `${user.avatar_url}?w=64&fmt=webp` : (subject ? `${NETWORK_URL}/avatar/u/${subject}?s=32` : (user.username && !user.is_anon ? `${NETWORK_URL}/avatar/${encodeURIComponent(user.username)}?s=32` : ''));
         const avatar = sized
             ? `<img src="${esc(sized)}" alt="" width="${media ? 64 : 32}" height="${media ? 64 : 32}" loading="lazy" decoding="async" data-ov-initial="${esc(String(name).charAt(0).toUpperCase())}">`
             : `<span>${esc(String(name).charAt(0).toUpperCase())}</span>`;

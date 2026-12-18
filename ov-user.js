@@ -274,15 +274,9 @@
             if (!target || target.closest('[data-ov-user-card]')) return;
             if (event.type === 'keydown' && (!['Enter', ' '].includes(event.key) || ['A', 'BUTTON'].includes(target.tagName) || event.repeat)) return;
             let username = usernameOf(target.getAttribute('data-ov-user') || target.getAttribute('data-username'));
-            if (!username && target.tagName === 'A') {
-                try {
-                    const base = doc.baseURI || NETWORK;
-                    const url = new URL(target.getAttribute('href'), base);
-                    if (!['https:', 'http:'].includes(url.protocol) || ![new URL(base).origin, NETWORK, 'https://openvibe.live'].includes(url.origin)) return;
-                    const match = /^\/@([A-Za-z0-9_]{3,24})\/?$/.exec(url.pathname);
-                    if (match) username = match[1];
-                } catch { return; }
-            }
+            // A person is never read back out of an /@name href (the audit): only
+            // elements annotated with data-ov-user/data-username open the card;
+            // a plain profile link just navigates.
             if (!username) return;
             if (typeof options.onOpen === 'function') {
                 event.preventDefault(); options.onOpen({ username, trigger: target, event });

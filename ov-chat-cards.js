@@ -74,9 +74,10 @@
         if ((meta && meta.kind === 'live_link') || live) {
             const url = safe((meta && meta.url) || (live && live[2]));
             if (!url) return null;
-            const handle = (url.match(/\/@([^/?#]+)/) || [])[1];
-            const name = (live && live[1]) || (handle ? decodeURIComponent(handle) : 'Someone');
-            return { kind: 'live', id: m.id, at, name, url, key: `live:${name.toLowerCase()}` };
+            const subject = ['subject', 'subject_id', 'sender_subject', 'sender_subject_id', 'user_subject', 'author_subject', 'owner_subject']
+                .map((k) => m[k]).find((v) => typeof v === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(v)) || null;
+            const name = (live && live[1]) || m.display_name || m.username || 'Someone';
+            return { kind: 'live', id: m.id, at, name, url, subject, key: `live:${name.toLowerCase()}` };
         }
         const rd = text.match(RUNDOWN_RE);
         if ((meta && meta.rundown_episode) || rd) {
@@ -126,7 +127,8 @@
         const body = h('div', 'ovcc-b');
         const line = h('div', 'ovcc-l');
         if (c.kind === 'live') {
-            if (/^[A-Za-z0-9_]{2,32}$/.test(String(c.name || ''))) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/${encodeURIComponent(c.name)}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
+            if (c.subject) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/u/${c.subject}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
+            else if (/^[A-Za-z0-9_]{2,32}$/.test(String(c.name || ''))) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/${encodeURIComponent(c.name)}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
             line.append(h('b', '', c.name), h('span', '', opts.here ? 'went live' : 'is live'));
         } else if (c.kind === 'rundown') {
             ic.innerHTML = SVG.news;
