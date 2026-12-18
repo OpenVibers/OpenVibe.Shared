@@ -136,7 +136,8 @@
         const profile = subjectOf(p) ? 'https://openvibe.network/u/' + subjectOf(p) : p.profile_url;
         const head = link(profile, 'ovpp-head');
         const pic = el('img', 'ovpp-pic');
-        pic.src = `${api()}/avatar/${encodeURIComponent(p.username)}?s=96`;
+        const subject = subjectOf(p);
+        pic.src = subject ? `${api()}/avatar/u/${subject}?s=96` : `${api()}/avatar/${encodeURIComponent(p.username)}?s=96`;
         pic.alt = ''; pic.width = 48; pic.height = 48;
         head.appendChild(pic);
         const who = el('span', 'ovpp-who');

@@ -144,7 +144,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '0abaa736a056', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': '58f03fdfff1e', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'b79b3feb2784', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': '2a16899a3169', 'dock-agent.js': 'ee91a81166e7', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '5559062fcb6a', 'dock.css': '7df3cc10c4d5' };
+    const DOCK_REV = { 'ov-chat-cards.js': '2c29cbdd785b', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'e893148aa152', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'b79b3feb2784', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': '2a16899a3169', 'dock-agent.js': 'ee91a81166e7', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '5559062fcb6a', 'dock.css': '7df3cc10c4d5' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -840,10 +840,13 @@
         /** 4.312.0 (the owner's phone, 11-18: "tap don't open user menu"): a press on a name or a face opens the person's
          *  sheet: their profile, a message, a mention in the box, their channel (Watch when they are live). */
         async function personSheet(who, anchor) {
+            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = sibling('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
+            // A rename rebind during the load wins (04:08): the sheet opens for whoever the
+            // anchor points at NOW, never the identity captured when the tap began.
+            if (anchor && anchor._ovdkWho && anchor._ovdkWho !== who) who = anchor._ovdkWho;
             const u = String((who && who.username) || '');
             if (!/^[A-Za-z0-9_.-]{1,40}$/.test(u)) return;
             const name = String(ovAccountLabel(who)).slice(0, 40);
-            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = sibling('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
             const sub = subjectOf(who);
             const profile = sub ? 'https://openvibe.network/u/' + sub : `https://openvibe.network/@${encodeURIComponent(u.toLowerCase())}`;
             if (!P) { window.open(profile, '_blank', 'noopener'); return; }
@@ -854,24 +857,40 @@
                 ...(!self ? [{ id: 'mention', name: 'Mention', line: `Put @${u} in your message`, svg: svg(G.pencil) }] : []),
                 who.live && who.url ? { id: 'watch', name: 'Watch', line: `${name} is live now`, svg: svg(G.vibe) } : { id: 'channel', name: 'Channel', line: `openvibe.live/${u}`, svg: svg(G.globe) },
             ];
-            P.open({ anchor, title: name, intro: `@${u}`, search: false, rows, onPick: (row) => {
+            const handle = P.open({ anchor, title: name, intro: `@${u}`, search: false, rows, onClose: () => { if (anchor && anchor._ovdkPicker === handle) anchor._ovdkPicker = null; }, onPick: (row) => {
                 if (row.id === 'profile') window.open(profile, '_blank', 'noopener');
                 else if (row.id === 'channel') window.open('https://openvibe.live/' + (sub ? 'u/' + sub : encodeURIComponent(u)), '_blank', 'noopener');
                 else if (row.id === 'watch') window.open(who.url, '_blank', 'noopener');
                 else if (row.id === 'message') talkTo(who, { network: true });
                 else if (row.id === 'mention') { const at = `@${u} `; if (!field.value.includes(at)) field.value = `${at}${field.value}`; field.focus(); try { field.setSelectionRange(field.value.length, field.value.length); } catch { /* not a text field */ } }
             } });
+            if (anchor) anchor._ovdkPicker = handle;
         }
         /** A name or a face that opens its person's sheet, by press or by Enter. */
+        // Rebindable (03:48): a folded rename re-points the SAME nodes at the new identity;
+        // one listener reads whoever the node currently points at, so a tap can never open
+        // the first announcement's sheet from a card that now shows its successor.
         const asPerson = (node, who) => {
             if (!node || !who || !who.username) return node;
-            node.classList.add('ovdk-person'); node.setAttribute('role', 'button'); node.tabIndex = 0;
+            // A picker already open on this node still shows the OLD identity (04:08):
+            // close it when a rename rebinds the node underneath it.
+            const prevWho = node._ovdkWho;
+            if (prevWho && node._ovdkPicker && (prevWho.username !== who.username || prevWho.subject !== who.subject || prevWho.url !== who.url || prevWho.name !== who.name)) {
+                try { node._ovdkPicker.close(); } catch { /* already gone */ }
+                node._ovdkPicker = null;
+            }
+            node._ovdkWho = who;
+            if (!node._ovdkPersonBound) {
+                node._ovdkPersonBound = true;
+                node.classList.add('ovdk-person'); node.setAttribute('role', 'button'); node.tabIndex = 0;
+                const go = (e) => { e.preventDefault(); e.stopPropagation(); personSheet(node._ovdkWho, node); };
+                node.addEventListener('click', go);
+                node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+            }
             node.setAttribute('aria-label', `${ovAccountLabel(who)}: profile, message, mention`);
-            const go = (e) => { e.preventDefault(); e.stopPropagation(); personSheet(who, node); };
-            node.addEventListener('click', go);
-            node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
             return node;
         };
+        const liveWhoOf = (card) => ({ username: card.username, subject: card.subject, name: card.name, display_name: card.name, live: true, url: card.url });
         function rowOf(m) {
             // An event (someone went live, a Rundown episode, a run of deploys, a widget) is a card, as on Live (4.284.0,
             // ov-chat-cards.js; the owner: Global "is missing all the styles that exist when you're out").
@@ -916,10 +935,13 @@
                 if (isNew && !divider && (initial || !keep)) { divider = newLine(); list.append(divider); }
                 const C = root.OVChatCards; const card = C && C.of(m);
                 let el;
-                if (card && C.fold(list.lastElementChild, card)) el = list.lastElementChild;
+                if (card && C.fold(list.lastElementChild, card)) {
+                    el = list.lastElementChild;
+                    if (card.kind === 'live') { const w = liveWhoOf(card); asPerson(el.querySelector('.ovcc-l b'), w); asPerson(el.querySelector('.ovcc-ic'), w); }
+                }
                 else {
                     el = card ? C.render(card) : rowOf(m); list.append(el);
-                    if (card && card.kind === 'live') { const w = { username: card.name, live: true, url: card.url }; asPerson(el.querySelector('.ovcc-l b'), w); asPerson(el.querySelector('.ovcc-ic'), w); }
+                    if (card && card.kind === 'live') { const w = liveWhoOf(card); asPerson(el.querySelector('.ovcc-l b'), w); asPerson(el.querySelector('.ovcc-ic'), w); }
                 }
                 el.dataset.id = String(m.id);
                 track(el, m);

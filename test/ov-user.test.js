@@ -51,18 +51,23 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
     const foreign = document.createElement('a'); foreign.href = 'https://example.org/@Example'; document.body.appendChild(foreign);
     const opened = [];
     let unbind = OVUser.bind(document, { onOpen: value => opened.push(value.username) });
-    mention.dispatchEvent(event('click')); avatar.firstChild.dispatchEvent(event('click')); marked.dispatchEvent(event('keydown', { key: 'Enter' }));
-    assert.deepStrictEqual(opened, ['Example', 'Example', 'Example']);
+    // Only ANNOTATED names/avatars open the card now (04:08): a plain profile link keeps
+    // native navigation -- the click is not intercepted at all.
+    const mentionEv = event('click');
+    mention.dispatchEvent(mentionEv);
+    assert.strictEqual(mentionEv.defaultPrevented, false, 'an unannotated profile link navigates natively');
+    avatar.firstChild.dispatchEvent(event('click')); marked.dispatchEvent(event('keydown', { key: 'Enter' }));
+    assert.deepStrictEqual(opened, ['Example', 'Example']);
     mention.dispatchEvent(event('click', { ctrlKey: true })); foreign.dispatchEvent(event('click'));
-    assert.strictEqual(opened.length, 3, 'modified and foreign links keep their native behavior');
+    assert.strictEqual(opened.length, 2, 'modified and foreign links keep their native behavior');
     body = person;
     const inCard = OVUser.card(host, { username: 'Example', fetchImpl }); await inCard.ready;
     host.querySelector('a').dispatchEvent(event('click'));
-    assert.strictEqual(opened.length, 3, 'links inside the card remain navigation');
+    assert.strictEqual(opened.length, 2, 'links inside the card remain navigation');
     inCard.destroy();
     unbind = OVUser.bind(document, { onOpen: value => opened.push(value.username) });
-    mention.dispatchEvent(event('click')); assert.strictEqual(opened.length, 4, 'rebinding does not duplicate listeners');
-    unbind(); mention.dispatchEvent(event('click')); assert.strictEqual(opened.length, 4);
+    avatar.firstChild.dispatchEvent(event('click')); assert.strictEqual(opened.length, 3, 'rebinding does not duplicate listeners');
+    unbind(); avatar.firstChild.dispatchEvent(event('click')); assert.strictEqual(opened.length, 3);
 
     // 4.242.0 (plan §Y.1 A2): with the viewer's token the card reads with it and draws Network's actions for them; an
     // action calls Network with the token and the card reads itself again.
@@ -100,7 +105,7 @@ const event = (type, extras = {}) => { const e = new window.Event(type, { bubble
     const create = document.createElement.bind(document);
     document.createElement = name => { const el = create(name); if (name === 'dialog') el.showModal = () => el.setAttribute('open', ''); return el; };
     unbind = OVUser.bind(document, { fetchImpl });
-    mention.dispatchEvent(event('click'));
+    avatar.firstChild.dispatchEvent(event('click'));
     await new Promise(resolve => setImmediate(resolve));
     const dialog = document.querySelector('dialog');
     assert.ok(dialog?.hasAttribute('open'));

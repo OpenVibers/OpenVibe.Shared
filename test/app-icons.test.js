@@ -98,6 +98,18 @@ function pngSize(buf) {
             assert.match(icon.src, /^\/shared\/icons\/network-.*\.png\?v=[0-9a-f]{12}$/);
         }
 
+        // Connect's own layout identifies it via the navbar and already supplies the shared Network-variant favicon.
+        // The share card must not leave its installation metadata missing or demand a separate icon variant.
+        const connectUrl = serve.manifestUrl('connect');
+        assert.match(connectUrl, /^\/shared\/manifest\/connect\.webmanifest\?v=[0-9a-f]{12}$/);
+        const connectResult = await fetch(base + connectUrl);
+        assert.strictEqual(connectResult.status, 200);
+        const connect = await connectResult.json();
+        assert.strictEqual(connect.name, 'OpenVibe.Connect');
+        assert.strictEqual(connect.short_name, 'Connect');
+        assert.strictEqual(connect.description, 'Your computer, on the web, privately');
+        assert.deepStrictEqual(connect.icons, manifest.icons, 'Connect reuses all four canonical Network images');
+
         // OpenRe.Stream carries its own name (no "OpenVibe." prefix), so short_name is the name itself (4.453.0: with its dot).
         const openre = await (await fetch(base + serve.manifestUrl('openre'))).json();
         assert.strictEqual(openre.name, 'OpenRe.Stream');
@@ -129,6 +141,11 @@ function pngSize(buf) {
     assert.ok(!/shared\/manifest/.test(withHead));
     assert.ok(!/rel="manifest"/.test(shell.page({ service: 'no-such-site', canonical: 'https://x.example/' })), 'an unknown service adds none');
     assert.match(shell.page({ name: 'OpenVibe.Watch', canonical: 'https://openvibe.watch/', navbar: { service: 'watch' } }), /shared\/manifest\/watch\.webmanifest\?v=/, 'the navbar names the service');
+    const connectHtml = shell.page({ name: 'OpenVibe Connect', canonical: 'https://connect.openvibe.link/',
+        navbar: { service: 'connect' }, head: require('../app-icon').headTags({ site: 'website' }) });
+    assert.match(connectHtml, /<link rel="manifest" href="\/shared\/manifest\/connect\.webmanifest\?v=[0-9a-f]{12}">/);
+    assert.match(connectHtml, /<link rel="apple-touch-icon" href="\/shared\/icons\/network-192\.png\?v=[0-9a-f]{12}">/);
+    assert.match(connectHtml, /<link rel="icon"[^>]+href="\/shared\/favicon\/website\.svg\?v=[0-9a-f]{12}">/);
 
     console.log('app-icons: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

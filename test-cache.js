@@ -9,12 +9,31 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const VERSION = 3;
+const VERSION = 4;
 const TRACER = path.join(__dirname, 'test-trace.js');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const { lstatSync, readdirSync, readFileSync } = fs; // Originals also used inside the observing process.
+const { lstatSync, readdirSync, readFileSync, realpathSync } = fs; // Originals also used inside the observing process.
 const KINDS = new Set(['exists', 'pkg', 'dir', 'file']);
 const unavailable = (err) => err && ['ENOENT', 'ENOTDIR'].includes(err.code);
+
+// Keep the lexical checkout path for the user-facing invocation, but bind reusable inputs to its canonical target.
+function testRootIdentity(root) {
+    try { return lstatSync(root).isDirectory() ? realpathSync(root) : null; }
+    catch { return null; }
+}
+
+function hasOuterPackageScope(root, rootReal) {
+    for (const start of new Set([root, rootReal])) {
+        let dir = start, parent = path.dirname(dir);
+        while (parent !== dir) {
+            try { lstatSync(path.join(parent, 'package.json')); return true; }
+            catch (e) { if (!unavailable(e)) return true; }
+            dir = parent;
+            parent = path.dirname(dir);
+        }
+    }
+    return false;
+}
 
 function fingerprint(root, rel, kind) {
     if (!KINDS.has(kind) || typeof rel !== 'string' || path.isAbsolute(rel)) return null;
@@ -44,35 +63,39 @@ function fingerprint(root, rel, kind) {
 
 function create({ dir, cwd, testDir, nodeArgs = [], timeoutMs, env = process.env }) {
     const root = path.resolve(cwd);
+    const rootReal = testRootIdentity(root);
     fs.mkdirSync(dir, { recursive: true });
-    const locks = ['package-lock.json', 'pnpm-lock.yaml'].map((f) => fingerprint(root, f, 'file'));
+    const locks = rootReal && ['package-lock.json', 'pnpm-lock.yaml'].map((f) => fingerprint(rootReal, f, 'file'));
     const envPart = Object.keys(env).sort().map((k) => [k, String(env[k])]);
     // Raw environment stays in memory; only this digest is stored. In particular a main
     // run's environment must not be assumed equivalent to another run or checkout.
-    const base = sha(JSON.stringify([VERSION, root, path.resolve(testDir || root), process.execPath, process.versions,
+    const base = sha(JSON.stringify([VERSION, root, rootReal, path.resolve(testDir || root), process.execPath, process.versions,
         process.platform, process.arch, locks, timeoutMs, nodeArgs, envPart, sha(readFileSync(TRACER)),
         sha(readFileSync(__filename)), sha(readFileSync(path.join(__dirname, 'test-runner.js')))]));
     const entryPath = (file) => path.join(dir, `${sha(file).slice(0, 32)}.json`);
-    const current = ([rel, kind, fp]) => typeof fp === 'string' && fingerprint(root, rel, kind) === fp;
+    const current = ([rel, kind, fp]) => typeof fp === 'string' && fingerprint(rootReal, rel, kind) === fp;
+    const rootUnchanged = () => rootReal !== null && testRootIdentity(root) === rootReal;
+    const validScope = (checkOuterScope) => typeof checkOuterScope === 'boolean'
+        && (!checkOuterScope || !hasOuterPackageScope(root, rootReal));
     const self = (file, deps) => {
         const entry = path.relative(root, path.resolve(testDir || root, file));
         return deps.some(([rel, kind, fp]) => rel === entry && kind === 'file' && fp !== 'missing');
     };
     // Startup preloads and flags may read outside the trace before it is installed.
-    const eligible = !env.NODE_OPTIONS && nodeArgs.length === 0 && locks.every((v) => v != null);
+    const eligible = !env.NODE_OPTIONS && nodeArgs.length === 0 && locks !== null && locks.every((v) => v != null);
 
     return {
         base,
         lookup(file) {
-            if (!eligible) return null;
+            if (!eligible || !rootUnchanged()) return null;
             let e;
             try { e = JSON.parse(fs.readFileSync(entryPath(file), 'utf8')); } catch { return null; }
             if (!e || e.v !== VERSION || e.base !== base || e.file !== file || !Array.isArray(e.deps)
-                || !self(file, e.deps) || !e.deps.every(current)) return null;
+                || !validScope(e.checkOuterScope) || !self(file, e.deps) || !e.deps.every(current) || !rootUnchanged()) return null;
             return e;
         },
         traced(cfg, file) {
-            if (!eligible) return { cfg, out: null };
+            if (!eligible || !rootUnchanged()) return { cfg, out: null };
             const out = path.join(os.tmpdir(), `ov-test-trace-${process.pid}-${sha(file).slice(0, 12)}-${Date.now()}.json`);
             return { cfg: { ...cfg, nodeArgs: ['--require', TRACER, ...cfg.nodeArgs],
                 env: { ...cfg.env, OV_TEST_TRACE_OUT: out, OV_TEST_TRACE_ROOT: root } }, out };
@@ -88,13 +111,15 @@ function create({ dir, cwd, testDir, nodeArgs = [], timeoutMs, env = process.env
             if (result.state !== 'pass') return 'not a pass';
             if (!trace) return 'no trace';
             if (trace.dirty) return trace.dirty;
-            if (!Array.isArray(trace.files) || !self(file, trace.files) || !trace.files.every(current)) return 'inputs changed during the test';
+            if (trace.rootReal !== rootReal || !rootUnchanged() || !validScope(trace.checkOuterScope)) return 'test root or package scope changed';
+            if (!Array.isArray(trace.files) || !self(file, trace.files) || !trace.files.every(current) || !rootUnchanged()) return 'inputs changed during the test';
             const tmp = `${target}.${process.pid}.tmp`;
-            fs.writeFileSync(tmp, JSON.stringify({ v: VERSION, base, file, ms: result.ms, at: new Date().toISOString(), deps: trace.files }));
+            fs.writeFileSync(tmp, JSON.stringify({ v: VERSION, base, file, ms: result.ms, at: new Date().toISOString(),
+                checkOuterScope: trace.checkOuterScope, deps: trace.files }));
             fs.renameSync(tmp, target);
             return null;
         },
     };
 }
 
-module.exports = { create, TRACER, VERSION, fingerprint };
+module.exports = { create, TRACER, VERSION, fingerprint, testRootIdentity, hasOuterPackageScope };

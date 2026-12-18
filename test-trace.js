@@ -10,7 +10,7 @@ if (out && require('node:worker_threads').isMainThread) {
     const path = require('node:path');
     const url = require('node:url');
     const Module = require('node:module');
-    const { fingerprint } = require('./test-cache');
+    const { fingerprint, testRootIdentity, hasOuterPackageScope } = require('./test-cache');
     const root = path.resolve(process.env.OV_TEST_TRACE_ROOT || process.cwd());
     const wt = require('node:worker_threads');
     const cp = require('node:child_process');
@@ -21,11 +21,12 @@ if (out && require('node:worker_threads').isMainThread) {
     const mark = (why) => { if (!dirty) dirty = why; };
     // macOS (12-18, the macOS CI of #845): the temp folder is /var/..., a link to /private/var/..., and module paths come
     // back real. The repository is recognised by either form; a file is keyed relative to the one it is under.
-    let rootReal = root;
-    try { rootReal = fs.realpathSync(root); } catch { /* keep the given form */ }
+    const rootReal = testRootIdentity(root);
+    if (!rootReal) mark('unobserved test root');
     const baseOf = (s) => (s === root || s.startsWith(root + path.sep) ? root
-        : s === rootReal || s.startsWith(rootReal + path.sep) ? rootReal : null);
+        : (rootReal && (s === rootReal || s.startsWith(rootReal + path.sep))) ? rootReal : null);
     const underRoot = (s) => baseOf(s) !== null;
+    let checkOuterScope = false;
     let observing = false;
     const observed = (p, kind) => {
         if (observing) return;
@@ -37,9 +38,10 @@ if (out && require('node:worker_threads').isMainThread) {
             if (!abs || !base || path.relative(base, abs).split(path.sep).some((v) => v === 'node_modules' || v === '.git')) {
                 return mark('unobserved external, generated, or non-path input');
             }
+            if (!rootReal || (base === root && root !== rootReal && testRootIdentity(root) !== rootReal)) return mark('test root changed');
             const rel = path.relative(base, abs) || '.';
             const id = `${kind}:${rel}`;
-            const fp = fingerprint(root, rel, kind);
+            const fp = fingerprint(rootReal, rel, kind);
             if (fp == null) return mark('unobserved file kind, metadata, or read error');
             if (deps.has(id) && deps.get(id)[2] !== fp) return mark('input changed during the test');
             deps.set(id, [rel, kind, fp]);
@@ -137,9 +139,11 @@ if (out && require('node:worker_threads').isMainThread) {
                         const pkg = path.join(dir, 'package.json');
                         observed(pkg, 'exists');
                         if (fs.existsSync(pkg)) { observed(pkg, 'pkg'); break; }
-                        if (dir === root) {
-                            // Node may resolve the nearest package boundary even above cwd.
-                            if (requirePackageOutsideRoot(dir)) mark('package scope outside test root');
+                        if (dir === root || dir === rootReal) {
+                            // Node may resolve a package boundary above either spelling. If none exists, a
+                            // cached pass must still prove it has not appeared by the next lookup.
+                            if (!checkOuterScope && hasOuterPackageScope(root, rootReal)) mark('package scope outside test root');
+                            checkOuterScope = true;
                             break;
                         }
                     }
@@ -149,15 +153,6 @@ if (out && require('node:worker_threads').isMainThread) {
         });
     }
 
-    function requirePackageOutsideRoot(dir) {
-        let next = path.dirname(dir);
-        while (next !== dir) {
-            if (nativeExists(path.join(next, 'package.json'))) return true;
-            dir = next;
-            next = path.dirname(dir);
-        }
-        return false;
-    }
     // Direct and indirect child processes, including read-only Git and browsers,
     // observe inputs this process cannot know about.
     wrap(cp, ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'],
@@ -216,7 +211,9 @@ if (out && require('node:worker_threads').isMainThread) {
     Module.syncBuiltinESMExports();
 
     process.on('exit', () => {
-        try { nativeWrite(out, JSON.stringify({ dirty, files: [...deps.values()] })); }
-        catch { /* absent trace cannot be reused */ }
+        try {
+            if (testRootIdentity(root) !== rootReal) mark('test root changed');
+            nativeWrite(out, JSON.stringify({ rootReal, checkOuterScope, dirty, files: [...deps.values()] }));
+        } catch { /* absent trace cannot be reused */ }
     });
 }
