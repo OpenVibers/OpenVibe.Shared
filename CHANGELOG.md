@@ -5,9 +5,12 @@
 - **Share cards say what OpenVibe is now** (the owner, 12-18: "AI. Agents. Bots. Code. Community. Compare. Games. Live.
   Video. Services. Exchange. And way more"; "ALWAYS capitalize 'OpenVibe' and also the domain").
   - openvibe.network's card (`social/network.jpg`, the og:image of the front door) carries those words, each in its own
-    light, the network's site count (from the live frame) and the sites behind the words as the menu's tiles.
+    light, the verified menu's open-app count and the sites behind the words as menu tiles. If the menu is unavailable,
+    the builder labels the count as sites from the same Contracts manifests it uses to draw the cards.
   - Every card writes its domain as OpenVibe.<Site> (OpenVibe.Live, OpenVibe.Live/broadcast, yt.OpenVibe.Tools).
-  - `scripts/build-social-cards.js`: `shownDomain()` and `networkCard()`. All 66 cards re-rendered.
+    The existing OpenVibe.AI API card says ai.OpenVibe.Services and is not included in the site count.
+    The new Connect card uses the same Network icon set as Connect's existing favicon and has its own app manifest.
+  - `scripts/build-social-cards.js`: `shownDomain()` and `networkCard()`. All 67 shipped cards re-rendered.
 
 ## 4.465.0 — 2026-12-17
 

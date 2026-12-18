@@ -9,7 +9,7 @@
 // truth; this script only draws them). The mark is openvibe-shared/app-icon. The names are set in the brand face
 // (ov-brand.woff2, Nunito, as the navbar draws them) and the rest in Inter, fetched once from Google Fonts; both are
 // embedded, so a card never depends on the fonts of the machine that rendered it. Re-run after a tagline,
-// accent or domain changes, and commit the PNGs: sites serve them from their pinned copy (openvibe-shared/serve).
+// accent or domain changes, and commit the JPEGs: sites serve them from their pinned copy (openvibe-shared/serve).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -17,12 +17,6 @@ const https = require('https');
 const { execFileSync } = require('child_process');
 const icon = require('../app-icon');
 const social = require('../social');
-
-const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
-const contracts = arg('contracts');
-const chrome = arg('chrome', '/usr/bin/google-chrome');
-const only = arg('only') ? new Set(arg('only').split(',')) : null;
-if (!contracts) { console.error('usage: build-social-cards.js --contracts <OpenVibe.Contracts checkout> [--chrome <path>] [--only <ids>]'); process.exit(1); }
 
 const OUT = path.join(__dirname, '..', 'social');
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -69,26 +63,40 @@ function brandFace() {
     return `@font-face{font-family:'OV Brand';font-style:normal;font-weight:700 900;font-display:block;src:url(data:font/woff2;base64,${data}) format('woff2')}`;
 }
 
-function sites() {
+// `site` in Contracts marks a branded human-facing site. The AI service no longer has that block
+// but we still ship its existing API card; keep its copy and current manifest domain without counting it as a site.
+const API_CARD = {
+    id: 'ai', name: 'AI', tagline: 'Many models, one API. Every answer explained',
+    what: 'One API for chat, generation, summaries, classification, extraction and embeddings across many models; every run says which model answered.',
+};
+
+function readSiteCatalog(contracts) {
     const dir = path.join(contracts, 'manifests', 'services');
-    const out = [];
-    const byId = new Map();
+    const sites = new Map(), primaryDomains = new Map();
     for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort()) {
         const m = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-        if (!m.site || !Array.isArray(m.domains) || !m.domains.length) continue;
-        const site = { id: m.id, name: m.site.name, tagline: m.site.tagline, what: m.site.what || '', domain: m.domains[0], accent: social.accentOf(m.id, m.site.accent) };
-        byId.set(m.id, site);
-        if (only && !only.has(m.id)) continue;
-        out.push(site);
+        const domain = Array.isArray(m.domains) && m.domains[0];
+        if (!domain || typeof domain !== 'string') continue;
+        primaryDomains.set(m.id, domain);
+        if (!m.site) continue;
+        sites.set(m.id, { id: m.id, name: m.site.name, tagline: m.site.tagline, what: m.site.what || '', domain, accent: social.accentOf(m.id, m.site.accent) });
+    }
+    return { sites, primaryDomains };
+}
+
+function cardsFor({ sites, primaryDomains }, only = null) {
+    const out = [...sites.values()].filter((site) => !only || only.has(site.id));
+    if (!sites.has(API_CARD.id) && primaryDomains.has(API_CARD.id) && (!only || only.has(API_CARD.id))) {
+        out.push({ ...API_CARD, domain: primaryDomains.get(API_CARD.id), accent: social.accentOf(API_CARD.id) });
     }
     for (const pg of social.PAGES) {
-        const site = byId.get(pg.service);
+        const site = sites.get(pg.service);
         if (!site) throw new Error(`page card ${pg.id}: no site ${pg.service} in the manifests`);
         if (only && !only.has(pg.id) && !only.has(pg.service)) continue;
         out.push({ ...site, id: pg.id, heading: pg.heading, tagline: pg.tagline, what: pg.what, domain: `${site.domain}${pg.path}`, iconId: site.id });
     }
     for (const d of social.DOMAINS) {
-        const site = byId.get(d.service);
+        const site = sites.get(d.service);
         if (!site) throw new Error(`domain card ${d.id}: no site ${d.service} in the manifests`);
         if (only && !only.has(d.id) && !only.has(d.service)) continue;
         out.push({ ...site, id: d.id, name: d.name, tagline: d.tagline, what: d.what, domain: d.host,
@@ -97,13 +105,44 @@ function sites() {
     return out;
 }
 
-/** How many sites the network lists, the same count as the home page and the menu (the live frame); the manifests if offline. */
-async function siteCount() {
-    try { const nav = JSON.parse((await get('https://openvibe.network/api/frame?site=network')).toString()).nav; if (Array.isArray(nav) && nav.length > 20) return nav.length; } catch { /* offline */ }
-    return fs.readdirSync(path.join(contracts, 'services')).length;
+const FRAME_URL = 'https://openvibe.network/api/frame?host=openvibe.network';
+const SITE_ID = /^[a-z0-9][a-z0-9-]*$/;
+const MIN_FRAME_ENTRIES = 21;   // refuse a partial/stub menu, not a fixed production count
+
+/** Count the Network menu's public entries (front door and each product entry), not the homepage tile grid. */
+function frameSiteCount(frame) {
+    if (frame?.site?.id !== 'network' || frame.site.host !== 'openvibe.network'
+        || !Array.isArray(frame.nav) || frame.nav.length < MIN_FRAME_ENTRIES) return null;
+    const byId = new Map();
+    for (const row of frame.nav) {
+        if (typeof row?.id !== 'string' || !SITE_ID.test(row.id) || byId.has(row.id)
+            || typeof row.name !== 'string' || !row.name.trim() || typeof row.url !== 'string') return null;
+        let url;
+        try { url = new URL(row.url); } catch { return null; }
+        if (url.protocol !== 'https:' || url.username || url.password
+            || (row.id === 'network' && url.origin !== 'https://openvibe.network')) return null;
+        byId.set(row.id, row);
+    }
+    if (!byId.has('network') || byId.get('network').of != null) return null;
+    for (const row of byId.values()) {
+        if (row.of != null && (!byId.has(row.of) || row.of === row.id || byId.get(row.of).of != null)) return null;
+    }
+    return byId.size;
 }
 
-function networkCard(site, fonts, count) {
+/** The frame's deadline covers connection and body reads; fonts still use their original fetcher. */
+async function siteCount(catalog, { frameUrl = FRAME_URL, timeoutMs = 2500 } = {}) {
+    try {
+        const res = await fetch(frameUrl, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
+        if (res.ok) {
+            const count = frameSiteCount(await res.json());
+            if (count != null) return { count, source: 'frame' };
+        }
+    } catch { /* use the exact same eligible manifest rows as the site card generator */ }
+    return { count: catalog.sites.size, source: 'manifest' };
+}
+
+function networkCard(site, fonts, { count, source }) {
     const words = WORDS.map(([w, a, b]) => `<span class="hw" style="background-image:linear-gradient(180deg, ${a}, ${b})">${w}.</span>`).join(' ');
     const more = Math.max(0, count - WORDS.length);
     return `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -135,8 +174,8 @@ body{font-family:'Inter',sans-serif;color:#f8fafc;background:#070a16;position:re
 <div class="glow"></div><div class="grid"></div>
 <div class="wrap">
   <div class="top"><div class="icon">${icon.svg({ site: social.iconSite('network'), maskable: false })}</div><div class="brand">OpenVibe<span class="d">.</span><span class="p">Network</span></div></div>
-  <div class="words">${words} <span class="more">+${more} more</span></div>
-  <div class="sub"><b>${count} open apps</b> · one free account · open source</div>
+  <div class="words">${words}${more ? ` <span class="more">+${more} more</span>` : ''}</div>
+  <div class="sub"><b>${count} ${source === 'frame' ? 'open apps' : 'sites'}</b> · one free account · open source</div>
   <div class="foot"><span class="dom"><i></i>${esc(shownDomain(site.domain))}</span><div class="tiles">${TILES.map((t) => ovIcons.appHtml(t, { size: 56 })).join('')}</div></div>
 </div></body></html>`;
 }
@@ -196,14 +235,20 @@ body{font-family:'Inter',sans-serif;color:#f8fafc;background:#0a0f1c;position:re
 </div></body></html>`;
 }
 
-(async () => {
+async function main() {
+    const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
+    const contracts = arg('contracts');
+    const chrome = arg('chrome', '/usr/bin/google-chrome');
+    const only = arg('only') ? new Set(arg('only').split(',')) : null;
+    if (!contracts) throw new Error('usage: build-social-cards.js --contracts <OpenVibe.Contracts checkout> [--chrome <path>] [--only <ids>]');
+    const catalog = readSiteCatalog(contracts);
     fs.mkdirSync(OUT, { recursive: true });
     const fonts = `${brandFace()}\n${await interFaces()}`;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-social-'));
-    const list = sites();
+    const list = cardsFor(catalog, only);
     for (const site of list) {
         const html = path.join(tmp, `${site.id}.html`);
-        fs.writeFileSync(html, site.id === 'network' ? networkCard(site, fonts, await siteCount()) : card(site, fonts));
+        fs.writeFileSync(html, site.id === 'network' ? networkCard(site, fonts, await siteCount(catalog)) : card(site, fonts));
         const png = path.join(tmp, `${site.id}.png`);
         const jpg = path.join(OUT, `${site.id}.jpg`);
         execFileSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
@@ -213,4 +258,7 @@ body{font-family:'Inter',sans-serif;color:#f8fafc;background:#0a0f1c;position:re
         console.log(`${site.id}: ${path.relative(process.cwd(), jpg)} (${Math.round(fs.statSync(jpg).size / 1024)} KB)`);
     }
     fs.rmSync(tmp, { recursive: true, force: true });
-})().catch((e) => { console.error(e); process.exit(1); });
+}
+
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { readSiteCatalog, cardsFor, siteCount, networkCard, card, shownDomain };
