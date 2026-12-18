@@ -185,7 +185,10 @@ const server = http.createServer((req, res) => {
                 assert.ok(parkedUnread.length === 1, 'the background refresh is held in flight');
             }
             await p.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
-            await wait(500);
+            // No sleep: the held first page is the only response that could change the
+            // rows and it is still parked server-side, so they are frozen by construction
+            // -- and no second fetch may be issued while one is held.
+            assert.equal(parkedUnread.length, 1, 'no second fetch while the refresh is held');
             assert.deepEqual(await p.evaluate(flatNow), beforeIds, 'the rows stay put while the second poll defers');
             holdUnread0 = false;
             parkedUnread.splice(0).forEach((f) => f());
@@ -194,7 +197,7 @@ const server = http.createServer((req, res) => {
                 while (readCount() <= q0 + 1 && Date.now() < endD) await wait(60);
                 assert.ok(readCount() > q0 + 1, 'the deferred refresh drains when the active refresh finishes, no pagination needed');
             }
-            await wait(400);
+            await until(p, `JSON.stringify(${flatNow}) === ${JSON.stringify(JSON.stringify(beforeIds))}`, 'the earlier window survives the drained refresh');
             assert.deepEqual(await p.evaluate(flatNow), beforeIds, 'the earlier window survives the drained refresh');
         }
 
