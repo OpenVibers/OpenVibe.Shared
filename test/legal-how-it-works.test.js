@@ -90,16 +90,20 @@ assert.strictEqual((footer.match(/\$\{HOW\}/g) || []).length, 3, 'in each of the
     const d = legal.build('how-it-works', { name: 'OpenVibe', host: 'openvibe.network', machines });
     const sec = (h) => (d.sections.find(([x]) => x === h) || [])[1] || '';
     const runs = sec('Where OpenVibe runs').replace(/<[^>]+>/g, '');
-    assert.match(runs, /Right now 1 official machine serves everyone, and 1 community machine is lent by people for those who chose them/);
-    assert.match(runs, /ov-node-01, a computer \(Intel Core i7-7700, 4 cores \(8 threads\), 15 GB of memory\); it runs browser desks and jobs for everyone\. Online now\./);
+    assert.match(runs, /The last report lists 1 official machine serving everyone, plus 1 community machine lent by people who chose to share/);
+    assert.match(runs, /ov-node-01, a computer \(Intel Core i7-7700, 4 cores \(8 threads\), 15 GB of memory\); it runs browser desks and jobs for everyone\. Last reported online\./);
     assert.ok(!/Community machine/.test(runs), 'a community machine is counted, never listed');
     const oc = sec('Official and community machines');
     assert.match(oc, /Only OpenVibe's owner can mark a machine official/);
     assert.match(oc, /Everyone starts on official machines only/);
     assert.match(oc, /could still look inside it/);
+    assert.doesNotMatch(runs, /Right now|Online now|read live/i);
+    const desk = sec('Sharing your computer, only if you choose to');
+    assert.match(desk, /Lend a browser desk to other people’s agents/);
+    assert.match(desk, /shared browser-desk docs<\/a> describe this mode; they do not describe whole-desktop lending/);
     assert.match(sec('Everything is open'), /href="https:\/\/openvibe\.report\/traffic"/);
     // Without the live list (tests, Bot down) it still reads, and points at the list.
     const plain = legal.build('how-it-works', { name: 'OpenVibe', host: 'openvibe.network' });
-    assert.match((plain.sections.find(([x]) => x === 'Where OpenVibe runs') || [])[1], /the public machine list<\/a>, read live/);
+    assert.match((plain.sections.find(([x]) => x === 'Where OpenVibe runs') || [])[1], /the public machine list<\/a>\./);
 }
 console.log('how OpenVibe works: one plain page, every claim a viewer can hold us to, linked from every footer');
