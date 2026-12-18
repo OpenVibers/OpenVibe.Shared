@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.466.0",
+  "version": "4.467.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -155,6 +155,8 @@
     "./shipped": "./shipped.js",
     "./sso-client": "./sso-client.js",
     "./test-runner": "./test-runner.js",
+    "./test-cache": "./test-cache.js",
+    "./test-trace": "./test-trace.js",
     "./theme-loader": "./theme-loader.js",
     "./theme-try": "./theme-try.js",
     "./theme-sync": "./theme-sync.js",

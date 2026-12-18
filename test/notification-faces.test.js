@@ -65,4 +65,24 @@ assert.equal(N.present({ type: 'WELCOME', service: 'network', category: 'service
 assert.equal(N.present({ type: 'STREAM_LIVE', service: 'live', category: 'stream', title: 'x is live' }).glyph, 'live');
 assert.equal(N.present({ type: 'DEAL_FOUND', service: 'deals', category: 'economy', title: 'Deal' }).glyph, 'tag');
 
+// Keyed alerts group by (service, key) (22:04): distinct keys never fold together, the
+// same key folds with itself, and the same key string under another service is another alert.
+const keyedBase = { type: 'STREAM_ALERT', service: 'live', category: 'system', title: 'No sound on the stream', message: 'x' };
+const ka = N.present({ ...keyedBase, notif_key: 'stream-no-sound:kim' });
+const kb = N.present({ ...keyedBase, notif_key: 'other:key' });
+const kc = N.present({ ...keyedBase, service: 'chat', notif_key: 'stream-no-sound:kim' });
+assert.notEqual(ka.key, kb.key, 'distinct keyed alerts never fold into one row');
+assert.equal(ka.key, N.present({ ...keyedBase, notif_key: 'stream-no-sound:kim' }).key, 'the same keyed alert folds with itself');
+assert.notEqual(ka.key, kc.key, 'the same key string under another service is another alert');
+
+// Operator alerts carry the same keyed identity (01:52): distinct keyed alerts never fold
+// into one toast/inbox row just because they share a label; unkeyed ops identity is unchanged.
+const opsBase = { type: 'OPERATOR_ALERT', service: 'network', category: 'system', title: 'Alert: porkbun', message: 'x' };
+const oa = N.present({ ...opsBase, notif_key: 'ops:porkbun:a' });
+const ob = N.present({ ...opsBase, notif_key: 'ops:porkbun:b' });
+assert.strictEqual(oa.kind, 'ops', 'keyed operator alerts stay in the ops branch');
+assert.notEqual(oa.key, ob.key, 'distinct keyed operator alerts never fold');
+assert.equal(oa.key, N.present({ ...opsBase, notif_key: 'ops:porkbun:a' }).key, 'the same keyed operator alert folds with itself');
+assert.equal(N.present(opsBase).key, N.present(opsBase).key, 'unkeyed operator identity unchanged');
+
 console.log('notification-faces: all checks passed');

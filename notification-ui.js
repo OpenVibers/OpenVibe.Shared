@@ -15,6 +15,9 @@
 //        person's network.notification.created over OpenVibe.Events with a ticket from POST /api/v1/realtime/ticket;
 //        each event or gap re-reads the count. Polling stays: every 15 s without a stream, every 2 min with one.
 // Writes: POST /:id/read, /read-batch, /read-all, /:id/dismiss, /api/push/{subscribe,unsubscribe}
+// Keyed notices (M28): a server-updated row carries notif_key, count, first_at/last_at and state;
+//        the row shows its sightings count and last update, a resolved one reads settled, and its menu
+//        mutes/unmutes the key (GET /mutes, POST /mute|unmute) — repeated sightings then never surface.
 //
 // Notifications 2.0 (2026-10-28, the owner's screenshot of three alert toasts drawn over the open menu):
 //   • a toast is an opaque, themed card: a line glyph for its category (never an emoji) or the sender's avatar with
@@ -223,8 +226,11 @@
         if (release || failing) summary = [release ? `Release ${String(release).slice(0, 7)}` : null, failing ? `${failing} failing check${failing === '1' ? '' : 's'}` : null].filter(Boolean).join(' · ');
         const severity = rich.severity || (n.priority === 'critical' ? 'critical' : n.priority === 'high' ? 'warning' : 'info');
         const tone = state === 'resolved' ? 'ok' : severity === 'critical' ? 'danger' : 'warn';
+        // Keyed identity applies here too (01:52): an operator alert carrying a key folds
+        // only with itself under (service, key), never with a distinct alert sharing a label.
+        const keyedKey = n.notif_key != null ? String(n.notif_key) : (n.key != null ? String(n.key) : null);
         return {
-            kind: 'ops', key: `ops:${name}:${state === 'resolved' ? 'resolved' : 'open'}`, tone, glyph: state === 'resolved' ? 'check' : 'pulse',
+            kind: 'ops', key: keyedKey != null ? ['keyed', n.service || '', keyedKey].join('\u0001') : `ops:${name}:${state === 'resolved' ? 'resolved' : 'open'}`, tone, glyph: state === 'resolved' ? 'check' : 'pulse',
             // A sender that wrote its own title and summary (rich_content.title / .summary) is shown as written: the
             // humanizer lowercased "Porkbun secret API key saved" and "OpenVibe.Domains" ("Ai settings changed: open
             // vibe.domains", 12-05).
@@ -279,8 +285,11 @@
             : t === 'AGENT_TASK_DONE' ? 'ok' : t === 'AGENT_TASK_FAILED' ? 'warn' : (CATEGORY_TONE[cat] || 'accent');
         const said = agent ? agentText(n, rich) : { message: readableMessage(n.message), chips: [] };
         const chips = said.chips.concat(Array.isArray(rich.chips) ? rich.chips.filter(c => typeof c === 'string') : []).slice(0, 4);
+        // A keyed notice folds only with itself (22:04): its group identity is (service, key), so
+        // two distinct alerts that share type and title never collapse into one row.
+        const keyedKey = n.notif_key != null ? String(n.notif_key) : (n.key != null ? String(n.key) : null);
         return {
-            kind: 'plain', key: [t, n.title || '', n.service || '', cat, rich.task_id || ''].join('\u0001'), tone, glyph,
+            kind: 'plain', key: keyedKey != null ? ['keyed', n.service || '', keyedKey].join('\u0001') : [t, n.title || '', n.service || '', cat, rich.task_id || ''].join('\u0001'), tone, glyph,
             title: String(n.title || ''), message: said.message, chips, severity: null, command: null,
             label: SERVICE_LABELS[n.service] || (n.service && n.service !== 'network' ? n.service : '') || CATEGORY_LABELS[cat] || '',
             url: urlOf(n), actionLabel: null,
@@ -310,10 +319,33 @@
     /** Buttons a notice carries (rich_content.actions: [{ label, url, style: 'primary'|'danger'|'' }], https only, at most
      *  three): Approve and Deny on an approval, Watch on a live notice (4.248.0; the owner, 11-14: "the approval system can
      *  go through here"). A press opens its address; the service on the other end does the action. */
+    // A notification's own service origin, verified here (never taken from the payload): a keyed
+    // action's same-site path resolves against it, and an absolute URL must match it (M28 review).
+    const SERVICE_ORIGIN = { live: 'https://openvibe.live', network: 'https://openvibe.network', media: 'https://openvibe.media', chat: 'https://openvibe.chat', games: 'https://openvibe.games', tools: 'https://openvibe.tools', actor: 'https://openvibe.actor' };
+    function safeActionUrl(n, raw) {
+        const origin = SERVICE_ORIGIN[n.service];
+        const url = String(raw || '');
+        if (!origin || !url) return null;
+        if (url.startsWith('/') && !url.startsWith('//') && !/[\\\s]/.test(url)) return origin + url;
+        try { const u = new URL(url); return u.origin === origin ? u.toString() : null; } catch { return null; }
+    }
     function actsHtml(n) {
-        const acts = (Array.isArray(richOf(n).actions) ? richOf(n).actions : []).filter((a) => a && typeof a.label === 'string' && a.label.trim() && /^https:\/\//.test(String(a.url || ''))).slice(0, 3);
+        const fromRich = Array.isArray(richOf(n).actions);
+        const list = fromRich ? richOf(n).actions : (Array.isArray(n.actions) ? n.actions : []);
+        const keyed = n.notif_key != null || n.key != null;
+        const acts = [];
+        for (const a of list) {
+            if (!a || typeof a.label !== 'string' || !a.label.trim()) continue;
+            // dismiss:true (M28 contract): "Don't remind me" — mutes this row's key instead of navigating.
+            if (a.dismiss === true) { if (keyed) acts.push({ label: a.label, dismiss: true }); }
+            else if (fromRich) { if (/^https:\/\//.test(String(a.url || ''))) acts.push({ label: a.label, url: a.url, style: a.style }); }
+            else { const url = safeActionUrl(n, a.url); if (url) acts.push({ label: a.label, url, style: a.style }); }
+            if (acts.length >= 3) break;
+        }
         if (!acts.length) return '';
-        return `<div class="ovn-acts">${acts.map((a) => `<button type="button" class="ovn-act${a.style === 'primary' ? ' is-primary' : a.style === 'danger' ? ' is-danger' : ''}" data-row="go" data-url="${esc(a.url)}">${esc(String(a.label).slice(0, 28))}</button>`).join('')}</div>`;
+        return `<div class="ovn-acts">${acts.map((a) => a.dismiss
+            ? `<button type="button" class="ovn-act" data-row="mute-action">${esc(String(a.label).slice(0, 28))}</button>`
+            : `<button type="button" class="ovn-act${a.style === 'primary' ? ' is-primary' : a.style === 'danger' ? ' is-danger' : ''}" data-row="go" data-url="${esc(a.url)}">${esc(String(a.label).slice(0, 28))}</button>`).join('')}</div>`;
     }
     /** 4.313.0 (the owner, 11-18: "enrich"): an agent's step that waits for you gets a button that says what to do, and a
      *  finished or failed task one that opens it, when the notice has an address and no actions of its own. */
@@ -379,6 +411,47 @@
         apiJson('/api/notifications/quiet-hours').then((q) => { _quiet = q && typeof q.start === 'string' ? q : null; }).catch(() => { _quiet = null; });
     }
     const minutesOf = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+    // Keyed mutes (M28; Network GET /api/notifications/mutes): the upsert keys this person muted, so a row
+    // they muted on another site opens already marked, and the row menu can unmute it in place.
+    let _muteKeys = null, _mutesAt = 0;
+    // Mute identity is (service, key) (22:04): the server scopes mutes to the authenticated
+    // service namespace, so the same key string muted under one service must not mark --
+    // or unmute -- another service's alert.
+    const muteId = (service, k) => `${service || ''}\u0001${k}`;
+    function loadMutes(force) {
+        if (!hasSession()) return;
+        if (!force && _muteKeys && Date.now() - _mutesAt < 10 * 60000) return;
+        _mutesAt = Date.now();
+        apiJson('/api/notifications/mutes').then((d) => {
+            const rows = Array.isArray(d && d.mutes) ? d.mutes : [];
+            _muteKeys = new Set(rows.filter((m) => m && m.kind === 'key').map((m) => muteId(m.service, m.target)));
+            paintMutes();
+        }).catch(() => { /* an older Network, or nothing muted: rows simply lack the chip */ });
+    }
+    const isMutedKey = (service, k) => !!(_muteKeys && k != null && _muteKeys.has(muteId(service, k)));
+    /** Re-stamp every rendered keyed row from the mute set (loads land after rows render). */
+    function paintMutes() {
+        if (!_muteKeys) return;
+        document.querySelectorAll('.openvibe-notif-item[data-key]').forEach((el) => {
+            const on = _muteKeys.has(muteId(el.dataset.service, el.dataset.key));
+            if (on === el.classList.contains('is-muted')) return;
+            el.classList.toggle('is-muted', on);
+            const meta = el.querySelector('.meta');
+            if (meta && on && !meta.querySelector('.muted-chip')) meta.insertAdjacentHTML('beforeend', '<span class="muted-chip">Muted</span>');
+            if (meta && !on) { const c = meta.querySelector('.muted-chip'); if (c) c.remove(); }
+            const b = el.querySelector('[data-row="mute"], [data-row="unmute"]');
+            if (b) { b.dataset.row = on ? 'unmute' : 'mute'; const s = b.querySelector('span'); if (s) s.textContent = on ? 'Unmute this alert' : 'Mute this alert'; }
+        });
+    }
+    async function toggleMute(item, mute) {
+        const key = item && item.dataset.key; if (!key) return;
+        try { await apiJson(mute ? '/api/notifications/mute' : '/api/notifications/unmute', { method: 'POST', body: { key, ...(item.dataset.service ? { service: item.dataset.service } : {}) } }); }
+        catch { return; }
+        if (!_muteKeys) _muteKeys = new Set();
+        if (mute) _muteKeys.add(muteId(item.dataset.service, key)); else _muteKeys.delete(muteId(item.dataset.service, key));
+        _mutesAt = Date.now();
+        paintMutes();
+    }
     function inQuiet() {
         loadQuiet();
         const q = _quiet;
@@ -895,6 +968,9 @@
                 if (act.dataset.row === 'settings') { navigateTo('https://openvibe.network/settings#notifications'); return; }
                 if (act.dataset.row === 'dismiss') ids.forEach(x => dismiss(v, x));
                 else if (act.dataset.row === 'read') markRead(ids);
+                else if (act.dataset.row === 'mute') toggleMute(item, true);
+                else if (act.dataset.row === 'mute-action') toggleMute(item, true);
+                else if (act.dataset.row === 'unmute') toggleMute(item, false);
                 else if (act.dataset.row === 'copy') copyText(act.dataset.cmd || '', act);
                 return;
             }
@@ -925,6 +1001,7 @@
         attachRowSwipe(v, list);
         if (mode === 'dock') swipeHint(v);
         refreshPushButton(v);
+        loadMutes();
         v.destroy = () => { clearTimeout(qTimer); v.seq++; };
         _views.set(root, v);
         paintTabCounts();
@@ -1100,13 +1177,25 @@
         let lastDay = append ? v.lastDay : null;
         const html = groups.map(({ n, p, ids, unread, chips, cmd, first }) => {
             try {
-                const day = dayLabel(n.created_at);
+                // M28: a keyed notice is one row that updates in place: its day and time are the last
+                // sighting, its count is the server's (folded repeats only widen it), and a resolved one
+                // reads settled. first_at says since when when that is another day.
+                const key = n.notif_key != null ? String(n.notif_key) : (n.key != null ? String(n.key) : null);
+                const countN = Math.max(Number(n.count) || 0, ids.length);
+                const shownAt = n.last_at || n.created_at;
+                const updated = !!(n.last_at && n.created_at && n.last_at !== n.created_at);
+                const day = dayLabel(shownAt);
                 const head = day !== lastDay ? `<div class="openvibe-nv-day">${esc(day)}</div>` : '';
                 lastDay = day;
-                const when = esc(timeAgo(n.created_at));
+                const when = esc(timeAgo(shownAt));
+                const whenTitle = esc([n.first_at ? `First ${parseDate(n.first_at)?.toLocaleString() || ''}` : '', n.last_at ? `Updated ${parseDate(n.last_at)?.toLocaleString() || ''}` : parseDate(n.created_at)?.toLocaleString() || ''].filter(Boolean).join(' \u00b7 '));
+                const resolved = n.state === 'resolved';
+                const muted = key != null && isMutedKey(n.service, key);
+                const sinceAt = n.first_at || (first && first.created_at);
+                const sincePart = countN > 1 && sinceAt && dayLabel(sinceAt) !== day ? `<span class="since">since ${esc(dayLabel(sinceAt).toLowerCase())}</span>` : '';
                 const label = p.label ? `<span class="dot"></span><span>${esc(p.label)}</span>` : '';
                 const thumb = p.kind === 'ops' ? null : thumbOf(n);
-                return `${head}<div class="openvibe-notif-item ${unread ? 'unread' : ''}${p.kind === 'ops' ? ` is-ops${p.severity === 'resolved' ? ' is-resolved' : ''}` : ''}" data-id="${esc(n.id)}" data-ids="${esc(ids.join(','))}" style="--ovn-tone:${TONE[p.tone] || TONE.accent}">
+                return `${head}<div class="openvibe-notif-item ${unread ? 'unread' : ''}${p.kind === 'ops' ? ' is-ops' : ''}${resolved || (p.kind === 'ops' && p.severity === 'resolved') ? ' is-resolved' : ''}${muted ? ' is-muted' : ''}" data-id="${esc(n.id)}" data-ids="${esc(ids.join(','))}"${key != null ? ` data-key="${esc(key)}"` : ''}${n.service ? ` data-service="${esc(n.service)}"` : ''} style="--ovn-tone:${TONE[p.tone] || TONE.accent}">
                     <div class="ovn-under" aria-hidden="true"><span class="read">${svg(ICON.read)}Clear</span><span class="clear">Clear${svg(ICON.read)}</span></div>
                     <div class="ovn-row${thumb ? ' has-thumb' : ''}" tabindex="0">
                     ${unread ? '<span class="ovn-sr">Unread. </span>' : ''}
@@ -1118,9 +1207,9 @@
                         ${cmd ? `<button type="button" class="copy" data-row="copy" data-cmd="${esc(cmd)}">Copy fix command</button>` : ''}
                         ${actsHtml(n)}
                         ${needsHtml(n, p)}
-                        <div class="meta">${opsSev(p)}${ids.length > 1 ? `<span class="count" title="${ids.length} times">×${ids.length}</span>` : ''}${ids.length > 1 && first && dayLabel(first.created_at) !== dayLabel(n.created_at) ? `<span class="since">since ${esc(dayLabel(first.created_at).toLowerCase())}</span>` : ''}<span title="${esc(parseDate(n.created_at)?.toLocaleString() || '')}">${when}</span>${label}</div>
+                        <div class="meta">${opsSev(p)}${sincePart}${countN > 1 ? `<span class="count" title="${countN} times">\u00d7${countN}</span>` : ''}${resolved ? '<span class="resolved">Resolved</span>' : ''}${muted ? '<span class="muted-chip">Muted</span>' : ''}<span title="${whenTitle}">${updated ? `updated ${when}` : when}</span>${label}</div>
                     ${p.url ? `<span class="ovn-go" aria-hidden="true">${svg(ICON.go)}</span>` : ''}
-                    <div class="ovn-menu" role="menu" hidden>${unread ? '<button type="button" role="menuitem" data-row="read">' + svg(ICON.read) + '<span>Mark as read</span></button>' : ''}<button type="button" role="menuitem" data-row="dismiss">${svg(ICON.trash)}<span>Remove this notice</span></button><button type="button" role="menuitem" data-row="settings">${svg(ICON.gear)}<span>Notification settings</span></button></div>
+                    <div class="ovn-menu" role="menu" hidden>${unread ? '<button type="button" role="menuitem" data-row="read">' + svg(ICON.read) + '<span>Mark as read</span></button>' : ''}<button type="button" role="menuitem" data-row="dismiss">${svg(ICON.trash)}<span>Remove this notice</span></button>${key != null && !resolved ? `<button type="button" role="menuitem" data-row="${muted ? 'unmute' : 'mute'}">${svg(muted ? ICON.bellOn : ICON.bellOff)}<span>${muted ? 'Unmute this alert' : 'Mute this alert'}</span></button>` : ''}<button type="button" role="menuitem" data-row="settings">${svg(ICON.gear)}<span>Notification settings</span></button></div>
                     </div>
                     ${thumb ? `<img class="thumb" src="${esc(thumb)}" alt="" loading="lazy">` : ''}
                     </div>
@@ -1143,6 +1232,7 @@
             list.insertAdjacentHTML('beforeend', html);
             if (v.hasMore || earlierNext(view || v)) moreMark(view || v, list);   // the real view, never the tail's copy (its offset is stale)
         }
+        paintMutes();
         const st = v.root.querySelector('[data-role="status"]');
         if (st) st.textContent = statusText(view || v);
     }
@@ -1275,7 +1365,7 @@
             const data = await fetchPage(v, 0);
             if (seq !== v.seq) return;
             v.items = data.notifications || []; v.items.forEach(n => v.ids.add(String(n.id)));
-            v.hasMore = !!data.has_more; v.total = data.total ?? null; v.offset = v.items.length;
+            v.hasMore = !!data.has_more; v.total = data.total ?? null; v.offset = v.items.length; v.loadedAt = Date.now();
             // 4.334.0 (11-21: a "1" on Alerts over "0 unread"): an unread list with no search and no tab is the count.
             if (v.unread && !v.q && (!v.tab || v.tab === 'all') && Number.isFinite(Number(data.total)) && Number(data.total) !== _unreadCount) {
                 setBadge(Number(data.total), { quiet: true }); broadcast({ type: 'unread', count: Number(data.total) });
@@ -1285,7 +1375,7 @@
         } catch (e) {
             if (seq !== v.seq) return;
             list.innerHTML = `<div class="openvibe-nv-empty"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON.empty}</svg><b>${e.status === 401 ? 'Sign in to see your notifications' : 'Could not load notifications'}</b>${e.status === 401 ? '' : 'Check your connection and try again.'}</div>`;
-        } finally { if (seq === v.seq) v.loading = false; }
+        } finally { if (seq === v.seq) { v.loading = false; v.refreshDeferred = false; } }
     }
     async function loadMore(v) {
         const earlier = earlierNext(v);
@@ -1322,7 +1412,10 @@
             const old = v.root.querySelector('.openvibe-nv-more'); if (old) old.remove();
             if (list && (v.hasMore || earlierNext(v))) { list.insertAdjacentHTML('beforeend', '<div class="openvibe-nv-more"><button type="button" data-act="more">Load more</button></div>'); const b = list.querySelector('[data-act="more"]'); if (b) b.addEventListener('click', () => loadMore(v)); }
         }
-        finally { v.loading = false; }
+        finally {
+            v.loading = false;
+            if (v.refreshDeferred) { v.refreshDeferred = false; refreshView(v); }
+        }
     }
     function applyReadLocally(v, ids, all) {
         const set = new Set((ids || []).map(String));
@@ -1415,6 +1508,122 @@
     }
 
     // ── Polling / toasts ────────────────────────────────────
+    // A poll refresh (07:57): reload() would reset to page one and drop focus -- an
+    // unchanged poll must neither lose the older rows already scrolled into view nor
+    // yank keyboard focus off the row being worked on. Refetch the loaded window in
+    // place, keep the old DOM until the new rows land, then restore focus/scroll.
+    async function refreshView(v, pollAt) {
+        // A view that finished loading after this poll began already shows newer data than
+        // the poll's counts: refetching it would ask the same first page twice (the init
+        // poll landing just after the opening load). The next poll catches up regardless.
+        if (pollAt && v.loadedAt && v.loadedAt >= pollAt) return;
+        // A page load in flight owns the list right now (08:36): reloading here would clear
+        // the loaded windows and discard the in-flight page's valid response. Defer to when
+        // it settles (loadMore's finally), then refresh in place as usual.
+        if (v.loading && v.items && v.items.length > 0) { v.refreshDeferred = true; loadTabCounts(); return; }
+        if (v.loading || !v.items || v.items.length === 0) return reload(v);
+        const seq = ++v.seq;
+        const size = v.pageSize || PAGE_SIZE;
+        // The primary window's own size (v.offset), not the row total: in the Unread view
+        // v.items also holds the Earlier (read) rows below the line, and counting them here
+        // would fetch unread pages nobody asked for.
+        const want = Math.max(v.offset || 0, size);
+        // The loaded window in the Unread view is two windows: the unread page(s) and, below
+        // the Earlier line, the read pages already scrolled into. Both are refetched in place
+        // below; the earlier offset is recomputed from the refetch, never carried over stale
+        // (08:21: an unchanged poll dropped the Earlier rows yet left their offset advanced,
+        // so the next page skipped a window of read rows nobody had seen).
+        const wantEarlier = v.unread && v.earlier && v.earlier.offset > 0 ? v.earlier.offset : 0;
+        const ae = document.activeElement;
+        const focusRow = ae && v.root.contains(ae) ? ae.closest('[data-id]') : null;
+        const focusId = focusRow ? focusRow.dataset.id : null; 
+        const focusSig = ae && focusRow ? (ae.getAttribute('aria-label') || ae.className || ae.tagName) : null;
+        const listEl = v.root.querySelector('[data-role="list"]');
+        let scroller = listEl;
+        while (scroller && scroller !== v.root && !(scroller.scrollHeight > scroller.clientHeight)) scroller = scroller.parentElement;
+        const prevScroll = scroller ? scroller.scrollTop : 0;
+        loadTabCounts();
+        v.loading = true;
+        try {
+            const fetched = [];
+            let lastHasMore = v.hasMore;
+            for (let off = 0; off < want; off += size) {
+                const data = await fetchPage(v, off);
+                if (seq !== v.seq) return;
+                fetched.push(...(data.notifications || []));
+                lastHasMore = !!data.has_more;
+                if (data.total != null) v.total = data.total;
+                if (!data.has_more || fetched.length >= want) break;
+            }
+            if (seq !== v.seq) return;
+            let earlierFetched = null; let earlierHasMore = false; let earlierTotal = null;
+            if (wantEarlier > 0) {
+                earlierFetched = [];
+                for (let off = 0; off < wantEarlier; off += size) {
+                    const data = await fetchPage(v, off, { earlier: true });
+                    if (seq !== v.seq) return;
+                    earlierFetched.push(...(data.notifications || []));
+                    earlierHasMore = !!data.has_more;
+                    if (data.total != null) earlierTotal = data.total;
+                    if (!data.has_more || earlierFetched.length >= wantEarlier) break;
+                }
+            }
+            if (seq !== v.seq) return;
+            const seen = new Set();
+            const items = [];
+            for (const n of fetched) { const id = String(n.id); if (!seen.has(id)) { seen.add(id); items.push(n); } }
+            let earlierItems = [];
+            if (earlierFetched) {
+                earlierItems = earlierFetched.filter((n) => isRead(n) && !seen.has(String(n.id)));
+                for (const n of earlierItems) seen.add(String(n.id));
+                v.earlier.offset = earlierFetched.length;
+                v.earlier.hasMore = earlierHasMore && earlierFetched.length > 0;
+                if (earlierTotal != null) v.earlier.total = earlierTotal;
+                v.earlier.started = earlierItems.length > 0;
+            }
+            v.items = items.concat(earlierItems); v.ids = seen; v.offset = items.length;
+            v.hasMore = fetched.length < want ? false : lastHasMore;
+            renderItems(v);
+            // renderItems draws rows and day heads; the Earlier seam is loadMore's DOM work,
+            // redone here at the same place: the line when unread rows stand above, the
+            // caught-up line when none do.
+            if (earlierItems.length && listEl) {
+                const firstRead = [...listEl.children].find((x) => x.classList && x.classList.contains('openvibe-notif-item') && !x.classList.contains('unread'));
+                if (firstRead) {
+                    let at = firstRead;
+                    const prev = at.previousElementSibling;
+                    if (prev && prev.classList.contains('openvibe-nv-day')) at = prev;
+                    const unreadAbove = [...listEl.children].some((x) => x.classList && x.classList.contains('openvibe-notif-item') && x.classList.contains('unread'));
+                    if (unreadAbove) at.insertAdjacentHTML('beforebegin', '<div class="openvibe-nv-earlier" role="separator">Earlier</div>');
+                    else if (!listEl.querySelector('.ovn-caught')) at.insertAdjacentHTML('beforebegin', `<p class="ovn-caught">${svg(ICON.read)}<span>You're all caught up</span></p>`);
+                }
+            }
+            v.loadedAt = Date.now();
+            if (scroller) scroller.scrollTop = prevScroll;
+            if (focusId && ae) {
+                const row = v.root.querySelector(`.openvibe-notif-item[data-id="${CSS.escape(String(focusId))}"]`)
+                    || [...v.root.querySelectorAll('.openvibe-notif-item')].find((x) => (x.dataset.ids || '').split(',').includes(String(focusId)));
+                const target = row && ([...row.querySelectorAll('button, a, [tabindex]')].find((el) => el.tagName === ae.tagName && (el.getAttribute('aria-label') || el.className || el.tagName) === focusSig) || row.querySelector('button, a, [tabindex]'));
+                if (target) { try { target.focus({ preventScroll: true }); } catch { /* noop */ } }
+            }
+            if (typeof v.onCount === 'function') { try { v.onCount(v.total); } catch { /* */ } }
+        } catch { /* keep the current rows: a failed poll refresh changes nothing */ }
+        finally {
+            if (seq === v.seq) {
+                v.loading = false;
+                // A poll that landed mid-refresh deferred (08:49): drain it here, while this
+                // refresh still owns the view -- manual pagination must not be the only drain.
+                if (v.refreshDeferred) { v.refreshDeferred = false; refreshView(v); }
+            }
+        }
+    }
+    function reloadOpenViews() {
+        for (const [el, v] of _views) {
+            const visible = v.mode === 'inbox' || (v.mode === 'dock' && !el.classList.contains('is-preview'))
+                || (_panelEl && _panelEl.classList.contains('open'));
+            if (visible) refreshView(v, _lastPoll);
+        }
+    }
     let _polling = false;
     async function pollUnread() {
         if (_polling || !hasSession()) return;
@@ -1433,9 +1642,12 @@
                 const since = _lastSeenAt;
                 const fresh = (nd.notifications || []).filter(n => n && !n.is_read && (!since || String(n.created_at || '') > since)).slice().reverse();
                 for (const n of fresh) { showToast(n); playSound(n.priority); }
-                // Any open list should reflect the new items too.
-                for (const v of _views.values()) if (v.mode === 'inbox' || (_panelEl && _panelEl.classList.contains('open'))) reload(v);
             }
+            // An open list stays honest even when the count does not rise (07:42): a
+            // coalesced repeat (same row, sightings +1) or a resolution elsewhere leaves
+            // the unread count unchanged or lower, and the old count>prev gate skipped
+            // the reload -- stale xN/status in the visible list. Toasts stay gated above.
+            reloadOpenViews();
             const newest = await newestCreatedAt();
             if (newest) _lastSeenAt = newest;
         } catch { /* offline / signed out — try again next tick */ }
@@ -1453,7 +1665,7 @@
     function stopPolling() { if (_pollTimer) clearInterval(_pollTimer); _pollTimer = null; }
 
     // notification-live.js's content hash (scripts/sibling-revs.js writes it), so a release gives it a new URL.
-    const NOTIFY_REV = { 'notification-live.js': 'cd2d64cc77d0', 'notification-ui.css': '642ef695b990' };
+    const NOTIFY_REV = { 'notification-live.js': 'cd2d64cc77d0', 'notification-ui.css': '60e97959275d' };
     // ── Realtime (notification-live.js) ─────────────────────
     function liveOpen() { return !!(_live && _live.state().state === 'open'); }
     /** One re-read for a burst of events (a go-live fan-out, a replay after a reconnect); a gap re-reads open lists too. */
