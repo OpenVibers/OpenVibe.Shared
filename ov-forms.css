@@ -368,7 +368,7 @@ html[data-ov-motion="off"] :where(input[type="file"])::file-selector-button { tr
 /* 4.467.0 (Codex's light sweeps, 12-18, UI notes #2643–#2650 on Rent, Reviews, Space, Surf, Today, Wiki): a field with no
    placeholder style of its own got Firefox's default, 54 % of the text colour (about 4.2:1 on Bright's inputs). Every
    page's placeholders are the theme's muted text at full strength; a site's own rule (any class) still wins. */
-:where(input, textarea)::placeholder { color: var(--text-muted, color-mix(in srgb, CanvasText 55%, Canvas)); opacity: 1; }
+:where(input)::placeholder, :where(textarea)::placeholder { color: var(--text-muted, color-mix(in srgb, CanvasText 55%, Canvas)); opacity: 1; }
 .ov-input:hover, .ov-field :is(input):hover, .ov-field :is(textarea):hover { border-color: color-mix(in srgb, var(--accent, #3b82f6) 45%, var(--border, color-mix(in srgb, CanvasText 20%, transparent))); }
 /* The same ring as every text field (4.274.0): the accent border and a soft outline on it, never a box-shadow halo. */
 .ov-input:focus-visible, .ov-field :is(input):focus-visible, .ov-field :is(textarea):focus-visible, .ov-input:focus, .ov-field :is(input):focus, .ov-field :is(textarea):focus {
