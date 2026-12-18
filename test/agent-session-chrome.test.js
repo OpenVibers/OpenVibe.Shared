@@ -33,7 +33,7 @@ const server = http.createServer((req, res) => {
     const push = (p, e) => p.evaluate(`window.v.push(${JSON.stringify(e)}), 1`);
     try {
         const context = await browser.newContext();
-        const p = await h.openPage(browser, context, { width: 390 });
+        const p = await h.openPage(browser, context, { width: 390, probe: true });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 5000 });
         await push(p, { t: 'step', text: 'Cloning https://github.com/o/r' });
         assert.strictEqual(await p.evaluate(`document.querySelector('.ovas-line').textContent`), 'Cloning https://github.com/o/r', 'the job\'s own progress is a quiet line');
@@ -153,6 +153,155 @@ const server = http.createServer((req, res) => {
         v = await p.evaluate(`(() => { const d = document.createElement('div'); d.id = 'replay'; document.body.appendChild(d); const w = OpenVibeAgentSession.mount(d, { title: 'x', status: 'succeeded' }); w.push({ t: 'text', text: 'Done.' }); const before = { hidden: d.querySelector('[data-m="time"]').hidden, ms: w.summary().durationMs }; w.push({ t: 'done', ok: true, text: 'Done.', duration_ms: 125000 }); return { before, after: d.querySelector('[data-m="time"]').textContent, hidden: d.querySelector('[data-m="time"]').hidden }; })()`);
         assert.deepStrictEqual(v.before, { hidden: true, ms: 0 }, 'no start time and no duration: no time');
         assert.deepStrictEqual([v.after, v.hidden], ['2 min 5 s', false], 'the done line\'s duration');
+        // A replay keeps every row synchronous, but follows only once per frame. Streaming does
+        // not rescan old rows, even with a filter active, or replace a focused Files button.
+        v = await p.evaluate(`(async () => {
+            const base = window.__ovProbe().documentListeners;
+            const host = document.body.appendChild(document.createElement('div'));
+            let sent;
+            const view = OpenVibeAgentSession.mount(host, { status: 'running', composer: false, onSend: (text) => { sent = text; } });
+            const feed = host.querySelector('.ovas-feed'), select = (f) => host.querySelector('[data-f="' + f + '"]').click();
+            const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+            const scroll = Element.prototype.scrollIntoView, query = feed.querySelectorAll;
+            const followed = []; let scans = 0;
+            Element.prototype.scrollIntoView = function () { if (this.parentNode === feed) followed.push(this.textContent); };
+            feed.querySelectorAll = function (q) { scans++; return query.call(this, q); };
+            try {
+                view.pushAll(Array.from({ length: 100 }, (_, n) => ({ t: 'step', text: 'Step ' + n })));
+                const rows = feed.children.length, replayScans = scans;
+                await frame();
+                host.querySelector('.ovas-follow').click();
+                host.querySelector('.ovas-say textarea').value = 'Next step';
+                host.querySelector('.ovas-say').requestSubmit();
+                await frame();
+                select('problems'); scans = 0;
+                view.push({ t: 'tool', id: 'edit', name: 'Edit', input: { file_path: 'src/a.js' } });
+                const group = feed.lastElementChild, hidden = group.hidden;
+                view.push({ t: 'text', text: 'More work' });
+                view.push({ t: 'tool_result', id: 'edit', ok: false, output: 'failed' });
+                const filtered = [hidden, group.hidden, feed.lastElementChild.hidden, scans];
+                select('files');
+                const first = host.querySelector('.ovas-file'); first.focus();
+                view.push({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm', delta: 'stream' });
+                const same = document.activeElement === first;
+                view.push({ t: 'tool', id: 'write', name: 'Write', input: { file_path: 'src/b.js' } });
+                const files = host.querySelectorAll('.ovas-file').length;
+                select('all');
+                const visible = Array.from(feed.children).every((li) => !li.hidden);
+                host.querySelector('.ovas-follow').click();
+                view.push({ t: 'step', text: 'Dismissed' });
+                view.destroy(); await frame();
+                return { rows, replayScans, followed, sent, filtered, same, files, visible, listeners: window.__ovProbe().documentListeners - base };
+            } finally {
+                Element.prototype.scrollIntoView = scroll;
+                host.remove();
+            }
+        })()`);
+        assert.deepStrictEqual(v, { rows: 100, replayScans: 0, followed: ['Step 99'], sent: 'Next step', filtered: [true, false, true, 0], same: true, files: 2, visible: true, listeners: 0 });
+        // Tailing a command is independent of page Follow. Consume a replay burst synchronously,
+        // but measure its output only once; do not scroll an unrelated replacement result.
+        v = await p.evaluate(`(async () => {
+            const host = document.body.appendChild(document.createElement('div'));
+            const view = OpenVibeAgentSession.mount(host, { status: 'running', follow: false });
+            const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+            view.push({ t: 'tool', id: 'log', name: 'Bash', input: { command: 'npm test' } });
+            host.querySelector('.ovas-step').open = true;
+            const out = host.querySelector('.ovas-out');
+            const height = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight').get;
+            let reads = 0;
+            Object.defineProperty(out, 'scrollHeight', { get() { reads++; return height.call(this); } });
+            const output = Array.from({ length: 100 }, (_, n) => ({ t: 'tool_progress', id: 'log', chunk: n + ': ' + '.'.repeat(205) + String.fromCharCode(10) }));
+            view.pushAll(output);
+            const exact = out.textContent === output.map((e) => e.chunk).join('').slice(-20000);
+            await frame();
+            const pinned = out.scrollTop > 0 && Math.abs(height.call(out) - out.scrollTop - out.clientHeight) < 2;
+            view.push({ t: 'tool_progress', id: 'log', chunk: 'pending' });
+            view.push({ t: 'tool_result', id: 'log', output: 'Final report' });
+            await frame();
+            const result = out.textContent;
+            view.destroy(); host.remove();
+            return { exact, pinned, reads, result };
+        })()`);
+        assert.deepStrictEqual(v, { exact: true, pinned: true, reads: 1, result: 'Final report' });
+
+        // Files can hide an output between a progress burst and its queued frame. The tail must
+        // still be waiting when Everything exposes it again, without reinstating page Follow.
+        for (const width of [390, 1280]) {
+            const tailPage = width === 390 ? p : await h.openPage(browser, context, { width });
+            if (tailPage !== p) await tailPage.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 5000 });
+            const tail = await tailPage.evaluate(`(async () => {
+                const host = document.body.appendChild(document.createElement('div'));
+                const view = OpenVibeAgentSession.mount(host, { status: 'running', follow: true });
+                const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+                const settled = async () => { await frame(); await frame(); await frame(); };
+                const select = (f) => host.querySelector('[data-f="' + f + '"]').click();
+                const lines = (start, count) => Array.from({ length: count }, (_, n) => ({
+                    t: 'tool_progress', id: 'tail', chunk: (start + n) + ': ' + '.'.repeat(56) + String.fromCharCode(10),
+                }));
+                const scroll = Element.prototype.scrollIntoView;
+                const height = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight').get;
+                let followed = 0, reads = 0;
+                Element.prototype.scrollIntoView = function () {
+                    if (host.contains(this)) followed++;
+                    else return scroll.apply(this, arguments);
+                };
+                let destroyed = false;
+                try {
+                    view.push({ t: 'tool', id: 'tail', name: 'Bash', input: { command: 'make local-fixture' } });
+                    const step = host.querySelector('.ovas-step'), out = host.querySelector('.ovas-out');
+                    step.open = true;
+                    Object.defineProperty(out, 'scrollHeight', { get() { reads++; return height.call(this); } });
+                    view.pushAll(lines(0, 60)); await settled();
+                    followed = 0; reads = 0;
+                    view.pushAll(lines(60, 60));
+                    select('files');
+                    await settled();
+                    const hiddenReads = reads;
+                    select('all');
+                    await settled();
+                    const windowHeight = out.clientHeight;
+                    const revealed = {
+                        overflow: height.call(out) > windowHeight,
+                        pinned: out.scrollTop > 0 && Math.abs(height.call(out) - out.scrollTop - windowHeight) < 2,
+                        lastLine: out.textContent.includes('119:'),
+                        reads, followed,
+                        followStillOn: host.querySelector('.ovas-follow').getAttribute('aria-pressed') === 'true',
+                    };
+
+                    reads = 0; step.open = false;
+                    view.pushAll(lines(120, 20)); await settled();
+                    const closedReads = reads;
+                    step.open = true; await settled();
+                    const reopened = { pinned: Math.abs(height.call(out) - out.scrollTop - out.clientHeight) < 2, reads };
+
+                    reads = 0; followed = 0;
+                    view.pushAll(lines(140, 10));
+                    select('files');
+                    view.push({ t: 'tool_result', id: 'tail', output: 'Only the final report' });
+                    await settled();
+                    select('all'); await settled();
+                    const replaced = { text: out.textContent, reads, followed };
+
+                    view.pushAll(lines(150, 10));
+                    view.destroy(); destroyed = true;
+                    view.pushAll(lines(160, 10)); await settled();
+                    return { hiddenReads, revealed, closedReads, reopened, replaced, afterDestroy: reads };
+                } finally {
+                    if (!destroyed) view.destroy();
+                    Element.prototype.scrollIntoView = scroll;
+                    host.remove();
+                }
+            })()`);
+            assert.deepStrictEqual(tail, {
+                hiddenReads: 0,
+                revealed: { overflow: true, pinned: true, lastLine: true, reads: 1, followed: 0, followStillOn: true },
+                closedReads: 0,
+                reopened: { pinned: true, reads: 1 },
+                replaced: { text: 'Only the final report', reads: 0, followed: 0 },
+                afterDestroy: 0,
+            }, width + 'px: resume only the visible command tail, not page Follow or stale results');
+        }
+
         const errors = p.state.errors.filter((e) => !/Failed to load resource/.test(e.text));
         assert.deepStrictEqual(errors, [], JSON.stringify(errors));
         console.log('agent-session-chrome: groups, live output, failures, helpers, hand-offs, filters and safe text ok');

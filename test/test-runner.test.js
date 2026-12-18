@@ -6,7 +6,10 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { run, skipsIn, resolveParallel } = require('../test-runner');
+// This file runs in its own process. Its nested fixture runs set cache and Chrome concurrency
+// explicitly; they must not inherit the forge runner's settings (or write to its cache).
+for (const key of ['OV_TEST_CACHE_DIR', 'OV_TEST_CACHE', 'OV_SERIAL_PARALLEL']) delete process.env[key];
+const { run, skipsIn, resolveParallel, resolveSerialParallel } = require('../test-runner');
 
 (async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-test-runner-'));
@@ -15,7 +18,10 @@ const { run, skipsIn, resolveParallel } = require('../test-runner');
     write('b-skip.test.js', "console.log('transcript via AI: skipped (no ffmpeg/ffprobe)'); process.exit(0);\n");
     write('c-partial.test.js', "console.log('check B: skipped (no local model)'); console.log('check B: skipped (no local model)'); console.log('c: all checks passed');\n");
     write('d-fail.test.js', "console.log('[DB] noise');\nconsole.log('d: skipped (never read on a failure)');\nthrow new Error('boom');\n");
-    write('e-mention.test.js', "console.log('[Jobs] run skipped: overlapping'); console.log('e: all checks passed');\n");
+    // This fixture uses no explicit options: outer CI controls must not leak to a nested run.
+    write('e-mention.test.js', `const assert = require('node:assert/strict');
+for (const key of ['OV_TEST_CACHE_DIR', 'OV_TEST_CACHE', 'OV_SERIAL_PARALLEL']) assert.equal(process.env[key], undefined, key);
+console.log('[Jobs] run skipped: overlapping'); console.log('e: all checks passed');\n`);
     write('h-chrome.test.js', "console.log('h-chrome: skipped'); process.exit(0);\n");
     write('i-bare-skip.test.js', "console.log('i: skipped'); process.exit(0);\n");
     write('not-a-test.js', 'process.exit(1);\n');
@@ -58,6 +64,47 @@ const { run, skipsIn, resolveParallel } = require('../test-runner');
     r = await run({ dir, argv: ['a-pass', 'e-mention'], log, parallel: 1 });
     assert.deepStrictEqual([r.parallel, r.results.length], [1, 2]);
 
+    // The explicit job env is the only way to overlap Chrome files; the tests below never inherit its outer value.
+    for (const value of [undefined, '', '0', '-2', '2.5', 'auto']) {
+        assert.strictEqual(resolveSerialParallel({ OV_SERIAL_PARALLEL: value }), 1);
+    }
+    for (const [value, slots] of [['1', 1], ['2', 2], ['3', 3], ['50', 8]]) {
+        assert.strictEqual(resolveSerialParallel({ OV_SERIAL_PARALLEL: value }), slots);
+    }
+    const phaseDone = path.join(dir, 'regular-phase-done');
+    const peers = ['m1', 'm2', 'm3'];
+    write('m0-meet.test.js', `setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(phaseDone)}, '1'), 180);`);
+    for (const me of peers) {
+        write(`${me}-meet-chrome.test.js`, `
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const d = ${JSON.stringify(dir)};
+assert(fs.existsSync(${JSON.stringify(phaseDone)}), 'ordinary phase finishes before any Chrome file starts');
+const names = process.env.MEET_PEERS.split(',');
+fs.writeFileSync(path.join(d, '${me}.started'), '1');
+const end = Date.now() + 3000;
+(function wait() {
+    if (names.every(n => fs.existsSync(path.join(d, n + '.started')))) return;
+    if (Date.now() > end) throw new Error('ran alone');
+    setTimeout(wait, 10);
+})();
+`);
+    }
+    const chrome = /-chrome\.test\.js$/;
+    const cohort = async (slots, selected) => {
+        for (const file of [phaseDone, ...peers.map(me => path.join(dir, `${me}.started`))]) fs.rmSync(file, { force: true });
+        return run({ dir, argv: ['m0-meet', ...selected.map(me => `${me}-meet`)], log, serial: chrome,
+            env: { OV_SERIAL_PARALLEL: slots, MEET_PEERS: selected.join(',') } });
+    };
+    r = await cohort('', ['m1']);
+    assert.deepStrictEqual([r.serialParallel, r.summary, r.exitCode], [1, '2/2 test files passed', 0], 'the default remains serial');
+    r = await cohort('2', ['m1', 'm2']);
+    assert.deepStrictEqual([r.serialParallel, r.summary, r.exitCode], [2, '3/3 test files passed', 0], 'two Chrome files overlap after the ordinary phase');
+    r = await cohort('3', peers);
+    assert.deepStrictEqual([r.serialParallel, r.summary, r.exitCode], [3, '4/4 test files passed', 0], 'three Chrome files overlap after the ordinary phase');
+    r = await cohort('1', ['m1', 'm2']);
+    assert.deepStrictEqual([r.serialParallel, r.passed, r.exitCode], [1, 2, 1], 'the rollback makes a two-peer fixture run one at a time');
+    for (const file of [phaseDone, ...peers.flatMap(me => [path.join(dir, `${me}.started`), path.join(dir, `${me}-meet-chrome.test.js`)]), path.join(dir, 'm0-meet.test.js')]) fs.rmSync(file, { force: true });
+
     r = await run({ dir, argv: ['nothing-matches'], log });
     assert.strictEqual(r.exitCode, 1);
     // --allow-empty (the pin-only CI subset): no match is a pass, not a failure.
@@ -90,7 +137,7 @@ const { run, skipsIn, resolveParallel } = require('../test-runner');
     assert.deepStrictEqual([r.skipped, r.exitCode], [1, 0]);
     for (const env of [{ OV_REQUIRE_CHROME: '1' }, { OV_REQUIRE_CHROME: '1', CI: 'true' }]) {
         lines.length = 0;
-        r = await run({ dir, argv: ['h-chrome', 'a-pass'], log, env });
+        r = await run({ dir, argv: ['h-chrome', 'a-pass'], log, serial: chrome, env: { ...env, OV_SERIAL_PARALLEL: '3' } });
         const h = r.results.find((x) => x.file === 'h-chrome.test.js');
         assert.equal(h.state, 'fail', `${JSON.stringify(env)}: skipped Chrome test fails`);
         assert.equal(h.requiredChrome, true);
@@ -108,7 +155,7 @@ const { run, skipsIn, resolveParallel } = require('../test-runner');
     write('f-slow-chrome.test.js', `const fs = require('fs'); if (!fs.existsSync(${JSON.stringify(flag)})) { fs.writeFileSync(${JSON.stringify(flag)}, '1'); throw new Error('too slow the first time'); } console.log('f: all checks passed');\n`);
     write('g-broken-chrome.test.js', "throw new Error('wrong both times');\n");
     lines.length = 0;
-    r = await run({ dir, argv: ['f-slow', 'g-broken', 'd-fail', 'a-pass'], log, retry: /-chrome\.test\.js$/ });
+    r = await run({ dir, argv: ['f-slow', 'g-broken', 'd-fail', 'a-pass'], log, serial: chrome, retry: chrome, env: { OV_SERIAL_PARALLEL: '3' } });
     assert.deepStrictEqual(r.results.map((x) => [x.file, x.state, Boolean(x.retried)]), [['a-pass.test.js', 'pass', false], ['d-fail.test.js', 'fail', false], ['f-slow-chrome.test.js', 'pass', true], ['g-broken-chrome.test.js', 'fail', true]]);
     assert.deepStrictEqual([r.passed, r.failed, r.exitCode, r.secondTry], [2, 2, 1, ['f-slow-chrome.test.js']]);
     assert.match(r.summary, /^2\/4 test files passed; passed on a second try: f-slow-chrome\.test\.js$/, 'the summary names what needed a second try');
