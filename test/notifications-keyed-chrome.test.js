@@ -42,7 +42,9 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/api/notifications/unread-by-tab') return json({ tabs: { all: 3 } });
     if (u.pathname === '/api/notifications') {
         const pool = u.searchParams.get('read_only') === '1' ? [] : NOTES;
-        return json({ notifications: pool, total: pool.length, has_more: false });
+        const off = Number(u.searchParams.get('offset') || 0);
+        const lim = Number(u.searchParams.get('limit') || pool.length);
+        return json({ notifications: pool.slice(off, off + lim), total: pool.length, has_more: off + lim < pool.length });
     }
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#0b1220;color:#e6edf7">
@@ -108,6 +110,23 @@ const server = http.createServer((req, res) => {
         }
         assert.equal(refreshed, true, 'the open list shows \u00d78 after a same-count coalesced repeat');
         assert.equal(await p.evaluate("document.querySelectorAll('.ovn-toast').length"), 0, 'the refresh replays no toast');
+        // An UNCHANGED poll must not reset an open inbox (07:57): 40 rows loaded across two
+        // pages, focus on an older row -- the poll refetches the loaded window in place.
+        for (let i = 4; i <= 43; i++) NOTES.push({ id: 'n' + i, type: 'WEBHOOK_FAILED', category: 'service', service: 'live', title: 'Older notice ' + i, message: 'm' + i, priority: 'low', is_read: 1, created_at: ago(i * 60 * 1000) });
+        await p.evaluate("(async () => { const h = document.createElement('div'); h.id = 'host2'; document.body.appendChild(h); OpenVibeNotifications.renderInbox(h); })()");
+        const end3 = Date.now() + 9000;
+        let loaded = 0;
+        while (loaded < 44 && Date.now() < end3) {
+            loaded = await p.evaluate("document.querySelectorAll('#host2 .openvibe-notif-item').length");
+            if (loaded < 44) { await p.evaluate("(() => { const l = document.querySelector('#host2 [data-role=list]'); if (!l) return; l.scrollTop = l.scrollHeight; l.dispatchEvent(new Event('scroll')); const b = l.querySelector('[data-act=more]'); if (b) b.click(); })()"); await wait(150); }
+        }
+        assert.equal(loaded, 44, 'the inbox loaded two pages (44 rows: 4 fixture + 40 older)');
+        const focusId = await p.evaluate("(() => { const rows = document.querySelectorAll('#host2 .openvibe-notif-item'); const el = rows[35].querySelector('[tabindex]') || rows[35].querySelector('a') || rows[35].querySelector('button'); el.focus(); return document.activeElement === el ? rows[35].dataset.id : 'UNFOCUSED:' + document.activeElement.tagName; })()");
+        assert.ok(!String(focusId).startsWith('UNFOCUSED'), 'the older row control took focus before the poll');
+        await p.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+        await wait(1200);
+        assert.equal(await p.evaluate("document.querySelectorAll('#host2 .openvibe-notif-item').length"), 44, 'an unchanged poll keeps every loaded row (no reset to page one)');
+        assert.equal(await p.evaluate("(() => { const a = document.activeElement; const r = a && a.closest ? a.closest('[data-id]') : null; return r && r.dataset.id; })()"), focusId, 'focus stays on the older row through the poll refresh');
 
         const press = (sel) => p.evaluate(`(() => {
             const item = document.querySelector(${JSON.stringify(sel)});

@@ -1505,11 +1505,58 @@
     }
 
     // ── Polling / toasts ────────────────────────────────────
+    // A poll refresh (07:57): reload() would reset to page one and drop focus -- an
+    // unchanged poll must neither lose the older rows already scrolled into view nor
+    // yank keyboard focus off the row being worked on. Refetch the loaded window in
+    // place, keep the old DOM until the new rows land, then restore focus/scroll.
+    async function refreshView(v) {
+        if (v.loading || !v.items || v.items.length === 0) return reload(v);
+        const seq = ++v.seq;
+        const size = v.pageSize || PAGE_SIZE;
+        const want = Math.max(v.items.length, size);
+        const ae = document.activeElement;
+        const focusRow = ae && v.root.contains(ae) ? ae.closest('[data-id]') : null;
+        const focusId = focusRow ? focusRow.dataset.id : null; 
+        const focusSig = ae && focusRow ? (ae.getAttribute('aria-label') || ae.className || ae.tagName) : null;
+        const listEl = v.root.querySelector('[data-role="list"]');
+        let scroller = listEl;
+        while (scroller && scroller !== v.root && !(scroller.scrollHeight > scroller.clientHeight)) scroller = scroller.parentElement;
+        const prevScroll = scroller ? scroller.scrollTop : 0;
+        loadTabCounts();
+        v.loading = true;
+        try {
+            const fetched = [];
+            let lastHasMore = v.hasMore;
+            for (let off = 0; off < want; off += size) {
+                const data = await fetchPage(v, off);
+                if (seq !== v.seq) return;
+                fetched.push(...(data.notifications || []));
+                lastHasMore = !!data.has_more;
+                if (data.total != null) v.total = data.total;
+                if (!data.has_more || fetched.length >= want) break;
+            }
+            if (seq !== v.seq) return;
+            const seen = new Set();
+            const items = [];
+            for (const n of fetched) { const id = String(n.id); if (!seen.has(id)) { seen.add(id); items.push(n); } }
+            v.items = items; v.ids = new Set(items.map((n) => String(n.id))); v.offset = items.length;
+            v.hasMore = fetched.length < want ? false : lastHasMore;
+            renderItems(v);
+            if (scroller) scroller.scrollTop = prevScroll;
+            if (focusId && ae) {
+                const row = v.root.querySelector(`.openvibe-notif-item[data-id="${CSS.escape(String(focusId))}"]`);
+                const target = row && ([...row.querySelectorAll('button, a, [tabindex]')].find((el) => el.tagName === ae.tagName && (el.getAttribute('aria-label') || el.className || el.tagName) === focusSig) || row.querySelector('button, a, [tabindex]'));
+                if (target) { try { target.focus({ preventScroll: true }); } catch { /* noop */ } }
+            }
+            if (typeof v.onCount === 'function') { try { v.onCount(v.total); } catch { /* */ } }
+        } catch { /* keep the current rows: a failed poll refresh changes nothing */ }
+        finally { if (seq === v.seq) v.loading = false; }
+    }
     function reloadOpenViews() {
         for (const [el, v] of _views) {
             const visible = v.mode === 'inbox' || (v.mode === 'dock' && !el.classList.contains('is-preview'))
                 || (_panelEl && _panelEl.classList.contains('open'));
-            if (visible) reload(v);
+            if (visible) refreshView(v);
         }
     }
     let _polling = false;
