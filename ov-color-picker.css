@@ -10,3 +10,6 @@
 .ovcp-hue { width: 100%; height: 28px; border-radius: 999px; appearance: none; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
 .ovcp-hue:focus-visible, .ovcp-hex:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .ovcp-hex { min-height: 44px; padding: 0 10px; border: 1px solid var(--border, rgba(255,255,255,.16)); border-radius: 8px; background: var(--bg-card, #111827); color: var(--text-primary, #e6edf7); font: 14px/1 ui-monospace, monospace; }
+
+.ovcp.is-disabled { opacity: .55; }
+.ovcp.is-disabled .ovcp-area { pointer-events: none; }

@@ -111,8 +111,18 @@
             wrap.setAttribute('aria-disabled', off ? 'true' : 'false');
             for (const control of wrap.querySelectorAll('button, input')) if (control !== input) control.disabled = off;
             area.tabIndex = off ? -1 : 0;
+            area.setAttribute('aria-disabled', off ? 'true' : 'false');
         };
-        try { const observer = new MutationObserver(syncDisabled); observer.observe(input, { attributes: true, attributeFilter: ['disabled'] }); const fieldset = input.closest('fieldset'); if (fieldset) observer.observe(fieldset, { attributes: true, attributeFilter: ['disabled'] }); } catch { /* */ }
+        try {
+            const observer = new MutationObserver(syncDisabled);
+            observer.observe(input, { attributes: true, attributeFilter: ['disabled'] });
+            // A control can sit inside nested fieldsets; every disabled ancestor matters.
+            let group = input.parentElement;
+            while (group) {
+                if (group.tagName === 'FIELDSET') observer.observe(group, { attributes: true, attributeFilter: ['disabled'] });
+                group = group.parentElement;
+            }
+        } catch { /* */ }
         themeSwatches().forEach(addSwatch);
         paint(input.value || '#8b5cf6'); paintRecent(); syncDisabled();
 
