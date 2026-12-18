@@ -45,6 +45,20 @@
     if (typeof window !== 'undefined') window.OpenVibeFooter = api;           // browser
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
 
     const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {});
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the session carries is what is used.
@@ -120,6 +134,9 @@
     ];
     const groupHref = (id) => `${NETWORK_URL}/sites#group-${encodeURIComponent(id)}`;
     const NETWORK = GROUP_LINKS.map(({ id, name }) => ({ id, name, url: groupHref(id), desc: '' }));
+    // The front door for agents (12-17, M19): people land on the HTML page; agents get the Markdown by the
+    // .md convention. Appended after the Frame's groups too (see buildHTML), not only here.
+    const AGENTS_LINK = { id: 'agents', name: 'For AI agents', url: `${NETWORK_URL}/agents`, desc: '' };
     // Tool subdomains have no site of their own; brandFor names them "<Sub>.OpenVibe.Tools".
     const TOOL_FAMILIES = new Set(['dev', 'net', 'img', 'audio', 'docs', 'text', 'yt']);
 
@@ -381,7 +398,7 @@
         // showed two when a site passed empty groups).
         const cols = (c.links || []).filter(group => group && String(group.heading || '').trim() && Array.isArray(group.items) && group.items.length)
             .map(group => fold(group.heading, group.heading, group.items.map(linkTag).join(''), group.items.length)).join('');
-        const networkLinks = network.slice(0, 8);
+        const networkLinks = [...network.filter((x) => x.id !== AGENTS_LINK.id).slice(0, 8), AGENTS_LINK];   // 8 groups, then the agents door (12-17, M19)
         // The family's pages first, the one you are on marked (4.416.0).
         const fam = typeof location !== 'undefined' ? familyOf(location.hostname) : null;
         const here = typeof location !== 'undefined' ? String((location.origin || '') + (location.pathname || '')).replace(/\/+$/, '') : '';
@@ -687,11 +704,12 @@ html[data-ov-motion=off] .ovf-who::details-content{transition:none}
 html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each,.ovf-split-s),html[data-ov-motion=off] .ovf-now:has(>.ovf-who[open])>.ovf-tiles,html[data-ov-motion=off] .ovf-who-each[open] .ovf-who-guests{animation:none}`;
 
     function injectCSS() {
-        if (typeof document === 'undefined' || document.getElementById('ovf-css')) return;
-        const st = document.createElement('style');
-        st.id = 'ovf-css';
-        st.textContent = CSS;
-        document.head.appendChild(st);
+        const l = cssLink('ovf-css', 'footer.css', FOOTER_REV['footer.css']);
+        if (l && l.addEventListener && !l.__ovFloorHooked) {
+            l.__ovFloorHooked = true;
+            // The link loads on its own: when its margin arrives, measure the floor again.
+            l.addEventListener('load', () => { try { window.dispatchEvent(new Event('resize')); } catch { /* */ } }, { once: true });
+        }
     }
 
     // ── Phones: the columns fold ───────────────────────────────
@@ -1008,7 +1026,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': '29547bbe1327' };
+    const FOOTER_REV = { 'shipped.js': 'a27880445b77', 'footer.css': 'c88118629c6d' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }

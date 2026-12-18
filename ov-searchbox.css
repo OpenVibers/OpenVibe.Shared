@@ -1,0 +1,31 @@
+/* openvibe-shared/ov-searchbox.css — the look ov-searchbox.js uses, loaded beside it so a strict style-src shows it. */
+.ovsb { position: relative; display: flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 44px; padding: 0 6px 0 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, var(--bg-secondary, #111826)); border: 1px solid var(--border, rgba(255,255,255,.12)); color: var(--text-primary, #e6edf7);
+  transition: border-color .18s ease, box-shadow .25s ease, background-color .18s ease; }
+.ovsb:hover { border-color: color-mix(in srgb, var(--accent, #3b82f6) 35%, var(--border, rgba(255,255,255,.12))); }
+.ovsb.is-focus { border-color: var(--accent, #3b82f6); background: color-mix(in srgb, var(--text-primary, #e6edf7) 3%, var(--bg-secondary, #111826));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent), 0 8px 26px color-mix(in srgb, var(--accent, #3b82f6) 18%, transparent); }
+.ovsb-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--text-muted, #93a0b4); transition: color .18s ease, transform .3s cubic-bezier(.2, 1.4, .4, 1); }
+.ovsb.is-focus .ovsb-mark { color: var(--accent-light, var(--accent, #60a5fa)); transform: scale(1.08) rotate(-8deg); }
+.ovsb.is-busy .ovsb-mark { animation: ovsb-look 1s ease-in-out infinite; }
+.ovsb-field { position: relative; flex: 1; min-width: 0; display: grid; }
+.ovsb-field > input, .ovsb-ghost { grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 10px 4px; border: 0; font: inherit; font-size: 16px; line-height: 22px; letter-spacing: inherit; }
+.ovsb-field > input { position: relative; z-index: 1; background: transparent; color: inherit; outline: none; -webkit-appearance: none; appearance: none; }
+.ovsb-field > input::-webkit-search-cancel-button, .ovsb-field > input::-webkit-search-decoration { -webkit-appearance: none; }
+.ovsb-field > input::placeholder { color: var(--text-muted, #93a0b4); opacity: 1; transition: opacity .22s ease, transform .22s ease; }
+.ovsb.is-swap .ovsb-field > input::placeholder { opacity: 0; }
+.ovsb-ghost { pointer-events: none; overflow: hidden; white-space: pre; color: transparent; }
+.ovsb-ghost i { font-style: normal; color: var(--text-muted, #93a0b4); opacity: .7; }
+.ovsb-clear, .ovsb-key { flex: none; display: grid; place-items: center; }
+.ovsb-clear { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted, #93a0b4); cursor: pointer; animation: ovsb-pop .18s cubic-bezier(.2, 1.4, .4, 1) both; }
+.ovsb-clear:hover, .ovsb-clear:focus-visible { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 10%, transparent); outline: none; }
+.ovsb-clear[hidden], .ovsb-key[hidden] { display: none; }
+.ovsb-key { min-width: 22px; height: 22px; margin-right: 6px; padding: 0 6px; box-sizing: border-box; border-radius: 6px; border: 1px solid var(--border, rgba(255,255,255,.16));
+  font: 700 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-muted, #93a0b4); }
+@media (hover: none), (pointer: coarse) { .ovsb-key { display: none; } }
+@keyframes ovsb-pop { from { opacity: 0; transform: scale(.6); } }
+@keyframes ovsb-look { 50% { transform: translateX(2px) rotate(-14deg); } }
+html[data-ov-motion=calm] .ovsb, html[data-ov-motion=calm] .ovsb-mark { transition-duration: .3s; }
+html[data-ov-motion=off] .ovsb, html[data-ov-motion=off] .ovsb-mark, html[data-ov-motion=off] .ovsb-field > input::placeholder { transition: none; }
+html[data-ov-motion=off] .ovsb-clear, html[data-ov-motion=off] .ovsb.is-busy .ovsb-mark { animation: none; }
+html[data-ov-motion=off] .ovsb.is-focus .ovsb-mark { transform: none; }

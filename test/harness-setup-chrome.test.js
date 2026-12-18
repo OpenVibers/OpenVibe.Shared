@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Setting up a coding agent, guided (4.336.0; the owner's phone, 11-21: "I'm trying to set up Claude Code harness, but I
 // can't … there should be a guided setup"; the picker said Claude Code was Ready while no computer of theirs had it, and
 // "Test" ran on another agent). Over a local Frame, in a real headless Chrome at 390 px: Claude Code picked but not set
@@ -33,6 +34,7 @@ window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: loca
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const read = (req) => new Promise((ok) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => ok(b ? JSON.parse(b) : {})); });
 const server = http.createServer(async (req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

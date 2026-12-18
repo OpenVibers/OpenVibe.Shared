@@ -27,6 +27,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-face.css': 'd80731ee4e1a' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (!root || root.OVFace) return;
     const SHAPES = ['round', 'squircle', 'drop', 'leaf', 'pebble'];
     /** The colour an agent gets from its id or name: the same function ov-run.js and ov-session.js used. */
@@ -107,43 +122,7 @@
 
     // Sizes, rings and places stay the caller's; this is what a face is made of. The shapes and the fills win over a
     // caller's tile (a rounded square with a glyph's gradient), so a face is the same shape in a row, a card or a head.
-    const CSS = `
-.ovface { position: relative; }
-.ovface > .ovface-img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-.ovface.ovface-blob { color: transparent; background: radial-gradient(circle at 32% 26%, hsl(var(--ovface-h, 215) 90% 74%), hsl(var(--ovface-h, 215) 78% 56%) 62%, hsl(var(--ovface-h, 215) 70% 46%)) !important; box-shadow: inset 0 -3px 6px hsl(var(--ovface-h, 215) 70% 30% / .35), 0 2px 8px hsl(var(--ovface-h, 215) 70% 30% / .25); }
-.ovface.ovface-blob[data-shape="round"] { border-radius: 50% !important; }
-.ovface.ovface-blob[data-shape="squircle"] { border-radius: 32% !important; }
-.ovface.ovface-blob[data-shape="drop"] { border-radius: 50% 50% 50% 14% !important; }
-.ovface.ovface-blob[data-shape="leaf"] { border-radius: 54% 16% 54% 16% !important; }
-.ovface.ovface-blob[data-shape="pebble"] { border-radius: 58% 42% 52% 48% / 48% 56% 44% 52% !important; }
-.ovface-blob > .ovface-eye { position: absolute; top: 36%; width: 9%; height: 19%; min-width: 3px; min-height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .92); transform: rotate(12deg); animation: ovface-blink 6s infinite; }
-.ovface-blob > .ovface-eye:first-of-type { left: 36%; } .ovface-blob > .ovface-eye:nth-of-type(2) { left: 55%; }
-.ovface-blob.ovface-working > .ovface-eye { animation: ovface-look 1.6s ease-in-out infinite; }
-.ovface.ovface-coder { border-radius: 27% !important; background: linear-gradient(155deg, hsl(262 88% 68%), hsl(248 78% 44%)) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -6px 14px rgba(20, 8, 60, .28); }
-.ovface > .ovface-coder-svg { width: 100% !important; height: 100% !important; overflow: visible; }
-.ovface-coder-svg .ovface-coder-dot { fill: rgba(255, 255, 255, .5); stroke: none; } .ovface-coder-svg .ovface-coder-dot.is-0 { fill: rgba(255, 255, 255, .8); }
-.ovface-coder-svg .ovface-coder-prompt { fill: none; stroke: rgba(255, 255, 255, .95); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
-.ovface-coder-svg .ovface-coder-cursor { fill: rgba(255, 255, 255, .95); stroke: none; animation: ovface-cursor 1.1s steps(1, end) infinite; }
-.ovface-coder.ovface-working .ovface-coder-cursor { animation-duration: .5s; }
-.ovface-coder.ovface-working .ovface-coder-prompt { animation: ovface-type 1.2s ease-in-out infinite; }
-.ovface[data-state] { overflow: visible !important; }
-.ovface[data-state]::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: clamp(7px, 23%, 11px); aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--bg-secondary, #121826); background: #64748b; }
-.ovface[data-state="resting"]::after { background: #22c55e; }
-.ovface[data-state="working"]::after { background: var(--accent, #3b82f6); animation: ovface-pulse 1.2s ease-in-out infinite; }
-.ovface[data-state="asks"]::after { background: #f59e0b; }
-.ovface[data-state="paused"] { filter: saturate(.4); opacity: .8; }
-@keyframes ovface-pulse { 50% { transform: scale(1.25); opacity: .7; } }
-@keyframes ovface-blink { 0%, 94%, 100% { transform: rotate(12deg) scaleY(1); } 96% { transform: rotate(12deg) scaleY(.15); } }
-@keyframes ovface-look { 0%, 100% { translate: 0 0; } 50% { translate: 2px 0; } }
-@keyframes ovface-cursor { 0%, 55% { opacity: 1; } 56%, 100% { opacity: .08; } }
-@keyframes ovface-type { 50% { transform: translateX(1.5px); } }
-html[data-ov-motion="off"] .ovface-blob > .ovface-eye, html[data-ov-motion="off"] .ovface-coder-cursor, html[data-ov-motion="off"] .ovface-coder-prompt, html[data-ov-motion="off"] .ovface[data-state]::after { animation: none; }
-`;
-    function css() {
-        if (typeof document === 'undefined' || document.getElementById('ov-face-css')) return;
-        const st = document.createElement('style'); st.id = 'ov-face-css'; st.textContent = CSS;
-        (document.head || document.documentElement).appendChild(st);
-    }
+    function css() { cssLink('ov-face-css', 'ov-face.css', CSS_REV['ov-face.css']); }
 
     root.OVFace = Object.freeze({ SHAPES, hue, paint, make, forRun, forActor, codes, isCodes, isYours, version: '4.318.0' });
 })(typeof window !== 'undefined' ? window : globalThis);

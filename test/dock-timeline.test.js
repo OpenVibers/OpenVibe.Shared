@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 
 const panel = fs.readFileSync(path.join(__dirname, '..', 'dock-timeline.js'), 'utf8');
+const panelCss = fs.readFileSync(path.join(__dirname, '..', 'dock-timeline.css'), 'utf8');
 const dock = fs.readFileSync(path.join(__dirname, '..', 'dock.js'), 'utf8');
 
 // The panel is what the person reads.
@@ -47,7 +48,7 @@ assert.ok(!panel.includes('innerHTML'), 'the panel never writes markup');
 assert.ok(!/entry\.prompt|entry\.diff|\.prompt\b|\.diff\b/.test(panel), 'the panel reads no prompt and no diff');
 
 // Phone: every control is 44 px, and the panel is the first thing in the Agents tab.
-assert.ok(/min-height:44px/.test(panel), 'every control is 44 px');
+assert.ok(/min-height:44px/.test(panelCss), 'every control is 44 px');
 assert.ok(dock.includes("load('dock-timeline.js'"), 'the Dock loads the panel');
 assert.ok(dock.includes("panel.querySelector('.ovdk-timeline')"), 'the panel has its own place in the tab');
 assert.ok(dock.indexOf('ovdk-timeline') < dock.indexOf('ovdk-agent'), 'the panel comes before the desk view');
@@ -70,7 +71,7 @@ assert.ok(/function openDock\(tab, opts\)/.test(navbar), 'the navbar opens the D
 // list, and gone is display:none!important, because the chips' own display:flex beats the hidden attribute.
 assert.ok(/if \(quiet\) \{[^}]*chips\.classList\.add\('ovdt-gone'\); list\.classList\.add\('ovdt-gone'\);/.test(panel), 'quiet hides the chips and the list for real');
 assert.ok(/function renderChips\(counts\) \{\s*chips\.textContent = '';\s*if \(quiet\) return;/.test(panel), 'quiet never paints a mode chip');
-assert.ok(panel.includes("'.ovdt .ovdt-gone{display:none!important}'"), 'gone beats a display of its own');
+assert.ok(panelCss.includes('.ovdt .ovdt-gone{display:none!important}'), 'gone beats a display of its own');
 
 console.log('dock timeline: now, needs you, the timeline, the folds and the filters');
 console.log('all passed');

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The composer's + (ov-composer.js 4.241.0) in a real headless Chrome: at 390 px it is a sheet from the bottom with big
 // tiles (Camera, Photos, Files) and rows (the extras, a site's own tool); what the + holds is not also in the row; a
 // tile opens the browser's picker for its kinds and what is picked joins the box; a box (data-ovc-plus) and a site
@@ -13,6 +14,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('composer-plus-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/ov-composer.js' || u === '/ov-window.js' || u === '/ov-capture.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' });

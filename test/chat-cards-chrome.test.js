@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Chat's event cards (4.284.0, ov-chat-cards.js; the owner, 11-16: Global in the menu "is missing all the styles that
 // exist when you're out … compared to how it is on .live", and "custom widgets or custom HTML or AI vibe coded … shared"):
 // a go-live row becomes a card with Watch, a Rundown episode a card with Read, a run of deploys folds into one card, a
@@ -17,6 +18,7 @@ const ROOT = path.join(__dirname, '..');
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Cards</title><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body><ul id="list"></ul><script src="/ov-chat-cards.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     const name = u.pathname.slice(1);
@@ -75,7 +77,10 @@ const RUN = `(() => {
         assert.ok(r.poll, 'a site\'s own kind draws its own card');
         assert.strictEqual(r.cards, 5, 'live, Rundown, one shipped, the widget, the poll');
         assert.strictEqual(r.wide, 390, 'nothing wider than the phone');
-        assert.ok(r.goH >= 34 && r.icW >= 32, `the button and the face are full size (${r.goH}, ${r.icW})`);
+        await h.eventually(async () => {
+            const sz = await p.evaluate("(() => { const live = document.querySelector('.ovcc--live'); return { goH: live && live.querySelector('.ovcc-go').offsetHeight, icW: live && live.querySelector('.ovcc-ic').offsetWidth }; })()");
+            assert.ok(sz.goH >= 34 && sz.icW >= 32, `the button and the face are full size (${sz.goH}, ${sz.icW})`);
+        });
         console.log('chat-cards-chrome: live → Watch (the channel), Rundown → Read, three deploys → one card, a widget in a sandbox, a link off OpenVibe → no card, a site\'s own kind drawn');
     } finally {
         await browser.close();

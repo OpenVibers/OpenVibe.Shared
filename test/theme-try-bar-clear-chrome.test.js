@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The "Trying <theme>" bar keeps clear of the thing you type into (4.428.0; Codex's UI notes #736 #743, 12-13: at 390 px
 // the bar sat at the bottom over Chat's message field, a tap at the field's centre landed on Use it, and on /r/food it
 // covered the sticky Sign in). In real Chrome at 390 px, with a page that has a navbar at the top and a composer fixed at
@@ -35,6 +36,7 @@ const pageNav = pageFlow.replace('<div id="navbar-mount"></div>', '<div id="navb
 // 4.458.0: the same phone page with a short tuck delay, to see the bar tuck into its edge tab and open again.
 const pageTuck = pageFixed.replace('<script src="/theme-loader.js"></script>', '<script>window.__ovTryTuckMs = 500;</script><script src="/theme-loader.js"></script>');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/' || p === '/flow' || p === '/nav' || p === '/tuck') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(p === '/nav' ? pageNav : p === '/flow' ? pageFlow : p === '/tuck' ? pageTuck : pageFixed); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

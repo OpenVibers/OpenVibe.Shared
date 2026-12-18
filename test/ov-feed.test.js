@@ -19,8 +19,8 @@ function boot(motion) {
     return { window, document, list: document.getElementById('f') };
 }
 
-// 4.384.0 (Codex 12-09: Bot's CSP refused the injected <style>): loaded from /shared/, the look is the ov-feed.css file
-// beside it (a <link>, its revision in FEED_REV); with no address to go by, the inline <style> as before.
+// 4.384.0 (Codex 12-09: Bot's CSP refused the injected <style>): the look is the ov-feed.css file beside it (a <link>,
+// its revision in FEED_REV); with no address to go by it still links /shared/ov-feed.css (12-16: no <style> element).
 {
     delete globalThis.OVFeed;
     const { window, document } = parseHTML('<!doctype html><html><head></head><body><ol id="f"></ol></body></html>');
@@ -39,7 +39,8 @@ function boot(motion) {
     const { window, document } = boot();
     window.OVFeed.mount(document.getElementById('f'), {});
     const css = document.getElementById('ovfeed-css');
-    assert.ok(css && css.tagName === 'STYLE', 'no address: the inline style');
+    assert.ok(css && css.tagName === 'LINK' && css.getAttribute('rel') === 'stylesheet', 'no address: still a stylesheet link');
+    assert.ok(css.getAttribute('href').startsWith('/shared/ov-feed.css?v='), 'served from /shared/ with its revision');
 }
 
 const NOW = Date.parse('2026-12-09T18:00:00Z');

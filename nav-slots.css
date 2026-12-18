@@ -1,0 +1,24 @@
+/* openvibe-shared/nav-slots.css — the look nav-slots.js uses, loaded beside it so a strict style-src shows it. */
+.openvibe-navbar .ovnav-slot { all: unset; box-sizing: border-box; position: relative; display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 11px; cursor: pointer; color: var(--text-secondary, #a8b3c4); transition: background-color .15s, color .15s, transform .18s cubic-bezier(.2, 1.4, .3, 1); }
+.openvibe-navbar .ovnav-slot:hover, .openvibe-navbar .ovnav-slot:focus-visible { background: var(--accent-glow, rgba(59,130,246,.14)); color: var(--text-primary, #e6edf7); }
+.openvibe-navbar .ovnav-slot:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
+.openvibe-navbar .ovnav-slot:active { transform: scale(.9); }
+.openvibe-navbar .ovnav-slot[aria-expanded="true"], .openvibe-navbar .ovnav-slot[aria-pressed="true"] { color: var(--accent-light, #60a5fa); background: var(--accent-glow, rgba(59,130,246,.14)); }
+.openvibe-navbar .ovnav-slot svg { width: 21px; height: 21px; }
+.openvibe-navbar .ovnav-slot b { position: absolute; top: -1px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: color-mix(in srgb, var(--live-red, #ef4444), #000 20%); color: #fff; font: 700 10px/16px Inter, system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--bg-secondary, #111826); }
+.openvibe-navbar .ovnav-slot b:empty { display: none; }
+.openvibe-navbar .ovnav-lead { margin-left: -2px; animation: ovnav-slot-in .22s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes ovnav-slot-in { from { opacity: 0; transform: translateX(calc(-6px * var(--ov-move, 1))); } }
+.openvibe-navbar .ovnav-slot { transition: transform .14s cubic-bezier(.2, .9, .3, 1), background-color .2s, color .2s; }
+/* 4.285.0: the sidebar icon says whether its panel is open: the pane inside the frame fills in from the left and the
+   divider settles beside it, closing the other way (the owner, 11-16: "better animations and effects"). */
+.openvibe-navbar .ovnav-sb-pane { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX(0); opacity: 0; transition: transform .34s cubic-bezier(.2, .9, .3, 1), opacity .22s ease; }
+.openvibe-navbar .ovnav-sb-line { transform-box: fill-box; transition: transform .34s cubic-bezier(.2, .9, .3, 1); transform: translateX(calc(-1.5px * var(--ov-move, 1))); }
+.openvibe-navbar .ovnav-slot[aria-expanded="true"] .ovnav-sb-pane { transform: scaleX(1); opacity: .42; }
+.openvibe-navbar .ovnav-slot[aria-expanded="true"] .ovnav-sb-line { transform: none; }
+.openvibe-navbar .ovnav-slot b.is-new { animation: ovnav-badge-pop .42s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes ovnav-badge-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.18); } 100% { transform: none; } }
+html[data-ov-motion="off"] .openvibe-navbar .ovnav-slot, html[data-ov-motion="off"] .openvibe-navbar .ovnav-slot * { transition: none !important; animation: none !important; }
+@media (max-width: 400px) { .openvibe-navbar .ovnav-slot { width: 32px; height: 32px; } }
+/* 347: the site's own buttons match the menu button on the right: its size, its corner, its stroke. */
+@media (min-width: 761px) { .openvibe-navbar .ovnav-slot.ovnav-phone-only { display: none; } }

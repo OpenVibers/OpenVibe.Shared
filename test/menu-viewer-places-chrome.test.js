@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // §Z.2 (11-13), the owner: navigation "aware of rank". The menu's You apps start with what the viewer's rank opens, read
 // from the viewer model (OV.viewer()): the owner and admins get Admin (Network's panel, admins only), a global mod gets
 // Moderation (Live's staff console, global_mod and up), a member gets neither. Skipped without Chrome.
@@ -35,6 +36,7 @@ const PAGE = (user) => `<!doctype html><html lang="en"><head><meta charset="utf-
     links: [{ label: 'Rooms', href: '/rooms' }], search: { label: 'OpenVibe.Chat', page: '/search' } });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE(PEOPLE[u.searchParams.get('who')] || null)); }
     const name = u.pathname.slice(1);

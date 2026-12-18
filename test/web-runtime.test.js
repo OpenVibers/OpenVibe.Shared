@@ -142,7 +142,10 @@ const ROUTES = [{ path: '^/player', features: ['player'] }, { path: '^/ops', fea
         await done;
         assert.strictEqual(section.dataset.fragmentLoaded, '1');
         assert.ok(!section.hasAttribute('data-ov-loading'), 'shown once ready');
-        assert.ok(p.document.querySelector('style').textContent.includes('[data-ov-loading]>*{visibility:hidden}'), 'keeps its space while hidden');
+        const rtCss = p.document.getElementById('ov-rt-css');
+        assert.ok(rtCss && rtCss.tagName === 'LINK' && rtCss.getAttribute('href').includes('web-runtime.css'), 'its look is a stylesheet link, never a <style>');
+        assert.ok(fs.readFileSync(path.join(ROOT, 'web-runtime.css'), 'utf8').includes('.ov-rt-loading{position:relative;min-height:40vh}.ov-rt-loading>*{visibility:hidden}'), 'keeps its space while hidden');
+        assert.ok(!p.document.querySelector('style'), 'no <style> element is made');
         assert.ok(phases.includes('player:styles') && phases.includes('player:code'), 'phases for the loading line');
         await assert.rejects(rt.enter(section, Promise.reject(new Error('x'))), /x/);
         assert.ok(!section.hasAttribute('data-ov-loading'), 'a failed route is not left hidden');
@@ -338,9 +341,10 @@ const ROUTES = [{ path: '^/player', features: ['player'] }, { path: '^/ops', fea
     // ── Size: it replaces a site's own loader ────────────────────────────────────────────────
     const { brotli } = require('../scripts/size-report');
     const kb = brotli(Buffer.from(SRC)) / 1024;
-    // 6.8 KB since the page's own scripts count as run only once DOMContentLoaded began (12-11, measured 6.79 KB, 4.406.0);
-    // 6.7 since the feature `ready` check (12-11, measured 6.62 KB in CI); 6.5 before.
-    assert.ok(kb <= 6.8, `web-runtime.js is ${kb.toFixed(2)} KB brotli, budget 6.8 KB (Live's own loader was 4.25 KB)`);
+    // 7.0 KB (12-16): its loading look is web-runtime.css beside it (linked by CSS_REV), so no <style> element is made;
+    // measured 6.89 KB. Before: 6.8 since the page's own scripts count as run only once DOMContentLoaded began (12-11,
+    // measured 6.79 KB, 4.406.0); 6.7 since the feature `ready` check (12-11, measured 6.62 KB in CI); 6.5 before.
+    assert.ok(kb <= 7.0, `web-runtime.js is ${kb.toFixed(2)} KB brotli, budget 7.0 KB (Live's own loader was 4.25 KB)`);
 
     console.log('web runtime: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // One face system (ov-face.js, 4.318.0; the owner, 11-18, the menu's Vibe beside openvibe.chat/vibe: "These should share
 // the same universal shared system so they both have the faces"). The menu's sessions (ov-session.js) and Chat's Vibe
 // (ov-run.js) mounted in one page over one Frame: your Actor wears the same face in both (the shape and colour it chose),
@@ -34,6 +35,7 @@ try { OpenVibeFooter.init({ service: 'test', variant: 'compact' }); } catch (e) 
 const served = { faces: 0 };
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) {

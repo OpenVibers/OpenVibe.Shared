@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-trending.js in real headless Chrome (4.277.0; plan §AD.13 (1); the owner, 11-15: "it scrolls thru what's trending
 // with a cool animation/effects in the search input itself … across all sites"): an empty search box shows "Try <term>"
 // in the box itself, its placeholder kept as its name; the line moves on every few seconds (never with motion Off); Tab
@@ -29,6 +30,7 @@ const page = (motion) => `<!doctype html><html lang="en"${motion ? ` data-ov-mot
 <form id="m" style="position:relative;display:flex;padding:20px" onsubmit="event.preventDefault()"><input id="muted" type="search" name="q" data-ov-trending placeholder="Search companies" style="color:rgb(98,105,129);background:#edf2fa"></form>
 <script src="/ov-trending.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/' || u.pathname === '/off') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page(u.pathname === '/off' ? 'off' : '')); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }

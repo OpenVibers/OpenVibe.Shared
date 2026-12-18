@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The Add tray on a computer, from the keyboard (4.387.0; UI notes #369 #370, Codex 12-09 at 1280 in Chat and
 // Community: Tab past the tray's last entry left it open with focus on the page body or the brand, and Escape no longer
 // reached it). Real key presses in Chrome at 1280:
@@ -23,6 +24,7 @@ const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content
 <script src="/ov-composer.js"></script>
 <script>OpenVibeComposer.mount(document.getElementById('box'), { preset: 'comment', id: 'k1', onSubmit: async () => true });</script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = req.url.split('?')[0];
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);

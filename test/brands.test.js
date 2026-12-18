@@ -30,10 +30,11 @@ assert.strictEqual(brands.svg('nope'), '');
 
 // ov-glyphs.js: the name map is inline, the drawings load on demand from beside it, and brands are filled.
 const js = fs.readFileSync(path.join(ROOT, 'ov-glyphs.js'), 'utf8');
+const glyphCss = fs.readFileSync(path.join(ROOT, 'ov-glyphs.css'), 'utf8');
 assert.ok(js.includes(`const FB = ${JSON.stringify(brands.FA)};`), 'the fa-brands names, inline');
 assert.ok(!js.includes(brands.get('youtube').path), 'the drawings are not inline: brands.js loads when a page needs it');
 assert.ok(/return drawBrand\(el\)/.test(js), 'a brand element is drawn as a brand');
-assert.ok(js.includes(".ovg.ovg-brand>svg{fill:currentColor;stroke:none}"), 'brands are filled');
+assert.ok(glyphCss.includes('.ovg.ovg-brand>svg{fill:currentColor;stroke:none}'), 'brands are filled');
 assert.ok(js.includes("lum < 0.12 ? 'currentColor' : b.hex"), 'a near-black brand wears the text colour on its own colour setting');
 const files = fs.readFileSync(path.join(ROOT, 'files.js'), 'utf8');
 assert.ok(files.includes("'brands.js',"), 'brands.js is served');

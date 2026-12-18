@@ -77,6 +77,7 @@ for (const fa of ['wand-magic-sparkles', 'eye', 'tower-broadcast', 'xmark', 'vid
 const builder = require('../scripts/build-glyphs');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'ov-glyphs.js'), 'utf8');
 assert.strictEqual(SRC, builder.build(), 'ov-glyphs.js is current: run node scripts/build-glyphs.js');
+assert.strictEqual(fs.readFileSync(path.join(__dirname, '..', 'ov-glyphs.css'), 'utf8'), builder.cssFile(), 'ov-glyphs.css is current: run node scripts/build-glyphs.js');
 const SPRITE = fs.readFileSync(path.join(__dirname, '..', 'ov-glyphs.svg'), 'utf8');
 assert.strictEqual(SPRITE, builder.sprite(), 'ov-glyphs.svg is current: run node scripts/build-glyphs.js');
 assert.strictEqual((SPRITE.match(/<symbol id="ovg-/g) || []).length, glyphs.NAMES.length * 5 + Object.keys(glyphs.SOLID).length * 2, 'the sprite keeps the regular alias, adds four line weights and each available solid/duotone glyph');
@@ -118,7 +119,8 @@ assert.ok(CSS.includes('html[data-ov-motion=off] .ovg,html[data-ov-motion=off] .
     assert.strictEqual($('#labelled').getAttribute('aria-hidden'), null, 'a labelled one is not');
     assert.ok($('#spin').dataset.ovg === 'busy' && $('#spin').querySelectorAll('circle').length === 3, 'a spinner becomes three dots');
     assert.ok(!$('#gh').classList.contains('ovg') && !$('#unknown').classList.contains('ovg'), 'brands and unknown names stay Font Awesome');
-    const css = document.getElementById('ov-glyphs-css').textContent;
+    assert.ok(document.getElementById('ov-glyphs-css').tagName === 'LINK', 'the look is linked beside the script');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'ov-glyphs.css'), 'utf8');
     assert.ok(css.includes('.ovg::before,.ovg::after{content:none!important') && css.includes('.ovg.fa-spin,.ovg.fa-pulse,.ovg.fa-spin-pulse{animation:ovgBreathe'), "Font Awesome's own glyph is off on a swapped icon, and its spin breathes");
     // data-fa-transform: Font Awesome's sixteenths, on the drawing; size and animation classes stay on the icon.
     const tf = $('#tf');

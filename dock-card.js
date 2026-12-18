@@ -14,30 +14,28 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'dock-card.css': 'a1c7d53b66ec' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OpenVibeDockCard) return;
 
-    const CSS = `
-.ovdk-card { display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: min(100%, 300px); margin-top: 4px; padding: 8px 10px 8px 8px; border-radius: 14px; border: 1px solid var(--border, rgba(255,255,255,.1)); background: var(--bg-primary, #12141b); text-align: left; }
-.ovdk-card-pic { flex: none; width: 72px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); }
-.ovdk-card-body { min-width: 0; display: grid; justify-items: start; gap: 2px; }
-.ovdk-card-t { font-size: 13.5px; font-weight: 700; line-height: 1.3; color: var(--text-primary, #ececf1); text-decoration: none; overflow-wrap: anywhere; }
-a.ovdk-card-t:hover { text-decoration: underline; }
-.ovdk-card-l { font-size: 12.5px; line-height: 1.35; color: var(--text-secondary, #b6b6c0); overflow-wrap: anywhere; }
-.ovdk-card-go { display: inline-flex; align-items: center; min-height: 32px; margin-top: 4px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 700; text-decoration: none; color: var(--on-accent-strong, var(--on-accent, #fff)); background: var(--accent-strong, var(--accent, #3472d8)); }
-.ovdk-card-go:hover { filter: brightness(1.08); }
-@media (pointer: coarse) { .ovdk-card-go { min-height: 44px; padding: 0 16px; } }
-`;
 
     const https = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null);
     const cut = (v, n) => Array.from(String(v)).slice(0, n).join('');
 
-    function styles() {
-        if (document.getElementById('ovdk-card-styles')) return;
-        const st = document.createElement('style');
-        st.id = 'ovdk-card-styles';
-        st.textContent = CSS;
-        document.head.appendChild(st);
-    }
+    function styles() { cssLink('ovdk-card-styles', 'dock-card.css', CSS_REV['dock-card.css']); }
 
     function card(c, h) {
         if (!c || typeof c !== 'object' || typeof c.title !== 'string' || !c.title || typeof h !== 'function') return null;

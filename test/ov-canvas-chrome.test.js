@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-canvas.js in real Chrome (actor.canvas@1, ADR-059): every block is drawn, nothing is markup, a picture comes from
 // openvibe.media only, a link only when it is https, a button only asks, a tick tells, an older version never rolls the
 // panel back, and a wide table never makes a phone's page scroll sideways.
@@ -45,6 +46,7 @@ OVCanvas.render(document.getElementById('c'), window.__DOC, { onAsk: (l) => wind
 OVCanvas.render(document.getElementById('ro'), window.__DOC);</script></body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE); }
     if (u.pathname === '/ov-canvas.js') { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-canvas.js'))); }

@@ -9,6 +9,7 @@ const path = require('path');
 const { parseHTML } = require('linkedom');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'ov-mark.js'), 'utf8');
+const CSS_FILE = fs.readFileSync(path.join(__dirname, '..', 'ov-mark.css'), 'utf8');
 
 function memoryStorage() {
     const m = new Map();
@@ -77,7 +78,8 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
     // ── the CSS pauses a mounted mark's endless animations unless it is running ─────
     {
         const t = setup();
-        const css = t.document.getElementById('ov-mark-css').textContent;
+        assert.strictEqual(t.document.getElementById('ov-mark-css').tagName, 'LINK', 'its look is a stylesheet link');
+        const css = CSS_FILE;
         assert.match(css, /\.ov-mark\[data-ov\]:not\(\[data-ovm-run\]\) \*\{animation-play-state:paused!important\}/, 'everything in a mark that is not running is paused');
         assert.ok(!/ovmSpin|rotate\(360deg\)/.test(css), 'nothing spins (the owner, 2026-10-31: things only move when they mean something)');
         assert.ok(t.mark.querySelector('svg'), 'mounted');
@@ -302,7 +304,8 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         assert.deepStrictEqual(d(), as('no'), 'no: a cross');
         t.mark.setAttribute('data-state', 'busy'); await t.flush();
         assert.deepStrictEqual(d(), as('v'), 'busy: a V again');
-        const css = t.document.getElementById('ov-mark-css').textContent;
+        assert.strictEqual(t.document.getElementById('ov-mark-css').tagName, 'LINK', 'its look is a stylesheet link');
+        const css = CSS_FILE;
         const looks = ['busy', 'ok', 'error', 'no', 'notify', 'live', 'sleep'].filter((st) => !css.includes(`.ov-mark[data-state=${st}]`));
         assert.deepStrictEqual(looks, [], 'every state has its look');
         assert.ok(css.includes('.ov-mark[data-nav] .o,.ov-mark[data-progress] .o{stroke-dasharray:100 100;stroke-dashoffset:calc((1 - var(--ovm-fill)) * 100px)}'), 'progress draws the ring round');
@@ -340,7 +343,8 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
     // ── 4.65.0 (owner, 10-31: "cooler animations and effects"): depth, the glint, the glow and a press ─────
     {
         const t = setup();
-        const m = t.mark, svg = m.querySelector('svg'), css = t.document.getElementById('ov-mark-css').textContent;
+        assert.strictEqual(t.document.getElementById('ov-mark-css').tagName, 'LINK', 'its look is a stylesheet link');
+        const m = t.mark, svg = m.querySelector('svg'), css = CSS_FILE;
         assert.match(m.querySelector('.o').getAttribute('style') || '', /stroke:url\(#[^)]+go\)/, 'the O is drawn with its gradient');
         assert.match(m.querySelector('.va').getAttribute('style') || '', /stroke:url\(#[^)]+gv\)/, 'and the V with its own');
         for (const g of svg.querySelectorAll('linearGradient')) if (!/gg$/.test(g.getAttribute('id'))) assert.strictEqual(g.getAttribute('gradientUnits'), 'userSpaceOnUse', 'in user space, so a straight "!" still paints');

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Every page row in the menu wears its own glyph (4.253.0, plan §AA.38): the site's own (links[].icon) when it names one,
 // else one read from the page's name ("Jobs" a briefcase, "Live tours" a broadcast, "Watchlists" an eye, not a video),
 // else a page icon (4.262.0: never the arrow). In a real headless Chrome with the menu's search opened on a site's links.
@@ -15,6 +16,7 @@ const LINKS = [
     { label: 'Settings', href: '/settings', icon: 'fa-star' }, { label: 'Companies', href: '/companies' }, { label: 'Your pictures', href: '/me' },
 ];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css))$/.exec(req.url);
     if (m) {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }

@@ -93,11 +93,24 @@ function block(src) {
     return { a, b: b + END.length };
 }
 
-/** Glyph names navbar.js asks for itself, outside the generated block. */
+// Icons the network's sites actually use in their bar links most often (measured 2026-12-17 across the OpenVibe
+// site layouts), built into navbar.js so they paint on the first frame of a first visit to a site, before
+// nav-icons.js arrives. Each is one small line+solid drawing (~100-265 bytes brotli); the navbar budget names them.
+const BAR_LINK_ICONS = [
+    'fa-house', 'fa-comments', 'fa-wand-magic-sparkles', 'fa-list-check', 'fa-photo-film', 'fa-newspaper',
+    'fa-code', 'fa-robot', 'fa-book', 'fa-folder', 'fa-globe', 'fa-play', 'fa-microchip', 'fa-clock',
+    'fa-tag', 'fa-bolt', 'fa-comment-dots', 'fa-inbox', 'fa-hashtag', 'fa-earth-americas',
+    'fa-circle-info', 'fa-location-dot', 'fa-utensils', 'fa-heart',
+];
+// OpenVibe glyph names some sites pass straight to their bar links (Community, Trade). They are in glyphs.js, not
+// nav-icons.js, so they are built into the same block.
+const BAR_LINK_GLYPHS = ['chat', 'clipboard', 'zap', 'plus'];
+
+/** Glyph names navbar.js asks for itself, outside the generated block, plus the common bar-link icons. */
 function ownIcons(src) {
     const { a, b } = block(src);
     const rest = src.slice(0, a) + src.slice(b);
-    return [...new Set([...rest.matchAll(/navIcon\('(fa-[a-z0-9-]+)'\)/g)].map((m) => m[1]))];
+    return [...new Set([...rest.matchAll(/navIcon\('(fa-[a-z0-9-]+)'\)/g)].map((m) => m[1]).concat(BAR_LINK_ICONS))];
 }
 
 function render(src, iconsText) {
@@ -120,6 +133,7 @@ function render(src, iconsText) {
         '    // The glyphs the navbar draws itself: [0, line, solid], OpenVibe glyphs on a 24-unit grid. The rest of the set is nav-icons.js.',
         '    const NAV_ICONS = {',
         ...Object.keys(all).filter((n) => own.includes(n)).map((n) => `        '${n}': [0, '${q(coarse(all[n][1]))}', '${q(coarse(all[n][2] || ''))}'],`),
+        ...BAR_LINK_GLYPHS.map((n) => `        '${n}': [0, '${q(coarse(glyphs.path(n)))}', '${q(coarse(glyphs.solid(n) || ''))}'],`),
         '    };',
         '    // Every other glyph in nav-icons.js, by width (0: a 24-unit OpenVibe glyph), so its slot has its size before the path arrives.',
         '    const NAV_ICONS_LAZY = {',

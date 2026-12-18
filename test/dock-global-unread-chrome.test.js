@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Global opens where you stopped (4.293.0; the owner, 11-17: "remember where you were in the chat last and … save it
 // locally and on the server … it should say new messages … in the middle of the chat wherever you last read so that you
 // can scroll through and read them all, and then that should actually mark these down as you scroll through them all
@@ -36,6 +37,7 @@ const posted = [];
 const asked = [];
 let reads = 0;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://local');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }

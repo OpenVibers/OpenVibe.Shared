@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's Alerts search (4.284.0; the owner, 11-16: "this input is really buggy and it doesn't match the style and
 // interconnect with the openvibe.design properly … redesign"): in the menu (dock mode) the search is a field of its own
 // on a row above the tabs, always there, full width beside an Unread pill that says Unread; it never lies over the tabs,
@@ -15,6 +16,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('notif
 const root = path.join(__dirname, '..');
 const NOTES = Array.from({ length: 6 }, (_, i) => ({ id: 100 + i, type: 'system', category: 'system', title: `Notice ${i + 1}`, message: 'Something happened.', is_read: i > 2 ? 1 : 0, created_at: new Date(Date.now() - i * 3600e3).toISOString() }));
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/notification-ui.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'notification-ui.js'))); }
     if (u === '/api/notifications/unread-count') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"count":3}'); }

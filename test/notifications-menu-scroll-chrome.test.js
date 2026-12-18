@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's notifications scroll with the menu (4.225.0; the owner, 11-12: "scrolling is very buggy and doesn't work
 // on mobile … in the menu especially in notifications tab"). The list inside the menu was a scroll box of its own that
 // held its overscroll: it never overflowed there, so a swipe that began on a notice moved nothing at all. In a real
@@ -13,6 +14,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('notif
 const root = path.join(__dirname, '..');
 const NOTES = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, type: 'mention', category: 'social', service: 'chat', title: `kai mentioned you ${i + 1}`, message: 'look at the shots?', priority: 'normal', is_read: i > 5 ? 1 : 0, created_at: new Date(Date.now() - i * 600e3).toISOString() }));
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/notification-ui.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'notification-ui.js'))); }
     if (u === '/api/notifications/unread-count') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"count":6}'); }

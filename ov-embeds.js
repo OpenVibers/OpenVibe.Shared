@@ -25,6 +25,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-embeds.css': 'bac5d34e276b' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OVEmbeds) return;
     const doc = root.document;
     const SVGNS = 'http://www.w3.org/2000/svg';
@@ -87,10 +102,7 @@
 @keyframes ove-in{from{opacity:0;transform:translateY(calc(6px * var(--ov-move,1)))}to{opacity:1;transform:none}}
 html[data-ov-motion=off] .ove-card,html[data-ov-motion=off] .ove-pic,html[data-ov-motion=off] .ove-box,html[data-ov-motion=off] .ove-frame{animation:none;transition:none}
 html[data-ov-motion=off] .ove-card,html[data-ov-motion=off] .ove-pic,html[data-ov-motion=off] .ove-box{animation:none}`;
-    function styles() {
-        if (!doc || doc.getElementById('ove-css')) return;
-        const st = el('style'); st.id = 'ove-css'; st.textContent = CSS; doc.head.appendChild(st);
-    }
+    function styles() { cssLink('ove-css', 'ov-embeds.css', CSS_REV['ov-embeds.css'], doc); }
 
     // ── what a link is ──
     const IMAGE = /\.(png|jpe?g|gif|webp|avif)$/i;
