@@ -18,6 +18,7 @@ const note = (i, read) => ({ id: i, type: 'STREAM_LIVE', category: 'stream', ser
 let UNREAD = [1, 2, 3].map((i) => note(i, false));
 const READ = Array.from({ length: 70 }, (_, k) => note(100 + k, true));
 const queries = [];
+let lastNotifAt = 0;
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
@@ -26,7 +27,7 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/api/notifications/unread-count') return json({ count: UNREAD.length });
     if (u.pathname === '/api/notifications/unread-by-tab') return json({ tabs: { all: UNREAD.length, live: UNREAD.length } });
     if (u.pathname === '/api/notifications') {
-        queries.push(u.search);
+        queries.push(u.search); lastNotifAt = Date.now();
         const offset = Number(u.searchParams.get('offset')) || 0, limit = Number(u.searchParams.get('limit')) || 30;
         const q = (u.searchParams.get('q') || '').toLowerCase();
         let pool = u.searchParams.get('unread_only') === '1' ? UNREAD : u.searchParams.get('read_only') === '1' ? READ : UNREAD.concat(READ);
@@ -73,6 +74,42 @@ const server = http.createServer((req, res) => {
         assert.ok(queries.some((q) => /[?&]read_only=1/.test(q) && /[?&]offset=30/.test(q)), `the earlier ones a page at a time (${queries.filter((q) => /[?&]read_only/.test(q)).join(' ')})`);
         assert.ok(!queries.some((q) => /[?&]read_only=1/.test(q) && /[?&]unread_only=1/.test(q)), 'never both filters at once');
 
+        // An unchanged poll with Earlier rows loaded keeps them, the line, the focus and the
+        // earlier offset (08:21): refreshView refetches both windows in place, so the next
+        // page continues after the preserved window instead of skipping past it.
+        {
+            const endQ = Date.now() + 8000;
+            for (;;) {
+                const n = await p.evaluate("document.querySelectorAll('#host .openvibe-notif-item:not(.unread)').length");
+                if (n >= 30 && Date.now() - lastNotifAt > 300) break;
+                if (Date.now() > endQ) throw new Error('the earlier window never settled');
+                await wait(80);
+            }
+            const beforeIds = await p.evaluate("[...document.querySelectorAll('#host .openvibe-notif-item:not(.unread)')].flatMap((r) => (r.dataset.ids || r.dataset.id).split(','))");
+            assert.ok(beforeIds.length >= 30, `an earlier page is loaded (${beforeIds.length} read rows)`);
+            const focusId = await p.evaluate("(() => { const rows = [...document.querySelectorAll('#host .openvibe-notif-item:not(.unread)')]; const el = rows[2].querySelector('[tabindex]'); el.focus(); return document.activeElement === el ? rows[2].dataset.id : 'UNFOCUSED'; })()");
+            assert.notEqual(focusId, 'UNFOCUSED', 'an earlier row took focus before the poll');
+            const qAt = queries.length;
+            await p.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+            {
+                const endP = Date.now() + 8000;
+                for (;;) {
+                    if (queries.slice(qAt).some((q) => /[?&]read_only=1/.test(q) && /[?&]offset=0/.test(q))) break;
+                    if (Date.now() > endP) throw new Error('the poll never refetched the earlier window');
+                    await wait(60);
+                }
+            }
+            await wait(400);
+            const after = await p.evaluate(`({ ids: [...document.querySelectorAll('#host .openvibe-notif-item:not(.unread)')].flatMap((r) => (r.dataset.ids || r.dataset.id).split(',')),
+                sep: !!document.querySelector('#host .openvibe-nv-earlier'),
+                focus: (() => { const a = document.activeElement; const r = a && a.closest ? a.closest('[data-id]') : null; return r && r.dataset.id; })() })`);
+            assert.deepEqual(after.ids, beforeIds, 'the earlier rows survive the unchanged poll');
+            assert.equal(after.sep, true, 'the Earlier line survives the poll');
+            assert.equal(after.focus, focusId, 'focus stays on the earlier row through the poll');
+            await scrollEnd(p, 73);
+            const finalIds = await p.evaluate("[...document.querySelectorAll('#host .openvibe-notif-item:not(.unread)')].flatMap((r) => (r.dataset.ids || r.dataset.id).split(','))");
+            assert.deepEqual(finalIds, Array.from({ length: 70 }, (_, k) => String(100 + k)), 'the next pages continue after the preserved window, nothing skipped');
+        }
         // Nothing unread: one short line, and the earlier ones follow at once.
         UNREAD = [];
         const q2 = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });

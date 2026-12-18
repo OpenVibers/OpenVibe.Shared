@@ -1365,7 +1365,7 @@
             const data = await fetchPage(v, 0);
             if (seq !== v.seq) return;
             v.items = data.notifications || []; v.items.forEach(n => v.ids.add(String(n.id)));
-            v.hasMore = !!data.has_more; v.total = data.total ?? null; v.offset = v.items.length;
+            v.hasMore = !!data.has_more; v.total = data.total ?? null; v.offset = v.items.length; v.loadedAt = Date.now();
             // 4.334.0 (11-21: a "1" on Alerts over "0 unread"): an unread list with no search and no tab is the count.
             if (v.unread && !v.q && (!v.tab || v.tab === 'all') && Number.isFinite(Number(data.total)) && Number(data.total) !== _unreadCount) {
                 setBadge(Number(data.total), { quiet: true }); broadcast({ type: 'unread', count: Number(data.total) });
@@ -1509,11 +1509,24 @@
     // unchanged poll must neither lose the older rows already scrolled into view nor
     // yank keyboard focus off the row being worked on. Refetch the loaded window in
     // place, keep the old DOM until the new rows land, then restore focus/scroll.
-    async function refreshView(v) {
+    async function refreshView(v, pollAt) {
+        // A view that finished loading after this poll began already shows newer data than
+        // the poll's counts: refetching it would ask the same first page twice (the init
+        // poll landing just after the opening load). The next poll catches up regardless.
+        if (pollAt && v.loadedAt && v.loadedAt >= pollAt) return;
         if (v.loading || !v.items || v.items.length === 0) return reload(v);
         const seq = ++v.seq;
         const size = v.pageSize || PAGE_SIZE;
-        const want = Math.max(v.items.length, size);
+        // The primary window's own size (v.offset), not the row total: in the Unread view
+        // v.items also holds the Earlier (read) rows below the line, and counting them here
+        // would fetch unread pages nobody asked for.
+        const want = Math.max(v.offset || 0, size);
+        // The loaded window in the Unread view is two windows: the unread page(s) and, below
+        // the Earlier line, the read pages already scrolled into. Both are refetched in place
+        // below; the earlier offset is recomputed from the refetch, never carried over stale
+        // (08:21: an unchanged poll dropped the Earlier rows yet left their offset advanced,
+        // so the next page skipped a window of read rows nobody had seen).
+        const wantEarlier = v.unread && v.earlier && v.earlier.offset > 0 ? v.earlier.offset : 0;
         const ae = document.activeElement;
         const focusRow = ae && v.root.contains(ae) ? ae.closest('[data-id]') : null;
         const focusId = focusRow ? focusRow.dataset.id : null; 
@@ -1536,15 +1549,53 @@
                 if (!data.has_more || fetched.length >= want) break;
             }
             if (seq !== v.seq) return;
+            let earlierFetched = null; let earlierHasMore = false; let earlierTotal = null;
+            if (wantEarlier > 0) {
+                earlierFetched = [];
+                for (let off = 0; off < wantEarlier; off += size) {
+                    const data = await fetchPage(v, off, { earlier: true });
+                    if (seq !== v.seq) return;
+                    earlierFetched.push(...(data.notifications || []));
+                    earlierHasMore = !!data.has_more;
+                    if (data.total != null) earlierTotal = data.total;
+                    if (!data.has_more || earlierFetched.length >= wantEarlier) break;
+                }
+            }
+            if (seq !== v.seq) return;
             const seen = new Set();
             const items = [];
             for (const n of fetched) { const id = String(n.id); if (!seen.has(id)) { seen.add(id); items.push(n); } }
-            v.items = items; v.ids = new Set(items.map((n) => String(n.id))); v.offset = items.length;
+            let earlierItems = [];
+            if (earlierFetched) {
+                earlierItems = earlierFetched.filter((n) => isRead(n) && !seen.has(String(n.id)));
+                for (const n of earlierItems) seen.add(String(n.id));
+                v.earlier.offset = earlierFetched.length;
+                v.earlier.hasMore = earlierHasMore && earlierFetched.length > 0;
+                if (earlierTotal != null) v.earlier.total = earlierTotal;
+                v.earlier.started = earlierItems.length > 0;
+            }
+            v.items = items.concat(earlierItems); v.ids = seen; v.offset = items.length;
             v.hasMore = fetched.length < want ? false : lastHasMore;
             renderItems(v);
+            // renderItems draws rows and day heads; the Earlier seam is loadMore's DOM work,
+            // redone here at the same place: the line when unread rows stand above, the
+            // caught-up line when none do.
+            if (earlierItems.length && listEl) {
+                const firstRead = [...listEl.children].find((x) => x.classList && x.classList.contains('openvibe-notif-item') && !x.classList.contains('unread'));
+                if (firstRead) {
+                    let at = firstRead;
+                    const prev = at.previousElementSibling;
+                    if (prev && prev.classList.contains('openvibe-nv-day')) at = prev;
+                    const unreadAbove = [...listEl.children].some((x) => x.classList && x.classList.contains('openvibe-notif-item') && x.classList.contains('unread'));
+                    if (unreadAbove) at.insertAdjacentHTML('beforebegin', '<div class="openvibe-nv-earlier" role="separator">Earlier</div>');
+                    else if (!listEl.querySelector('.ovn-caught')) at.insertAdjacentHTML('beforebegin', `<p class="ovn-caught">${svg(ICON.read)}<span>You're all caught up</span></p>`);
+                }
+            }
+            v.loadedAt = Date.now();
             if (scroller) scroller.scrollTop = prevScroll;
             if (focusId && ae) {
-                const row = v.root.querySelector(`.openvibe-notif-item[data-id="${CSS.escape(String(focusId))}"]`);
+                const row = v.root.querySelector(`.openvibe-notif-item[data-id="${CSS.escape(String(focusId))}"]`)
+                    || [...v.root.querySelectorAll('.openvibe-notif-item')].find((x) => (x.dataset.ids || '').split(',').includes(String(focusId)));
                 const target = row && ([...row.querySelectorAll('button, a, [tabindex]')].find((el) => el.tagName === ae.tagName && (el.getAttribute('aria-label') || el.className || el.tagName) === focusSig) || row.querySelector('button, a, [tabindex]'));
                 if (target) { try { target.focus({ preventScroll: true }); } catch { /* noop */ } }
             }
@@ -1556,7 +1607,7 @@
         for (const [el, v] of _views) {
             const visible = v.mode === 'inbox' || (v.mode === 'dock' && !el.classList.contains('is-preview'))
                 || (_panelEl && _panelEl.classList.contains('open'));
-            if (visible) refreshView(v);
+            if (visible) refreshView(v, _lastPoll);
         }
     }
     let _polling = false;
