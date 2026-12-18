@@ -6,7 +6,7 @@ const path = require('path');
 const h = require('../browser-harness');
 require('../purse'); // The browser fixture loads and exercises this module with a DOM.
 const { eventually } = h;
-const { fixture } = require('./helpers/wallet-fixture');
+const { fixture, openWalletPage } = require('./helpers/wallet-fixture');
 
 if (!h.findChrome()) { console.log('purse catch-up Chrome: skipped (Chrome unavailable)'); process.exit(0); }
 
@@ -18,7 +18,7 @@ if (!h.findChrome()) { console.log('purse catch-up Chrome: skipped (Chrome unava
             const f = fixture({ changes: mode === 'unauthorized' ? mode : true, changeNet: mode === 'compact' ? 160799 : 5 });
             const base = await f.start();
             const context = await browser.newContext();
-            const page = await h.openPage(browser, context, { width: 390, height: 850 });
+            const page = await openWalletPage(browser, context, { width: 390, height: 850 });
             try {
                 const suffix = mode === 'off' ? '?off=1' : mode === 'calm' ? '?calm=1' : '';
                 await page.goto(base + suffix, { maxMs: 5000 });
