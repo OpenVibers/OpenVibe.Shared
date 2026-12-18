@@ -1,0 +1,46 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const h = require('openvibe-shared/browser-harness');
+const legal = require('../legal');
+if (!h.findChrome()) throw new Error('legal-how-it-works-chrome requires Chrome');
+(async () => {
+    const html = legal.page('how-it-works', { host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' });
+    const root = path.join(__dirname, '..');
+    const server = http.createServer((req, res) => {
+        if (req.url === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end(html); }
+        if (req.url.startsWith('/shared/')) {
+            const file = path.join(root, req.url.slice('/shared/'.length));
+            if (fs.existsSync(file) && fs.statSync(file).isFile()) { res.end(fs.readFileSync(file)); return; }
+        }
+        res.statusCode = 404; res.end('not found');
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-how-'));
+    const browser = await h.launch({ tmpDir: tmp });
+    try {
+        const page = await h.openPage(browser, await browser.newContext({ viewport: { width: 390, height: 844 } }), { width: 390, height: 844 });
+        await page.goto(base + '/', { maxMs: 30000 });
+        await page.evaluate(`new Promise((resolve) => { const start = Date.now(); const tick = () => { const cards = document.querySelectorAll('.ov-how-card'); const icons = document.querySelectorAll('i[data-ov-icon] svg'); if (cards.length === 4 && icons.length >= 4 && document.readyState === 'complete') return resolve(true); if (Date.now() - start > 8000) return resolve(false); setTimeout(tick, 40); }; tick(); })`);
+        const got = JSON.parse(await page.evaluate(`JSON.stringify({
+            cards: [...document.querySelectorAll('.ov-how-card')].map(e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, text: e.textContent.trim().slice(0, 30) }; }),
+            icons: document.querySelectorAll('i[data-ov-icon] svg').length,
+            map: [...document.querySelectorAll('.ov-how-map .ov-how-node')].map(e => e.textContent.trim()),
+            overflow: document.documentElement.scrollWidth - innerWidth
+        })`));
+        assert.strictEqual(got.cards.length, 4);
+        for (const card of got.cards) { assert.ok(card.w > 0 && card.h > 0, 'card has a box'); assert.ok(card.text.length > 0, 'card has text'); }
+        assert.ok(got.icons >= 4, 'glyphs mounted');
+        assert.ok(got.map.length >= 3, 'run diagram mounted');
+        assert.ok(got.overflow <= 1, 'no horizontal overflow at 390px');
+        console.log('legal how-it-works chrome: 4 cards, mounted glyphs, 390px diagram');
+    } finally {
+        await browser.close();
+        server.close();
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+})().catch((e) => { console.error(e.stack || e); process.exit(1); });

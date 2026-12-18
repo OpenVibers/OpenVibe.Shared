@@ -158,13 +158,13 @@ function privacy(site) {
     S.push(['Changes and contact', P(`We will post changes here and update the date above; significant changes are announced on the site. Questions and requests: <a href="mailto:${CONTACT}">${CONTACT}</a>.`)]);
     // The transparency pass: every data practice points at the code that implements it.
     const CODE = {
-        'What we collect': [['request logs and counts', 'OpenVibe.Network/server/index.js'], ['account and sessions', 'OpenVibe.Network/server/auth/routes.js'], ['cross-site history', 'OpenVibe.Network/server/history/routes.js'], ['tool retention', 'OpenVibe.Tools']],
-        'Cookies and storage in your browser': [['sign-in cookies', 'OpenVibe.Network/server/auth/routes.js'], ['theme and display storage', 'OpenVibe.Shared/theme-loader.js']],
-        'Across OpenVibe sites': [['cross-site history', 'OpenVibe.Network/server/history/routes.js']],
-        'How long we keep things': [['account deletion and retention', 'OpenVibe.Network/server/identity/account-data.js']],
-        'Security': [['password hashes and sessions', 'OpenVibe.Network/server/auth/auth.js'], ['media storage', 'OpenVibe.Media']],
-        'Your choices and rights': [['export and deletion', 'OpenVibe.Network/server/identity/account-data.js']],
-        'Who we share with': [['email delivery', 'OpenVibe.Network/server/email.js'], ['payments', 'OpenVibe.Billing']],
+        'What we collect': [['request logs and counts', 'OpenVibe.Network/blob/main/server/index.js'], ['account and sessions', 'OpenVibe.Network/blob/main/server/auth/routes.js'], ['cross-site history', 'OpenVibe.Network/blob/main/server/history/routes.js'], ['tool retention', 'OpenVibe.Tools']],
+        'Cookies and storage in your browser': [['sign-in cookies', 'OpenVibe.Network/blob/main/server/auth/routes.js'], ['theme and display storage', 'OpenVibe.Shared/blob/main/theme-loader.js']],
+        'Across OpenVibe sites': [['cross-site history', 'OpenVibe.Network/blob/main/server/history/routes.js']],
+        'How long we keep things': [['account deletion and retention', 'OpenVibe.Network/blob/main/server/identity/account-data.js']],
+        'Security': [['password hashes and sessions', 'OpenVibe.Network/blob/main/server/auth/auth.js'], ['media storage', 'OpenVibe.Media']],
+        'Your choices and rights': [['export and deletion', 'OpenVibe.Network/blob/main/server/identity/account-data.js']],
+        'Who we share with': [['email delivery', 'OpenVibe.Network/blob/main/server/email.js'], ['payments', 'OpenVibe.Billing']],
     };
     for (const section of S) {
         const links = CODE[section[0]];
@@ -296,7 +296,7 @@ function howItWorks(site = {}) {
     S.push(['What a page does on your device', P(
         'You get a page that plays video, shows chat and runs in your tab. It uses your graphics chip to play the video the same way any video site does, and it stops when you close the tab. Watching installs nothing.',
         'A page never installs anything. The only OpenVibe software that can share your computer with other people is OpenVibe Link, and only if you install it and switch sharing on.')
-        + `<div class="ov-how-tip"><span aria-hidden="true">💡</span><p><b>A five-second check:</b> open Chrome’s task manager with Shift+Esc while a stream plays. You will see ordinary video playback, nothing computing for someone else.</p></div>`]);
+        + `<div class="ov-how-tip"><span aria-hidden="true">💡</span><p><b>A five-second check:</b> open Chrome’s task manager with Shift+Esc while a stream plays. You should see ordinary video playback, which is what the page is doing.</p></div>`]);
     // 12-13: the machines, live, and official versus community.
     const official = live ? live.nodes.filter((n) => n.official) : [];
     const community = live ? live.nodes.filter((n) => !n.official) : [];
@@ -313,11 +313,11 @@ function howItWorks(site = {}) {
     S.push(['Sharing your computer, only if you choose to', P(
         'OpenVibe Link connects your own computers, phones and robots to your account: your robot drives on your stream, your coding tasks run on your own machine, your own AI models answer you. Out of the box it works for you alone. Every way of sharing a computer with other people is set up on that computer itself; running their tasks and lending browsers or desktops also need their switch on <a href="https://openvibe.link/">openvibe.link</a> (Your machines, For other people). Each can be switched off at any time.',
         'Sharing spare computer power is a normal, long-standing thing: volunteer science such as <a href="https://foldingathome.org/">Folding@home</a> and <a href="https://boinc.berkeley.edu/">BOINC</a>, paid idle-GPU apps such as <a href="https://salad.com/">Salad</a>, bandwidth-sharing apps such as Honeygain and Grass, and GPU clouds built from rented cards (<a href="https://www.coreweave.com/">CoreWeave</a> began by repurposing mining GPUs; <a href="https://vast.ai/">Vast.ai</a> is a marketplace where people rent out their own GPUs). In every case you install an app and turn it on yourself.') + `<div class="ov-how-cards">` + UL([
-        '<b>Run other people\'s coding tasks, agents and tools.</b> Each runs in a locked box of its own on your computer, as a separate user with its own files. It never sees your files, your sign-ins or your keys. Tasks and agents reach the public internet through your connection, never your home network; tools get no network at all.',
-        '<b>Lend browsers or desktops to other people\'s agents.</b> Each is a separate browser or desktop in its own locked box, never yours, with no way into your files or your home network. Its visits go out through your internet connection, so the websites it opens see your connection\'s address for those visits. Turn this on only if you are fine with that.',
-        '<b>Share your AI models.</b> Your computer answers only people who chose community computers for their request, and every answer is labelled Community. It sees their prompts and nothing of yours, it can earn you credits, and by default it pauses while you use the computer.',
-        '<b>Use your computer\'s internet for your own agents.</b> Not sharing at all: your own agents browse from your home connection instead of a data centre, so sites treat them more like you. It is off by default, with a monthly limit and a list of sites that always skip it.',
-    ]) + `</div>` + P('None of these turn on by themselves, and switching one off stops new work going to that computer from then on.')]);
+        '<i class="ov-how-ic" data-ov-icon="bolt" aria-hidden="true"></i><b>Run other people\'s coding tasks, agents and tools.</b> Each runs in a locked box of its own on your computer, as a separate user with its own files. It never sees your files, your sign-ins or your keys. Tasks and agents reach the public internet through your connection, never your home network; tools get no network at all.',
+        '<i class="ov-how-ic" data-ov-icon="browser" aria-hidden="true"></i><b>Lend browsers or desktops to other people\'s agents.</b> Each is a separate browser or desktop in its own locked box, never yours, with no way into your files or your home network. Its visits go out through your internet connection, so the websites it opens see your connection\'s address for those visits. Turn this on only if you are fine with that.',
+        '<i class="ov-how-ic" data-ov-icon="robot" aria-hidden="true"></i><b>Share your AI models.</b> Your computer answers only people who chose community computers for their request, and every answer is labelled Community. It sees their prompts and nothing of yours, it can earn you credits, and by default it pauses while you use the computer.',
+        '<i class="ov-how-ic" data-ov-icon="cloud" aria-hidden="true"></i><b>Use your computer\'s internet for your own agents.</b> Not sharing at all: your own agents browse from your home connection instead of a data centre, so sites treat them more like you. It is off by default, with a monthly limit and a list of sites that always skip it.',
+    ]).replace(/<li>/g, '<li class="ov-how-card">') + `</div>` + P('None of these turn on by themselves, and switching one off stops new work going to that computer from then on.')]);
     S.push(['Everything is open', P(
         'The code is public at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. So are the numbers: <a href="https://openvibe.report/traffic">openvibe.report</a> shows every request OpenVibe\'s sites answer, people and bots apart, which bots and AI crawlers visit and how much, and what the sites cost to run. The machines are the live list above. Nothing here is a press release: it is the same data we look at.')]);
     S.push(['Money', P(
@@ -376,7 +376,7 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-legal-more{display:flex;flex-wrap:wrap;gap:10px;margin-top:40px;padding-top:20px;border-top:1px solid var(--border,rgba(255,255,255,.1))}.ov-legal-more a{padding:8px 14px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:10px;text-decoration:none;font-weight:600;font-size:14px}
 .ov-how-ic{display:inline-grid;place-items:center;width:1.35em;height:1.35em;margin-right:.45em;vertical-align:-.22em;color:var(--accent-light,var(--accent,#60a5fa));font-style:normal}
 .ov-how-tip{display:flex;gap:10px;margin:14px 0;padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent,#60a5fa) 30%,var(--border,rgba(255,255,255,.1)));border-radius:12px;background:color-mix(in srgb,var(--accent,#60a5fa) 7%,var(--bg-secondary,#111826));color:var(--text-secondary,#a8b3c4)}.ov-how-tip b{color:var(--text-primary,#e6edf7)}
-.ov-how-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:14px 0}.ov-how-card{padding:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826)}.ov-how-card h3{margin:0 0 6px;font-size:15px;color:var(--text-primary,#e6edf7)}.ov-how-card p{margin:0;font-size:14px}.ov-how-map{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0;padding:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826)}.ov-how-map span{color:var(--text-muted,#7d8aa0)}.ov-how-node{padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--accent,#60a5fa) 10%,transparent);font-weight:600}.ov-how-node--dashed{border:1.5px dashed color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent);background:transparent}.ov-how-code{font-size:13px;color:var(--text-muted,#7d8aa0)}
+.ov-how-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:14px 0}.ov-how-cards ul{display:contents;list-style:none;padding:0;margin:0}.ov-how-card{padding:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826)}.ov-how-card h3{margin:0 0 6px;font-size:15px;color:var(--text-primary,#e6edf7)}.ov-how-card p{margin:0;font-size:14px}.ov-how-map{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0;padding:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826)}.ov-how-map span{color:var(--text-muted,#7d8aa0)}.ov-how-node{padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--accent,#60a5fa) 10%,transparent);font-weight:600}.ov-how-node--dashed{border:1.5px dashed color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent);background:transparent}.ov-how-code{font-size:13px;color:var(--text-muted,#7d8aa0)}
 `;
 
 /**
@@ -399,7 +399,7 @@ ${require('./app-icon').headTags({ site: site.id })}
 <script src="/shared/theme-loader.js" defer></script><style>${CSS}</style></head><body>
 ${require('./frame').noscriptNav({ name: site.name })}
 <main>${article(kind, site)}</main>${require('./footer').ssr({ service: site.service || site.id || 'network', variant: 'compact' })}
-<script src="/shared/navbar.js" defer></script><script src="/shared/footer.js" defer></script>${kind === 'how-it-works' ? '<script src="/shared/ov-icons.js" defer></script>' : ''}
+<script src="/shared/navbar.js" defer></script><script src="/shared/footer.js" defer></script>${kind === 'how-it-works' ? '<script src="/shared/ov-glyphs.js" defer></script>' : ''}
 <script>addEventListener('DOMContentLoaded',function(){var t=null;try{t=(document.cookie.match(/(?:^|; )ov_token=([^;]*)/)||[])[1]||localStorage.getItem('ov_token')}catch(e){}
 try{OpenVibeNavbar.init({service:${JSON.stringify(site.service || site.id || 'network')},apiBase:'https://openvibe.network',token:t?decodeURIComponent(t):null})}catch(e){}
 try{OpenVibeFooter.init({service:${JSON.stringify(site.service || site.id || 'network')},variant:'compact',mount:'#ov-footer',apiBase:'https://openvibe.network'})}catch(e){}});</script>
