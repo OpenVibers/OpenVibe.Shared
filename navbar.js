@@ -1975,6 +1975,71 @@
         } catch { /* storage unavailable */ }
     }
 
+    function finishSignOut() {
+        clearAuthState();
+        _config.user = null;
+        _config.token = null;
+        try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
+        try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+    }
+
+    let networkLogoutPending = false;
+    async function signOutOnNetwork() {
+        if (networkLogoutPending) return;
+        networkLogoutPending = true;
+        const next = window.location.pathname + window.location.search;
+        // Stay on the current page until Network confirms it cleared the HttpOnly SSO cookie.
+        let dialog = document.getElementById('ovnav-network-signout');
+        if (!dialog) {
+            dialog = document.createElement('dialog');
+            dialog.id = 'ovnav-network-signout';
+            dialog.setAttribute('aria-label', 'Sign out of Network');
+            const message = document.createElement('p');
+            message.setAttribute('role', 'status');
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = 'Try again';
+            retry.addEventListener('click', () => { void signOutOnNetwork(); });
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.textContent = 'Close';
+            close.addEventListener('click', () => dialog.close());
+            dialog.addEventListener('cancel', (e) => { if (networkLogoutPending) e.preventDefault(); });
+            dialog.addEventListener('close', () => dialog.remove());
+            dialog.append(message, retry, close);
+            document.body.appendChild(dialog);
+        }
+        const [message, retry, close] = dialog.children;
+        message.textContent = 'Signing out of Network…';
+        retry.hidden = close.hidden = true;
+        if (!dialog.open) dialog.showModal();
+
+        const controller = new AbortController();
+        const deadline = setTimeout(() => controller.abort(), 8000);
+        try {
+            const res = await fetch('/api/auth/logout', {
+                method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
+                redirect: 'error', signal: controller.signal,
+            });
+            if (!res.ok || (await res.json())?.ok !== true) throw new Error('Sign-out not confirmed');
+        } catch {
+            networkLogoutPending = false;
+            message.textContent = 'Could not confirm sign-out. Try again.';
+            retry.hidden = close.hidden = false;
+            retry.focus();
+            return;
+        } finally { clearTimeout(deadline); }
+
+        _userEpoch++;
+        finishSignOut();
+        try {
+            localStorage.removeItem('openvibe_accounts');
+            localStorage.removeItem('openvibe_anon_tokens');
+        } catch { /* storage unavailable */ }
+        // The existing fanout makes a best-effort pass through the configured sites in this browser.
+        window.location.replace(`/sso/fanout?action=logout&next=${encodeURIComponent(next)}`);
+    }
+
     function persistToken(token) {
         try { localStorage.setItem(TOKEN_KEY, token); } catch { /* storage unavailable */ }
         setAuthCookie(token);
@@ -2737,12 +2802,10 @@
             dropdown.querySelector('#openvibe-logout-btn')?.addEventListener('click', () => {
                 dropdown.classList.remove('open');
                 if (_config.onLogout) _config.onLogout();
-                else {
-                    clearAuthState();
-                    _config.user = null;
-                    _config.token = null;
-                    try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
-                    try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+                else if (!_config.logoutUrl && /^(www\.)?openvibe\.network$/i.test(currentHost())) {
+                    void signOutOnNetwork();
+                } else {
+                    finishSignOut();
                     if (_config.logoutUrl) {
                         // The site ends its own server-side session too, then sends us back.
                         window.location.href = fillUrl(_config.logoutUrl, window.location.href);
