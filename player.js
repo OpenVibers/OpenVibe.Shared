@@ -58,6 +58,19 @@
     const VOLUME_KEY = 'ov-player-volume';
     const DESCRIPTIONS_KEY = 'ov-player-descriptions';
 
+
+    /** Where to step a stalled video to: forward by `step` inside the buffered range it is in (keeping 0.3 s of buffer),
+     *  or to the start of the next range when it sits in a gap just before one. Null when there is nothing to step to. */
+    function stallTarget(buffered, t, step) {
+        if (!buffered) return null;
+        for (let k = 0; k < buffered.length; k++) {
+            const a = buffered.start(k), b = buffered.end(k);
+            if (a <= t + 0.05 && b > t) return b - t > step + 0.3 ? t + step : null;
+            if (a > t && a - t < 10) return a + 0.05;
+        }
+        return null;
+    }
+
     function fmt(s) {
         if (!Number.isFinite(s) || s < 0) s = 0;
         s = Math.floor(s);
@@ -739,6 +752,29 @@
         // bar: the owner, 12-05, "the controls never go away"); a pause shows the bar for good.
         video.addEventListener('seeked', () => { stopDescriptionSpeech(); describedText = null; adLine.textContent = ''; if (!soundKnown) playedFrom = video.currentTime || 0; });
         video.addEventListener('canplay', () => root.classList.remove('is-waiting'));
+        // 4.466.0 (12-17: a recording whose first video frame lasts 8 s left Firefox 162 at 0:00 under a spinner with the
+        // next 16 s already buffered): when the video should be moving, is not, and the buffer runs on past it, step
+        // over the spot, a little further each time (0.25, 1, 2, 4, 8 s), then leave it to the browser.
+        const STEPS = [0.25, 1, 2, 4, 8];
+        let stallAt = -1, stallSince = 0, nudges = 0, stallTimer = 0;
+        const stallStop = () => { if (stallTimer) { clearInterval(stallTimer); stallTimer = 0; } stallAt = -1; stallSince = 0; };
+        const stallTick = () => {
+            if (!video.isConnected || video.paused || video.ended) { stallStop(); return; }
+            if (video.seeking) { stallSince = 0; stallAt = -1; return; }
+            const t = video.currentTime;
+            if (t !== stallAt) { if (stallAt >= 0 && t > stallAt) nudges = 0; stallAt = t; stallSince = Date.now(); return; }
+            if (!stallSince || Date.now() - stallSince < 2500 || nudges >= STEPS.length) return;
+            const to = stallTarget(video.buffered, t, STEPS[nudges]);
+            if (to == null) return;
+            nudges += 1; stallSince = Date.now();
+            try { video.currentTime = to; } catch { /* not seekable yet */ }
+        };
+        video.addEventListener('play', () => {
+            if (stallTimer || typeof setInterval !== 'function') return;
+            stallTimer = setInterval(stallTick, 500);
+            if (stallTimer && typeof stallTimer.unref === 'function') stallTimer.unref();
+        });
+        for (const e of ['pause', 'ended', 'emptied']) video.addEventListener(e, stallStop);
         // 4.317.0 (the owner's phone, 11-18: "This video could not be played" printed across the play button, "improve"):
         // a failed video is a card of its own over the picture: the sign, what happened in plain words (offline, or the
         // file), and Try again, which loads the source again. The big play button stands down while it shows.

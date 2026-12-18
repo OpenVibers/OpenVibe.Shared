@@ -1,5 +1,26 @@
 # Changelog
 
+## 4.466.0 — 2026-12-17
+
+- **Colour picker (S6):** every `<input type="color">` on every site is OpenVibe's colour field, loaded by the navbar the
+  first time one is on a page (and by ov-forms.js for one that arrives later): a field with its colour and hex that opens
+  a pop-over on a computer and a sheet on a phone, with a saturation/brightness area, a hue slider, the hex (or `rgb()`),
+  the colour you had beside the new one, theme colours and a palette, recent colours, a screen eyedropper where the
+  browser has one, and `data-ov-contrast` for a "hard to read on this theme" note. Dragging previews (`input`), a choice
+  commits (`change`); the native input stays in the form; `data-ov-native` and `<html data-ov-forms="off">` keep the
+  browser's own.
+- **How OpenVibe works (S7):** rebuilt to read the way it should: four promises at the top, a diagram of where requests
+  go (your browser, OpenVibe's servers, the Link app, community computers, each with when it applies), a chip row of the
+  sections, the seven facts as cards, common questions, the self-hosted-and-rented story, and the code behind each claim
+  pinned to a commit and a line on both OpenVibe Git and GitHub. OpenVibe's sites are written OpenVibe.Report,
+  OpenVibe.Help in link text.
+- **Player:** a video that should be playing but sits still with data buffered ahead steps over the spot (0.25 s, then 1,
+  2, 4 and 8 s), so a recording whose first frame lasts seconds no longer hangs at 0:00 (Firefox 162).
+- **Navbar:** more room between the OV mark and the site's name on every site: 10 px wide, 9 px on a phone (was 7 and
+  2; the owner, 12-17: "still too close").
+- **Captions:** inside the player, the player's CC button opens the captions menu (Captions off, then each language) and
+  the overlay draws no second CC button.
+
 ## 4.465.0 — 2026-12-17
 
 - **Feeds:** a feed-level Atom author and a stable updated time for empty feeds (#829).

@@ -213,13 +213,32 @@ html[data-ov-motion="off"] .ovc-card { transition: none; }
                 });
             }
         }
-        function closeMenu() { menu.hidden = true; ccBtn.setAttribute('aria-expanded', 'false'); }
+        function closeMenu() { menu.hidden = true; ccBtn.setAttribute('aria-expanded', 'false'); if (playerCc) playerCc.setAttribute('aria-expanded', 'false'); }
         ccBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (menu.hidden) { buildMenu(); menu.hidden = false; ccBtn.setAttribute('aria-expanded', 'true'); }
             else closeMenu();
         });
-        const onDocClick = (e) => { if (!menu.hidden && !el.contains(e.target)) closeMenu(); };
+        // Inside OpenVibe's player (4.466.0; the owner, 12-17: "why have twice"): the player's own CC button opens this
+        // menu (Captions off, then each language) and this overlay draws no second CC of its own.
+        let playerCc = null;
+        const adoptPlayerCc = () => {
+            const b = !playerCc && box.querySelector ? box.querySelector('.ov-player-cc') : null;
+            if (!b) return;
+            playerCc = b;
+            ccBtn.hidden = true;
+            el.classList.add('is-in-player');
+            b.setAttribute('aria-haspopup', 'menu');
+            b.setAttribute('aria-expanded', 'false');
+            b.addEventListener('click', (e) => {
+                e.stopImmediatePropagation(); e.preventDefault();
+                if (menu.hidden) { buildMenu(); menu.hidden = false; b.setAttribute('aria-expanded', 'true'); }
+                else closeMenu();
+            }, true);
+        };
+        adoptPlayerCc();
+        if (!playerCc) { setTimeout(adoptPlayerCc, 0); if (video) video.addEventListener('loadedmetadata', adoptPlayerCc, { once: true }); }
+        const onDocClick = (e) => { if (!menu.hidden && !el.contains(e.target) && !(playerCc && playerCc.contains(e.target))) closeMenu(); };
         const onKey = (e) => { if (e.key === 'Escape') closeMenu(); };
         doc.addEventListener('click', onDocClick);
         doc.addEventListener('keydown', onKey);

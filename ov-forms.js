@@ -446,6 +446,11 @@
         const measured = todo.map(measure);
         todo.forEach((s, i) => enhanceOne(s, measured[i]));
         Array.prototype.forEach.call(base.querySelectorAll('input[type="range"]'), fill);
+        // A colour input is OpenVibe's colour field (4.466.0): the picker attaches it, loaded by the navbar the first time.
+        if (base.querySelector('input[type="color"]:not([data-ovcp-attached])')) {
+            if (root.OpenVibeColorPicker) root.OpenVibeColorPicker.init(base);
+            else if (root.OpenVibeNavbar && typeof root.OpenVibeNavbar.loadColourPicker === 'function') root.OpenVibeNavbar.loadColourPicker();
+        }
     }
     /** A slider's track is filled up to its thumb (4.259.0): --ov-fill, 0 to 1, which ov-forms.css reads. */
     function fill(r) {
