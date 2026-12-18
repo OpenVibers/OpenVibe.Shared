@@ -30,6 +30,14 @@ for (const must of [
     'A page never installs anything.',
 ]) assert.ok(text.includes(must), `says: ${must}`);
 assert.match(html, /<time datetime="2026-12-13">December 13, 2026<\/time>/);
+assert.match(html, /data-ov-icon=/);
+assert.match(html, /ov-how-card|ov-how-map/);
+assert.match(html, /Folding@home/);
+assert.match(html, /Read the code:/);
+const privacy = legal.page('privacy', { host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' });
+assert.match(privacy, /Read the code:/);
+assert.match(privacy, /account deletion and retention/);
+
 assert.ok(!/\b(he|she|his|her)\b/i.test(text.slice(text.indexOf('The short version'), text.indexOf('Questions'))), 'the founder without pronouns');
 
 // The handler serves it like the other documents.
