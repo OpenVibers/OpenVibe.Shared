@@ -451,3 +451,10 @@
             .openvibe-nv-day, .openvibe-notif-dock .openvibe-nv-day { font-size: 12px; }
             .openvibe-notif-item .meta, .openvibe-notif-item .title .count, .openvibe-notif-item .meta .count { font-size: 12px; }
             .openvibe-notif-dock .openvibe-nv-tabs button, .openvibe-notif-dock .ovn-bar-b { min-height: 44px; }
+            /* M28: a keyed notice that updated in place, resolved, or muted by its key. */
+            /* Settled/muted WITHOUT dimming text (02:49, 02:58): row opacity multiplied into
+               the 12px chips and dropped them under 4.5:1 (resolved+muted read ~3.1:1).
+               The chips carry the state; no ground tint either -- the row ground is the
+               themes' card colour the ink tokens are tuned for. */
+            .openvibe-notif-item .meta .muted-chip { font-weight: 700; color: var(--text-secondary, #b6b6c0); }
+            .openvibe-notif-item .meta .resolved { font-weight: 750; color: color-mix(in srgb, var(--success-text, var(--success)) 72%, var(--text-primary, #ececf1)); }
