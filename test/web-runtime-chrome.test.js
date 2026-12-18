@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // web-runtime.js in a real headless Chrome against a local site (roadmap WS-P task 6): scripts injected together run in
 // order even when one is slow; the server's own tags are not fetched again; a real 404 rolls the group back (its new
 // stylesheet leaves the document, the script that ran is not fetched or run again) and a retry completes it; a route
@@ -39,6 +40,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>runtime</t
 <script>window.rt = OVWebRuntime.create({ features: ${JSON.stringify(FEATURES)}, versions: { '/js/a1.js': 'h1' } }); rt.boot({ idle: false });</script></body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     hits[u.pathname] = (hits[u.pathname] || 0) + 1;
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE); }

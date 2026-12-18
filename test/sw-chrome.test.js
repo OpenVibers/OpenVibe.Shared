@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The shared worker (openvibe-sw.js) in a real headless Chrome against a local server: the hashed file comes from the
 // worker's cache, a page always comes from the network, a private page is never stored, a slow network falls back to the
 // cached page, and the kill switch takes the worker away. Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
@@ -21,6 +22,7 @@ const state = { slow: false, kill: { enabled: true }, body: 1 };
 const count = (p) => { hits[p] = (hits[p] || 0) + 1; return hits[p]; };
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     count(u.pathname);
     if (u.pathname === '/openvibe-sw.js') {

@@ -57,6 +57,7 @@ const server = http.createServer((req, res) => {
     const p = req.url.split('?')[0];
     if (p === '/sprite.svg') { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end(sprite); }
     if (p === '/ov-timeline.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-timeline.js'))); }
+    if (p === '/ov-timeline.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(root, 'ov-timeline.css'))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
 });
 const KEY = { ArrowLeft: 37, ArrowRight: 39, End: 35 };

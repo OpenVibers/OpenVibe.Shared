@@ -13,30 +13,24 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'dock-timer.css': 'ca326071214d' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OpenVibeDockTimer) return;
 
     const PRESETS = [[5, 'timer'], [10, 'timer'], [25, 'timer']];
-    const CSS = `
-.ovdk-timer { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 10px 12px 12px; border-bottom: 1px solid var(--border, rgba(255,255,255,.08)); }
-.ovdk-timer-t { min-width: 0; display: grid; gap: 1px; }
-.ovdk-timer-t b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .01em; line-height: 1.1; }
-.ovdk-timer-t span { color: var(--text-muted, #8b8b96); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovdk-timer-acts { display: flex; gap: 6px; }
-.ovdk-timer-acts button, .ovdk-tmenu button { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: transparent; color: var(--text-primary, #ececf1); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
-.ovdk-timer-acts button:hover, .ovdk-tmenu button:hover { border-color: var(--accent, #3b82f6); }
-.ovdk-timer-bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--text-primary, #ececf1) 9%, transparent); overflow: hidden; }
-.ovdk-timer-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent, #3b82f6); transition: width 1s linear; }
-.ovdk-timer[data-kind="break"] .ovdk-timer-bar i { background: #22c55e; }
-.ovdk-timer.is-done b { color: var(--accent, #3b82f6); }
-.ovdk-tmenu { position: absolute; z-index: 5; right: 8px; top: 52px; width: min(300px, calc(100% - 16px)); display: grid; gap: 10px; padding: 12px; border-radius: 14px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: var(--bg-card, var(--bg-secondary, #16161d)); box-shadow: 0 16px 40px rgba(0,0,0,.4); }
-.ovdk-tmenu p { margin: 0; color: var(--text-muted, #8b8b96); font-size: 12px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-.ovdk-tmenu .row { display: flex; flex-wrap: wrap; gap: 6px; }
-.ovdk-tmenu .own { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 6px; }
-.ovdk-tmenu input { min-height: 32px; min-width: 0; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: transparent; color: inherit; font: inherit; font-size: 13px; }
-.ovdk-tmenu .go { background: var(--accent, #3b82f6); border-color: transparent; color: var(--on-accent, #fff); }
-.ovdk-pill[data-tone="timer"] .ovdk-t { font-variant-numeric: tabular-nums; }
-.ovdk-pill[data-tone="timer-done"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 45%, transparent); }
-`;
     const pad = (n) => String(n).padStart(2, '0');
     const left = (ms) => {
         const s = Math.max(0, Math.ceil(ms / 1000));
@@ -80,8 +74,8 @@
         const now = () => Date.now();
         const timer = () => { const t = (ctx.state() || {}).timer; return t && Date.parse(t.ends_at) ? t : null; };
         const style = () => {
-            const st = ctx.host && ctx.host() && ctx.host().ownerDocument.getElementById('ovdk-styles') || document.getElementById('ovdk-styles');
-            if (st && !st.textContent.includes('.ovdk-timer {')) st.textContent += CSS;
+            const host = ctx.host && ctx.host();
+            cssLink('ovdk-timer-styles', 'dock-timer.css', CSS_REV['dock-timer.css'], host && host.ownerDocument);
         };
 
         function ended(t) {

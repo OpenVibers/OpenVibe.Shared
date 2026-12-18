@@ -24,36 +24,25 @@
     'use strict';
     if (root.OVCaptions) return;
 
-    const CSS = `
-.ovc { position: absolute; inset: auto 0 0 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 12px; pointer-events: none; z-index: 5; font: inherit; }
-.ovc-row { align-self: flex-end; display: flex; }
-.ovc-cc { pointer-events: auto; appearance: none; border: 1px solid color-mix(in srgb, var(--border, #26344d) 70%, transparent); background: color-mix(in srgb, var(--bg-card, #131c2e) 82%, transparent); color: var(--text-primary, #e6edf7); border-radius: 9px; min-width: 40px; height: 32px; padding: 0 9px; font: 700 12px/1 inherit; letter-spacing: .04em; cursor: pointer; backdrop-filter: blur(6px); }
-.ovc-cc[aria-expanded="true"], .ovc-cc:hover { background: var(--bg-hover, #1b2740); }
-.ovc-cc:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
-.ovc-menu { pointer-events: auto; position: absolute; right: 12px; bottom: 44px; min-width: 190px; padding: 6px; border-radius: 14px; background: var(--bg-card, #131c2e); border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); box-shadow: 0 18px 50px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 2px; }
-.ovc-menu[hidden] { display: none; }
-.ovc-mi { appearance: none; border: 0; background: none; color: var(--text-primary, #e6edf7); font: inherit; font-size: 14px; text-align: left; padding: 9px 10px; border-radius: 9px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 40px; }
-.ovc-mi:hover { background: var(--bg-hover, #1b2740); }
-.ovc-mi .ovc-on { color: var(--accent, #3b82f6); font-weight: 700; }
-.ovc-lines { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding-bottom: var(--ovc-bottom, 58px); }
-.ovc-lines.is-off { display: none; }
-.ovc-card { max-width: min(82%, 640px); background: rgba(0,0,0,.74); color: #fff; border-radius: 9px; padding: .38em .65em .45em; font-size: calc(17px * var(--ov-text-scale, 1) * var(--ovc-scale, 1)); line-height: 1.32; text-align: center; overflow-wrap: anywhere; transition: opacity var(--ov-dur-2, .16s) ease, transform var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2,.9,.3,1)); }
-.ovc-card.is-prev { opacity: .62; font-size: calc(15px * var(--ov-text-scale, 1) * var(--ovc-scale, 1)); }
-.ovc[data-size="small"] { --ovc-scale: .85; }
-.ovc[data-size="large"] { --ovc-scale: 1.3; }
-.ovc-sound { display: block; color: #c9d4e6; font-style: italic; font-size: .82em; margin-bottom: .15em; }
-.ovc-who { font-weight: 700; }
-html[data-ov-motion="off"] .ovc-card { transition: none; }
-@media (max-width: 520px) { .ovc-card { max-width: 92%; } .ovc-lines { padding-bottom: var(--ovc-bottom, 50px); } }
-`;
+    const CSS_REV = { 'ov-captions.css': 'ebf4a9855786' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
     let stylesDone = false;
     function styles() {
         if (stylesDone || typeof document === 'undefined') return;
         stylesDone = true;
-        const st = document.createElement('style');
-        st.id = 'ov-captions-css';
-        st.textContent = CSS;
-        (document.head || document.documentElement).appendChild(st);
+        cssLink('ov-captions-css', 'ov-captions.css', CSS_REV['ov-captions.css']);
     }
 
     const SPEAKER_COLORS = ['#7dd3fc', '#f9a8d4', '#86efac', '#fcd34d', '#c4b5fd', '#fdba74', '#5eead4', '#fca5a5'];

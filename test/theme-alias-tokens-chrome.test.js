@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Names some sites read but no theme sets follow the theme (12-13, Codex's Bright sweep, UI notes #924 #925 #930: Experts,
 // Markets and Finance drew `var(--text, #e8ecf3)`, a dark theme's grey, on Bright's white at 1.18:1; --text, --muted and
 // --surface were read 290 times on 19 sites). In real Chrome with the real theme-loader.js:
@@ -22,6 +23,7 @@ const pageOf = (own) => `<!doctype html><html><head><meta charset="utf-8"><scrip
 body{margin:0;font:15px system-ui}#t{color:var(--text,#e8ecf3)}#m{color:var(--muted,#9aa4b2)}#s{background:var(--surface,#151a22)}</style></head>
 <body><p id="t">Look at my month</p><p id="m">a muted line</p><div id="s">a card</div></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/' || p === '/own') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pageOf(p === '/own')); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

@@ -113,7 +113,7 @@
         }
 
         // route-transition.js's content hash (scripts/sibling-revs.js writes it), so a release gives it a new URL (4.138.0).
-        const BOOST_REV = { 'route-transition.js': '1bd3c4576b8c' };
+        const BOOST_REV = { 'route-transition.js': '437227ac5cca' };
         function fx(mainEl) {
             if (o.fx === false) return Promise.resolve(null);
             if (root.OVRouteFx) return Promise.resolve(root.OVRouteFx);

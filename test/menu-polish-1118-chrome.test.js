@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu, tidied after the owner's phone shots of 11-18 (4.317.0), in a real headless Chrome at 390 × 844, signed in:
 // - Vibe: Actor, Codes and Your AI "took the whole screen … make it collapse": they fold into one row (one tap opens the
 //   full cards and back), and the sessions under them are tight ("reduce spacing, padding").
@@ -52,6 +53,7 @@ const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 
 let pages = 0;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname.startsWith('/hist')) {
         const q = new URL(`https://x/api/history${u.pathname.slice(5)}${u.search}`);

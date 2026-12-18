@@ -75,6 +75,7 @@ const server = http.createServer((req, res) => {
     const p = req.url.split('?')[0];
     hits[p] = (hits[p] || 0) + 1;
     if (p === '/ov-timeline.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-timeline.js'))); }
+    if (p === '/ov-timeline.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(root, 'ov-timeline.css'))); }
     if (p.startsWith('/frames/')) { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="270"><rect width="1920" height="270" fill="#345"/></svg>'); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
 });

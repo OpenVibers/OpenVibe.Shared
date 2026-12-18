@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Read aloud (4.308.0; the owner, 11-17: "There should be a feature for the sessions and codes and actor and etc where it
 // will read out it's messages using text to speech if configured"). Over a local Frame at 390 px, with this browser's
 // voices stood in for (headless Chrome has none):
@@ -40,6 +41,7 @@ localStorage.setItem('ov:speak', JSON.stringify({ on: true, engine: 'device', ra
 <script>window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: location.origin + '/api/frame', token: 'signed-in-test', sibling: (f) => '/' + f, actor: true, title: 'Vibe' }); window.__s.open('actor:tsk_1');</script></body></html>`;
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x'); const p = u.pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) {

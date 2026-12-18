@@ -30,7 +30,7 @@ function boot({ motion, deviceAsks = false } = {}) {
     sandbox.window = sandbox;
     vm.runInNewContext(SRC, sandbox);
     const L = sandbox.OpenVibeThemeLoader;
-    return { L, attr: () => html.getAttribute('data-ov-motion'), css: () => (styles.find((s) => s.id === 'ov-display-css') || {}).textContent || '', mq, media };
+    return { L, attr: () => html.getAttribute('data-ov-motion'), css: () => (styles.find((s) => s.id === 'ov-display-css') ? fs.readFileSync(path.join(ROOT, 'theme-loader.css'), 'utf8') : ''), mq, media };
 }
 
 // ── four choices, one signal ──

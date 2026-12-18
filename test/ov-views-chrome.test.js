@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // openvibe-shared/ov-views.js (12-16, the owner: "two viewer counts kinda like YouTube … Only show real view counts
 // to the creators and admins"): in real Chrome with fetch stubbed in the page:
 //   - an impression only after 1 continuous second at 50 %, once per element;
@@ -55,6 +56,7 @@ window.fetch = function (url, init) {
 <video id="vid" width="320" height="180"></video>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css|woff2))$/.exec(u.pathname);

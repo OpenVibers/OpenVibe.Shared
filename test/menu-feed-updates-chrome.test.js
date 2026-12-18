@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A run of a site's updates is one card (12-12, the owner circling eight "Every site, 4.4xx.0: …" cards in the Feed:
 // "improve to be less spam somehow, consolidate"), in a real headless Chrome with the real navbar and menu:
 //   1. six updates in a row from one site, without pictures: one card, "6 updates", a row each with its version, the
@@ -45,6 +46,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: null, token: null, links: [{ label: 'Rooms', href: '/rooms' }], countViews: false, notifications: false }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
     if (m) {

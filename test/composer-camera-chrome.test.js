@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The composer's camera, retry and resize (ov-composer.js 4.217.0) in a real headless Chrome at 390 px:
 //   - an agent's box has the camera; it opens a sheet over the page through the shared capture core (ov-capture.js,
 //     loaded from beside the composer), says what to do when no camera opens, and closes with nothing kept;
@@ -14,6 +15,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('compo
 
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (['/ov-composer.js', '/ov-window.js', '/ov-capture.js'].includes(u)) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' });

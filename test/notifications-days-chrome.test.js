@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The day headers go with their rows (4.304.0; the owner's phone, 11-17: "These dates don't clear when you swipe
 // everything away": TODAY, YESTERDAY and SUNDAY stayed over an empty Unread list, above the Earlier line). In a real
 // headless Chrome, the menu's Unread list:
@@ -22,6 +23,7 @@ let UNREAD = [note(1, 60e3, false, 'A'), note(2, DAY + 60e3, false, 'B'), note(3
 const READ = Array.from({ length: 6 }, (_, k) => note(100 + k, k * 3600e3, true, `R${k}`));
 const posts = [];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const json = (b) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
     if (u.pathname === '/notification-ui.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'notification-ui.js'))); }

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // OpenVibePicker (ov-picker.js, 4.264.0; plan §AD.8 step 4, the owner: "the drop downs … not custom animations") in a real
 // headless Chrome: a sheet from the bottom at 390 px, a popover by its chip at 1280; sections, a search past eight rows,
 // arrows and Enter, Escape back to the chip; a native <select> drawn as a pill that keeps its value and fires change;
@@ -26,6 +27,7 @@ document.getElementById('who').addEventListener('change', (e) => window.__picked
 window.__composer = OpenVibeComposer.mount(document.getElementById('box'), { preset: 'agent', run: false, mode: { name: 'who', label: 'Model', options: [['claude-code|opus', 'Claude Code · Opus'], ['codex|gpt-6.1-sol', 'Codex · GPT-6.1 Sol']], value: 'claude-code|opus' } });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const f = path.join(root, u.slice(1));

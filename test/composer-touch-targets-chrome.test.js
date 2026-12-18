@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The composer's round buttons are a finger's target on a touch screen (4.388.0; Codex's 360 px walk of 12-09, UI notes
 // #391 #393: Add and Emoji measured 36 x 36 in Live's chat and 40 x 41 in Community's thread). Real Chrome at 360x780
 // with touch emulation (pointer: coarse): every round button in a chat composer and a thread composer answers a hit
@@ -22,6 +23,7 @@ OpenVibeComposer.mount(document.getElementById('chat'), { preset: 'chat', id: 'c
 OpenVibeComposer.mount(document.getElementById('thread'), { preset: 'comment', id: 't1', onSubmit: async () => true });
 </script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = req.url.split('?')[0];
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);

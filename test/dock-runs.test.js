@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const runs = fs.readFileSync(path.join(__dirname, '..', 'dock-runs.js'), 'utf8');
+const runsCss = fs.readFileSync(path.join(__dirname, '..', 'dock-runs.css'), 'utf8');
 const vibe = fs.readFileSync(path.join(__dirname, '..', 'dock-vibe.js'), 'utf8');
 const dock = fs.readFileSync(path.join(__dirname, '..', 'dock.js'), 'utf8');
 const marks = fs.readFileSync(path.join(__dirname, '..', 'ai-marks-client.js'), 'utf8');
@@ -81,7 +82,7 @@ assert.ok(runs.includes("'All runs'"), 'the foot keeps All runs');
 assert.ok(runs.includes("'Give an agent a task'"), 'and Give an agent a task');
 
 // ── the phone: 44 px, no spinners ───────────────────────────────────────────
-assert.ok(/min-height:44px/.test(runs), 'every control is 44 px on a phone');
+assert.ok(/min-height:44px/.test(runsCss), 'every control is 44 px on a phone');
 assert.ok(!runs.includes('spinner'), 'there is no spinner');
 assert.ok(!runs.includes('innerHTML'), 'the tab writes no markup of its own');
 

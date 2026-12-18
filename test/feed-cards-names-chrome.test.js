@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The feed's people and streams (4.438.0; the owner's shot of Live's home feed, 12-15): "add name effects to everything in
 // feed across all websites and also the feed seen within the navbar menu, same universal … shared system"; "no need for
 // the lowercase '@alex' under … have it use/read their display name formatting"; "icon is too tiny … using lil OV logo
@@ -40,6 +41,7 @@ const server = http.createServer((req, res) => {
         return res.end("window.OpenVibeItems = { decorate(n) { n.querySelectorAll('[data-ov-subject]').forEach((el) => el.classList.add('was-dressed')); return 1; } };");
     }
     if (req.url === '/shared/items.css') { cssAsked++; res.writeHead(200, { 'Content-Type': 'text/css' }); return res.end(''); }
+    if (serveCss(req, res)) return;
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(page);
 });

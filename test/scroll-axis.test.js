@@ -47,7 +47,7 @@ assert.ok(sideways >= 40, `the scan sees the library's sideways scrollers (${sid
 assert.deepStrictEqual(bad, [], `a sideways scroller must say overflow-y (hidden for a row of controls, auto for content):\n${bad.join('\n')}`);
 
 // The composer's tools row, where the owner saw it: sideways only.
-const composer = fs.readFileSync(path.join(ROOT, 'ov-composer.js'), 'utf8');
+const composer = fs.readFileSync(path.join(ROOT, 'ov-composer.css'), 'utf8');
 assert.match(composer, /\.ovc-v2 \.ovt-c-tools \{[^}]*overflow-x: auto; overflow-y: hidden;/, 'the mic and + row never scrolls up and down');
 
 console.log(`scroll axis: ${sideways} sideways scrollers, each says what it does up and down`);

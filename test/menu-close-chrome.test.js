@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu on a phone has a close button (the owner, 11-07: "This needs a close button"). The menu covers the whole
 // screen, the navbar's burger too, so a round x sits at the end of the search pill: a 40 px button with a 48 px hit
 // area, named for a screen reader, and a tap closes the menu. On a wide screen the button keeps its word, Close.
@@ -31,6 +32,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     search: { label: 'OpenVibe.Chat', page: '/search' } });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     const name = u.pathname.slice(1);
@@ -49,7 +51,15 @@ const BUTTON = `(() => { const b = innerWidth <= 640 ? document.querySelector('.
 async function openMenu(p) {
     await p.evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true })); 1');
     for (let i = 0; i < 50 && !(await p.evaluate('!!document.querySelector(".ovs.is-open .ovs-input")')); i++) await wait(100);
-    await wait(450);   // the phone's reveal animation
+    // Sample the close through the whole reveal/doors animation (about 500 ms): its placement must come from the
+    // untransformed layout box, never from an animated door's translated/scaled rect that can sit above the viewport.
+    const tops = [];
+    for (let i = 0; i < 10; i++) {
+        await wait(50);
+        const top = await p.evaluate(`(() => { const b = document.querySelector('.ovs.is-open .ovs-orb'); return b ? b.getBoundingClientRect().top : null; })()`);
+        if (top != null) tops.push(top);
+    }
+    return tops;
 }
 
 (async () => {
@@ -62,7 +72,8 @@ async function openMenu(p) {
         const p = await h.openPage(browser, context, { width: 390, height: 844 });
         await p.goto(`${base}/`, { maxMs: 5000 });
         await wait(200);
-        await openMenu(p);
+        const tops = await openMenu(p);
+        assert.ok(tops.length && tops.every((t) => t >= 0), `the close never measures above the viewport while the menu opens: ${JSON.stringify(tops)}`);
         const x = await p.evaluate(BUTTON);
         assert.ok(x && x.shown, 'the close button shows on a phone');
         await eventually(async () => assert.strictEqual(await p.evaluate('document.body.style.position'), 'fixed', 'the menu locks the page without moving it'));

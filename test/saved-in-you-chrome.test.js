@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Saved in every site's You (4.379.0; Codex's recheck 12-09: "the Saved link exists in markup but was not visible in
 // the signed-in You panel/menu"). In a real headless Chrome with the menu (search.js and ov-home.js) open on
 // You → History, at a phone's width and a desktop's:
@@ -15,6 +16,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('saved
 const ROOT = path.join(__dirname, '..');
 const NOW = new Date().toISOString();
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css))$/.exec(req.url);
     if (m) {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }

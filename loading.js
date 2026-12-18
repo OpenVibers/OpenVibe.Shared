@@ -23,6 +23,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'loading.css': 'addfd924cc30' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     // The V's two strokes, and the "!" it becomes when loading fails (openvibe-shared/mark shapes('pair').v and .err).
     const V = ['M71.13 70L54.17 30', 'M71.13 70L88.62 30'], BANG = ['M71.4 30L71.4 53.36', 'M71.4 70L71.4 70.01'];
     // The tick it becomes when the picture arrives (mark.js shapes('pair').ok).
@@ -88,13 +103,7 @@
 @keyframes ovld-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 `;
 
-    function styles() {
-        if (typeof document === 'undefined' || document.getElementById('openvibe-loading-styles')) return;
-        const st = document.createElement('style');
-        st.id = 'openvibe-loading-styles';
-        st.textContent = CSS;
-        (document.head || document.documentElement).appendChild(st);
-    }
+    function styles() { cssLink('openvibe-loading-styles', 'loading.css', CSS_REV['loading.css']); }
     const posterUrl = (u) => { const s = String(u || ''); if (/^(blob:|data:image\/)/.test(s)) return s; try { const x = new URL(s, location.href); return x.protocol === 'https:' || x.origin === location.origin ? x.href : null; } catch { return null; } };
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
