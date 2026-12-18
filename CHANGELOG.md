@@ -2,6 +2,12 @@
 
 ## 4.466.0 — 2026-12-17
 
+- **After review (12-18):** the player's stall guard counts only real playback as progress (its own steps no longer
+  refill its five tries), starts over when someone else seeks, and never steps past a `#t=a,b` clip's end; captions keep
+  exactly one CC button whether or not the player shows its own, and hand the player's CC back on destroy (a remount no
+  longer leaves the old menu attached); the colour field loads when any colour input may be upgraded, not only the first;
+  How OpenVibe works covers dictation, your own saved sandbox sign-ins, and your agents' internet being on by default
+  (Network #1477), with its code card.
 - **Colour picker (S6):** every `<input type="color">` on every site is OpenVibe's colour field, loaded by the navbar the
   first time one is on a page (and by ov-forms.js for one that arrives later): a field with its colour and hex that opens
   a pop-over on a computer and a sheet on a phone, with a saturation/brightness area, a hue slider, the hex (or `rgb()`),

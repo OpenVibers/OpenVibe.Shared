@@ -71,6 +71,42 @@
         return null;
     }
 
+    /** The stalled-video guard (4.466.0): when the video should be moving, is not, and the buffer runs on past it, step
+     *  over the spot, a little further each time (0.25, 1, 2, 4, 8 s), then leave it to the browser. Its own steps never
+     *  count as progress (the dot's review, 12-18: they reset the budget, 14 seeks in a fixture); a seek someone else
+     *  makes starts a fresh budget; it never steps past the end of a #t=a,b clip or of the video. */
+    const STALL_STEPS = [0.25, 1, 2, 4, 8];
+    function stallGuard(video, now = () => Date.now()) {
+        let at = -1, since = 0, nudges = 0, target = -1, ours = false;
+        const endOf = () => {
+            const m = /#t=[^,#&]*,([\d.]+)/.exec(String(video.currentSrc || video.src || ''));
+            const clip = m ? parseFloat(m[1]) : Infinity;
+            return Math.min(Number.isFinite(clip) ? clip : Infinity, Number.isFinite(video.duration) ? video.duration : Infinity);
+        };
+        return {
+            /** A 'seeking' event: ours is expected; anyone else's (a person on the bar, a chapter link) starts over. */
+            seeking() { if (ours) { ours = false; return; } nudges = 0; target = -1; at = -1; since = 0; },
+            reset() { at = -1; since = 0; },
+            tick() {
+                if (video.paused || video.ended || video.seeking) { at = -1; since = 0; return false; }
+                ours = false;
+                const t = video.currentTime;
+                if (t !== at) {
+                    // Progress is playback past the last step, never the step itself.
+                    if (at >= 0 && t > at && (target < 0 || t > target + 0.5)) { nudges = 0; target = -1; }
+                    at = t; since = now();
+                    return false;
+                }
+                if (!since || now() - since < 2500 || nudges >= STALL_STEPS.length) return false;
+                const to = stallTarget(video.buffered, t, STALL_STEPS[nudges]);
+                if (to == null || to >= endOf() - 0.1) return false;
+                nudges += 1; since = now(); target = to; ours = true;
+                try { video.currentTime = to; } catch { ours = false; }
+                return true;
+            },
+        };
+    }
+
     function fmt(s) {
         if (!Number.isFinite(s) || s < 0) s = 0;
         s = Math.floor(s);
@@ -753,25 +789,17 @@
         video.addEventListener('seeked', () => { stopDescriptionSpeech(); describedText = null; adLine.textContent = ''; if (!soundKnown) playedFrom = video.currentTime || 0; });
         video.addEventListener('canplay', () => root.classList.remove('is-waiting'));
         // 4.466.0 (12-17: a recording whose first video frame lasts 8 s left Firefox 162 at 0:00 under a spinner with the
-        // next 16 s already buffered): when the video should be moving, is not, and the buffer runs on past it, step
-        // over the spot, a little further each time (0.25, 1, 2, 4, 8 s), then leave it to the browser.
-        const STEPS = [0.25, 1, 2, 4, 8];
-        let stallAt = -1, stallSince = 0, nudges = 0, stallTimer = 0;
-        const stallStop = () => { if (stallTimer) { clearInterval(stallTimer); stallTimer = 0; } stallAt = -1; stallSince = 0; };
-        const stallTick = () => {
-            if (!video.isConnected || video.paused || video.ended) { stallStop(); return; }
-            if (video.seeking) { stallSince = 0; stallAt = -1; return; }
-            const t = video.currentTime;
-            if (t !== stallAt) { if (stallAt >= 0 && t > stallAt) nudges = 0; stallAt = t; stallSince = Date.now(); return; }
-            if (!stallSince || Date.now() - stallSince < 2500 || nudges >= STEPS.length) return;
-            const to = stallTarget(video.buffered, t, STEPS[nudges]);
-            if (to == null) return;
-            nudges += 1; stallSince = Date.now();
-            try { video.currentTime = to; } catch { /* not seekable yet */ }
-        };
+        // next 16 s already buffered): stallGuard steps over the spot while the video plays.
+        const stall = stallGuard(video);
+        let stallTimer = 0;
+        const stallStop = () => { if (stallTimer) { clearInterval(stallTimer); stallTimer = 0; } stall.reset(); };
+        video.addEventListener('seeking', () => stall.seeking());
         video.addEventListener('play', () => {
             if (stallTimer || typeof setInterval !== 'function') return;
-            stallTimer = setInterval(stallTick, 500);
+            stallTimer = setInterval(() => {
+                if (!video.isConnected || video.paused || video.ended) { stallStop(); return; }
+                stall.tick();
+            }, 500);
             if (stallTimer && typeof stallTimer.unref === 'function') stallTimer.unref();
         });
         for (const e of ['pause', 'ended', 'emptied']) video.addEventListener(e, stallStop);

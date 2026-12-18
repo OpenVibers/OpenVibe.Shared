@@ -221,20 +221,33 @@ html[data-ov-motion="off"] .ovc-card { transition: none; }
         });
         // Inside OpenVibe's player (4.466.0; the owner, 12-17: "why have twice"): the player's own CC button opens this
         // menu (Captions off, then each language) and this overlay draws no second CC of its own.
-        let playerCc = null;
+        // 4.466.0, after the dot's review (12-18): the overlay only stands its CC down while the player's own CC is
+        // showing (the player hides it when the video has no <track>, and captions fetched by this overlay alone must
+        // keep a button), and the hook on the player's button goes when this overlay is destroyed (a remount).
+        let playerCc = null, onPlayerCc = null, ccSync = null;
+        const syncCc = () => {
+            if (!playerCc) return;
+            const shown = !playerCc.hidden;
+            ccBtn.hidden = shown;
+            el.classList.toggle('is-in-player', shown);
+        };
         const adoptPlayerCc = () => {
-            const b = !playerCc && box.querySelector ? box.querySelector('.ov-player-cc') : null;
+            const b = !playerCc && !destroyed && box.querySelector ? box.querySelector('.ov-player-cc') : null;
             if (!b) return;
             playerCc = b;
-            ccBtn.hidden = true;
-            el.classList.add('is-in-player');
             b.setAttribute('aria-haspopup', 'menu');
             b.setAttribute('aria-expanded', 'false');
-            b.addEventListener('click', (e) => {
+            onPlayerCc = (e) => {
                 e.stopImmediatePropagation(); e.preventDefault();
                 if (menu.hidden) { buildMenu(); menu.hidden = false; b.setAttribute('aria-expanded', 'true'); }
                 else closeMenu();
-            }, true);
+            };
+            b.addEventListener('click', onPlayerCc, true);
+            syncCc();
+            if (typeof root.MutationObserver === 'function') {
+                ccSync = new root.MutationObserver(syncCc);
+                ccSync.observe(b, { attributes: true, attributeFilter: ['hidden'] });
+            }
         };
         adoptPlayerCc();
         if (!playerCc) { setTimeout(adoptPlayerCc, 0); if (video) video.addEventListener('loadedmetadata', adoptPlayerCc, { once: true }); }
@@ -288,6 +301,14 @@ html[data-ov-motion="off"] .ovc-card { transition: none; }
                 doc.removeEventListener('click', onDocClick);
                 doc.removeEventListener('keydown', onKey);
                 if (offMenu) offMenu();
+                if (video) video.removeEventListener('loadedmetadata', adoptPlayerCc);
+                if (ccSync) { ccSync.disconnect(); ccSync = null; }
+                if (playerCc) {
+                    if (onPlayerCc) playerCc.removeEventListener('click', onPlayerCc, true);
+                    playerCc.removeAttribute('aria-haspopup');
+                    playerCc.removeAttribute('aria-expanded');
+                    playerCc = null; onPlayerCc = null;
+                }
                 el.remove();
             },
         };

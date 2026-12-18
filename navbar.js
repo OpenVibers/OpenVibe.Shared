@@ -1056,8 +1056,9 @@
     function loadColour() {
         if (root.OpenVibeColorPicker || document.getElementById('ov-color-loader')) return true;
         if (document.documentElement.getAttribute('data-ov-forms') === 'off') return true;
-        const one = document.querySelector('input[type="color"]');
-        if (!one || one.closest('[data-ov-native]')) return false;
+        // The first one that may be upgraded (an opted-out first input kept later ones native: the dot's review, 12-18).
+        const one = Array.prototype.find.call(document.querySelectorAll('input[type="color"]'), (i) => !i.closest('[data-ov-native]'));
+        if (!one) return false;
         try {
             if (!document.querySelector('link[href*="ov-color-picker.css"]')) {
                 const ln = document.createElement('link'); ln.rel = 'stylesheet'; ln.href = siblingV('ov-color-picker.css'); document.head.appendChild(ln);
