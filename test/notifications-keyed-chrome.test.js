@@ -96,6 +96,18 @@ const server = http.createServer((req, res) => {
         assert.equal(byId.k3.unmuteBtn, 'Unmute this alert');
         assert.equal(byId.p1.key, null, 'an unkeyed notice carries no key');
         assert.equal(byId.p1.muteBtn, null);
+        // A coalesced repeat (same unread count, sightings 7 -> 8) refreshes the open list
+        // without replaying a toast (07:42): the poll path reloads visible lists always.
+        NOTES[0].count = 8;
+        await p.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+        const end2 = Date.now() + 6000;
+        let refreshed = false;
+        while (!refreshed && Date.now() < end2) {
+            refreshed = await p.evaluate("((document.querySelector('[data-key=\"webhook:acc-42\"] .meta .count') || {}).textContent === '\u00d78')");
+            if (!refreshed) await wait(100);
+        }
+        assert.equal(refreshed, true, 'the open list shows \u00d78 after a same-count coalesced repeat');
+        assert.equal(await p.evaluate("document.querySelectorAll('.ovn-toast').length"), 0, 'the refresh replays no toast');
 
         const press = (sel) => p.evaluate(`(() => {
             const item = document.querySelector(${JSON.stringify(sel)});

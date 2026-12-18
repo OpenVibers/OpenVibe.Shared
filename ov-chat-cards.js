@@ -83,9 +83,16 @@
         if ((meta && meta.kind === 'live_link') || live) {
             const url = safe((meta && meta.url) || (live && live[2]));
             if (!url) return null;
-            const handle = (url.match(/\/@([^/?#]+)/) || [])[1];
-            const name = (live && live[1]) || (handle ? decodeURIComponent(handle) : 'Someone');
-            return { kind: 'live', id: m.id, at, name, url, key: `live:${name.toLowerCase()}` };
+            // The streamer, never the sender (02:37): Live posts as OpenVibe.Live and stamps
+            // the streamer's name, username and subject in the metadata. Folding keys on
+            // that verified identity; an ambiguous legacy row never folds with another.
+            const subject = meta && typeof meta.streamer_subject === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(meta.streamer_subject) ? meta.streamer_subject : null;
+            const streamerUsername = meta && typeof meta.username === 'string' && meta.username ? meta.username : null;
+            const name = (live && live[1]) || (meta && meta.name) || streamerUsername || 'Someone';
+            // No verified subject: the row stands alone (03:27). Folding by the mutable
+            // handle would join a renamed-away stranger's announcements to this card.
+            const key = subject ? `live-subj:${subject}` : `live-row:${m.id}`;
+            return { kind: 'live', id: m.id, at, name, username: streamerUsername, url, subject, key };
         }
         const rd = text.match(RUNDOWN_RE);
         if ((meta && meta.rundown_episode) || rd) {
@@ -135,7 +142,8 @@
         const body = h('div', 'ovcc-b');
         const line = h('div', 'ovcc-l');
         if (c.kind === 'live') {
-            if (/^[A-Za-z0-9_]{2,32}$/.test(String(c.name || ''))) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/${encodeURIComponent(c.name)}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
+            if (c.subject) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/u/${c.subject}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
+            else if (c.username && /^[A-Za-z0-9_]{2,32}$/.test(String(c.username))) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = `https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`; img.onerror = () => img.remove(); ic.append(img); }
             line.append(h('b', '', c.name), h('span', '', opts.here ? 'went live' : 'is live'));
         } else if (c.kind === 'rundown') {
             ic.innerHTML = SVG.news;
@@ -182,7 +190,16 @@
             prev.dataset.ovccAt = String(t);
             return true;
         }
-        if (c.kind === 'live' && p.kind === 'live' && p.key === c.key && Math.abs(t - pt) < FOLD_MS) { prev.dataset.ovccAt = String(t); return true; }
+        if (c.kind === 'live' && p.kind === 'live' && p.key === c.key && Math.abs(t - pt) < FOLD_MS) {
+            // A rename between announcements: the folded card takes the new identity's
+            // name, Watch address and face (02:37).
+            const who = prev.querySelector('.ovcc-l b'); if (who) who.textContent = c.name;
+            const go = prev.querySelector('.ovcc-go'); if (go) { go.href = c.url; go.setAttribute('aria-label', `Watch ${c.name}`); }
+            const face = prev.querySelector('.ovcc-ic img');
+            if (face && (c.subject || c.username)) face.src = c.subject ? `https://openvibe.network/avatar/u/${c.subject}?s=64` : `https://openvibe.network/avatar/${encodeURIComponent(c.username)}?s=64`;
+            p.name = c.name; p.url = c.url; p.username = c.username; p.subject = c.subject;
+            prev.dataset.ovccAt = String(t); return true;
+        }
         return false;
     }
 

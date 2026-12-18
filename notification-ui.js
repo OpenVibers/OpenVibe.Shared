@@ -1505,6 +1505,13 @@
     }
 
     // ── Polling / toasts ────────────────────────────────────
+    function reloadOpenViews() {
+        for (const [el, v] of _views) {
+            const visible = v.mode === 'inbox' || (v.mode === 'dock' && !el.classList.contains('is-preview'))
+                || (_panelEl && _panelEl.classList.contains('open'));
+            if (visible) reload(v);
+        }
+    }
     let _polling = false;
     async function pollUnread() {
         if (_polling || !hasSession()) return;
@@ -1523,9 +1530,12 @@
                 const since = _lastSeenAt;
                 const fresh = (nd.notifications || []).filter(n => n && !n.is_read && (!since || String(n.created_at || '') > since)).slice().reverse();
                 for (const n of fresh) { showToast(n); playSound(n.priority); }
-                // Any open list should reflect the new items too.
-                for (const v of _views.values()) if (v.mode === 'inbox' || (_panelEl && _panelEl.classList.contains('open'))) reload(v);
             }
+            // An open list stays honest even when the count does not rise (07:42): a
+            // coalesced repeat (same row, sightings +1) or a resolution elsewhere leaves
+            // the unread count unchanged or lower, and the old count>prev gate skipped
+            // the reload -- stale xN/status in the visible list. Toasts stay gated above.
+            reloadOpenViews();
             const newest = await newestCreatedAt();
             if (newest) _lastSeenAt = newest;
         } catch { /* offline / signed out — try again next tick */ }
