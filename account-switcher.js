@@ -8,6 +8,23 @@
 
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    function ovNewSpelling(subject, version, next) {
+        if (typeof subject !== 'string' || !/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(subject) || next?.subject_id !== subject || !Number.isSafeInteger(next.identity_version) ||
+            next.identity_version <= (version || 0) || typeof next.username !== 'string' ||
+            !/^[a-z0-9_]{3,24}$/.test(next.username) || typeof next.display_name !== 'string' ||
+            ovAccountLabel(next) !== next.display_name) return null;
+        const { username, display_name, identity_version } = next;
+        return { username, display_name, identity_version };
+    }
+    // END username helpers
+
     const CSS_REV = { 'account-switcher.css': '6de1f48d5e77' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
@@ -117,6 +134,18 @@
         }
     }
 
+    const textValue = (s) => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('ov:username-changed', ({ detail }) => {
+            try {
+                const entries = getAccounts();
+                const entry = entries.find(a => subjectOf(a) && subjectOf(a) === detail?.subject_id);
+                const next = entry && ovNewSpelling(subjectOf(entry), entry.identity_version, detail);
+                if (next) { Object.assign(entry, next); saveAccounts(entries); }
+            } catch { /* private browsing or storage disabled */ }
+        });
+    }
+
     function normalizeAccount(user, token) {
         const isAnon = !!user?.is_anon || isAnonId(user?.id);
         const anonNum = user.anon_number || null;
@@ -125,7 +154,8 @@
         return {
             id,
             username: user.username,
-            display_name: user.display_name || user.username,
+            display_name: ovAccountLabel(user),
+            identity_version: user.identity_version,
             avatar_url: user.avatar_url || null,
             email: user.email || null,
             is_anon: isAnon,
@@ -417,26 +447,26 @@
             </div>
             <div class="openvibe-switcher-list">
                 ${loggedAccounts.map(a => `
-                    <div class="openvibe-switcher-item ${String(a.id) === String(activeId) ? 'active' : ''}" data-id="${a.id}">
-                        <img src="${a.avatar_url || '/data/avatars/default.png'}" alt="" width="40" height="40" decoding="async">
+                    <div class="openvibe-switcher-item ${String(a.id) === String(activeId) ? 'active' : ''}" data-id="${textValue(a.id)}">
+                        <img src="${textValue(a.avatar_url || '/data/avatars/default.png')}" alt="" width="40" height="40" decoding="async">
                         <div class="info">
-                            <div class="name"><span${subjectAttr(a)}>${a.display_name || a.username}</span></div>
-                            <div class="sub">${a.email || `@${a.username}`}</div>
+                            <div class="name"><span${subjectAttr(a)}>${textValue(ovAccountLabel(a))}</span></div>
+                            <div class="sub">${textValue(a.email || `@${a.username}`)}</div>
                         </div>
-                        ${String(a.id) !== String(activeId) ? `<span class="remove" data-remove-id="${a.id}" title="Remove account">\u2715</span>` : ''}
+                        ${String(a.id) !== String(activeId) ? `<span class="remove" data-remove-id="${textValue(a.id)}" title="Remove account">\u2715</span>` : ''}
                     </div>
                 `).join('')}
 
                 ${anonAccounts.length > 0 ? `
                     <div style="padding:6px 12px 2px;font-size:12px;font-weight:600;color:var(--text-muted,#707080);text-transform:uppercase;letter-spacing:0.05em;">Anonymous Identities</div>
                     ${anonAccounts.map(a => `
-                        <div class="openvibe-switcher-item ${String(a.id) === String(activeId) ? 'active' : ''}" data-id="${a.id}">
+                        <div class="openvibe-switcher-item ${String(a.id) === String(activeId) ? 'active' : ''}" data-id="${textValue(a.id)}">
                             <span style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;font-size:20px;border-radius:50%;background:var(--bg-secondary,#1a1a26);flex-shrink:0;">\uD83E\uDEE5</span>
                             <div class="info">
-                                <div class="name">Anonymous #${a.anon_number || '?'}</div>
-                                <div class="sub">anon_${a.anon_number || '?'}</div>
+                                <div class="name">Anonymous #${textValue(a.anon_number || '?')}</div>
+                                <div class="sub">anon_${textValue(a.anon_number || '?')}</div>
                             </div>
-                            ${String(a.id) !== String(activeId) ? `<span class="remove" data-remove-id="${a.id}" title="Remove identity">\u2715</span>` : ''}
+                            ${String(a.id) !== String(activeId) ? `<span class="remove" data-remove-id="${textValue(a.id)}" title="Remove identity">\u2715</span>` : ''}
                         </div>
                     `).join('')}
                 ` : ''}

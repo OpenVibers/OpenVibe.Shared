@@ -8,6 +8,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const vm = require('node:vm');
 
 const footer = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 const fit = footer.slice(footer.indexOf('function floor(el)'), footer.indexOf('function setVariant('));
@@ -20,6 +21,44 @@ assert.match(fit, /window\.addEventListener\('resize', \(\) => \{ base = null; s
 assert.equal((fit.match(/el\.style\.marginTop = '';/g) || []).length, 1, 'the margin is cleared only for the first read');
 
 const soft = fs.readFileSync(path.join(__dirname, '..', 'soft.js'), 'utf8');
-assert.match(soft, /root\.addEventListener\('pagereveal', hold\); root\.addEventListener\('pageswap', hold\);/, 'both sides of a navigation');
-assert.match(soft, /for \(const k of \['ready', 'finished', 'updateCallbackDone'\]\)/, 'every promise of the transition is held');
-console.log('footer-floor-reads-only: the floor fit reads only; view-transition promises are held: passed');
+const listeners = new Map();
+const doc = { documentElement: {}, readyState: 'loading', getElementById: () => null, addEventListener() {} };
+const window = {
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+    },
+};
+vm.runInNewContext(soft, { window, document: doc, URL, setTimeout, clearTimeout }, { filename: 'soft.js' });
+
+async function assertTransitionHeld(type) {
+    const names = ['ready', 'finished', 'updateCallbackDone'];
+    const viewTransition = {};
+    const catches = new Map();
+    const reject = [];
+    for (const name of names) {
+        const promise = new Promise((_resolve, fail) => reject.push(fail));
+        const catchRejection = promise.catch.bind(promise);
+        promise.catch = (handler) => {
+            const handled = catchRejection(handler);
+            catches.set(name, handled);
+            return handled;
+        };
+        viewTransition[name] = promise;
+    }
+    const handlers = listeners.get(type) || [];
+    for (const handler of handlers) handler({ viewTransition });
+    assert.deepStrictEqual([...catches.keys()].sort(), [...names].sort(), `${type} holds every transition promise`);
+    // Deliberately abort all three only after checking that the script attached handlers.
+    // The handler must consume the rejection, not cause another unhandled rejection.
+    for (const fail of reject) fail(new Error('Fixture transition aborted'));
+    await assert.doesNotReject(Promise.all(catches.values()), `${type} handles rejection`);
+    for (const handler of handlers) handler({}); // no transition: normal navigation is unaffected
+}
+
+(async () => {
+    await assertTransitionHeld('pageswap');
+    await assertTransitionHeld('pagereveal');
+    console.log('footer-floor-reads-only: the floor fit reads only; both navigation events handle rejected transition promises: passed');
+})().catch((err) => { console.error(err); process.exitCode = 1; });

@@ -26,7 +26,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
     OpenVibeDock.mount({token:()=>'local-token',me:'local',apiBase:location.origin,chatBase:location.origin,actorBase:location.origin,agentBase:location.origin,sibling:(n)=>'/'+n,status:()=>{}});
     setTimeout(() => { window.m = OpenVibeDock.mountInto(document.getElementById('host'), { tab: 'chats' }); }, 30);</script></body></html>`;
 const lines = [
-    { id: 1, username: 'kai', display_name: 'Kai', message: 'hello all', timestamp: ago(30) },
+    { id: 1, subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ', username: 'kai', display_name: 'Kai', message: 'hello all', timestamp: ago(30) },
     { id: 2, username: 'openvibe', display_name: 'OpenVibe', message_type: 'system', message: '\u{1F680} 3 updates shipped: Faster search · A new menu · Fewer bugs', timestamp: ago(20) },
     { id: 3, username: 'remy', display_name: 'Remy', message: 'nice', timestamp: ago(10) },
 ];
@@ -81,7 +81,7 @@ async function until(p, expr, ms = 8000) { const end = Date.now() + ms; while (D
         await p.evaluate("document.querySelector('.ovdk-gl-row .ovdk-av.ovdk-person').click()");
         await until(p, "!!document.querySelector('.ovp.is-in .ovp-row')");
         await p.evaluate("[...document.querySelectorAll('.ovp.is-in .ovp-row')].find((r) => /Profile/.test(r.textContent)).click()");
-        assert.strictEqual(await until(p, 'window.__opened[0]'), 'https://openvibe.network/@kai');
+        assert.strictEqual(await until(p, 'window.__opened[0]'), 'https://openvibe.network/u/usr_01JAB2C3D4E5F6G7H8J9K0MNPQ');
 
         // Servers: no name box until New server; the foot at the pane's bottom.
         await pause(300);
