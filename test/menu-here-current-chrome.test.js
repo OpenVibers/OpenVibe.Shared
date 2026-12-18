@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu marks the page you are on (owner, 11-08, on openvibe.chat/messages: "highlight based on page"): in "On <site>",
 // the link whose path is this page's, or the longest one this page sits under, wears is-here and aria-current; "/" only
 // on the home itself. And on a phone the orb opens a menu, not a search: the field is not focused, so the keyboard does
@@ -31,6 +32,7 @@ const PAGE_OF = (links) => `<!doctype html><html lang="en"><head><meta charset="
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: ${JSON.stringify(links)}, countViews: false, notifications: false }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);
     if (m) {

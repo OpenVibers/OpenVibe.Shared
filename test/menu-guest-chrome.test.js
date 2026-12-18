@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A guest sees what signing in adds (plan §Z.2, 4.247.0): the menu's You opens with one card that says it in one line
 // (4.329.0: the places it opens follow it, locked: menu-guest-ask-chrome) and a Sign in button whose link is the bar's own (it knows this host's sign-in), at 390 px with no sideways
 // scroll; a signed-in person never sees it. A real headless Chrome; skipped without Chrome.
@@ -25,6 +26,7 @@ const PAGE = (user) => `<!doctype html><html lang="en"><head><meta charset="utf-
 <script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: ${JSON.stringify(user)}, token: ${user ? "'tok'" : 'null'}, loginUrl: '/auth/login?next={url}', links: [{ label: 'Home', href: '/' }], countViews: false, notifications: false }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(js|css))$/.exec(u.pathname);
     if (m) {

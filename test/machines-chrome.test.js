@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -8,6 +9,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('machines-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
   if (req.url === '/machines.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'machines.js'))); }
   // No computer can run this (12-11, UI note #473): an empty list for the /none page.
   if (req.url.startsWith('/none-api/api/v1/machines')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ machines: [] })); }

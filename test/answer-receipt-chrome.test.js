@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Every answer says how it ran (4.298.0, agents.step@1 1.3.0; plan §AD.17, "one agent system that always finds a way").
 // Over a local Frame at 390 px, an Actor session whose answer carries cost.by and model shows one quiet line under the
 // words: what paid ("Free AI, then your Anthropic key"), the model ("Claude Sonnet 5.5"), the tokens and the time. A tap
@@ -33,6 +34,7 @@ window.__s.open('actor:tsk_1');
 </script></body></html>`;
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) {

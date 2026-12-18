@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A video in a comment, end to end in headless Chrome (4.247.0, plan §Z.9): the box of a thread drawn with
 // mediaAttachments sends a picked .mkv to Media's composer attachments with the viewer's own token, as it is picked;
 // the form then carries the id in `attachments` and no file bytes; Media's limit for the kind is said in words; removing
@@ -47,6 +48,7 @@ window.OpenVibeNavbar = { viewerToken: function () { return window.__token || ''
 </script>`;
 let posted = null;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (req.method === 'POST' && u.pathname === '/p/c') {
         const chunks = [];

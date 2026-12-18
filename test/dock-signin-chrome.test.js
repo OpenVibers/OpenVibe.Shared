@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The Dock with the extension's read-only scopes and an async token (2026-10-30): every request uses the
 // token the function returns at call time; the Agents tab shows Details but no approve/decline; the Chats
 // tab reads but has no composer. 4.220.0: the panels live in the menu (mountInto), not in a floating Dock with a pill.
@@ -25,6 +26,7 @@ const NOTES = [{ id: 1, type: 'agent_done', category: 'agents', service: 'codes'
 let tokenCalls = 0;
 const seenAuth = [];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     const chunks = [];

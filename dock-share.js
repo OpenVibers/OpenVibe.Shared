@@ -13,26 +13,25 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'dock-share.css': 'bf3737d075cb' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OpenVibeDockShare) return;
 
-    const CSS = `
-.ovdk-share { flex: none; display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border, rgba(255,255,255,.08)); background: color-mix(in srgb, var(--accent, #3b82f6) 9%, transparent); }
-.ovdk-share-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ovdk-share-h b { font-size: 14px; color: var(--text-primary, #ececf1); }
-.ovdk-share-x { min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text-secondary, #b6b6c0); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.ovdk-share-x:hover { color: var(--text-primary, #ececf1); }
-.ovdk-share-what { margin: 0; font-size: 13px; color: var(--text-secondary, #b6b6c0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovdk-to { display: flex; gap: 8px; }
-.ovdk-to input { flex: 1; min-width: 0; box-sizing: border-box; min-height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border-light, var(--border, rgba(255,255,255,.14))); background: var(--bg-primary, #12141b); color: var(--text-primary, #ececf1); font: inherit; font-size: 14px; }
-.ovdk-to input:focus { outline: none; border-color: var(--accent, #3b82f6); }
-.ovdk-to-go { flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; cursor: pointer; font: inherit; font-size: 14px; font-weight: 700; color: var(--on-accent-strong, var(--on-accent, #fff)); background: var(--accent-strong, var(--accent, #3472d8)); }
-.ovdk-to-go:disabled { opacity: .55; cursor: default; }
-.ovdk-share .ovdk-err { margin: 0; }
-.ovdk-ready { flex: none; margin: 6px 14px 0; font-size: 12.5px; color: var(--text-secondary, #b6b6c0); }
-`;
     function style(host) {
-        const st = (host && host.ownerDocument && host.ownerDocument.getElementById('ovdk-styles')) || document.getElementById('ovdk-styles');
-        if (st && !st.textContent.includes('.ovdk-share {')) st.textContent += CSS;
+        cssLink('ovdk-share-styles', 'dock-share.css', CSS_REV['dock-share.css'], host && host.ownerDocument);
     }
 
     function bar(c) {
@@ -54,7 +53,7 @@
         to.addEventListener('submit', async (e) => {
             e.preventDefault();
             const want = name.value.trim().replace(/^@/, '');
-            if (want.length < 2 || busy) return;
+            if (!/^[A-Za-z0-9_]{3,24}$/.test(want) || busy) return;
             busy = true; next.disabled = true; err.hidden = true;
             try {
                 const found = (await chatCall(`/api/dm/users/search?q=${encodeURIComponent(want)}`)).users || [];
@@ -64,7 +63,10 @@
                     err.hidden = false;
                     return;
                 }
-                const made = await chatCall('/api/dm/conversations', { method: 'POST', body: JSON.stringify({ user_ids: [exact.id] }) });
+                const sub = exact.subject_id || exact.subject;
+                if (sub && (typeof sub !== 'string' || !/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(sub))) throw new Error('Unknown account');
+                if (!sub && exact.id == null) throw new Error('Unknown account');
+                const made = await chatCall('/api/dm/conversations', { method: 'POST', body: JSON.stringify(sub ? { subject_ids: [sub] } : { user_ids: [exact.id] }) });
                 const id = (made.conversation && made.conversation.id) || made.id;
                 if (!id) throw new Error('no conversation');
                 await open(id);

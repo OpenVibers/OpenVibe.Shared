@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The agent button (4.288.0; plan §AD.15, the owner, 11-16: "a button … across all sites … that will start an agent or
 // spawn an agent to do something … extremely configurable"). In a real headless Chrome:
 //   • an empty <button data-ov-agent> is drawn with the agent glyph and its label;
@@ -39,6 +40,7 @@ ${menu ? STUB : '<script>window.opened = []; window.open = (u) => { window.opene
 ${navbar ? `<script>document.addEventListener('DOMContentLoaded', function () { OpenVibeNavbar.init({ service: 'site', user: null, links: [], networkLinks: false, countViews: false, notifications: false }); });</script>` : '<script src="/shared/ov-agent.js"></script>'}
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page({ menu: !u.searchParams.has('nomenu'), navbar: u.searchParams.has('navbar') })); }
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);

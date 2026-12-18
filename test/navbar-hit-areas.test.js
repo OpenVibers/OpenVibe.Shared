@@ -9,7 +9,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
 const hits = [...src.matchAll(/([.#][\w-]+(?:\s+[.#][\w-]+)*)::after \{ content: ''; position: absolute;/g)].map((m) => m[1].trim());
 assert.ok(hits.length >= 4, `the touch hit areas are found (${hits.join(', ')})`);
 for (const sel of hits) {

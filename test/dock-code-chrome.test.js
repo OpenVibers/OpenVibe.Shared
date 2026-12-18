@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The Code part (dock-code.js, 4.201.0; ask 350: "chat, codes, and agents all in the same place") in a real headless
 // Chrome against a stub of Network's relay: your tasks, running first, with their state, repository and Stop; a task's
 // address is a link only on openvibe.codes; Make or change needs only words (Codes reads the project from them); Ctrl+Enter starts a
@@ -22,6 +23,7 @@ let tasks = [
 const seen = [];
 let up = true;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/dock-code.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'dock-code.js'))); }
     if (u.pathname === '/ov-window.js' || u.pathname === '/agent-session.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.pathname.slice(1)))); }

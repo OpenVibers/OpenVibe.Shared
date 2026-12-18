@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The video that comes with you (mini.js, 4.192.0) in a real headless Chrome: the shared player's picture-in-picture
 // button on a video that may come along takes the person to the front page, where the small player goes on from the
 // same second with the video's title; it has the way back, and going back hands the second to the page's own player and
@@ -16,6 +17,7 @@ const root = path.join(__dirname, '..');
 const file = (res, name, type) => { res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes' }); res.end(fs.readFileSync(path.join(root, name))); };
 const page0 = (body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><body style="margin:0;min-height:900px;background:#0b1120;color:#fff">${body}`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/mini.js' || u === '/player.js') return file(res, u.slice(1), 'application/javascript');
     if (u === '/player.css') return file(res, 'player.css', 'text/css');

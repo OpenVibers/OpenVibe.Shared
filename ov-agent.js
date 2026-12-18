@@ -22,6 +22,21 @@
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-agent.css': 'c9df6c4b5b45' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || (root.OVAgent && !root.OVAgent._stub)) return;
 
     const MAX_TASK = 2000;
@@ -171,16 +186,7 @@
     }
 
     // The buttons: one listener for the page, whatever is added later.
-    const CSS = `[data-ov-agent][data-ov-agent-drawn] { display: inline-flex; align-items: center; gap: 8px; }
-[data-ov-agent][data-ov-agent-drawn] .ovag-ic { width: 16px; height: 16px; flex: none; }
-[data-ov-agent][aria-busy="true"] { cursor: progress; }
-[data-ov-agent][aria-busy="true"] .ovag-ic { animation: ovag-turn 1.1s linear infinite; }
-@keyframes ovag-turn { to { transform: rotate(360deg); } }
-html[data-ov-motion="off"] [data-ov-agent] .ovag-ic { animation: none; }`;
-    function style() {
-        if (document.getElementById('ov-agent-styles')) return;
-        const s = document.createElement('style'); s.id = 'ov-agent-styles'; s.textContent = CSS; (document.head || document.documentElement).append(s);
-    }
+    function style() { cssLink('ov-agent-styles', 'ov-agent.css', CSS_REV['ov-agent.css']); }
     /** An empty button gets the agent glyph and its label (data-ov-agent), drawn by ov-glyphs.js like every glyph. */
     function draw(btn) {
         if (btn.hasAttribute('data-ov-agent-drawn') || btn.textContent.trim() || btn.children.length) return;

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // "Ask Vibe" and "Work together" in the account menu (the OpenVibe Frame's button): signed in only, it opens a new chat with Vibe (openvibe.chat/vibe)
 // with the text selected on the page as the ask and the page as where it came from. The link part runs in plain node;
 // the selection part runs in a real headless Chrome (skipped without Chrome or with OV_SKIP_BROWSER=1): text selected,
@@ -43,6 +44,7 @@ const page = (user) => `<!doctype html><html lang="en"><head><meta charset="utf-
 </body></html>`;
 const PAGES = { '/in': page({ id: 7, username: 'probe', display_name: 'Probe' }), '/out': page(null) };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (PAGES[u.pathname]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGES[u.pathname]); }
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);

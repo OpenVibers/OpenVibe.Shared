@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Rows that scroll sideways peek (navbar.js startPeeks, 4.248.0), without measuring the page on every change (11-20,
 // Live's home: the scan read each new row's scrollWidth and style after every DOM change, so each change forced a layout
 // of the whole page, ~420 ms of main thread at 4x CPU in the first five seconds as cards loaded). In a real headless
@@ -26,6 +27,7 @@ const page = `<!doctype html><meta name="viewport" content="width=device-width,i
     <script src="/navbar.js"></script>
     <script>document.querySelector('.top-chips').addEventListener('scroll', (e) => { window.__peeked = Math.max(window.__peeked, e.target.scrollLeft); });</script>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/navbar.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'navbar.js'))); }
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(page);

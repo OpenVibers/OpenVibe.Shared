@@ -23,37 +23,27 @@
 (function (root) {
     'use strict';
     if (root.OVCaptions) return;
+    let captionMenuSerial = 0;
 
-    const CSS = `
-.ovc { position: absolute; inset: auto 0 0 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 12px; pointer-events: none; z-index: 5; font: inherit; }
-.ovc-row { align-self: flex-end; display: flex; }
-.ovc-cc { pointer-events: auto; appearance: none; border: 1px solid color-mix(in srgb, var(--border, #26344d) 70%, transparent); background: color-mix(in srgb, var(--bg-card, #131c2e) 82%, transparent); color: var(--text-primary, #e6edf7); border-radius: 9px; min-width: 40px; height: 32px; padding: 0 9px; font: 700 12px/1 inherit; letter-spacing: .04em; cursor: pointer; backdrop-filter: blur(6px); }
-.ovc-cc[aria-expanded="true"], .ovc-cc:hover { background: var(--bg-hover, #1b2740); }
-.ovc-cc:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
-.ovc-menu { pointer-events: auto; position: absolute; right: 12px; bottom: 44px; min-width: 190px; padding: 6px; border-radius: 14px; background: var(--bg-card, #131c2e); border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); box-shadow: 0 18px 50px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 2px; }
-.ovc-menu[hidden] { display: none; }
-.ovc-mi { appearance: none; border: 0; background: none; color: var(--text-primary, #e6edf7); font: inherit; font-size: 14px; text-align: left; padding: 9px 10px; border-radius: 9px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 40px; }
-.ovc-mi:hover { background: var(--bg-hover, #1b2740); }
-.ovc-mi .ovc-on { color: var(--accent, #3b82f6); font-weight: 700; }
-.ovc-lines { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding-bottom: var(--ovc-bottom, 58px); }
-.ovc-lines.is-off { display: none; }
-.ovc-card { max-width: min(82%, 640px); background: rgba(0,0,0,.74); color: #fff; border-radius: 9px; padding: .38em .65em .45em; font-size: calc(17px * var(--ov-text-scale, 1) * var(--ovc-scale, 1)); line-height: 1.32; text-align: center; overflow-wrap: anywhere; transition: opacity var(--ov-dur-2, .16s) ease, transform var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2,.9,.3,1)); }
-.ovc-card.is-prev { opacity: .62; font-size: calc(15px * var(--ov-text-scale, 1) * var(--ovc-scale, 1)); }
-.ovc[data-size="small"] { --ovc-scale: .85; }
-.ovc[data-size="large"] { --ovc-scale: 1.3; }
-.ovc-sound { display: block; color: #c9d4e6; font-style: italic; font-size: .82em; margin-bottom: .15em; }
-.ovc-who { font-weight: 700; }
-html[data-ov-motion="off"] .ovc-card { transition: none; }
-@media (max-width: 520px) { .ovc-card { max-width: 92%; } .ovc-lines { padding-bottom: var(--ovc-bottom, 50px); } }
-`;
+    const CSS_REV = { 'ov-captions.css': '3dc377115b87' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
     let stylesDone = false;
     function styles() {
         if (stylesDone || typeof document === 'undefined') return;
         stylesDone = true;
-        const st = document.createElement('style');
-        st.id = 'ov-captions-css';
-        st.textContent = CSS;
-        (document.head || document.documentElement).appendChild(st);
+        cssLink('ov-captions-css', 'ov-captions.css', CSS_REV['ov-captions.css']);
     }
 
     const SPEAKER_COLORS = ['#7dd3fc', '#f9a8d4', '#86efac', '#fcd34d', '#c4b5fd', '#fdba74', '#5eead4', '#fca5a5'];
@@ -110,6 +100,10 @@ html[data-ov-motion="off"] .ovc-card { transition: none; }
         row.appendChild(ccBtn);
         const menu = doc.createElement('div');
         menu.className = 'ovc-menu';
+        menu.id = `ovc-caption-choices-${++captionMenuSerial}`;
+        menu.setAttribute('role', 'group');
+        menu.setAttribute('aria-label', 'Caption choices');
+        ccBtn.setAttribute('aria-controls', menu.id);
         menu.hidden = true;
         const lines = doc.createElement('div');
         lines.className = 'ovc-lines';
@@ -195,11 +189,12 @@ html[data-ov-motion="off"] .ovc-card { transition: none; }
                 const b = doc.createElement('button');
                 b.type = 'button';
                 b.className = 'ovc-mi';
+                b.setAttribute('aria-pressed', String(active));
                 const s = doc.createElement('span');
                 s.textContent = label;
                 b.appendChild(s);
                 if (active) { const on = doc.createElement('span'); on.className = 'ovc-on'; on.textContent = 'On'; b.appendChild(on); }
-                b.addEventListener('click', (e) => { e.stopPropagation(); fn(); closeMenu(); });
+                b.addEventListener('click', (e) => { e.stopPropagation(); fn(); closeMenu(true); });
                 menu.appendChild(b);
                 return b;
             };
@@ -213,14 +208,60 @@ html[data-ov-motion="off"] .ovc-card { transition: none; }
                 });
             }
         }
-        function closeMenu() { menu.hidden = true; ccBtn.setAttribute('aria-expanded', 'false'); }
-        ccBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (menu.hidden) { buildMenu(); menu.hidden = false; ccBtn.setAttribute('aria-expanded', 'true'); }
-            else closeMenu();
-        });
-        const onDocClick = (e) => { if (!menu.hidden && !el.contains(e.target)) closeMenu(); };
-        const onKey = (e) => { if (e.key === 'Escape') closeMenu(); };
+        let playerCc = null, playerCcState = null, ccSync = null;
+        const captionControl = () => playerCc && !playerCc.hidden ? playerCc : ccBtn;
+        function syncExpanded() {
+            ccBtn.setAttribute('aria-expanded', String(!menu.hidden && captionControl() === ccBtn));
+            if (playerCc) playerCc.setAttribute('aria-expanded', String(!menu.hidden && captionControl() === playerCc));
+        }
+        function closeMenu(refocus = false) {
+            menu.hidden = true;
+            syncExpanded();
+            if (refocus) captionControl().focus({ preventScroll: true });
+        }
+        function toggleMenu() {
+            if (!menu.hidden) { closeMenu(true); return; }
+            buildMenu();
+            menu.hidden = false;
+            syncExpanded();
+            const first = menu.querySelector('[aria-pressed="true"]') || menu.querySelector('button');
+            if (first) first.focus({ preventScroll: true });
+        }
+        ccBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(); });
+        // The visible player CC and its C shortcut open these same choices. Keep the fallback button for overlay-only
+        // captions, and give native controls and their original attributes back when this attachment is destroyed.
+        const onPlayerCc = (e) => { e.stopImmediatePropagation(); e.preventDefault(); toggleMenu(); };
+        const onPlayerShortcut = (e) => { e.preventDefault(); toggleMenu(); };
+        const syncCc = () => {
+            if (!playerCc) return;
+            const shown = !playerCc.hidden;
+            ccBtn.hidden = shown;
+            el.classList.toggle('is-in-player', shown);
+            playerCc.classList.toggle('is-on', prefGet('captions', true) !== false);
+            syncExpanded();
+        };
+        const adoptPlayerCc = () => {
+            const b = !playerCc && !destroyed && box.querySelector ? box.querySelector('.ov-player-cc') : null;
+            if (!b) return;
+            playerCc = b;
+            const names = ['aria-haspopup', 'aria-pressed', 'aria-expanded', 'aria-controls', 'data-ov-caption-options'];
+            playerCcState = { attrs: names.map((name) => [name, b.getAttribute(name)]), on: b.classList.contains('is-on') };
+            b.removeAttribute('aria-haspopup'); // a disclosure of ordinary buttons, not an ARIA menu
+            b.removeAttribute('aria-pressed');
+            b.setAttribute('aria-controls', menu.id);
+            b.setAttribute('data-ov-caption-options', '');
+            b.addEventListener('click', onPlayerCc, true);
+            b.addEventListener('ov-player-captions-request', onPlayerShortcut);
+            syncCc();
+            if (typeof root.MutationObserver === 'function') {
+                ccSync = new root.MutationObserver(syncCc);
+                ccSync.observe(b, { attributes: true, attributeFilter: ['hidden'] });
+            }
+        };
+        adoptPlayerCc();
+        if (!playerCc) { setTimeout(adoptPlayerCc, 0); if (video) video.addEventListener('loadedmetadata', adoptPlayerCc, { once: true }); }
+        const onDocClick = (e) => { if (!menu.hidden && !el.contains(e.target) && !(playerCc && playerCc.contains(e.target))) closeMenu(); };
+        const onKey = (e) => { if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); closeMenu(true); } };
         doc.addEventListener('click', onDocClick);
         doc.addEventListener('keydown', onKey);
 
@@ -269,6 +310,19 @@ html[data-ov-motion="off"] .ovc-card { transition: none; }
                 doc.removeEventListener('click', onDocClick);
                 doc.removeEventListener('keydown', onKey);
                 if (offMenu) offMenu();
+                if (video) video.removeEventListener('loadedmetadata', adoptPlayerCc);
+                if (ccSync) { ccSync.disconnect(); ccSync = null; }
+                if (playerCc) {
+                    playerCc.removeEventListener('click', onPlayerCc, true);
+                    playerCc.removeEventListener('ov-player-captions-request', onPlayerShortcut);
+                    for (const [name, value] of playerCcState.attrs) {
+                        if (value === null) playerCc.removeAttribute(name);
+                        else playerCc.setAttribute(name, value);
+                    }
+                    playerCc.classList.toggle('is-on', playerCcState.on);
+                    playerCc = null;
+                    playerCcState = null;
+                }
                 el.remove();
             },
         };
@@ -289,7 +343,7 @@ html[data-ov-motion="off"] .ovc-card { transition: none; }
         }
         if (prefs && typeof prefs.on === 'function') {
             offMenu = prefs.on((k) => {
-                if (k === 'captions' || k === 'captionSize') { lastKey = ''; paint(); }
+                if (k === 'captions' || k === 'captionSize') { lastKey = ''; paint(); syncCc(); }
                 if (k === 'captionLang') handle.setLanguage(prefs.get('captionLang'));
             });
         }

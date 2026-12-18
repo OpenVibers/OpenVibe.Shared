@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Repeats fold only when they come close together (4.289.0; the owner's phone, 11-16: the Live tab said 3 and showed one
 // "Maticus is live! ×3", three go-lives hours apart, and Yesterday's "×24" was two weeks of them: "these should only
 // consolidate if he goes live within like the same minute … an hour later … different notifications"). In a real
@@ -32,6 +33,7 @@ const NOTES = [live(1, 10 * MIN), live(2, 10 * MIN + 30e3), live(3, 3 * HOUR), l
     check(5, 6 * HOUR), check(6, 6 * HOUR + 2 * MIN), check(7, 6 * HOUR + 5 * MIN), check(8, 8 * HOUR),
     disk(9, 19 * HOUR), live(10, 20 * HOUR), disk(11, DAY + 2 * HOUR), disk(12, 2 * DAY + 2 * HOUR), cfg(13, 3 * DAY)];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const json = (b) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
     if (u.pathname === '/notification-ui.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'notification-ui.js'))); }

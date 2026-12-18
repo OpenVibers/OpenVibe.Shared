@@ -14,6 +14,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-emotes.css': '94d25f95d57a' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OVEmotes) return;
     const API = 'https://openvibe.chat/api/emotes/global';
     const SET_API = (name) => `https://openvibe.chat/api/emotes/${name}`;
@@ -70,13 +85,7 @@
         return setting;
     }
 
-    function styles() {
-        if (document.getElementById('ovem-css')) return;
-        const s = document.createElement('style');
-        s.id = 'ovem-css';
-        s.textContent = '.ovem{height:1.6em;width:auto;max-width:4.8em;vertical-align:middle;margin:-.25em .05em;object-fit:contain}';
-        document.head.appendChild(s);
-    }
+    function styles() { cssLink('ovem-css', 'ov-emotes.css', CSS_REV['ov-emotes.css']); }
     function picture(e) {
         const img = document.createElement('img');
         img.className = 'ovem';

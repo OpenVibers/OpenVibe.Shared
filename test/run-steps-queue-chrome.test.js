@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The run thread like a coding agent's (ov-run.js 4.242.0) in a real headless Chrome, against a stand-in for the Frame's
 // Run API: quiet steps in a row fold into one line ("Working, step 3 of 3" while one runs; "Ran 3 steps" after) that
 // opens to each step; words said while the run works wait as queued and go when it is the person's turn; the list says
@@ -23,6 +24,7 @@ const STEPS = [
 const posts = [];
 let streamTurn = 0;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ov-run.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-run.js'))); }
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#0b1220;color:#e6edf7;font-family:sans-serif"><div id="host" style="height:100vh"></div><script src="/ov-run.js"></script>'); }

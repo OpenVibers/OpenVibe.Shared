@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Every kit sidebar's button goes into the navbar on a phone (12-12, the owner's phone on openvibe.actor/chat/settings,
 // circling the sidebar button left of the logo: "use navbar based left panel on sites that don't yet but have a left
 // sidebar"). Before, only a thread's head (ov-thread.js) and a Codes session (ov-session.js) moved theirs; a page that
@@ -26,6 +27,7 @@ ${withSidebar ? kit.withSidebar({ sidebar, body: `<div class="page-head">${kit.s
 <script src="/navbar.js"></script><script>OpenVibeNavbar.init({ mount: '#nav', site: 'chat', siteName: 'Chat', dock: false, messages: false, links: [] });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/' || p === '/plain') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(p === '/')); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

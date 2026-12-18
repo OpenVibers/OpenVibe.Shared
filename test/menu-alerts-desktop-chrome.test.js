@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's You → Alerts on a computer (12-12, the owner's desktop shot: "improve desktop bad sizing and padding etc
 // weird card outline"). In a real headless Chrome at 1280 × 860, signed in, 40 alerts and Actor's invitation:
 // - your row and the invitation sit side by side across the whole width (they took half of it, nothing beside them);
@@ -41,6 +42,7 @@ const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
     if (m) {

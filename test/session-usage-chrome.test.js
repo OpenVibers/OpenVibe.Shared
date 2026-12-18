@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // What a session used, and what you have left (4.306.0; the owner, 11-17, on the Vibe session: "display usage stats and
 // tokens and all that for each harness or API balances or cost"). Over a local Frame at 390 px:
 //   • the status line says the session's tokens and cost ("8.4k tokens · under 1¢"), and it is a button;
@@ -53,6 +54,7 @@ window.__s.open('actor:tsk_1');
 let usageReads = 0;
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x'); const p = u.pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) {

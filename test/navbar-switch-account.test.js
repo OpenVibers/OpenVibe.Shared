@@ -79,7 +79,7 @@ const hrefs = (html) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => unescap
 
         assert.ok(!/data-account-id/.test(menu.innerHTML), 'no in-place switch items without the account switcher');
         assert.ok(!/Switch to Anonymous/.test(menu.innerHTML), 'nothing handles anonymous here');
-        assert.ok(/<span>Alt &lt;img src=x onerror=alert\(1\)&gt;<\/span>/.test(menu.innerHTML), 'names are text, never markup');
+        assert.ok(/<span>alt<\/span>/.test(menu.innerHTML) && !menu.innerHTML.includes('onerror=alert'), 'discard unrelated markup and use the actual handle');
         assert.ok(!links.some((h) => h.includes('switch_to=7')), 'the current account is not offered');
 
         const seen = JSON.parse(store.openvibe_seen_accounts);

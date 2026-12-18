@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 
-const footer = read('footer.js');
+const footer = read('footer.css');
 const dot = /\.ovf-who-dot\{[^}]*\}/.exec(footer)[0];
 assert.ok(!/animation/.test(dot), 'the dot itself does not animate (its box-shadow would repaint the page)');
 assert.ok(/\.ovf-who-dot::after\{[^}]*animation:ovf-on [^;}]*infinite/.test(footer), 'its ring does, forever');
@@ -19,7 +19,7 @@ assert.ok(!/box-shadow|background|width|height|border/.test(ring), `the ring's k
 assert.ok(/transform:scale\(/.test(ring) && /opacity:0/.test(ring), 'it grows and fades');
 assert.ok(footer.includes('html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}'), 'motion off: no ring');
 
-const nav = read('navbar.js');
+const nav = read('navbar.css');
 assert.ok(nav.includes('.ovmb:not(.is-x) .ovmb-lit { animation: ovmb-walk 9s cubic-bezier(.5,0,.3,1) 3s 3; }'), 'the orb walks three times');
 assert.ok(nav.includes('.ovsi-p { animation: ovsi-p 6s ease-in-out 2s 3; }') && nav.includes('.ovsi-a { opacity: 0; animation: ovsi-a 6s ease-in-out 2s 3; }'), 'the sign-in icon turns three times');
 // Their last keyframe is the resting look: the orb's light home, the person shown and the arrow hidden.
@@ -30,6 +30,6 @@ const sc = read('showcase.js');
 assert.ok(!/\.sc-onenet-dot\{[^}]*animation/.test(sc), 'the showcase dot itself does not animate');
 const ping = /@keyframes scOnenetPing\{(.*?)\}\}/.exec(sc)[1];
 assert.ok(!/box-shadow/.test(ping) && /transform:scale/.test(ping), `its ring only grows and fades: ${ping}`);
-assert.ok(read('ov-mark.js').includes('.cd{animation:ovmOnAir 1.4s ease-in-out 4}'), 'the record light blinks four times');
-assert.ok(/@keyframes ovmOnAir\{0%,100%\{transform:scale\(1\);opacity:\.8\}/.test(read('ov-mark.js')), 'and rests lit');
+assert.ok(read('ov-mark.css').includes('.cd{animation:ovmOnAir 1.4s ease-in-out 4}'), 'the record light blinks four times');
+assert.ok(/@keyframes ovmOnAir\{0%,100%\{transform:scale\(1\);opacity:\.8\}/.test(read('ov-mark.css')), 'and rests lit');
 console.log('idle-loops-rest: the online dot rings on the compositor; the orb and the sign-in icon rest after three turns');

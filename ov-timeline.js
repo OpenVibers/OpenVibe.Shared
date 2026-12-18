@@ -46,88 +46,32 @@
  * tail past the newest range is dashed apart and never landable. Markers and chapters draw as ticks; the
  * hover preview badges the nearest marker (kind + label) and names a gap it hovers in. `gapAt` and
  * `onGapChange` tell the host when the playhead sits in a gap, for its reconnecting overlay. Hover (or a touch drag) shows the thumbnail and the wall-clock time; touch scrubbing
- * snaps to markers. Controls: Start from the beginning, −10 s, catch-up at 1.1× until live, Go live, and
- * share at this moment (the plan's ?t= form). Pure helpers (segments, snapping, labels) are exported for
+ * snaps to markers. Controls: Start from the beginning, −10 s, previous/next moment (stepping marker
+ * to marker, the highlights track), catch-up at 1.1× until live, Go live, and share at this moment
+ * (the plan's ?t= form). Pure helpers (segments, snapping, stepping, labels) are exported for
  * tests and for hosts that draw their own bar.
  *
  * Cost: pointer work is rAF-throttled to one paint; the playhead and the played fill move by transform/
  * width on a handful of nodes (ranges and markers are rebuilt only when the timeline itself changes).
  */
 (function (root) {
-    const CSS = `
-.ovtl { font: inherit; color: var(--text-primary, #e6edf7); box-sizing: border-box; }
-.ovtl *, .ovtl *::before, .ovtl *::after { box-sizing: border-box; }
-.ovtl-trackwrap { position: relative; padding: 74px 2px 0; }
-.ovtl-track { position: relative; height: 28px; margin: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted, #7386a3) 16%, transparent); cursor: pointer; touch-action: none; outline-offset: 4px; }
-.ovtl-track:focus-visible { outline: 2px solid var(--accent, #3b82f6); }
-.ovtl-seg { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); border-radius: 999px; overflow: hidden; }
-.ovtl-seg.is-range { background: color-mix(in srgb, var(--accent, #3b82f6) 26%, var(--bg-card, #131c2e)); }
-.ovtl-seg.is-range[data-source=ram] { background: color-mix(in srgb, var(--accent, #3b82f6) 38%, var(--bg-card, #131c2e)); }
-.ovtl-seg.is-gap { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--text-muted, #7386a3) 55%, transparent) 0 3px, transparent 3px 8px); height: 6px; opacity: .7; }
-.ovtl-seg.is-tail { background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--text-muted, #7386a3) 35%, transparent) 5px 6px); border: 1px dashed color-mix(in srgb, var(--text-muted, #7386a3) 60%, transparent); height: 8px; }
-.ovtl-fill { position: absolute; inset: 0 auto 0 0; width: 100%; background: linear-gradient(90deg, var(--accent-strong, var(--accent, #2563eb)), var(--accent-light, var(--accent, #3b82f6))); transform-origin: 0 50%; border-radius: 999px; }
-.ovtl-marker { position: absolute; top: 50%; width: 5px; height: 16px; margin-left: -2.5px; transform: translateY(-50%); border-radius: 3px; background: var(--text-secondary, #9fb2cc); pointer-events: none; }
-.ovtl-marker[data-kind=clip] { background: var(--accent, #3b82f6); }
-.ovtl-marker[data-kind=peak] { background: var(--warning, #e8a33d); }
-.ovtl-marker[data-kind=topic] { background: var(--info, #38bdf8); }
-.ovtl-marker[data-kind=mine] { background: #f472b6; }
-.ovtl-marker[data-kind=restart] { background: var(--warning, #e8a33d); }
-.ovtl-marker[data-kind=chapter] { background: var(--accent-strong, var(--accent, #2563eb)); height: 20px; }
-.ovtl-marker[data-kind=highlight] { background: var(--info, #38bdf8); height: 18px; }
-.ovtl-marker[data-kind=game] { background: var(--success, #34d399); }
-.ovtl-marker[data-kind=switch] { background: var(--text-secondary, #9fb2cc); }
-.ovtl-marker[data-kind=device] { background: var(--text-secondary, #9fb2cc); }
-.ovtl-preview-badge { display: none; margin-bottom: 5px; padding: 1px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); color: var(--accent, #3b82f6); font-size: 12px; font-weight: 800; letter-spacing: .02em; width: fit-content; }
-.ovtl-preview-badge:not(:empty) { display: inline-block; }
-.ovtl-head { position: absolute; top: 50%; width: 18px; height: 18px; margin-left: -9px; transform: translateY(-50%); border-radius: 50%; background: var(--accent, #3b82f6); border: 3px solid var(--bg-card, #131c2e); box-shadow: 0 2px 8px rgba(0,0,0,.45); pointer-events: none; transition: scale var(--ov-dur-1, .12s) ease; }
-.ovtl.is-scrubbing .ovtl-head { scale: 1.3; }
-.ovtl-preview { position: absolute; left: 0; bottom: calc(100% + 8px); width: 168px; margin-left: -84px; border-radius: 12px; overflow: hidden; background: var(--bg-card, #131c2e); border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); box-shadow: 0 18px 50px rgba(0,0,0,.4); opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))) scale(.97); pointer-events: none; transition: opacity var(--ov-dur-2, .16s) ease, transform var(--ov-dur-2, .16s) var(--ov-ease-out, cubic-bezier(.2,.9,.3,1)); z-index: 3; }
-.ovtl-preview.is-show { opacity: 1; transform: none; }
-.ovtl-thumb { height: 94px; background-color: #0a0f1c; background-repeat: no-repeat; }
-.ovtl-thumb.is-empty { display: grid; place-items: center; background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); color: var(--text-muted, #7386a3); }
-.ovtl-thumb.is-empty svg { width: 34px; height: 34px; opacity: .55; }
-.ovtl-thumb:not(.is-empty) svg { display: none; }
-.ovtl-preview-t { padding: 6px 10px 8px; font-size: 12.5px; line-height: 1.35; }
-.ovtl-preview-t b { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
-.ovtl-preview-t span { color: var(--text-muted, #7386a3); }
-.ovtl-times { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 6px 0; font-size: 12.5px; color: var(--text-muted, #7386a3); font-variant-numeric: tabular-nums; }
-.ovtl-behind { color: var(--warning-text, var(--warning, #e8a33d)); font-weight: 700; }
-.ovtl-behind.is-live { color: var(--danger-text, var(--danger, #f87171)); }
-.ovtl-controls { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-.ovtl-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--border, #26344d) 75%, transparent); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); color: var(--text-primary, #e6edf7); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color var(--ov-dur-1, .12s) ease, transform var(--ov-dur-1, .12s) ease; }
-.ovtl-btn svg { width: 19px; height: 19px; flex: none; }
-.ovtl-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent); }
-.ovtl-btn:active:not(:disabled) { transform: scale(.97); }
-.ovtl-btn:disabled { opacity: .42; cursor: default; }
-.ovtl-btn[aria-pressed=true] { background: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); color: var(--on-accent, #fff); }
-.ovtl-btn.is-golive { margin-left: auto; }
-.ovtl-btn.is-golive:not(:disabled) { border-color: color-mix(in srgb, #f87171 60%, transparent); }
-.ovtl-dot { width: 8px; height: 8px; border-radius: 50%; background: #f87171; flex: none; }
-/* In a player the controls are compact icon buttons (tooltips carry the words); the labelled row is the
-   sheet/menu form (compact: false). Go live always keeps its word beside the dot. */
-.ovtl.is-compact .ovtl-btn .ovtl-btn-t { display: none; }
-.ovtl.is-compact .ovtl-btn.is-golive .ovtl-btn-t { display: inline; }
-.ovtl-btn.is-golive:disabled .ovtl-dot { background: var(--text-muted, #7386a3); }
-.ovtl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* The live gap card (M29): calm, holds the broadcast in place — no ending, no other stream offered. */
-.ovtl-gapcard { display: grid; gap: 2px; justify-items: center; text-align: center; padding: 14px 16px; margin: 0 4px 8px; border-radius: 16px;
-    border: 1px solid color-mix(in srgb, var(--border, #26344d) 80%, transparent); background: color-mix(in srgb, var(--text-primary, #e6edf7) 5%, var(--bg-card, #131c2e)); }
-.ovtl-gapcard[hidden] { display: none; }
-.ovtl-gapcard b { font-size: 15px; }
-.ovtl-gapcard-t { color: var(--text-secondary, #9fb2cc); font-size: 13px; font-variant-numeric: tabular-nums; }
-.ovtl-gapcard-s { color: var(--text-muted, #7386a3); font-size: 12px; }
-html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, html[data-ov-motion=off] .ovtl-btn { transition: none; animation: none; }
-@media (max-width: 560px) {
-    .ovtl-preview { width: 150px; margin-left: -75px; }
-    .ovtl-thumb { height: 84px; }
-}
-`;
+    const CSS_REV = { 'ov-timeline.css': 'edf82756355a' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
     function styles() {
-        if (document.getElementById('ovt-timeline-css')) return;
-        const st = document.createElement('style');
-        st.id = 'ovt-timeline-css';
-        st.textContent = CSS;
-        (document.head || document.documentElement).appendChild(st);
+        if (typeof document === 'undefined') return;
+        cssLink('ovt-timeline-css', 'ov-timeline.css', CSS_REV['ov-timeline.css']);
     }
 
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -303,14 +247,29 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
      * ({at|at_ms|from_ms, title|label}) become chapter markers. Duplicates (same moment, kind and
      * label) collapse; everything unreadable is dropped.
      */
+    // A marker timestamp field, validated BEFORE conversion (03:51): +null and +'' are
+    // both 0, which used to invent a phantom marker at 0 and mask a valid at_ms. Real
+    // zero is a real moment and survives.
+    function markerAtField(v) {
+        if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+        if (typeof v === 'string') {
+            const t = v.trim();
+            if (!t) return NaN;
+            const n = +t;
+            return Number.isFinite(n) ? n : NaN;
+        }
+        return NaN;
+    }
+
     function normMarkers(timeline) {
         const t = timeline || {};
         const start = segments(t).start;
         const one = (m, kindDflt) => {
             if (!m || typeof m !== 'object') return null;
-            let at = Number.isFinite(+m.at) ? +m.at : NaN;
+            let at = markerAtField(m.at);
             if (!Number.isFinite(at)) {
-                const elv = Number.isFinite(+m.at_ms) ? +m.at_ms : (Number.isFinite(+m.from_ms) ? +m.from_ms : NaN);
+                let elv = markerAtField(m.at_ms);
+                if (!Number.isFinite(elv)) elv = markerAtField(m.from_ms);
                 if (Number.isFinite(elv)) at = start + elv;
             }
             if (!Number.isFinite(at)) return null;
@@ -350,6 +309,53 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     }
 
     /** The marker a scrub is within radius of, or null. Touch scrubbing snaps to it (haptic-style). */
+    /** The marker a step lands on (M40): the first moment past the playhead, or the last before it,
+     *  with a 250 ms tolerance so parking on a moment steps past it. Null at the ends or with no markers. */
+    // The sorted marker index, computed once per markers array (dot review): a repaint
+    // asks stepPlayable for both directions, and sorting the list twice per repaint (on
+    // every timeupdate) is wasted work. Hosts hand a fresh array on setMarkers, so the
+    // WeakMap identity key stays correct.
+    const _sortedMarkers = new WeakMap();
+    function sortedMarkers(markers) {
+        if (!Array.isArray(markers)) return [];
+        let rows = _sortedMarkers.get(markers);
+        if (!rows) {
+            rows = markers.filter((m) => m && Number.isFinite(markerAtField(m.at))).sort((a, b) => +a.at - +b.at);
+            _sortedMarkers.set(markers, rows);
+        }
+        return rows;
+    }
+
+    function stepMarker(markers, position, dir) {
+        const rows = sortedMarkers(markers);
+        const pos = Number(position);
+        if (!Number.isFinite(pos) || !rows.length) return null;
+        if (dir >= 0) return rows.find((m) => +m.at > pos + 250) || null;
+        return [...rows].reverse().find((m) => +m.at < pos - 250) || null;
+    }
+
+    /**
+     * Where a moment step would actually land (M40 re-check): scan markers in the step direction and
+     * return the first whose pinned, playable position moves in the requested direction. A marker
+     * inside a gap or the tail may pin back to (or behind) where we already are — pinSeekable's
+     * nearest-edge fallback can even land opposite the step — and empty ranges land nowhere. Null
+     * when no step moves; buttons enable and handlers fire only then.
+     */
+    function stepPlayable(seg, markers, position, dir) {
+        if (!seg || !seg.ranges || !seg.ranges.length) return null;
+        const pos = Number(position);
+        if (!Number.isFinite(pos)) return null;
+        const rows = sortedMarkers(markers);
+        const ordered = dir >= 0 ? rows : [...rows].reverse();
+        for (const m of ordered) {
+            const ahead = dir >= 0 ? +m.at > pos + 250 : +m.at < pos - 250;
+            if (!ahead) continue;
+            const pinned = pinSeekable(seg, +m.at, dir >= 0 ? 1 : -1);
+            if (dir >= 0 ? pinned > pos : pinned < pos) return pinned;
+        }
+        return null;
+    }
+
     function snapTo(at, markers, radiusMs) {
         let best = null, bestD = Infinity;
         for (const m of markers || []) {
@@ -431,6 +437,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         start: '<path d="M3.8 12.1a8.3 8.3 0 1 0 2.5-5.9L3.8 8.5M3.8 4.2v4.2h4.2M12 7.9v4.3l3.1 1.9"/>',
         back: '<path d="M11 5.5 5.5 12 11 18.5M19 5.5 13.5 12 19 18.5"/>',
         fast: '<path d="M4 6.4v11.2L11.6 12ZM13.1 6.4v11.2L20.7 12Z"/>',
+        prev: '<path d="M17.8 5.8v12.4L9.2 12ZM6.3 5.8v12.4"/>',
+        next: '<path d="M6.2 5.8v12.4L14.8 12ZM17.7 5.8v12.4"/>',
         share: '<path d="M20 4 3.5 10.8l6.6 3.1 3.1 6.6Z"/><path d="M10.1 13.9l9.9-9.9"/>',
     };
     const svg = (paths, size = 19) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -483,7 +491,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     function create(host, opts = {}) {
         styles();
         const labels = {
-            start: 'Start from the beginning', back10: 'Back 10 seconds', catchup: 'Catch up', golive: 'Go live',
+            start: 'Start from the beginning', back10: 'Back 10 seconds', prevMoment: 'Previous moment', nextMoment: 'Next moment', catchup: 'Catch up', golive: 'Go live',
             share: 'Share at this moment', seek: 'Seek', live: 'Live', behind: null,
             ...(opts.labels || {}),
         };
@@ -547,12 +555,14 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         };
         const btnStart = mkBtn('', 'start', labels.start, labels.start);
         const btnBack = mkBtn('', 'back', '−10s', labels.back10);
+        const btnPrev = mkBtn('', 'prev', labels.prevMoment, labels.prevMoment);
+        const btnNext = mkBtn('', 'next', labels.nextMoment, labels.nextMoment);
         const btnCatch = mkBtn('', 'fast', `${labels.catchup} 1.1×`, `${labels.catchup} at 1.1× until live`);
         btnCatch.setAttribute('aria-pressed', 'false');
         const btnLive = mkBtn('is-golive', null, labels.golive, labels.golive);
         btnLive.querySelector('.ovtl-btn-t').before(el('span', 'ovtl-dot'));
         const btnShare = mkBtn('', 'share', 'Share', labels.share);
-        controls.append(btnStart, btnBack, btnCatch, btnLive, btnShare);
+        controls.append(btnStart, btnBack, btnPrev, btnNext, btnCatch, btnLive, btnShare);
         const vod = opts.mode === 'vod';
         if (vod) { btnCatch.style.display = 'none'; btnLive.style.display = 'none'; }
         wrap.append(preview, track, times);
@@ -646,6 +656,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
             if (catchUp && behind <= 1000) setCatchUp(false);
             const first = seg.ranges[0];
             btnStart.disabled = !first || at <= first.from + 250;
+            btnNext.disabled = stepPlayable(seg, markers, at, 1) == null;
+            btnPrev.disabled = stepPlayable(seg, markers, at, -1) == null;
             paintGapCard();
             if (boundVideo && !boundVideo.paused && !scrubbing) savePosition();
             const gap = gapAt(seg, at);
@@ -680,6 +692,8 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
         btnLive.addEventListener('click', () => { emitSeek(seg.liveEdge, 'button'); if (opts.onAction) opts.onAction('golive', position); });
         btnBack.addEventListener('click', () => { emitSeek(position - 10000, 'button'); if (opts.onAction) opts.onAction('back10', position); });
         btnStart.addEventListener('click', () => { const f = seg.ranges[0]; if (f) emitSeek(f.from, 'button'); if (opts.onAction) opts.onAction('start', position); });
+        btnNext.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, 1); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('nextMoment', position); });
+        btnPrev.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, -1); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('prevMoment', position); });
         btnCatch.addEventListener('click', () => { if (!btnCatch.disabled) setCatchUp(!catchUp); });
         btnShare.addEventListener('click', async () => {
             const url = opts.shareUrl ? opts.shareUrl(position) : shareUrlFor(position);
@@ -937,7 +951,7 @@ html[data-ov-motion=off] .ovtl-preview, html[data-ov-motion=off] .ovtl-head, htm
     }
 
     const api = {
-        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, stepPlayable, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;

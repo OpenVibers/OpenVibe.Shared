@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's Vibe is ready before it is pressed (4.316.0; the owner's phone, 11-18: "Opening Vibe…", "loads insanely
 // slow"). In a real headless Chrome: someone signed in opens the menu and, without pressing Vibe, ov-session.js arrives
 // (by its hashed URL, so a site serves it for good); pressing Vibe then draws at once. A visitor's menu loads none of it.
@@ -14,6 +15,7 @@ const asked = [];
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Live</title><link rel="icon" href="data:,"></head>
 <body style="margin:0;min-height:100vh;background:#0b1120"><script>window.fetch = async () => new Response('{}', { status: 404 });</script><script src="/search.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const [u, q] = req.url.split('?');
     if (u === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u === '/ov-session.js') asked.push(q || '');
