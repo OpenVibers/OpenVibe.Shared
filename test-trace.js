@@ -23,7 +23,7 @@ if (out) {
     const emitW = (row) => { if (workerOut) { try { append(workerOut, `${JSON.stringify(row)}\n`); } catch { /* best effort */ } } };
     const markDirty = (why) => { if (!dirtyWhy) { dirtyWhy = why; emitW({ dirty: why }); } };
     const seen = new Map();   // absolute path -> 'file' | 'dir' | 'stat' (the strongest kind seen wins)
-    const rank = { stat: 0, dir: 1, file: 2 };
+    const rank = { stat: 0, pkg: 1, dir: 2, file: 3 };
     let dirtyWhy = typeof Module.registerHooks === 'function' ? null : 'this Node has no module.registerHooks';
 
     const note = (p, kind) => {
@@ -64,9 +64,41 @@ if (out) {
     Module.syncBuiltinESMExports();
 
     if (!dirtyWhy) {
+        // The dot's review of #845 (12-18): tracing only the file a require loaded misses a new file that would win next
+        // time (./mod resolved to mod/index.js; a new mod.js now comes first). For a relative request, every path Node
+        // tries before the one it found is recorded as existence, so one appearing runs the test again. And a module's
+        // nearest package.json decides how it loads (type, exports, imports, main): those fields are recorded too.
+        const CANDIDATES = (base) => [base, `${base}.js`, `${base}.json`, `${base}.node`, path.join(base, 'package.json'),
+            path.join(base, 'index.js'), path.join(base, 'index.json'), path.join(base, 'index.node')];
+        const pkgOf = new Map();
+        const nearestPkg = (dir) => {
+            if (pkgOf.has(dir)) return pkgOf.get(dir);
+            let found = null;
+            if (dir === root || dir.startsWith(root + path.sep)) {
+                const p = path.join(dir, 'package.json');
+                found = fs.existsSync(p) ? p : (dir === root ? null : nearestPkg(path.dirname(dir)));
+            }
+            pkgOf.set(dir, found);
+            return found;
+        };
         Module.registerHooks({
+            resolve(spec, ctx, next) {
+                const r = next(spec, ctx);
+                try {
+                    if (typeof spec === 'string' && /^(\.{1,2}(\/|$)|\/)/.test(spec) && ctx && typeof ctx.parentURL === 'string'
+                        && ctx.parentURL.startsWith('file:') && r && typeof r.url === 'string' && r.url.startsWith('file:')) {
+                        const base = path.resolve(path.dirname(url.fileURLToPath(ctx.parentURL)), spec);
+                        const got = url.fileURLToPath(r.url);
+                        for (const c of CANDIDATES(base)) { if (c === got) break; note(c, 'stat'); }
+                    }
+                } catch { /* resolution still happened; only the record is lost */ }
+                return r;
+            },
             load(u, ctx, next) {
-                if (typeof u === 'string' && u.startsWith('file:')) note(u, 'file');
+                if (typeof u === 'string' && u.startsWith('file:')) {
+                    note(u, 'file');
+                    try { const pj = nearestPkg(path.dirname(url.fileURLToPath(u))); if (pj) note(pj, 'pkg'); } catch { /* not ours */ }
+                }
                 return next(u, ctx);
             },
         });

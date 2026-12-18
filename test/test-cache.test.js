@@ -23,6 +23,15 @@ w('test/child.test.js', "require('child_process').execFileSync(process.execPath,
 w('test/esm.test.js', "import('../esm/read.mjs').then((m) => { if (!m.text().startsWith('esm')) process.exit(1); });\n");
 w('test/lists.test.js', "const fs = require('fs'); const path = require('path');\nif (!fs.readdirSync(path.join(__dirname, '..', 'items')).length) process.exit(1);\n");
 w('test/fails.test.js', "process.exit(1);\n");
+// The dot's review of #845: a size check through statSync, and a new file that wins module resolution next time.
+w('budget/app.css', 'a{}\n');
+w('test/size.test.js', "const fs = require('fs'); const path = require('path');\n"
+    + "if (fs.statSync(path.join(__dirname, '..', 'budget', 'app.css')).size > 100) process.exit(1);\n");
+w('shadow/index.js', "module.exports = 'index';\n");
+w('test/shadow.test.js', "if (require('../shadow') !== 'index') process.exit(1);\n");
+w('pkgtype/package.json', '{"name":"pkgtype","version":"1.0.0"}');
+w('pkgtype/lib.js', "module.exports = 1;\n");
+w('test/pkgtype.test.js', "if (require('../pkgtype/lib.js') !== 1) process.exit(1);\n");
 w('worker-data.txt', 'w1\n');
 w('work/reader.js', "const fs = require('fs'); const path = require('path'); const { parentPort } = require('worker_threads');\n"
     + "parentPort.postMessage(fs.readFileSync(path.join(__dirname, '..', 'worker-data.txt'), 'utf8'));\n");
@@ -46,11 +55,29 @@ const go = async (env = {}) => {
     assert.strictEqual(cached.size, 0, 'nothing cached on the first run');
 
     ({ r, cached } = await go());
-    assert.deepStrictEqual([...cached].sort(), ['esm.test.js', 'lists.test.js', 'reads.test.js', 'worker.test.js'], 'clean passes come from the cache');
+    assert.deepStrictEqual([...cached].sort(), ['esm.test.js', 'lists.test.js', 'pkgtype.test.js', 'reads.test.js', 'shadow.test.js', 'size.test.js', 'worker.test.js'], 'clean passes come from the cache');
+
+    // The dot's findings: a size checked through stat, a new file that takes precedence, package.json's loading fields.
+    w('budget/app.css', `a{}\n${'b{}'.repeat(60)}\n`);
+    w('shadow.js', "module.exports = 'shadowed';\n");
+    w('pkgtype/package.json', '{"name":"pkgtype","version":"1.0.1"}');
+    ({ r, cached } = await go());
+    assert.ok(!cached.has('size.test.js'), 'a file whose size a test checks, grown: the test runs again');
+    assert.ok(r.results.find((x) => x.file === 'size.test.js').state === 'fail', '...and fails, as it should');
+    assert.ok(!cached.has('shadow.test.js'), 'a new shadow.js now wins over shadow/index.js: the test runs again');
+    assert.ok(cached.has('pkgtype.test.js'), 'a version bump in package.json changes nothing a module loads by');
+    w('pkgtype/package.json', '{"name":"pkgtype","version":"1.0.1","type":"module"}');
+    ({ cached } = await go());
+    assert.ok(!cached.has('pkgtype.test.js'), 'a package.json "type" change runs the test again');
+    w('budget/app.css', 'a{}\n');
+    fs.rmSync(path.join(repo, 'shadow.js'));
+    w('pkgtype/package.json', '{"name":"pkgtype","version":"1.0.1"}');
+    ({ r, cached } = await go());
+    ({ r, cached } = await go());
     assert.ok(!cached.has('child.test.js'), 'a test with a child process always runs');
     assert.ok(!cached.has('bare-worker.test.js'), 'a worker started without the tracer always runs');
     assert.ok(!cached.has('fails.test.js'), 'a failure always runs');
-    assert.match(r.summary, /4 from the test cache/);
+    assert.match(r.summary, /7 from the test cache/);
 
     w('worker-data.txt', 'w2\n');
     ({ cached } = await go());

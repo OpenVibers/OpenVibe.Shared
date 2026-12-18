@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const VERSION = 1;
+const VERSION = 2;   // 2: stat hashes content, resolution candidates, package.json loading fields
 const TRACER = path.join(__dirname, 'test-trace.js');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const ENV_KEY = /^(OV_|NODE_ENV$|TZ$|LANG$|[A-Z0-9_]*_TEST[A-Z0-9_]*$)/;
@@ -36,7 +36,12 @@ function create({ dir, cwd, nodeArgs = [], env = process.env }) {
         let v;
         try {
             const st = fs.statSync(abs);
-            if (kind === 'stat') v = st.isDirectory() ? 'dir' : 'file';
+            // A stat of a file is its content (the dot's review: a test that checks statSync().size must see a size change).
+            if (kind === 'stat') v = st.isDirectory() ? 'dir' : sha(fs.readFileSync(abs));
+            else if (kind === 'pkg') {
+                const j = JSON.parse(fs.readFileSync(abs, 'utf8'));
+                v = sha(JSON.stringify([j.type, j.exports, j.imports, j.main]));
+            }
             else if (kind === 'dir') v = st.isDirectory() ? sha(fs.readdirSync(abs).sort().join('\n')) : 'not-a-dir';
             else v = st.isDirectory() ? 'dir' : sha(fs.readFileSync(abs));
         } catch { v = 'missing'; }
