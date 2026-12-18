@@ -2727,6 +2727,11 @@
                         // The gateway also clears the Domain=.openvibe.tools cookie
                         // and the httpOnly refresh cookie, then sends us back here.
                         window.location.href = `https://${TOOLS_APEX}/auth/logout?next=${encodeURIComponent(window.location.href)}`;
+                    } else if (/^(www\.)?openvibe\.network$/i.test(currentHost())) {
+                        // 4.469.0 (the owner, 12-18: "idk how to sign out of network"): on Network itself a reload kept
+                        // the httpOnly session cookie, so Sign out signed you straight back in. Network is the account:
+                        // its sign-out page ends that session and every site's in this browser, then comes back here.
+                        window.location.href = `/sso/fanout?action=logout&next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
                     } else {
                         window.location.reload();
                     }
