@@ -1276,3 +1276,14 @@ The Locker browser core and the arrange core are generated from the pinned SDK r
 - openvibe-contracts: v0.467.0
 - openvibe-sdk: v0.216.0
 <!-- versions:end -->
+
+### Optional test-result reuse
+
+Set `OV_TEST_CACHE_DIR` to reuse clean passes from the same checkout and
+effective environment for supported, observed local reads. Tests with
+unsupported inputs (including subprocesses, workers, async filesystem I/O,
+complex directory queries, or custom Node startup preloads) run normally.
+`OV_TEST_CACHE=off` disables reuse; `OV_TEST_CACHE=record` runs everything and
+does not seed a differently configured run. Keep required main checks full.
+Live's PGlite preload is not supported for reuse; the install/dependency cache
+is separate and unchanged.

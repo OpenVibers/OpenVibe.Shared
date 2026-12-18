@@ -1,157 +1,173 @@
 'use strict';
 /**
- * The test-result cache's tracer (12-18, the owner: "add caching and other speed optimizations"). test-runner.js loads it
- * with --require into each test process when OV_TEST_CACHE_DIR is set. It records every file under the repository the
- * test reads (modules through module.registerHooks, CommonJS and ES; data through fs: read, open, stream, listing,
- * existence), leaving node_modules to the lockfile. At exit it writes { dirty, files } to OV_TEST_TRACE_OUT.
- *
- * A test is "dirty" (never cached) when it can read things this process cannot see: a child process, a worker thread,
- * a file watcher, or a Node without module.registerHooks.
+ * Observe ordinary local Node inputs for the optional test-result cache. The
+ * hooks deliberately leave unsupported access (children, worker, advanced
+ * filesystem operations and external modules) ineligible for a cached pass.
  */
 const out = process.env.OV_TEST_TRACE_OUT;
-if (out) {
+if (out && require('node:worker_threads').isMainThread) {
     const fs = require('node:fs');
     const path = require('node:path');
     const url = require('node:url');
     const Module = require('node:module');
+    const { fingerprint } = require('./test-cache');
     const root = path.resolve(process.env.OV_TEST_TRACE_ROOT || process.cwd());
     const wt = require('node:worker_threads');
-    // A worker thread inherits this file (--require) and the environment; it appends each new path to its own file as it
-    // goes (a worker can end without its exit handlers), and the main thread merges those files at exit.
-    const workerOut = wt.isMainThread ? null : `${out}.w${wt.threadId}`;
-    const append = fs.appendFileSync;
-    const emitW = (row) => { if (workerOut) { try { append(workerOut, `${JSON.stringify(row)}\n`); } catch { /* best effort */ } } };
-    const markDirty = (why) => { if (!dirtyWhy) { dirtyWhy = why; emitW({ dirty: why }); } };
-    const seen = new Map();   // absolute path -> 'file' | 'dir' | 'stat' (the strongest kind seen wins)
-    const rank = { stat: 0, pkg: 1, dir: 2, file: 3 };
-    let dirtyWhy = typeof Module.registerHooks === 'function' ? null : 'this Node has no module.registerHooks';
-
-    const note = (p, kind) => {
+    const cp = require('node:child_process');
+    const nativeWrite = fs.writeFileSync;
+    const nativeExists = fs.existsSync;
+    const deps = new Map();
+    let dirty = typeof Module.registerHooks !== 'function' ? 'Node cannot observe modules' : null;
+    const mark = (why) => { if (!dirty) dirty = why; };
+    const underRoot = (s) => s === root || s.startsWith(root + path.sep);
+    let observing = false;
+    const observed = (p, kind) => {
+        if (observing) return;
+        observing = true;
         try {
-            let s = null;
-            if (typeof p === 'string') s = p.startsWith('file:') ? url.fileURLToPath(p) : p;
-            else if (p instanceof URL) s = p.protocol === 'file:' ? url.fileURLToPath(p) : null;
-            else if (Buffer.isBuffer(p)) s = p.toString();
-            if (!s) return;
-            s = path.resolve(s);
-            if (s !== root && !s.startsWith(root + path.sep)) return;
-            if (s.split(path.sep).includes('node_modules') || s.split(path.sep).includes('.git')) return;
-            const was = seen.get(s);
-            if (was === undefined || rank[kind] > rank[was]) { seen.set(s, kind); emitW([path.relative(root, s) || '.', kind]); }
-        } catch { /* a path we cannot read is not ours to key on */ }
+            const s = typeof p === 'string' ? p : p instanceof URL && p.protocol === 'file:' ? url.fileURLToPath(p) : null;
+            const abs = s && path.resolve(s);
+            if (!abs || !underRoot(abs) || path.relative(root, abs).split(path.sep).some((v) => v === 'node_modules' || v === '.git')) {
+                return mark('unobserved external, generated, or non-path input');
+            }
+            const rel = path.relative(root, abs) || '.';
+            const id = `${kind}:${rel}`;
+            const fp = fingerprint(root, rel, kind);
+            if (fp == null) return mark('unobserved file kind, metadata, or read error');
+            if (deps.has(id) && deps.get(id)[2] !== fp) return mark('input changed during the test');
+            deps.set(id, [rel, kind, fp]);
+        } catch { mark('unobserved input path'); }
+        finally { observing = false; }
     };
-
-    const wrap = (obj, names, kind) => {
+    const wrap = (obj, names, before) => {
         for (const name of names) {
             const orig = obj[name];
             if (typeof orig !== 'function') continue;
-            obj[name] = function traced(p, ...rest) {
-                if (kind === 'dirty') markDirty(`fs.${name}`);
-                else note(p, kind);
-                return orig.call(this, p, ...rest);
-            };
+            obj[name] = Object.assign(function traced(...args) {
+                if (!observing) before(name, args);
+                return orig.apply(this, args);
+            }, orig);
         }
     };
-    wrap(fs, ['readFileSync', 'readFile', 'createReadStream', 'openSync', 'open'], 'file');
-    wrap(fs, ['readdirSync', 'readdir', 'opendirSync', 'opendir'], 'dir');
-    // (never realpathSync: the module loader uses its .native, which a wrapper would drop)
-    wrap(fs, ['existsSync', 'statSync', 'stat', 'lstatSync', 'lstat', 'accessSync', 'access'], 'stat');
-    wrap(fs, ['watch', 'watchFile'], 'dirty');
-    wrap(fs.promises, ['readFile', 'open'], 'file');
-    wrap(fs.promises, ['readdir', 'opendir'], 'dir');
-    wrap(fs.promises, ['stat', 'lstat', 'access'], 'stat');
-    // ES modules that import { readFileSync } from 'node:fs' see the wrappers only after this.
+    const readOnlyFlag = (flags) => flags === undefined || flags === 'r' || flags === 'rs' || flags === fs.constants.O_RDONLY;
+    function readOnlyOptions(options) {
+        if (options === undefined) return true;
+        if (typeof options === 'string') return Buffer.isEncoding(options);
+        if (!options || Object.getPrototypeOf(options) !== Object.prototype) return false;
+        const fields = Object.getOwnPropertyDescriptors(options);
+        if (Reflect.ownKeys(fields).some((k) => (k !== 'encoding' && k !== 'flag') || !Object.hasOwn(fields[k], 'value'))) return false;
+        const encoding = fields.encoding?.value;
+        return readOnlyFlag(fields.flag?.value) && (encoding == null || (typeof encoding === 'string' && Buffer.isEncoding(encoding)));
+    }
+    wrap(fs, ['openSync'], (_name, [file, flags]) => {
+        if (readOnlyFlag(flags)) observed(file, 'file');
+        else mark('fs.openSync with unobserved flags');
+    });
+    wrap(fs, ['readFileSync'], (_name, [file, options]) => {
+        // Node's buffered read can open via an internal binding rather than fs.openSync.
+        // A writable flag depends on permission state a content-only fingerprint cannot prove.
+        let readOnly = false;
+        try { readOnly = readOnlyOptions(options); } catch { /* unobserved options */ }
+        if (readOnly) observed(file, 'file');
+        else mark('fs.readFileSync with unobserved options');
+    });
+    wrap(fs, ['existsSync', 'realpathSync'], (_name, [file]) => observed(file, 'exists'));
+    wrap(fs.realpathSync, ['native'], (_name, [file]) => observed(file, 'exists'));
+    wrap(fs, ['readdirSync'], (name, [dir, mode]) => {
+        if (mode && (typeof mode === 'string' ? mode !== 'utf8' : mode.recursive || mode.withFileTypes || (mode.encoding && mode.encoding !== 'utf8'))) {
+            mark(`fs.${name} with unobserved options`);
+        } else observed(dir, 'dir');
+    });
+    const mutable = ['appendFile', 'chmod', 'chown', 'copyFile', 'cp', 'fchmod', 'fchown', 'ftruncate', 'futimes',
+        'lchmod', 'lchown', 'link', 'lutimes', 'mkdir', 'mkdtemp', 'mkdtempDisposable', 'rename', 'rm', 'rmdir', 'symlink',
+        'truncate', 'unlink', 'utimes', 'write', 'writeFile', 'writev'];
+    const unobserved = ['access', 'lstat', 'stat', 'statfs', 'readlink', 'glob', 'opendir', 'open', 'read', 'readv', ...mutable];
+    wrap(fs, unobserved.flatMap((n) => n === 'open' ? [n] : [n, `${n}Sync`]).concat(['exists', 'watch', 'watchFile', 'createReadStream',
+        'createWriteStream', 'readFile', 'readdir', 'realpath', 'readFileAsBlob']),
+    (name) => mark(`fs.${name}`));
+    wrap(fs.promises, [...unobserved, 'readFile', 'readdir', 'watch', 'realpath'], (name) => mark(`fs.promises.${name}`));
     Module.syncBuiltinESMExports();
 
-    if (!dirtyWhy) {
-        // The dot's review of #845 (12-18): tracing only the file a require loaded misses a new file that would win next
-        // time (./mod resolved to mod/index.js; a new mod.js now comes first). For a relative request, every path Node
-        // tries before the one it found is recorded as existence, so one appearing runs the test again. And a module's
-        // nearest package.json decides how it loads (type, exports, imports, main): those fields are recorded too.
-        const CANDIDATES = (base) => [base, `${base}.js`, `${base}.json`, `${base}.node`, path.join(base, 'package.json'),
+    if (!dirty) {
+        const candidates = (base) => [base, `${base}.js`, `${base}.json`, `${base}.node`, path.join(base, 'package.json'),
             path.join(base, 'index.js'), path.join(base, 'index.json'), path.join(base, 'index.node')];
-        const pkgOf = new Map();
-        const nearestPkg = (dir) => {
-            if (pkgOf.has(dir)) return pkgOf.get(dir);
-            let found = null;
-            if (dir === root || dir.startsWith(root + path.sep)) {
-                const p = path.join(dir, 'package.json');
-                found = fs.existsSync(p) ? p : (dir === root ? null : nearestPkg(path.dirname(dir)));
-            }
-            pkgOf.set(dir, found);
-            return found;
-        };
+        const builtins = new Set(['assert', 'assert/strict', 'buffer', 'events', 'fs', 'fs/promises', 'path', 'path/win32',
+            'path/posix', 'querystring', 'string_decoder', 'url', 'util', 'util/types']);
         Module.registerHooks({
             resolve(spec, ctx, next) {
-                const r = next(spec, ctx);
-                try {
-                    if (typeof spec === 'string' && /^(\.{1,2}(\/|$)|\/)/.test(spec) && ctx && typeof ctx.parentURL === 'string'
-                        && ctx.parentURL.startsWith('file:') && r && typeof r.url === 'string' && r.url.startsWith('file:')) {
-                        const base = path.resolve(path.dirname(url.fileURLToPath(ctx.parentURL)), spec);
-                        const got = url.fileURLToPath(r.url);
-                        for (const c of CANDIDATES(base)) { if (c === got) break; note(c, 'stat'); }
+                let paths = null;
+                if (typeof spec === 'string' && (spec.startsWith('./') || spec.startsWith('../') || path.isAbsolute(spec))
+                    && ctx?.parentURL?.startsWith('file:')) {
+                    paths = candidates(path.resolve(path.dirname(url.fileURLToPath(ctx.parentURL)), spec));
+                }
+                let resolved;
+                try { resolved = next(spec, ctx); }
+                catch (err) {
+                    // A failed lookup can become resolvable via an existing package's
+                    // metadata or search rules we do not fully observe.
+                    mark('module resolution failed');
+                    throw err;
+                }
+                if (resolved.url.startsWith('node:')) {
+                    if (!builtins.has(resolved.url.slice(5))) mark('unsupported Node module');
+                } else if (paths && resolved.url.startsWith('file:')) {
+                    const got = url.fileURLToPath(resolved.url);
+                    if (!paths.includes(got) || (got !== paths[0] && nativeExists(path.join(paths[0], 'package.json')))) {
+                        mark('module resolved via unsupported package entry');
                     }
-                } catch { /* resolution still happened; only the record is lost */ }
-                return r;
+                    for (const p of paths) { if (p === got) break; observed(p, 'exists'); }
+                } else if (ctx?.parentURL || !resolved.url.startsWith('file:')) {
+                    mark('unsupported module resolution');
+                }
+                return resolved;
             },
             load(u, ctx, next) {
-                if (typeof u === 'string' && u.startsWith('file:')) {
-                    note(u, 'file');
-                    try { const pj = nearestPkg(path.dirname(url.fileURLToPath(u))); if (pj) note(pj, 'pkg'); } catch { /* not ours */ }
+                if (u.startsWith('file:')) {
+                    const abs = url.fileURLToPath(u);
+                    observed(abs, 'file');
+                    if (abs.endsWith('.node')) mark('native addon');
+                    for (let dir = path.dirname(abs); underRoot(dir); dir = path.dirname(dir)) {
+                        const pkg = path.join(dir, 'package.json');
+                        observed(pkg, 'exists');
+                        if (fs.existsSync(pkg)) { observed(pkg, 'pkg'); break; }
+                        if (dir === root) {
+                            // Node may resolve the nearest package boundary even above cwd.
+                            if (requirePackageOutsideRoot(dir)) mark('package scope outside test root');
+                            break;
+                        }
+                    }
                 }
                 return next(u, ctx);
             },
         });
     }
 
-    // A browser the test starts reads pages over HTTP from the test's own server, whose reads are traced here; it stays
-    // clean unless it is pointed at a file:// address. Any other child process can read anything: dirty.
-    const BROWSER = /^(chrome|chromium|chromium-browser|chrome-headless-shell|headless_shell|google-chrome(-stable)?|msedge|firefox)(\.exe)?$/i;
-    const isBrowser = (cmd, argv) => typeof cmd === 'string' && BROWSER.test(path.basename(cmd))
-        && !(Array.isArray(argv) && argv.some((a) => /^file:|^\//.test(String(a)) && /file:/.test(String(a))));
-    // Read-only git (Live's home reads `git log -1` for its "latest update"): what it reports is history, not a test input.
-    const GIT_READ = new Set(['log', 'rev-parse', 'describe', 'show', 'ls-files', 'status', 'rev-list', 'cat-file', 'branch', 'tag']);
-    const isGitRead = (cmd, argv) => typeof cmd === 'string' && /^git(\.exe)?$/.test(path.basename(cmd)) && Array.isArray(argv)
-        && GIT_READ.has(String(argv.filter((a, i) => !String(a).startsWith('-') && !(i > 0 && /^-(c|C)$/.test(String(argv[i - 1]))))[0] || ''));
-    const cp = require('node:child_process');
-    for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
-        const orig = cp[name];
-        if (typeof orig !== 'function') continue;
-        cp[name] = function traced(...args) {
-            const direct = ['spawn', 'spawnSync', 'execFile', 'execFileSync'].includes(name);
-            if (!(direct && (isBrowser(args[0], args[1]) || isGitRead(args[0], args[1])))) markDirty(`child_process.${name}`);
-            return orig.apply(this, args);
-        };
-    }
-    Module.syncBuiltinESMExports();
-    // A worker is traced when it keeps this file and the trace address (the defaults); one started without them is not.
-    const W = wt.Worker;
-    wt.Worker = class TracedWorker extends W {
-        constructor(file, options = {}) {
-            const argv = options && options.execArgv;
-            const env = options && options.env;
-            if ((Array.isArray(argv) && !argv.some((a) => String(a).includes('test-trace')))
-                || (env && env !== wt.SHARE_ENV && typeof env === 'object' && !env.OV_TEST_TRACE_OUT)
-                || (options && options.eval)) markDirty('worker_threads (untraced worker)');
-            super(file, options);
+    function requirePackageOutsideRoot(dir) {
+        let next = path.dirname(dir);
+        while (next !== dir) {
+            if (nativeExists(path.join(next, 'package.json'))) return true;
+            dir = next;
+            next = path.dirname(dir);
         }
-    };
-
-    if (wt.isMainThread) {
-        process.on('exit', () => {
-            try {
-                const files = new Map([...seen].map(([p, k]) => [path.relative(root, p) || '.', k]));
-                const dir = path.dirname(out), base = `${path.basename(out)}.w`;
-                fs.readdirSync(dir).filter((n) => n.startsWith(base)).forEach((f) => {
-                    fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).forEach((line) => {
-                        const row = JSON.parse(line);
-                        if (row && row.dirty) markDirty(row.dirty);
-                        else if (Array.isArray(row) && (!files.has(row[0]) || rank[row[1]] > rank[files.get(row[0])])) files.set(row[0], row[1]);
-                    });
-                    fs.rmSync(path.join(dir, f), { force: true });
-                });
-                fs.writeFileSync(out, JSON.stringify({ dirty: dirtyWhy, files: [...files] }));
-            } catch { /* no trace: the result is simply not cached */ }
-        });
+        return false;
     }
+    // Direct and indirect child processes, including read-only Git and browsers,
+    // observe inputs this process cannot know about.
+    wrap(cp, ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'],
+        (name) => mark(`child_process.${name}`));
+    const Worker = wt.Worker;
+    wt.Worker = class TracedWorker extends Worker {
+        constructor(...args) { mark('worker_threads'); super(...args); }
+    };
+    wrap(globalThis, ['fetch', 'setTimeout', 'setInterval', 'setImmediate'], (name) => mark(`global.${name}`));
+    wrap(Math, ['random'], () => mark('Math.random'));
+    wrap(Date, ['now'], () => mark('Date.now'));
+    wrap(process, ['chdir', 'uptime', 'hrtime', 'dlopen'], (name) => mark(`process.${name}`));
+    wrap(process.hrtime, ['bigint'], () => mark('process.hrtime.bigint'));
+    Module.syncBuiltinESMExports();
+
+    process.on('exit', () => {
+        try { nativeWrite(out, JSON.stringify({ dirty, files: [...deps.values()] })); }
+        catch { /* absent trace cannot be reused */ }
+    });
 }

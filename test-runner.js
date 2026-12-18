@@ -80,8 +80,8 @@ function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
  * match (which files, default /\.test\.js$/), serial (files to run alone after parallel files),
  * retry (a RegExp: a failed file that matches is run once more; a pass on the second try counts, and is named in the summary),
  * nodeArgs ([]), log (console.log).
- * With OV_TEST_CACHE_DIR set (and OV_TEST_CACHE not 'off'), a file that passed before and read nothing that changed since
- * is not run again (test-cache.js); the summary says how many came from the cache.
+ * OV_TEST_CACHE_DIR enables optional reuse for stable, observed local inputs (test-cache.js). Unknown inputs run again.
+ * Keep authoritative main runs uncached or in record mode.
  */
 async function run(opts = {}) {
     const dir = opts.dir;
@@ -126,12 +126,12 @@ async function run(opts = {}) {
     const cacheDir = env.OV_TEST_CACHE === 'off' ? '' : (env.OV_TEST_CACHE_DIR || '');
     let cache = null;
     if (cacheDir) {
-        try { cache = require('./test-cache').create({ dir: cacheDir, cwd: cfg.cwd, nodeArgs: cfg.nodeArgs, env }); }
+        try { cache = require('./test-cache').create({ dir: cacheDir, cwd: cfg.cwd, testDir: cfg.dir, nodeArgs: cfg.nodeArgs, timeoutMs: cfg.timeoutMs, env }); }
         catch (err) { log(`test cache off: ${err.message}`); }
     }
     // A file the caller marks as worth a second try (browser tests on a slow machine) gets one.
     const runFile = async (file) => {
-        // OV_TEST_CACHE=record (CI on main): run everything, keep the passes for branches to start from.
+        // OV_TEST_CACHE=record runs every test; differing environments cannot reuse its passes.
         // From the dot's review (12-18): the cache can only skip a verified pass; any error in it runs the test normally,
         // and nothing it writes can change a result.
         const safely = (fn, fallback) => { try { return fn(); } catch (err) { log(`test cache: ${file}: ${err.message}`); return fallback; } };
