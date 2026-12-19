@@ -140,6 +140,19 @@ function privacy(site) {
         has(site, 'ugc') ? '<b>What you post.</b> Pastes, posts and comments, their visibility setting, and the account that made them. Public items are visible to everyone and may be indexed and archived by third parties. Unlisted items are visible to anyone with the link.' : '',
         has(site, 'hosting') ? '<b>Media.</b> Videos, clips, images, thumbnails and files, with technical metadata (size, duration, format), the site and account they came from, and view counts. Files may contain embedded metadata that becomes public with the file.' : '',
         has(site, 'games') ? '<b>Game data.</b> Characters, items, progress, world edits, canvas pixels and in-game chat, linked to your account or to a guest identifier stored in your browser.' : ''])]);
+    // The public chat archive section (plan-public-chat-1218 piece 5): Chat describes its own
+    // archive in full; Network only links, since the archive and its switch live in Chat.
+    if (site.id === 'chat') S.push(['The public chat archive',
+        P(`OpenVibe.Chat is preparing a public archive at <a href="https://openvibe.chat/logs">openvibe.chat/logs</a>. At launch, anyone will be able to read and search it, and OpenVibe will make eligible archive pages available to search engines. The archive will include global chat and messages from rooms and server channels that are public when the archive is read. If a room becomes public, earlier messages can be included; if it becomes private, its messages no longer appear. Stream channel chat is not included until Live can confirm which streams are public. Global chat uses the name stored with the message when available; room messages use the account’s current display name when available. Guests appear as "guest", and relayed viewers (for example from Kick or RobotStreamer) appear under the name they posted with and their platform badge.`)
+        + UL([
+            '<b>Never included:</b> direct messages and group messages, private rooms and private servers, the support inbox, and messages set to expire on their own.',
+            '<b>Removed stays removed.</b> Deleted, filtered and self-expiring messages never appear. When a message is removed, OpenVibe’s archive pages and built-in search stop showing it. Its individual message link returns Not Found (404); the day page remains available without the message. Cached sitemap entries and results on other search engines may take longer to update. OpenVibe does not control those search engines.',
+            '<b>Nothing private behind the words:</b> no IP addresses, no guest identifiers, no edit histories, reports or moderation notes.',
+        ])
+        + P(`<b>Your choice.</b> When the archive launches, <a href="https://openvibe.chat/settings">Chat settings</a> will have a switch called "Show my public chat messages in the public archive", on by default. Turning it off removes your messages from OpenVibe’s archive pages and built-in search. An account with no Network subject cannot be switched yet, so its messages stay out of the archive until it can.`,
+            `<b>Relayed viewers and guests</b> have no OpenVibe account to switch. To request removal of specific messages, contact support at <a href="https://openvibe.help/">openvibe.help</a> and say which messages and why.`)]);
+    if (site.id === 'network') S.push(['Public chat, archived by OpenVibe.Chat',
+        P(`OpenVibe.Chat is preparing a public archive at <a href="https://openvibe.chat/logs">openvibe.chat/logs</a>. At launch, anyone will be able to read and search it. OpenVibe will make eligible pages available to search engines but does not control their results. The archive will show only eligible public chat at the time it is read; it excludes direct messages and messages from rooms that are private at that time. At launch, the "Show my public chat messages in the public archive" switch in <a href="https://openvibe.chat/settings">Chat settings</a> will be on by default. Turning it off removes your messages from OpenVibe’s archive pages and built-in search. See the <a href="https://openvibe.chat/privacy">Chat privacy policy</a> for what is included and how relayed viewers and guests can request removal.`)]);
     S.push(['Why we use it', UL(['To provide the service you asked for and keep you signed in (performance of our agreement with you).', 'To keep the service secure, prevent abuse and understand usage in aggregate (our legitimate interests).', 'To send account email such as verification and password resets, and notifications you switched on (agreement and consent).', 'To comply with the law.'])]);
     S.push(['Cookies and storage in your browser', P(`We use a small number of first-party cookies: a sign-in token (<code>ov_token</code>), a refresh token limited to the sign-in paths, a short-lived state cookie during sign-in, and a hint (<code>ov_sso_hint</code>) that remembers whether you were signed in. openvibe.network also keeps a sign-in cookie that lets other OpenVibe sites check, in a hidden frame or through your browser's built-in federated sign-in, whether to sign you in quietly. It is never used for anything except that check.`,
         `Your theme, display settings (text size, reduced motion), recent pages, a cached copy of the navigation and similar conveniences are kept in your browser's local storage. There are no third-party advertising or social cookies. Our sites sit behind Cloudflare, which may set its own security cookies and measure performance.`)]);
@@ -165,6 +178,7 @@ function privacy(site) {
         'Security': [['password hashes and sessions', 'OpenVibe.Network/blob/main/server/auth/routes.js'], ['media storage', 'OpenVibe.Media']],
         'Your choices and rights': [['export and deletion', 'OpenVibe.Network/blob/main/server/identity/account-data.js']],
         'Who we share with': [['email delivery', 'OpenVibe.Network/blob/main/server/notifications/email-service.js'], ['payments', 'OpenVibe.Billing']],
+        'The public chat archive': [['the archive rules', 'OpenVibe.Chat/blob/main/server/archive/archive.js'], ['the proposed settings switch', 'OpenVibe.Chat/pull/924']],
     };
     for (const section of S) {
         const links = CODE[section[0]];
@@ -377,9 +391,10 @@ const BUILDERS = { terms, privacy, dmca, refunds, contact, 'how-it-works': howIt
 function build(kind, site) {
     if (!BUILDERS[kind]) throw new Error('Unknown legal document: ' + kind);
     const s = Object.assign({ profile: 'info' }, site);
+    const upd = (kind === 'privacy' && (s.id === 'chat' || s.id === 'network')) ? ['2026-12-18', 'December 18, 2026'] : updatedOf(s.profile, kind);
     return { kind, title: `${TITLES[kind]} — ${s.name}`, heading: TITLES[kind],
         description: { 'how-it-works': 'What OpenVibe is, what a page does on your device, where it runs, and what can be shared, only if you choose to.', stats: `Every OpenVibe site's page views, people, streams, OpenCoins and traffic, open to everyone and free to reuse as JSON or CSV.`, terms: `The rules for using ${s.name}, in plain language.`, privacy: `What ${s.name} collects, why, and the choices you have.`, dmca: `How to report copyright infringement on ${s.name}, and how to respond to a report.`, refunds: `How refunds work for purchases on ${s.name} and every OpenVibe site.`, contact: `How to reach the people behind ${s.name}: support, business, security, abuse and copyright.` }[kind],
-        updated: updatedOf(s.profile, kind)[0], updatedText: updatedOf(s.profile, kind)[1], sections: BUILDERS[kind](s) };
+        updated: upd[0], updatedText: upd[1], sections: BUILDERS[kind](s) };
 }
 
 /** Article markup only, for sites that wrap it in their own layout. */

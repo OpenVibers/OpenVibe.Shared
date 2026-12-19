@@ -74,4 +74,41 @@ assert.doesNotMatch(html, /src="https:\/\/openvibe\.network\/shared\//);
 // 11-28: the site's share card, from its own /shared/ (an SEO left-over: four sites' legal pages had no og:image).
 assert.match(html, /<meta property="og:image" content="https:\/\/openvibe\.zone\/shared\/social\/zone\.jpg\?v=[0-9a-f]+">/);
 assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile: 'service', id: 'no-such-site' }), /og:image/, 'a site with no card: none');
+// The public chat archive (plan-public-chat-1218 piece 5): Chat describes it in full,
+// Network links to it, and no other site claims an archive it does not have.
+{
+    const chat = { id: 'chat', host: 'openvibe.chat', name: 'OpenVibe.Chat', profile: 'ugc' };
+    const p = text('privacy', chat);
+    assert.match(p, /The public chat archive\n/, 'chat privacy carries the archive section');
+    assert.match(p, /At launch, anyone will be able to read and search it/, 'the archive is not presented as live');
+    assert.match(p, /make eligible archive pages available to search engines/, 'first-party discoverability, not promised indexing');
+    assert.match(p, /Global chat uses the name stored with the message when available; room messages use the account’s current display name when available/, 'name source depends on the archive surface');
+    assert.doesNotMatch(p, /search engines will index|renaming your account renames your archived messages/, 'no indexing or historic rename guarantee');
+    assert.match(p, /individual message link returns Not Found \(404\); the day page remains available without the message/, 'only the individual message link becomes unavailable');
+    assert.doesNotMatch(p, /and stream chat/, 'stream chat is not claimed (excluded until Live confirms publicity)');
+    assert.match(p, /Stream channel chat is not included until Live can confirm/, 'the stream-chat exclusion is stated');
+    assert.match(p, /If a room becomes public, earlier messages can be included; if it becomes private, its messages no longer appear/, 'visibility is checked now, not when each message was sent');
+    assert.match(p, /Cached sitemap entries and results on other search engines may take longer to update/, 'sitemap and search-engine lag are distinct from first-party removal');
+    assert.doesNotMatch(p, /Sitemaps refresh hourly|search result may point at a removed message briefly/, 'no fixed external refresh window');
+    assert.match(p, /Turning it off removes your messages from OpenVibe’s archive pages and built-in search/, 'the control only governs our own archive');
+    assert.match(p, /href="https:\/\/openvibe\.help\/"/, 'guests and relayed viewers still have the support route');
+    assert.doesNotMatch(p, /We check the proof and remove/, 'no unbuilt proof workflow is promised');
+    assert.match(p, /direct messages and group messages, private rooms and private servers/, 'what is never included is named');
+    assert.match(p, /Deleted, filtered and self-expiring messages never appear/, 'removed stays removed');
+    assert.match(p, /Show my public chat messages in the public archive/, 'the switch is named');
+    assert.match(p, /Relayed viewers and guests/, 'the removal path for people without an account is stated');
+    assert.strictEqual(legal.build('privacy', chat).updated, '2026-12-18', 'the date moves with the new section');
+    const net = { id: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' };
+    const pn = text('privacy', net);
+    assert.match(pn, /Public chat, archived by OpenVibe\.Chat\n/, 'network privacy links the archive briefly');
+    assert.match(pn, /Show my public chat messages in the public archive/, 'network names the same switch');
+    assert.match(pn, /At launch, anyone will be able to read and search it/, 'Network copy is launch-conditional too');
+    assert.match(pn, /does not control their results/, 'Network points out that third-party search results are independent');
+    assert.match(pn, /Turning it off removes your messages from OpenVibe’s archive pages and built-in search/, 'Network promises removal only from first-party surfaces');
+    assert.doesNotMatch(pn, /indexed by search engines|at once/, 'neither external indexing nor timing is guaranteed');
+    assert.strictEqual(legal.build('privacy', net).updated, '2026-12-18', 'network date moves too');
+    const live = { id: 'live', host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' };
+    assert.doesNotMatch(text('privacy', live), /The public chat archive|Show my public chat messages/, 'other sites claim no chat archive');
+    assert.notStrictEqual(legal.build('privacy', live).updated, '2026-12-18', 'other sites keep their date');
+}
 console.log('legal profiles: all checks passed');
