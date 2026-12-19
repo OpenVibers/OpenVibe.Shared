@@ -683,6 +683,13 @@
             return pinned;
         }
 
+        function onSeek(listener) {
+            if (typeof listener !== 'function') return () => {};
+            const hook = (at, how) => { try { listener(at, how); } catch { /* a listener must not break a seek */ } };
+            seekHooks.push(hook);
+            return () => { const i = seekHooks.indexOf(hook); if (i >= 0) seekHooks.splice(i, 1); };
+        }
+
         function setCatchUp(on) {
             catchUp = !!on;
             btnCatch.setAttribute('aria-pressed', catchUp ? 'true' : 'false');
@@ -892,6 +899,7 @@
                 if (!scrubbing) paintPosition();
             },
             seek(ms, how = 'api') { return emitSeek(+ms, how); },
+            onSeek(listener) { return onSeek(listener); },
             position: () => position,
             segments: () => seg,
             /** The chapter starts on this timeline, for a host-drawn chapter list ([] when none). */
@@ -950,8 +958,84 @@
         };
     }
 
+    /**
+     * Multi-view by wall clock: timelines of co-streamers follow one shared UTC position.
+     * Seeking any member aligns the others; destroy() removes every subscription and media listener.
+     */
+    function syncGroup(controllers, opts = {}) {
+        const members = (Array.isArray(controllers) ? controllers : []).filter((c) => c && typeof c.onSeek === 'function' && typeof c.seek === 'function');
+        const videos = Array.isArray(opts.videos) ? opts.videos : [];
+        const toleranceMs = Number.isFinite(Number(opts.toleranceMs)) ? Math.max(0, Number(opts.toleranceMs)) : 350;
+        const report = typeof opts.onSync === 'function' ? opts.onSync : null;
+        let syncing = false;
+        const offs = [];
+        const videoOffs = [];
+        function apply(source, at, how) {
+            if (syncing || !Number.isFinite(Number(at))) return;
+            syncing = true;
+            try {
+                for (const m of members) if (m !== source) m.seek(Number(at), 'group');
+                if (report) { try { report(Number(at), how, source); } catch { /* a host hook must not break alignment */ } }
+            } finally { syncing = false; }
+        }
+        for (const c of members) offs.push(c.onSeek((at, how) => apply(c, at, how)));
+        function bindVideo(video, ctrl) {
+            if (!video || typeof video.addEventListener !== 'function' || typeof ctrl.position !== 'function') return;
+            const onPlay = () => {
+                if (syncing) return;
+                syncing = true;
+                try {
+                    const at = ctrl.position();
+                    for (let i = 0; i < members.length; i += 1) {
+                        if (members[i] === ctrl) continue;
+                        members[i].seek(at, 'group');
+                        const v = videos[i];
+                        if (v && typeof v.play === 'function' && v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+                    }
+                } finally { syncing = false; }
+                if (video.paused && typeof video.play === 'function') { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
+            };
+            const onPause = () => {
+                if (syncing) return;
+                syncing = true;
+                try { for (const v of videos) if (v && v !== video && typeof v.pause === 'function' && !v.paused) v.pause(); }
+                finally { syncing = false; }
+            };
+            video.addEventListener('play', onPlay);
+            video.addEventListener('pause', onPause);
+            videoOffs.push(() => { video.removeEventListener('play', onPlay); video.removeEventListener('pause', onPause); });
+        }
+        if (videos.length) for (let i = 0; i < members.length; i += 1) if (videos[i]) bindVideo(videos[i], members[i]);
+        function syncSeek(at, how = 'group') {
+            if (syncing || !Number.isFinite(Number(at))) return;
+            syncing = true;
+            try {
+                for (const m of members) m.seek(Number(at), how);
+                if (report) { try { report(Number(at), how, null); } catch { /* host hook */ } }
+            } finally { syncing = false; }
+        }
+        function align() {
+            if (!members.length) return null;
+            const base = members[0].position();
+            for (let i = 1; i < members.length; i += 1) {
+                const m = members[i];
+                if (Math.abs(m.position() - base) <= toleranceMs) continue;
+                syncing = true;
+                try { m.seek(base, 'drift'); } finally { syncing = false; }
+            }
+            return base;
+        }
+        return {
+            members,
+            position: () => (members.length && typeof members[0].position === 'function' ? members[0].position() : null),
+            seek: syncSeek,
+            align,
+            destroy() { for (const off of offs) { try { off(); } catch { /* */ } } for (const off of videoOffs) { try { off(); } catch { /* */ } } offs.length = 0; videoOffs.length = 0; },
+        };
+    }
+
     const api = {
-        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, stepPlayable, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        create, syncGroup, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, stepPlayable, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;
