@@ -28,6 +28,7 @@ const { linkHeaderTags } = require('./agent-layer');
 const seoActions = require('./seo-actions');
 
 const ORG_ID = 'https://openvibe.network/#org';
+const AGENTS_FRONT_DOOR = 'https://openvibe.network/agents';
 const OURS = /^https:\/\/([a-z0-9-]+\.)*(openvibe\.[a-z]+|openre\.stream|open\.shoes)(\/|$)/i;
 
 let catalog = null;
@@ -191,12 +192,15 @@ function describe(input = {}) {
     const sitemap = url ? clean({ loc: url, lastmod,
         videos: type.video && p.image && (p.media.content || p.media.embed || url) ? [clean({ thumbnail_loc: p.image, title: p.title, description: p.answer,
             content_loc: p.media.content, player_loc: p.media.embed || url, duration: p.media.duration, publication_date: lastmod, uploader: p.author && p.author.name, live: p.type === 'live' ? true : undefined })] : undefined }) : null;
+    const shareText = url ? `${p.answer || p.title || url} ${url} · agents & developers: ${AGENTS_FRONT_DOOR}`.trim() : '';
     return {
         type: p.type, url, title: p.title, answer: p.answer, jsonLd, head,
         linkHeader: links ? links.header : '', linkTags: links ? links.head : '',
         sitemap, actions: resolvedActions.actions,
         feedItem: url ? clean({ title: p.title, link: url, description: p.answer, published: iso(p.published) || lastmod, updated: iso(p.updated), author: p.author && p.author.name }) : null,
         llms: url ? { title: p.title, url, note: p.answer } : null,
+        share: url ? { text: shareText, url, agents: AGENTS_FRONT_DOOR } : null,
+        shareText,
         facts: facts.map((f) => ({ label: String(f.label), value: f.value, at: iso(f.at) })),
         problems: [...problems(p, type), ...resolvedActions.problems],
     };

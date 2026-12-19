@@ -26,6 +26,11 @@ assert.ok(xml.includes('<video:live>yes</video:live>') && xml.includes('<video:u
 assert.equal(live.feedItem.link, 'https://openvibe.live/@alex');
 assert.deepEqual(live.llms, { title: 'Alex is live: building a robot', url: 'https://openvibe.live/@alex', note: 'Alex is live now, building a small robot and taking questions in chat.' });
 assert.deepEqual(live.facts, [{ label: 'Watching now', value: 12, at: '2026-12-17T07:30:00.000Z' }]);
+assert.ok(live.share && live.share.url === live.url && live.share.agents === 'https://openvibe.network/agents');
+assert.ok(live.share.text.includes(live.answer) && live.share.text.includes(live.url) && live.share.text.includes('https://openvibe.network/agents'), 'share text carries the answer, canonical URL and the network front door');
+assert.equal(live.shareText, live.share.text);
+const untitled = describe({ type: 'item', site: 'live', path: '/x', answer: '', title: 'A page without an answer' });
+assert.ok(untitled.share && untitled.share.text.includes(untitled.title) && untitled.share.text.includes('https://openvibe.network/agents'), 'share text falls back to the title');
 
 // The rules: each type's needs, the answer's length and plainness, internal words, our own canonical, dated facts.
 const bad = describe({ type: 'live', url: 'http://example.com/x', title: 'X',
@@ -48,6 +53,7 @@ const failures = TYPES.map((type) => {
     if (d.problems.length) wrong.push(`problems ${JSON.stringify(d.problems)}`);
     if (!(d.jsonLd.length >= 1 && d.jsonLd.every((x) => x['@context'] === 'https://schema.org'))) wrong.push('no JSON-LD');
     if (!(d.head.includes('application/ld+json') && d.head.includes('rel="canonical"'))) wrong.push('head incomplete');
+    if (!(d.share && d.share.text.includes(d.url) && d.share.text.includes('https://openvibe.network/agents'))) wrong.push('share text incomplete');
     return wrong.length ? `${type}: ${wrong.join('; ')}` : null;
 }).filter(Boolean);
 assert.deepEqual(failures, [], 'every type renders cleanly');
