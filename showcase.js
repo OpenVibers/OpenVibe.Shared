@@ -606,7 +606,11 @@ function apps({ id: sid, title = '', lede = '', groups = null, items = null, mor
     // 4.427.0 (Codex's note #715): a name takes two lines rather than an ellipsis ("OpenRestr…" at 390 px), and breaks
     // where a reader would: after a dot and at a capital inside a word (Open·Restream, OpenVibe.·Network).
     const nameBreaks = (name) => esc(name).replace(/([a-z])(?=[A-Z])/g, '$1<wbr>').replace(/\.(?=[A-Za-z])/g, '.<wbr>');
-    const tile = (x) => `<li><a href="${esc(safeHref(x.href))}">${glyph(x)}<span class="sc-app-t"><b>${nameBreaks(x.name)}</b>${x.text ? `<small>${esc(x.text)}</small>` : ''}</span></a></li>`;
+    // 4.47x (the owner, 12-19, on the home's "61 sites" groups: "drop the prefixed open vibe dot and … make it look more
+    // like apps"): a tile is named like an app, "Live", "Stream"; the full name stays in its words for readers and search
+    // (the hidden line, and the link's title).
+    const appName = (name) => String(name).replace(/^OpenVibe\.(?=\S)/, '');
+    const tile = (x) => `<li><a href="${esc(safeHref(x.href))}"${appName(x.name) !== x.name ? ` title="${esc(x.name)}"` : ''}>${glyph(x)}<span class="sc-app-t"><b>${nameBreaks(appName(x.name))}</b>${x.text ? `<small>${esc(x.text)}</small>` : ''}</span></a></li>`;
     // Six or nine are three a row (4.46.1): four columns left one tile alone on the last row.
     const cols = (n) => (n >= 2 && n <= 4 ? n : n % 4 === 0 ? 4 : n % 3 === 0 ? 3 : 0);
     const body = sets.map((g) => `${g.name ? `<h3 class="sc-apps-group">${esc(g.name)}</h3>` : ''}<ul class="sc-apps${cols(g.items.length) ? ` sc-apps--c${cols(g.items.length)}` : ''}">${g.items.map(tile).join('')}</ul>`).join('');
@@ -891,12 +895,12 @@ a.sc-stat:hover{border-color:var(--accent,#3b82f6)}
 /* apps(): a launcher. Phones: icon tiles, name under the icon; from 600 px: rows with a one-line tagline. */
 .sc-apps-group{margin:18px 0 8px;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-secondary,#96a7c2)}
 .sc-apps-sec .sc-apps-group:first-of-type{margin-top:6px}
-.sc-apps{list-style:none;margin:0;padding:0;display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}
+.sc-apps{list-style:none;margin:0;padding:0;display:grid;gap:10px 6px;grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}
 .sc-apps a{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:44px;padding:10px 4px;border-radius:14px;color:inherit;text-decoration:none;text-align:center;transition:background .15s}
 .sc-apps a:hover,.sc-apps a:focus-visible{background:color-mix(in srgb,var(--accent,#3b82f6) 10%,transparent);outline:0}
 .sc-apps a:focus-visible{box-shadow:0 0 0 2px var(--accent,#3b82f6)}
 .sc-app-t{min-width:0;max-width:100%}
-.sc-apps b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;font-size:13px;font-weight:700;line-height:1.2}
+.sc-apps b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;font-size:13px;font-weight:650;line-height:1.2;letter-spacing:-.01em;color:color-mix(in srgb,var(--text-primary,#e6edf7) 92%,transparent)}
 .sc-apps small{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sc-apps-more{margin:14px 0 0;font-weight:700}
 .sc-apps-more a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent-light,#60a5fa);text-decoration:none}
