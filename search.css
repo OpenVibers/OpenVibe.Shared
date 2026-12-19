@@ -581,6 +581,10 @@ html[data-ov-motion=off] .ovs-send, html[data-ov-motion=off] .ovs-mic.is-on { an
 .ovs .ovs-bar { max-height: 96px; transition: max-height .3s cubic-bezier(.2, .9, .25, 1), opacity .22s ease, margin .3s cubic-bezier(.2, .9, .25, 1), padding .3s cubic-bezier(.2, .9, .25, 1), visibility 0s; }
 .ovs.ovs-bar-tucked .ovs-bar { max-height: 0; opacity: 0; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0; padding-bottom: 0; border-width: 0; overflow: hidden; pointer-events: none; visibility: hidden;
   transition: max-height .26s cubic-bezier(.4, 0, .6, 1), opacity .16s ease, margin .26s ease, padding .26s ease, visibility 0s .26s; }
+/* When the field is tucked, keep its Close beside the doors. The anchored phone
+   sheet already reserves room for its own close orb below. */
+.ovs-bar-tucked .ovs-starttabs { padding-inline-end: 58px; }
+.ovs-panel > .ovs-x { position: absolute; z-index: 2; inset-block-start: 4px; inset-inline-end: 10px; width: 40px; height: 40px; }
 html[data-ov-motion=off] .ovs .ovs-bar { transition: none; }
 .ovs-bar.is-revealed { animation: ovs-bar-in .26s cubic-bezier(.2,.8,.2,1) both; transform-origin: top center; }
 @keyframes ovs-bar-in { from { opacity: 0; transform: translateY(calc(-10px * var(--ov-move, 1))) scaleY(.9); } to { opacity: 1; transform: none; } }
