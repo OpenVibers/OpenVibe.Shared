@@ -81,6 +81,9 @@ assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile:
     const p = text('privacy', chat);
     assert.match(p, /The public chat archive\n/, 'chat privacy carries the archive section');
     assert.match(p, /search engines will index/, 'indexing is stated as launch-conditional, not live');
+    assert.match(p, /accounts by their current display name/, 'account names are current, not as-sent');
+    assert.doesNotMatch(p, /under the name chat showed/, 'no as-sent name promise');
+    assert.match(p, /permalink then answers not-found, while the day page stays, without the message/, 'removal semantics distinguished per surface');
     assert.doesNotMatch(p, /and stream chat/, 'stream chat is not claimed (excluded until Live confirms publicity)');
     assert.match(p, /Stream channel chat is not included until Live can confirm/, 'the stream-chat exclusion is stated');
     assert.match(p, /follows whether the room is public now, not when each message was sent/, 'current-visibility semantics are stated, not retroactive protection');
@@ -96,6 +99,7 @@ assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile:
     assert.match(pn, /Public chat, archived by OpenVibe\.Chat\n/, 'network privacy links the archive briefly');
     assert.match(pn, /Show my public chat messages in the public archive/, 'network names the same switch');
     assert.match(pn, /when it launches/, 'network copy is launch-conditional too');
+    assert.doesNotMatch(pn, /indexed by search engines/, 'network promises only our own archive, not engine behaviour');
     assert.strictEqual(legal.build('privacy', net).updated, '2026-12-18', 'network date moves too');
     const live = { id: 'live', host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' };
     assert.doesNotMatch(text('privacy', live), /The public chat archive|Show my public chat messages/, 'other sites claim no chat archive');
