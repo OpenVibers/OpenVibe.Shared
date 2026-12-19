@@ -1,0 +1,74 @@
+'use strict';
+// ov-terms.js (plan-link-graph-1218 piece 1; the owner, 12-18: "links like this … Connect … actually link to the site
+// that it's on, or Mac and Linux installer link to a relevant installer, or Tailscale Funnel or Cloudflare Tunnel would
+// link to a wiki article on openvibe"): the linker every site runs over its content.
+const assert = require('assert');
+const T = require('../ov-terms');
+
+const terms = [
+    { id: 'connect', label: 'OpenVibe Connect', aliases: ['Connect'], url: 'https://connect.openvibe.link/', summary: 'Your computer, on the web, privately', site: 'connect' },
+    { id: 'link-install', label: 'the Link installer', aliases: ['Mac and Linux installer', 'Windows installer'], url: 'https://openvibe.link/install', summary: 'Install OpenVibe Link' },
+    { id: 'tailscale-funnel', label: 'Tailscale Funnel', url: 'https://openvibe.wiki/glossary/tailscale-funnel', kind: 'concept', sameAs: 'https://www.wikidata.org/wiki/Q0' },
+    { id: 'cloudflare-tunnel', label: 'Cloudflare Tunnel', url: 'https://openvibe.wiki/glossary/cloudflare-tunnel', kind: 'concept' },
+    { id: 'live', label: 'OpenVibe.Live', aliases: ['OpenVibe Live', 'Live'], url: 'https://openvibe.live/', summary: 'Go live from your browser' },
+    { id: 'link', label: 'OpenVibe Link', aliases: ['the Link app'], url: 'https://openvibe.link/', summary: 'Your machines, connected' },
+    { id: 'bad', label: 'Bad', url: 'javascript:alert(1)' },
+];
+const m = T.compile(terms, { version: 'v1' });
+assert.strictEqual(m.size, 6, 'a term with an unsafe URL is dropped');
+assert.strictEqual(m.version, 'v1');
+
+// The blog post's own paragraph.
+const para = '<p>And Connect, the “local network tunneling” in the report, works like Tailscale Funnel or Cloudflare Tunnel: you choose which service to publish. The Mac and Linux installer refuses anything that doesn’t match.</p>';
+let r = T.linkHtml(para, { matcher: m, density: 0 });
+assert.match(r.html, /And <a class="ov-term" href="https:\/\/connect\.openvibe\.link\/" data-ov-term="connect" data-ov-tip="OpenVibe Connect" data-ov-tip-sub="Your computer, on the web, privately">Connect<\/a>, the/);
+assert.match(r.html, /<a class="ov-term" href="https:\/\/openvibe\.wiki\/glossary\/tailscale-funnel"[^>]*>Tailscale Funnel<\/a>/);
+assert.match(r.html, /<a class="ov-term" href="https:\/\/openvibe\.wiki\/glossary\/cloudflare-tunnel"[^>]*>Cloudflare Tunnel<\/a>/);
+assert.match(r.html, /The <a class="ov-term" href="https:\/\/openvibe\.link\/install"[^>]*>Mac and Linux installer<\/a> refuses/);
+assert.deepStrictEqual(r.mentions.map((t) => t.id), ['connect', 'tailscale-funnel', 'cloudflare-tunnel', 'link-install']);
+assert.deepStrictEqual(T.jsonLd(r.mentions)[1], { '@type': 'DefinedTerm', name: 'Tailscale Funnel', url: 'https://openvibe.wiki/glossary/tailscale-funnel', sameAs: 'https://www.wikidata.org/wiki/Q0' });
+
+// One-word aliases: their own capitals only, never the first word of a sentence; longer aliases any case.
+r = T.linkHtml('<p>Live streams are fun. I connect to it. We stream on Live every night. Try openvibe live too.</p>', { matcher: m, density: 0 });
+assert.ok(!/>Live<\/a> streams/.test(r.html), 'a sentence-opening "Live" is a word, not the site');
+assert.ok(!/>connect<\/a>/.test(r.html), 'lower-case "connect" is a verb');
+assert.match(r.html, /stream on <a class="ov-term" href="https:\/\/openvibe\.live\/"[^>]*>Live<\/a> every/);
+assert.ok(!/openvibe live<\/a>/.test(r.html), 'a term links once per section');
+
+// Never inside links, code, headings or quotes; the first mention per section; a new <h2> starts a new section.
+r = T.linkHtml('<h2>Connect</h2><blockquote><p>Cloudflare Tunnel is scary</p></blockquote><p>So <a href="/x">Cloudflare Tunnel</a> and <code>Cloudflare Tunnel</code>. Then Cloudflare Tunnel and Cloudflare Tunnel.</p><h2>Next</h2><p>Again Cloudflare Tunnel.</p>',
+    { matcher: m, density: 0 });
+assert.ok(!/<h2><a/.test(r.html) && /<blockquote><p>Cloudflare Tunnel is scary<\/p><\/blockquote>/.test(r.html), 'headings and quotes stay as written');
+assert.match(r.html, /<a href="\/x">Cloudflare Tunnel<\/a> and <code>Cloudflare Tunnel<\/code>\. Then <a class="ov-term"[^>]*>Cloudflare Tunnel<\/a> and Cloudflare Tunnel\./);
+assert.match(r.html, /Again <a class="ov-term"[^>]*>Cloudflare Tunnel<\/a>\./, 'the next section links it again');
+
+// Density: at most one link per N words; the page's own subject is never linked; data-ov-noterms opts out.
+r = T.linkHtml('<p>Tailscale Funnel and Cloudflare Tunnel side by side.</p>', { matcher: m, density: 60 });
+assert.strictEqual((r.html.match(/class="ov-term"/g) || []).length, 1, 'one link in a short paragraph at density 60');
+r = T.linkHtml('<p>OpenVibe Connect shares a port.</p>', { matcher: m, density: 0, self: 'https://connect.openvibe.link' });
+assert.ok(!/ov-term/.test(r.html), 'Connect is not linked on its own page');
+r = T.linkHtml('<div data-ov-noterms><p>Cloudflare Tunnel</p></div><p>Cloudflare Tunnel</p>', { matcher: m, density: 0 });
+assert.strictEqual((r.html.match(/class="ov-term"/g) || []).length, 1);
+
+// Longest match wins; escaping; entities untouched; text outside tags unchanged.
+r = T.linkHtml('<p>Get the Link app &amp; OpenVibe Link.</p>', { matcher: m, density: 0 });
+assert.match(r.html, /Get <a class="ov-term" href="https:\/\/openvibe\.link\/"[^>]*>the Link app<\/a> &amp; OpenVibe Link\./);
+const evil = T.compile([{ id: 'x', label: 'Foo', url: 'https://openvibe.wiki/x', summary: '"><script>alert(1)</script>' }]);
+r = T.linkHtml('<p>A Foo here.</p>', { matcher: evil, density: 0 });
+assert.ok(!/<script>/.test(r.html) && /data-ov-tip-sub="&quot;&gt;&lt;script&gt;/.test(r.html), 'summaries are escaped');
+
+// Chat lines: spans, each term once.
+const spans = T.linkText('try Connect or Cloudflare Tunnel, then Connect again', { matcher: m });
+assert.deepStrictEqual(spans.map((s) => [s.text, s.term && s.term.id]), [['try ', undefined], ['Connect', 'connect'], [' or ', undefined], ['Cloudflare Tunnel', 'cloudflare-tunnel'], [', then Connect again', undefined]]);
+
+// Speed: 5,000 terms over a long post.
+const many = Array.from({ length: 5000 }, (_, i) => ({ id: `t${i}`, label: `Gadget Number ${i}`, url: `https://openvibe.wiki/g/${i}` }));
+const big = T.compile(many.concat(terms));
+const post = '<p>' + 'Connect works like Cloudflare Tunnel and Gadget Number 42 does too. '.repeat(400) + '</p>';
+const t0 = process.hrtime.bigint();
+r = T.linkHtml(post, { matcher: big });
+const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+assert.ok(ms < 60, `a 5,000-word post with 5,000 terms links in ${ms.toFixed(1)} ms`);
+assert.ok(r.mentions.length >= 2);
+
+console.log(`ov-terms: links our terms once per section, by the rules; quotes and code untouched; 5k terms over a long post in ${ms.toFixed(1)} ms`);
