@@ -40,7 +40,10 @@ assert.match(html, /Read the code:/);
 assert.match(text, /composer camera.*dictate a message.*speak a search.*talk to Vibe.*short recording to OpenVibe for transcription/);
 assert.match(text, /named sandbox.*tools and sign-ins you choose to save.*person who operates that computer could still look inside/);
 assert.match(text, /Files sent to the job, configured mounts and sign-ins saved in the requester's named sandbox/);
-assert.match(text, /If you haven't saved a choice, this starts on for your own agents.*This does not lend your connection to anyone else/);
+// 12-18 (the owner: "running locally should be the default option, and it shouldn't also sound scary"): said as the
+// normal thing it is, with the alternatives, and still honest that it is the default and lends nothing.
+assert.match(text, /Your agents browse from home\. Like any other app on your computer.*the starting point if you haven't picked something else.*never lends your connection to anyone else.*OpenVibe's servers, an official node/);
+assert.doesNotMatch(text, /Your agents use your own internet On by default/);
 assert.match(text, /Borrowing a community machine and lending yours are separate choices\. Lending starts off/);
 assert.match(text, /aggregate traffic from our server logs/);
 assert.doesNotMatch(text, /fewer "are you a robot\?"|every request OpenVibe|Nothing of yours to write to|none of your sign-ins or keys/);
