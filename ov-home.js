@@ -636,7 +636,7 @@
                 const top = h('span', 'ovh-htop');
                 const name = h('b', '', x.title); name.title = x.title;
                 const whenBox = h('small', 'ovh-when');
-                const when = h('span', '', ago(x.at) || '');
+                const when = h('span', ''); { const te = timeEl(x.at, ago); if (te) when.append(te); }
                 if (x.at) { when.dataset.at = x.at; when.dataset.pre = ''; }   // search.js keeps the times current
                 whenBox.append(when);
                 top.append(name, whenBox);
@@ -1614,7 +1614,7 @@
                         const row = h('div', 'ovh-entry');
                         const ic = h('span', 'ovh-ic'); ic.append(siteIcon('live', 26));
                         const txt = h('span', 'ovh-entry-txt'); txt.append(h('b', '', 'Went live recently'));
-                        lives = h('span', 'ovh-lives'); txt.append(lives, h('small', '', ago(x.occurred_at || x.at)));
+                        lives = h('span', 'ovh-lives'); { const sm = h('small', ''); const te = timeEl(x.occurred_at || x.at, ago); if (te) sm.append(te); txt.append(lives, sm); }
                         row.append(ic, txt); list.append(row);
                     }
                     if (lives.childNodes.length < 8) { const a = h('a', '', m[1]); a.href = safe(x.url); a.title = m[2] || ''; lives.append(a); }
@@ -1690,6 +1690,35 @@
         // Today: how long ago; before that, the day and the time (it used to print a bare time, as if it were today's).
         return Date.now() - t < 12 * 3600000 ? ago(iso) : tf(t, 'day');
     };
+    // 4.47x (the owner, 12-19, circling "now" and "10 min ago": "Make timestamp update live and add nice tooltips"): a
+    // card's time is a <time> the page keeps true ("now" becomes "1 min ago" with the card still open) and its tooltip
+    // (ov-tip) is the whole moment in the reader's own zone. One ticker for the page, resting in a hidden tab.
+    const timeEl = (iso, fmt = when) => {
+        const words = fmt(iso); if (!words) return '';
+        const v = String(iso || ''); const ms = Date.parse(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(v) ? `${v.replace(' ', 'T')}Z` : v);
+        const t = h('time', 'ovh-ago', words);
+        if (Number.isFinite(ms)) {
+            t.dateTime = new Date(ms).toISOString();
+            t.setAttribute('data-ov-tip', new Date(ms).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }));
+        }
+        if (fmt === ago) t.dataset.f = 'ago';
+        tickTimes();
+        return t;
+    };
+    let timesTicking = false;
+    function tickTimes() {
+        if (timesTicking || typeof document === 'undefined') return;
+        timesTicking = true;
+        const run = () => {
+            if (document.hidden) return;
+            document.querySelectorAll('time.ovh-ago[datetime]').forEach((t) => {
+                const w = (t.dataset.f === 'ago' ? ago : when)(t.dateTime);
+                if (w && t.textContent !== w) t.textContent = w;
+            });
+        };
+        setInterval(run, 30000);
+        document.addEventListener('visibilitychange', run);
+    }
     // When an event starts: the card's starts_at (the Network sends it), else Today's "Starts 2026-11-12 18:00 UTC" at the
     // head of its words. 4.341.0: an event with a description ("Starts … UTC · Bring snacks") kept the UTC line and lost its
     // date tile, since only the bare line was read; now the start is the reader's own time and the rest stays.
@@ -2059,7 +2088,7 @@
             if (av) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = av; img.onerror = () => { img.remove(); face.textContent = name.charAt(0).toUpperCase(); }; face.append(img); }
             else face.textContent = name.charAt(0).toUpperCase();
             const body = h('div', 'ovfd-cm-b');
-            const top = h('div', 'ovfd-cm-top'); top.append(h('b', '', name), h('small', '', ago(m.created_at)));
+            const top = h('div', 'ovfd-cm-top'); { const sm = h('small', ''); const te = timeEl(m.created_at, ago); if (te) sm.append(te); top.append(h('b', '', name), sm); }
             const text = h('p', 'ovfd-cm-t', m.deleted ? 'Deleted' : String(m.message || '').slice(0, 10000));
             if (m.deleted) text.classList.add('is-gone');
             const acts = h('div', 'ovfd-cm-acts');
@@ -2300,7 +2329,7 @@
         if (kind === 'update' && !(c.media && safe(c.media.thumb))) {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
-            const sm = h('small', ''); joinMeta(sm, [brandOf(c), ago(c.at)]);
+            const sm = h('small', ''); joinMeta(sm, [brandOf(c), timeEl(c.at, ago)]);
             const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), sm);
             a.append(ic, t); return withTalk(a, c, url, o, kind);
         }
@@ -2315,6 +2344,7 @@
         else { face.textContent = String(c.actor.name || '?').charAt(0).toUpperCase(); inkFace(face); }
         const who = h('span', 'ovfd-who');
         const meta = h('small', '');
+        let lifted = '';
         if (kind === 'rundown') {
             // 4.223.0 (the owner, 11-12: "the rundown should look visually distinct versus the live feeds"): its own face and
             // name, whom it is about, and its picture marked as the Rundown's.
@@ -2323,12 +2353,12 @@
             const about = (c.subject && typeof c.subject === 'object' && c.subject.name ? String(c.subject.name) : '') || (c.actor && c.actor.name && !/^system$/i.test(String(c.actor.name)) ? String(c.actor.name) : '')
                 || (/^Rundown:\s*([^:]{1,40}?)\s*(?:prep|:)/i.exec(String(c.title || '')) || [])[1] || '';
             who.append(h('b', '', 'The Rundown'));
-            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), about ? `about ${about}` : 'from today’s streams', when(c.at)]);
+            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), about ? `about ${about}` : 'from today’s streams', timeEl(c.at)]);
             a.classList.add('ovfd-k-rundown');
         } else if (personOf(c)) {
             const p = personOf(c);
             who.append(nameOf(c, p, o));
-            joinMeta(meta, [brandOf(c), when(c.at)]);
+            joinMeta(meta, [brandOf(c), timeEl(c.at)]);
         } else {
             // Nobody behind it (a site's own card, or a picture whose author the feed does not know yet): the site's name,
             // then what it is and when, never "Community · Community".
@@ -2341,8 +2371,15 @@
             // 12-12 (the owner circling "Community / OpenVibe.Community · Post · 10 h ago"): the bold name is the site's,
             // so the line under it says what and when, not the site again. 4.456.0: that name is the site's brand.
             const siteNamed = named && named === String(c.site_name || '').trim().toLowerCase();
-            if (siteNamed) { const bt = brandOf(c, { mark: false }); bt.classList.add('ovfd-brand-title'); who.replaceChildren(bt); }
-            joinMeta(meta, [siteNamed ? '' : brandOf(c, { mark: false }), what, when(c.at)]);
+            // 4.47x (the owner, 12-19: the Deals card put "OpenVibe.Deals" first and its time left of the badge, the Report
+            // card its title first and the site after it: "make it all consistent throughout each feed item"): every card
+            // says what it is first, then the site (its chip), the time and the site's live line, in that order. A site's
+            // own card lifts its headline ("34 new deals this hour") into the first line; it is not said twice below.
+            if (siteNamed && String(c.title || '').trim()) { lifted = String(c.title).trim().slice(0, 160); who.replaceChildren(h('b', '', lifted)); }
+            else if (siteNamed) { const bt = brandOf(c, { mark: false }); bt.classList.add('ovfd-brand-title'); who.replaceChildren(bt); }
+            // "3 people joined today" counts accounts: OpenVibe.Report keeps those numbers, so its chip says where they live.
+            const brandC = kind === 'member' ? { ...c, site: 'report', url: 'https://openvibe.report/' } : c;
+            joinMeta(meta, [siteNamed && !lifted ? '' : brandOf(brandC, { mark: false }), what, timeEl(c.at)]);
             // The site's live line ("79 new deals today") lands here once the feed has it (siteLines, plan §AB.46).
             if (SITE_ID.test(String(c.site || ''))) meta.setAttribute('data-ovfd-site', String(c.site));
         }
@@ -2395,7 +2432,7 @@
         if (kind === 'post' && /^Status:\s*/.test(title) && c.text && String(c.text).startsWith(title.replace(/^Status:\s*/, '').replace(/…$/, '').slice(0, 40))) title = '';
         if (kind === 'live' || kind === 'stream') title = title.replace(/^.{1,60}? went live:?\s*/i, '') || title;
         if (kind === 'rundown') title = title.replace(/^Rundown:\s*/i, '') || title;
-        if (title) a.append(h('b', 'ovfd-title', title.slice(0, 200)));
+        if (title && title.trim().slice(0, 160) !== lifted) a.append(h('b', 'ovfd-title', title.slice(0, 200)));
         if (reel && reel.same && reel.same !== title) a.append(h('small', 'ovfd-reel-same', reel.same.slice(0, 120)));
         if (kind === 'report') { const st = statOf(c); if (st) a.append(st); }
         // A card without a person says its text in the line under its name already (not twice).
@@ -2589,7 +2626,7 @@
         const face = h('span', 'ovfd-face is-site'); face.append(appFace(first.site || 'ov'));
         const who = h('span', 'ovfd-who');
         who.append(h('b', '', `${items.length} updates`));
-        const meta = h('small', ''); joinMeta(meta, [brandOf(first, { mark: false }), when(first.at)]);
+        const meta = h('small', ''); joinMeta(meta, [brandOf(first, { mark: false }), timeEl(first.at)]);
         who.append(meta); head.append(face, who); box.append(head);
         const ol = h('ol', 'ovfd-ups');
         items.forEach((x, i) => {
