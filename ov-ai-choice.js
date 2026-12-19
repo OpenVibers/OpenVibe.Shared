@@ -41,7 +41,8 @@
             const same = (a, b) => a && b && a.model === b.model && a.source === b.source && a.machine === b.machine;
             const slim = (row) => ({ model: row.model, source: row.source, ...(row.machine ? { machine: row.machine } : {}) });
             const isPicked = (row) => (compare ? picked.some((p) => same(p, row)) : same(selected, row));
-            const nameOf = (c) => { const all = data ? [...(data.options.openvibe || []), ...(data.options.keys || []), ...(data.options.machines || [])] : []; const r = all.find((x) => same(x, c)); return (r && (r.name || r.model)) || (c && (c.name || c.model)) || ''; };
+            const mode = (c) => c && c.source === 'openvibe' && (c.model === 'openvibe/auto' ? 'Auto' : c.model === 'openvibe/cheapest' ? 'Cheapest' : null);
+            const nameOf = (c) => { const all = data ? [...(data.options.openvibe || []), ...(data.options.keys || []), ...(data.options.machines || [])] : []; const r = all.find((x) => same(x, c)); return mode(c) || (r && (r.name || r.model)) || (c && (c.name || c.model)) || ''; };
 
             function mark(model) {
                 // The server render carries one template per maker. A page that placed the chip by hand has none: the
@@ -75,7 +76,19 @@
                 const response = await fetch(`${host.dataset.endpoint}?task=${encodeURIComponent(host.dataset.task)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
                 const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error || 'Models are unavailable. Try again.');
                 data = body; data.options = data.options || {};
-                if (!selected && data.choice) selected = slim(data.choice);
+                // A dynamic choice can have a concrete catalogue example in choice. Never turn that
+                // example into a pin on Save. A choice already made on this page wins on every reload.
+                const current = data.picked || data.choice;
+                if (!selected && current) selected = slim(current);
+                data.recommended = data.recommended_pick || data.recommended || current;
+                // Some endpoints list only concrete models. Include the selected/recommended modes
+                // once so their checkmark and recommendation don't move to the example model.
+                const models = data.options.openvibe || [];
+                // A legacy zero is a placeholder, not a free offer or a reason to rank Auto cheapest.
+                for (const row of models) if (mode(row)) row.price_estimate_usd = null;
+                if (models.length) for (const c of [selected, current, data.recommended]) {
+                    if (mode(c) && !models.some((row) => same(c, row))) models.unshift({ ...slim(c), name: mode(c) });
+                }
                 if (compare && !picked.length && selected) picked = [selected];
                 paintChip();
                 return body;
@@ -97,7 +110,7 @@
                     // 4.452.0: what it costs and how fast it answers as two small pills; a speed nobody measured is not
                     // said at all (it was "Speed not measured" on most rows).
                     const detail = el('small', 'ov-ai-meta');
-                    const cost = row.price_estimate_usd == null ? null : row.price_estimate_usd === 0 ? (row.source === 'openvibe' ? 'Free' : 'Your capacity') : `$${row.price_estimate_usd.toFixed(4)} a run`;
+                    const cost = mode(row) ? 'Price varies' : row.price_estimate_usd == null ? null : row.price_estimate_usd === 0 ? (row.source === 'openvibe' ? 'Free' : 'Your capacity') : `$${row.price_estimate_usd.toFixed(4)} a run`;
                     detail.append(el('span', cost ? 'ov-ai-pill' : 'ov-ai-pill ov-ai-pill--quiet', cost || 'Price not measured'));
                     if (row.speed_ms) detail.append(el('span', 'ov-ai-pill', `~${Math.max(1, Math.round(row.speed_ms / 1000))} s`));
                     if (row.machine_name) detail.append(el('span', 'ov-ai-pill', row.machine_name));
@@ -128,11 +141,12 @@
                 if (sources.includes('machines')) rows(content, 'Your machines', data.options.machines || [], 'Connect a computer with OpenVibe Link.');
                 if (data.adult && sources.includes('openvibe')) rows(content, 'Uncensored 18+', all.filter((x) => x.adult));
                 if (!content.children.length) content.append(el('p', 'ov-ai-muted ov-ai-none', 'Nothing matches that.'));
-                // The count beside the title: every model the page can run, or how many of them match the search.
+                // A routing mode adds a choice, not another model.
                 if (total) {
                     const all2 = [...(sources.includes('openvibe') ? (data.options.openvibe || []).filter((x) => !x.adult || data.adult) : []), ...(sources.includes('keys') ? data.options.keys || [] : []), ...(sources.includes('machines') ? data.options.machines || [] : [])];
                     const shown = all2.filter(matches).length;
-                    total.textContent = query ? `${shown} of ${all2.length}` : `${all2.length} model${all2.length === 1 ? '' : 's'}`;
+                    const noun = all2.some(mode) ? 'choice' : 'model';
+                    total.textContent = query ? `${shown} of ${all2.length}` : `${all2.length} ${noun}${all2.length === 1 ? '' : 's'}`;
                 }
                 content.scrollTop = scrollTop;
                 drawFooter();
