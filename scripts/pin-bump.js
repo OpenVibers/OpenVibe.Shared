@@ -124,30 +124,49 @@ function stalePins(dir, library, tag) {
 }
 
 /**
- * The newest OpenVibe.Shared main commit that changed .github/workflows. The reusable security workflow is pinned
- * by commit, not by release, so this is the commit every repository's security.yml@<sha> should name.
+ * The newest OpenVibe.Shared main commit that changed .github/workflows/security.yml, the one workflow the repositories
+ * pin (it checks out only the calling repository). It used to be the newest commit under .github/workflows, so every CI
+ * change to Shared's own workflows (Chrome lanes, macOS) opened a pin PR in every repository for a file that had not
+ * changed: the review closed them by the dozen (12-18).
  */
 function latestWorkflowSha() {
-    const sha = run('gh', ['api', `repos/${ORG}/${SHARED}/commits?path=.github/workflows&sha=main&per_page=1`, '--jq', '.[0].sha']);
+    const sha = run('gh', ['api', `repos/${ORG}/${SHARED}/commits?path=.github/workflows/security.yml&sha=main&per_page=1`, '--jq', '.[0].sha']);
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not resolve the newest ${SHARED} workflow commit (got "${sha}")`);
     return sha;
 }
 
-/** Tracked workflow files that pin the Shared security workflow at a commit other than `sha`, with the commits they name. */
-function staleSecurityPins(dir, sha) {
+/**
+ * Is `pinned` the same security.yml as `sha`? It is when it is `sha` or a later main commit (sha is the newest commit
+ * that changed the file). A repository pinned to such a commit is current: moving it back would change nothing it runs.
+ * Asked of GitHub once per commit; without an answer the pin counts as stale, as before.
+ */
+const sameWorkflow = new Map();
+function atOrAfter(sha, pinned, compare = (base, head) => run('gh', ['api', `repos/${ORG}/${SHARED}/compare/${base}...${head}`, '--jq', '.status'])) {
+    if (pinned === sha) return true;
+    const key = `${sha}..${pinned}`;
+    if (!sameWorkflow.has(key)) {
+        let status = '';
+        try { status = compare(sha, pinned); } catch { status = ''; }
+        sameWorkflow.set(key, status === 'ahead' || status === 'identical');
+    }
+    return sameWorkflow.get(key);
+}
+
+/** Tracked workflow files that pin the Shared security workflow at a commit whose security.yml differs from `sha`'s. */
+function staleSecurityPins(dir, sha, { compare } = {}) {
     const files = run('git', ['-C', dir, 'ls-files', '.github/workflows']).split('\n').filter(Boolean);
     const out = [];
     for (const f of files) {
         const found = [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(SECURITY_REF_RE)].map((m) => m[1]);
-        const stale = [...new Set(found)].filter((v) => v !== sha);
+        const stale = [...new Set(found)].filter((v) => !atOrAfter(sha, v, compare));
         if (stale.length) out.push({ file: f, from: stale });
     }
     return out;
 }
 
 /** Move every tracked pin of the Shared security workflow to `sha`; the rewritten files are returned so they join the commit. */
-function updateSecurityPins(dir, sha) {
-    return staleSecurityPins(dir, sha).map(({ file }) => {
+function updateSecurityPins(dir, sha, opts = {}) {
+    return staleSecurityPins(dir, sha, opts).map(({ file }) => {
         const p = path.join(dir, file);
         fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(SECURITY_REF_RE, securityRef(sha)));
         return file;
@@ -599,4 +618,4 @@ if (require.main === module) {
     try { main(); } catch (err) { console.error(`pin-bump: ${err.message}`); process.exitCode = 1; }
 }
 
-module.exports = { lockFor, changedFiles, stalePins, staleSecurityPins, updateSecurityPins, updateVersionLines, pinUrl, forgeUrl, PIN_RE, movePin, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, regenerate, SERVICE, shipOrder, shipCommand };
+module.exports = { lockFor, changedFiles, stalePins, staleSecurityPins, updateSecurityPins, atOrAfter, updateVersionLines, pinUrl, forgeUrl, PIN_RE, movePin, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, regenerate, SERVICE, shipOrder, shipCommand };
