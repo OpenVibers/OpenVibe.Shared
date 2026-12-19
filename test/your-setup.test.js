@@ -16,14 +16,18 @@ const places = (src) => {
 };
 const session = read('ov-session.js'), composer = read('ov-composer.js');
 const a = places(session), b = places(composer);
-assert.strictEqual(a.length, 5, `five places (${a.length})`);
+assert.strictEqual(a.length, 4, `four places (${a.length})`);
 assert.deepStrictEqual(a, b, 'the session and the composer offer the same places');
 assert.ok(a.every(([, , url]) => /^https:\/\/openvibe\.(link|codes|actor|locker)\//.test(url)), 'OpenVibe https pages only');
 // 4.294.0 (the owner, 11-17: "configure their own API keys"): your own AI key first.
-assert.deepStrictEqual(a.map((x) => x[0]), ['keys', 'computer', 'harnesses', 'machines', 'signins']);
-// Your computer comes back to the page it was opened from (openvibe.link/add-computer answers 400 without return_to).
+assert.deepStrictEqual(a.map((x) => x[0]), ['keys', 'machines', 'harnesses', 'signins']);
+// 12-18 (the owner: rename the rows to match "Your own AI key"; your computer and the shared nodes in one row; sign-ins
+// "kind of like a Bitwarden thing"): every row is yours, by name.
+assert.deepStrictEqual(a.map((x) => x[1]), ['Your own AI key', 'Your computers', 'Your harnesses', 'Your Locker']);
+assert.strictEqual(a.find((x) => x[0] === 'machines')[2], 'https://openvibe.link/machines', 'Your computers is the machines page');
+// Adding a computer comes back to the page it was opened from (openvibe.link/add-computer answers 400 without return_to).
+assert.ok(/ADD_COMPUTER = \{ id: 'computer'[^\n]*url: 'https:\/\/openvibe\.link\/add-computer', back: true \}/.test(session), 'add-computer is told where to come back');
 for (const [name, src] of [['ov-session.js', session], ['ov-composer.js', composer]]) {
-    assert.ok(/id: 'computer'[^\n]*url: 'https:\/\/openvibe\.link\/add-computer', back: true \}/.test(src), `${name}: add-computer is told where to come back`);
     assert.ok(/searchParams\.set\('return_to'/.test(src), `${name}: return_to set when opened`);
 }
 // Wired: the row at the end of Agent and Runs on in both, and the session's own section.
@@ -36,4 +40,4 @@ for (const [name, src] of [['ov-session.js', session], ['ov-composer.js', compos
     assert.ok(/opts\.setup/.test(src), `${name}: the Frame's own list takes over`);
 }
 assert.ok(/id: 'setup', name: 'Your own setup'/.test(session) && /section === 'setup'/.test(session), 'the session\'s How it runs has it');
-console.log('your-setup: Use your own… ends Agent and Runs on in sessions and composers, one list of five places, the Frame may send its own');
+console.log('your-setup: Use your own… ends Agent and Runs on in sessions and composers, one list of four places, every one Your …, the Frame may send its own');
