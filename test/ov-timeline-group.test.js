@@ -7,11 +7,14 @@ const { syncGroup } = require('../ov-timeline');
 function controller(start = 0, { max = Infinity } = {}) {
     let pos = start;
     let seeks = 0;
+    let ranges = ['none'];
     const subs = [];
     return {
         position: () => pos,
-        seek(ms, how = 'api') { seeks += 1; pos = Math.max(0, Math.min(Number(ms), max)); for (const f of [...subs]) f(pos, how); return pos; },
+        seek(ms, how = 'api') { seeks += 1; const cap = typeof max === 'function' ? max() : max; pos = Math.max(0, Math.min(Number(ms), cap)); for (const f of [...subs]) f(pos, how); return pos; },
         raw(ms) { pos = ms; },
+        segments: () => ({ ranges }),
+        setRanges(next) { ranges = next; },
         seeks: () => seeks,
         onSeek(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; },
     };
@@ -89,6 +92,43 @@ function video({ queued = false } = {}) {
     assert.strictEqual(clamped.align(), true);
     assert.strictEqual(f2.position(), 4000);
     assert.strictEqual(f2.seeks(), 2);
+
+    // A failed follower retries at the same target after its seekable ranges gain coverage.
+    let cap = 5000;
+    const h1 = controller(6000), h2 = controller(0, { max: () => cap });
+    const retry = syncGroup([h1, h2], { toleranceMs: 100 });
+    assert.strictEqual(retry.align(), false);
+    assert.strictEqual(h2.seeks(), 1);
+    cap = 7000; h2.setRanges(['live']);
+    assert.strictEqual(retry.align(), true, 'coverage change retries the same target');
+    assert.strictEqual(h2.position(), 6000);
+    assert.strictEqual(h2.seeks(), 2);
+
+    // When pane 2 leads, align keeps the leader's position instead of pulling it to pane 1's clamped time.
+    const l1 = controller(1000, { max: 1000 }), l2 = controller(5000);
+    const lv1 = video({ queued: true }), lv2 = video({ queued: true });
+    const leaderGroup = syncGroup([l1, l2], { videos: [lv1, lv2], toleranceMs: 100 });
+    lv2.play(); lv2.flush();
+    assert.strictEqual(l2.position(), 5000, 'pane 2 leads at its position');
+    assert.strictEqual(leaderGroup.align(), false);
+    assert.strictEqual(l2.position(), 5000, 'alignment never pulls the leader back to clamped pane 1');
+    assert.strictEqual(l2.seeks(), 0);
+
+    // A rejected follower play() clears its pending token so the next real Play starts the group.
+    let rejectPlay = true;
+    const rvLead = video({ queued: true });
+    const rvFollow = video({ queued: true });
+    const realFollowPlay = rvFollow.play.bind(rvFollow);
+    rvFollow.play = function () { if (rejectPlay) { rejectPlay = false; return Promise.reject(new Error('NotAllowedError')); } return realFollowPlay(); };
+    const rc1 = controller(1000), rc2 = controller(5000);
+    syncGroup([rc1, rc2], { videos: [rvLead, rvFollow] });
+    rvLead.play(); rvLead.flush();
+    assert.strictEqual(rc2.position(), 1000);
+    await Promise.resolve(); await Promise.resolve();
+    rvLead.pause(); rvLead.flush();
+    rc1.raw(1000); rc2.raw(5000);
+    rvFollow.play(); rvFollow.flush();
+    assert.strictEqual(rc1.position(), 5000, 'real play after rejected request leads the group');
 
     // Filtering invalid controllers must keep each remaining controller paired with its own video.
     const g1 = controller(1000), g2 = controller(1000);

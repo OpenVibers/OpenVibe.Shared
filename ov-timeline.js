@@ -998,7 +998,7 @@
         const requestPlay = (video) => {
             if (!video || typeof video.play !== 'function' || video.paused === false) return;
             bump(video, 'play', 1);
-            try { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
+            try { const p = video.play(); if (p && p.catch) p.catch(() => { bump(video, 'play', -1); }); }
             catch { bump(video, 'play', -1); }
         };
         const requestPause = (video) => {
@@ -1099,28 +1099,38 @@
             if (videos[i] && videos[i].paused === false && !desiredPlaying) { desiredPlaying = true; leaderIndex = i; }
         }
         for (const c of members) offs.push(c.onSeek((at, how) => apply(c, at, how)));
+        const leaderAt = () => (desiredPlaying && leaderIndex >= 0 && leaderIndex < members.length ? leaderIndex : 0);
+        const rangeKey = (ctrl) => {
+            try {
+                const seg = typeof ctrl.segments === 'function' ? ctrl.segments() : null;
+                return JSON.stringify(seg && Array.isArray(seg.ranges) ? seg.ranges : seg || null);
+            } catch { return ''; }
+        };
         function align() {
             if (!members.length) return false;
-            const base = Number(members[0].position());
+            const baseIndex = leaderAt();
+            const base = Number(members[baseIndex].position());
             if (!Number.isFinite(base)) return false;
             let aligned = true;
-            for (let i = 1; i < members.length; i += 1) {
+            for (let i = 0; i < members.length; i += 1) {
+                if (i === baseIndex) continue;
                 const m = members[i];
                 const pos = Number(m.position());
                 if (Number.isFinite(pos) && Math.abs(pos - base) <= toleranceMs) { failedAlign.delete(m); continue; }
+                const key = rangeKey(m);
                 const prev = failedAlign.get(m);
-                if (prev && prev.base === base) { aligned = false; continue; } // clamped/unavailable: do not re-seek the same target
+                if (prev && prev.base === base && prev.range === key) { aligned = false; continue; }
                 let landed;
                 syncing = true;
                 try { landed = m.seek(base, 'drift'); } catch { landed = NaN; } finally { syncing = false; }
                 if (within(m, base, landed)) failedAlign.delete(m);
-                else { failedAlign.set(m, { base }); aligned = false; }
+                else { failedAlign.set(m, { base, range: key }); aligned = false; }
             }
             return aligned;
         }
         return {
             members,
-            position: () => (members.length ? members[0].position() : null),
+            position: () => (members.length ? members[leaderAt()].position() : null),
             seek: syncSeek,
             align,
             destroy() {
