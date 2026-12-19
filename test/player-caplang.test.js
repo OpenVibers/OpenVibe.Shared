@@ -27,6 +27,8 @@ const P = window.OpenVibePlayer;
 assert.ok(P && P.enhance, 'player api loaded');
 
 function fakeMedia(v, tracks) {
+    const trackHandlers = {};
+    tracks.addEventListener = (ev, fn) => { trackHandlers[ev] = fn; };
     let paused = true;
     const media = { currentTime: 0, duration: NaN, volume: 1, muted: false, playbackRate: 1, ended: false };
     const fire = (type) => v.dispatchEvent(new window.Event(type));
@@ -41,16 +43,16 @@ function fakeMedia(v, tracks) {
     });
     v.play = () => { paused = false; fire('play'); fire('playing'); return Promise.resolve(); };
     v.pause = () => { paused = true; fire('pause'); };
-    return { fire, media };
+    return { fire, media, fireTracks: (ev) => { if (trackHandlers[ev]) trackHandlers[ev](); } };
 }
 function capTrack(language, label = '') { return { kind: 'captions', language, label, mode: 'hidden', cues: [] }; }
 function makeVideo(tracks) {
     const v = document.createElement('video');
     v.setAttribute('src', '/v.mp4');
     document.body.appendChild(v);
-    fakeMedia(v, tracks);
+    const fake = fakeMedia(v, tracks);
     P.enhance(v);
-    return { v, root: v.parentNode, cc: v.parentNode.querySelector('.ov-player-cc') };
+    return { v, root: v.parentNode, cc: v.parentNode.querySelector('.ov-player-cc'), fireTracks: fake.fireTracks };
 }
 const click = (el) => el.dispatchEvent(new window.Event('click'));
 
@@ -69,7 +71,7 @@ const click = (el) => el.dispatchEvent(new window.Event('click'));
     click(items[2]);
     assert.strictEqual(es1.mode, 'showing', 'chosen track shows');
     assert.strictEqual(en1.mode, 'hidden', 'other tracks hide');
-    assert.strictEqual(store['ov-player-caption-lang'], 'es', 'choice remembered per viewer');
+    assert.deepStrictEqual(JSON.parse(store['ov-player-caption-lang']), { lang: 'es', label: '' }, 'choice remembered per viewer (language + label identity)');
     assert.ok(!a.root.querySelector('.ov-player-capmenu'), 'menu closes on pick');
 
     const en2 = capTrack('en'), es2 = capTrack('es');
@@ -100,6 +102,50 @@ const click = (el) => el.dispatchEvent(new window.Event('click'));
     assert.ok(!d.root.querySelector('.ov-player-capmenu'), 'single track opens no menu');
     click(d.cc);
     assert.strictEqual(only.mode, 'hidden', 'single track toggles off');
+
+    // Same language, two labels: the remembered LABEL picks the right track back.
+    delete store['ov-player-caption-lang'];
+    const enA = capTrack('en', 'English A'), enB = capTrack('en', 'English B'), esX = capTrack('es', 'Spanish');
+    const e = makeVideo([enA, enB, esX]);
+    click(e.cc);
+    const eItems = e.root.querySelectorAll('.ov-player-capitem');
+    click(eItems[2]); // English B
+    assert.strictEqual(enB.mode, 'showing', 'second same-language track chosen');
+    assert.strictEqual(e.cc.getAttribute('aria-pressed'), 'true', 'CC reads on when a non-first track shows');
+    const enA2 = capTrack('en', 'English A'), enB2 = capTrack('en', 'English B');
+    makeVideo([enA2, enB2, capTrack('es', 'Spanish')]);
+    assert.strictEqual(enB2.mode, 'showing', 'remembered label restores the exact track, not the first of its language');
+    assert.strictEqual(enA2.mode, 'hidden');
+
+    // A CC click on a single-track video must survive the textTracks change it causes.
+    delete store['ov-player-caption-lang'];
+    const solo = capTrack('en');
+    const f = makeVideo([solo]);
+    click(f.cc);
+    assert.strictEqual(solo.mode, 'showing', 'single-track CC on');
+    f.fireTracks('change');
+    assert.strictEqual(solo.mode, 'showing', 'track-change re-application does not undo the click');
+
+    // Menu keys: arrows move through the menu; Escape closes and refocuses CC.
+    const g1 = capTrack('en'), g2 = capTrack('es');
+    const g = makeVideo([g1, g2]);
+    click(g.cc);
+    const gItems = g.root.querySelectorAll('.ov-player-capitem');
+    // linkedom's focus() never updates document.activeElement, and a failed
+    // strictEqual on two linkedom elements makes assert's formatter expand the
+    // whole DOM graph unboundedly (OOM, 12-18). Record focus() calls instead.
+    let focused = -1;
+    gItems.forEach((it, i) => { it.focus = () => { focused = i; }; });
+    const ccFocus = g.cc.focus.bind(g.cc);
+    g.cc.focus = () => { focused = 'cc'; ccFocus(); };
+    const key = (target, k) => { const ev = new window.Event('keydown', { bubbles: true, cancelable: true }); ev.key = k; target.dispatchEvent(ev); };
+    key(gItems[0], 'ArrowDown');
+    assert.strictEqual(focused, 1, 'ArrowDown moves focus to the next menu item');
+    key(gItems[1], 'ArrowUp');
+    assert.strictEqual(focused, 0, 'ArrowUp moves focus back');
+    key(gItems[0], 'Escape');
+    assert.ok(!g.root.querySelector('.ov-player-capmenu'), 'Escape in the menu closes it');
+    assert.strictEqual(focused, 'cc', 'Escape returns focus to the CC button');
 
     console.log('player-caplang: language menu, remembered choice, single-track toggle all pass');
 })().catch((e) => { console.error(e); process.exit(1); });

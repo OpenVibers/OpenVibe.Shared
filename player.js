@@ -137,10 +137,16 @@
         try { localStorage.setItem(DESCRIPTIONS_KEY, on ? 'on' : 'off'); } catch { /* private window */ }
     }
     function captionLangStored() {
-        try { return localStorage.getItem(CAPTION_LANG_KEY) || ''; } catch { return ''; }
+        try {
+            const raw = localStorage.getItem(CAPTION_LANG_KEY);
+            if (!raw) return null;
+            if (raw === 'off') return { off: true };
+            if (raw[0] === '{') { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : null; }
+            return { lang: raw }; // legacy plain-language value
+        } catch { return null; }
     }
-    function storeCaptionLang(lang) {
-        try { localStorage.setItem(CAPTION_LANG_KEY, lang); } catch { /* private window */ }
+    function storeCaptionLang(v) {
+        try { localStorage.setItem(CAPTION_LANG_KEY, typeof v === 'string' ? v : JSON.stringify(v)); } catch { /* private window */ }
     }
     function captionLangName(lang) {
         if (typeof lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(lang)) return lang || '';
@@ -173,7 +179,10 @@
         } catch { return false; }
     }
     const captionTracks = (video) => Array.from(video.textTracks || []).filter((t) => t.kind === 'captions' || t.kind === 'subtitles');
-    const captionTrack = (video) => captionTracks(video)[0] || null;
+    const captionTrack = (video) => {
+        const tracks = captionTracks(video);
+        return tracks.find((t) => t.mode === 'showing') || tracks[0] || null;
+    };
     const descriptionTrack = (video) => Array.from(video.textTracks || []).find((t) => t.kind === 'descriptions') || null;
     const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
 
@@ -558,13 +567,21 @@
         // translations), CC opens a small sheet instead of a blind toggle; the
         // choice is remembered per viewer and applied to every player.
         let capMenu = null;
+        let captionUserPicked = false; // once the viewer chooses in THIS player, saved prefs never override
         function applyCaptionPreference() {
-            const stored = captionLangStored();
-            if (!stored) return;
+            if (captionUserPicked) return;
+            const pref = captionLangStored();
+            if (!pref) return;
             const tracks = captionTracks(video);
             if (!tracks.length) return;
-            if (stored === 'off') { for (const t of tracks) t.mode = 'hidden'; return; }
-            const match = tracks.find((t) => (t.language && t.language.toLowerCase() === stored.toLowerCase()) || (t.label && t.label.toLowerCase() === stored.toLowerCase()));
+            if (pref.off) { for (const t of tracks) t.mode = 'hidden'; return; }
+            const langEq = (t) => pref.lang && t.language && t.language.toLowerCase() === String(pref.lang).toLowerCase();
+            const labelEq = (t) => pref.label && t.label && t.label.toLowerCase() === String(pref.label).toLowerCase();
+            const match = tracks.find((t) => langEq(t) && labelEq(t))
+                || tracks.find((t) => langEq(t))
+                || tracks.find((t) => labelEq(t))
+                || tracks.find((t) => pref.lang && t.label && t.label.toLowerCase() === String(pref.lang).toLowerCase())
+                || null;
             if (!match) return;
             for (const t of tracks) t.mode = t === match ? 'showing' : 'hidden';
         }
@@ -585,11 +602,12 @@
                 return b;
             };
             const showing = tracks.find((t) => t.mode === 'showing') || null;
-            capMenu.appendChild(item('Off', !showing, () => { for (const t of tracks) t.mode = 'hidden'; storeCaptionLang('off'); }));
+            capMenu.appendChild(item('Off', !showing, () => { captionUserPicked = true; for (const t of tracks) t.mode = 'hidden'; storeCaptionLang('off'); }));
             for (const t of tracks) {
                 capMenu.appendChild(item(captionLabel(t), t === showing, () => {
+                    captionUserPicked = true;
                     for (const o of tracks) o.mode = o === t ? 'showing' : 'hidden';
-                    storeCaptionLang(t.language || t.label || '');
+                    storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
                 }));
             }
             root.appendChild(capMenu);
@@ -708,7 +726,13 @@
             toggleCaptions() {
                 const tracks = captionTracks(video);
                 if (tracks.length > 1) { if (capMenu) closeCaptionMenu(); else openCaptionMenu(); return; }
-                const t = tracks[0]; if (t) { t.mode = t.mode === 'showing' ? 'hidden' : 'showing'; paintCaptions(); }
+                const t = tracks[0]; if (t) {
+                    captionUserPicked = true;
+                    t.mode = t.mode === 'showing' ? 'hidden' : 'showing';
+                    if (t.mode === 'showing') storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
+                    else storeCaptionLang('off');
+                    paintCaptions();
+                }
             },
             /** Turn the descriptions track on or off, remember the choice, and stop talking when it goes off. */
             toggleDescriptions() {
@@ -823,6 +847,18 @@
             const tag = e.target && e.target.tagName;
             if (tag === 'INPUT' && e.target !== volSlider) return;
             const k = e.key;
+            // Inside the caption menu the arrows move through it (not volume), and Escape returns focus to CC.
+            if (capMenu && e.target && capMenu.contains && capMenu.contains(e.target)) {
+                const items = Array.from(capMenu.querySelectorAll('.ov-player-capitem'));
+                const idx = items.indexOf(e.target);
+                if (k === 'ArrowDown' || k === 'ArrowUp') {
+                    const next = items[(idx + (k === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+                    if (next) next.focus();
+                    e.preventDefault(); wake(); return;
+                }
+                if (k === 'Escape') { closeCaptionMenu(); ccBtn.focus(); e.preventDefault(); wake(); return; }
+                if (k === 'Tab') closeCaptionMenu();
+            }
             const onSlider = e.target === volSlider;
             let handled = true;
             if (k === ' ' || k === 'k' || k === 'K') { if (tag === 'BUTTON' && k === ' ') return; api.toggle(); }
@@ -841,7 +877,7 @@
                 const request = new window.Event('ov-player-captions-request', { cancelable: true });
                 if (ccBtn.dispatchEvent(request)) api.toggleCaptions();
             }
-            else if (k === 'Escape' && capMenu) closeCaptionMenu();
+            else if (k === 'Escape' && capMenu) { closeCaptionMenu(); ccBtn.focus(); }
             else if (k === 'd' || k === 'D') api.toggleDescriptions();
             else if (/^[0-9]$/.test(k)) api.seek(duration() * Number(k) / 10);
             else if (VOLUME_KEYS.test(k)) volumeKey(api, k);
