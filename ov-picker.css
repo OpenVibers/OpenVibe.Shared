@@ -21,7 +21,8 @@
 .ovp-find input { box-sizing: border-box; width: 100%; height: 42px; padding: 0 14px 0 38px; border: 1px solid var(--ov-glass-control-line, var(--border, rgba(148,163,184,.2))); border-radius: 12px; background: var(--ov-glass-surface, var(--bg-primary, #111826)) var(--ov-glass-sheen, none); -webkit-backdrop-filter: var(--ov-glass-backdrop, none); backdrop-filter: var(--ov-glass-backdrop, none); color: inherit; font: inherit; font-size: 16px; outline: none; -webkit-appearance: none; appearance: none; box-shadow: none; margin: 0; }
 .ovp-find input::-webkit-search-decoration, .ovp-find input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
 .ovp-find input:focus { border-color: var(--accent, #3b82f6); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }
-.ovp-find svg { position: absolute; left: 12px; top: 50%; width: 17px; height: 17px; margin-top: -8.5px; color: var(--text-muted, #8b93a4); pointer-events: none; }
+/* Keep the mark above the glass input’s stacking context. */
+.ovp-find svg { position: absolute; z-index: 1; left: 12px; top: 50%; width: 17px; height: 17px; margin-top: -8.5px; color: var(--ov-glass-soft-text, var(--text-muted, #8b93a4)); pointer-events: none; }
 .ovp-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 8px 10px; }
 .ovp-sec { margin: 10px 10px 4px; font-size: 12px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--ov-glass-soft-text, var(--text-muted, #8b93a4)); }
 .ovp-row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 7px 10px; border-radius: 12px; cursor: pointer; animation: ovp-row-in .26s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 18ms); transition: background-color .14s ease; }

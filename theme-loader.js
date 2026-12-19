@@ -502,7 +502,7 @@
     const TRY_KEY = 'ov_try';
     const TRY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
     // The try bar's file beside this loader, by content hash (scripts/sibling-revs.js): loaded only while trying.
-    const TRY_REV = { 'theme-try.js': '08129b30ba00', 'theme-loader.css': '6e3f86872fe2' };
+    const TRY_REV = { 'theme-try.js': '08129b30ba00', 'theme-loader.css': '9daa18e8fbd2' };
     const tryName = function (id) { return String(id).split('-').map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(' '); };
     function paintTry() {
         applyVars(_trying.vars);

@@ -43,9 +43,11 @@ const server = http.createServer((req, res) => {
         + '<details class="ovk-fold" id="fold"><summary><span>Every kind of tool</span><svg class="ovk-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3l8 7-8 7" fill="none" stroke="currentColor"/></svg></summary><div class="ovk-fold-body">Contents</div></details>'
         + '<details class="home-fold"><summary>Every kind of tool <span>8 families</span></summary><p>Contents</p></details>'
         + '<form class="ovk-form"><label>Search <input id="field" type="search" placeholder="Find a tool"></label><input id="disabled" disabled type="text"></form>'
+        + '<label class="ovk-sidebar-find"><svg class="ovk-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor"/><path d="M12 12l5 5" fill="none" stroke="currentColor"/></svg><input type="search" aria-label="Filter tools"></label>'
+        + '<input id="bare" type="text"><input id="native" data-ov-native type="text"><input id="custom" class="custom" type="text">'
         + '<form class="intent-bar" style="border-width:1px;border-style:solid"><input type="search" placeholder="What do you want to do?"></form>'
         + '<script>OVDrop.attach(document.querySelector("#drop"),[{label:"Browse tools",line:"Find an app",onClick:()=>{}}],{label:"Tools"});'
-        + 'document.querySelector("#pick").onclick=(e)=>OpenVibePicker.open({anchor:e.currentTarget,title:"Choose a tool",rows:[{id:"one",name:"One"},{id:"two",name:"Two"}],onPick:()=>{}});</script></body></html>');
+        + 'document.querySelector("#pick").onclick=(e)=>OpenVibePicker.open({anchor:e.currentTarget,title:"Choose a tool",search:true,rows:[{id:"one",name:"One"},{id:"two",name:"Two"}],onPick:()=>{}});</script></body></html>');
 });
 
 const measure = String.raw`(() => {
@@ -65,7 +67,20 @@ const measure = String.raw`(() => {
         return { filter:s.backdropFilter, image:s.backgroundImage, alpha:bg[3],
             contrast:Math.min(ratio(fg,mixed),ratio(fg,brightest)), edge:ratio(pixel(s.borderColor),body), transition:s.transitionProperty };
     };
-    return { fold:read('#fold','#fold summary'), home:read('.home-fold','.home-fold summary span'),
+    const searchMark = (selector) => {
+        const wrap = document.querySelector(selector);
+        if (!wrap) return null;
+        const icon = wrap.querySelector('svg'), input = wrap.querySelector('input');
+        const a = icon.getBoundingClientRect(), b = input.getBoundingClientRect();
+        const iconStyle = getComputedStyle(icon), fieldStyle = getComputedStyle(input);
+        return { above: Number(iconStyle.zIndex) > (Number(fieldStyle.zIndex) || 0),
+            overlay: a.left > b.left && a.right < b.right && a.top > b.top && a.bottom < b.bottom,
+            passThrough: iconStyle.pointerEvents === 'none',
+            contrast: read(selector + ' input', selector + ' svg').contrast };
+    };
+    return { sidebarMark:searchMark('.ovk-sidebar-find'), pickerMark:searchMark('.ovp.is-in .ovp-find'),
+        bare:['#bare','#native','#custom'].map(s=>getComputedStyle(document.querySelector(s)).backdropFilter),
+        fold:read('#fold','#fold summary'), home:read('.home-fold','.home-fold summary span'),
         field:read('#field','#field','::placeholder'), intent:read('.intent-bar','.intent-bar input','::placeholder'),
         dropdown:document.querySelector('.ovdrop.is-open')&&read('.ovdrop.is-open','.ovdrop-item'),
         picker:document.querySelector('.ovp.is-in')&&read('.ovp.is-in','.ovp-title'),
@@ -96,6 +111,9 @@ const measure = String.raw`(() => {
                         assert.ok(s.contrast >= 4.5, key + ' has AA text contrast: ' + s.contrast);
                         assert.doesNotMatch(s.transition, /backdrop-filter/, key + ' never animates the backdrop filter');
                     }
+                    assert.deepEqual(visible.bare, ['blur(14px) saturate(1.4)', 'none', 'none'], 'the default only styles bare fields, never a native opt-out or an authored control');
+                    assert.ok(visible.sidebarMark.above && visible.sidebarMark.overlay && visible.sidebarMark.passThrough && visible.sidebarMark.contrast >= 3,
+                        'the sidebar search icon stays visible and lets clicks reach the field');
                     assert.ok(visible.field.edge >= 3 && visible.intent.edge >= 3, 'text-entry edges distinguish the control');
                     assert.deepStrictEqual([visible.icons, visible.disabled], [1, true], 'fold icon and disabled state survive');
                     await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -104,6 +122,8 @@ const measure = String.raw`(() => {
                     await h.eventually(async () => assert.ok((await p.evaluate(measure)).picker), { timeout: 4000 });
                     const picked = await p.evaluate(measure);
                     assert.ok(picked.picker.filter.includes('blur(14px)') && picked.picker.contrast >= 4.5);
+                    assert.ok(picked.pickerMark.above && picked.pickerMark.overlay && picked.pickerMark.passThrough && picked.pickerMark.contrast >= 3,
+                        'the picker search icon stays above the input glass without intercepting clicks');
                     assert.ok(await p.evaluate('document.querySelector("#fold").open'), 'fold still toggles');
                     console.log(mode + '/' + width + ' contrast: ' + ['fold','home','field','intent','dropdown','picker'].map(k => k + '=' + (visible[k] || picked[k]).contrast.toFixed(2)).join(' '));
                     if (width === 390) {

@@ -61,13 +61,13 @@ html[data-ov-contrast=more] {
 /* Plain controls are a low-specificity default, preserving native and local styles.
    Composite search fields (kit and the Network home) paint their wrapper, not a
    second glass layer under the input or icons. */
-:where(html:not([data-ov-forms=off])) :where(input:not([type],[class]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]):not([class]), textarea:not([class])):where(:not([data-ov-native], [data-ov-native] *, .ovk-find *, .ovk-gone-find-box *, .ov-sel-search *, .ovcp-hexbox *, .intent-bar *)) {
+:where(html:not([data-ov-forms=off]) :is(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), textarea):not([class], [data-ov-native], [data-ov-native] *, .ovk-find *, .ovk-gone-find-box *, .ov-sel-search *, .ovcp-hexbox *, .intent-bar *)) {
     background: var(--ov-glass-surface) var(--ov-glass-sheen);
     border-color: var(--ov-glass-control-line);
     -webkit-backdrop-filter: var(--ov-glass-backdrop);
     backdrop-filter: var(--ov-glass-backdrop);
 }
-:where(html:not([data-ov-forms=off])) :where(input:not([class]), textarea:not([class])):where(:not([data-ov-native], [data-ov-native] *))::placeholder {
+:where(html:not([data-ov-forms=off]) :is(input, textarea):not([class], [data-ov-native], [data-ov-native] *))::placeholder {
     color: var(--ov-glass-soft-text);
     opacity: 1;
 }
