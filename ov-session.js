@@ -159,16 +159,16 @@
     // their own computer"): the places that already do each part, in one list, from every session on every site. The
     // Frame's options may send their own list (setup: [{ id, name, line, url }]); https links only.
     const SETUP = [
-        // 4.294.0 (the owner, 11-17: "configure their own API keys, or … the coding harness … all the different methods work
-        // interconnected"): your own AI key first (sealed in OpenVibe.AI, used instead of the free allowance), then your
-        // computer (add-computer needs the page to come back to: it answered 400 without one), the coding agents, the
-        // machines, and the sign-ins agents use.
+        // Your own AI key first. Keep Frame setup IDs stable: machines is manage, computer is pair.
         { id: 'keys', name: 'Your own AI key', line: 'Anthropic, OpenAI, OpenRouter, Gemini and more: sealed in OpenVibe.AI, used instead of the free allowance', url: 'https://openvibe.actor/chat/model' },
-        { id: 'computer', name: 'Your computer', line: 'Add it with OpenVibe Link: coding agents and models run there, on your keys', url: 'https://openvibe.link/add-computer', back: true },
-        { id: 'harnesses', name: 'Coding agents', line: 'Claude Code, Codex, OpenCode and the rest: installed and signed in where they run', url: 'https://openvibe.codes/setup' },
-        { id: 'machines', name: 'Shared nodes and your computers', line: 'Where your sessions can run, and who else may use them', url: 'https://openvibe.link/machines' },
-        { id: 'signins', name: 'Sign-ins for your agents', line: 'Kept sealed in Locker; an agent asks you before it uses one', url: 'https://openvibe.locker/passwords' },
+        { id: 'machines', name: 'Your computers', line: 'Add one with OpenVibe Link, then choose what runs there and who else may use it', url: 'https://openvibe.link/machines' },
+        { id: 'harnesses', name: 'Your harnesses', line: 'Claude Code, Codex, OpenCode and the rest: installed and signed in where they run', url: 'https://openvibe.codes/setup' },
+        { id: 'signins', name: 'Your Locker', line: 'Sign-ins, keys and email for your agents, sealed: an agent asks you before it uses one', url: 'https://openvibe.locker/passwords' },
     ];
+    // 12-18 (the owner: the setup sheet's rows should match "Your own AI key"; computers and shared nodes in one row): Your
+    // computers is the machines page (sharing, nodes); adding one is its own step, for the Add buttons.
+    const ADD_COMPUTER = { id: 'computer', name: 'Add your computer', line: 'Add it with OpenVibe Link: coding agents and models run there, on your keys', url: 'https://openvibe.link/add-computer', back: true };
+    const SETUP_ALL = SETUP.concat([ADD_COMPUTER]);
     /** A setup page's address; the ones that send you back are told where to (this page). */
     // Your AI's words (4.297.0): a provider's name, a time today, short token counts, a key that answered its check.
     const KEY_NAMES = { openai: 'OpenAI', openrouter: 'OpenRouter', xai: 'xAI', deepseek: 'DeepSeek', minimax: 'MiniMax' };
@@ -199,7 +199,7 @@
         return out.join(' ').replace(/^GPT (\d)/, 'GPT-$1').slice(0, 60);
     };
     const setupUrl = (x) => { if (!x || !x.url) return null; if (!x.back) return x.url; try { const u = new URL(x.url); u.searchParams.set('return_to', root.location.href); return u.href; } catch { return x.url; } };
-    const setupGlyph = (id) => ({ keys: 'key', computer: 'computer', harnesses: 'code', machines: 'computer', signins: 'key', actor: 'robot' }[id] || 'link');
+    const setupGlyph = (id) => ({ keys: 'key', computer: 'computer', harnesses: 'code', machines: 'computer', signins: 'lock', actor: 'robot' }[id] || 'link');
     /** The free AI allowance is spent (OpenVibe.AI's ai.allowance_spent, said through Exchange's 402). */
     /** The free AI is spent, in any of the ways a service says it (Actor's actor.budget.day_spent words included). */
     const isSpent = (t) => isAllowance(t) || /used today's free allowance|free allowance for today is spent|free AI allowance[^.]*is spent|actor\.budget\.day_spent/i.test(String(t || ''));
@@ -243,7 +243,8 @@
         const own = opts && Array.isArray(opts.setup) ? opts.setup.filter((x) => x && x.id && x.name && /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(String(x.url || ''))) : [];
         return own.length ? own.slice(0, 12) : SETUP;
     };
-    const SETUP_ROW = { id: '__setup', name: 'Use your own…', line: 'Your computer, coding agents and keys, instead of OpenVibe\'s' };
+    const setupEntry = (opts, id) => setupOf(opts).find((x) => x.id === id) || SETUP_ALL.find((x) => x.id === id);
+    const SETUP_ROW = { id: '__setup', name: 'Use your own…', line: 'Your computers, harnesses, keys and Locker, instead of OpenVibe\'s' };
     const svgMarkup = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${G[name] || G.spark}</svg>`;
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
     const btn = (cls, label, glyph, words) => { const b = el('button', cls); b.type = 'button'; if (label) { b.setAttribute('aria-label', label); b.title = label; } if (glyph) b.append(svg(glyph)); if (words) b.append(el('span', '', words)); return b; };
@@ -1433,7 +1434,7 @@
                 const limL = el('div', 'ovse-use-list');
                 const lim = el('section', 'ovse-yai-sec'); lim.append(head('Limits and balances', 'coin'), limL);
                 const agL = el('div', 'ovse-use-list');
-                const ags = el('section', 'ovse-yai-sec'); ags.append(head('Coding agents', 'term'), agL);
+                const ags = el('section', 'ovse-yai-sec'); ags.append(head('Your harnesses', 'term'), agL);
                 b.append(what, lim, ags);
 
                 const dataOf = (id) => (id === 'session' ? sessionUse() : doc && doc[id] ? { ...doc[id], models: Array.isArray(doc.models) ? doc.models : [] } : null);
@@ -1586,7 +1587,7 @@
                     sec.append(r); return r;
                 };
                 const later = (fn) => () => { end(); setTimeout(fn, 240); };
-                const setup = (id) => setupOf(opts).find((x) => x.id === id) || SETUP.find((x) => x.id === id);
+                const setup = (id) => setupEntry(opts, id);
 
                 // Who works
                 const who = section('Your agents', 'robot', 'They do what you ask. Actor answers and acts with AI models through their APIs; Codes writes code with a coding agent.');
@@ -1596,7 +1597,7 @@
                     row(who, { face: actorFace('m'), name: actorName(), line: `AI models through their APIs · ${ACTOR_WORD[st]} · $${(Number(now.cost_today) || 0).toFixed(2)}${cap} today`, onClick: later(() => agentSheet()) });
                 }
                 if (o.codes) row(who, { glyph: 'code', name: 'Codes', line: 'Writes code with a coding agent, on a shared node or your computer', onClick: later(() => setupFor('codes')) });
-                const coders = section('Coding agents', 'term', 'The programs Codes runs to write code, each signed in on the machine it runs on. Ready means it can start now.');
+                const coders = section('Your harnesses', 'term', 'The programs Codes runs to write code, each signed in on the machine it runs on. Ready means it can start now.');
                 // 4.299.0 (Your AI on a phone, 11-17: nine coding agents pushed keys and the Balance far below the fold): the
                 // ready ones first, three shown, the rest one row that unfolds them in place.
                 const harnesses = (opts.agents || []).filter((a) => a && (a.kind === 'harness'));
@@ -1620,7 +1621,7 @@
                     const g = more.querySelector('.ovse-yai-go'); if (g) g.classList.remove('is-next');
                     more.setAttribute('aria-expanded', 'false');
                 }
-                if (!harnesses.length) row(coders, { glyph: 'term', name: 'Coding agents', line: 'Claude Code, Codex, OpenCode and the rest, signed in where they run', go: 'open', onClick: () => goSetup(setup('harnesses')) });
+                if (!harnesses.length) row(coders, { glyph: 'term', name: 'Your harnesses', line: 'Claude Code, Codex, OpenCode and the rest, signed in where they run', go: 'open', onClick: () => goSetup(setup('harnesses')) });
 
                 // How it's paid
                 const pay = section('How it\'s paid', 'coin', 'The free AI comes first; then your Vibes, or your own key.');
@@ -1697,13 +1698,13 @@
                 const shared = (opts.places || []).find((x) => x && x.kind === 'shared');
                 if (shared) row(where, { glyph: 'globe', name: shared.name || 'A shared node', line: shared.line || 'OpenVibe\'s shared machines, for coding and desks', onClick: later(() => { pick.where = placeKey(shared); savePick(); blank(); }) });
                 row(where, { glyph: 'plus', name: machines.length ? 'Add another computer' : 'Add your computer', line: setup('computer').line, go: 'open', onClick: () => goSetup(setup('computer')) });
-                row(where, { glyph: 'list', name: 'Shared nodes and your computers', line: setup('machines').line, go: 'open', onClick: () => goSetup(setup('machines')) });
+                row(where, { glyph: 'list', name: 'Your computers', line: setup('machines').line, go: 'open', onClick: () => goSetup(setup('machines')) });
 
                 // Sign-ins
                 // 4.311.0 (the owner, 11-18: "Your own AI key" → "Locker", beside the sign-ins): your keys and your sign-ins, together.
                 const ins = section('Keys and sign-ins', 'lock', 'Sealed and used only for you. An agent asks before it uses a sign-in.');
                 ins.append(keysAt);
-                row(ins, { glyph: 'key', name: 'Sign-ins for your agents', line: setup('signins').line, go: 'open', onClick: () => goSetup(setup('signins')) });
+                row(ins, { glyph: 'lock', name: 'Your Locker', line: setup('signins').line, go: 'open', onClick: () => goSetup(setup('signins')) });
                 emit('setup.your-ai', {});
             });
         }
@@ -1922,7 +1923,7 @@
             n.append(h, el('p', 'ovse-spent-l', `It comes back in ${backIn()}, at midnight UTC. Keep going now on your own key or your own computer: neither counts against it.`));
             const row = el('div', 'ovse-spent-acts');
             const opts = options || fallbackOptions;
-            const go = (id) => goSetup(setupOf(opts).find((x) => x.id === id) || SETUP.find((x) => x.id === id));
+            const go = (id) => goSetup(setupEntry(opts, id));
             const key = btn('ovse-spent-b is-primary', 'Use your own AI key', 'key', 'Your own key'); key.addEventListener('click', () => go('keys'));
             const pc = btn('ovse-spent-b', 'Run it on your computer', 'computer', 'Your computer'); pc.addEventListener('click', () => go('computer'));
             const all = btn('ovse-spent-b is-quiet', 'Every way to keep going', 'tune', 'More ways'); all.addEventListener('click', () => yourAI());
@@ -3083,7 +3084,7 @@
                     ...(coding(opts) ? [{ id: 'permission', name: 'Allowed to', line: p.permission || 'Edit files: asks before running commands', glyph: 'key' }] : []),
                 ];
                 if (Array.isArray(o.works) && o.works.length) rows.push({ id: 'works', name: 'Works on', line: p.works || 'Anything: it works out what you mean', glyph: 'repo' });
-                rows.push({ id: 'setup', name: 'Your own setup', line: 'Your computer, coding agents and keys, instead of OpenVibe\'s', glyph: 'key' });
+                rows.push({ id: 'setup', name: 'Your own setup', line: 'Your computers, harnesses, keys and Locker, instead of OpenVibe\'s', glyph: 'key' });
                 // 4.311.0 (the owner, 11-18: "explain this better … more organized"): the same rows in four groups, and one
                 // sentence on what they are.
                 const GROUPS = [['Who works on it', ['agent']], ['How it thinks', ['way', 'model', 'effort']], ['Where it runs', ['where', 'permission', 'works']], ['Your own AI', ['setup']]];
@@ -3108,7 +3109,7 @@
                 const sections = [
                     { title: '', rows: all.filter((a) => a.kind === 'auto').map(rowOf) },
                     { title: 'Your agents', rows: all.filter((a) => a.kind === 'actor' || a.kind === 'codes').map(rowOf) },
-                    { title: 'Coding agents (harnesses)', rows: all.filter((a) => a.kind === 'harness').map(rowOf) },
+                    { title: 'Harnesses', rows: all.filter((a) => a.kind === 'harness').map(rowOf) },
                     { title: 'Others', rows: all.filter((a) => !['auto', 'actor', 'codes', 'harness'].includes(a.kind)).map(rowOf) },
                     { title: 'Your own', rows: [{ ...SETUP_ROW, svg: svgMarkup('key') }] },
                 ].filter((x) => x.rows.length);
@@ -3157,7 +3158,7 @@
                     }
                     return sections;
                 }, onPick: (row) => {
-                    if (row.id === '__how-machines') { const x = setupOf(opts).find((y) => y.id === 'computer') || SETUP.find((y) => y.id === 'computer'); if (x) goSetup(x); return; }
+                    if (row.id === '__how-machines') { goSetup(setupEntry(opts, 'machines')); return; }
                     if (row.id === 'auto') pick.model = null;
                     else { const [source, ...rest] = String(row.id).split('|'); pick.model = { id: rest.join('|'), source, name: row.name, ...(priced.get(row.id) || {}) }; }
                     savePick();
@@ -3603,7 +3604,7 @@
             n.append(all);
             const last = () => { const m = [...state.steps.values()].filter((x) => x.kind === 'message' && x.from === 'person').pop(); return m ? String(m.text || '') : ''; };
             const opts = options || fallbackOptions;
-            const go = (id) => goSetup(setupOf(opts).find((x) => x.id === id) || SETUP.find((x) => x.id === id));
+            const go = (id) => goSetup(setupEntry(opts, id));
             const rows = [
                 ['key', 'Use your own AI key', 'Anthropic, OpenAI, OpenRouter and more: sealed, used only for you, never billed by OpenVibe', () => go('keys')],
                 ['code', 'Hand it to Codes', 'A coding agent on a shared node or your computer: it does not use the free allowance', () => {
