@@ -17,8 +17,7 @@ const html = legal.page('how-it-works', { host: 'openvibe.live', name: 'OpenVibe
 const text = html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
 for (const must of [
     'Visiting a site never uses your computer for anyone else.',
-    'pass anyone\'s traffic through your connection',
-    'Your computer is not lent to anyone unless you turn lending on.',
+    'Your computer is not lent to anyone unless you turn lending on',
     'OpenVibe Link, a separate app you install yourself',
     'the websites it visits see your connection\'s public address',
     "The requester's prompt is sent to your model",
@@ -29,7 +28,13 @@ for (const must of [
     'paid for out of pocket',
     'Watching, reading chat and playing in your browser do not install software on your computer.',
 ]) assert.ok(text.includes(must), `says: ${must}`);
-assert.match(html, /<time datetime="2026-12-17">December 17, 2026<\/time>/);
+// 12-18 (the owner): no "Last updated" on this page while it changes daily; the legal pages keep their dates.
+assert.ok(!/Last updated/.test(html), 'How OpenVibe works shows no date');
+assert.match(legal.page('terms', { host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' }), /Last updated <time datetime=/, 'Terms still do');
+// Questions, best first: a ticket, email, a DM to Alex, any chat.
+const ask = [...html.matchAll(/<li class="ov-how-ask-item">[\s\S]*?<b>([^<]+)<\/b>/g)].map((x) => x[1]);
+assert.deepStrictEqual(ask, ['Open a ticket', 'Email us', 'Message Alex directly', 'Ask in any OpenVibe chat']);
+assert.match(html, /href="https:\/\/openvibe\.chat\/messages\/new\?to=alex"/);
 assert.match(html, /data-ov-icon=/);
 assert.match(html, /ov-how-card|ov-how-map/);
 assert.match(html, /Folding@home/);
