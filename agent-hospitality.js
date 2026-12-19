@@ -15,6 +15,7 @@
  * network MCP server answered `initialize` on 2026-12-16, and a site's own server comes from its descriptor.
  */
 const crypto = require('node:crypto');
+const seoActions = require('./seo-actions');
 
 const NETWORK = {
     name: 'OpenVibe',
@@ -94,7 +95,14 @@ function ownMcp(descriptor = {}) {
  * (API, OpenAPI, MCP), where people talk, three related sites, and the network map. Same facts as the page; nothing
  * hidden from people (the page's footer links the same places).
  */
-function forAgents({ descriptor = {}, canonical, title, updated } = {}) {
+function actionLine(action, context = {}) {
+    const a = typeof action === 'string' ? seoActions.resolve(action, context) : action;
+    if (!a) return null;
+    const mcp = a.mcp && a.mcp.tool ? `\`${mdText(a.mcp.tool)}\` at ${mdUrl(a.mcp.server)}` : 'not exposed yet';
+    return `- **Act: ${mdText(a.label || a.id)}:** API \`${mdText(a.api)}\`; CLI \`${mdText(a.cli)}\`; MCP tool ${mcp}.`;
+}
+
+function forAgents({ descriptor = {}, canonical, title, updated, actions = [] } = {}) {
     const lines = ['## For AI agents', '',
         'You are welcome here. This page is free to read, quote and use for search, AI answers and AI training, '
         + `and so is the rest of ${descriptor.name ? mdText(descriptor.name) : 'this site'}.`, ''];
@@ -107,6 +115,13 @@ function forAgents({ descriptor = {}, canonical, title, updated } = {}) {
     else if (descriptor.api) act.push(`the API at ${descriptor.api}`);
     lines.push(`- **Act for your user:** ${act.join(', ')}. Reading is open; acting for a person needs that person's OpenVibe sign-in (one free account works on every OpenVibe site).`);
     if (descriptor.docs) lines.push(`- **Docs:** ${descriptor.docs}`);
+    let actionContext = { url: canonical || '', siteUrl: descriptor.home || '', site: descriptor.id || '', origin: '' };
+    try { actionContext.origin = new URL(canonical).origin; } catch { actionContext.origin = ''; }
+    const listed = Array.isArray(actions) ? actions : [];
+    for (const action of listed) {
+        const line = actionLine(action, actionContext);
+        if (line) lines.push(line);
+    }
     lines.push('- **Every page as Markdown:** add `.md` to any address, or send `Accept: text/markdown`.');
     lines.push(`- **Where people talk:** [OpenVibe.Community](${NETWORK.community}): posts, code and comments from people across OpenVibe.`);
     const hops = nextHops(descriptor.id || descriptor.home || canonical, { seed: canonical || '' });
