@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.469.0 — 2026-12-18
+
+- pin-bump: remove each clone as soon as its repository is done (#875)
+- soft-chrome test: cold stylesheet in 60 ms, inside the 1 s wait (flaky on hosted runners) (#876)
+- ov-terms.js: one linker for every site (link graph, piece 1) (#866)
+- Views: require visible impressions and flush final dwell before pagehide (#804)
+- ci: macOS runs on main, not on pull requests (Shared PRs queued ~30 min+ behind it) (#878)
+- Player: caption language picker with remembered choice (R1218-1812-2, media-brain) (#871)
+
 ## 4.468.0 — 2026-12-18
 
 - test-runner: a test-result cache: a passed file that read nothing changed is not run again (#845)
