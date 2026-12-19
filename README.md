@@ -190,6 +190,15 @@ The command writes `dist/img/manifest.json`, mapping paths such as `hero.jpg` to
 names as immutable. Shared does not transcode images: generate AVIF and WebP variants in the
 site build before using `widths`, or pass existing variants through `sources`.
 
+### Local Chrome test cleanup
+
+`browser-harness.launch()` owns only the browser it starts. Keep `await browser.close()` in a
+`finally` block for normal cleanup. A separate local keeper also stops that browser and its
+helpers, and removes its temporary profile, if the test process exits or is killed by a
+runner timeout. An existing browser attached through `browserURL` is never stopped by the
+harness. Use `tmpDir` to choose the parent of the disposable profile; profile and debugger
+flags for a locally launched browser are managed by the harness.
+
 ### Performance budgets (`perf-budget.js`)
 
 `measure({ base, path })` weighs a page's first load from the running server (HTML, same-origin
