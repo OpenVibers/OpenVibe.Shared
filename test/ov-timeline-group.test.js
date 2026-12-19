@@ -113,6 +113,11 @@ function video({ queued = false } = {}) {
     assert.strictEqual(leaderGroup.align(), false);
     assert.strictEqual(l2.position(), 5000, 'alignment never pulls the leader back to clamped pane 1');
     assert.strictEqual(l2.seeks(), 0);
+    lv2.pause(); lv2.flush();
+    l1.raw(1000); l2.raw(5000);
+    assert.strictEqual(leaderGroup.align(), false);
+    assert.strictEqual(l2.position(), 5000, 'a paused leader stays authoritative instead of rewinding to pane 1');
+    assert.strictEqual(l2.seeks(), 0);
 
     // A rejected follower play() clears its pending token so the next real Play starts the group.
     let rejectPlay = true;

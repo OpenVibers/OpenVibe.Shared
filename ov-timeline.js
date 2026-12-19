@@ -983,28 +983,38 @@
         const videoOffs = [];
         const expected = new Map();
         const failedAlign = new Map();
-        const bump = (video, kind, delta) => {
-            if (!video) return;
-            const e = expected.get(video) || { play: 0, pause: 0 };
-            e[kind] = Math.max(0, e[kind] + delta);
-            expected.set(video, e);
+        const expectRequest = (video, kind) => {
+            if (!video) return null;
+            let e = expected.get(video);
+            if (!e) { e = { play: new Set(), pause: new Set() }; expected.set(video, e); }
+            const token = { kind, live: true };
+            e[kind].add(token);
+            return token;
+        };
+        const settle = (video, token) => {
+            if (!token || !token.live) return;
+            token.live = false;
+            const e = expected.get(video);
+            if (e) e[token.kind].delete(token);
         };
         const take = (video, kind) => {
             const e = expected.get(video);
-            if (!e || !e[kind]) return false;
-            e[kind] -= 1;
+            if (!e || !e[kind].size) return false;
+            const token = e[kind].values().next().value;
+            e[kind].delete(token);
+            token.live = false;
             return true;
         };
         const requestPlay = (video) => {
             if (!video || typeof video.play !== 'function' || video.paused === false) return;
-            bump(video, 'play', 1);
-            try { const p = video.play(); if (p && p.catch) p.catch(() => { bump(video, 'play', -1); }); }
-            catch { bump(video, 'play', -1); }
+            const token = expectRequest(video, 'play');
+            try { const p = video.play(); if (p && p.catch) p.catch(() => { settle(video, token); }); }
+            catch { settle(video, token); }
         };
         const requestPause = (video) => {
             if (!video || typeof video.pause !== 'function' || video.paused === true) return;
-            bump(video, 'pause', 1);
-            try { video.pause(); } catch { bump(video, 'pause', -1); }
+            const token = expectRequest(video, 'pause');
+            try { video.pause(); } catch { settle(video, token); }
         };
         function within(ctrl, at, landed) {
             const pos = Number.isFinite(Number(landed)) ? Number(landed) : Number(ctrl.position());
@@ -1082,7 +1092,6 @@
                 }
                 if (syncing || !desiredPlaying) return;
                 desiredPlaying = false;
-                leaderIndex = -1;
                 syncing = true;
                 try {
                     for (let j = 0; j < members.length; j += 1) {
@@ -1099,7 +1108,7 @@
             if (videos[i] && videos[i].paused === false && !desiredPlaying) { desiredPlaying = true; leaderIndex = i; }
         }
         for (const c of members) offs.push(c.onSeek((at, how) => apply(c, at, how)));
-        const leaderAt = () => (desiredPlaying && leaderIndex >= 0 && leaderIndex < members.length ? leaderIndex : 0);
+        const leaderAt = () => (leaderIndex >= 0 && leaderIndex < members.length ? leaderIndex : 0);
         const rangeKey = (ctrl) => {
             try {
                 const seg = typeof ctrl.segments === 'function' ? ctrl.segments() : null;
