@@ -272,6 +272,9 @@
     const joinMeta = (el, parts) => { parts.filter(Boolean).forEach((p, i) => {
         // A separator is its own element (4.438.0), so it goes with a site name a narrow card hides (it was left: "· 12 min ago").
         if (typeof p === 'string') { if (i) el.append(h('span', 'ovfd-sep', ' · ')); el.append(document.createTextNode(p)); return; }
+        // A live time keeps the plain separator a time string had, so a narrow card that hides the site's name hides that
+        // separator with it (4.47x: "· 12 min ago" with nothing before it, feed-cards-names-chrome).
+        if (p && p.classList && p.classList.contains('ovh-ago')) { if (i) el.append(h('span', 'ovfd-sep', ' · ')); el.append(p); return; }
         const w = h('span', 'ovfd-mp'); if (i) w.append(document.createTextNode('· ')); w.append(p); el.append(w);
     }); };
     /** The OV mark at a size (ov-mark.js draws it when the feed is decorated), or the site's icon where the page has no ov-mark.js. */
