@@ -337,7 +337,7 @@
             } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 1) {
                 hls.recoverMediaError();
             } else {
-                hls.destroy();
+                terminal();
             }
         });
         hls.on(Hls.Events.MANIFEST_PARSED, () => { manifestParsed = true; });
@@ -464,7 +464,7 @@
         // the last decoded frame (throttled, size-capped; a cross-origin taint just
         // skips) and hold it on the poster layer across the gap; with no capturable
         // frame the placeholder fallback stands instead.
-        let frameUrl = null, lastCapture = -10, heldPoster = null;
+        let frameUrl = null, lastCapture = -10, captureAt = null, heldPoster = null;
         const captureFrame = () => {
             try {
                 if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
@@ -474,7 +474,8 @@
                 c.height = Math.max(1, Math.round(video.videoHeight * scale));
                 c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
                 frameUrl = c.toDataURL('image/jpeg', 0.8);
-            } catch { frameUrl = null; }
+                captureAt = video.currentTime || 0;
+            } catch { frameUrl = null; captureAt = null; }
         };
         const releaseHeldFrame = () => {
             if (!heldPoster) return;
@@ -505,6 +506,11 @@
             if ((video.currentTime || 0) - lastCapture >= 1) { lastCapture = video.currentTime || 0; captureFrame(); }
         });
         video.addEventListener('pause', () => captureFrame());
+        // A new source (or a backward seek) invalidates the captured frame: it
+        // belongs to the previous source/position and must never pose as this one.
+        const dropCapturedFrame = () => { frameUrl = null; captureAt = null; lastCapture = -10; releaseHeldFrame(); };
+        video.addEventListener('loadstart', dropCapturedFrame);
+        video.addEventListener('seeking', () => { if (captureAt != null && (video.currentTime || 0) < captureAt) dropCapturedFrame(); });
 
         // ── Build ────────────────────────────────────────────
         const big = button('ov-player-big', 'Play', ICON.play);
@@ -877,7 +883,7 @@
         video.addEventListener('volumechange', paintVolume);
         video.addEventListener('ratechange', paintSpeed);
         video.addEventListener('waiting', () => { if (gapHoldWanted() && !video.paused && !seekingNow) showGap(); else root.classList.add('is-waiting'); });
-        video.addEventListener('stalled', () => { if (gapHoldWanted() && !video.paused && !seekingNow) showGap(); });
+        video.addEventListener('stalled', () => { if (gapHoldWanted() && !video.paused && !seekingNow && bufferedAhead() < 3) showGap(); });
         video.addEventListener('playing', () => { clearGap(); root.classList.remove('is-waiting', 'is-error'); message.textContent = ''; if (playedFrom == null) playedFrom = video.currentTime || 0; paintPlay(); wake(); });
         // Playing starts the idle count (a tap on play ran wake() while the video was still paused, so nothing ever hid the
         // bar: the owner, 12-05, "the controls never go away"); a pause shows the bar for good.
@@ -909,6 +915,13 @@
         let gapTimer = null, gapAt = null;
         let seekingNow = false;
         function gapHoldWanted() { return playedFrom != null; }
+        function bufferedAhead() {
+            try {
+                const b = video.buffered, t = video.currentTime || 0;
+                for (let i = 0; i < b.length; i++) if (t >= b.start(i) && t <= b.end(i)) return b.end(i) - t;
+                return 0;
+            } catch { return 0; }
+        }
         function showGap() {
             if (root.classList.contains('is-error')) return;
             root.classList.remove('is-waiting');

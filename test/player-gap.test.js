@@ -19,7 +19,7 @@ const { window, document } = parseHTML(`<!doctype html><html><body>
 
 function fakeMedia(v) {
     let paused = true;
-    const media = { currentTime: 0, duration: NaN, volume: 1, muted: false, playbackRate: 1, ended: false };
+    const media = { currentTime: 0, duration: NaN, volume: 1, muted: false, playbackRate: 1, ended: false, bufferedEnd: 30 };
     const fire = (type) => v.dispatchEvent(new window.Event(type));
     Object.defineProperties(v, {
         paused: { get: () => paused },
@@ -29,7 +29,7 @@ function fakeMedia(v) {
         volume: { get: () => media.volume, set: (x) => { media.volume = x; fire('volumechange'); } },
         muted: { get: () => media.muted, set: (x) => { media.muted = x; fire('volumechange'); } },
         playbackRate: { get: () => media.playbackRate, set: (x) => { media.playbackRate = x; fire('ratechange'); } },
-        buffered: { get: () => ({ length: 1, start: () => 0, end: () => 30 }) },
+        buffered: { get: () => ({ length: 1, start: () => 0, end: () => media.bufferedEnd }) },
         textTracks: { value: Object.assign([], { addEventListener() {} }) },
     });
     v.play = () => { paused = false; fire('play'); fire('playing'); return Promise.resolve(); };
@@ -80,6 +80,15 @@ fv.fire('waiting');
 assert.ok(rootV.classList.contains('is-gap'), 'stall shows the gap card again');
 v.currentTime = 3;
 assert.ok(!rootV.classList.contains('is-gap'), 'advancing playback clears the stale gap card');
+
+// A stalled DOWNLOAD with plenty buffered is not a gap; only starvation is.
+fv.fire('stalled');
+assert.ok(!rootV.classList.contains('is-gap'), 'stalled with 30s buffered and playing: no reconnecting card');
+fv.media.bufferedEnd = 3.5;
+fv.fire('stalled');
+assert.ok(rootV.classList.contains('is-gap'), 'stalled and actually starved: gap card');
+fv.fire('playing');
+fv.media.bufferedEnd = 30;
 
 // A seek buffer is not a gap.
 fv.fire('seeking');
@@ -176,6 +185,25 @@ plain4.play();
 for (let i = 0; i < 3; i++) { hls4.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR }); await sleep(200); }
 assert.ok(!hls4.destroyed, 'playing reset the budget: three more fatals tolerated');
 assert.ok(f4, 'fake media wired');
+
+// Decode exhaustion reaches the terminal UI: the error card stands and its
+// Try again rebuilds the whole HLS attachment.
+const h6 = document.createElement('video');
+h6.setAttribute('src', '/h6.mp4');
+document.body.appendChild(h6);
+fakeMedia(h6);
+P.enhance(h6);
+const rootH6 = h6.parentNode;
+const hls6 = P.attachHls(h6, FakeHls, '/live/decode.m3u8', { gapRetryMs: 10 });
+hls6.emit(FakeHls.Events.MANIFEST_PARSED);
+hls6.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.MEDIA_ERROR });
+assert.ok(!hls6.destroyed, 'terminal case: first decode fatal recovers in place');
+hls6.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.MEDIA_ERROR });
+assert.ok(hls6.destroyed, 'terminal case: second decode fatal destroys the instance');
+assert.ok(rootH6.classList.contains('is-error') && rootH6.querySelector('.ov-player-again'), 'terminal case: Try again stands');
+const beforeRebuild = FakeHls.last;
+rootH6.querySelector('.ov-player-again').dispatchEvent(new window.Event('click'));
+assert.ok(FakeHls.last !== beforeRebuild && !FakeHls.last.destroyed, 'terminal case: Try again rebuilds the attachment');
 // emptied after a source change: a real captured frame is held on the poster
 // layer; without a capturable frame the placeholder fallback stands (never a
 // black box under a CSS flag alone).
@@ -201,6 +229,38 @@ assert.match(posterH2.style.backgroundImage || '', /FAKE/, 'the held frame is th
 Object.defineProperty(h2, 'readyState', { value: 2, configurable: true });
 fh2.fire('loadeddata');
 assert.ok(!rootH2.classList.contains('has-poster') && !(posterH2.style.backgroundImage || '').includes('FAKE'), 'new frame releases the held picture');
+
+// Source change drops the captured frame: source B never poses with A's picture.
+const h4 = document.createElement('video');
+h4.setAttribute('src', '/a.mp4');
+document.body.appendChild(h4);
+const fh4 = fakeMedia(h4);
+Object.defineProperties(h4, { readyState: { value: 2, configurable: true }, videoWidth: { value: 640 }, videoHeight: { value: 360 } });
+P.enhance(h4);
+const rootH4 = h4.parentNode;
+h4.play();
+h4.currentTime = 120;
+assert.ok(rootH4.classList.contains('has-frame'), 'source A frame shown at 120s');
+fh4.fire('loadstart');
+Object.defineProperty(h4, 'readyState', { value: 0, configurable: true });
+fh4.fire('emptied');
+assert.ok(!rootH4.classList.contains('has-frame'), 'source B gap holds the fallback, not A at 120s');
+
+// Backward seek drops the later captured frame too.
+const h5 = document.createElement('video');
+h5.setAttribute('src', '/h5.mp4');
+document.body.appendChild(h5);
+const fh5 = fakeMedia(h5);
+Object.defineProperties(h5, { readyState: { value: 2, configurable: true }, videoWidth: { value: 640 }, videoHeight: { value: 360 } });
+P.enhance(h5);
+const rootH5 = h5.parentNode;
+h5.play();
+h5.currentTime = 10;
+h5.currentTime = 2;
+fh5.fire('seeking');
+Object.defineProperty(h5, 'readyState', { value: 0, configurable: true });
+fh5.fire('emptied');
+assert.ok(!rootH5.classList.contains('has-frame'), 'backward seek: emptied falls back instead of holding the later frame');
 
 document.createElement = origCreate;
 const h3 = document.createElement('video');
