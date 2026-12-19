@@ -45,6 +45,28 @@ assert.strictEqual(T.stepMarker(tl.markers, start + 20 * min, -1).at, start + 5 
 assert.strictEqual(T.stepMarker(tl.markers, start + 5 * min, -1), null, 'no moment before the first');
 assert.strictEqual(T.stepMarker([], start, 1), null, 'no markers, no step');
 assert.strictEqual(T.stepMarker([null, {}, { at: 'x' }, { at: start + 60000 }], start, 1).at, start + 60000, 'malformed rows are skipped, never landed on');
+
+// stepKinds (plan-dvr §5 highlights track): prev/next can step only one kind of moment.
+const mixed = [
+    { at: start + 5 * min, label: 'Peak', kind: 'peak' },
+    { at: start + 9 * min, label: 'Highlight A', kind: 'highlight' },
+    { at: start + 20 * min, label: 'Clip', kind: 'clip' },
+    { at: start + 25 * min, label: 'Highlight B', kind: 'highlight' },
+];
+assert.strictEqual(T.stepMarker(mixed, start, 1).at, start + 5 * min, 'no kinds: every moment steps (unchanged)');
+assert.strictEqual(T.stepMarker(mixed, start, 1, ['highlight']).at, start + 9 * min, 'highlights only: next skips the peak');
+assert.strictEqual(T.stepMarker(mixed, start + 9 * min, 1, ['highlight']).at, start + 25 * min, 'parked on a highlight, next moves to the next highlight');
+assert.strictEqual(T.stepMarker(mixed, start + 25 * min, 1, ['highlight']), null, 'no highlight after the last');
+assert.strictEqual(T.stepMarker(mixed, start + 25 * min, -1, ['highlight']).at, start + 9 * min, 'prev highlight skips the clip');
+assert.strictEqual(T.stepMarker(mixed, start, 1, []).at, start + 5 * min, 'empty kinds means every kind');
+assert.strictEqual(T.stepMarker(mixed, start, 1, ['topic']), null, 'a kind with no markers never steps');
+assert.strictEqual(T.stepPlayable(seg, mixed, start, 1, ['highlight']), start + 9 * min, 'playable step honors the kind filter');
+const gapMixed = [
+    { at: start + 9 * min, label: 'Highlight A', kind: 'highlight' },
+    { at: start + 11 * min, label: 'Highlight in the gap', kind: 'highlight' },
+    { at: start + 25 * min, label: 'Highlight B', kind: 'highlight' },
+];
+assert.strictEqual(T.stepPlayable(seg, gapMixed, start + 9 * min, 1, ['highlight']), start + 12 * min, 'a highlight inside the gap pins to its far edge, still moving forward');
 // Playable stepping (re-check): the target is the pinned position, and only when it differs.
 assert.strictEqual(T.stepPlayable(seg, tl.markers, start, 1), start + 5 * min, 'next lands on the first playable moment');
 assert.strictEqual(T.stepPlayable(seg, tl.markers, start + 5 * min, 1), start + 20 * min, 'parked on a moment, next moves past it (playable)');

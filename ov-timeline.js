@@ -37,6 +37,8 @@
  *       thumbAt(atMs),                    // optional override: { url, x, y, w, h } in sprite px
  *       mode: 'vod',                     // a finished recording: elapsed clocks, no Go live/Catch up
  *       snapMs: 5000,                     // touch scrub snaps to a marker within this many ms
+ *       stepKinds: ['highlight'],         // optional: Prev/Next moment steps only these marker kinds
+ *                                       // (the highlights track); absent/empty steps every kind
  *   });
  *   tl.setTimeline(next); tl.setPosition(ms); tl.seek(ms); tl.destroy();
  *   const detach = tl.bindVideo(video, { startMs });   // a <video> adapter: currentTime <-> wall clock
@@ -326,8 +328,8 @@
         return rows;
     }
 
-    function stepMarker(markers, position, dir) {
-        const rows = sortedMarkers(markers);
+    function stepMarker(markers, position, dir, kinds) {
+        const rows = kinds && kinds.length ? sortedMarkers(markers).filter((m) => kinds.includes(m.kind)) : sortedMarkers(markers);
         const pos = Number(position);
         if (!Number.isFinite(pos) || !rows.length) return null;
         if (dir >= 0) return rows.find((m) => +m.at > pos + 250) || null;
@@ -341,11 +343,11 @@
      * nearest-edge fallback can even land opposite the step — and empty ranges land nowhere. Null
      * when no step moves; buttons enable and handlers fire only then.
      */
-    function stepPlayable(seg, markers, position, dir) {
+    function stepPlayable(seg, markers, position, dir, kinds) {
         if (!seg || !seg.ranges || !seg.ranges.length) return null;
         const pos = Number(position);
         if (!Number.isFinite(pos)) return null;
-        const rows = sortedMarkers(markers);
+        const rows = kinds && kinds.length ? sortedMarkers(markers).filter((m) => kinds.includes(m.kind)) : sortedMarkers(markers);
         const ordered = dir >= 0 ? rows : [...rows].reverse();
         for (const m of ordered) {
             const ahead = dir >= 0 ? +m.at > pos + 250 : +m.at < pos - 250;
@@ -497,6 +499,7 @@
         };
         let seg = segments(opts.timeline || {});
         let markers = normMarkers(opts.timeline || {});
+        const stepKinds = Array.isArray(opts.stepKinds) && opts.stepKinds.length ? opts.stepKinds : null;
         let lastGapKey = null;
         let thumbs = (opts.timeline && opts.timeline.thumbs) || null;
         let frames = (opts.timeline && opts.timeline.frames) || opts.frames || null;
@@ -656,8 +659,8 @@
             if (catchUp && behind <= 1000) setCatchUp(false);
             const first = seg.ranges[0];
             btnStart.disabled = !first || at <= first.from + 250;
-            btnNext.disabled = stepPlayable(seg, markers, at, 1) == null;
-            btnPrev.disabled = stepPlayable(seg, markers, at, -1) == null;
+            btnNext.disabled = stepPlayable(seg, markers, at, 1, stepKinds) == null;
+            btnPrev.disabled = stepPlayable(seg, markers, at, -1, stepKinds) == null;
             paintGapCard();
             if (boundVideo && !boundVideo.paused && !scrubbing) savePosition();
             const gap = gapAt(seg, at);
@@ -699,8 +702,8 @@
         btnLive.addEventListener('click', () => { emitSeek(seg.liveEdge, 'button'); if (opts.onAction) opts.onAction('golive', position); });
         btnBack.addEventListener('click', () => { emitSeek(position - 10000, 'button'); if (opts.onAction) opts.onAction('back10', position); });
         btnStart.addEventListener('click', () => { const f = seg.ranges[0]; if (f) emitSeek(f.from, 'button'); if (opts.onAction) opts.onAction('start', position); });
-        btnNext.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, 1); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('nextMoment', position); });
-        btnPrev.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, -1); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('prevMoment', position); });
+        btnNext.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, 1, stepKinds); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('nextMoment', position); });
+        btnPrev.addEventListener('click', () => { const to = stepPlayable(seg, markers, position, -1, stepKinds); if (to == null) return; emitSeek(to, 'button'); if (opts.onAction) opts.onAction('prevMoment', position); });
         btnCatch.addEventListener('click', () => { if (!btnCatch.disabled) setCatchUp(!catchUp); });
         btnShare.addEventListener('click', async () => {
             const url = opts.shareUrl ? opts.shareUrl(position) : shareUrlFor(position);
