@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.471.0 — 2026-12-19
+
+- App icons stand alone: no clipped disc in the tile, gloss and shadow (#885)
+
 ## 4.470.0 — 2026-12-18
 
 - seo: JSON Feed 1.1 in feedXml and feedLinkTags (#861)

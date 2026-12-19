@@ -208,7 +208,10 @@ assert.ok(/@container \(min-width:520px\) and \(max-width:1035px\)\{\.sc-grid:ha
     // capital inside a word ("OpenRestr…" at 390 px).
     {
         const names = sc.apps({ id: 'n', title: 'Sites', groups: [{ title: 'G', items: [{ name: 'OpenRestream', href: 'https://openrestream.com/', icon: 'live' }, { name: 'OpenVibe.Network', href: 'https://openvibe.network/', icon: 'live' }] }] });
-        assert.ok(names.includes('<b>Open<wbr>Restream</b>') && names.includes('<b>Open<wbr>Vibe.<wbr>Network</b>'), 'break points where a reader would break');
+        assert.ok(names.includes('<b>Open<wbr>Restream</b>'), 'break points where a reader would break');
+        // 4.47x (the owner, 12-19: "drop the prefixed open vibe dot … look more like apps"): an OpenVibe site is named like
+        // an app on its tile, with its full name as the link's title.
+        assert.ok(names.includes('<b>Network</b>') && names.includes('title="OpenVibe.Network"') && !names.includes('<b>Open<wbr>Vibe.'), 'OpenVibe.Network is "Network" on its tile');
         const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'showcase.css'), 'utf8');
         assert.ok(/\.sc-apps b ?\{ ?display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;/.test(css), 'two lines, never an ellipsis on one');
     }
