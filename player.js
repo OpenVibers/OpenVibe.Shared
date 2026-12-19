@@ -570,6 +570,10 @@
         let captionUserPicked = false; // once the viewer chooses in THIS player, saved prefs never override
         function applyCaptionPreference() {
             if (captionUserPicked) return;
+            // An attached overlay owns caption state (it hides/shows tracks itself):
+            // restoring the saved language here would turn captions back on after
+            // the overlay hid them — duplicate captions, or text left visible after Off.
+            if (ccBtn.hasAttribute('data-ov-caption-options')) return;
             const pref = captionLangStored();
             if (!pref) return;
             const tracks = captionTracks(video);
@@ -612,6 +616,8 @@
             }
             root.appendChild(capMenu);
             ccBtn.setAttribute('aria-expanded', 'true');
+            const focusTarget = capMenu.querySelector('.ov-player-capitem[aria-checked="true"]') || capMenu.querySelector('.ov-player-capitem');
+            if (focusTarget) focusTarget.focus();
         }
         function paintCaptions() {
             const t = captionTrack(video);

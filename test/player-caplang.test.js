@@ -126,26 +126,50 @@ const click = (el) => el.dispatchEvent(new window.Event('click'));
     f.fireTracks('change');
     assert.strictEqual(solo.mode, 'showing', 'track-change re-application does not undo the click');
 
-    // Menu keys: arrows move through the menu; Escape closes and refocuses CC.
+    // Overlay owns captions: a saved preference (initial or on track change)
+    // must never rewrite modes the overlay set — no duplicate captions, and
+    // saved Off must not hide what the overlay shows (and vice versa).
+    store['ov-player-caption-lang'] = JSON.stringify({ lang: 'es', label: '' });
+    const o1 = capTrack('en'), o2 = capTrack('es');
+    const o = makeVideo([o1, o2]);
+    o.cc.setAttribute('data-ov-caption-options', '');
+    o1.mode = 'showing'; o2.mode = 'hidden'; // the overlay's own state
+    o.fireTracks('change');
+    assert.strictEqual(o1.mode, 'showing', 'saved language does not override the overlay on track change');
+    assert.strictEqual(o2.mode, 'hidden', 'overlay-hidden track stays hidden');
+    store['ov-player-caption-lang'] = 'off';
+    o.fireTracks('change');
+    assert.strictEqual(o1.mode, 'showing', 'saved Off does not hide the overlay track either');
+    delete store['ov-player-caption-lang'];
+
+    // Menu keys, driven from the real CC button: opening the menu focuses the
+    // checked item; arrows move from there; Escape refocuses CC.
     const g1 = capTrack('en'), g2 = capTrack('es');
+    g2.mode = 'showing';
     const g = makeVideo([g1, g2]);
-    click(g.cc);
-    const gItems = g.root.querySelectorAll('.ov-player-capitem');
     // linkedom's focus() never updates document.activeElement, and a failed
     // strictEqual on two linkedom elements makes assert's formatter expand the
     // whole DOM graph unboundedly (OOM, 12-18). Record focus() calls instead.
-    let focused = -1;
-    gItems.forEach((it, i) => { it.focus = () => { focused = i; }; });
-    const ccFocus = g.cc.focus.bind(g.cc);
-    g.cc.focus = () => { focused = 'cc'; ccFocus(); };
+    let focusedEl = null;
+    const proto = Object.getPrototypeOf(g.cc);
+    const origFocus = proto.focus;
+    proto.focus = function () { focusedEl = this; return origFocus && origFocus.apply(this, arguments); };
     const key = (target, k) => { const ev = new window.Event('keydown', { bubbles: true, cancelable: true }); ev.key = k; target.dispatchEvent(ev); };
-    key(gItems[0], 'ArrowDown');
-    assert.strictEqual(focused, 1, 'ArrowDown moves focus to the next menu item');
-    key(gItems[1], 'ArrowUp');
-    assert.strictEqual(focused, 0, 'ArrowUp moves focus back');
-    key(gItems[0], 'Escape');
+    click(g.cc); // the real button path
+    const gItems = g.root.querySelectorAll('.ov-player-capitem');
+    assert.strictEqual([...gItems].indexOf(focusedEl), 2, 'opening the menu focuses the checked item (Spanish)');
+    key(focusedEl, 'ArrowDown');
+    assert.strictEqual([...gItems].indexOf(focusedEl), 0, 'ArrowDown wraps to the next menu item');
+    key(focusedEl, 'ArrowUp');
+    assert.strictEqual([...gItems].indexOf(focusedEl), 2, 'ArrowUp moves focus back');
+    key(focusedEl, 'Escape');
     assert.ok(!g.root.querySelector('.ov-player-capmenu'), 'Escape in the menu closes it');
-    assert.strictEqual(focused, 'cc', 'Escape returns focus to the CC button');
+    assert.ok(focusedEl === g.cc, 'Escape returns focus to the CC button');
+
+    // Short players: the menu is sized to the space above the controls.
+    const css = fs.readFileSync(path.join(__dirname, '..', 'player.css'), 'utf8');
+    const capRule = css.match(/\.ov-player-capmenu \{[^}]*\}/)[0];
+    assert.ok(capRule.includes('calc(100% - 84px)'), 'menu max-height fits above the controls on short players');
 
     console.log('player-caplang: language menu, remembered choice, single-track toggle all pass');
 })().catch((e) => { console.error(e); process.exit(1); });
