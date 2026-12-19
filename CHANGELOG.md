@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.475.0 — 2026-12-19
+
+- Reap test Chrome when its harness exits unexpectedly (#899)
+
 ## 4.474.0 — 2026-12-19
 
 - Share the chat AI disclosure and room presentation rules (#897)
