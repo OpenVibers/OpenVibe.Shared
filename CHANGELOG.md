@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.474.0 — 2026-12-19
+
+- Share the chat AI disclosure and room presentation rules (#897)
+- Keep Feed Close visible while search is tucked (#900)
+
 ## 4.473.0 — 2026-12-19
 
 - Measure the compact Your AI sheet after its entrance (#892)
