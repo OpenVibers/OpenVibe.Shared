@@ -179,7 +179,8 @@ function describe(input = {}) {
     let origin = '';
     try { origin = new URL(url).origin; } catch { origin = ''; }
     const resolvedActions = seoActions.forPage(p.type, p.actions || [], {
-        url, origin, siteUrl, site: input.site, ...(p.actionContext || {}),
+        ...(p.actionContext && typeof p.actionContext === 'object' ? p.actionContext : {}),
+        url, origin, siteUrl, site: input.site,
     });
     const head = seo.headTags({
         title: p.title, description: p.answer, canonical: url, image: p.image, imageAlt: p.imageAlt, type: type.og, siteName,

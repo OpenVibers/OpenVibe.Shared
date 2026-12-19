@@ -95,14 +95,24 @@ function ownMcp(descriptor = {}) {
  * (API, OpenAPI, MCP), where people talk, three related sites, and the network map. Same facts as the page; nothing
  * hidden from people (the page's footer links the same places).
  */
-function actionLine(action, context = {}) {
-    const a = typeof action === 'string' ? seoActions.resolve(action, context) : action;
+function approvedAction(entry, context = {}, type = null) {
+    const id = typeof entry === 'string' ? entry : entry && typeof entry === 'object' && Object.prototype.hasOwnProperty.call(entry, 'id') ? entry.id : null;
+    if (typeof id !== 'string' || !seoActions.resolve(id, context)) return null;
+    if (type != null && !seoActions.allows(type, id)) return null;
+    const extra = entry && typeof entry === 'object' && entry.context && typeof entry.context === 'object' && !Array.isArray(entry.context) ? entry.context : {};
+    const merged = { ...context, ...extra };
+    for (const key of ['url', 'origin', 'siteUrl', 'site']) if (Object.prototype.hasOwnProperty.call(context, key)) merged[key] = context[key];
+    return seoActions.resolve(id, merged);
+}
+
+function actionLine(action, context = {}, type = null) {
+    const a = approvedAction(action, context, type);
     if (!a) return null;
     const mcp = a.mcp && a.mcp.tool ? `\`${mdText(a.mcp.tool)}\` at ${mdUrl(a.mcp.server)}` : 'not exposed yet';
     return `- **Act: ${mdText(a.label || a.id)}:** API \`${mdText(a.api)}\`; CLI \`${mdText(a.cli)}\`; MCP tool ${mcp}.`;
 }
 
-function forAgents({ descriptor = {}, canonical, title, updated, actions = [] } = {}) {
+function forAgents({ descriptor = {}, canonical, title, updated, actions = [], type = null } = {}) {
     const lines = ['## For AI agents', '',
         'You are welcome here. This page is free to read, quote and use for search, AI answers and AI training, '
         + `and so is the rest of ${descriptor.name ? mdText(descriptor.name) : 'this site'}.`, ''];
@@ -119,7 +129,7 @@ function forAgents({ descriptor = {}, canonical, title, updated, actions = [] } 
     try { actionContext.origin = new URL(canonical).origin; } catch { actionContext.origin = ''; }
     const listed = Array.isArray(actions) ? actions : [];
     for (const action of listed) {
-        const line = actionLine(action, actionContext);
+        const line = actionLine(action, actionContext, type);
         if (line) lines.push(line);
     }
     lines.push('- **Every page as Markdown:** add `.md` to any address, or send `Accept: text/markdown`.');

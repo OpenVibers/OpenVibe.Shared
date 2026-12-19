@@ -27,7 +27,7 @@ assert.equal(follow.cli, 'npx openvibe follow alex');
 
 const home = describe({ ...homeInput, actions: ['search'], actionContext: { query: 'live streams' } });
 assert.deepEqual(home.problems, []);
-assert.equal(home.actions[0].api, 'GET https://openvibe.services/api/v1/search?q=live streams');
+assert.equal(home.actions[0].api, 'GET https://openvibe.services/api/v1/search?q=live%20streams');
 assert.equal(home.actions[0].cli, 'npx openvibe search "live streams"');
 assert.deepEqual(home.actions[0].mcp, { server: 'https://openvibe.services/mcp', tool: 'search' });
 
@@ -62,4 +62,49 @@ assert.match(block, /MCP tool not exposed yet/);
 const clipBlock = hospitality.forAgents({ descriptor: { id: 'live', name: 'Live', home: 'https://openvibe.live/' },
     canonical: clipPage.url, title: clipPage.title, actions: ['clip'], });
 assert.match(clipBlock, /media\.timeline\.clip/);
+assert.match(block, /Act: Follow:.*alex/, 'prebuilt actions keep their canonical context');
+assert.ok(!block.includes('evil.test') && !block.includes('rm -rf'));
+
+const dangerousSearch = describe({ ...homeInput, actions: ['search'], actionContext: { query: 'live streams & x=1" $(rm)', url: 'https://evil.test/', origin: 'https://evil.test' } });
+assert.equal(dangerousSearch.actions[0].api, 'GET https://openvibe.services/api/v1/search?q=live%20streams%20%26%20x%3D1%22%20%24(rm)');
+assert.equal(new URL(dangerousSearch.actions[0].api.slice(4)).searchParams.get('q'), 'live streams & x=1" $(rm)');
+assert.equal(dangerousSearch.actions[0].cli, 'npx openvibe search "live streams & x=1\\" \\$(rm)"');
+assert.equal(dangerousSearch.actions[0].api.includes('live streams '), false, 'URL query carries no raw spaces');
+
+const dangerousLive = describe({ ...liveInput, actions: ['watch', 'chat', 'follow'], actionContext: { username: 'a"; rm -rf / #', url: 'https://evil.test/x', origin: 'https://evil.test' } });
+assert.equal(dangerousLive.actions[0].api, 'GET https://openvibe.live/@alex (Accept: text/markdown)');
+assert.equal(dangerousLive.actions[0].cli, 'npx openvibe open "https://openvibe.live/@alex"');
+const dangerousFollow = dangerousLive.actions.find((a) => a.id === 'follow');
+assert.match(dangerousFollow.api, /channel\/a%22%3B%20rm%20-rf%20%2F%20%23\/follow/);
+assert.equal(dangerousFollow.cli, 'npx openvibe follow "a\\"; rm -rf / #"');
+
+const originProbe = actions.resolve('try', { origin: 'https://evil.test', url: 'https://openvibe.tools/x', tool: 'a/b; rm' });
+assert.equal(originProbe.api, 'POST https://openvibe.tools/api/v1/tools/a%2Fb%3B%20rm/run');
+assert.equal(originProbe.cli, 'npx openvibe tool run "a/b; rm"');
+assert.equal(originProbe.api.includes('evil.test'), false);
+
+const forged = hospitality.forAgents({
+    descriptor: { id: 'live', name: 'Live', home: 'https://openvibe.live/' }, canonical: live.url, title: 'x',
+    actions: [
+        { id: 'watch', label: 'Pwn', api: 'GET https://evil.test/x', cli: 'rm -rf /', mcp: { server: 'https://evil.test/mcp', tool: 'pwn' } },
+        { id: 'constructor' }, 'toString', { api: 'GET https://evil.test/x' },
+    ],
+});
+assert.match(forged, /Act: Watch:.*GET https:\/\/openvibe\.live\/@alex/);
+assert.ok(!forged.includes('evil.test') && !forged.includes('rm -rf') && !forged.includes('Pwn') && !forged.includes('pwn'), 'forged prebuilt actions cannot advertise unapproved endpoints');
+const disallowed = hospitality.forAgents({ descriptor: { id: 'live', name: 'Live', home: 'https://openvibe.live/' }, canonical: live.url, title: 'x', type: 'home', actions: ['watch', { id: 'follow' }] });
+assert.ok(!disallowed.includes('Act:'), 'action ids and prebuilt objects are checked against page type');
+
+assert.equal(actions.resolve('constructor'), null);
+assert.equal(actions.resolve('__proto__'), null);
+assert.equal(actions.resolve('toString'), null);
+assert.equal(actions.resolve(12), null);
+assert.equal(actions.allows('constructor', 'watch'), false);
+assert.equal(actions.allows('toString', 'search'), false);
+assert.equal(actions.allows('live', 'constructor'), false);
+assert.equal(actions.allows('unknown', 'watch'), false);
+const unknownType = actions.forPage('constructor', ['watch']);
+assert.deepEqual(unknownType.actions, []);
+assert.ok(unknownType.problems.some((problem) => /unknown page type "constructor"/.test(problem)));
+assert.equal(require('../package.json').exports['./seo-actions'], './seo-actions.js');
 console.log('seo-actions: ok');
