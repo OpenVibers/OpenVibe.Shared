@@ -65,7 +65,7 @@ const click = (el) => el.dispatchEvent(new window.Event('click'));
     const menu = a.root.querySelector('.ov-player-capmenu');
     assert.ok(menu, 'CC opens the language menu with several tracks');
     const items = menu.querySelectorAll('.ov-player-capitem');
-    assert.strictEqual(items.length, 3, 'Off + one item per track');
+    assert.strictEqual(items.length, 4, 'Off + one item per track + Close');
     const labels = [...items].map((i) => i.textContent.trim());
     assert.ok(labels[1].includes('English') && labels[2].includes('Spanish'), `language labels shown: ${labels.join(' | ')}`);
     click(items[2]);
@@ -133,9 +133,9 @@ const click = (el) => el.dispatchEvent(new window.Event('click'));
     const o1 = capTrack('en'), o2 = capTrack('es');
     const o = makeVideo([o1, o2]);
     assert.strictEqual(o2.mode, 'showing', 'saved language is showing natively before the overlay takes over');
-    o.cc.setAttribute('data-ov-caption-options', ''); // the overlay takes over now
-    o.fireTracks('change'); // its takeover writes fire track changes
-    assert.strictEqual(o2.mode, 'hidden', 'native cues hide at handoff — no native Spanish under the overlay');
+    o.cc.setAttribute('data-ov-caption-options', ''); // the overlay takes over now, pre-supplied tracks: NO track-change event follows
+    await new Promise((r) => setTimeout(r, 0)); // MutationObserver delivery (microtask in browsers)
+    assert.strictEqual(o2.mode, 'hidden', 'native cues hide at the ownership handoff itself — no native Spanish under the overlay, no event needed');
     assert.strictEqual(o1.mode, 'hidden');
     o.fireTracks('change');
     assert.strictEqual(o2.mode, 'hidden', 'saved preference does not resurrect native captions under the overlay');
@@ -158,12 +158,33 @@ const click = (el) => el.dispatchEvent(new window.Event('click'));
     const gItems = g.root.querySelectorAll('.ov-player-capitem');
     assert.strictEqual([...gItems].indexOf(focusedEl), 2, 'opening the menu focuses the checked item (Spanish)');
     key(focusedEl, 'ArrowDown');
-    assert.strictEqual([...gItems].indexOf(focusedEl), 0, 'ArrowDown wraps to the next menu item');
+    assert.strictEqual([...gItems].indexOf(focusedEl), 3, 'ArrowDown moves to the Close item');
+    key(focusedEl, 'ArrowDown');
+    assert.strictEqual([...gItems].indexOf(focusedEl), 0, 'ArrowDown wraps to Off');
     key(focusedEl, 'ArrowUp');
-    assert.strictEqual([...gItems].indexOf(focusedEl), 2, 'ArrowUp moves focus back');
+    assert.strictEqual([...gItems].indexOf(focusedEl), 3, 'ArrowUp moves focus back');
     key(focusedEl, 'Escape');
     assert.ok(!g.root.querySelector('.ov-player-capmenu'), 'Escape in the menu closes it');
     assert.ok(focusedEl === g.cc, 'Escape returns focus to the CC button');
+
+    // Tap-away and the Close item dismiss without choosing: track modes unchanged.
+    const t1 = capTrack('en'), t2 = capTrack('es');
+    t2.mode = 'showing';
+    const tw = makeVideo([t1, t2]);
+    click(tw.cc);
+    assert.ok(tw.root.querySelector('.ov-player-capmenu'), 'menu open for tap-away');
+    const pd = new window.Event('pointerdown', { bubbles: true, cancelable: true });
+    tw.v.dispatchEvent(pd); // a tap on the video, outside the menu
+    assert.ok(!tw.root.querySelector('.ov-player-capmenu'), 'tap-away closes the menu');
+    assert.strictEqual(t2.mode, 'showing', 'tap-away chose nothing');
+    click(tw.cc);
+    const twItems = tw.root.querySelectorAll('.ov-player-capitem');
+    const twPd = new window.Event('pointerdown', { bubbles: true, cancelable: true });
+    twItems[0].dispatchEvent(twPd);
+    assert.ok(tw.root.querySelector('.ov-player-capmenu'), 'pointerdown inside the menu does not dismiss it');
+    click(twItems[twItems.length - 1]); // Close
+    assert.ok(!tw.root.querySelector('.ov-player-capmenu'), 'Close item dismisses the menu');
+    assert.strictEqual(t2.mode, 'showing', 'Close chose nothing');
 
     // Short player placement (78px): the menu anchors from the top with room
     // for a full option, instead of a 12px sliver above the controls.

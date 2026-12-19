@@ -614,6 +614,7 @@
                     storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
                 }));
             }
+            capMenu.appendChild(item('Close', false, () => {}));
             root.appendChild(capMenu);
             ccBtn.setAttribute('aria-expanded', 'true');
             // Short player: above the controls there is not room for one full
@@ -628,15 +629,28 @@
             const focusTarget = capMenu.querySelector('.ov-player-capitem[aria-checked="true"]') || capMenu.querySelector('.ov-player-capitem');
             if (focusTarget) focusTarget.focus();
         }
+        function hideNativeCaptionTracks() {
+            for (const t of captionTracks(video)) if (t.mode === 'showing') t.mode = 'hidden';
+        }
+        // The overlay's takeover is an attribute appearing on CC — with
+        // pre-supplied tracks no track-change event follows, so watch for the
+        // handoff itself and hide native cues the moment ownership changes
+        // (real Chrome kept showing the saved native track under an Off overlay).
+        const CaptionMO = typeof window !== 'undefined' ? window.MutationObserver : null;
+        if (CaptionMO) {
+            const captionOwnerObserver = new CaptionMO(() => {
+                if (!video.isConnected) { captionOwnerObserver.disconnect(); return; }
+                if (ccBtn.hasAttribute('data-ov-caption-options')) hideNativeCaptionTracks();
+            });
+            captionOwnerObserver.observe(ccBtn, { attributes: true, attributeFilter: ['data-ov-caption-options'] });
+        }
         function paintCaptions() {
             const t = captionTrack(video);
             ccBtn.hidden = !captionTracks(video).length;
             if (ccBtn.hasAttribute('data-ov-caption-options')) {
                 // The overlay owns captions: native cues must not render alongside
-                // its own box — including a saved track left showing from before
-                // the overlay took over (real Chrome showed native Spanish under
-                // an Off overlay). Hide at handoff; cues stay readable via the DOM.
-                for (const t of captionTracks(video)) if (t.mode === 'showing') t.mode = 'hidden';
+                // its own box (cues stay readable through the DOM for the overlay).
+                hideNativeCaptionTracks();
                 return;
             }
             ccBtn.classList.toggle('is-on', !!t && t.mode === 'showing');
@@ -864,6 +878,13 @@
         root.addEventListener('focusin', () => { current = api; });
         root.addEventListener('pointermove', wake);
         root.addEventListener('focusin', wake);
+        // Tap-away dismisses the caption menu (on a short player the menu covers
+        // the CC button, and touch has no Escape).
+        root.addEventListener('pointerdown', (e) => {
+            if (!capMenu || !e.target || capMenu.contains(e.target)) return;
+            if (e.target === ccBtn || ccBtn.contains(e.target)) return; // CC's own click toggles it
+            closeCaptionMenu();
+        });
         root.addEventListener('keydown', (e) => {
             if (e.altKey || e.ctrlKey || e.metaKey) return;
             const tag = e.target && e.target.tagName;
