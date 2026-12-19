@@ -264,7 +264,10 @@ html[data-ov-motion=off] .ovk-btn--primary, html[data-ov-motion=off] .ovk-btn--p
 .ovk-tile[data-glyph="arrow-right"] > .ovk-i, .ovk-tile[data-glyph="open"] > .ovk-i { transform: translateX(calc(var(--ovk-t) * .015)); }
 .ovk-tile[data-glyph="chip"] > .ovk-i, .ovk-tile[data-glyph="dot"] > .ovk-i { transform: scale(1.12); }
 .ovk-heading-icon.ovk-i { box-sizing: border-box; width: 40px; height: 40px; padding: 6px; vertical-align: middle; }
-.ovk-titled.ovk-titled { display: flex; align-items: center; gap: 10px; white-space: normal; overflow-wrap: anywhere; }
+.ovk-titled.ovk-titled { display: flex; align-items: center; gap: 12px; white-space: normal; overflow-wrap: anywhere; }
+/* 12-19 (the owner, on openvibe.network's "More about OpenVibe": "the header text is too close to the icons … so this
+   doesn't happen anymore"): any heading that starts with its icon box keeps the same room, marked .ovk-titled or not. */
+h1:has(> .ovk-heading-icon:first-child):not(.ovk-titled), h2:has(> .ovk-heading-icon:first-child):not(.ovk-titled), h3:has(> .ovk-heading-icon:first-child):not(.ovk-titled), h4:has(> .ovk-heading-icon:first-child):not(.ovk-titled) { display: flex; align-items: center; gap: 12px; }
 .ovk-tabs { position: relative; display: flex; gap: 4px; margin: -6px -16px 0; padding: 6px 16px 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .ovk-tabs::-webkit-scrollbar { display: none; }
 /* The edge that hides more fades (kit-web.js sets data-ovk-more on a strip that scrolls sideways: end, start or both). */
