@@ -96,13 +96,20 @@ assert.strictEqual((footer.match(/\$\{HOW\}/g) || []).length, 3, 'in each of the
     const runs = sec('Where OpenVibe runs').replace(/<[^>]+>/g, '');
     assert.match(runs, /The last report lists 1 official machine serving everyone, plus 1 community machine lent by people who chose to share/);
     assert.match(runs, /ov-node-01, a computer \(Intel Core i7-7700, 4 cores \(8 threads\), 15 GB of memory\); it runs browser desks and jobs for everyone\. Last reported online\./);
-    assert.ok(!/Community machine/.test(runs), 'a community machine is counted, never listed');
-    const oc = sec('Official and community machines');
+    const listed = (sec('Where OpenVibe runs').match(/<ul class="ov-legal-machines">([\s\S]*?)<\/ul>/) || [])[1] || '';
+    assert.ok(listed && !/Community machine/.test(listed), 'a community machine is counted, never listed');
+    const oc = sec('Where OpenVibe runs');
     assert.match(oc, /Only OpenVibe's owner can mark a machine official/);
     assert.match(oc, /Everyone starts on official machines only/);
     assert.match(oc, /could still look inside it/);
     assert.doesNotMatch(runs, /Right now|Online now|read live/i);
-    const desk = sec('Sharing your computer, only if you choose to');
+    const desk = sec('OpenVibe Link: your computers, working for you');
+    // 12-18 (the owner): the official nodes are in the flow; Link leads with your own computers, then friends, then everyone.
+    assert.match(sec('At a glance'), /Official nodes/);
+    const order = ['Run your coding agents at home', 'Use your own AI models', 'Share with friends', 'Lend to everyone, if you want to', 'Help run other people'].map((w) => desk.indexOf(w));
+    assert.ok(order.every((i, k) => i > -1 && (k === 0 || i > order[k - 1])), `yours first, then friends, then everyone: ${order}`);
+    assert.strictEqual((d.sections.find(([x]) => x === 'Seven things to know') || [])[1].match(/ov-how-check-item/g).length, 7, 'seven things are seven');
+    assert.ok(!d.sections.some(([x]) => x === 'Official and community machines'), 'said once, in Where OpenVibe runs');
     assert.match(desk, /Lend a browser desk to other people’s agents/);
     assert.match(desk, /shared browser-desk docs<\/a> describe this mode; they do not describe whole-desktop lending/);
     assert.match(sec('Everything is open'), /href="https:\/\/openvibe\.report\/traffic"/);

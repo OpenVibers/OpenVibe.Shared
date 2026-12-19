@@ -43,17 +43,19 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('legal
                 overflow: document.documentElement.scrollWidth - innerWidth,
                 vw: innerWidth, vh: innerHeight
             })`));
-            assert.strictEqual(got.cards.length, 4);
+            assert.strictEqual(got.cards.length, 7, 'four for your own computers, three for lending');
             for (const card of got.cards) { assert.ok(card.w > 0 && card.h > 0, 'card has a box'); assert.ok(card.text.length > 0, 'card has text'); }
             assert.ok(got.icons >= 4, 'glyphs mounted');
-            assert.ok(got.cardGlyphs.length === 4 && got.cardGlyphs.every(Boolean), 'every card glyph rendered: ' + JSON.stringify(got.cardGlyphs));
+            assert.ok(got.cardGlyphs.length === 7 && got.cardGlyphs.every(Boolean), 'every card glyph rendered: ' + JSON.stringify(got.cardGlyphs));
             assert.ok(got.checklistGlyphs.length === 7 && got.checklistGlyphs.every(Boolean), 'every checklist glyph rendered: ' + JSON.stringify(got.checklistGlyphs));
             assert.strictEqual(got.checklist, 7, 'seven checklist items');
             assert.ok(got.map[0].startsWith('Your browser'), 'the diagram starts at your browser: ' + got.map[0]);
             assert.ok(got.map[1].startsWith('OpenVibe servers'), 'then OpenVibe\'s servers');
-            assert.ok(got.map[2].startsWith('The Link app') && /If you install it/.test(got.map[2]), 'then the Link app, only if you install it');
-            assert.ok(got.map[3].startsWith('Community computers') && /If you choose them/.test(got.map[3]), 'ending with community computers, only if you choose them');
-            assert.ok(got.flowGlyphs.length === 4 && got.flowGlyphs.every(Boolean), 'every diagram glyph rendered');
+            // 12-18 (the owner: "missing official node info"): the official nodes after the servers.
+            assert.ok(got.map[2].startsWith('Official nodes'), 'then the official nodes: ' + got.map[2]);
+            assert.ok(got.map[3].startsWith('Your computers') && /If you install it/.test(got.map[3]), 'then your computers, only if you install Link');
+            assert.ok(got.map[4].startsWith('Friends and community') && /If you choose them/.test(got.map[4]), 'ending with friends and community, only if you choose them');
+            assert.ok(got.flowGlyphs.length === 5 && got.flowGlyphs.every(Boolean), 'every diagram glyph rendered: ' + JSON.stringify(got.flowGlyphs));
             assert.strictEqual(got.pillars, 4, 'the four promises');
             assert.ok(got.codeLinks.length >= 12 && got.codeLinks.some(u => u.startsWith('https://git.openvibe.codes/')) && got.codeLinks.some(u => u.startsWith('https://github.com/OpenVibers/')), 'code cards link OpenVibe Git and GitHub');
             assert.ok(got.voiceLinks.length === 4 && got.voiceLinks.every(u => /\/blob\/[0-9a-f]{40}\/.*#L\d+/.test(u)), 'all four capture examples render with exact code links');
