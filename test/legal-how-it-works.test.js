@@ -33,8 +33,10 @@ assert.ok(!/Last updated/.test(html), 'How OpenVibe works shows no date');
 assert.match(legal.page('terms', { host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' }), /Last updated <time datetime=/, 'Terms still do');
 // Questions, best first: a ticket, email, a DM to Alex, any chat.
 const ask = [...html.matchAll(/<li class="ov-how-ask-item">[\s\S]*?<b>([^<]+)<\/b>/g)].map((x) => x[1]);
-assert.deepStrictEqual(ask, ['Open a ticket', 'Email us', 'Message Alex directly', 'Ask in any OpenVibe chat']);
-assert.match(html, /href="https:\/\/openvibe\.chat\/messages\/new\?to=alex"/);
+assert.deepStrictEqual(ask, ['Open a ticket', 'Email us', 'Message Alex', 'Ask in any OpenVibe chat']);
+assert.match(html, /href="https:\/\/openvibe\.help\/tickets\/new"[^>]*>OpenVibe\.Help<\/a>\. After signing in, you can open and follow a private conversation with support\./);
+assert.match(html, /href="https:\/\/openvibe\.chat\/messages#oc-new"[^>]*>OpenVibe\.Chat<\/a>\. Sign in if needed, then choose New and search for @alex\./);
+assert.doesNotMatch(html, /openvibe\.chat\/messages\/new\?to=alex|it is tracked, answered, and fixed in public/);
 assert.match(html, /data-ov-icon=/);
 assert.match(html, /ov-how-card|ov-how-map/);
 assert.match(html, /Folding@home/);
@@ -47,7 +49,9 @@ assert.match(text, /named sandbox.*tools and sign-ins you choose to save.*person
 assert.match(text, /Files sent to the job, configured mounts and sign-ins saved in the requester's named sandbox/);
 // 12-18 (the owner: "running locally should be the default option, and it shouldn't also sound scary"): said as the
 // normal thing it is, with the alternatives, and still honest that it is the default and lends nothing.
-assert.match(text, /Your agents browse from home\. Like any other app on your computer.*the starting point if you haven't picked something else.*never lends your connection to anyone else.*OpenVibe's servers, an official node/);
+assert.match(text, /Your agents browse from home\. When your agents browse on OpenVibe computers.*the starting point if you haven't picked something else.*never lends your connection to anyone else.*OpenVibe’s internet address.*Choosing which machine runs a job is a separate setting/);
+assert.match(html, /href="https:\/\/openvibe\.link\/#browsing"/);
+assert.doesNotMatch(html, /openvibe\.network\/my\/link|pick an official node|switch them to OpenVibe's servers or an official node/);
 assert.doesNotMatch(text, /Your agents use your own internet On by default/);
 assert.match(text, /Borrowing a community machine and lending yours are separate choices\. Lending starts off/);
 assert.match(text, /aggregate traffic from our server logs/);
