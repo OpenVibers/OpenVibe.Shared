@@ -80,7 +80,12 @@ assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile:
     const chat = { id: 'chat', host: 'openvibe.chat', name: 'OpenVibe.Chat', profile: 'ugc' };
     const p = text('privacy', chat);
     assert.match(p, /The public chat archive\n/, 'chat privacy carries the archive section');
-    assert.match(p, /search engines index/, 'indexing is stated plainly');
+    assert.match(p, /search engines will index/, 'indexing is stated as launch-conditional, not live');
+    assert.doesNotMatch(p, /and stream chat/, 'stream chat is not claimed (excluded until Live confirms publicity)');
+    assert.match(p, /Stream channel chat is not included until Live can confirm/, 'the stream-chat exclusion is stated');
+    assert.match(p, /follows whether the room is public now, not when each message was sent/, 'current-visibility semantics are stated, not retroactive protection');
+    assert.match(p, /Sitemaps refresh hourly/, 'sitemap lag is distinguished from archive removal');
+    assert.doesNotMatch(p, /We check the proof and remove/, 'no unbuilt proof workflow is promised');
     assert.match(p, /direct messages and group messages, private rooms and private servers/, 'what is never included is named');
     assert.match(p, /Deleted, filtered and self-expiring messages never appear/, 'removed stays removed');
     assert.match(p, /Show my public chat messages in the public archive/, 'the switch is named');
@@ -90,6 +95,7 @@ assert.doesNotMatch(legal.page('terms', { host: 'x.example', name: 'X', profile:
     const pn = text('privacy', net);
     assert.match(pn, /Public chat, archived by OpenVibe\.Chat\n/, 'network privacy links the archive briefly');
     assert.match(pn, /Show my public chat messages in the public archive/, 'network names the same switch');
+    assert.match(pn, /when it launches/, 'network copy is launch-conditional too');
     assert.strictEqual(legal.build('privacy', net).updated, '2026-12-18', 'network date moves too');
     const live = { id: 'live', host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' };
     assert.doesNotMatch(text('privacy', live), /The public chat archive|Show my public chat messages/, 'other sites claim no chat archive');
