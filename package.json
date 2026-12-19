@@ -184,6 +184,8 @@
     "./agent-hospitality": "./agent-hospitality.js",
     "./thread": "./thread.js",
     "./messages": "./messages.js",
+    "./chat-ai-mark": "./chat-ai-mark.js",
+    "./chat-ai-mark-client": "./chat-ai-mark-client.js",
     "./ov-thread": "./ov-thread.js",
     "./ov-window": "./ov-window.js",
     "./agent-sheet": "./agent-sheet.js",

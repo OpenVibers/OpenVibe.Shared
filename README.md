@@ -1174,6 +1174,14 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**Chat's AI viewer disclosure.** The server subpath `openvibe-shared/chat-ai-mark` and the paired
+browser asset `/shared/chat-ai-mark-client.js` (`window.ovChatAiMark`) use the same implementation.
+Load `/shared/chat-ai-mark.css` beside the browser script. Pass a Chat-authorized message to
+`html(message)` for a visible, accessible AI label, or use `isMessage(message)` for data-only code.
+Neither uses the sender's name or words. `classifyGlobalRoomOrigin` and `canGroupRoomMessages`
+use the verified room fields only; `collapsedRoomPreview` skips AI text. These are presentation
+helpers, not permission checks. Consumers still enforce their own visibility before passing rows.
+
 **Web runtime: a site's feature loader (1.23.0).** `web-runtime.js` (`OVWebRuntime`) is OpenVibe.Live's route loader, made shareable (roadmap WS-P task 6). A site describes its features once and loads each when it is needed:
 
 ```js

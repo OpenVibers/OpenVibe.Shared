@@ -68,6 +68,7 @@ const BROWSER = Object.freeze([
     'ov-upload.js',         // shared file picker, upload queue and ov-progress
     'ov-gate.js',           // one-time confirmations (18+, flashing lights, graphic, spoilers): covers and the prompt (4.418.0)
     'ov-transfer.js',       // one transfer engine: pieces, retries, resume, speed and time left (4.416.0)
+    'chat-ai-mark-client.js',  // the AI viewer line disclosure and room display rules (openvibe-shared/chat-ai-mark)
     'messages.js',          // Chat's two views: room lines and texting bubbles (openvibe-shared/messages)
     'ov-thread.js',         // one conversation UI (L55 C4): the drawer, search, composer, copy, streaming turns; markup from openvibe-shared/thread, drawn with thread.css
     'ov-composer.js',       // shared composer
@@ -151,6 +152,7 @@ const STYLES = Object.freeze([
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
     'ov-share.css',         // ov-share.js's look: the sheet, the recipient's offer banner, the not-on-the-list gate (docs/share.md)
     'ov-upload.css',        // picker, queue and ov-progress states
+    'chat-ai-mark.css',   // shared, always-on AI viewer disclosure
     'messages.css',         // the room and bubble views' look
     'room.css',             // kit.card, kit.rail and a room's accent (4.29.1; load after kit.css where cards, rails or sc.room() are)
     'thread.css',           // the conversation UI's look (openvibe-shared/thread, ov-thread.js; plan L55 C4)
