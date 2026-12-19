@@ -48,7 +48,8 @@ assert.ok(seo.llmsTxt({ name: 'X', summary: 's', sections: [] }).startsWith('# X
     assert.ok(rss.includes(`<title>News &amp; &lt;Notes&gt; &quot;A&quot; &#39;B&#39;</title><link>https://x.test/</link><description>Fresh &amp; &lt;new&gt; &quot;A&quot; &#39;B&#39;</description><language>en</language><lastBuildDate>Sat, 03 Oct 2026 08:00:00 GMT</lastBuildDate><atom:link href="https://x.test/feed.xml" rel="self" type="application/rss+xml"/>`), 'channel elements, updated = newest item');
     assert.ok(rss.includes('<item><title>First</title><link>https://x.test/one</link><guid isPermaLink="true">https://x.test/one</guid><description>One &amp; &lt;b&gt;</description><pubDate>Thu, 01 Oct 2026 12:34:56 GMT</pubDate><author>Ada</author></item>'), 'guid defaults to the link');
     assert.ok(rss.includes('<item><title>T &amp; &lt;t&gt; &quot;q&quot; &#39;a&#39;</title><link>https://x.test/two?a=1&amp;b=%222%22%27</link><guid isPermaLink="false">urn:x:two</guid><pubDate>Fri, 02 Oct 2026 09:00:00 GMT</pubDate></item>'), 'explicit guid, escaped title and link');
-    assert.ok(seo.feedXml({ ...feed, items: [{ title: 't', link: `http://a b/<x>&"'` }] }).includes('<link>http://a b/&lt;x&gt;&amp;&quot;&#39;</link>'), 'an unparseable link is still escaped');
+    assert.ok(seo.feedXml({ ...feed, items: [{ title: 't', link: `https://x.test/two?a=1&b="2"'` }] }).includes('<link>https://x.test/two?a=1&amp;b=%222%22%27</link>'), 'a valid link is still escaped');
+    assert.ok(!seo.feedXml({ ...feed, items: [{ title: 't', link: 'javascript:alert(1)' }] }).includes('javascript:'), 'a non-web link is omitted');
     assert.ok(rss.indexOf('<title>First</title>') < rss.indexOf('urn:x:two'), 'items keep their order');
     for (const m of rss.match(/<pubDate>[^<]*<\/pubDate>|<lastBuildDate>[^<]*<\/lastBuildDate>/g)) assert.match(m, />[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT</, 'RFC 822');
 
