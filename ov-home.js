@@ -1550,28 +1550,89 @@
             else script.addEventListener('load', start, { once: true });
         }
     }
+    const UTC_DAY_MS = 86_400_000;
+    const todayNumber = (n) => {
+        if (typeof n !== 'number' && (typeof n !== 'string' || !n.trim())) return null;
+        const value = Number(n);
+        return Number.isFinite(value) && value >= 0 ? value : null;
+    };
+    function todayDay(value) {
+        if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+        const epoch = Date.parse(value + 'T00:00:00Z');
+        return Number.isFinite(epoch) && new Date(epoch).toISOString().slice(0, 10) === value ? value : null;
+    }
+    function todaySeries(t, field, now) {
+        const today = new Date(now).toISOString().slice(0, 10);
+        const stamp = typeof t.updated_at === 'string' && /^\d{4}-\d{2}-\d{2}T.*Z$/.test(t.updated_at) ? Date.parse(t.updated_at) : NaN;
+        const elapsed = t.day === today && stamp <= now ? stamp - Date.parse(today + 'T00:00:00Z') : NaN;
+        const fraction = elapsed >= UTC_DAY_MS / 4 ? elapsed / UTC_DAY_MS : 0;
+        const series = Array.isArray(t.series) ? t.series.slice(-14) : [];
+        return series.map((row, i) => {
+            const day = todayDay(row?.day), actual = todayNumber(row?.[field]);
+            if (!day || actual == null || day > today || day > t.day) return null;
+            if (day !== today) return { value: actual };
+            if (!fraction || i !== series.length - 1 || actual !== todayNumber(t[field + '_today'])) return null;
+            return { value: actual / fraction, actual, day };
+        });
+    }
     function spark(series) {
-        const v = (Array.isArray(series) ? series : []).map(Number).filter((x) => Number.isFinite(x)).slice(-14);
-        if (v.length < 2) return null;
-        const max = Math.max(...v, 1), w = 100, hgt = 18;
-        const pts = v.map((x, i) => `${(i / (v.length - 1)) * w},${hgt - (x / max) * (hgt - 2) - 1}`).join(' ');
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', `0 0 ${w} ${hgt}`); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
-        const pl = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-        pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', 'currentColor'); pl.setAttribute('stroke-width', '1.6'); pl.setAttribute('vector-effect', 'non-scaling-stroke');
-        svg.append(pl);
+        const last = series.at(-1), pace = last?.day ? last : null;
+        if (!pace && series.filter(Boolean).length < 2) return null;
+        const max = Math.max(1, ...series.map((p) => p?.value ?? 0)), w = 100, hgt = 18;
+        const x = (i) => series.length > 1 ? 3 + (i / (series.length - 1)) * (w - 6) : w / 2;
+        const y = (p) => hgt - 3 - (p.value / max) * (hgt - 6);
+        const svgNode = (tag, attrs) => {
+            const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+            for (const [name, value] of Object.entries(attrs || {})) node.setAttribute(name, value);
+            return node;
+        };
+        const stroke = { fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'vector-effect': 'non-scaling-stroke' };
+        const svg = svgNode('svg', { viewBox: '0 0 ' + w + ' ' + hgt, preserveAspectRatio: 'none' });
+        let run = [];
+        const flush = () => {
+            if (run.length > 1) svg.append(svgNode('polyline', { ...stroke, points: run.map((p) => p.join(',')).join(' ') }));
+            else if (run.length) svg.append(svgNode('circle', { cx: run[0][0], cy: run[0][1], r: 1.5, fill: 'currentColor' }));
+            run = [];
+        };
+        series.forEach((p, i) => {
+            if (p && !p.day) run.push([x(i), y(p)]);
+            else flush();
+        });
+        flush();
+        if (pace) {
+            const countLabel = (n) => Math.round(n).toLocaleString('en-US');
+            const label = 'Today so far: ' + countLabel(pace.actual) + '; on pace for ' + countLabel(pace.value);
+            svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label);
+            const group = svgNode('g', { class: 'ovh-today-pace', 'data-day': pace.day });
+            const title = svgNode('title'); title.textContent = label; group.append(title);
+            const before = series.at(-2), i = series.length - 1;
+            if (before) group.append(svgNode('line', { ...stroke, 'stroke-dasharray': '4 3', x1: x(i - 1), y1: y(before), x2: x(i), y2: y(pace) }));
+            group.append(svgNode('circle', { ...stroke, 'stroke-dasharray': '2 1', cx: x(i), cy: y(pace), r: 2.3 }));
+            svg.append(group);
+        } else svg.setAttribute('aria-hidden', 'true');
         return svg;
     }
     function paintToday(box, t) {
-        const rows = [['people', 'People'], ['streams', 'Streams'], ['posts', 'Posts'], ['videos', 'New videos']]
-            .map(([k, label]) => [label, t[k] && typeof t[k] === 'object' ? t[k] : { today: t[k] }]).filter(([, v]) => v && Number.isFinite(Number(v.today)));
+        const now = Date.now(), dated = !!todayDay(t.day), today = new Date(now).toISOString().slice(0, 10);
+        if (dated && t.day > today) return;
+        const rows = [
+            ['people', 'people', 'People'], ['streams', 'streams', 'Streams'],
+            ['posts', 'posts', 'Posts'], ['videos', 'new_videos', 'New videos'],
+        ].map(([k, field, label]) => {
+            if (dated) return { label, actual: todayNumber(t[field + '_today']), series: todaySeries(t, field, now) };
+            // Older Network versions send nested undated arrays. Keep their past display, never pace them.
+            const v = t[k] && typeof t[k] === 'object' ? t[k] : { today: t[k] };
+            const series = (Array.isArray(v.series) ? v.series : []).map(todayNumber).filter((n) => n != null).slice(-14).map((value) => ({ value }));
+            return { label, actual: todayNumber(v.today), series };
+        }).filter(({ actual }) => actual != null);
         if (!rows.length) return;
-        const s = h('div', 'ovh-sec'); s.append(h('span', '', 'Today on OpenVibe')); box.append(s);
+        const s = h('div', 'ovh-sec');
+        s.append(h('span', '', dated && t.day !== today ? 'OpenVibe on ' + t.day : 'Today on OpenVibe')); box.append(s);
         const grid = h('div', 'ovh-today');
-        rows.forEach(([label, v]) => {
+        rows.forEach(({ label, actual, series }) => {
             const c = h('div', 'ovh-stat');
-            c.append(h('b', '', num(v.today)), h('small', '', label));
-            const sp = spark(v.series); if (sp) c.append(sp);
+            c.append(h('b', '', num(actual)), h('small', '', label));
+            const sp = spark(series); if (sp) c.append(sp);
             grid.append(c);
         });
         box.append(grid);
