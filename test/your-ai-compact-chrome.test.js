@@ -78,6 +78,9 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         await until(p, "!!document.querySelector('.ovse-ai-row .ovse-actor-who')");
         await p.evaluate("document.querySelector('.ovse-ai-row .ovse-actor-who').click()");
         const got = await until(p, `(() => { const s = document.querySelector('.ovse-sheet.is-in'); if (!s || !s.querySelector('.ovse-yai-r.is-unfold')) return null;
+            // The class starts the slide, so its presence does not mean viewport geometry is ready.
+            const style = getComputedStyle(s);
+            if (style.position !== 'fixed' || style.transform !== 'none' || style.opacity !== '1') return null;
             const shown = [...s.querySelectorAll('.ovse-yai-r')].filter((r) => !r.hidden).map((r) => [r.querySelector('.ovse-yai-t b').textContent, (r.querySelector('.ovse-yai-chip') || {}).textContent || '']);
             const paid = [...s.querySelectorAll('.ovse-yai-h')].find((x) => /paid/.test(x.textContent));
             return { shown, more: s.querySelector('.ovse-yai-r.is-unfold small').textContent, paidTop: Math.round(paid.getBoundingClientRect().top), h: innerHeight }; })()`);
