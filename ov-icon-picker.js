@@ -14,7 +14,7 @@
  */
 (function () {
     'use strict';
-    const CSS_REV = { 'ov-icon-picker.css': '487ab6e0bda2' };
+    const CSS_REV = { 'ov-icon-picker.css': 'f8cba2a3150e' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
