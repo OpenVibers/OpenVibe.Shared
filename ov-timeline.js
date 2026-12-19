@@ -348,14 +348,17 @@
         const pos = Number(position);
         if (!Number.isFinite(pos)) return null;
         const rows = kinds && kinds.length ? sortedMarkers(markers).filter((m) => kinds.includes(m.kind)) : sortedMarkers(markers);
+        const lastPlayableEnd = seg.ranges.reduce((end, r) => Math.max(end, +r.to), Number.NEGATIVE_INFINITY);
         const ordered = dir >= 0 ? rows : [...rows].reverse();
         for (const m of ordered) {
             const ahead = dir >= 0 ? +m.at > pos + 250 : +m.at < pos - 250;
             if (!ahead) continue;
             // Kind-filtered stepping never lands on a marker past the playable end: pinning
             // it would clamp to the last playable second and fire a moment that is not
-            // there yet. (Legacy all-kinds stepping keeps its established pinning.)
-            if (kinds && kinds.length && +m.at > seg.liveEdge) continue;
+            // there yet. (Legacy all-kinds stepping keeps its established pinning.) The
+            // bound is the last playable range's end, NOT liveEdge: the live window can
+            // extend past the last watchable range into the tail.
+            if (kinds && kinds.length && +m.at > lastPlayableEnd) continue;
             const pinned = pinSeekable(seg, +m.at, dir >= 0 ? 1 : -1);
             if (dir >= 0 ? pinned > pos : pinned < pos) return pinned;
         }

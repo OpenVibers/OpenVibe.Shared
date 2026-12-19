@@ -73,6 +73,9 @@ const pastEnd = [
 ];
 assert.strictEqual(T.stepPlayable(seg, pastEnd, start, 1, ['highlight']), null, 'a highlight past the playable end is skipped, never clamped to the last playable second');
 assert.strictEqual(T.stepPlayable(seg, pastEnd, start, 1), start + 5 * min, 'legacy all-kinds stepping is unchanged');
+const segLiveBeyond = { ...seg, liveEdge: start + 32 * min };
+assert.strictEqual(T.stepPlayable(segLiveBeyond, pastEnd, start + 25 * min, 1, ['highlight']), null, 'a highlight past the last range end is skipped even when liveEdge extends beyond it');
+assert.strictEqual(T.stepPlayable(segLiveBeyond, pastEnd, start + 25 * min, 1), start + 30 * min, 'legacy stepping still pins to the last playable second (unchanged)');
 // Playable stepping (re-check): the target is the pinned position, and only when it differs.
 assert.strictEqual(T.stepPlayable(seg, tl.markers, start, 1), start + 5 * min, 'next lands on the first playable moment');
 assert.strictEqual(T.stepPlayable(seg, tl.markers, start + 5 * min, 1), start + 20 * min, 'parked on a moment, next moves past it (playable)');
