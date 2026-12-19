@@ -352,6 +352,10 @@
         for (const m of ordered) {
             const ahead = dir >= 0 ? +m.at > pos + 250 : +m.at < pos - 250;
             if (!ahead) continue;
+            // Kind-filtered stepping never lands on a marker past the playable end: pinning
+            // it would clamp to the last playable second and fire a moment that is not
+            // there yet. (Legacy all-kinds stepping keeps its established pinning.)
+            if (kinds && kinds.length && +m.at > seg.liveEdge) continue;
             const pinned = pinSeekable(seg, +m.at, dir >= 0 ? 1 : -1);
             if (dir >= 0 ? pinned > pos : pinned < pos) return pinned;
         }

@@ -67,6 +67,12 @@ const gapMixed = [
     { at: start + 25 * min, label: 'Highlight B', kind: 'highlight' },
 ];
 assert.strictEqual(T.stepPlayable(seg, gapMixed, start + 9 * min, 1, ['highlight']), start + 12 * min, 'a highlight inside the gap pins to its far edge, still moving forward');
+const pastEnd = [
+    { at: start + 5 * min, label: 'Peak', kind: 'peak' },
+    { at: start + 31 * min, label: 'Future highlight', kind: 'highlight' },
+];
+assert.strictEqual(T.stepPlayable(seg, pastEnd, start, 1, ['highlight']), null, 'a highlight past the playable end is skipped, never clamped to the last playable second');
+assert.strictEqual(T.stepPlayable(seg, pastEnd, start, 1), start + 5 * min, 'legacy all-kinds stepping is unchanged');
 // Playable stepping (re-check): the target is the pinned position, and only when it differs.
 assert.strictEqual(T.stepPlayable(seg, tl.markers, start, 1), start + 5 * min, 'next lands on the first playable moment');
 assert.strictEqual(T.stepPlayable(seg, tl.markers, start + 5 * min, 1), start + 20 * min, 'parked on a moment, next moves past it (playable)');
