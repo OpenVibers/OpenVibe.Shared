@@ -311,7 +311,7 @@ function howItWorks(site = {}) {
     S.push(['What a page does on your device', P(
         `You get a page that plays video, shows chat and runs in your tab. The <a href="${ghLine('OpenVibe.Live', 'public/js/stream-player.js', 2748, 2769)}">player</a> can use your graphics chip for ordinary hardware decoding, the same way other video sites can. Playback stops when you close the tab.`,
         'Watching, reading chat and playing in your browser do not install software on your computer. The only OpenVibe app that lends your computer to other people is Link, and only if you install it and switch lending on.')
-        + `<div class="ov-how-tip"><span aria-hidden="true">💡</span><p><b>A five-second check:</b> open Chrome’s task manager with Shift+Esc while a stream plays. You should see ordinary video playback, which is what the page is doing.</p></div>`]);
+        + `<div class="ov-how-tip"><span aria-hidden="true">💡</span><p><b>Check it yourself:</b> while a stream plays, your device shows what each tab or app uses: Shift+Esc in Chrome or Edge, about:processes in Firefox, Activity Monitor on a Mac, or battery use by app in your phone’s settings. You’ll see ordinary video playback.</p></div>`]);
     // 12-13: the machines, live (Bot's public list, read each visit and kept a minute), and official versus community.
     const official = live ? live.nodes.filter((n) => n.official) : [];
     const community = live ? live.nodes.filter((n) => !n.official) : [];
