@@ -8,6 +8,7 @@
     "ov-icon-audit": "./scripts/icon-audit.js"
   },
   "exports": {
+    "./seo-actions": "./seo-actions.js",
     ".": "./index.js",
     "./offer-card": "./offer-card.js",
     "./ov-arrange": "./ov-arrange.js",

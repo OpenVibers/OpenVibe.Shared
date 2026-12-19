@@ -12,6 +12,7 @@
  *   page.sitemap       a seo.sitemapXml entry (with its video when the type has one)
  *   page.feedItem      a seo.feedXml item
  *   page.llms          an llms.txt link { title, url, note }
+ *   page.actions       the actions named in `actions`, resolved through seo-actions to API/CLI/MCP calls
  *   page.problems      what breaks the rules below; empty when the page is right (tests assert it)
  *
  * The types and what each becomes are one table (TYPES); a page never hand-writes schema.org. Every type names its
@@ -24,6 +25,7 @@
  */
 const seo = require('./seo');
 const { linkHeaderTags } = require('./agent-layer');
+const seoActions = require('./seo-actions');
 
 const ORG_ID = 'https://openvibe.network/#org';
 const OURS = /^https:\/\/([a-z0-9-]+\.)*(openvibe\.[a-z]+|openre\.stream|open\.shoes)(\/|$)/i;
@@ -174,6 +176,12 @@ function describe(input = {}) {
     const p = { ...input, media: input.media || {}, siteUrl, siteName, url, answer: input.answer ? String(input.answer).replace(/\s+/g, ' ').trim() : '' };
     const jsonLd = type.ld(p).filter(Boolean);
     const facts = (p.facts || []).filter((f) => f && f.label != null && f.value != null);
+    let origin = '';
+    try { origin = new URL(url).origin; } catch { origin = ''; }
+    const resolvedActions = seoActions.forPage(p.type, p.actions || [], {
+        ...(p.actionContext && typeof p.actionContext === 'object' ? p.actionContext : {}),
+        url, origin, siteUrl, site: input.site,
+    });
     const head = seo.headTags({
         title: p.title, description: p.answer, canonical: url, image: p.image, imageAlt: p.imageAlt, type: type.og, siteName,
         titleSuffix: p.titleSuffix === undefined ? ` · ${siteName}` : p.titleSuffix, robots: p.robots, author: p.author && p.author.name, jsonLd,
@@ -186,12 +194,12 @@ function describe(input = {}) {
     return {
         type: p.type, url, title: p.title, answer: p.answer, jsonLd, head,
         linkHeader: links ? links.header : '', linkTags: links ? links.head : '',
-        sitemap,
+        sitemap, actions: resolvedActions.actions,
         feedItem: url ? clean({ title: p.title, link: url, description: p.answer, published: iso(p.published) || lastmod, updated: iso(p.updated), author: p.author && p.author.name }) : null,
         llms: url ? { title: p.title, url, note: p.answer } : null,
         facts: facts.map((f) => ({ label: String(f.label), value: f.value, at: iso(f.at) })),
-        problems: problems(p, type),
+        problems: [...problems(p, type), ...resolvedActions.problems],
     };
 }
 
-module.exports = { describe, readingEase, problems: (input) => describe(input).problems, TYPES: Object.freeze(Object.keys(TYPES)) };
+module.exports = { describe, readingEase, problems: (input) => describe(input).problems, TYPES: Object.freeze(Object.keys(TYPES)), actions: seoActions };
