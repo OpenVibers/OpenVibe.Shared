@@ -241,10 +241,11 @@ const rootH4 = h4.parentNode;
 h4.play();
 h4.currentTime = 120;
 assert.ok(rootH4.classList.contains('has-frame'), 'source A frame shown at 120s');
-fh4.fire('loadstart');
 Object.defineProperty(h4, 'readyState', { value: 0, configurable: true });
 fh4.fire('emptied');
+fh4.fire('loadstart');
 assert.ok(!rootH4.classList.contains('has-frame'), 'source B gap holds the fallback, not A at 120s');
+assert.ok(!rootH4.classList.contains('has-poster') && !(rootH4.querySelector('.ov-player-poster').style.backgroundImage || '').includes('FAKE'), 'source B loading: held A poster released, fallback visible while B loads');
 
 // Backward seek drops the later captured frame too.
 const h5 = document.createElement('video');

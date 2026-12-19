@@ -509,7 +509,12 @@
         // A new source (or a backward seek) invalidates the captured frame: it
         // belongs to the previous source/position and must never pose as this one.
         const dropCapturedFrame = () => { frameUrl = null; captureAt = null; lastCapture = -10; releaseHeldFrame(); };
-        video.addEventListener('loadstart', dropCapturedFrame);
+        // Chromium fires emptied BEFORE loadstart on a source switch: emptied may
+        // hold the old source's frame, and loadstart (the new source definitively
+        // has no decoded frame yet) must then clear the frame state entirely or
+        // the player sits blank -- has-frame with nothing decoded, poster and
+        // placeholder both hidden -- while the next source loads.
+        video.addEventListener('loadstart', () => { dropCapturedFrame(); root.classList.remove('has-frame'); });
         video.addEventListener('seeking', () => { if (captureAt != null && (video.currentTime || 0) < captureAt) dropCapturedFrame(); });
 
         // ── Build ────────────────────────────────────────────
