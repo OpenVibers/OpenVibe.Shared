@@ -477,25 +477,41 @@ function feedJson({ title, link, description, language, selfUrl, publisher, item
         ...(description ? { description: xmlClean(description) } : {}),
         ...(language ? { language: xmlClean(language) } : {}),
         authors: [{ name: author.name, ...(author.url ? { url: author.url } : {}) }],
-        items: items.map((item) => {
-            const url = absolute(item.link || item.url, home);
-            const guid = item.guid || item.id;
-            const summary = item.description || item.summary;
-            const published = feedDate(item.published || item.updated, 'atom');
-            const modified = feedDate(item.updated || item.published, 'atom');
-            const image = feedImage(item.image, home).url;
-            return {
-                id: String(guid || url),
-                url,
-                title: xmlClean(item.title),
-                ...(summary ? { content_text: xmlClean(summary) } : {}),
-                ...(item.content ? { content_html: xmlClean(item.content) } : {}),
-                ...(image ? { image } : {}),
-                ...(published ? { date_published: published } : {}),
-                ...(modified ? { date_modified: modified } : {}),
-                ...(item.author ? { authors: [{ name: xmlClean(item.author) }] } : {}),
-            };
-        }),
+        items: (() => {
+            const seen = new Set();
+            return items.map((item) => {
+                const url = absolute(item.link || item.url, home);
+                let explicitId = null;
+                for (const candidate of [item.guid, item.id]) {
+                    if (candidate == null) continue;
+                    const text = String(candidate);
+                    if (text.trim()) { explicitId = text; break; }
+                }
+                const id = explicitId != null ? explicitId : (url && url.trim() ? url : null);
+                if (!id) throw new TypeError('openvibe-shared/seo: JSON Feed item needs a stable id or url');
+                if (seen.has(id)) throw new TypeError(`openvibe-shared/seo: duplicate JSON Feed item id "${id}"`);
+                seen.add(id);
+                const title = xmlClean(item.title);
+                const summary = xmlClean(item.description || item.summary);
+                const content = item.content ? xmlClean(item.content) : '';
+                const text = summary || (!content ? title : '');
+                if (!text && !content) throw new TypeError('openvibe-shared/seo: JSON Feed item needs content or a title');
+                const published = feedDate(item.published, 'atom');
+                const modified = feedDate(item.updated, 'atom');
+                const image = feedImage(item.image, home).url;
+                return {
+                    id,
+                    ...(url ? { url } : {}),
+                    ...(title ? { title } : {}),
+                    ...(text ? { content_text: text } : {}),
+                    ...(content ? { content_html: content } : {}),
+                    ...(image ? { image } : {}),
+                    ...(published ? { date_published: published } : {}),
+                    ...(modified ? { date_modified: modified } : {}),
+                    ...(item.author ? { authors: [{ name: xmlClean(item.author) }] } : {}),
+                };
+            });
+        })(),
     };
     return JSON.stringify(feed, null, 2) + '\n';
 }

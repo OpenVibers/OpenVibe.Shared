@@ -121,6 +121,20 @@ const jfBadImage = JSON.parse(seo.feedXml({ ...feed, items: [{ ...item, image: '
 assert.ok(!Object.hasOwn(jfBadImage.items[0], 'image'), 'non-HTTP image omitted from JSON Feed');
 const jfEmpty = seo.feedXml(emptyFeed, { format: 'json' });
 assert.strictEqual(jfEmpty, seo.feedXml(emptyFeed, { format: 'json' }), 'empty JSON feed is deterministic');
+const jfTitleOnly = JSON.parse(seo.feedXml({ ...feed, items: [{ title: 'Only a title', url: '/t' }] }, { format: 'json' }));
+assert.strictEqual(jfTitleOnly.items[0].content_text, 'Only a title', 'title is the content_text fallback');
+const jfZero = JSON.parse(seo.feedXml({ ...feed, items: [{ title: 'Zero id', link: '/zero', id: 0 }] }, { format: 'json' }));
+assert.strictEqual(jfZero.items[0].id, '0', 'explicit numeric id 0 is preserved');
+const jfLinkless = JSON.parse(seo.feedXml({ ...feed, items: [{ title: 'No link', id: 'stable-1', published: '2026-10-01T00:00:00Z', updated: '2026-10-02T00:00:00Z' }] }, { format: 'json' }));
+assert.strictEqual(jfLinkless.items[0].id, 'stable-1');
+assert.ok(!Object.hasOwn(jfLinkless.items[0], 'url'), 'linkless item omits url');
+assert.strictEqual(jfLinkless.items[0].date_published, '2026-10-01T00:00:00.000Z');
+assert.strictEqual(jfLinkless.items[0].date_modified, '2026-10-02T00:00:00.000Z');
+const jfUpdatedOnly = JSON.parse(seo.feedXml({ ...feed, items: [{ title: 'Updated only', id: 'u1', updated: '2026-10-02T00:00:00Z' }] }, { format: 'json' }));
+assert.ok(!Object.hasOwn(jfUpdatedOnly.items[0], 'date_published'), 'updated does not become date_published');
+assert.strictEqual(jfUpdatedOnly.items[0].date_modified, '2026-10-02T00:00:00.000Z');
+assert.throws(() => seo.feedXml({ ...feed, items: [{ title: 'No id', link: '' }, { title: 'Still none' }] }, { format: 'json' }), /stable id or url/);
+assert.throws(() => seo.feedXml({ ...feed, items: [{ title: 'A', id: 'same' }, { title: 'B', id: 'same' }] }, { format: 'json' }), /duplicate JSON Feed item id/);
 assert.throws(() => seo.feedXml(feed, { format: 'xml' }), /rss, atom or json/);
 const links = seo.feedLinkTags({ rss: 'https://example.test/feed?a=1&b=2', atom: 'https://example.test/atom',
     json: 'https://example.test/feed.json', title: 'News "A"' });
