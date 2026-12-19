@@ -57,6 +57,7 @@
     const SPEEDS = [1, 1.25, 1.5, 2, 0.5, 0.75];
     const VOLUME_KEY = 'ov-player-volume';
     const DESCRIPTIONS_KEY = 'ov-player-descriptions';
+    const CAPTION_LANG_KEY = 'ov-player-caption-lang';
 
 
     /** Where to step a stalled video to: forward by `step` inside the buffered range it is in (keeping 0.3 s of buffer),
@@ -135,6 +136,27 @@
     function storeDescriptions(on) {
         try { localStorage.setItem(DESCRIPTIONS_KEY, on ? 'on' : 'off'); } catch { /* private window */ }
     }
+    function captionLangStored() {
+        try {
+            const raw = localStorage.getItem(CAPTION_LANG_KEY);
+            if (!raw) return null;
+            if (raw === 'off') return { off: true };
+            if (raw[0] === '{') { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : null; }
+            return { lang: raw }; // legacy plain-language value
+        } catch { return null; }
+    }
+    function storeCaptionLang(v) {
+        try { localStorage.setItem(CAPTION_LANG_KEY, typeof v === 'string' ? v : JSON.stringify(v)); } catch { /* private window */ }
+    }
+    function captionLangName(lang) {
+        if (typeof lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(lang)) return lang || '';
+        try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || lang; } catch { return lang; }
+    }
+    function captionLabel(track) {
+        if (track.label) return track.label;
+        const named = captionLangName(track.language);
+        return named || track.language || 'Captions';
+    }
     function el(tag, cls, attrs) {
         const e = document.createElement(tag);
         if (cls) e.className = cls;
@@ -156,7 +178,11 @@
             return ok;
         } catch { return false; }
     }
-    const captionTrack = (video) => Array.from(video.textTracks || []).find((t) => t.kind === 'captions' || t.kind === 'subtitles') || null;
+    const captionTracks = (video) => Array.from(video.textTracks || []).filter((t) => t.kind === 'captions' || t.kind === 'subtitles');
+    const captionTrack = (video) => {
+        const tracks = captionTracks(video);
+        return tracks.find((t) => t.mode === 'showing') || tracks[0] || null;
+    };
     const descriptionTrack = (video) => Array.from(video.textTracks || []).find((t) => t.kind === 'descriptions') || null;
     const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
 
@@ -627,10 +653,96 @@
             volSlider.value = String(v);
             volSlider.style.setProperty('--ovp-fill', `${v * 100}%`);
         }
+        // Caption language (media-brain): with several caption tracks (source +
+        // translations), CC opens a small sheet instead of a blind toggle; the
+        // choice is remembered per viewer and applied to every player.
+        let capMenu = null;
+        let captionUserPicked = false; // once the viewer chooses in THIS player, saved prefs never override
+        function applyCaptionPreference() {
+            if (captionUserPicked) return;
+            // An attached overlay owns caption state (it hides/shows tracks itself):
+            // restoring the saved language here would turn captions back on after
+            // the overlay hid them — duplicate captions, or text left visible after Off.
+            if (ccBtn.hasAttribute('data-ov-caption-options')) return;
+            const pref = captionLangStored();
+            if (!pref) return;
+            const tracks = captionTracks(video);
+            if (!tracks.length) return;
+            if (pref.off) { for (const t of tracks) t.mode = 'hidden'; return; }
+            const langEq = (t) => pref.lang && t.language && t.language.toLowerCase() === String(pref.lang).toLowerCase();
+            const labelEq = (t) => pref.label && t.label && t.label.toLowerCase() === String(pref.label).toLowerCase();
+            const match = tracks.find((t) => langEq(t) && labelEq(t))
+                || tracks.find((t) => langEq(t))
+                || tracks.find((t) => labelEq(t))
+                || tracks.find((t) => pref.lang && t.label && t.label.toLowerCase() === String(pref.lang).toLowerCase())
+                || null;
+            if (!match) return;
+            for (const t of tracks) t.mode = t === match ? 'showing' : 'hidden';
+        }
+        function closeCaptionMenu() {
+            if (capMenu) { capMenu.remove(); capMenu = null; }
+            ccBtn.setAttribute('aria-expanded', 'false');
+        }
+        function openCaptionMenu() {
+            closeCaptionMenu();
+            const tracks = captionTracks(video);
+            capMenu = el('div', 'ov-player-capmenu', { role: 'menu', 'aria-label': 'Caption language' });
+            const item = (label, active, pick) => {
+                const b = el('button', 'ov-player-capitem', { type: 'button', role: 'menuitemradio', 'aria-checked': active ? 'true' : 'false' });
+                const check = el('span', 'ov-player-capcheck'); check.textContent = active ? '\u2713' : '';
+                const text = el('span'); text.textContent = label;
+                b.append(check, text);
+                b.addEventListener('click', () => { pick(); closeCaptionMenu(); paintCaptions(); ccBtn.focus(); });
+                return b;
+            };
+            const showing = tracks.find((t) => t.mode === 'showing') || null;
+            capMenu.appendChild(item('Off', !showing, () => { captionUserPicked = true; for (const t of tracks) t.mode = 'hidden'; storeCaptionLang('off'); }));
+            for (const t of tracks) {
+                capMenu.appendChild(item(captionLabel(t), t === showing, () => {
+                    captionUserPicked = true;
+                    for (const o of tracks) o.mode = o === t ? 'showing' : 'hidden';
+                    storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
+                }));
+            }
+            capMenu.appendChild(item('Close', false, () => {}));
+            root.appendChild(capMenu);
+            ccBtn.setAttribute('aria-expanded', 'true');
+            // Short player: above the controls there is not room for one full
+            // option, so anchor from the top instead of squeezing (390x78 left a
+            // 12px menu). The list scrolls; one option is always readable.
+            const rootH = root.clientHeight || 0;
+            if (rootH && rootH < 200) {
+                capMenu.style.bottom = 'auto';
+                capMenu.style.top = '8px';
+                capMenu.style.maxHeight = `${Math.max(52, rootH - 16)}px`;
+            }
+            const focusTarget = capMenu.querySelector('.ov-player-capitem[aria-checked="true"]') || capMenu.querySelector('.ov-player-capitem');
+            if (focusTarget) focusTarget.focus();
+        }
+        function hideNativeCaptionTracks() {
+            for (const t of captionTracks(video)) if (t.mode === 'showing') t.mode = 'hidden';
+        }
+        // The overlay's takeover is an attribute appearing on CC — with
+        // pre-supplied tracks no track-change event follows, so watch for the
+        // handoff itself and hide native cues the moment ownership changes
+        // (real Chrome kept showing the saved native track under an Off overlay).
+        const CaptionMO = typeof window !== 'undefined' ? window.MutationObserver : null;
+        if (CaptionMO) {
+            const captionOwnerObserver = new CaptionMO(() => {
+                if (!video.isConnected) { captionOwnerObserver.disconnect(); return; }
+                if (ccBtn.hasAttribute('data-ov-caption-options')) hideNativeCaptionTracks();
+            });
+            captionOwnerObserver.observe(ccBtn, { attributes: true, attributeFilter: ['data-ov-caption-options'] });
+        }
         function paintCaptions() {
             const t = captionTrack(video);
-            ccBtn.hidden = !t;
-            if (ccBtn.hasAttribute('data-ov-caption-options')) return; // the overlay owns selected state
+            ccBtn.hidden = !captionTracks(video).length;
+            if (ccBtn.hasAttribute('data-ov-caption-options')) {
+                // The overlay owns captions: native cues must not render alongside
+                // its own box (cues stay readable through the DOM for the overlay).
+                hideNativeCaptionTracks();
+                return;
+            }
             ccBtn.classList.toggle('is-on', !!t && t.mode === 'showing');
             ccBtn.setAttribute('aria-pressed', t && t.mode === 'showing' ? 'true' : 'false');
         }
@@ -737,7 +849,17 @@
             toggleMute() { pageMuted = false; if (video.muted && video.volume === 0) video.volume = 0.5; video.muted = !video.muted; store(video); },
             /** Sound on, at the remembered level (full when that was zero). */
             unmute() { pageMuted = false; if (video.volume === 0) video.volume = 1; video.muted = false; store(video); show(ICON.volume, `${Math.round(video.volume * 100)}%`); },
-            toggleCaptions() { const t = captionTrack(video); if (t) { t.mode = t.mode === 'showing' ? 'hidden' : 'showing'; paintCaptions(); } },
+            toggleCaptions() {
+                const tracks = captionTracks(video);
+                if (tracks.length > 1) { if (capMenu) closeCaptionMenu(); else openCaptionMenu(); return; }
+                const t = tracks[0]; if (t) {
+                    captionUserPicked = true;
+                    t.mode = t.mode === 'showing' ? 'hidden' : 'showing';
+                    if (t.mode === 'showing') storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
+                    else storeCaptionLang('off');
+                    paintCaptions();
+                }
+            },
             /** Turn the descriptions track on or off, remember the choice, and stop talking when it goes off. */
             toggleDescriptions() {
                 const t = descriptionTrack(video);
@@ -846,11 +968,30 @@
         root.addEventListener('focusin', () => { current = api; });
         root.addEventListener('pointermove', wake);
         root.addEventListener('focusin', wake);
+        // Tap-away dismisses the caption menu (on a short player the menu covers
+        // the CC button, and touch has no Escape).
+        root.addEventListener('pointerdown', (e) => {
+            if (!capMenu || !e.target || capMenu.contains(e.target)) return;
+            if (e.target === ccBtn || ccBtn.contains(e.target)) return; // CC's own click toggles it
+            closeCaptionMenu();
+        });
         root.addEventListener('keydown', (e) => {
             if (e.altKey || e.ctrlKey || e.metaKey) return;
             const tag = e.target && e.target.tagName;
             if (tag === 'INPUT' && e.target !== volSlider) return;
             const k = e.key;
+            // Inside the caption menu the arrows move through it (not volume), and Escape returns focus to CC.
+            if (capMenu && e.target && capMenu.contains && capMenu.contains(e.target)) {
+                const items = Array.from(capMenu.querySelectorAll('.ov-player-capitem'));
+                const idx = items.indexOf(e.target);
+                if (k === 'ArrowDown' || k === 'ArrowUp') {
+                    const next = items[(idx + (k === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+                    if (next) next.focus();
+                    e.preventDefault(); wake(); return;
+                }
+                if (k === 'Escape') { closeCaptionMenu(); ccBtn.focus(); e.preventDefault(); wake(); return; }
+                if (k === 'Tab') closeCaptionMenu();
+            }
             const onSlider = e.target === volSlider;
             let handled = true;
             if (k === ' ' || k === 'k' || k === 'K') { if (tag === 'BUTTON' && k === ' ') return; api.toggle(); }
@@ -869,6 +1010,7 @@
                 const request = new window.Event('ov-player-captions-request', { cancelable: true });
                 if (ccBtn.dispatchEvent(request)) api.toggleCaptions();
             }
+            else if (k === 'Escape' && capMenu) { closeCaptionMenu(); ccBtn.focus(); }
             else if (k === 'd' || k === 'D') api.toggleDescriptions();
             else if (/^[0-9]$/.test(k)) api.seek(duration() * Number(k) / 10);
             else if (VOLUME_KEYS.test(k)) volumeKey(api, k);
@@ -977,7 +1119,7 @@
         // error with nobody listening; the card shows for it now too, instead of a play button that never plays.
         if (video.error) showError();
         if (video.textTracks && video.textTracks.addEventListener) {
-            const onTracks = () => { paintCaptions(); paintDescriptions(); captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); };
+            const onTracks = () => { applyCaptionPreference(); paintCaptions(); paintDescriptions(); captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); };
             // A <track>'s cues arrive after it loads: place them by where the bar is then.
             for (const tr of video.querySelectorAll('track')) tr.addEventListener('load', () => { captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); });
             video.textTracks.addEventListener('addtrack', onTracks);
@@ -986,7 +1128,7 @@
         document.addEventListener('fullscreenchange', paintFull);
         document.addEventListener('webkitfullscreenchange', paintFull);
 
-        paintTime(); paintBuffered(); paintPlay(); paintVolume(); paintCaptions(); applyDescriptionsPreference(); paintSpeed(); paintFull(); paintAudioOnly();
+        paintTime(); paintBuffered(); paintPlay(); paintVolume(); applyCaptionPreference(); paintCaptions(); applyDescriptionsPreference(); paintSpeed(); paintFull(); paintAudioOnly();
         if (!video.paused) root.classList.remove('is-start');
         return api;
     }
