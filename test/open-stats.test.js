@@ -50,6 +50,25 @@ const DATA = {
     h({ path: '/terms', query: {} }, res(), () => { passed = true; });
     assert.ok(passed, 'another path passes on');
 
+    // The public cache, including stale-while-revalidate, ends at the quarter or midnight.
+    let clock;
+    const gate = os.handler({}, { fetchImpl, now: () => clock });
+    for (const [fixed, expected] of [
+        ['2026-12-13T05:59:50.000Z', 'public, max-age=10'],
+        ['2026-12-13T06:00:00.000Z', 'public, max-age=60, stale-while-revalidate=300'],
+        ['2026-12-13T23:58:30.000Z', 'public, max-age=60, stale-while-revalidate=30'],
+        ['2026-12-13T23:59:59.999Z', 'public, max-age=0'],
+    ]) {
+        clock = fixed;
+        const r = res();
+        await new Promise((done, reject) => {
+            r.send = (body) => { r.body = body; done(); return r; };
+            gate({ path: '/stats', query: { days: 7 } }, r, reject);
+        });
+        assert.equal(r.headers['Cache-Control'], expected, 'cache cannot cross a UTC chart cutoff: ' + fixed);
+    }
+    assert.equal(asked, 1, 'cache cutoffs did not duplicate upstream reads');
+
     // Every site that mounts legal.PATHS answers /stats.
     assert.ok(legal.PATHS.includes('/stats'), 'legal.PATHS carries /stats');
     console.log('open-stats: one renderer over Network\'s numbers, on every site through legal.PATHS, Report\'s canonical for the mirrors');
