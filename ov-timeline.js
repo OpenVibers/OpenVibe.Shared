@@ -678,9 +678,16 @@
             position = pinned;
             savePosition(true);
             if (opts.onSeek) opts.onSeek(pinned, how);
-            for (const h of seekHooks) { try { h(pinned, how); } catch { /* a host hook must not break the seek */ } }
+            for (const h of seekHooks.slice()) { try { h(pinned, how); } catch { /* a host hook must not break the seek */ } }
             paintPosition();
             return pinned;
+        }
+
+        function onSeek(listener) {
+            if (typeof listener !== 'function') return () => {};
+            const hook = (at, how) => { try { listener(at, how); } catch { /* a listener must not break a seek */ } };
+            seekHooks.push(hook);
+            return () => { const i = seekHooks.indexOf(hook); if (i >= 0) seekHooks.splice(i, 1); };
         }
 
         function setCatchUp(on) {
@@ -892,6 +899,7 @@
                 if (!scrubbing) paintPosition();
             },
             seek(ms, how = 'api') { return emitSeek(+ms, how); },
+            onSeek(listener) { return onSeek(listener); },
             position: () => position,
             segments: () => seg,
             /** The chapter starts on this timeline, for a host-drawn chapter list ([] when none). */
@@ -950,8 +958,202 @@
         };
     }
 
+    /**
+     * Multi-view by wall clock: timelines of co-streamers follow one shared UTC position.
+     * Seeking any member aligns the others; destroy() removes every subscription and media listener.
+     */
+    function syncGroup(controllers, opts = {}) {
+        const rawControllers = Array.isArray(controllers) ? controllers : [];
+        const rawVideos = Array.isArray(opts.videos) ? opts.videos : [];
+        const pairs = [];
+        for (let i = 0; i < rawControllers.length; i += 1) {
+            const ctrl = rawControllers[i];
+            if (ctrl && typeof ctrl.onSeek === 'function' && typeof ctrl.seek === 'function' && typeof ctrl.position === 'function') {
+                pairs.push({ ctrl, video: rawVideos[i] || null });
+            }
+        }
+        const members = pairs.map((p) => p.ctrl);
+        const videos = pairs.map((p) => p.video);
+        const toleranceMs = Number.isFinite(Number(opts.toleranceMs)) ? Math.max(0, Number(opts.toleranceMs)) : 350;
+        const report = typeof opts.onSync === 'function' ? opts.onSync : null;
+        let syncing = false;
+        let desiredPlaying = false;
+        let leaderIndex = -1;
+        const offs = [];
+        const videoOffs = [];
+        const expected = new Map();
+        const failedAlign = new Map();
+        const expectRequest = (video, kind) => {
+            if (!video) return null;
+            let e = expected.get(video);
+            if (!e) { e = { play: new Set(), pause: new Set() }; expected.set(video, e); }
+            const token = { kind, live: true };
+            e[kind].add(token);
+            return token;
+        };
+        const settle = (video, token) => {
+            if (!token || !token.live) return;
+            token.live = false;
+            const e = expected.get(video);
+            if (e) e[token.kind].delete(token);
+        };
+        const take = (video, kind) => {
+            const e = expected.get(video);
+            if (!e || !e[kind].size) return false;
+            const token = e[kind].values().next().value;
+            e[kind].delete(token);
+            token.live = false;
+            return true;
+        };
+        const requestPlay = (video) => {
+            if (!video || typeof video.play !== 'function' || video.paused === false) return;
+            const token = expectRequest(video, 'play');
+            try { const p = video.play(); if (p && p.catch) p.catch(() => { settle(video, token); }); }
+            catch { settle(video, token); }
+        };
+        const requestPause = (video) => {
+            if (!video || typeof video.pause !== 'function' || video.paused === true) return;
+            const token = expectRequest(video, 'pause');
+            try { video.pause(); } catch { settle(video, token); }
+        };
+        function within(ctrl, at, landed) {
+            const pos = Number.isFinite(Number(landed)) ? Number(landed) : Number(ctrl.position());
+            return Number.isFinite(pos) && Math.abs(pos - at) <= toleranceMs;
+        }
+        function apply(source, at, how) {
+            const target = Number(at);
+            if (syncing || !Number.isFinite(target)) return;
+            const sourceIndex = members.indexOf(source);
+            if (sourceIndex >= 0) leaderIndex = sourceIndex;
+            syncing = true;
+            let aligned = true;
+            try {
+                for (const m of members) {
+                    if (m === source) continue;
+                    const landed = m.seek(target, 'group');
+                    if (!within(m, target, landed)) aligned = false;
+                }
+                if (report) { try { report(target, how, source, aligned); } catch { /* host hook must not break alignment */ } }
+            } finally { syncing = false; }
+        }
+        function syncSeek(at, how = 'group') {
+            const target = Number(at);
+            if (syncing || !Number.isFinite(target)) return false;
+            syncing = true;
+            let aligned = true;
+            try {
+                for (const m of members) {
+                    const landed = m.seek(target, how);
+                    if (!within(m, target, landed)) aligned = false;
+                }
+                if (report) { try { report(target, how, null, aligned); } catch { /* host hook */ } }
+            } finally { syncing = false; }
+            return aligned;
+        }
+        function bindVideo(video, ctrl, index) {
+            if (!video || typeof video.addEventListener !== 'function') return;
+            const onPlay = () => {
+                if (take(video, 'play')) {
+                    // Our own play request arrived late (possibly after the group paused). Never elect it leader.
+                    if (!desiredPlaying) requestPause(video);
+                    return;
+                }
+                if (syncing) return;
+                if (!desiredPlaying) {
+                    desiredPlaying = true;
+                    leaderIndex = index;
+                    const at = Number(ctrl.position());
+                    syncing = true;
+                    try {
+                        if (Number.isFinite(at)) {
+                            for (let j = 0; j < members.length; j += 1) {
+                                if (j === index) continue;
+                                members[j].seek(at, 'group');
+                            }
+                        }
+                        for (let j = 0; j < members.length; j += 1) {
+                            if (j !== index) requestPlay(videos[j]);
+                        }
+                    } finally { syncing = false; }
+                    return;
+                }
+                if (leaderIndex === index) return;
+                const leaderCtrl = leaderIndex >= 0 ? members[leaderIndex] : null;
+                if (!leaderCtrl) { leaderIndex = index; return; }
+                const at = Number(leaderCtrl.position());
+                if (Number.isFinite(at) && Math.abs(Number(ctrl.position()) - at) > toleranceMs) {
+                    syncing = true;
+                    try { ctrl.seek(at, 'group'); } finally { syncing = false; }
+                }
+            };
+            const onPause = () => {
+                if (take(video, 'pause')) {
+                    // A stale pause request arrived after the group resumed: restore this panel.
+                    if (desiredPlaying) requestPlay(video);
+                    return;
+                }
+                if (syncing || !desiredPlaying) return;
+                desiredPlaying = false;
+                syncing = true;
+                try {
+                    for (let j = 0; j < members.length; j += 1) {
+                        if (j !== index) requestPause(videos[j]);
+                    }
+                } finally { syncing = false; }
+            };
+            video.addEventListener('play', onPlay);
+            video.addEventListener('pause', onPause);
+            videoOffs.push(() => { video.removeEventListener('play', onPlay); video.removeEventListener('pause', onPause); });
+        }
+        for (let i = 0; i < pairs.length; i += 1) {
+            bindVideo(videos[i], members[i], i);
+            if (videos[i] && videos[i].paused === false && !desiredPlaying) { desiredPlaying = true; leaderIndex = i; }
+        }
+        for (const c of members) offs.push(c.onSeek((at, how) => apply(c, at, how)));
+        const leaderAt = () => (leaderIndex >= 0 && leaderIndex < members.length ? leaderIndex : 0);
+        const rangeKey = (ctrl) => {
+            try {
+                const seg = typeof ctrl.segments === 'function' ? ctrl.segments() : null;
+                return JSON.stringify(seg && Array.isArray(seg.ranges) ? seg.ranges : seg || null);
+            } catch { return ''; }
+        };
+        function align() {
+            if (!members.length) return false;
+            const baseIndex = leaderAt();
+            const base = Number(members[baseIndex].position());
+            if (!Number.isFinite(base)) return false;
+            let aligned = true;
+            for (let i = 0; i < members.length; i += 1) {
+                if (i === baseIndex) continue;
+                const m = members[i];
+                const pos = Number(m.position());
+                if (Number.isFinite(pos) && Math.abs(pos - base) <= toleranceMs) { failedAlign.delete(m); continue; }
+                const key = rangeKey(m);
+                const prev = failedAlign.get(m);
+                if (prev && prev.base === base && prev.range === key) { aligned = false; continue; }
+                let landed;
+                syncing = true;
+                try { landed = m.seek(base, 'drift'); } catch { landed = NaN; } finally { syncing = false; }
+                if (within(m, base, landed)) failedAlign.delete(m);
+                else { failedAlign.set(m, { base, range: key }); aligned = false; }
+            }
+            return aligned;
+        }
+        return {
+            members,
+            position: () => (members.length ? members[leaderAt()].position() : null),
+            seek: syncSeek,
+            align,
+            destroy() {
+                for (const off of offs) { try { off(); } catch { /* */ } }
+                for (const off of videoOffs) { try { off(); } catch { /* */ } }
+                offs.length = 0; videoOffs.length = 0; failedAlign.clear(); expected.clear();
+            },
+        };
+    }
+
     const api = {
-        create, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, stepPlayable, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        create, syncGroup, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, stepPlayable, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;
