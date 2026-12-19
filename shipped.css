@@ -30,7 +30,7 @@
 .ov-shipped-code-link,.ov-shipped-split-more{color:var(--text-primary,var(--text,inherit));text-decoration:underline;text-underline-offset:.17em;font-weight:600}
 .ov-shipped-code-link{font-size:.78rem;margin-left:auto;padding:4px 0}
 .ov-shipped-split-more{display:inline-block;max-width:100%;padding:10px 0 1px;font-size:.86rem}
-.ov-shipped-split :is(a,button):focus-visible{outline:2px solid var(--accent-strong,#1d4ed8);outline-offset:3px}
+.ov-shipped-split a:focus-visible,.ov-shipped-split button:focus-visible{outline:2px solid var(--accent-strong,#1d4ed8);outline-offset:3px}
 .ov-shipped-split-note{margin:0;padding:6px 0;color:var(--text-secondary,var(--text-muted,inherit))}
 .ov-shipped-split-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:720px){.ov-shipped-split-grid{grid-template-columns:minmax(0,1fr)}.ov-shipped-split-panel{padding:12px}}
