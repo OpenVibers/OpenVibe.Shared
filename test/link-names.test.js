@@ -1,0 +1,122 @@
+'use strict';
+// A link that shows an address shows the site's own name (the owner, 12-18: "capitalize and nicely format them based on
+// how the branding of their website does it, eg GitHub instead of github or PayPal instead of paypal … Same with OpenVibe
+// links like openvibe.video -> OpenVibe.Video … everywhere globally"; "don't capitalize the extension" of other sites).
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const L = require('../link-names');
+
+const cases = [
+    ['github.com/OpenVibers', 'GitHub.com/OpenVibers'],
+    ['https://www.paypal.com/', 'PayPal.com'],
+    ['https://github.com/', 'GitHub.com'],
+    ['youtube.com/@OpenViber', 'YouTube.com/@OpenViber'],
+    ['kick.com', 'Kick.com'],
+    ['vast.ai', 'Vast.ai'],
+    ['npmjs.com/package/x', 'npmjs.com/package/x'],
+    ['huggingface.co', 'HuggingFace.co'],
+    ['openvibe.video', 'OpenVibe.Video'],
+    ['https://openvibe.network/how-it-works', 'OpenVibe.Network/how-it-works'],
+    ['git.openvibe.codes', 'OpenVibe Git'],
+    ['openre.stream', 'OpenRe.Stream'],
+    ['docs.github.com', 'docs.GitHub.com'],
+    ['Read the docs', 'Read the docs'],
+    ['example.org', 'example.org'],
+    ['our github page', 'our github page'],
+];
+for (const [input, want] of cases) assert.strictEqual(L.text(input), want, input);
+
+assert.strictEqual(L.html('<p>Code at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a> and <a href="/x">our page</a>, '
+    + '<a href="https://openvibe.video/">openvibe.video</a>.</p>'),
+'<p>Code at <a href="https://github.com/OpenVibers">GitHub.com/OpenVibers</a> and <a href="/x">our page</a>, <a href="https://openvibe.video/">OpenVibe.Video</a>.</p>',
+'only the text of address links changes, never the href or other words');
+assert.strictEqual(L.html('<a href="https://github.com"><b>github.com</b></a>'), '<a href="https://github.com"><b>github.com</b></a>', 'a link with markup inside is left alone');
+
+
+for (const [raw, expected] of [
+    ['https://docs.openvibe.codes/reference/', 'docs.OpenVibe.Codes/reference/'],
+    ['https://ai.openvibe.services/v1', 'ai.OpenVibe.Services/v1'],
+    ['https://www.docs.github.com/', 'www.docs.GitHub.com'],
+    ['https://openvibe.invalid/project', 'https://openvibe.invalid/project'],
+    ['https://external.openvibe.invalid/', 'https://external.openvibe.invalid/'],
+    [' https://github.com/org/project/?q=$&tab=all#L27 ', ' GitHub.com/org/project/?q=$&tab=all#L27 '],
+    ['https://github.com?q=Issues%2F#Overview', 'GitHub.com?q=Issues%2F#Overview'],
+    ['github.com#readme', 'GitHub.com#readme'],
+]) {
+    assert.strictEqual(L.text(raw), expected);
+    assert.strictEqual(L.text(expected), expected, 'formatting is idempotent');
+}
+
+for (const untouched of [
+    '<a name="top">github.com</a>',
+    '<a href="">github.com</a>',
+    '<a href="  ">github.com</a>',
+    '<a href="https://github.com" DATA-OV-KEEP-TEXT>github.com</a>',
+    '<a title="href=example.org">github.com</a>',
+    '<a href="https://github.com">Read the source</a>',
+    '<span>github.com</span>',
+    '<!-- <a href="/docs">github.com</a> -->',
+    '<script>const example = \'<a href="/docs">github.com</a>\';</script>',
+    '<p title=\'An <a href="/docs">github.com</a> example\'>Read the source</p>',
+]) assert.strictEqual(L.html(untouched), untouched);
+assert.strictEqual(
+    L.html('<a TITLE="kept > exactly; data-ov-keep-text" HREF=/docs>github.com/org/?q=$&amp;page=2#L4</A>'),
+    '<a TITLE="kept > exactly; data-ov-keep-text" HREF=/docs>GitHub.com/org/?q=$&amp;page=2#L4</A>',
+    'literal suffix and all attributes are preserved; lookalike text inside another attribute is not an opt-out',
+);
+
+// Exercise the actual browser mount callback with the three MutationRecord shapes the browser supplies.
+{
+    const vm = require('vm');
+    const { parseHTML } = require('linkedom');
+    const { document } = parseHTML('<html><body><a id="inert">github.com</a>'
+        + '<a id="client" href="/docs">Read the docs</a>'
+        + '<a id="keep" data-ov-keep-text href="/docs">github.com</a></body></html>');
+    let notify, watched;
+    class Observer {
+        constructor(callback) { notify = callback; }
+        observe(target, options) { watched = { target, options }; }
+    }
+    const self = {};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'link-names.js'), 'utf8'), {
+        self, document, MutationObserver: Observer,
+    });
+    self.OVLinkNames.mount(document);
+    assert.strictEqual(watched.target, document.documentElement);
+    assert.ok(watched.options.characterData && watched.options.attributeFilter.includes('href'));
+    const inert = document.getElementById('inert'), client = document.getElementById('client'), keep = document.getElementById('keep');
+    assert.strictEqual(inert.textContent, 'github.com');
+    assert.strictEqual(client.textContent, 'Read the docs');
+    assert.strictEqual(keep.textContent, 'github.com');
+    inert.setAttribute('href', '/late');
+    notify([{ type: 'attributes', target: inert }]);
+    assert.strictEqual(inert.textContent, 'GitHub.com');
+    assert.strictEqual(inert.getAttribute('href'), '/late');
+    client.firstChild.data = 'paypal.com/help/';
+    notify([{ type: 'characterData', target: client.firstChild }]);
+    assert.strictEqual(client.textContent, 'PayPal.com/help/');
+    const ownText = client.firstChild;
+    notify([{ type: 'childList', target: client, addedNodes: [ownText] }]);
+    assert.strictEqual(client.firstChild, ownText, 'our own write does not cause another write');
+    client.textContent = 'youtube.com/watch?v=demo';
+    notify([{ type: 'childList', target: client, addedNodes: [client.firstChild] }]);
+    assert.strictEqual(client.textContent, 'YouTube.com/watch?v=demo');
+    client.textContent = 'The project repository';
+    notify([{ type: 'childList', target: client, addedNodes: [client.firstChild] }]);
+    assert.strictEqual(client.textContent, 'The project repository');
+    const added = document.createElement('div');
+    added.innerHTML = '<a href="https://openvibe.video">openvibe.video</a><a>github.com</a><a href="">paypal.com</a>';
+    document.body.appendChild(added);
+    notify([{ type: 'childList', target: document.body, addedNodes: [added, ...added.children] }]);
+    assert.deepStrictEqual([...added.children].map((a) => a.textContent), ['OpenVibe.Video', 'github.com', 'paypal.com']);
+}
+
+// Every site: navbar.js loads it wherever there is a link, and the legal pages render with it.
+const nav = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
+assert.match(nav, /file: 'link-names\.js', sel: 'a\[href\]', has: \(\) => root\.OVLinkNames/);
+assert.match(nav, /'link-names\.js': '[0-9a-f]{12}'/, 'loaded by content hash');
+const legal = require('../legal');
+const how = legal.page('how-it-works', { host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' });
+assert.ok(!/>github\.com\/OpenVibers</.test(how) && />GitHub\.com\/OpenVibers</.test(how), 'How OpenVibe works says GitHub.com');
+console.log('link-names: GitHub, PayPal, OpenVibe.Video and the rest as their sites write them; text only; every site');

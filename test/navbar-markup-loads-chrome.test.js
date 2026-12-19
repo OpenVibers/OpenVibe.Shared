@@ -78,6 +78,18 @@ const server = http.createServer((req, res) => {
         assert.match(await p.evaluate(`document.getElementById('ov-upload-loader').getAttribute('src')`), /\/shared\/ov-upload\.js\?v=[0-9a-f]{12}$/, 'ov-upload.js beside navbar.js by its hash');
         assert.equal(count('ov-upload.js'), 1, 'once');
 
+        // The link-name loader also catches real in-place href and Text-node changes without touching destinations.
+        await p.evaluate(`document.getElementById('main').insertAdjacentHTML('beforeend', '<a id="late-href">github.com</a><a id="late-label" href="/label" aria-label="Source link">Read the source</a><a id="keep-label" data-ov-keep-text href="/keep">paypal.com</a><a id="late-inert">paypal.com</a>')`);
+        await until(p, `!!window.OVLinkNames && !!document.getElementById('ov-linknames-loader')`);
+        await p.evaluate(`document.getElementById('late-href').setAttribute('href', '/late'); document.getElementById('late-label').firstChild.data = 'docs.openvibe.codes/reference/?q=$&tab=all#L5';`);
+        await until(p, `document.getElementById('late-href').textContent === 'GitHub.com' && document.getElementById('late-label').textContent === 'docs.OpenVibe.Codes/reference/?q=$&tab=all#L5'`);
+        assert.deepEqual(await p.evaluate(`['late-href', 'late-label', 'keep-label', 'late-inert'].map(id => { const a = document.getElementById(id); return [a.getAttribute('href'), a.getAttribute('aria-label'), a.textContent]; })`), [
+            ['/late', null, 'GitHub.com'], ['/label', 'Source link', 'docs.OpenVibe.Codes/reference/?q=$&tab=all#L5'],
+            ['/keep', null, 'paypal.com'], [null, null, 'paypal.com'],
+        ]);
+        assert.match(await p.evaluate(`document.getElementById('ov-linknames-loader').getAttribute('src')`), /\/shared\/link-names\.js\?v=[0-9a-f]{12}$/, 'link-names is loaded by its content hash');
+        assert.equal(count('link-names.js'), 1, 'one link-name loader for multiple late links');
+
         // 3. A page with its own kit-web.js: no second copy.
         const own = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
         served.length = 0;
