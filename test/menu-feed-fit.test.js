@@ -34,7 +34,7 @@ assert.match(home, /const t = Math\.min\(Date\.parse\(String\(\(x && x\.at\) \|\
 {
     // The rule itself: tomorrow-ish and today give the same day start, so one line.
     const dayStart = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
-    const now = Date.now();
+    const now = new Date(2026, 11, 18, 12).getTime();
     const ahead = Math.min(now + 20 * 3600 * 1000, now);
     assert.strictEqual(dayStart(ahead), dayStart(now - 60 * 1000));
 }
