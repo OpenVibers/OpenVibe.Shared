@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.472.0 — 2026-12-19
+
+- Use shared glass on folds, menus and text controls (#891)
+- Headings keep room for their icon; site tiles are named like apps (#887)
+- Separate blog stories from code updates on the Network homepage (#890)
+- Feed cards: one header order, live times with tooltips, member cards from Report (#886)
+
 ## 4.471.0 — 2026-12-19
 
 - App icons stand alone: no clipped disc in the tile, gloss and shadow (#885)
