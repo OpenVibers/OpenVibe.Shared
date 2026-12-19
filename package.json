@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.467.0",
+  "version": "4.468.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -101,6 +101,7 @@
     "./ov-forms": "./ov-forms.js",
     "./ov-qr": "./ov-qr.js",
     "./ov-share": "./ov-share.js",
+    "./ov-terms": "./ov-terms-server.js",
     "./ov-scroll": "./ov-scroll.js",
     "./ov-chat-embed": "./ov-chat-embed.js",
     "./ov-compat": "./ov-compat.js",
@@ -258,6 +259,7 @@
   "license": "MIT",
   "dependencies": {
     "clean-css": "^5.3.3",
+    "htmlparser2": "10.1.0",
     "jsonwebtoken": "^9.0.0",
     "linkedom": "^0.18.13",
     "terser": "^5.51.2"

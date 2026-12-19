@@ -127,19 +127,19 @@
         return headers;
     }
 
-    // ── batching: at most 20 a POST, flushed every 2 s and on pagehide, one POST in flight ─────────
+    // ── batching: at most 20 a POST, flushed every 2 s and on pagehide, one normal POST in flight ─────────
 
     const queue = [];
-    let inFlight = false;
+    let inFlight = 0;
     let flushTimer = 0;
 
-    function flush() {
+    function flush(leaving = false) {
         if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
-        if (inFlight || !queue.length || typeof root.fetch !== 'function') return;
+        if ((!leaving && inFlight) || !queue.length || typeof root.fetch !== 'function') return;
         const events = queue.splice(0, MAX_BATCH);
-        inFlight = true;
+        inFlight++;
         const done = () => {
-            inFlight = false;
+            inFlight--;
             if (queue.length) flush();
         };
         try {
@@ -162,12 +162,29 @@
             flushTimer = setTimeout(() => { flushTimer = 0; flush(); }, FLUSH_MS);
         }
     }
-    function flushOnHide() { if (queue.length) flush(); }
+    // Collect final open/player samples before dispatch. A page being discarded
+    // cannot wait for the timer or for the preceding POST to resolve.
+    const finalizers = new Set();
+    function flushOnHide(event) {
+        for (const finish of finalizers) finish(event);
+        if (typeof root.fetch === 'function') while (queue.length) flush(true);
+    }
     if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', flushOnHide);
 
     // ── impressions ────────────────────────────────────────────────────────────────────────────────
 
     const seen = new WeakSet();
+    // Track only cards currently above the threshold, including ones that
+    // intersected while hidden. Don't restart from the last known geometry.
+    const pending = new Set();
+    function resetDwell(event) {
+        for (const restart of pending) restart(event.type === 'pagehide');
+    }
+    if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', resetDwell);
+    if (typeof root.addEventListener === 'function') {
+        root.addEventListener('pagehide', resetDwell);
+        root.addEventListener('pageshow', (e) => { if (e.persisted) resetDwell(e); });
+    }
     function track(el, ref) {
         if (!el || el.nodeType !== 1 || seen.has(el)) return;
         const r = normRef(ref);
@@ -176,19 +193,33 @@
         if (typeof root.IntersectionObserver !== 'function') return;
         let timer = 0;
         let sent = false;
+        function restart(suspend) {
+            clearTimeout(timer);
+            timer = 0;
+            if (!suspend && !doc.hidden) {
+                pending.delete(restart);
+                io.disconnect();
+                io.takeRecords();
+                io.observe(el);
+            }
+        }
         const io = new root.IntersectionObserver((entries) => {
             if (sent) return;
             for (const en of entries) {
                 if (en.isIntersecting && en.intersectionRatio >= 0.5) {
-                    if (!timer) {
+                    pending.add(restart);
+                    if (!timer && !doc.hidden) {
                         timer = setTimeout(() => {
                             timer = 0;
+                            if (doc.hidden) return;
+                            pending.delete(restart);
                             sent = true;
                             io.disconnect();
                             send({ ref: r, how: 'impression', seconds: 1 });
                         }, 1000);
                     }
-                } else if (timer) {
+                } else {
+                    pending.delete(restart);
                     clearTimeout(timer);
                     timer = 0;
                 }
@@ -230,14 +261,19 @@
                 arm();
             }
         };
-        const onHide = () => {
+        const onHide = (event) => {
             if (timer) { clearTimeout(timer); timer = 0; }
+            if (mark) { acc += Date.now() - mark; mark = 0; }
+            send({ ref: r, how: 'open', seconds: Math.max(0, Math.floor(visible())) });
+            if (event && event.persisted) {
+                root.addEventListener('pageshow', onVis, { once: true });
+                return;
+            }
             if (typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', onVis);
-            if (typeof root.removeEventListener === 'function') root.removeEventListener('pagehide', onHide);
-            send({ ref: r, how: 'open', seconds: Math.max(0, Math.round(visible())) });
+            finalizers.delete(onHide);
         };
         if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', onVis);
-        if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
+        finalizers.add(onHide);
         arm();
     }
 
@@ -296,6 +332,7 @@
         let mark = 0;
         let beat = 0;
         let armed = false;
+        let frozen = false;
         let started = false;
         let everPlayed = false;
         let endedSeen = false;
@@ -308,7 +345,10 @@
             return ev;
         };
         const pauseClock = () => { if (mark) { base += nowMs() - mark; mark = 0; } };
-        const resumeClock = () => { if (armed && !mark) mark = nowMs(); };
+        const resumeClock = () => { if (armed && !frozen && !mark) mark = nowMs(); };
+        const startBeat = () => {
+            if (!beat && !frozen) beat = setInterval(() => { if (armed) send(makeEvent(false)); }, 15000);
+        };
         const stopBeat = () => { if (beat) { clearInterval(beat); beat = 0; } };
         // 12-16 review: start: true only for a real start or replay — the first play, a play after 'ended', or a play
         // with video.currentTime < 1 — never a resume after a pause. Played time counts only while frames play:
@@ -322,7 +362,7 @@
             endedSeen = false;
             wasPaused = false;
             send(makeEvent(realStart));
-            if (!beat) beat = setInterval(() => { if (armed) send(makeEvent(false)); }, 15000);
+            startBeat();
             if (video.paused === false && !video.seeking && video.readyState >= 3) resumeClock();
         };
         const onPlaying = () => { if (armed) resumeClock(); };
@@ -346,11 +386,31 @@
         const onSeeked = () => {
             if (armed && video.paused === false && !video.ended && !video.seeking && video.readyState >= 3) resumeClock();
         };
-        const onHide = () => {
+        const onRestore = () => {
+            frozen = false;
+            if (!armed) return;
+            if (video.paused || video.ended) {
+                armed = false;
+                wasPaused = !video.ended;
+                endedSeen = !!video.ended;
+                return;
+            }
+            // No new start or replay. A paused frame waiting for data or a seek
+            // re-arms its beat, but time resumes only when frames can advance.
+            startBeat();
+            onSeeked();
+        };
+        const onHide = (event) => {
             if (!started) return;
             pauseClock();
             stopBeat();
-            armed = false;
+            if (event && event.persisted) {
+                frozen = true;
+                root.addEventListener('pageshow', onRestore, { once: true });
+            } else {
+                armed = false;
+                finalizers.delete(onHide);
+            }
             send(makeEvent(false));
         };
         video.addEventListener('play', onPlay);
@@ -361,7 +421,7 @@
         video.addEventListener('seeked', onSeeked);
         video.addEventListener('pause', onStop);
         video.addEventListener('ended', onEnded);
-        if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
+        finalizers.add(onHide);
         if (video.paused === false && video.ended !== true) onPlay();
         return { stop: onStop };
     }

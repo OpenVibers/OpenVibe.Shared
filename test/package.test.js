@@ -10,7 +10,16 @@ const ROOT = path.join(__dirname, '..');
 const modules = fs.readdirSync(ROOT).filter((f) => f.endsWith('.js'))
     .concat(fs.readdirSync(path.join(ROOT, 'analytics')).filter((f) => f.endsWith('.js')).map((f) => `analytics/${f}`));
 const targets = new Set(Object.values(pkg.exports).map((t) => t.replace(/^\.\//, '')));
-for (const f of modules) if (!['config-core.js', 'analytics/core.js'].includes(f)) assert.ok(targets.has(f), `${f} is exported`);
+// The terms browser asset is a private factory in Node; its separate server adapter is the public subpath.
+const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js'];
+for (const f of modules) if (!privateModules.includes(f)) assert.ok(targets.has(f), `${f} is exported`);
+assert.ok(!targets.has('ov-terms.js'), 'the browser factory is not a public Node export');
+assert.strictEqual(require.resolve('openvibe-shared/ov-terms'), path.join(ROOT, 'ov-terms-server.js'));
+const terms = require('openvibe-shared/ov-terms');
+const exampleMatcher = terms.compile([{ id: 'fixture', label: 'Example Term', url: '/docs/example' }]);
+const example = terms.linkHtml('<p>Read about the Example Term.</p>', { matcher: exampleMatcher, density: 0 });
+assert.match(example.html, /href="\/docs\/example"[^>]*>Example Term<\/a>/, 'the installed subpath links HTML in Node');
+assert.deepStrictEqual(example.mentions.map((term) => term.id), ['fixture']);
 for (const sub of ['analytics/tracker', 'analytics/schema', 'analytics/prune-cli']) assert.ok(!pkg.exports[`./${sub}`], `${sub} was removed`);
 assert.strictEqual(require('openvibe-shared/analytics').AnalyticsTracker, undefined);
 assert.throws(() => require('openvibe-shared/config').createConfigStore({ db: { prepare() {}, transaction() {} } }), /openvibe-sdk\/db/);
