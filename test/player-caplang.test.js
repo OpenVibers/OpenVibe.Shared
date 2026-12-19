@@ -132,14 +132,13 @@ const click = (el) => el.dispatchEvent(new window.Event('click'));
     store['ov-player-caption-lang'] = JSON.stringify({ lang: 'es', label: '' });
     const o1 = capTrack('en'), o2 = capTrack('es');
     const o = makeVideo([o1, o2]);
-    o.cc.setAttribute('data-ov-caption-options', '');
-    o1.mode = 'showing'; o2.mode = 'hidden'; // the overlay's own state
+    assert.strictEqual(o2.mode, 'showing', 'saved language is showing natively before the overlay takes over');
+    o.cc.setAttribute('data-ov-caption-options', ''); // the overlay takes over now
+    o.fireTracks('change'); // its takeover writes fire track changes
+    assert.strictEqual(o2.mode, 'hidden', 'native cues hide at handoff — no native Spanish under the overlay');
+    assert.strictEqual(o1.mode, 'hidden');
     o.fireTracks('change');
-    assert.strictEqual(o1.mode, 'showing', 'saved language does not override the overlay on track change');
-    assert.strictEqual(o2.mode, 'hidden', 'overlay-hidden track stays hidden');
-    store['ov-player-caption-lang'] = 'off';
-    o.fireTracks('change');
-    assert.strictEqual(o1.mode, 'showing', 'saved Off does not hide the overlay track either');
+    assert.strictEqual(o2.mode, 'hidden', 'saved preference does not resurrect native captions under the overlay');
     delete store['ov-player-caption-lang'];
 
     // Menu keys, driven from the real CC button: opening the menu focuses the
@@ -166,10 +165,19 @@ const click = (el) => el.dispatchEvent(new window.Event('click'));
     assert.ok(!g.root.querySelector('.ov-player-capmenu'), 'Escape in the menu closes it');
     assert.ok(focusedEl === g.cc, 'Escape returns focus to the CC button');
 
+    // Short player placement (78px): the menu anchors from the top with room
+    // for a full option, instead of a 12px sliver above the controls.
+    const shTracks = [capTrack('en'), capTrack('es')];
+    const sh = makeVideo(shTracks);
+    Object.defineProperty(sh.root, 'clientHeight', { value: 78, configurable: true });
+    click(sh.cc);
+    const shMenu = sh.root.querySelector('.ov-player-capmenu');
+    assert.ok(shMenu && shMenu.style.top === '8px' && shMenu.style.maxHeight === '62px', 'short player menu top-anchors with a readable option');
+
     // Short players: the menu is sized to the space above the controls.
     const css = fs.readFileSync(path.join(__dirname, '..', 'player.css'), 'utf8');
     const capRule = css.match(/\.ov-player-capmenu \{[^}]*\}/)[0];
-    assert.ok(capRule.includes('calc(100% - 84px)'), 'menu max-height fits above the controls on short players');
+    assert.ok(capRule.includes('calc(100% - 84px)') && capRule.includes('max(52px'), 'menu max-height fits above the controls, floored at one option');
 
     console.log('player-caplang: language menu, remembered choice, single-track toggle all pass');
 })().catch((e) => { console.error(e); process.exit(1); });

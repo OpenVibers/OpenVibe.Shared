@@ -100,7 +100,7 @@
     opacity: 0.92; transition: background 0.15s, opacity 0.15s;
 }
 .ov-player-btn:hover { opacity: 1; background: rgba(255, 255, 255, 0.14); }
-.ov-player-capmenu { position: absolute; right: 12px; bottom: 72px; z-index: 30; min-width: 168px; max-height: min(260px, calc(100% - 84px)); overflow-y: auto; padding: 6px; border-radius: 12px; background: rgba(12, 12, 16, 0.92); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; gap: 2px; }
+.ov-player-capmenu { position: absolute; right: 12px; bottom: 72px; z-index: 30; min-width: 168px; max-height: min(260px, max(52px, calc(100% - 84px))); overflow-y: auto; padding: 6px; border-radius: 12px; background: rgba(12, 12, 16, 0.92); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; gap: 2px; }
 .ov-player-capitem { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: transparent; border: 0; color: #fff; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .ov-player-capitem:hover { background: rgba(255, 255, 255, 0.12); }
 .ov-player-capitem[aria-checked="true"] { font-weight: 600; }

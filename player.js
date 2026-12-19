@@ -616,13 +616,29 @@
             }
             root.appendChild(capMenu);
             ccBtn.setAttribute('aria-expanded', 'true');
+            // Short player: above the controls there is not room for one full
+            // option, so anchor from the top instead of squeezing (390x78 left a
+            // 12px menu). The list scrolls; one option is always readable.
+            const rootH = root.clientHeight || 0;
+            if (rootH && rootH < 200) {
+                capMenu.style.bottom = 'auto';
+                capMenu.style.top = '8px';
+                capMenu.style.maxHeight = `${Math.max(52, rootH - 16)}px`;
+            }
             const focusTarget = capMenu.querySelector('.ov-player-capitem[aria-checked="true"]') || capMenu.querySelector('.ov-player-capitem');
             if (focusTarget) focusTarget.focus();
         }
         function paintCaptions() {
             const t = captionTrack(video);
             ccBtn.hidden = !captionTracks(video).length;
-            if (ccBtn.hasAttribute('data-ov-caption-options')) return; // the overlay owns selected state
+            if (ccBtn.hasAttribute('data-ov-caption-options')) {
+                // The overlay owns captions: native cues must not render alongside
+                // its own box — including a saved track left showing from before
+                // the overlay took over (real Chrome showed native Spanish under
+                // an Off overlay). Hide at handoff; cues stay readable via the DOM.
+                for (const t of captionTracks(video)) if (t.mode === 'showing') t.mode = 'hidden';
+                return;
+            }
             ccBtn.classList.toggle('is-on', !!t && t.mode === 'showing');
             ccBtn.setAttribute('aria-pressed', t && t.mode === 'showing' ? 'true' : 'false');
         }
