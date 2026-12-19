@@ -374,7 +374,7 @@ function article(kind, site) {
 ${hero}${toc}
 ${d.sections.map(([h, html], i) => `<section><h2 id="s${i + 1}">${how ? `<span class="ov-how-htile"><i data-ov-icon="${HOW_ICONS[h] || 'info'}" aria-hidden="true"></i></span>` : ''}${esc(h)}</h2>${html}</section>`).join('\n')}
 <nav class="ov-legal-more" aria-label="Other policies">${others.map(k => `<a href="/${k}">${esc(TITLES[k])}</a>`).join('')}<a href="https://openvibe.network/">About OpenVibe</a></nav></article>`;
-    return brandLinks(html);
+    return require('./link-names').html(brandLinks(html));   // 12-18: GitHub, PayPal … as their sites write them
 }
 
 const HOW_ICONS = { 'At a glance': 'map', 'Seven things to know': 'list', 'What a page does on your device': 'play', 'Where OpenVibe runs': 'server',

@@ -24,7 +24,7 @@ for (const must of [
     "The requester's prompt is sent to your model",
     'every answer is labelled Community',
     'We do not sell or rent personal information',
-    'github.com/OpenVibers',
+    'GitHub.com/OpenVibers',   // 12-18: link text names the site (link-names.js)
     'both a small company (an LLC) and a nonprofit, charitable side',
     'paid for out of pocket',
     'Watching, reading chat and playing in your browser do not install software on your computer.',
