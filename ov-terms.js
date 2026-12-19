@@ -25,9 +25,8 @@
  * shows the term's one line with no extra script.
  */
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) {
-        module.exports = factory((handlers) => new (require('htmlparser2').Parser)(handlers, { decodeEntities: false }), null);
-    } else root.OVTerms = factory(null, root.document);
+    if (typeof module === 'object' && module.exports) module.exports = factory;
+    else root.OVTerms = factory(null, root.document);
 }(typeof self !== 'undefined' ? self : this, function (createParser, browserDocument) {
     'use strict';
 

@@ -4,6 +4,9 @@
 // link to a wiki article on openvibe"): the linker every site runs over its content.
 const assert = require('assert');
 const T = require('openvibe-shared/ov-terms');
+const { isBrowserFile } = require('../files');
+assert.ok(isBrowserFile('ov-terms.js'), 'the standalone DOM linker is served');
+assert.ok(!isBrowserFile('ov-terms-server.js'), 'the Node parser adapter is never served');
 
 const terms = [
     { id: 'connect', label: 'OpenVibe Connect', aliases: ['Connect'], url: 'https://connect.openvibe.link/', summary: 'Your computer, on the web, privately', site: 'connect' },
