@@ -374,7 +374,7 @@ function article(kind, site) {
 ${hero}${toc}
 ${d.sections.map(([h, html], i) => `<section><h2 id="s${i + 1}">${how ? `<span class="ov-how-htile"><i data-ov-icon="${HOW_ICONS[h] || 'info'}" aria-hidden="true"></i></span>` : ''}${esc(h)}</h2>${html}</section>`).join('\n')}
 <nav class="ov-legal-more" aria-label="Other policies">${others.map(k => `<a href="/${k}">${esc(TITLES[k])}</a>`).join('')}<a href="https://openvibe.network/">About OpenVibe</a></nav></article>`;
-    return require('./link-names').html(brandLinks(html));   // 12-18: GitHub, PayPal … as their sites write them
+    return require('./link-names').html(html);   // 12-18: GitHub, PayPal … as their sites write them
 }
 
 const HOW_ICONS = { 'At a glance': 'map', 'Seven things to know': 'list', 'What a page does on your device': 'play', 'Where OpenVibe runs': 'server',
@@ -413,8 +413,6 @@ const HOW_FAQ = [
     ['Is this like other apps people already use?', 'Yes. Folding@home and BOINC lend spare power to science, Salad pays for idle graphics cards, Honeygain and Grass share bandwidth, and Claude, Codex and Grok connect your own computer to AI agents. OpenVibe Link is our open-source option. Pairing a device for yourself does not lend it to anyone.'],
 ];
 const faq = (items) => `<div class="ov-how-faq">${items.map(([q, a]) => `<details><summary><span>${q}</span><i data-ov-icon="arrow-down" aria-hidden="true"></i></summary><div>${P(a)}</div></details>`).join('')}</div>`;
-/** OpenVibe's sites as the network writes them in link text: openvibe.report → OpenVibe.Report (the owner, 12-17). */
-const brandLinks = (html) => html.replace(/>(www\.)?openvibe\.([a-z]+)(\/[^<]*)?</g, (m, w, tld, rest) => `>${w || ''}OpenVibe.${tld[0].toUpperCase()}${tld.slice(1)}${rest || ''}<`);
 const HOW_CODE = {
     'What a page does on your device': 'https://github.com/OpenVibers/OpenVibe.Live/blob/main/public/js/stream-player.js',
     'Where OpenVibe runs': 'https://github.com/OpenVibers/OpenVibe.Bot/blob/main/server/api/v1.js',
