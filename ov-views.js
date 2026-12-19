@@ -264,7 +264,7 @@
         const onHide = (event) => {
             if (timer) { clearTimeout(timer); timer = 0; }
             if (mark) { acc += Date.now() - mark; mark = 0; }
-            send({ ref: r, how: 'open', seconds: Math.max(0, Math.round(visible())) });
+            send({ ref: r, how: 'open', seconds: Math.max(0, Math.floor(visible())) });
             if (event && event.persisted) {
                 root.addEventListener('pageshow', onVis, { once: true });
                 return;
@@ -332,6 +332,7 @@
         let mark = 0;
         let beat = 0;
         let armed = false;
+        let frozen = false;
         let started = false;
         let everPlayed = false;
         let endedSeen = false;
@@ -344,7 +345,10 @@
             return ev;
         };
         const pauseClock = () => { if (mark) { base += nowMs() - mark; mark = 0; } };
-        const resumeClock = () => { if (armed && !mark) mark = nowMs(); };
+        const resumeClock = () => { if (armed && !frozen && !mark) mark = nowMs(); };
+        const startBeat = () => {
+            if (!beat && !frozen) beat = setInterval(() => { if (armed) send(makeEvent(false)); }, 15000);
+        };
         const stopBeat = () => { if (beat) { clearInterval(beat); beat = 0; } };
         // 12-16 review: start: true only for a real start or replay — the first play, a play after 'ended', or a play
         // with video.currentTime < 1 — never a resume after a pause. Played time counts only while frames play:
@@ -358,7 +362,7 @@
             endedSeen = false;
             wasPaused = false;
             send(makeEvent(realStart));
-            if (!beat) beat = setInterval(() => { if (armed) send(makeEvent(false)); }, 15000);
+            startBeat();
             if (video.paused === false && !video.seeking && video.readyState >= 3) resumeClock();
         };
         const onPlaying = () => { if (armed) resumeClock(); };
@@ -382,11 +386,31 @@
         const onSeeked = () => {
             if (armed && video.paused === false && !video.ended && !video.seeking && video.readyState >= 3) resumeClock();
         };
-        const onHide = () => {
+        const onRestore = () => {
+            frozen = false;
+            if (!armed) return;
+            if (video.paused || video.ended) {
+                armed = false;
+                wasPaused = !video.ended;
+                endedSeen = !!video.ended;
+                return;
+            }
+            // No new start or replay. A paused frame waiting for data or a seek
+            // re-arms its beat, but time resumes only when frames can advance.
+            startBeat();
+            onSeeked();
+        };
+        const onHide = (event) => {
             if (!started) return;
             pauseClock();
             stopBeat();
-            armed = false;
+            if (event && event.persisted) {
+                frozen = true;
+                root.addEventListener('pageshow', onRestore, { once: true });
+            } else {
+                armed = false;
+                finalizers.delete(onHide);
+            }
             send(makeEvent(false));
         };
         video.addEventListener('play', onPlay);

@@ -32,7 +32,8 @@ function fixture(hidden = false) {
         window, Date: { now: () => now },
         setTimeout(fn, ms) { timers.set(++serial, { fn, at: now + ms }); return serial; },
         clearTimeout(id) { timers.delete(id); },
-        setInterval() { return 1; }, clearInterval() {},
+        setInterval(fn, ms) { timers.set(++serial, { fn, at: now + ms, interval: ms }); return serial; },
+        clearInterval(id) { timers.delete(id); },
     });
     return {
         api: window.OpenVibeViews, requests,
@@ -45,8 +46,9 @@ function fixture(hidden = false) {
             for (;;) {
                 const next = [...timers].filter(([, t]) => t.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
                 if (!next) break;
-                timers.delete(next[0]);
                 now = next[1].at;
+                if (next[1].interval) next[1].at += next[1].interval;
+                else timers.delete(next[0]);
                 next[1].fn();
             }
             now = until;
@@ -91,6 +93,45 @@ for (const hidden of [false, true]) {
     f.tick(1000);
     f.page('pagehide');
     assert.equal(f.requests.flat().filter(e => e.how === 'open').at(-1).seconds, 5, 'BFCache time excluded');
+}
+
+// Closing just before a qualification boundary must not turn a fractional
+// second into an earned second. Check both qualified-open thresholds.
+for (const ms of [4999, 5000, 59999, 60000]) {
+    const f = fixture();
+    f.api.open(ref);
+    f.tick(ms);
+    f.page('pagehide');
+    assert.equal(f.requests.flat().at(-1).seconds, Math.floor(ms / 1000));
+}
+
+// The browser need not fire a second play event after a BFCache restore.
+// Check the restored heartbeat (not just a final sample), duplicate starts,
+// and paused/ended/buffering media on return. Frozen time never accrues.
+for (const state of ['playing', 'paused', 'ended', 'buffering', 'seeking']) {
+    const f = fixture();
+    const video = Object.assign(new EventTarget(), { paused: false, ended: false, seeking: false, readyState: 4, currentTime: 0, duration: 120 });
+    f.api.player(video, ref);
+    f.tick(4000);
+    f.page('pagehide', true);
+    f.tick(9000);
+    if (state === 'paused') video.paused = true;
+    if (state === 'ended') video.ended = true;
+    if (state === 'buffering') video.readyState = 2;
+    if (state === 'seeking') video.seeking = true;
+    f.page('pageshow', true);
+    f.tick(15000);
+    if (state === 'buffering' || state === 'seeking') {
+        video.readyState = 4;
+        video.seeking = false;
+        video.dispatchEvent(new Event(state === 'buffering' ? 'playing' : 'seeked'));
+        f.tick(2000);
+    }
+    f.page('pagehide');
+    const events = f.requests.flat().filter(e => e.how === 'watch');
+    assert.equal(events.filter(e => e.start).length, 1, state + ' restore cannot introduce a replay');
+    assert.equal(events.at(-1).seconds, state === 'playing' ? 19 : state === 'paused' || state === 'ended' ? 4 : 6, state);
+    if (state === 'playing') assert.ok(events.slice(0, -1).some(e => e.seconds === 19), 'heartbeat rearmed on restore');
 }
 
 {
