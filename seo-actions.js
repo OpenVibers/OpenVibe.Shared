@@ -42,8 +42,8 @@ const ACTIONS = Object.freeze({
     },
     clip: {
         id: 'clip', label: 'Clip',
-        api: { method: 'POST', base: 'https://openvibe.media/v1/clips', body: { object_id: { param: 'object_id', kind: 'object_id' }, from_ms: { param: 'from_ms', kind: 'integer' }, to_ms: { param: 'to_ms', kind: 'integer' } } },
-        cli: { cmd: ['npx', 'openvibe', 'clip', '--object', { param: 'object_id', kind: 'object_id' }, '--from', { param: 'from_ms', kind: 'integer' }, '--to', { param: 'to_ms', kind: 'integer' }] },
+        api: { method: 'POST', base: 'https://openvibe.media/v1/clips', headers: { 'Idempotency-Key': { param: 'idempotency_key', kind: 'header' } }, body: { object_id: { param: 'object_id', kind: 'object_id' }, from_ms: { param: 'from_ms', kind: 'integer' }, to_ms: { param: 'to_ms', kind: 'integer' } } },
+        cli: { cmd: ['npx', 'openvibe', 'clip', '--object', { param: 'object_id', kind: 'object_id' }, '--from', { param: 'from_ms', kind: 'integer' }, '--to', { param: 'to_ms', kind: 'integer' }, '--idempotency-key', { param: 'idempotency_key', kind: 'header' }] },
         mcp: { server: MEDIA_MCP, tool: 'media.timeline.clip' },
     },
     try: {
@@ -117,6 +117,7 @@ function valueFor(spec, context, forCli) {
         if (!Number.isSafeInteger(number) || String(number) !== raw.trim()) return { missing: true, text: brace(key) };
         return { missing: false, text: String(number) };
     }
+    if (spec.kind === 'header') return /^[!-~]{8,200}$/.test(raw) ? { missing: false, text: raw } : { missing: true, text: brace(key) };
     return { missing: false, text: raw };
 }
 function renderApi(def, context) {
@@ -143,9 +144,15 @@ function renderApi(def, context) {
         if (parts.length) query = '?' + parts.join('&');
     }
     let suffix = '';
+    if (def.headers) {
+        for (const [name, spec] of Object.entries(def.headers)) suffix += ` (${name}: ${valueFor(spec, context, true).text})`;
+    }
     if (def.body) {
         const body = {};
-        for (const [name, spec] of Object.entries(def.body)) body[name] = valueFor(spec, context, true).text;
+        for (const [name, spec] of Object.entries(def.body)) {
+            const value = valueFor(spec, context, true);
+            body[name] = spec.kind === 'integer' && !value.missing ? Number(value.text) : value.text;
+        }
         suffix += ` (body: ${JSON.stringify(body)})`;
     }
     if (def.note) suffix += ` (${def.note})`;

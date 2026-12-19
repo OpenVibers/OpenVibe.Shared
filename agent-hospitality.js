@@ -77,6 +77,13 @@ function nextHops(ref, { seed = '', count = 3 } = {}) {
 }
 
 const mdText = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/([\[\]*_`\\])/g, '\\$1');
+const codeSpan = (s) => {
+    const text = String(s == null ? '' : s);
+    const runs = text.match(/`+/g) || [];
+    const fence = '`'.repeat(Math.max(1, ...runs.map((run) => run.length + 1)));
+    const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+    return `${fence}${pad}${text}${pad}${fence}`;
+};
 const mdUrl = (s) => String(s).replace(/[\s()<>]/g, (c) => encodeURIComponent(c));
 
 /** This site's own MCP server from its descriptor, or null. */
@@ -108,8 +115,8 @@ function approvedAction(entry, context = {}, type = null) {
 function actionLine(action, context = {}, type = null) {
     const a = approvedAction(action, context, type);
     if (!a) return null;
-    const mcp = a.mcp && a.mcp.tool ? `\`${mdText(a.mcp.tool)}\` at ${mdUrl(a.mcp.server)}` : 'not exposed yet';
-    return `- **Act: ${mdText(a.label || a.id)}:** API \`${mdText(a.api)}\`; CLI \`${mdText(a.cli)}\`; MCP tool ${mcp}.`;
+    const mcp = a.mcp && a.mcp.tool ? `${codeSpan(a.mcp.tool)} at ${mdUrl(a.mcp.server)}` : 'not exposed yet';
+    return `- **Act: ${mdText(a.label || a.id)}:** API ${codeSpan(a.api)}; CLI ${codeSpan(a.cli)}; MCP tool ${mcp}.`;
 }
 
 function forAgents({ descriptor = {}, canonical, title, updated, actions = [], type = null } = {}) {

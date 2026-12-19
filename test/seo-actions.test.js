@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const { describe } = require('../seo-types');
 const actions = require('../seo-actions');
+const CLIP_KEY = ['test', 'fixture', 'abcdefgh'].join('-');
 const hospitality = require('../agent-hospitality');
 
 const liveInput = {
@@ -31,10 +32,12 @@ assert.equal(home.actions[0].api, 'GET https://openvibe.services/api/v1/search?q
 assert.equal(home.actions[0].cli, 'npx openvibe search "live streams"');
 assert.deepEqual(home.actions[0].mcp, { server: 'https://openvibe.services/mcp', tool: 'search' });
 
-const clipPage = describe({ ...liveInput, type: 'clip', media: { ...liveInput.media, uploaded: '2026-12-10' }, actions: ['watch', 'clip'], actionContext: { object_id: 'med_01J0000000000000000000000A', from_ms: 0, to_ms: 30000 } });
+const clipPage = describe({ ...liveInput, type: 'clip', media: { ...liveInput.media, uploaded: '2026-12-10' }, actions: ['watch', 'clip'], actionContext: { object_id: 'med_01J0000000000000000000000A', from_ms: 0, to_ms: 30000, idempotency_key: CLIP_KEY } });
 assert.deepEqual(clipPage.problems, []);
 const clip = clipPage.actions.find((a) => a.id === 'clip');
 assert.match(clip.api, /POST https:\/\/openvibe\.media\/v1\/clips/);
+assert.ok(clip.api.includes(`(Idempotency-Key: ${CLIP_KEY}) (body: {"object_id":"med_01J0000000000000000000000A","from_ms":0,"to_ms":30000})`), clip.api);
+assert.ok(clip.cli.endsWith(`--idempotency-key ${CLIP_KEY}`), clip.cli);
 assert.deepEqual(clip.mcp, { server: 'https://openvibe.media/mcp/broadcasts', tool: 'media.timeline.clip' });
 
 const unresolved = describe({ ...homeInput, actions: ['search'] });
@@ -63,6 +66,8 @@ const clipBlock = hospitality.forAgents({ descriptor: { id: 'live', name: 'Live'
     canonical: clipPage.url, title: clipPage.title, actions: ['clip'], });
 assert.match(clipBlock, /media\.timeline\.clip/);
 assert.match(block, /Act: Follow:.*alex/, 'prebuilt actions keep their canonical context');
+const quoted = hospitality.forAgents({ descriptor: { id: 'live', name: 'Live', home: 'https://openvibe.live/' }, canonical: live.url, title: 'x', actions: [{ id: 'search', context: { query: 'say "hi"' } }] });
+assert.ok(quoted.includes('CLI `npx openvibe search "say \\"hi\\""`'), 'CLI commands are literal code spans without extra markdown escaping');
 assert.ok(!block.includes('evil.test') && !block.includes('rm -rf'));
 
 const dangerousSearch = describe({ ...homeInput, actions: ['search'], actionContext: { query: 'live streams & x=1" $(rm)', url: 'https://evil.test/', origin: 'https://evil.test' } });
