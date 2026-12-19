@@ -558,15 +558,15 @@ function feedXml(feed = {}, { format = 'rss' } = {}) {
     if (format === 'json') return feedJson(feed);
     if (format !== 'rss' && format !== 'atom') throw new TypeError('format must be rss, atom or json');
     const { title, link, description, language, updated, selfUrl, publisher, items = [] } = feed;
-    const home = httpUrl(link);
-    const self = httpUrl(selfUrl, home);
+    const home = absolute(link);
+    const self = absolute(selfUrl, home);
     const times = items.map((item) => new Date(item.updated || item.published || 0).getTime()).filter((t) => t > 0);
     const built = feedDate(updated || (times.length ? Math.max(...times) : FEED_EPOCH), format);
     const author = feedPublisher(publisher, title, home);
     const escX = (v) => esc(xmlClean(v));
     const images = items.map((item) => feedImage(item.image, home));
     const rows = items.map((item, i) => {
-        const url = httpUrl(item.link || item.url, home);
+        const url = absolute(item.link || item.url, home);
         let guid = null;
         for (const candidate of [item.guid, item.id]) {
             if (candidate == null) continue;

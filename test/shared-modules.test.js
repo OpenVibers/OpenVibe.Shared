@@ -65,7 +65,7 @@ assert.ok(seo.llmsTxt({ name: 'X', summary: 's', sections: [] }).startsWith('# X
     const emptyAtom = seo.feedXml(empty, { format: 'atom' });
     assert.match(emptyAtom, /<updated>1970-01-01T00:00:00\.000Z<\/updated><author><name>E<\/name><uri>https:\/\/x\.test\/<\/uri><\/author><link rel="alternate" href="https:\/\/x\.test\/"\/>\n<\/feed>\n$/, 'empty feed has the fixed epoch, stable');
     assert.ok(!emptyAtom.includes('<entry>') && !emptyAtom.includes('rel="self"'));
-    assert.throws(() => seo.feedXml(feed, { format: 'json' }), /rss or atom/);
+    assert.throws(() => seo.feedXml(feed, { format: 'xml' }), /rss, atom or json/);
 }
 
 assert.ok(icons.names().length >= 40);
