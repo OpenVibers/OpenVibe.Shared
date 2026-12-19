@@ -353,7 +353,7 @@ function howItWorks(site = {}) {
     S.push(['Questions', P('Something unclear, or something wrong? The quickest ways to us, best first:') + `<ol class="ov-how-ask">${[
         ['ticket', `<b>Open a ticket</b> on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. After signing in, you can open and follow a private conversation with support.`],
         ['mail', `<b>Email us</b> at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`],
-        ['chat', `<b>Message Alex</b> in <a href="https://openvibe.chat/messages#oc-new">OpenVibe.Chat</a>. Sign in if needed, then choose New and search for @alex.`],
+        ['chat', `<b>Message Alex directly</b> on <a href="https://openvibe.chat/messages/new?to=alex">OpenVibe.Chat</a> (a guest signs in first).`],
         ['members', '<b>Ask in any OpenVibe chat</b>: someone usually knows.'],
     ].map(([icon, body]) => `<li class="ov-how-ask-item"><i class="ov-how-ic" data-ov-icon="${icon}" aria-hidden="true"></i><span>${body}</span></li>`).join('')}</ol>`
         + P('If a line of code ever does something this page says it does not, that is a bug: tell us and it gets fixed in public.')]);

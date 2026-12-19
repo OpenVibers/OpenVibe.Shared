@@ -33,10 +33,10 @@ assert.ok(!/Last updated/.test(html), 'How OpenVibe works shows no date');
 assert.match(legal.page('terms', { host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' }), /Last updated <time datetime=/, 'Terms still do');
 // Questions, best first: a ticket, email, a DM to Alex, any chat.
 const ask = [...html.matchAll(/<li class="ov-how-ask-item">[\s\S]*?<b>([^<]+)<\/b>/g)].map((x) => x[1]);
-assert.deepStrictEqual(ask, ['Open a ticket', 'Email us', 'Message Alex', 'Ask in any OpenVibe chat']);
+assert.deepStrictEqual(ask, ['Open a ticket', 'Email us', 'Message Alex directly', 'Ask in any OpenVibe chat']);
 assert.match(html, /href="https:\/\/openvibe\.help\/tickets\/new"[^>]*>OpenVibe\.Help<\/a>\. After signing in, you can open and follow a private conversation with support\./);
-assert.match(html, /href="https:\/\/openvibe\.chat\/messages#oc-new"[^>]*>OpenVibe\.Chat<\/a>\. Sign in if needed, then choose New and search for @alex\./);
-assert.doesNotMatch(html, /openvibe\.chat\/messages\/new\?to=alex|it is tracked, answered, and fixed in public/);
+assert.match(html, /href="https:\/\/openvibe\.chat\/messages\/new\?to=alex"[^>]*>OpenVibe\.Chat<\/a> \(a guest signs in first\)\./);
+assert.doesNotMatch(html, /messages#oc-new|it is tracked, answered, and fixed in public/);
 assert.match(html, /data-ov-icon=/);
 assert.match(html, /ov-how-card|ov-how-map/);
 assert.match(html, /Folding@home/);
