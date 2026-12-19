@@ -8,8 +8,9 @@
  * A term is a thing OpenVibe has a page for: a site, a feature, a docs page, a tool, or a concept with an
  * OpenVibe.Wiki article. The registry lives on OpenVibe.Network (GET /api/v1/terms); this file only matches and links.
  *
- *   const m = OVTerms.compile(terms)            once per registry version (cache it: m.version)
+ *   const m = OVTerms.compile(terms, { version })   once per registry version (pass the registry version to cache it)
  *   OVTerms.linkHtml(html, { matcher: m, self, density, sectionTag })  → { html, mentions }
+ *   OVTerms.linkDom(fragment, { matcher: m, self, density, sectionTag })  → mentions (mutates existing DOM)
  *   OVTerms.linkText(text, { matcher: m })      → [{ text } | { text, term }]   (chat lines: the caller escapes)
  *   OVTerms.jsonLd(mentions)                    → [{ '@type': 'DefinedTerm', name, url, description?, sameAs? }]
  *
@@ -24,17 +25,36 @@
  * shows the term's one line with no extra script.
  */
 (function (root, factory) {
-    if (typeof module === 'object' && module.exports) module.exports = factory();
-    else root.OVTerms = factory();
-}(typeof self !== 'undefined' ? self : this, function () {
+    if (typeof module === 'object' && module.exports) {
+        module.exports = factory((handlers) => new (require('htmlparser2').Parser)(handlers, { decodeEntities: false }), null);
+    } else root.OVTerms = factory(null, root.document);
+}(typeof self !== 'undefined' ? self : this, function (createParser, browserDocument) {
     'use strict';
 
     const WORD = /[\p{L}\p{N}_]/u;
     const SKIP = new Set(['a', 'code', 'pre', 'kbd', 'samp', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'button', 'label',
         'blockquote', 'q', 'figcaption', 'script', 'style', 'textarea', 'select', 'option', 'svg', 'math', 'title']);
-    const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+    const OPAQUE = new Set(['script', 'style', 'textarea', 'select', 'option', 'svg', 'math', 'title', 'iframe',
+        'xmp', 'noembed', 'noframes', 'noscript', 'template', 'plaintext']);
+    // The server tokenizer does not model all of the browser's parsing modes for these
+    // legacy or document-level elements. Leave such fragments unchanged.
+    const AMBIGUOUS = new Set(['base', 'frameset', 'iframe', 'noembed', 'noframes', 'noscript', 'plaintext']);
+    const BLOCK = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'details', 'dialog', 'div', 'dl',
+        'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header',
+        'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul']);
     const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const safeUrl = (u) => (/^https:\/\/[a-z0-9.-]+(?::\d+)?(\/[^\s"<>]*)?$/i.test(String(u || '')) || /^\/[^\s"<>]*$/.test(String(u || '')) ? String(u) : null);
+    const RELATIVE_BASE = new URL('https://openvibe.invalid/');
+    function safeUrl(value) {
+        const raw = String(value || '');
+        if (/[\s"<>\\\x00-\u001f\u007f]/.test(raw)) return null;
+        const relative = /^\/(?!\/)/.test(raw);
+        if (!relative && !/^https:\/\//i.test(raw)) return null;
+        try {
+            const url = new URL(raw, RELATIVE_BASE);
+            return url.protocol === 'https:' && !url.username && !url.password &&
+                (!relative || url.origin === RELATIVE_BASE.origin) ? raw : null;
+        } catch { return null; }
+    }
 
     /** Build the matcher: an Aho-Corasick automaton over the lowercased aliases. */
     function compile(terms, { version = null } = {}) {
@@ -74,7 +94,7 @@
                 out[s] = out[s].concat(out[fail[s]]);
             }
         }
-        return { version: version || `n${byId.size}`, byId, goto, fail, out, size: byId.size };
+        return { version, byId, goto, fail, out, size: byId.size };
     }
 
     /** Every acceptable match in a string, longest first where they overlap: [{ start, end, term }] (code-unit offsets). */
@@ -130,71 +150,156 @@
 
     const anchor = (term, text) => `<a class="ov-term" href="${esc(term.url)}" data-ov-term="${esc(term.id)}" data-ov-tip="${esc(term.label)}"${term.summary ? ` data-ov-tip-sub="${esc(term.summary)}"` : ''}>${text}</a>`;
 
-    /**
-     * Link the terms in an HTML fragment. A tiny tokenizer: tags pass through unchanged, text outside the skipped
-     * elements is matched. Returns the new HTML and the terms it linked (for JSON-LD), in order of first link.
-     */
-    function linkHtml(html, { matcher, self = null, density = 60, sectionTag = 'h2', max = 40 } = {}) {
-        const src = String(html || '');
-        if (!matcher || !matcher.size || !src) return { html: src, mentions: [] };
-        const outParts = [];
-        const stack = [];
-        let skipDepth = 0;
-        let linkedInSection = new Set();
-        const mentioned = new Map();
-        let words = 0, lastLinkAt = -Infinity, links = 0;
-        const re = /<!--[\s\S]*?-->|<\/?([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*>|[^<]+|</g;
-        let m;
-        while ((m = re.exec(src))) {
-            const tok = m[0];
-            if (tok.startsWith('<!--')) { outParts.push(tok); continue; }
-            if (m[1]) {
-                const tag = m[1].toLowerCase();
-                const closing = tok[1] === '/';
-                const selfClosing = /\/>$/.test(tok) || VOID.has(tag);
-                if (!closing && !selfClosing) {
-                    const skip = SKIP.has(tag) || /\sdata-ov-noterms\b/i.test(tok);
-                    stack.push({ tag, skip });
-                    if (skip) skipDepth++;
-                    if (tag === sectionTag) linkedInSection = new Set();
-                } else if (closing) {
-                    for (let i = stack.length - 1; i >= 0; i--) {
-                        if (stack[i].tag === tag) {
-                            for (let j = stack.length - 1; j >= i; j--) if (stack[j].skip) skipDepth--;
-                            stack.length = i;
-                            break;
-                        }
-                    }
-                }
-                outParts.push(tok);
-                continue;
+    /** Keep linguistic context across inline markup without moving or nesting existing elements. */
+    function collect(sectionTag) {
+        const runs = [], stack = [];
+        let section = 0, skip = 0, opaque = 0, run = null;
+        return {
+            runs,
+            enter(tag, optOut) {
+                const frame = { block: BLOCK.has(tag) || tag === sectionTag, skip: !!optOut || SKIP.has(tag), opaque: OPAQUE.has(tag) };
+                if (frame.block) run = null;
+                if (!skip && !opaque && !optOut && tag === sectionTag) section++;
+                if (frame.skip) skip++;
+                if (frame.opaque) opaque++;
+                stack.push(frame);
+            },
+            exit() {
+                const frame = stack.pop();
+                if (frame.skip) skip--;
+                if (frame.opaque) opaque--;
+                if (frame.block) run = null;
+            },
+            text(value, location) {
+                if (opaque || !value) return;
+                if (!run) { run = { section, size: 0, chunks: [] }; runs.push(run); }
+                run.chunks.push({ start: run.size, end: run.size + value.length, value, location, skip: skip > 0 });
+                run.size += value.length;
+            },
+        };
+    }
+
+    function selectLinks(runs, { matcher, self = null, density = 60, max = 40 }) {
+        const matches = [], mentioned = new Map();
+        let currentSection = null, linked = new Set();
+        let words = 0, lastLinkAt = -Infinity;
+        for (const run of runs) {
+            if (matches.length >= max) break;
+            if (run.section !== currentSection) {
+                currentSection = run.section;
+                linked = new Set();
             }
-            const text = tok;
-            if (skipDepth > 0 || links >= max) { outParts.push(text); words += (text.match(/\S+/g) || []).length; continue; }
-            // entities stay as they are: match on the raw text, which only ever differs inside an entity
-            const hits = find(text, matcher);
-            let last = 0, built = '';
-            let cur = 0, curWords = 0;   // words counted incrementally, only for hits that pass the cheap checks
-            for (const h of hits) {
-                const t = h.term;
-                if (links >= max || linkedInSection.has(t.id) || isSelf(t, self)) continue;
-                curWords += (text.slice(cur, h.start).match(/\S+/g) || []).length;
-                cur = h.start;
-                const wordsBefore = words + curWords;
-                if (wordsBefore - lastLinkAt < density) continue;
-                if (/&[a-z#0-9]*$/i.test(text.slice(0, h.start))) continue;   // inside an entity
-                built += text.slice(last, h.start) + anchor(t, text.slice(h.start, h.end));
-                last = h.end;
-                linkedInSection.add(t.id);
-                lastLinkAt = wordsBefore;
-                links++;
-                if (!mentioned.has(t.id)) mentioned.set(t.id, t);
+            const text = run.chunks.map((chunk) => chunk.value).join('');
+            const wordStarts = Array.from(text.matchAll(/\S+/g), (word) => word.index);
+            let i = 0, word = 0;
+            for (const h of find(text, matcher)) {
+                while (i < run.chunks.length && h.start >= run.chunks[i].end) i++;
+                const chunk = run.chunks[i];
+                if (!chunk || matches.length >= max) break;
+                if (chunk.skip || h.end > chunk.end || linked.has(h.term.id) || isSelf(h.term, self)) continue;
+                while (word < wordStarts.length && wordStarts[word] < h.start) word++;
+                if (words + word - lastLinkAt < density) continue;
+                matches.push({ location: chunk.location, start: h.start - chunk.start, end: h.end - chunk.start, term: h.term });
+                linked.add(h.term.id);
+                lastLinkAt = words + word;
+                if (!mentioned.has(h.term.id)) mentioned.set(h.term.id, h.term);
             }
-            built += text.slice(last);
-            outParts.push(built);
-            words += (text.match(/\S+/g) || []).length;
+            words += wordStarts.length;
         }
-        return { html: outParts.join(''), mentions: [...mentioned.values()] };
+        return { matches, mentions: [...mentioned.values()] };
+    }
+
+    // Mask entire references in the source-offset lane: matching must not split one.
+    const ENTITY = /&(?:#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);?/g;
+
+    function linkSource(src, options) {
+        const reader = collect(options.sectionTag || 'h2');
+        let ambiguous = false;
+        const parser = createParser({
+            onopentag(tag, attrs) {
+                if (AMBIGUOUS.has(tag)) ambiguous = true;
+                reader.enter(tag, Object.prototype.hasOwnProperty.call(attrs, 'data-ov-noterms'));
+            },
+            onclosetag() { reader.exit(); },
+            ontext(raw) {
+                const start = parser.startIndex;
+                if (src.slice(start, parser.endIndex + 1) !== raw) return;
+                reader.text(raw.replace(ENTITY, (entity) => '\x00'.repeat(entity.length)), start);
+            },
+        });
+        parser.end(src);
+        if (ambiguous) return { html: src, mentions: [] };
+        const { matches, mentions } = selectLinks(reader.runs, options);
+        const pieces = [];
+        let cursor = 0;
+        for (const match of matches) {
+            const start = match.location + match.start;
+            const end = match.location + match.end;
+            pieces.push(src.slice(cursor, start), anchor(match.term, src.slice(start, end)));
+            cursor = end;
+        }
+        return { html: pieces.join('') + src.slice(cursor), mentions };
+    }
+
+    // Draw into a caller-owned element or fragment with DOM operations. No HTML string sink or policy.
+    function linkDom(fragment, options = {}) {
+        const doc = fragment && fragment.ownerDocument;
+        if (!doc || !options.matcher || !options.matcher.size) return [];
+        const reader = collect(options.sectionTag || 'h2');
+        const work = [{ node: fragment, close: false }];
+        while (work.length) {
+            const { node, close } = work.pop();
+            if (close) { reader.exit(); continue; }
+            if (node.nodeType === 3) { reader.text(node.data, node); continue; }
+            if (node.nodeType === 1) {
+                reader.enter(node.localName, node.hasAttribute('data-ov-noterms'));
+                work.push({ node, close: true });
+            }
+            for (let child = node.lastChild; child; child = child.previousSibling) work.push({ node: child, close: false });
+        }
+        const { matches, mentions } = selectLinks(reader.runs, options);
+        let i = 0;
+        while (i < matches.length) {
+            const node = matches[i].location;
+            const replacement = doc.createDocumentFragment();
+            let cursor = 0;
+            while (i < matches.length && matches[i].location === node) {
+                const { term, start, end } = matches[i++];
+                const a = doc.createElement('a');
+                a.className = 'ov-term';
+                a.setAttribute('href', term.url);
+                a.setAttribute('data-ov-term', term.id);
+                a.setAttribute('data-ov-tip', term.label);
+                if (term.summary) a.setAttribute('data-ov-tip-sub', term.summary);
+                a.textContent = node.data.slice(start, end);
+                replacement.append(doc.createTextNode(node.data.slice(cursor, start)), a);
+                cursor = end;
+            }
+            replacement.appendChild(doc.createTextNode(node.data.slice(cursor)));
+            node.replaceWith(replacement);
+        }
+        return mentions;
+    }
+
+    /**
+     * Link a previously sanitized HTML fragment. On the server the parser supplies source offsets, so existing
+     * markup and entities keep their original bytes. Browsers can pass a fragment directly to linkDom; linkHtml
+     * uses an inert template and honors Trusted Types enforcement without creating its own policy.
+     */
+    function linkHtml(html, options = {}) {
+        const src = String(html == null ? '' : html);
+        if (!options.matcher || !options.matcher.size || !src) return { html: src, mentions: [] };
+        if (createParser) return linkSource(src, options);
+        if (!browserDocument) return { html: src, mentions: [] };
+        const template = browserDocument.createElement('template');
+        try { template.innerHTML = html; }
+        catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            return { html: src, mentions: [] };
+        }
+        if (template.content.querySelector('base')) return { html: src, mentions: [] };
+        const mentions = linkDom(template.content, options);
+        return { html: mentions.length ? template.innerHTML : src, mentions };
     }
 
     /** Spans for a plain-text line (a chat message): each term at most once; the caller escapes and draws. */
@@ -225,5 +330,5 @@
         });
     }
 
-    return { compile, find, linkHtml, linkText, jsonLd, SKIP };
+    return { compile, find, linkHtml, linkDom, linkText, jsonLd, SKIP };
 }));

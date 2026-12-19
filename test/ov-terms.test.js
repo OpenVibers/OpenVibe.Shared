@@ -3,7 +3,7 @@
 // that it's on, or Mac and Linux installer link to a relevant installer, or Tailscale Funnel or Cloudflare Tunnel would
 // link to a wiki article on openvibe"): the linker every site runs over its content.
 const assert = require('assert');
-const T = require('../ov-terms');
+const T = require('openvibe-shared/ov-terms');
 
 const terms = [
     { id: 'connect', label: 'OpenVibe Connect', aliases: ['Connect'], url: 'https://connect.openvibe.link/', summary: 'Your computer, on the web, privately', site: 'connect' },
@@ -60,6 +60,34 @@ assert.ok(!/<script>/.test(r.html) && /data-ov-tip-sub="&quot;&gt;&lt;script&gt;
 // Chat lines: spans, each term once.
 const spans = T.linkText('try Connect or Cloudflare Tunnel, then Connect again', { matcher: m });
 assert.deepStrictEqual(spans.map((s) => [s.text, s.term && s.term.id]), [['try ', undefined], ['Connect', 'connect'], [' or ', undefined], ['Cloudflare Tunnel', 'cloudflare-tunnel'], [', then Connect again', undefined]]);
+
+
+// HTML is tokenized using actual attributes and element boundaries, while existing source stays intact.
+const markup = [
+    '<p title="Version > Cloudflare Tunnel">Cloudflare Tunnel</p>',
+    '<h2>Next</h2><p data-ov-noterms>Cloudflare Tunnel<p>Cloudflare Tunnel</p>',
+    '<textarea>literal </div> and Cloudflare Tunnel</textarea>',
+    '<p>More on <em>Live</em>; <code>Cloudflare Tunnel</code>.</p>',
+    '<p><span>Live</span> streams remain sentence-opening. Alive<span>Live</span>ly stays a word.</p>',
+].join('');
+r = T.linkHtml(markup, { matcher: m, density: 0 });
+assert.strictEqual(r.html.replace(/<a class="ov-term"[^>]*>([^<]*)<\/a>/g, '$1'), markup, 'only links are inserted; original bytes are untouched');
+assert.ok(r.html.startsWith('<p title="Version > Cloudflare Tunnel"><a class="ov-term"'));
+assert.match(r.html, /<p data-ov-noterms>Cloudflare Tunnel<p><a class="ov-term"/);
+assert.match(r.html, /<em><a class="ov-term"[^>]*>Live<\/a><\/em>/, 'a word wrapped in inline emphasis is still mid-sentence');
+assert.ok(r.html.includes('<textarea>literal </div> and Cloudflare Tunnel</textarea>'));
+assert.ok(r.html.includes('<span>Live</span> streams') && r.html.includes('Alive<span>Live</span>ly'));
+assert.strictEqual(T.linkHtml('<h2>Separate</h2><p>That is <em>Live</em>ly.</p>', { matcher: m, density: 0 }).mentions.length, 0);
+
+const opaqueFallback = '<noscript>Cloudflare Tunnel</noscript><p>Cloudflare Tunnel</p>';
+assert.strictEqual(T.linkHtml(opaqueFallback, { matcher: m }).html, opaqueFallback, 'leave document-dependent fragments unchanged');
+const urls = T.compile([
+    { id: 'relative', label: 'Supported path', url: '/docs/link?os=linux#install' },
+    { id: 'absolute', label: 'Supported HTTPS', url: 'https://openvibe.wiki/link' },
+    { id: 'not-local', label: 'Not a local path', url: '//unregistered.invalid/docs' },
+]);
+assert.deepStrictEqual([...urls.byId.keys()], ['relative', 'absolute'], 'only HTTPS URLs or true root-relative paths are accepted');
+assert.strictEqual(urls.version, null, 'term count cannot stand in for registry version');
 
 // Speed: 5,000 terms over a long post.
 const many = Array.from({ length: 5000 }, (_, i) => ({ id: `t${i}`, label: `Gadget Number ${i}`, url: `https://openvibe.wiki/g/${i}` }));
