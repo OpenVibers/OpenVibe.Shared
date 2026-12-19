@@ -74,6 +74,13 @@ assert.ok(msgV().querySelectorAll('.ov-player-gap-dot').length === 3, 'three cal
 fv.fire('playing');
 assert.ok(!rootV.classList.contains('is-gap') && msgV().textContent === '', 'playing clears the gap card');
 
+// Playback progress also clears it (a stalled download can leave the card up while
+// buffered playback continues and no fresh 'playing' event ever fires).
+fv.fire('waiting');
+assert.ok(rootV.classList.contains('is-gap'), 'stall shows the gap card again');
+v.currentTime = 3;
+assert.ok(!rootV.classList.contains('is-gap'), 'advancing playback clears the stale gap card');
+
 // A seek buffer is not a gap.
 fv.fire('seeking');
 fv.fire('waiting');
@@ -108,10 +115,10 @@ class FakeHls {
     static Events = { ERROR: 'hlsError', MANIFEST_PARSED: 'hlsManifestParsed', FRAG_LOADED: 'hlsFragLoaded', DESTROYING: 'hlsDestroying' };
     static ErrorTypes = { NETWORK_ERROR: 'networkError', MEDIA_ERROR: 'mediaError', OTHER_ERROR: 'otherError' };
     static isSupported() { return true; }
-    constructor(cfg) { this.cfg = cfg; this.handlers = {}; this.loads = 0; this.recovered = 0; this.destroyed = false; FakeHls.last = this; }
+    constructor(cfg) { this.cfg = cfg; this.handlers = {}; this.loads = 0; this.sources = 0; this.recovered = 0; this.destroyed = false; FakeHls.last = this; }
     on(ev, fn) { this.handlers[ev] = fn; }
     emit(ev, data) { if (this.handlers[ev]) this.handlers[ev](null, data); }
-    loadSource() {}
+    loadSource() { this.sources += 1; }
     attachMedia() {}
     startLoad() { this.loads += 1; }
     stopLoad() {}
@@ -123,19 +130,91 @@ fakeMedia(plain);
 const hls = P.attachHls(plain, FakeHls, '/live/broadcast.m3u8', { gapRetryMs: 30 });
 assert.ok(hls, 'HLS attached with the fake');
 assert.ok(!('gapRetryMs' in hls.cfg), 'the gap retry knob is consumed here, not leaked into the HLS config');
-const loads0 = hls.loads;
+// Pre-manifest, a network fatal retries the MANIFEST itself (startLoad alone makes
+// no second manifest request on the bundled hls.js).
+const sources0 = hls.sources, loads0 = hls.loads;
 hls.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR });
-await sleep(90);
-assert.ok(hls.loads > loads0 && !hls.destroyed, 'fatal network error reloads instead of dying');
-const loads1 = hls.loads;
-hls.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR });
-await sleep(150);
-assert.ok(hls.loads > loads1, 'a second network failure reloads again (backoff)');
+await sleep(120);
+assert.ok(hls.sources > sources0 && hls.loads === loads0 && !hls.destroyed, 'pre-manifest fatal: loadSource retries the manifest, not startLoad');
 hls.emit(FakeHls.Events.MANIFEST_PARSED);
+hls.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR });
+await sleep(120);
+assert.ok(hls.loads > loads0 && !hls.destroyed, 'post-manifest fatal network error reloads instead of dying');
 hls.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.MEDIA_ERROR });
 assert.strictEqual(hls.recovered, 1, 'one media fatal recovers in place');
 assert.ok(!hls.destroyed, 'and survives');
 hls.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.MEDIA_ERROR });
 assert.ok(hls.destroyed, 'a second media fatal destroys (the error card stands)');
+
+// The manifest retry budget is bounded: repeated 404s end terminally surfaced.
+const plain2 = document.createElement('video');
+fakeMedia(plain2);
+const hls2 = P.attachHls(plain2, FakeHls, '/live/gone.m3u8', { gapRetryMs: 10 });
+for (let i = 0; i < 5; i++) { hls2.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR }); await sleep(200); }
+assert.ok(hls2.destroyed, 'manifest 404s exhaust the budget and destroy');
+assert.strictEqual(hls2.sources, 5, 'initial load plus four manifest retries, no more');
+
+// A fragment download does NOT refund the retry budget: only playback does.
+const plain3 = document.createElement('video');
+fakeMedia(plain3);
+const hls3 = P.attachHls(plain3, FakeHls, '/live/undecodable.m3u8', { gapRetryMs: 10 });
+hls3.emit(FakeHls.Events.MANIFEST_PARSED);
+for (let i = 0; i < 6; i++) {
+    hls3.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR });
+    hls3.emit(FakeHls.Events.FRAG_LOADED);
+    await sleep(200);
+}
+assert.ok(hls3.destroyed, 'FRAG_LOADED no longer resets: consecutive fatals exhaust and destroy');
+
+// Actual playback refunds the budget.
+const plain4 = document.createElement('video');
+const f4 = fakeMedia(plain4);
+const hls4 = P.attachHls(plain4, FakeHls, '/live/flaky.m3u8', { gapRetryMs: 10 });
+hls4.emit(FakeHls.Events.MANIFEST_PARSED);
+for (let i = 0; i < 3; i++) { hls4.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR }); await sleep(200); }
+plain4.play();
+for (let i = 0; i < 3; i++) { hls4.emit(FakeHls.Events.ERROR, { fatal: true, type: FakeHls.ErrorTypes.NETWORK_ERROR }); await sleep(200); }
+assert.ok(!hls4.destroyed, 'playing reset the budget: three more fatals tolerated');
+assert.ok(f4, 'fake media wired');
+// emptied after a source change: a real captured frame is held on the poster
+// layer; without a capturable frame the placeholder fallback stands (never a
+// black box under a CSS flag alone).
+const origCreate = document.createElement.bind(document);
+const fakeCanvas = { width: 0, height: 0, getContext: () => ({ drawImage() {} }), toDataURL: () => 'data:image/jpeg;base64,FAKE' };
+document.createElement = (tag) => (String(tag).toLowerCase() === 'canvas' ? fakeCanvas : origCreate(tag));
+assert.strictEqual(document.createElement('canvas'), fakeCanvas, 'canvas stub in place');
+const h2 = document.createElement('video');
+h2.setAttribute('src', '/h2.mp4');
+document.body.appendChild(h2);
+const fh2 = fakeMedia(h2);
+Object.defineProperties(h2, { readyState: { value: 2, configurable: true }, videoWidth: { value: 640 }, videoHeight: { value: 360 } });
+P.enhance(h2);
+const rootH2 = h2.parentNode;
+const posterH2 = rootH2.querySelector('.ov-player-poster');
+h2.play();
+h2.currentTime = 2;
+assert.ok(rootH2.classList.contains('has-frame'), 'frame shown before emptied');
+Object.defineProperty(h2, 'readyState', { value: 0, configurable: true });
+fh2.fire('emptied');
+assert.ok(rootH2.classList.contains('has-frame') && rootH2.classList.contains('has-poster'), 'captured frame held across emptied');
+assert.match(posterH2.style.backgroundImage || '', /FAKE/, 'the held frame is the captured picture');
+Object.defineProperty(h2, 'readyState', { value: 2, configurable: true });
+fh2.fire('loadeddata');
+assert.ok(!rootH2.classList.contains('has-poster') && !(posterH2.style.backgroundImage || '').includes('FAKE'), 'new frame releases the held picture');
+
+document.createElement = origCreate;
+const h3 = document.createElement('video');
+h3.setAttribute('src', '/h3.mp4');
+document.body.appendChild(h3);
+const fh3 = fakeMedia(h3);
+Object.defineProperties(h3, { readyState: { value: 2, configurable: true }, videoWidth: { value: 640 }, videoHeight: { value: 360 } });
+P.enhance(h3);
+const rootH3 = h3.parentNode;
+h3.play();
+assert.ok(rootH3.classList.contains('has-frame'), 'frame shown before uncapturable emptied');
+Object.defineProperty(h3, 'readyState', { value: 0, configurable: true });
+fh3.fire('emptied');
+assert.ok(!rootH3.classList.contains('has-frame'), 'no capturable frame: fallback stands, no black box');
+
 console.log('player-gap: stall holds a reconnecting card over the last frame; errors defer then stand; HLS fatals recover with backoff');
 })().catch((err) => { console.error(err); process.exit(1); });

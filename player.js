@@ -309,26 +309,48 @@
             b.addEventListener('levelchange', update); b.addEventListener('chargingchange', update);
         }).catch(() => {});
         // Fatal-error recovery (continuity): a dropped part or network change must not
-        // end the broadcast in the player -- network fatals reload with backoff, one
-        // media fatal recovers in place, anything else destroys (the error card stands).
-        let netRetries = 0, mediaRetries = 0, netTimer = null;
+        // end the broadcast in the player. Before the manifest parses, startLoad()
+        // alone never re-requests it, so the manifest itself is retried via
+        // loadSource; after that, network fatals reload with backoff and one media
+        // fatal recovers in place. Budgets are CONSECUTIVE failures: only actual
+        // playback ('playing') refunds them -- a fragment that downloads but never
+        // decodes must not reset the budget forever. Exhaustion destroys and
+        // surfaces through the error card, whose retry rebuilds this attachment.
+        const MAX_MANIFEST_RETRIES = 4, MAX_NET_RETRIES = 5;
+        let manifestRetries = 0, netRetries = 0, mediaRetries = 0, netTimer = null, manifestParsed = false;
+        const backoff = (n) => Math.min(8000, gapRetryMs * Math.pow(2, Math.min(3, n)));
+        const terminal = () => {
+            hls.destroy();
+            try { video.dispatchEvent(new window.Event('error')); } catch { /* no enhance card watching */ }
+        };
         hls.on(Hls.Events.ERROR, (_evt, data) => {
-            if (!data || !data.fatal) return;
+            if (!data || !data.fatal || disposed) return;
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-                if (netTimer || disposed) return;
-                const delay = Math.min(8000, gapRetryMs * Math.pow(2, Math.min(3, netRetries++)));
-                netTimer = setTimeout(() => { netTimer = null; if (!disposed) hls.startLoad(); }, delay);
+                if (netTimer) return;
+                if (!manifestParsed) {
+                    if (manifestRetries++ >= MAX_MANIFEST_RETRIES) { terminal(); return; }
+                    netTimer = setTimeout(() => { netTimer = null; if (!disposed) hls.loadSource(url); }, backoff(manifestRetries - 1));
+                } else {
+                    if (netRetries++ >= MAX_NET_RETRIES) { terminal(); return; }
+                    netTimer = setTimeout(() => { netTimer = null; if (!disposed) hls.startLoad(); }, backoff(netRetries - 1));
+                }
             } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 1) {
                 hls.recoverMediaError();
             } else {
                 hls.destroy();
             }
         });
-        const resetRetries = () => { netRetries = 0; mediaRetries = 0; };
-        hls.on(Hls.Events.MANIFEST_PARSED, resetRetries);
-        hls.on(Hls.Events.FRAG_LOADED, resetRetries);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => { manifestParsed = true; });
+        const resetRetries = () => { manifestRetries = 0; netRetries = 0; mediaRetries = 0; };
+        video.addEventListener('playing', resetRetries);
+        // The error card's retry rebuilds the whole attachment: a destroyed
+        // instance cannot be revived by loadSource alone.
+        video._ovHlsRetry = () => {
+            try { hls.destroy(); } catch { /* already gone */ }
+            attachHls(video, Hls, url, options);
+        };
         hls.on(Hls.Events.DESTROYING, () => {
-            disposed = true; if (netTimer) { clearTimeout(netTimer); netTimer = null; } video.removeEventListener('play', start);
+            disposed = true; if (netTimer) { clearTimeout(netTimer); netTimer = null; } video.removeEventListener('play', start); video.removeEventListener('playing', resetRetries);
             if (nav.connection && nav.connection.removeEventListener) nav.connection.removeEventListener('change', update);
             if (power) { power.removeEventListener('levelchange', update); power.removeEventListener('chargingchange', update); }
         });
@@ -437,17 +459,52 @@
         root.insertBefore(placeholder, video);
         root.insertBefore(posterLayer, video);
         root.insertBefore(audioLayer, video);
-        const shown = () => root.classList.add('has-frame');
-        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(shown);
-        else if (video.readyState >= 2) shown();
-        else video.addEventListener('loadeddata', shown, { once: true });
-        video.addEventListener('emptied', () => {
-            // A gap (part transition, network change) empties the element: hold the
-            // last frame's place instead of dropping to the placeholder (continuity).
-            if (!gapHoldWanted()) root.classList.remove('has-frame');
+        // A real held frame (continuity): emptied clears the decoded picture, so a
+        // CSS flag alone would show a black box after a source replacement. Capture
+        // the last decoded frame (throttled, size-capped; a cross-origin taint just
+        // skips) and hold it on the poster layer across the gap; with no capturable
+        // frame the placeholder fallback stands instead.
+        let frameUrl = null, lastCapture = -10, heldPoster = null;
+        const captureFrame = () => {
+            try {
+                if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+                const scale = Math.min(1, 640 / video.videoWidth);
+                const c = document.createElement('canvas');
+                c.width = Math.max(1, Math.round(video.videoWidth * scale));
+                c.height = Math.max(1, Math.round(video.videoHeight * scale));
+                c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+                frameUrl = c.toDataURL('image/jpeg', 0.8);
+            } catch { frameUrl = null; }
+        };
+        const releaseHeldFrame = () => {
+            if (!heldPoster) return;
+            posterLayer.style.backgroundImage = heldPoster.bg;
+            if (!heldPoster.cls) root.classList.remove('has-poster');
+            heldPoster = null;
+        };
+        const holdFrame = () => {
+            captureFrame();
+            if (!frameUrl) { root.classList.remove('has-frame'); return; }
+            heldPoster = { bg: posterLayer.style.backgroundImage || '', cls: root.classList.contains('has-poster') };
+            posterLayer.style.backgroundImage = `url("${frameUrl}")`;
+            root.classList.add('has-poster');
+        };
+        const shown = () => { releaseHeldFrame(); root.classList.add('has-frame'); };
+        const armShown = () => {
             if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(shown);
+            else if (video.readyState >= 2) shown();
             else video.addEventListener('loadeddata', shown, { once: true });
+        };
+        armShown();
+        video.addEventListener('emptied', () => {
+            if (gapHoldWanted()) holdFrame();
+            else root.classList.remove('has-frame');
+            armShown();
         });
+        video.addEventListener('timeupdate', () => {
+            if ((video.currentTime || 0) - lastCapture >= 1) { lastCapture = video.currentTime || 0; captureFrame(); }
+        });
+        video.addEventListener('pause', () => captureFrame());
 
         // ── Build ────────────────────────────────────────────
         const big = button('ov-player-big', 'Play', ICON.play);
@@ -812,7 +869,7 @@
         video.addEventListener('play', () => { root.classList.remove('is-start'); paintPlay(); paintVolume(); current = api; session(api, options); if (ambient) ambient.start(); });
         video.addEventListener('pause', () => { clearGap(false); paintPlay(); paintVolume(); stopDescriptionSpeech(); if (ambient) ambient.stop(); clearTimeout(idleTimer); setIdle(false); });
         video.addEventListener('ended', paintPlay);
-        video.addEventListener('timeupdate', () => { paintTime(); checkSound(); paintDescriptionCue(); });
+        video.addEventListener('timeupdate', () => { paintTime(); checkSound(); paintDescriptionCue(); if (gapAt != null && root.classList.contains('is-gap') && !video.paused && video.currentTime > gapAt + 0.25) clearGap(); });
         video.addEventListener('emptied', () => { silent = false; soundKnown = false; playedFrom = null; describedText = null; adLine.textContent = ''; paintVolume(); root.classList.remove('is-audio'); });
         video.addEventListener('durationchange', paintTime);
         video.addEventListener('loadedmetadata', () => { paintTime(); paintCaptions(); paintAudioOnly(); applyDescriptionsPreference(); });
@@ -849,7 +906,7 @@
         // card is deferred (options.gapErrorMs, default 6s) behind it and only stands
         // when the picture never comes back; a video that never played errors at once.
         const gapErrorMs = options.gapErrorMs != null ? Number(options.gapErrorMs) : 6000;
-        let gapTimer = null;
+        let gapTimer = null, gapAt = null;
         let seekingNow = false;
         function gapHoldWanted() { return playedFrom != null; }
         function showGap() {
@@ -859,11 +916,13 @@
             message.textContent = '';
             const dots = el('span', 'ov-player-gap-dots', { 'aria-hidden': 'true' });
             dots.append(el('span', 'ov-player-gap-dot'), el('span', 'ov-player-gap-dot'), el('span', 'ov-player-gap-dot'));
+            gapAt = Number(video.currentTime) || 0;
             const words = el('span', 'ov-player-gap-t');
             words.textContent = 'Reconnecting…';
             message.append(dots, words);
         }
         function clearGap(cancelTimer = true) {
+            gapAt = null;
             if (cancelTimer && gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
             if (root.classList.contains('is-gap')) { root.classList.remove('is-gap'); if (!root.classList.contains('is-error')) message.textContent = ''; }
         }
@@ -891,7 +950,7 @@
                 clearGap();
                 root.classList.remove('is-error');
                 message.textContent = '';
-                try { video.load(); const pr = video.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* the error fires again */ }
+                try { if (typeof video._ovHlsRetry === 'function') video._ovHlsRetry(); else video.load(); const pr = video.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* the error fires again */ }
             });
             message.append(sign, words, again);
         };
