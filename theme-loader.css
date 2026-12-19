@@ -1,3 +1,85 @@
 /* openvibe-shared/theme-loader.css — the look theme-loader.js uses, loaded beside it so a strict style-src shows it. */
 html.ov-theme-fade,html.ov-theme-fade *,html.ov-theme-fade *::before,html.ov-theme-fade *::after{transition:background-color .4s ease,color .4s ease,border-color .4s ease,fill .4s ease,stroke .4s ease!important}
 html[data-ov-text]{font-size:calc(100% * var(--ov-text-scale,1))}:where(small){font-size:max(.75rem,83%)}:where(html){--ov-move:1}html[data-ov-motion=reduced]{--ov-move:0.35;scroll-behavior:auto!important}html[data-ov-motion=off]{--ov-move:0}html[data-ov-motion=off] *:not([data-fx-demo] *),html[data-ov-motion=off] *:not([data-fx-demo] *)::before,html[data-ov-motion=off] *:not([data-fx-demo] *)::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}html[data-ov-motion=off]::view-transition-group(*),html[data-ov-motion=off]::view-transition-old(*),html[data-ov-motion=off]::view-transition-new(*){animation-duration:.001ms!important}html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}[data-ov-offscreen],[data-ov-offscreen]::before,[data-ov-offscreen]::after{animation-play-state:paused!important}:where(button,input:is([type=submit],[type=button],[type=reset])):where(:not([class])){font-family:inherit;border:1px solid var(--border-light,var(--border,color-mix(in srgb,currentColor 30%,transparent)));border-radius:10px;color:var(--text-primary,inherit);background:var(--bg-hover,var(--bg-card,color-mix(in srgb,currentColor 8%,transparent)))}:where(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=image],[type=submit],[type=button],[type=reset],[type=hidden]),select,textarea):where(:not([class])){font-family:inherit;border:1px solid var(--border-light,var(--border,color-mix(in srgb,currentColor 30%,transparent)));border-radius:10px;color:var(--text-primary,inherit);background:var(--bg-input,var(--bg-primary,transparent))}:where(input:is([type=checkbox],[type=radio],[type=range]),progress):where(:not([class])){accent-color:var(--accent,auto)}:where(html){--error:var(--danger);--error-text:var(--danger-text);--ok:var(--success-text);--warn:var(--warning-text);--accent-text:var(--accent-strong);--text:var(--text-primary);--muted:var(--text-secondary);--surface:var(--bg-card)}html[data-ov-contrast=more]{--text-secondary:color-mix(in srgb,var(--text-primary) 88%,var(--bg-primary))!important;--text-muted:color-mix(in srgb,var(--text-primary) 76%,var(--bg-primary))!important;--border:color-mix(in srgb,var(--text-primary) 40%,var(--bg-primary))!important;--border-light:color-mix(in srgb,var(--text-primary) 55%,var(--bg-primary))!important}html[data-ov-contrast=more] :is(p,dd,td) a:not([class]){text-decoration-line:underline;text-underline-offset:2px}html[data-ov-contrast=more] :focus-visible{outline:3px solid var(--accent-strong,var(--accent))!important;outline-offset:2px}html[data-ov-font=readable]{--ov-font:"Atkinson Hyperlegible",Verdana,Tahoma,"Segoe UI",system-ui,sans-serif!important}html[data-ov-font=readable] body{font-family:var(--ov-font)!important;letter-spacing:.02em;word-spacing:.06em}html[data-ov-font=readable] :is(p), html[data-ov-font=readable] :is(li), html[data-ov-font=readable] :is(dd){line-height:1.7}html[data-ov-colors=cb-safe]{--success:#56b4e9!important;--success-text:#7cc6ef!important;--warning:#f0e442!important;--warning-text:#f0e442!important;--danger:#e8743b!important;--danger-text:#f0985f!important}html[data-ov-colors=cb-safe][data-theme-mode=light]{--success:#0072b2!important;--success-text:#005a8c!important;--warning:#e69f00!important;--warning-text:#8a6100!important;--danger:#d55e00!important;--danger-text:#a84400!important}html[data-ov-oled=on][data-theme-mode=dark]{--bg-primary:#000!important;--bg-secondary:#050608!important;--bg-tertiary:#0b0d12!important;--bg-card:#0a0c10!important;--bg-input:#0b0d12!important;--bg-hover:#12151c!important}
+
+/* Glass samples its immediate page, with one backdrop per panel or composite field.
+   A solid secondary surface is the default: enable translucency only if both the
+   blend and backdrop are supported. Text-entry boundaries keep a higher contrast
+   than the decorative panel hairline. No backdrop property is animated. */
+:where(html) {
+    --ov-glass-base: var(--bg-secondary, Canvas);
+    --ov-glass-bg: color-mix(in srgb, var(--ov-glass-base) 60%, transparent);
+    --ov-glass-line: rgb(127 127 127 / .22);
+    --ov-glass-blur: 14px;
+    --ov-glass-sheen: linear-gradient(180deg, rgb(255 255 255 / .07), transparent 65%);
+    --ov-glass-surface: var(--ov-glass-base);
+    --ov-glass-backdrop: none;
+    --ov-glass-control-line: var(--border-light, CanvasText);
+    --ov-glass-soft-text: var(--text-primary, CanvasText);
+    --ov-glass-shadow: 0 8px 26px -12px rgb(0 0 0 / .28), 0 2px 6px rgb(0 0 0 / .08);
+    --ov-glass-overlay-shadow: 0 18px 44px -12px rgb(0 0 0 / .38), 0 2px 8px rgb(0 0 0 / .14);
+}
+@supports (color: color-mix(in srgb, white, transparent)) {
+    :where(html) {
+        --ov-glass-line: color-mix(in srgb, var(--text-primary, CanvasText) 10%, transparent);
+        --ov-glass-control-line: color-mix(in srgb, var(--text-primary, CanvasText) 58%, var(--ov-glass-base));
+        --ov-glass-soft-text: color-mix(in srgb, var(--text-primary, CanvasText) 85%, var(--ov-glass-base));
+    }
+    @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+        :where(html) {
+            --ov-glass-surface: var(--ov-glass-bg);
+            --ov-glass-backdrop: blur(clamp(0px, var(--ov-glass-blur), 14px)) saturate(1.4);
+        }
+    }
+}
+/* Keep the non-glass appearance people selected for their surfaces. */
+html[data-ov-window=solid], html[data-ov-window=outline] {
+    --ov-glass-surface: var(--ov-glass-base);
+    --ov-glass-backdrop: none;
+    --ov-glass-sheen: none;
+}
+/* The accessibility setting asks for stronger separation, not a blur on contrast. */
+html[data-ov-contrast=more] {
+    --ov-glass-surface: var(--ov-glass-base);
+    --ov-glass-backdrop: none;
+    --ov-glass-sheen: none;
+    --ov-glass-line: var(--border-light);
+    --ov-glass-control-line: var(--text-primary, CanvasText);
+    --ov-glass-soft-text: var(--text-primary, CanvasText);
+}
+@media (forced-colors: active) {
+    html {
+        --ov-glass-surface: Canvas !important;
+        --ov-glass-backdrop: none !important;
+        --ov-glass-sheen: none !important;
+        --ov-glass-line: CanvasText !important;
+        --ov-glass-control-line: CanvasText !important;
+        --ov-glass-soft-text: CanvasText !important;
+    }
+}
+
+/* Plain controls are a low-specificity default, preserving native and local styles.
+   Composite search fields (kit and the Network home) paint their wrapper, not a
+   second glass layer under the input or icons. */
+:where(html:not([data-ov-forms=off]) :is(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), textarea):not([class], [data-ov-native], [data-ov-native] *, .ovk-find *, .ovk-gone-find-box *, .ov-sel-search *, .ovcp-hexbox *, .intent-bar *)) {
+    background: var(--ov-glass-surface) var(--ov-glass-sheen);
+    border-color: var(--ov-glass-control-line);
+    -webkit-backdrop-filter: var(--ov-glass-backdrop);
+    backdrop-filter: var(--ov-glass-backdrop);
+}
+:where(html:not([data-ov-forms=off]) :is(input, textarea):not([class], [data-ov-native], [data-ov-native] *))::placeholder {
+    color: var(--ov-glass-soft-text);
+    opacity: 1;
+}
+
+/* Existing Network home markup predates the kit; its own dimensions and focus stay. */
+details.home-fold, form.intent-bar {
+    background: var(--ov-glass-surface) var(--ov-glass-sheen);
+    -webkit-backdrop-filter: var(--ov-glass-backdrop);
+    backdrop-filter: var(--ov-glass-backdrop);
+    box-shadow: var(--ov-glass-shadow);
+}
+details.home-fold { border-color: var(--ov-glass-line); }
+details.home-fold > summary span { color: var(--ov-glass-soft-text); }
+form.intent-bar { border-color: var(--ov-glass-control-line); }
+form.intent-bar input::placeholder { color: var(--ov-glass-soft-text); }
