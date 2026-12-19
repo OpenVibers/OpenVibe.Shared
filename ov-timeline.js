@@ -1023,6 +1023,8 @@
         function apply(source, at, how) {
             const target = Number(at);
             if (syncing || !Number.isFinite(target)) return;
+            const sourceIndex = members.indexOf(source);
+            if (sourceIndex >= 0) leaderIndex = sourceIndex;
             syncing = true;
             let aligned = true;
             try {

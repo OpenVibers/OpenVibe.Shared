@@ -118,6 +118,13 @@ function video({ queued = false } = {}) {
     assert.strictEqual(leaderGroup.align(), false);
     assert.strictEqual(l2.position(), 5000, 'a paused leader stays authoritative instead of rewinding to pane 1');
     assert.strictEqual(l2.seeks(), 0);
+    // A paused explicit seek makes the scrubbed pane authoritative even when pane 1 is clamped.
+    const ps1 = controller(1000, { max: 1000 }), ps2 = controller(5000);
+    const scrubbed = syncGroup([ps1, ps2], { toleranceMs: 100 });
+    ps2.seek(5000, 'scrub');
+    assert.strictEqual(scrubbed.align(), false);
+    assert.strictEqual(ps2.position(), 5000);
+    assert.strictEqual(ps2.seeks(), 1, 'explicit scrub target is not rewound by alignment');
 
     // A rejected follower play() clears its pending token so the next real Play starts the group.
     let rejectPlay = true;
