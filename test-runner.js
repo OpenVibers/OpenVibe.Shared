@@ -47,7 +47,12 @@ function skipsIn(output) {
 }
 
 /** How many files run at once: a numeric pin as given (at least 1), 'auto' by CPUs (1..8), else the default (1..4). */
-function resolveParallel(parallel) {
+function resolveParallel(parallel, env = process.env) {
+    // 12-18: a CI runner sharing one machine among several runs says how many files each may run at once
+    // (OV_TEST_PARALLEL, 1-32); it wins over the repository's own choice. Three runs each starting 7 files flooded an
+    // 8-CPU node (load 66) and tests timed out.
+    const pinned = Math.floor(Number(env && env.OV_TEST_PARALLEL));
+    if (Number.isFinite(pinned) && pinned >= 1) return Math.min(32, pinned);
     const cpus = os.cpus().length;
     if (parallel === 'auto') return Math.max(1, Math.min(8, cpus - 1));
     const n = Math.floor(Number(parallel));
@@ -124,7 +129,7 @@ async function run(opts = {}) {
         ? Boolean(opts.requireChrome)
         : String(env.OV_REQUIRE_CHROME || '') === '1';
     const isChromeTest = (file) => /-chrome\.test\.js$/.test(file);
-    const parallel = resolveParallel(opts.parallel);
+    const parallel = resolveParallel(opts.parallel, env);
     const pad = opts.pad || 44;
     const queue = [], serial = [];
     for (const file of files) (opts.serial && opts.serial.test(file) ? serial : queue).push(file);
