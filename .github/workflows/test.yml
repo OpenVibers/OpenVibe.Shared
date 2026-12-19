@@ -160,12 +160,6 @@ jobs:
   test:
     runs-on: ubuntu-latest
     needs: [changes]
-    # 12-18 (speed audit): a newer push to the same pull request or branch cancels this run (the 72 repositories calling
-    # this ran every superseded push to the end: 17 runs queued on GitHub, three of them for one repo's successive mains).
-    # Keyed on the test command too, so a repo's npm test and test:pg passes never cancel each other.
-    concurrency:
-      group: test-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.test }}
-      cancel-in-progress: true
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
