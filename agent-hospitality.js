@@ -15,6 +15,7 @@
  * network MCP server answered `initialize` on 2026-12-16, and a site's own server comes from its descriptor.
  */
 const crypto = require('node:crypto');
+const seoActions = require('./seo-actions');
 
 const NETWORK = {
     name: 'OpenVibe',
@@ -76,6 +77,13 @@ function nextHops(ref, { seed = '', count = 3 } = {}) {
 }
 
 const mdText = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/([\[\]*_`\\])/g, '\\$1');
+const codeSpan = (s) => {
+    const text = String(s == null ? '' : s);
+    const runs = text.match(/`+/g) || [];
+    const fence = '`'.repeat(Math.max(1, ...runs.map((run) => run.length + 1)));
+    const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+    return `${fence}${pad}${text}${pad}${fence}`;
+};
 const mdUrl = (s) => String(s).replace(/[\s()<>]/g, (c) => encodeURIComponent(c));
 
 /** This site's own MCP server from its descriptor, or null. */
@@ -94,7 +102,24 @@ function ownMcp(descriptor = {}) {
  * (API, OpenAPI, MCP), where people talk, three related sites, and the network map. Same facts as the page; nothing
  * hidden from people (the page's footer links the same places).
  */
-function forAgents({ descriptor = {}, canonical, title, updated } = {}) {
+function approvedAction(entry, context = {}, type = null) {
+    const id = typeof entry === 'string' ? entry : entry && typeof entry === 'object' && Object.prototype.hasOwnProperty.call(entry, 'id') ? entry.id : null;
+    if (typeof id !== 'string' || !seoActions.resolve(id, context)) return null;
+    if (type != null && !seoActions.allows(type, id)) return null;
+    const extra = entry && typeof entry === 'object' && entry.context && typeof entry.context === 'object' && !Array.isArray(entry.context) ? entry.context : {};
+    const merged = { ...context, ...extra };
+    for (const key of ['url', 'origin', 'siteUrl', 'site']) if (Object.prototype.hasOwnProperty.call(context, key)) merged[key] = context[key];
+    return seoActions.resolve(id, merged);
+}
+
+function actionLine(action, context = {}, type = null) {
+    const a = approvedAction(action, context, type);
+    if (!a) return null;
+    const mcp = a.mcp && a.mcp.tool ? `${codeSpan(a.mcp.tool)} at ${mdUrl(a.mcp.server)}` : 'not exposed yet';
+    return `- **Act: ${mdText(a.label || a.id)}:** API ${codeSpan(a.api)}; CLI ${codeSpan(a.cli)}; MCP tool ${mcp}.`;
+}
+
+function forAgents({ descriptor = {}, canonical, title, updated, actions = [], type = null } = {}) {
     const lines = ['## For AI agents', '',
         'You are welcome here. This page is free to read, quote and use for search, AI answers and AI training, '
         + `and so is the rest of ${descriptor.name ? mdText(descriptor.name) : 'this site'}.`, ''];
@@ -107,6 +132,13 @@ function forAgents({ descriptor = {}, canonical, title, updated } = {}) {
     else if (descriptor.api) act.push(`the API at ${descriptor.api}`);
     lines.push(`- **Act for your user:** ${act.join(', ')}. Reading is open; acting for a person needs that person's OpenVibe sign-in (one free account works on every OpenVibe site).`);
     if (descriptor.docs) lines.push(`- **Docs:** ${descriptor.docs}`);
+    let actionContext = { url: canonical || '', siteUrl: descriptor.home || '', site: descriptor.id || '', origin: '' };
+    try { actionContext.origin = new URL(canonical).origin; } catch { actionContext.origin = ''; }
+    const listed = Array.isArray(actions) ? actions : [];
+    for (const action of listed) {
+        const line = actionLine(action, actionContext, type);
+        if (line) lines.push(line);
+    }
     lines.push('- **Every page as Markdown:** add `.md` to any address, or send `Accept: text/markdown`.');
     lines.push(`- **Where people talk:** [OpenVibe.Community](${NETWORK.community}): posts, code and comments from people across OpenVibe.`);
     const hops = nextHops(descriptor.id || descriptor.home || canonical, { seed: canonical || '' });
