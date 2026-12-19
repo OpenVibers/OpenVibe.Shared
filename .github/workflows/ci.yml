@@ -4,6 +4,10 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+# 12-18 (speed audit): a newer push to the same pull request or branch cancels the run it replaces.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   # Cheap first job: a pin-only pull request (an openvibe-* pin bump with its version lines and
   # budget raises, nothing else) needs no Windows/macOS leg; Linux still runs the whole suite.
@@ -51,6 +55,9 @@ jobs:
       - run: npm test
         env:
           OV_REQUIRE_CHROME: '1'
+          # 12-18 (speed audit): Chrome test files two at a time (the forge runs three); one at a time made this job
+          # ~20 min and the macOS leg ~29 min, the slowest check on every Shared PR.
+          OV_SERIAL_PARALLEL: '2'
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
           CHROMEDRIVER_BIN: ${{ steps.chrome.outputs.chromedriver-path }}
           NODE_PATH: ${{ runner.temp }}/ov-playwright/node_modules
@@ -100,6 +107,8 @@ jobs:
         if: ${{ needs.changes.outputs.pin_only != 'true' }}
       - run: npm test
         if: ${{ needs.changes.outputs.pin_only != 'true' }}
+        env:
+          OV_SERIAL_PARALLEL: '2'
       - run: echo "pin-only short path; the Linux suite ran, this leg is not needed."
         if: ${{ needs.changes.outputs.pin_only == 'true' }}
   # Secret scan (gitleaks) and dependency audit, the workflow every OpenVibers repo calls (Track Q).

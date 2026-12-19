@@ -17,8 +17,7 @@ const html = legal.page('how-it-works', { host: 'openvibe.live', name: 'OpenVibe
 const text = html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
 for (const must of [
     'Visiting a site never uses your computer for anyone else.',
-    'pass anyone\'s traffic through your connection',
-    'Your computer is not lent to anyone unless you turn lending on.',
+    'Your computer is not lent to anyone unless you turn lending on',
     'OpenVibe Link, a separate app you install yourself',
     'the websites it visits see your connection\'s public address',
     "The requester's prompt is sent to your model",
@@ -29,7 +28,15 @@ for (const must of [
     'paid for out of pocket',
     'Watching, reading chat and playing in your browser do not install software on your computer.',
 ]) assert.ok(text.includes(must), `says: ${must}`);
-assert.match(html, /<time datetime="2026-12-17">December 17, 2026<\/time>/);
+// 12-18 (the owner): no "Last updated" on this page while it changes daily; the legal pages keep their dates.
+assert.ok(!/Last updated/.test(html), 'How OpenVibe works shows no date');
+assert.match(legal.page('terms', { host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' }), /Last updated <time datetime=/, 'Terms still do');
+// Questions, best first: a ticket, email, a DM to Alex, any chat.
+const ask = [...html.matchAll(/<li class="ov-how-ask-item">[\s\S]*?<b>([^<]+)<\/b>/g)].map((x) => x[1]);
+assert.deepStrictEqual(ask, ['Open a ticket', 'Email us', 'Message Alex directly', 'Ask in any OpenVibe chat']);
+assert.match(html, /href="https:\/\/openvibe\.help\/tickets\/new"[^>]*>OpenVibe\.Help<\/a>\. After signing in, you can open and follow a private conversation with support\./);
+assert.match(html, /href="https:\/\/openvibe\.chat\/messages\/new\?to=alex"[^>]*>OpenVibe\.Chat<\/a> \(a guest signs in first\)\./);
+assert.doesNotMatch(html, /messages#oc-new|it is tracked, answered, and fixed in public/);
 assert.match(html, /data-ov-icon=/);
 assert.match(html, /ov-how-card|ov-how-map/);
 assert.match(html, /Folding@home/);
@@ -40,7 +47,12 @@ assert.match(html, /Read the code:/);
 assert.match(text, /composer camera.*dictate a message.*speak a search.*talk to Vibe.*short recording to OpenVibe for transcription/);
 assert.match(text, /named sandbox.*tools and sign-ins you choose to save.*person who operates that computer could still look inside/);
 assert.match(text, /Files sent to the job, configured mounts and sign-ins saved in the requester's named sandbox/);
-assert.match(text, /If you haven't saved a choice, this starts on for your own agents.*This does not lend your connection to anyone else/);
+// 12-18 (the owner: "running locally should be the default option, and it shouldn't also sound scary"): said as the
+// normal thing it is, with the alternatives, and still honest that it is the default and lends nothing.
+assert.match(text, /Your agents browse from home\. When your agents browse on OpenVibe computers.*the starting point if you haven't picked something else.*never lends your connection to anyone else.*OpenVibe’s internet address.*Choosing which machine runs a job is a separate setting/);
+assert.match(html, /href="https:\/\/openvibe\.link\/#browsing"/);
+assert.doesNotMatch(html, /openvibe\.network\/my\/link|pick an official node|switch them to OpenVibe's servers or an official node/);
+assert.doesNotMatch(text, /Your agents use your own internet On by default/);
 assert.match(text, /Borrowing a community machine and lending yours are separate choices\. Lending starts off/);
 assert.match(text, /aggregate traffic from our server logs/);
 assert.doesNotMatch(text, /fewer "are you a robot\?"|every request OpenVibe|Nothing of yours to write to|none of your sign-ins or keys/);
@@ -96,13 +108,24 @@ assert.strictEqual((footer.match(/\$\{HOW\}/g) || []).length, 3, 'in each of the
     const runs = sec('Where OpenVibe runs').replace(/<[^>]+>/g, '');
     assert.match(runs, /The last report lists 1 official machine serving everyone, plus 1 community machine lent by people who chose to share/);
     assert.match(runs, /ov-node-01, a computer \(Intel Core i7-7700, 4 cores \(8 threads\), 15 GB of memory\); it runs browser desks and jobs for everyone\. Last reported online\./);
-    assert.ok(!/Community machine/.test(runs), 'a community machine is counted, never listed');
-    const oc = sec('Official and community machines');
+    const listed = (sec('Where OpenVibe runs').match(/<ul class="ov-legal-machines">([\s\S]*?)<\/ul>/) || [])[1] || '';
+    assert.ok(listed && !/Community machine/.test(listed), 'a community machine is counted, never listed');
+    const oc = sec('Where OpenVibe runs');
     assert.match(oc, /Only OpenVibe's owner can mark a machine official/);
     assert.match(oc, /Everyone starts on official machines only/);
     assert.match(oc, /could still look inside it/);
-    assert.doesNotMatch(runs, /Right now|Online now|read live/i);
-    const desk = sec('Sharing your computer, only if you choose to');
+    assert.match(runs, /caches that list for a minute and keeps the last successful report when a refresh fails/);
+    assert.doesNotMatch(runs, /Right now|Online now|read live|read again on every visit/i);
+    const desk = sec('OpenVibe Link: your computers, working for you');
+    // 12-18 (the owner): the official nodes are in the flow; Link leads with your own computers, then friends, then everyone.
+    assert.match(sec('At a glance'), /Official nodes/);
+    const order = ['Run your coding agents at home', 'Use your own AI models', 'Share with friends', 'Lend to everyone, if you want to', 'Help run other people'].map((w) => desk.indexOf(w));
+    assert.ok(order.every((i, k) => i > -1 && (k === 0 || i > order[k - 1])), `yours first, then friends, then everyone: ${order}`);
+    assert.strictEqual((d.sections.find(([x]) => x === 'Seven things to know') || [])[1].match(/ov-how-check-item/g).length, 7, 'seven things are seven');
+    assert.ok(!d.sections.some(([x]) => x === 'Official and community machines'), 'said once, in Where OpenVibe runs');
+    assert.match(desk, /Paid work can earn credits after it runs/);
+    assert.match(desk, /volunteering an AI model earns kudos instead/);
+    assert.doesNotMatch(desk, /earn credits while it is on/);
     assert.match(desk, /Lend a browser desk to other people’s agents/);
     assert.match(desk, /shared browser-desk docs<\/a> describe this mode; they do not describe whole-desktop lending/);
     assert.match(sec('Everything is open'), /href="https:\/\/openvibe\.report\/traffic"/);
