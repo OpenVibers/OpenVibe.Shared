@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.470.0 — 2026-12-18
+
+- seo: JSON Feed 1.1 in feedXml and feedLinkTags (#861)
+- link-names.js: links show the site's name (GitHub.com, PayPal.com, OpenVibe.Video), on every site (#870)
+- Privacy: the public chat archive, described (Chat full, Network link) (#879)
+- Shared: wall-clock multi-view timeline sync (#872)
+- pin-bump: security workflow pin moves only when security.yml changed (#882)
+
 ## 4.469.0 — 2026-12-18
 
 - pin-bump: remove each clone as soon as its repository is done (#875)
