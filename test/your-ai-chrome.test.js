@@ -77,12 +77,12 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         const sh = await until(p, SHEET);
         assert.strictEqual(sh.title, 'Your AI');
         // 4.311.0 (the owner, 11-18: "confusing"): your agents apart from the coding agents; your keys beside the sign-ins.
-        assert.deepStrictEqual(sh.heads, ['Your agents', 'Coding agents', 'How it\'s paid', 'Where it runs', 'Keys and sign-ins']);
+        assert.deepStrictEqual(sh.heads, ['Your agents', 'Your harnesses', 'How it\'s paid', 'Where it runs', 'Keys and sign-ins']);
         assert.deepStrictEqual(sh.rows, [
             ['Juniper', ''], ['Codes', ''], ['Claude Code', 'Ready'], ['Codex', 'Set it up'],
             ['What you used', ''], ['Free AI', 'Daily'], ['Your Vibes', '$12.34'],
-            ['Studio PC', 'Online'], ['Old laptop', 'Offline'], ['A shared node', ''], ['Add another computer', ''], ['Shared nodes and your computers', ''],
-            ['Your own AI key', ''], ['Sign-ins for your agents', ''],
+            ['Studio PC', 'Online'], ['Old laptop', 'Offline'], ['A shared node', ''], ['Add another computer', ''], ['Your computers', ''],
+            ['Your own AI key', ''], ['Your Locker', ''],
         ]);
         assert.strictEqual(sh.balance, 'For the AI API, the Exchange and pro products', 'what Balance is for, as the Wallet says it');
         assert.ok(await p.evaluate('document.documentElement.scrollWidth <= 390'), 'nothing off the screen');
