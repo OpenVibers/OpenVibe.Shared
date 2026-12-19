@@ -1874,9 +1874,9 @@
         // different harnesses and API keys … even if you choose Actor … the shared node, their own computer"): the places
         // that already do each part (ov-session.js keeps the same list); the Frame's options may send their own.
         const SETUP = [
-            // 4.294.0: the same five places as ov-session.js, your own AI key first; Your computer comes back here.
+            // Match the session's setup destinations. The Frame's machines id still means managing computers.
             { id: 'keys', name: 'Your own AI key', line: 'Anthropic, OpenAI, OpenRouter, Gemini and more: sealed in OpenVibe.AI, used instead of the free allowance', url: 'https://openvibe.actor/chat/model' },
-            { id: 'computer', name: 'Your computers', line: 'Add one with OpenVibe Link, then choose what runs there and who else may use it', url: 'https://openvibe.link/machines' },
+            { id: 'machines', name: 'Your computers', line: 'Add one with OpenVibe Link, then choose what runs there and who else may use it', url: 'https://openvibe.link/machines' },
             { id: 'harnesses', name: 'Your harnesses', line: 'Claude Code, Codex, OpenCode and the rest: installed and signed in where they run', url: 'https://openvibe.codes/setup' },
             { id: 'signins', name: 'Your Locker', line: 'Sign-ins, keys and email for your agents, sealed: an agent asks you before it uses one', url: 'https://openvibe.locker/passwords' },
         ];

@@ -20,13 +20,13 @@ assert.strictEqual(a.length, 4, `four places (${a.length})`);
 assert.deepStrictEqual(a, b, 'the session and the composer offer the same places');
 assert.ok(a.every(([, , url]) => /^https:\/\/openvibe\.(link|codes|actor|locker)\//.test(url)), 'OpenVibe https pages only');
 // 4.294.0 (the owner, 11-17: "configure their own API keys"): your own AI key first.
-assert.deepStrictEqual(a.map((x) => x[0]), ['keys', 'computer', 'harnesses', 'signins']);
+assert.deepStrictEqual(a.map((x) => x[0]), ['keys', 'machines', 'harnesses', 'signins']);
 // 12-18 (the owner: rename the rows to match "Your own AI key"; your computer and the shared nodes in one row; sign-ins
 // "kind of like a Bitwarden thing"): every row is yours, by name.
 assert.deepStrictEqual(a.map((x) => x[1]), ['Your own AI key', 'Your computers', 'Your harnesses', 'Your Locker']);
-assert.strictEqual(a.find((x) => x[0] === 'computer')[2], 'https://openvibe.link/machines', 'Your computers is the machines page');
+assert.strictEqual(a.find((x) => x[0] === 'machines')[2], 'https://openvibe.link/machines', 'Your computers is the machines page');
 // Adding a computer comes back to the page it was opened from (openvibe.link/add-computer answers 400 without return_to).
-assert.ok(/ADD_COMPUTER = \{ id: 'add-computer'[^\n]*url: 'https:\/\/openvibe\.link\/add-computer', back: true \}/.test(session), 'add-computer is told where to come back');
+assert.ok(/ADD_COMPUTER = \{ id: 'computer'[^\n]*url: 'https:\/\/openvibe\.link\/add-computer', back: true \}/.test(session), 'add-computer is told where to come back');
 for (const [name, src] of [['ov-session.js', session], ['ov-composer.js', composer]]) {
     assert.ok(/searchParams\.set\('return_to'/.test(src), `${name}: return_to set when opened`);
 }
