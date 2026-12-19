@@ -588,9 +588,27 @@ function feedXml(feed = {}, { format = 'rss' } = {}) {
     return `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"${language ? ` xml:lang="${escX(language)}"` : ''}><id>${escX(home)}</id><title>${escX(title)}</title>${description ? `<subtitle>${escX(description)}</subtitle>` : ''}<updated>${escX(built)}</updated>${atomAuthor}<link rel="alternate" href="${escX(home)}"/>${self ? `<link rel="self" href="${escX(self)}"/>` : ''}${body}\n</feed>\n`;
 }
 
+function discoveryUrl(url) {
+    if (url == null) return '';
+    const raw = String(url).trim();
+    if (!raw || /[\s\x00-\x1f\\]/.test(raw)) return '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return httpUrl(raw);
+    if (raw.startsWith('//')) {
+        let parsed;
+        try { parsed = new URL('https:' + raw); } catch { return ''; }
+        if (parsed.protocol !== 'https:' || !parsed.hostname) return '';
+        return '//' + parsed.host + parsed.pathname + parsed.search + parsed.hash;
+    }
+    try {
+        const parsed = new URL(raw, 'https://openvibe.invalid/');
+        if (parsed.origin !== 'https://openvibe.invalid') return '';
+    } catch { return ''; }
+    return raw;
+}
+
 function feedLinkTags({ rss, atom, json, title = 'Feed' } = {}) {
     const out = [];
-    const rssUrl = httpUrl(rss), atomUrl = httpUrl(atom), jsonUrl = httpUrl(json);
+    const rssUrl = discoveryUrl(rss), atomUrl = discoveryUrl(atom), jsonUrl = discoveryUrl(json);
     if (rssUrl) out.push(`<link rel="alternate" type="application/rss+xml" title="${esc(title)}" href="${esc(rssUrl)}">`);
     if (atomUrl) out.push(`<link rel="alternate" type="application/atom+xml" title="${esc(title)}" href="${esc(atomUrl)}">`);
     if (jsonUrl) out.push(`<link rel="alternate" type="application/feed+json" title="${esc(title)}" href="${esc(jsonUrl)}">`);

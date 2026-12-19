@@ -152,6 +152,10 @@ const jfBadPub = JSON.parse(seo.feedXml({ ...feed, link: '   ', publisher: { nam
 assert.ok(!Object.hasOwn(jfBadPub.authors[0], 'url'));
 const badLinks = seo.feedLinkTags({ rss: 'https://[', atom: 'javascript:alert(1)', json: '   ' });
 assert.strictEqual(badLinks, '', 'malformed or non-HTTP feed discovery links are omitted');
+const rootLinks = seo.feedLinkTags({ rss: '/feed.xml', atom: '/feeds/main.atom', json: '/feed.json', title: 'X' });
+assert.ok(rootLinks.includes('href="/feed.xml"') && rootLinks.includes('href="/feeds/main.atom"') && rootLinks.includes('href="/feed.json"'), 'root-relative discovery links are preserved');
+const relativeLinks = seo.feedLinkTags({ rss: 'feeds/rss.xml', atom: 'https://[', json: 'javascript:alert(1)' });
+assert.ok(relativeLinks.includes('href="feeds/rss.xml"') && !relativeLinks.includes('https://[') && !relativeLinks.includes('javascript:'));
 const mixedLinks = seo.feedLinkTags({ rss: 'https://[', atom: 'https://example.test/atom' });
 assert.match(mixedLinks, /application\/atom\+xml/);
 assert.ok(!mixedLinks.includes('https://['));
