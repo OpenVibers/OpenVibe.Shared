@@ -678,7 +678,7 @@
             position = pinned;
             savePosition(true);
             if (opts.onSeek) opts.onSeek(pinned, how);
-            for (const h of seekHooks) { try { h(pinned, how); } catch { /* a host hook must not break the seek */ } }
+            for (const h of seekHooks.slice()) { try { h(pinned, how); } catch { /* a host hook must not break the seek */ } }
             paintPosition();
             return pinned;
         }
@@ -963,74 +963,171 @@
      * Seeking any member aligns the others; destroy() removes every subscription and media listener.
      */
     function syncGroup(controllers, opts = {}) {
-        const members = (Array.isArray(controllers) ? controllers : []).filter((c) => c && typeof c.onSeek === 'function' && typeof c.seek === 'function');
-        const videos = Array.isArray(opts.videos) ? opts.videos : [];
+        const rawControllers = Array.isArray(controllers) ? controllers : [];
+        const rawVideos = Array.isArray(opts.videos) ? opts.videos : [];
+        const pairs = [];
+        for (let i = 0; i < rawControllers.length; i += 1) {
+            const ctrl = rawControllers[i];
+            if (ctrl && typeof ctrl.onSeek === 'function' && typeof ctrl.seek === 'function' && typeof ctrl.position === 'function') {
+                pairs.push({ ctrl, video: rawVideos[i] || null });
+            }
+        }
+        const members = pairs.map((p) => p.ctrl);
+        const videos = pairs.map((p) => p.video);
         const toleranceMs = Number.isFinite(Number(opts.toleranceMs)) ? Math.max(0, Number(opts.toleranceMs)) : 350;
         const report = typeof opts.onSync === 'function' ? opts.onSync : null;
         let syncing = false;
+        let desiredPlaying = false;
+        let leaderIndex = -1;
         const offs = [];
         const videoOffs = [];
+        const expected = new Map();
+        const failedAlign = new Map();
+        const bump = (video, kind, delta) => {
+            if (!video) return;
+            const e = expected.get(video) || { play: 0, pause: 0 };
+            e[kind] = Math.max(0, e[kind] + delta);
+            expected.set(video, e);
+        };
+        const take = (video, kind) => {
+            const e = expected.get(video);
+            if (!e || !e[kind]) return false;
+            e[kind] -= 1;
+            return true;
+        };
+        const requestPlay = (video) => {
+            if (!video || typeof video.play !== 'function' || video.paused === false) return;
+            bump(video, 'play', 1);
+            try { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
+            catch { bump(video, 'play', -1); }
+        };
+        const requestPause = (video) => {
+            if (!video || typeof video.pause !== 'function' || video.paused === true) return;
+            bump(video, 'pause', 1);
+            try { video.pause(); } catch { bump(video, 'pause', -1); }
+        };
+        function within(ctrl, at, landed) {
+            const pos = Number.isFinite(Number(landed)) ? Number(landed) : Number(ctrl.position());
+            return Number.isFinite(pos) && Math.abs(pos - at) <= toleranceMs;
+        }
         function apply(source, at, how) {
-            if (syncing || !Number.isFinite(Number(at))) return;
+            const target = Number(at);
+            if (syncing || !Number.isFinite(target)) return;
             syncing = true;
+            let aligned = true;
             try {
-                for (const m of members) if (m !== source) m.seek(Number(at), 'group');
-                if (report) { try { report(Number(at), how, source); } catch { /* a host hook must not break alignment */ } }
+                for (const m of members) {
+                    if (m === source) continue;
+                    const landed = m.seek(target, 'group');
+                    if (!within(m, target, landed)) aligned = false;
+                }
+                if (report) { try { report(target, how, source, aligned); } catch { /* host hook must not break alignment */ } }
             } finally { syncing = false; }
         }
-        for (const c of members) offs.push(c.onSeek((at, how) => apply(c, at, how)));
-        function bindVideo(video, ctrl) {
-            if (!video || typeof video.addEventListener !== 'function' || typeof ctrl.position !== 'function') return;
+        function syncSeek(at, how = 'group') {
+            const target = Number(at);
+            if (syncing || !Number.isFinite(target)) return false;
+            syncing = true;
+            let aligned = true;
+            try {
+                for (const m of members) {
+                    const landed = m.seek(target, how);
+                    if (!within(m, target, landed)) aligned = false;
+                }
+                if (report) { try { report(target, how, null, aligned); } catch { /* host hook */ } }
+            } finally { syncing = false; }
+            return aligned;
+        }
+        function bindVideo(video, ctrl, index) {
+            if (!video || typeof video.addEventListener !== 'function') return;
             const onPlay = () => {
+                if (take(video, 'play')) {
+                    // Our own play request arrived late (possibly after the group paused). Never elect it leader.
+                    if (!desiredPlaying) requestPause(video);
+                    return;
+                }
                 if (syncing) return;
-                syncing = true;
-                try {
-                    const at = ctrl.position();
-                    for (let i = 0; i < members.length; i += 1) {
-                        if (members[i] === ctrl) continue;
-                        members[i].seek(at, 'group');
-                        const v = videos[i];
-                        if (v && typeof v.play === 'function' && v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
-                    }
-                } finally { syncing = false; }
-                if (video.paused && typeof video.play === 'function') { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
+                if (!desiredPlaying) {
+                    desiredPlaying = true;
+                    leaderIndex = index;
+                    const at = Number(ctrl.position());
+                    syncing = true;
+                    try {
+                        if (Number.isFinite(at)) {
+                            for (let j = 0; j < members.length; j += 1) {
+                                if (j === index) continue;
+                                members[j].seek(at, 'group');
+                            }
+                        }
+                        for (let j = 0; j < members.length; j += 1) {
+                            if (j !== index) requestPlay(videos[j]);
+                        }
+                    } finally { syncing = false; }
+                    return;
+                }
+                if (leaderIndex === index) return;
+                const leaderCtrl = leaderIndex >= 0 ? members[leaderIndex] : null;
+                if (!leaderCtrl) { leaderIndex = index; return; }
+                const at = Number(leaderCtrl.position());
+                if (Number.isFinite(at) && Math.abs(Number(ctrl.position()) - at) > toleranceMs) {
+                    syncing = true;
+                    try { ctrl.seek(at, 'group'); } finally { syncing = false; }
+                }
             };
             const onPause = () => {
-                if (syncing) return;
+                if (take(video, 'pause')) {
+                    // A stale pause request arrived after the group resumed: restore this panel.
+                    if (desiredPlaying) requestPlay(video);
+                    return;
+                }
+                if (syncing || !desiredPlaying) return;
+                desiredPlaying = false;
+                leaderIndex = -1;
                 syncing = true;
-                try { for (const v of videos) if (v && v !== video && typeof v.pause === 'function' && !v.paused) v.pause(); }
-                finally { syncing = false; }
+                try {
+                    for (let j = 0; j < members.length; j += 1) {
+                        if (j !== index) requestPause(videos[j]);
+                    }
+                } finally { syncing = false; }
             };
             video.addEventListener('play', onPlay);
             video.addEventListener('pause', onPause);
             videoOffs.push(() => { video.removeEventListener('play', onPlay); video.removeEventListener('pause', onPause); });
         }
-        if (videos.length) for (let i = 0; i < members.length; i += 1) if (videos[i]) bindVideo(videos[i], members[i]);
-        function syncSeek(at, how = 'group') {
-            if (syncing || !Number.isFinite(Number(at))) return;
-            syncing = true;
-            try {
-                for (const m of members) m.seek(Number(at), how);
-                if (report) { try { report(Number(at), how, null); } catch { /* host hook */ } }
-            } finally { syncing = false; }
+        for (let i = 0; i < pairs.length; i += 1) {
+            bindVideo(videos[i], members[i], i);
+            if (videos[i] && videos[i].paused === false && !desiredPlaying) { desiredPlaying = true; leaderIndex = i; }
         }
+        for (const c of members) offs.push(c.onSeek((at, how) => apply(c, at, how)));
         function align() {
-            if (!members.length) return null;
-            const base = members[0].position();
+            if (!members.length) return false;
+            const base = Number(members[0].position());
+            if (!Number.isFinite(base)) return false;
+            let aligned = true;
             for (let i = 1; i < members.length; i += 1) {
                 const m = members[i];
-                if (Math.abs(m.position() - base) <= toleranceMs) continue;
+                const pos = Number(m.position());
+                if (Number.isFinite(pos) && Math.abs(pos - base) <= toleranceMs) { failedAlign.delete(m); continue; }
+                const prev = failedAlign.get(m);
+                if (prev && prev.base === base) { aligned = false; continue; } // clamped/unavailable: do not re-seek the same target
+                let landed;
                 syncing = true;
-                try { m.seek(base, 'drift'); } finally { syncing = false; }
+                try { landed = m.seek(base, 'drift'); } catch { landed = NaN; } finally { syncing = false; }
+                if (within(m, base, landed)) failedAlign.delete(m);
+                else { failedAlign.set(m, { base }); aligned = false; }
             }
-            return base;
+            return aligned;
         }
         return {
             members,
-            position: () => (members.length && typeof members[0].position === 'function' ? members[0].position() : null),
+            position: () => (members.length ? members[0].position() : null),
             seek: syncSeek,
             align,
-            destroy() { for (const off of offs) { try { off(); } catch { /* */ } } for (const off of videoOffs) { try { off(); } catch { /* */ } } offs.length = 0; videoOffs.length = 0; },
+            destroy() {
+                for (const off of offs) { try { off(); } catch { /* */ } }
+                for (const off of videoOffs) { try { off(); } catch { /* */ } }
+                offs.length = 0; videoOffs.length = 0; failedAlign.clear(); expected.clear();
+            },
         };
     }
 

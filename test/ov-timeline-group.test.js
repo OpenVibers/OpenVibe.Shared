@@ -1,24 +1,41 @@
 'use strict';
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { syncGroup } = require('../ov-timeline');
 
-function controller(start = 0) {
+function controller(start = 0, { max = Infinity } = {}) {
     let pos = start;
+    let seeks = 0;
     const subs = [];
     return {
         position: () => pos,
-        seek(ms, how = 'api') { pos = ms; for (const f of [...subs]) f(pos, how); return pos; },
+        seek(ms, how = 'api') { seeks += 1; pos = Math.max(0, Math.min(Number(ms), max)); for (const f of [...subs]) f(pos, how); return pos; },
+        raw(ms) { pos = ms; },
+        seeks: () => seeks,
         onSeek(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; },
     };
 }
-function video() {
+function video({ queued = false } = {}) {
     const listeners = new Map();
+    const queue = [];
+    const emit = (type) => { for (const fn of [...(listeners.get(type) || [])]) fn(); };
     return {
         paused: true, plays: 0, pauses: 0,
         addEventListener(type, fn) { const list = listeners.get(type) || []; list.push(fn); listeners.set(type, list); },
         removeEventListener(type, fn) { const list = listeners.get(type) || []; const i = list.indexOf(fn); if (i >= 0) list.splice(i, 1); },
-        play() { this.plays += 1; this.paused = false; for (const fn of listeners.get('play') || []) fn(); return Promise.resolve(); },
-        pause() { this.pauses += 1; this.paused = true; for (const fn of listeners.get('pause') || []) fn(); },
+        play() {
+            if (!this.paused) return Promise.resolve();
+            this.plays += 1; this.paused = false;
+            if (queued) queue.push(() => emit('play')); else emit('play');
+            return Promise.resolve();
+        },
+        pause() {
+            if (this.paused) return;
+            this.pauses += 1; this.paused = true;
+            if (queued) queue.push(() => emit('pause')); else emit('pause');
+        },
+        flush() { while (queue.length) queue.shift()(); },
     };
 }
 
@@ -48,28 +65,80 @@ function video() {
     assert.strictEqual(va.paused, true, 'one pause pauses the group');
     assert.strictEqual(vc.paused, true);
 
-    // A drift outside the tolerance snaps the follower back to the leader's wall clock; inside is left alone.
-    b.seek(12000, 'raw');
-    b.seek(7200, 'raw');
-    // Use direct positioning without notification to simulate playback drift:
+    // A drift outside tolerance snaps the follower to the leader's wall clock, without moving the leader.
     const d1 = controller(5000), d2 = controller(5300);
     const drift = syncGroup([d1, d2], { toleranceMs: 250 });
-    assert.strictEqual(drift.align(), 5000);
+    assert.strictEqual(drift.align(), true);
     assert.strictEqual(d2.position(), 5000);
+    assert.strictEqual(d1.seeks(), 0, 'leader is not moved');
     const e1 = controller(5000), e2 = controller(5100);
     const noDrift = syncGroup([e1, e2], { toleranceMs: 250 });
-    assert.strictEqual(noDrift.align(), 5000);
+    assert.strictEqual(noDrift.align(), true);
     assert.strictEqual(e2.position(), 5100);
+
+    // A clamped/unavailable follower reports false and is not re-seeked for the same target; a new target retries.
+    const f1 = controller(6000), f2 = controller(0, { max: 5000 });
+    const clamped = syncGroup([f1, f2], { toleranceMs: 100 });
+    assert.strictEqual(clamped.align(), false);
+    assert.strictEqual(f2.position(), 5000);
+    assert.strictEqual(f2.seeks(), 1);
+    assert.strictEqual(clamped.align(), false);
+    assert.strictEqual(f2.seeks(), 1, 'same clamped target is not re-seeked');
+    assert.strictEqual(f1.seeks(), 0, 'leader never moves');
+    f1.raw(4000);
+    assert.strictEqual(clamped.align(), true);
+    assert.strictEqual(f2.position(), 4000);
+    assert.strictEqual(f2.seeks(), 2);
+
+    // Filtering invalid controllers must keep each remaining controller paired with its own video.
+    const g1 = controller(1000), g2 = controller(1000);
+    const v0 = video(), v1 = video(), v2 = video(), v3 = video();
+    const paired = syncGroup([null, g1, { position: () => 0 }, g2], { videos: [v0, v1, v2, v3] });
+    v1.play();
+    assert.strictEqual(v0.plays, 0, 'removed entry video is untouched');
+    assert.strictEqual(v2.plays, 0, 'removed entry video is untouched');
+    assert.strictEqual(v3.plays, 1, 'second surviving controller keeps its own video');
+    assert.strictEqual(g2.position(), 1000);
+    paired.destroy();
+
+    // Real queued media events: a follower's late play event never takes over as leader.
+    const q1 = controller(1000), q2 = controller(5000);
+    const w1 = video({ queued: true }), w2 = video({ queued: true });
+    const queued = syncGroup([q1, q2], { videos: [w1, w2] });
+    w1.play();
+    w1.flush();
+    assert.strictEqual(q2.position(), 1000, 'follower was aligned to the initiator');
+    assert.strictEqual(w2.paused, false);
+    w2.flush();
+    assert.strictEqual(q1.position(), 1000, 'follower play event did not jump the leader');
+    assert.strictEqual(q2.position(), 1000);
+
+    // Stale queued events cannot restart a paused group.
+    const s1 = controller(2000), s2 = controller(5000);
+    const z1 = video({ queued: true }), z2 = video({ queued: true });
+    syncGroup([s1, s2], { videos: [z1, z2] });
+    z1.play();
+    z1.flush();
+    assert.strictEqual(z2.paused, false);
+    z1.pause();
+    z1.flush();
+    assert.strictEqual(z1.paused, true);
+    assert.strictEqual(z2.paused, true);
+    z2.flush();
+    assert.strictEqual(z1.paused, true, 'late follower play event did not restart the paused leader');
+    assert.strictEqual(z2.paused, true, 'late follower play event did not restart the paused follower');
 
     group.destroy();
     a.seek(9000, 'after-destroy');
     assert.strictEqual(b.position(), 7200, 'destroy unsubscribes every controller');
     assert.strictEqual(c.position(), 7200);
-    va.play();
-    assert.strictEqual(vb.plays >= 1, true);
     const before = vb.plays;
     va.pause(); va.play();
     assert.strictEqual(vb.plays, before, 'destroy removes video listeners');
+
+    // emitSeek dispatches from a snapshot so a self-removing listener cannot skip the next one.
+    const source = fs.readFileSync(path.join(__dirname, '..', 'ov-timeline.js'), 'utf8');
+    assert.ok(source.includes('for (const h of seekHooks.slice())'), 'seek listener dispatch uses a snapshot');
 
     console.log('ov-timeline group: OK');
 })().catch((err) => { console.error(err); process.exit(1); });
