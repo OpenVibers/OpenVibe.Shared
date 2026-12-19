@@ -4,6 +4,10 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+# 12-18 (speed audit): a newer push to the same pull request or branch cancels the run it replaces.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   # Cheap first job: a pin-only pull request (an openvibe-* pin bump with its version lines and
   # budget raises, nothing else) needs no Windows/macOS leg; Linux still runs the whole suite.
