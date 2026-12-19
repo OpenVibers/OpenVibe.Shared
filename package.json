@@ -49,6 +49,7 @@
     "./items": "./items.js",
     "./profile-panel": "./profile-panel.js",
     "./legal": "./legal.js",
+    "./link-names": "./link-names.js",
     "./express-async": "./express-async.js",
     "./glyphs": "./glyphs.js",
     "./brands": "./brands.js",
