@@ -33,6 +33,24 @@ function absolute(url, base) {
     try { return new URL(url, base || undefined).toString(); } catch { return String(url); }
 }
 
+/** An HTTP(S)-only URL for feeds/discovery: whitespace, malformed input and other schemes yield '' (omit it). */
+function httpUrl(url, base) {
+    if (url == null) return '';
+    const raw = String(url).trim();
+    if (!raw) return '';
+    let baseUrl;
+    if (base != null && String(base).trim()) {
+        try {
+            baseUrl = new URL(String(base).trim());
+            if (baseUrl.protocol !== 'http:' && baseUrl.protocol !== 'https:') baseUrl = undefined;
+        } catch { baseUrl = undefined; }
+    }
+    let parsed;
+    try { parsed = new URL(raw, baseUrl ? baseUrl.href : undefined); } catch { return ''; }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.toString();
+}
+
 /** JSON-LD script tag; `<` is escaped so content can never close the script element. */
 function jsonLdTag(obj) {
     return `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
@@ -453,8 +471,8 @@ function feedDate(value, format) {
 
 const FEED_MIME = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', avif: 'image/avif' };
 function feedImage(raw, home) {
-    if (!raw) return { url: '', type: '' };
-    const url = absolute(raw, home);
+    const url = httpUrl(raw, home);
+    if (!url) return { url: '', type: '' };
     let parsed;
     try { parsed = new URL(url); } catch { return { url: '', type: '' }; }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { url: '', type: '' };
@@ -466,13 +484,13 @@ function feedImage(raw, home) {
 
 /** JSON Feed 1.1 through the same feed shape; JSON strings carry the clean text (never XML escapes). */
 function feedJson({ title, link, description, language, selfUrl, publisher, items = [] } = {}) {
-    const home = absolute(link);
-    const self = absolute(selfUrl, home);
+    const home = httpUrl(link);
+    const self = httpUrl(selfUrl, home);
     const author = feedPublisher(publisher, title, home);
     const feed = {
         version: 'https://jsonfeed.org/version/1.1',
         title: xmlClean(title),
-        home_page_url: home,
+        ...(home ? { home_page_url: home } : {}),
         ...(self ? { feed_url: self } : {}),
         ...(description ? { description: xmlClean(description) } : {}),
         ...(language ? { language: xmlClean(language) } : {}),
@@ -480,7 +498,7 @@ function feedJson({ title, link, description, language, selfUrl, publisher, item
         items: (() => {
             const seen = new Set();
             return items.map((item) => {
-                const url = absolute(item.link || item.url, home);
+                const url = httpUrl(item.link || item.url, home);
                 let explicitId = null;
                 for (const candidate of [item.guid, item.id]) {
                     if (candidate == null) continue;
@@ -528,29 +546,33 @@ function feedJson({ title, link, description, language, selfUrl, publisher, item
  */
 const FEED_EPOCH = '1970-01-01T00:00:00.000Z';
 function feedPublisher(publisher, name, home) {
-    const safeUrl = (u) => { const c = xmlClean(u); return c && /^https?:\/\//.test(c) ? c : ''; };
     if (publisher && typeof publisher === 'object') {
         const n = xmlClean(publisher.name || name || home || 'OpenVibe').trim() || 'OpenVibe';
-        const u = publisher.url ? absolute(xmlClean(publisher.url), home) : home;
-        return { name: n, url: safeUrl(u) || safeUrl(home) };
+        const u = publisher.url ? httpUrl(xmlClean(publisher.url), home) : home;
+        return { name: n, url: httpUrl(u) || httpUrl(home) };
     }
-    if (typeof publisher === 'string' && xmlClean(publisher).trim()) return { name: xmlClean(publisher).trim(), url: safeUrl(home) };
-    return { name: xmlClean(name || home || 'OpenVibe'), url: safeUrl(home) };
+    if (typeof publisher === 'string' && xmlClean(publisher).trim()) return { name: xmlClean(publisher).trim(), url: httpUrl(home) };
+    return { name: xmlClean(name || home || 'OpenVibe'), url: httpUrl(home) };
 }
 function feedXml(feed = {}, { format = 'rss' } = {}) {
     if (format === 'json') return feedJson(feed);
     if (format !== 'rss' && format !== 'atom') throw new TypeError('format must be rss, atom or json');
     const { title, link, description, language, updated, selfUrl, publisher, items = [] } = feed;
-    const home = absolute(link);
-    const self = absolute(selfUrl, home);
+    const home = httpUrl(link);
+    const self = httpUrl(selfUrl, home);
     const times = items.map((item) => new Date(item.updated || item.published || 0).getTime()).filter((t) => t > 0);
     const built = feedDate(updated || (times.length ? Math.max(...times) : FEED_EPOCH), format);
     const author = feedPublisher(publisher, title, home);
     const escX = (v) => esc(xmlClean(v));
     const images = items.map((item) => feedImage(item.image, home));
     const rows = items.map((item, i) => {
-        const url = absolute(item.link || item.url, home);
-        const guid = item.guid || item.id;
+        const url = httpUrl(item.link || item.url, home);
+        let guid = null;
+        for (const candidate of [item.guid, item.id]) {
+            if (candidate == null) continue;
+            const text = String(candidate);
+            if (text.trim()) { guid = text; break; }
+        }
         const summary = item.description || item.summary;
         const published = feedDate(item.published || item.updated, format);
         const modified = feedDate(item.updated || item.published, format);
@@ -568,9 +590,10 @@ function feedXml(feed = {}, { format = 'rss' } = {}) {
 
 function feedLinkTags({ rss, atom, json, title = 'Feed' } = {}) {
     const out = [];
-    if (rss) out.push(`<link rel="alternate" type="application/rss+xml" title="${esc(title)}" href="${esc(absolute(rss))}">`);
-    if (atom) out.push(`<link rel="alternate" type="application/atom+xml" title="${esc(title)}" href="${esc(absolute(atom))}">`);
-    if (json) out.push(`<link rel="alternate" type="application/feed+json" title="${esc(title)}" href="${esc(absolute(json))}">`);
+    const rssUrl = httpUrl(rss), atomUrl = httpUrl(atom), jsonUrl = httpUrl(json);
+    if (rssUrl) out.push(`<link rel="alternate" type="application/rss+xml" title="${esc(title)}" href="${esc(rssUrl)}">`);
+    if (atomUrl) out.push(`<link rel="alternate" type="application/atom+xml" title="${esc(title)}" href="${esc(atomUrl)}">`);
+    if (jsonUrl) out.push(`<link rel="alternate" type="application/feed+json" title="${esc(title)}" href="${esc(jsonUrl)}">`);
     return out.join('\n');
 }
 

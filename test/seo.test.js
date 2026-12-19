@@ -135,6 +135,26 @@ assert.ok(!Object.hasOwn(jfUpdatedOnly.items[0], 'date_published'), 'updated doe
 assert.strictEqual(jfUpdatedOnly.items[0].date_modified, '2026-10-02T00:00:00.000Z');
 assert.throws(() => seo.feedXml({ ...feed, items: [{ title: 'No id', link: '' }, { title: 'Still none' }] }, { format: 'json' }), /stable id or url/);
 assert.throws(() => seo.feedXml({ ...feed, items: [{ title: 'A', id: 'same' }, { title: 'B', id: 'same' }] }, { format: 'json' }), /duplicate JSON Feed item id/);
+const jfBadLinks = JSON.parse(seo.feedXml({ ...feed, link: 'https://[', selfUrl: '   ', items: [
+    { title: 'Keep id', link: 'https://[', id: 'keep-id' }, { title: 'Whitespace link', link: '   ', id: 'space-id' },
+] }, { format: 'json' }));
+assert.ok(!Object.hasOwn(jfBadLinks, 'home_page_url'), 'malformed feed link omitted');
+assert.ok(!Object.hasOwn(jfBadLinks, 'feed_url'), 'whitespace self URL omitted');
+assert.strictEqual(jfBadLinks.items[0].id, 'keep-id');
+assert.ok(!Object.hasOwn(jfBadLinks.items[0], 'url'), 'malformed item permalink omitted');
+assert.strictEqual(jfBadLinks.items[1].id, 'space-id');
+assert.ok(!Object.hasOwn(jfBadLinks.items[1], 'url'), 'whitespace item link omitted');
+assert.throws(() => seo.feedXml({ ...feed, link: '   ', items: [{ title: 'No id', link: '   ' }] }, { format: 'json' }), /stable id or url/);
+const jfAbsLink = JSON.parse(seo.feedXml({ ...feed, link: '   ', items: [{ title: 'Absolute', link: 'https://example.test/ok', id: 'abs' }] }, { format: 'json' }));
+assert.ok(!Object.hasOwn(jfAbsLink, 'home_page_url'));
+assert.strictEqual(jfAbsLink.items[0].url, 'https://example.test/ok');
+const jfBadPub = JSON.parse(seo.feedXml({ ...feed, link: '   ', publisher: { name: 'P', url: 'https://[' }, items: [{ title: 'X', id: 'x' }] }, { format: 'json' }));
+assert.ok(!Object.hasOwn(jfBadPub.authors[0], 'url'));
+const badLinks = seo.feedLinkTags({ rss: 'https://[', atom: 'javascript:alert(1)', json: '   ' });
+assert.strictEqual(badLinks, '', 'malformed or non-HTTP feed discovery links are omitted');
+const mixedLinks = seo.feedLinkTags({ rss: 'https://[', atom: 'https://example.test/atom' });
+assert.match(mixedLinks, /application\/atom\+xml/);
+assert.ok(!mixedLinks.includes('https://['));
 assert.throws(() => seo.feedXml(feed, { format: 'xml' }), /rss, atom or json/);
 const links = seo.feedLinkTags({ rss: 'https://example.test/feed?a=1&b=2', atom: 'https://example.test/atom',
     json: 'https://example.test/feed.json', title: 'News "A"' });
