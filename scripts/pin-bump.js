@@ -537,6 +537,10 @@ function main() {
         } catch (err) {
             failed++;
             summary.push(`${repo}: FAILED ${String(err.stderr || err.message).split('\n').filter(Boolean).slice(-1)[0] || err.message}`);
+        } finally {
+            // 12-18: each clone goes as soon as its repository is done: a round kept all ~70 (about 4 GB) to the end, and
+            // the release train had to wait for 8 GB free on the workstation before it could start one.
+            if (!opts.workdir) fs.rmSync(dir, { recursive: true, force: true });
         }
     }
     if (!opts.workdir) fs.rmSync(work, { recursive: true, force: true });
