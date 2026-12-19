@@ -57,6 +57,7 @@
     const SPEEDS = [1, 1.25, 1.5, 2, 0.5, 0.75];
     const VOLUME_KEY = 'ov-player-volume';
     const DESCRIPTIONS_KEY = 'ov-player-descriptions';
+    const CAPTION_LANG_KEY = 'ov-player-caption-lang';
 
 
     /** Where to step a stalled video to: forward by `step` inside the buffered range it is in (keeping 0.3 s of buffer),
@@ -135,6 +136,21 @@
     function storeDescriptions(on) {
         try { localStorage.setItem(DESCRIPTIONS_KEY, on ? 'on' : 'off'); } catch { /* private window */ }
     }
+    function captionLangStored() {
+        try { return localStorage.getItem(CAPTION_LANG_KEY) || ''; } catch { return ''; }
+    }
+    function storeCaptionLang(lang) {
+        try { localStorage.setItem(CAPTION_LANG_KEY, lang); } catch { /* private window */ }
+    }
+    function captionLangName(lang) {
+        if (typeof lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(lang)) return lang || '';
+        try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || lang; } catch { return lang; }
+    }
+    function captionLabel(track) {
+        if (track.label) return track.label;
+        const named = captionLangName(track.language);
+        return named || track.language || 'Captions';
+    }
     function el(tag, cls, attrs) {
         const e = document.createElement(tag);
         if (cls) e.className = cls;
@@ -156,7 +172,8 @@
             return ok;
         } catch { return false; }
     }
-    const captionTrack = (video) => Array.from(video.textTracks || []).find((t) => t.kind === 'captions' || t.kind === 'subtitles') || null;
+    const captionTracks = (video) => Array.from(video.textTracks || []).filter((t) => t.kind === 'captions' || t.kind === 'subtitles');
+    const captionTrack = (video) => captionTracks(video)[0] || null;
     const descriptionTrack = (video) => Array.from(video.textTracks || []).find((t) => t.kind === 'descriptions') || null;
     const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
 
@@ -537,9 +554,50 @@
             volSlider.value = String(v);
             volSlider.style.setProperty('--ovp-fill', `${v * 100}%`);
         }
+        // Caption language (media-brain): with several caption tracks (source +
+        // translations), CC opens a small sheet instead of a blind toggle; the
+        // choice is remembered per viewer and applied to every player.
+        let capMenu = null;
+        function applyCaptionPreference() {
+            const stored = captionLangStored();
+            if (!stored) return;
+            const tracks = captionTracks(video);
+            if (!tracks.length) return;
+            if (stored === 'off') { for (const t of tracks) t.mode = 'hidden'; return; }
+            const match = tracks.find((t) => (t.language && t.language.toLowerCase() === stored.toLowerCase()) || (t.label && t.label.toLowerCase() === stored.toLowerCase()));
+            if (!match) return;
+            for (const t of tracks) t.mode = t === match ? 'showing' : 'hidden';
+        }
+        function closeCaptionMenu() {
+            if (capMenu) { capMenu.remove(); capMenu = null; }
+            ccBtn.setAttribute('aria-expanded', 'false');
+        }
+        function openCaptionMenu() {
+            closeCaptionMenu();
+            const tracks = captionTracks(video);
+            capMenu = el('div', 'ov-player-capmenu', { role: 'menu', 'aria-label': 'Caption language' });
+            const item = (label, active, pick) => {
+                const b = el('button', 'ov-player-capitem', { type: 'button', role: 'menuitemradio', 'aria-checked': active ? 'true' : 'false' });
+                const check = el('span', 'ov-player-capcheck'); check.textContent = active ? '\u2713' : '';
+                const text = el('span'); text.textContent = label;
+                b.append(check, text);
+                b.addEventListener('click', () => { pick(); closeCaptionMenu(); paintCaptions(); ccBtn.focus(); });
+                return b;
+            };
+            const showing = tracks.find((t) => t.mode === 'showing') || null;
+            capMenu.appendChild(item('Off', !showing, () => { for (const t of tracks) t.mode = 'hidden'; storeCaptionLang('off'); }));
+            for (const t of tracks) {
+                capMenu.appendChild(item(captionLabel(t), t === showing, () => {
+                    for (const o of tracks) o.mode = o === t ? 'showing' : 'hidden';
+                    storeCaptionLang(t.language || t.label || '');
+                }));
+            }
+            root.appendChild(capMenu);
+            ccBtn.setAttribute('aria-expanded', 'true');
+        }
         function paintCaptions() {
             const t = captionTrack(video);
-            ccBtn.hidden = !t;
+            ccBtn.hidden = !captionTracks(video).length;
             if (ccBtn.hasAttribute('data-ov-caption-options')) return; // the overlay owns selected state
             ccBtn.classList.toggle('is-on', !!t && t.mode === 'showing');
             ccBtn.setAttribute('aria-pressed', t && t.mode === 'showing' ? 'true' : 'false');
@@ -647,7 +705,11 @@
             toggleMute() { pageMuted = false; if (video.muted && video.volume === 0) video.volume = 0.5; video.muted = !video.muted; store(video); },
             /** Sound on, at the remembered level (full when that was zero). */
             unmute() { pageMuted = false; if (video.volume === 0) video.volume = 1; video.muted = false; store(video); show(ICON.volume, `${Math.round(video.volume * 100)}%`); },
-            toggleCaptions() { const t = captionTrack(video); if (t) { t.mode = t.mode === 'showing' ? 'hidden' : 'showing'; paintCaptions(); } },
+            toggleCaptions() {
+                const tracks = captionTracks(video);
+                if (tracks.length > 1) { if (capMenu) closeCaptionMenu(); else openCaptionMenu(); return; }
+                const t = tracks[0]; if (t) { t.mode = t.mode === 'showing' ? 'hidden' : 'showing'; paintCaptions(); }
+            },
             /** Turn the descriptions track on or off, remember the choice, and stop talking when it goes off. */
             toggleDescriptions() {
                 const t = descriptionTrack(video);
@@ -779,6 +841,7 @@
                 const request = new window.Event('ov-player-captions-request', { cancelable: true });
                 if (ccBtn.dispatchEvent(request)) api.toggleCaptions();
             }
+            else if (k === 'Escape' && capMenu) closeCaptionMenu();
             else if (k === 'd' || k === 'D') api.toggleDescriptions();
             else if (/^[0-9]$/.test(k)) api.seek(duration() * Number(k) / 10);
             else if (VOLUME_KEYS.test(k)) volumeKey(api, k);
@@ -844,7 +907,7 @@
         // error with nobody listening; the card shows for it now too, instead of a play button that never plays.
         if (video.error) showError();
         if (video.textTracks && video.textTracks.addEventListener) {
-            const onTracks = () => { paintCaptions(); paintDescriptions(); captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); };
+            const onTracks = () => { applyCaptionPreference(); paintCaptions(); paintDescriptions(); captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); };
             // A <track>'s cues arrive after it loads: place them by where the bar is then.
             for (const tr of video.querySelectorAll('track')) tr.addEventListener('load', () => { captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); });
             video.textTracks.addEventListener('addtrack', onTracks);
@@ -853,7 +916,7 @@
         document.addEventListener('fullscreenchange', paintFull);
         document.addEventListener('webkitfullscreenchange', paintFull);
 
-        paintTime(); paintBuffered(); paintPlay(); paintVolume(); paintCaptions(); applyDescriptionsPreference(); paintSpeed(); paintFull(); paintAudioOnly();
+        paintTime(); paintBuffered(); paintPlay(); paintVolume(); applyCaptionPreference(); paintCaptions(); applyDescriptionsPreference(); paintSpeed(); paintFull(); paintAudioOnly();
         if (!video.paused) root.classList.remove('is-start');
         return api;
     }
