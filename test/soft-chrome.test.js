@@ -54,7 +54,10 @@ const server = http.createServer((req, res) => {
         // Cold incoming opt-in CSS. The outgoing document cannot prime this distinct, no-store path.
         // The cold sheet comes 250 ms late (12-18: 550 ms against soft.js's 1000 ms limit failed about one run in five,
         // alone and on CI, and kept Shared main red); the arriving page still paints sooner, so the wait is proven.
-        return setTimeout(() => { res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'no-store' }); res.end(softCss); }, incoming[1] === 'slow' ? 1600 : 250);
+        // 12-18: the cold sheet arrives in 60 ms (was 250): soft.js waits VT_CSS_WAIT_MS (1000) for it, and on a loaded hosted
+        // runner 250 ms plus the page load ran past that, so the transition was abandoned (Shared #873/#874 red, main flaky).
+        // Still cold (no-store, a fresh request); 'slow' (1600 ms) still proves the fallback.
+        return setTimeout(() => { res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'no-store' }); res.end(softCss); }, incoming[1] === 'slow' ? 1600 : 60);
     }
     res.writeHead(404); return res.end();
 });
