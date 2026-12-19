@@ -290,7 +290,8 @@
             if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = url;
             return null;
         }
-        const hls = new Hls({ ...options, ...policy.hls, autoStartLoad: policy.preload === 'auto' });
+        const { gapRetryMs = 1500, ...hlsOptions } = options;
+        const hls = new Hls({ ...hlsOptions, ...policy.hls, autoStartLoad: policy.preload === 'auto' });
         let loading = policy.preload === 'auto';
         const start = () => { if (!loading) { loading = true; hls.startLoad(); } };
         const update = () => {
@@ -307,8 +308,27 @@
             power = battery = b; update();
             b.addEventListener('levelchange', update); b.addEventListener('chargingchange', update);
         }).catch(() => {});
+        // Fatal-error recovery (continuity): a dropped part or network change must not
+        // end the broadcast in the player -- network fatals reload with backoff, one
+        // media fatal recovers in place, anything else destroys (the error card stands).
+        let netRetries = 0, mediaRetries = 0, netTimer = null;
+        hls.on(Hls.Events.ERROR, (_evt, data) => {
+            if (!data || !data.fatal) return;
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                if (netTimer || disposed) return;
+                const delay = Math.min(8000, gapRetryMs * Math.pow(2, Math.min(3, netRetries++)));
+                netTimer = setTimeout(() => { netTimer = null; if (!disposed) hls.startLoad(); }, delay);
+            } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 1) {
+                hls.recoverMediaError();
+            } else {
+                hls.destroy();
+            }
+        });
+        const resetRetries = () => { netRetries = 0; mediaRetries = 0; };
+        hls.on(Hls.Events.MANIFEST_PARSED, resetRetries);
+        hls.on(Hls.Events.FRAG_LOADED, resetRetries);
         hls.on(Hls.Events.DESTROYING, () => {
-            disposed = true; video.removeEventListener('play', start);
+            disposed = true; if (netTimer) { clearTimeout(netTimer); netTimer = null; } video.removeEventListener('play', start);
             if (nav.connection && nav.connection.removeEventListener) nav.connection.removeEventListener('change', update);
             if (power) { power.removeEventListener('levelchange', update); power.removeEventListener('chargingchange', update); }
         });
@@ -422,7 +442,9 @@
         else if (video.readyState >= 2) shown();
         else video.addEventListener('loadeddata', shown, { once: true });
         video.addEventListener('emptied', () => {
-            root.classList.remove('has-frame');
+            // A gap (part transition, network change) empties the element: hold the
+            // last frame's place instead of dropping to the placeholder (continuity).
+            if (!gapHoldWanted()) root.classList.remove('has-frame');
             if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(shown);
             else video.addEventListener('loadeddata', shown, { once: true });
         });
@@ -788,7 +810,7 @@
 
         // ── Media events ─────────────────────────────────────
         video.addEventListener('play', () => { root.classList.remove('is-start'); paintPlay(); paintVolume(); current = api; session(api, options); if (ambient) ambient.start(); });
-        video.addEventListener('pause', () => { paintPlay(); paintVolume(); stopDescriptionSpeech(); if (ambient) ambient.stop(); clearTimeout(idleTimer); setIdle(false); });
+        video.addEventListener('pause', () => { clearGap(false); paintPlay(); paintVolume(); stopDescriptionSpeech(); if (ambient) ambient.stop(); clearTimeout(idleTimer); setIdle(false); });
         video.addEventListener('ended', paintPlay);
         video.addEventListener('timeupdate', () => { paintTime(); checkSound(); paintDescriptionCue(); });
         video.addEventListener('emptied', () => { silent = false; soundKnown = false; playedFrom = null; describedText = null; adLine.textContent = ''; paintVolume(); root.classList.remove('is-audio'); });
@@ -797,8 +819,9 @@
         video.addEventListener('progress', paintBuffered);
         video.addEventListener('volumechange', paintVolume);
         video.addEventListener('ratechange', paintSpeed);
-        video.addEventListener('waiting', () => root.classList.add('is-waiting'));
-        video.addEventListener('playing', () => { root.classList.remove('is-waiting', 'is-error'); message.textContent = ''; if (playedFrom == null) playedFrom = video.currentTime || 0; paintPlay(); wake(); });
+        video.addEventListener('waiting', () => { if (gapHoldWanted() && !video.paused && !seekingNow) showGap(); else root.classList.add('is-waiting'); });
+        video.addEventListener('stalled', () => { if (gapHoldWanted() && !video.paused && !seekingNow) showGap(); });
+        video.addEventListener('playing', () => { clearGap(); root.classList.remove('is-waiting', 'is-error'); message.textContent = ''; if (playedFrom == null) playedFrom = video.currentTime || 0; paintPlay(); wake(); });
         // Playing starts the idle count (a tap on play ran wake() while the video was still paused, so nothing ever hid the
         // bar: the owner, 12-05, "the controls never go away"); a pause shows the bar for good.
         video.addEventListener('seeked', () => { stopDescriptionSpeech(); describedText = null; adLine.textContent = ''; if (!soundKnown) playedFrom = video.currentTime || 0; });
@@ -821,7 +844,39 @@
         // 4.317.0 (the owner's phone, 11-18: "This video could not be played" printed across the play button, "improve"):
         // a failed video is a card of its own over the picture: the sign, what happened in plain words (offline, or the
         // file), and Try again, which loads the source again. The big play button stands down while it shows.
+        // ── Gap hold (continuity): a stall or transient failure after playback began
+        // is a reconnecting moment over the last frame, not an error card. The error
+        // card is deferred (options.gapErrorMs, default 6s) behind it and only stands
+        // when the picture never comes back; a video that never played errors at once.
+        const gapErrorMs = options.gapErrorMs != null ? Number(options.gapErrorMs) : 6000;
+        let gapTimer = null;
+        let seekingNow = false;
+        function gapHoldWanted() { return playedFrom != null; }
+        function showGap() {
+            if (root.classList.contains('is-error')) return;
+            root.classList.remove('is-waiting');
+            root.classList.add('is-gap');
+            message.textContent = '';
+            const dots = el('span', 'ov-player-gap-dots', { 'aria-hidden': 'true' });
+            dots.append(el('span', 'ov-player-gap-dot'), el('span', 'ov-player-gap-dot'), el('span', 'ov-player-gap-dot'));
+            const words = el('span', 'ov-player-gap-t');
+            words.textContent = 'Reconnecting…';
+            message.append(dots, words);
+        }
+        function clearGap(cancelTimer = true) {
+            if (cancelTimer && gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
+            if (root.classList.contains('is-gap')) { root.classList.remove('is-gap'); if (!root.classList.contains('is-error')) message.textContent = ''; }
+        }
+        function deferError() {
+            showGap();
+            if (gapTimer) clearTimeout(gapTimer);
+            gapTimer = setTimeout(() => { gapTimer = null; showError(); }, Math.max(0, gapErrorMs));
+        }
+        video.addEventListener('seeking', () => { seekingNow = true; });
+        video.addEventListener('seeked', () => { seekingNow = false; });
+
         const showError = () => {
+            clearGap();
             root.classList.remove('is-waiting');
             root.classList.add('is-error');
             message.textContent = '';
@@ -833,13 +888,14 @@
             again.textContent = 'Try again';
             again.addEventListener('click', (e) => {
                 e.stopPropagation();
+                clearGap();
                 root.classList.remove('is-error');
                 message.textContent = '';
                 try { video.load(); const pr = video.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* the error fires again */ }
             });
             message.append(sign, words, again);
         };
-        video.addEventListener('error', showError);
+        video.addEventListener('error', () => { if (gapHoldWanted()) deferError(); else showError(); });
         // 4.319.0: a source that failed before this script ran (a fast 404 while the page was still loading) fired its
         // error with nobody listening; the card shows for it now too, instead of a play button that never plays.
         if (video.error) showError();
