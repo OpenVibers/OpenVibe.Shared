@@ -21,30 +21,51 @@ const SCHEMA = 'https://schemas.agentskills.io/discovery/0.2.0/schema.json';
 // trailing or consecutive hyphens), at most 64 characters.
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-/** The URL forms the draft allows: a relative path, a root-relative path, or an absolute https URL with a host. */
-function validSkillUrl(url) {
-    if (!url || /\s/.test(url) || url.startsWith('//')) return false;
-    if (/^https:/i.test(url)) {
-        // An explicit authority is required: 'https:///path' has none — URL parsing would silently
-        // promote the first path segment to host, publishing a hostless address as if it had one.
-        return /^https:\/\/[^\s/?#]+/i.test(url);
+// Resolve relative references against the draft's discovery index path. Without a publisher URL
+// the placeholder is only for path resolution; its keys cannot alias an actual absolute URL.
+const DEFAULT_INDEX_URL = 'https://agent-skills.invalid/.well-known/agent-skills/index.json';
+
+function absoluteHttpsUrl(value) {
+    // Require explicit authority because the URL parser may promote a path segment to the hostname.
+    // Userinfo is not fetchable and should not be published in an index.
+    if (typeof value !== 'string' || /[\s\\]/.test(value) || !/^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value)) return null;
+    try {
+        const url = new URL(value);
+        return url.hostname ? url : null;
+    } catch {
+        return null;
     }
-    if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return false;
-    return true;
+}
+
+/** Fetch key for relative, root-relative, or absolute HTTPS URLs; null for unpublishable URLs. */
+function skillUrlKey(value, indexUrl) {
+    if (!value || /[\s\\]/.test(value) || value.startsWith('//')) return null;
+    const absolute = /^[a-z][a-z0-9+.-]*:/i.test(value);
+    let resolved;
+    try {
+        resolved = absolute ? absoluteHttpsUrl(value) : new URL(value, indexUrl || DEFAULT_INDEX_URL);
+    } catch {
+        return null;
+    }
+    if (!resolved) return null;
+    // A fragment never goes to the artifact server. Preserve the query, path case and non-default port.
+    resolved.hash = '';
+    return absolute || indexUrl ? resolved.href : `relative:${resolved.href}`;
 }
 
 function sha256Hex(bytes) {
     return crypto.createHash('sha256').update(bytes).digest('hex');
 }
 
-function cleanSkill(skill) {
+function cleanSkill(skill, indexUrl) {
     if (!skill || typeof skill !== 'object') throw new TypeError('agent-skills: skill must be an object');
     const name = String(skill.name || '').trim().toLowerCase();
     if (!NAME_RE.test(name) || name.length > 64) throw new TypeError(`agent-skills: invalid skill name ${JSON.stringify(skill.name)}`);
     const description = String(skill.description || '').trim();
     if (!description || description.length > 1024) throw new TypeError(`agent-skills: invalid description for ${name}`);
     const url = String(skill.url || '').trim();
-    if (!validSkillUrl(url)) throw new TypeError(`agent-skills: invalid url for ${name}`);
+    const urlKey = skillUrlKey(url, indexUrl);
+    if (!urlKey) throw new TypeError(`agent-skills: invalid url for ${name}`);
     const type = skill.type === undefined ? 'skill-md' : String(skill.type);
     if (type !== 'skill-md' && type !== 'archive') throw new TypeError(`agent-skills: invalid type for ${name}`);
     const body = skill.body;
@@ -52,25 +73,31 @@ function cleanSkill(skill) {
         throw new TypeError(`agent-skills: skill ${name} needs its exact bytes (body) to hash`);
     }
     // The draft's required field is `digest`, tagged with its algorithm: sha256:<hex digest of the exact bytes>.
-    return { name, type, description, url, digest: `sha256:${sha256Hex(body)}` };
+    return { urlKey, entry: { name, type, description, url, digest: `sha256:${sha256Hex(body)}` } };
 }
 
-/** The discovery index document for a site's published skills, sorted by name. */
-function skillsIndex(skills) {
+/**
+ * The discovery index for a site's published skills, sorted by name.
+ * Set indexUrl to the published HTTPS index location to detect aliases spanning a
+ * relative and an absolute URL on the same site; the original URL strings are retained.
+ */
+function skillsIndex(skills, { indexUrl } = {}) {
     if (!Array.isArray(skills) || !skills.length) throw new TypeError('agent-skills: at least one skill is required');
-    const clean = skills.map(cleanSkill).sort((a, b) => a.name.localeCompare(b.name));
+    const base = indexUrl === undefined ? null : absoluteHttpsUrl(indexUrl);
+    if (indexUrl !== undefined && !base) throw new TypeError('agent-skills: invalid index url');
+    const clean = skills.map((skill) => cleanSkill(skill, base)).sort((a, b) => a.entry.name.localeCompare(b.entry.name));
     const seen = new Set();
     const byUrl = new Map();
-    for (const s of clean) {
+    for (const { entry: s, urlKey } of clean) {
         if (seen.has(s.name)) throw new TypeError(`agent-skills: duplicate skill ${s.name}`);
         seen.add(s.name);
         // One URL, one byte content: two names publishing different bytes for the same address would
         // make an index no single download can satisfy.
-        const prior = byUrl.get(s.url);
+        const prior = byUrl.get(urlKey);
         if (prior && prior.digest !== s.digest) throw new TypeError(`agent-skills: conflicting content for ${s.url} (${prior.name} and ${s.name})`);
-        byUrl.set(s.url, s);
+        byUrl.set(urlKey, s);
     }
-    return { $schema: SCHEMA, skills: clean };
+    return { $schema: SCHEMA, skills: clean.map(({ entry }) => entry) };
 }
 
 /**

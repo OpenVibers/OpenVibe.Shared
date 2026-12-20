@@ -85,6 +85,60 @@ assert.doesNotThrow(() => skillsIndex([
     { name: 'two', url: '/shared.md', description: 'd', body: 'same' },
 ]), 'identical bytes at one URL publish under both names');
 
+// Fetch identity uses the canonical index directory for relative paths. It ignores only browser
+// URL aliases, never different queries, non-default ports, hosts, or path letter case.
+{
+    const pair = (left, right, rightBody = 'second') => [
+        { name: 'one', url: left, description: 'd', body: 'first' },
+        { name: 'two', url: right, description: 'd', body: rightBody },
+    ];
+    const aliases = [
+        ['draft/../skill/SKILL.md#a', './skill/SKILL.md#b'],
+        ['skill/SKILL.md', '/.well-known/agent-skills/skill/SKILL.md'],
+        ['/draft/../shared.md?format=md#a', '/shared.md?format=md#b'],
+        ['HTTPS://EXAMPLE.com:443/skills/../x.md#a', 'https://example.com/x.md#b'],
+        ['https://[2001:DB8::1]:443/x.md', 'https://[2001:db8::1]/x.md#heading'],
+    ];
+    for (const [left, right] of aliases) {
+        assert.throws(() => skillsIndex(pair(left, right)), /conflicting content/, 'aliases conflict: ' + left + ' / ' + right);
+        const same = skillsIndex(pair(left, right, Buffer.from('first')));
+        assert.deepStrictEqual(same.skills.map((s) => s.url), [left, right], 'byte aliases retain original published URLs');
+        assert.deepStrictEqual(verifyIndex(same, { [left]: 'first', [right]: Uint8Array.from(Buffer.from('first')) }), []);
+    }
+    const options = { indexUrl: 'https://example.com/.well-known/agent-skills/index.json' };
+    assert.throws(
+        () => skillsIndex(pair('skill/SKILL.md', 'HTTPS://EXAMPLE.COM:443/.well-known/agent-skills/skill/SKILL.md#read'), options),
+        /conflicting content/, 'known index origin lets an absolute URL alias a relative one',
+    );
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://example.com/x.md', 'first'), options));
+    assert.throws(() => skillsIndex(pair('/x.md', '/y.md'), { indexUrl: 'https://:443/index.json' }), /invalid index url/);
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://agent-skills.invalid/x.md')), 'the placeholder origin is internal only');
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://other.example/x.md'), options));
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md?a=1', '/x.md?a=2')));
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md', '/X.md')));
+    assert.doesNotThrow(() => skillsIndex(pair('https://example.com:8443/x.md', 'https://example.com/x.md')));
+}
+
+// Validate the authority as a URL, not merely as a nonempty token before the path.
+{
+    const malformed = [
+        'https://:443/x.md',
+        'https://example.com:nope/x.md',
+        'https://example.com:65536/x.md',
+        'https://[bad]/x.md',
+        'https://[2001:db8::1/x.md',
+        'https://@/x.md',
+        'https://user:pass@example.com/x.md',
+        String.raw`/\\example.com/x.md`,
+    ];
+    const accepted = malformed.filter((url) => {
+        try { skillsIndex([{ name: 'ok', url, description: 'd', body: 'x' }]); return true; }
+        catch (error) { assert.match(error.message, /invalid url/); return false; }
+    });
+    assert.deepStrictEqual(accepted, [], 'malformed authorities never publish');
+    assert.doesNotThrow(() => skillsIndex([{ name: 'ok', url: 'https://[2001:db8::1]:8443/x.md', description: 'd', body: 'x' }]));
+}
+
 // Only own fetched entries count: a relative artifact literally named toString reports missing, never throws.
 {
     const idx = skillsIndex([{ name: 'ts', url: 'toString', description: 'd', body: 'bytes' }]);
