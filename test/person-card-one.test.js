@@ -206,6 +206,15 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.strictEqual(globalThis.OVUserCardSlot, null, 'and does not hold the slot');
     assert.strictEqual(typeof late, 'function');
 
+    // Review 9 of #904: a close() fired during the window's initial focus leaves no unowned window.
+    const realWin9 = globalThis.OVWindow;
+    let lastW = null;
+    globalThis.OVWindow = { open() { OVUser.close(); lastW = { closed: false, close() { this.closed = true; } }; return lastW; } };
+    await OVUser.show('Example', name, { fetchImpl });
+    assert.ok(lastW && lastW.closed, 'the window opened during a close was closed again');
+    assert.strictEqual(globalThis.OVUserCardSlot, null, 'and nothing holds the slot');
+    globalThis.OVWindow = realWin9;
+
     // The old API opens the one card.
     const shows = [];
     globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };

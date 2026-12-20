@@ -356,10 +356,13 @@
         // review 6 of #904: where no card can open (no window, no dialog support), the click still goes where its link goes
         const follow = (trigger) => { try { const a = trigger && trigger.closest && trigger.closest('a[href]'); if (a && a.href && !disposed) (root.location || {}).assign?.(a.href); } catch { /* nowhere to go */ } };
         function open(username, trigger) {
+            // review 9 of #904: the number is taken before the previous card of this binding closes, so a close() fired by
+            // its focus restoration cancels this open instead of being overtaken by it
+            const ticket = nextOpen();
             close?.();
+            if (ticket !== root.OVUserOpenSeq) return true;
             if (root.OVWindow || selfSrc) {
                 // Review 2 of #904: two cold opens made two windows, and an unbind could still open one late.
-                const ticket = nextOpen();
                 needWindow().then((W) => {
                     if (disposed || ticket !== root.OVUserOpenSeq) return;
                     if (!W) { if (!openDialog(username, trigger, ticket)) follow(trigger); return; }
@@ -372,12 +375,14 @@
                     // that fails to build leaves nothing behind but the profile link
                     try {
                         mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
-                        win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; cleanup(); } });
-                    } catch { cleanup(); follow(trigger); }
+                        const w = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; cleanup(); } });
+                        // review 9 of #904: a close() during the window's initial focus already ran cleanup: close what was opened
+                        if (gone) { try { w && w.close(); } catch { /* already gone */ } } else win = w;
+                    } catch { if (!gone) { cleanup(); follow(trigger); } }
                 });
                 return true;
             }
-            return openDialog(username, trigger, nextOpen());
+            return openDialog(username, trigger, ticket);
         }
         function openDialog(username, trigger, seq) {
             const dialog = element(doc, 'dialog');
@@ -408,8 +413,11 @@
                 dialog.addEventListener('cancel', cleanup);
                 dialog.addEventListener('close', cleanup);
                 dialog.addEventListener('click', event => { if (event.target === dialog) cleanup(); });
+                if (gone) return true;   // review 9 of #904: closed while it was being built
                 dialog.showModal();
-            } catch { cleanup(); follow(trigger); return true; }
+                // a close() during showModal's initial focus already ran cleanup: make sure the dialog is shut and gone
+                if (gone) { try { if (dialog.open) dialog.close(); } catch { /* already shut */ } dialog.remove(); }
+            } catch { if (!gone) { cleanup(); follow(trigger); } else dialog.remove(); return true; }
             return true;
         }
         function handle(event) {
@@ -474,8 +482,11 @@
             // review 7 of #904: a card or window that throws while building releases the slot and the pin
             try {
                 mounted = card(host, { ...options, username: name, subject_id: options.subject_id ?? renderedSubject(at), onDone: cleanup });
-                win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${name}`, body: host, from, onClose: () => { win = null; cleanup(); } });
-            } catch { cleanup(); return null; }
+                const w = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${name}`, body: host, from, onClose: () => { win = null; cleanup(); } });
+                // review 9 of #904: a close() during the window's initial focus already ran cleanup: close what was opened
+                if (done) { try { w && w.close(); } catch { /* already gone */ } return () => {}; }
+                win = w;
+            } catch { if (done) return () => {}; cleanup(); return null; }
             return cleanup;
         });
     }
