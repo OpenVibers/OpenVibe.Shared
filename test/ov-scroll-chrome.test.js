@@ -30,10 +30,10 @@ const rows = Array.from({ length: 60 }, (_, i) => `<div class="row">Row ${i + 1}
 const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <style>:root{color-scheme:dark;--text-primary:#f0f2f6;--accent:#2dd4bf;--bg-card:#151923}body{margin:0;padding:20px;background:#0b1220;color:#f0f2f6;font:15px system-ui}
 #strip,#plain{display:flex;gap:8px;width:360px;overflow-x:auto;padding:6px 0}.chip{flex:none;padding:8px 14px;border-radius:999px;background:#1e293b;white-space:nowrap}
-#list{display:flex;flex-direction:column;gap:6px;width:320px;height:240px;overflow:auto;margin-top:20px}.row{flex:none;padding:8px;background:#111827}</style>
-<div id="strip" data-ov-scroll="strip">${chips}</div><div id="plain" class="ov-scroll-x">${chips}</div><div id="list" data-ov-scroll="overlay end">${rows}</div>
+#list,#thinlist,#hiddenlist,#apiplain{display:flex;flex-direction:column;gap:6px;width:320px;height:240px;overflow:auto;margin-top:20px}.row{flex:none;padding:8px;background:#111827}</style>
+<div id="strip" data-ov-scroll="strip">${chips}</div><div id="plain" class="ov-scroll-x">${chips}</div><div id="list" data-ov-scroll="overlay end">${rows}</div><div id="thinlist" data-ov-scroll="thin">${rows}</div><div id="hiddenlist" data-ov-scroll="hidden">${rows}</div><div id="apiplain">${rows}</div>
 <script>window.__ev = [];document.getElementById('strip').addEventListener('ovscroll:end', () => window.__ev.push('end'));
-window.__before = { chip: document.querySelector('#strip .chip').getBoundingClientRect().left, row: document.querySelector('#list .row').getBoundingClientRect().top - document.getElementById('list').getBoundingClientRect().top };</script>
+window.__before = { chip: document.querySelector('#strip .chip').getBoundingClientRect().left, row: document.querySelector('#list .row').getBoundingClientRect().top - document.getElementById('list').getBoundingClientRect().top, thinRow: document.querySelector('#thinlist .row').getBoundingClientRect().top - document.getElementById('thinlist').getBoundingClientRect().top };</script>
 <script src="/ov-scroll.js"></script>`;
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
@@ -93,6 +93,19 @@ const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
         await p.evaluate(`OpenVibeScroll.detach(document.getElementById('list'))`);
         const l3 = await p.evaluate(`({ parts: document.querySelectorAll('#list .ovs-rail, #list .ovs-end').length, cls: document.getElementById('list').className })`);
         assert.deepStrictEqual(l3, { parts: 0, cls: '' }, 'detach puts it back');
+        // thin / hidden (chat-overhaul section 4: data-ov-scroll="overlay|thin|hidden"): the native bar themed thin,
+        // or no bar at all - never strip buttons, never an inserted child, the first row unmoved.
+        const m0 = await p.evaluate(`(() => { const t = document.getElementById('thinlist'), hd = document.getElementById('hiddenlist');
+            const info = (el) => { const h = OpenVibeScroll.handleOf(el); return { mode: h ? h.mode : null, thin: el.classList.contains('ovs-thin'), hidden: el.classList.contains('ovs-hidden'), kids: el.querySelectorAll('.ovs-btn, .ovs-rail').length, bar: getComputedStyle(el).scrollbarWidth }; };
+            return { thin: info(t), hidden: info(hd), thinRow: Math.round(t.querySelector('.row').getBoundingClientRect().top - t.getBoundingClientRect().top - window.__before.thinRow) }; })()`);
+        assert.deepStrictEqual(m0, { thin: { mode: 'thin', thin: true, hidden: false, kids: 0, bar: 'thin' }, hidden: { mode: 'hidden', thin: false, hidden: true, kids: 0, bar: 'none' }, thinRow: 0 }, `thin and hidden keep the list plain, styled only: ${JSON.stringify(m0)}`);
+        const m1 = await p.evaluate(`(() => { const el = document.getElementById('apiplain');
+            const h = OpenVibeScroll.attach(el, { mode: 'hidden' }); const mode = h ? h.mode : null; const cls = el.className; h && h.detach();
+            const bad = OpenVibeScroll.attach(el, { mode: 'banana' });
+            return { mode, cls, afterDetach: el.className, bad: bad === null, badCls: el.className }; })()`);
+        assert.deepStrictEqual(m1, { mode: 'hidden', cls: 'ovs-hidden', afterDetach: '', bad: true, badCls: '' }, `attach by mode, and an unknown mode stays a plain scroller: ${JSON.stringify(m1)}`);
+        await p.evaluate(`OpenVibeScroll.detach(document.getElementById('thinlist'))`);
+        assert.strictEqual(await p.evaluate(`document.getElementById('thinlist').className`), '', 'detach takes thin back off');
         assert.deepStrictEqual(errors, []);
         console.log('ov-scroll-chrome: strips page with floating buttons, lists get an overlay thumb that drags and a way to the end; nothing moves');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }

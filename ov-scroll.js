@@ -14,6 +14,11 @@
               content's edge, taking no width; it shows while scrolling or hovered, fades after, grows under the pointer,
               and drags; a press on its rail pages.
      end      (with overlay, data-ov-scroll="overlay end"): a "Jump to the end" button once the list is away from its end.
+     thin     the native bar, themed thin in the page's colours (data-ov-scroll="thin"): no children added, no
+              buttons; the element stays exactly as it was, only its bar wears the theme.
+     hidden   no bar at all (data-ov-scroll="hidden"): the same plain element with the native bar gone, for a
+              rail or list a page scrolls some other way. An unknown mode never attaches - the element stays a
+              plain scroller.
 
    OpenVibeScroll.attach(el, { mode, end }) → handle { update(), detach() }; .scan(root, { strips }) attaches every
    [data-ov-scroll] (and the classes above with strips); .detach(el). Nothing attaches on its own without data-ov-scroll:
@@ -22,7 +27,7 @@
    smooth paging into jumps. Never throws: an element it cannot handle stays a plain scroller. */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-scroll.css': '9c92625dad60' };
+    const CSS_REV = { 'ov-scroll.css': '72ee60639f58' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -56,7 +61,7 @@
 
     // ── strip: a row that scrolls sideways ───────────────────────────────────────
     function strip(el) {
-        el.classList.add('ovs-strip');
+        el.classList.add('ovs-host', 'ovs-strip');
         const mk = (dir) => {
             const b = doc.createElement('button');
             b.type = 'button';
@@ -94,7 +99,7 @@
 
     // ── overlay: a thin thumb over a list's edge ──────────────────────────────────
     function overlay(el, opts) {
-        el.classList.add('ovs-overlay');
+        el.classList.add('ovs-host', 'ovs-overlay');
         if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
         const rail = doc.createElement('div'); rail.className = 'ovs-rail'; rail.setAttribute('aria-hidden', 'true');
         const track = doc.createElement('div'); track.className = 'ovs-track';
@@ -159,15 +164,20 @@
         return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { el.removeEventListener('scroll', moving); clearTimeout(idle); } };
     }
 
+    // ── thin / hidden: the plain element, styled only ───────────────────────────
+    function thin(el) { el.classList.add('ovs-thin'); return { update() {}, parts: [] }; }
+    function hidden(el) { el.classList.add('ovs-hidden'); return { update() {}, parts: [] }; }
+
     function attach(el, options) {
         if (!el || el.nodeType !== 1) return null;
         if (handles.has(el)) return handles.get(el);
         const said = String(el.getAttribute('data-ov-scroll') || '');
-        const opts = Object.assign({ mode: /overlay/.test(said) ? 'overlay' : 'strip', end: /\bend\b/.test(said) }, options || {});
+        const mode = /\boverlay\b/.test(said) ? 'overlay' : /\bthin\b/.test(said) ? 'thin' : /\bhidden\b/.test(said) ? 'hidden' : 'strip';
+        const opts = Object.assign({ mode, end: /\bend\b/.test(said) }, options || {});
+        if (!['strip', 'overlay', 'thin', 'hidden'].includes(opts.mode)) return null;
         try {
             styles();
-            el.classList.add('ovs-host');
-            const part = opts.mode === 'overlay' ? overlay(el, opts) : strip(el);
+            const part = opts.mode === 'overlay' ? overlay(el, opts) : opts.mode === 'thin' ? thin(el) : opts.mode === 'hidden' ? hidden(el) : strip(el);
             let queued = 0;
             const update = () => { if (queued) return; queued = raf(() => { queued = 0; part.update(); }); };
             el.addEventListener('scroll', update, { passive: true });
@@ -184,7 +194,7 @@
                     if (mo) mo.disconnect();
                     if (typeof part.stop === 'function') part.stop();
                     part.parts.forEach((p) => p && p.remove());
-                    el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
+                    el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-thin', 'ovs-hidden', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
                     handles.delete(el);
                 },
             };

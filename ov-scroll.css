@@ -1,5 +1,11 @@
 /* openvibe-shared/ov-scroll.css — the look ov-scroll.js uses, loaded beside it so a strict style-src shows it. */
 .ovs-host{scrollbar-width:none}.ovs-host::-webkit-scrollbar{display:none}
+.ovs-hidden{scrollbar-width:none}.ovs-hidden::-webkit-scrollbar{display:none}
+.ovs-thin{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text-primary,#e6edf7) 34%,transparent) transparent}
+.ovs-thin::-webkit-scrollbar{width:6px;height:6px}
+.ovs-thin::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text-primary,#e6edf7) 34%,transparent);border-radius:999px}
+.ovs-thin::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--accent,#60a5fa) 70%,var(--text-primary,#e6edf7))}
+.ovs-thin::-webkit-scrollbar-track{background:transparent}
 .ovs-btn{position:sticky;z-index:3;flex:none;align-self:center;display:grid;place-items:center;width:34px;height:34px;margin:0;padding:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--text-primary,#e6edf7) 16%,transparent);background:color-mix(in srgb,var(--bg-card,var(--bg-secondary,#111827)) 88%,transparent);color:var(--text-primary,#e6edf7);box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s,background .15s;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .ovs-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .ovs-btn:hover{background:color-mix(in srgb,var(--accent,#60a5fa) 22%,var(--bg-card,#111827));border-color:color-mix(in srgb,var(--accent,#60a5fa) 55%,transparent)}
