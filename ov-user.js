@@ -497,6 +497,10 @@
         if (slot) { root.OVUserCardSlot = null; try { slot.close(); } catch { /* already gone */ } }
         // review 7 of #904: the number is taken after the holder closed, so an open set off by its focus restoration is stale too
         nextOpen();
+        // review 10 of #904: a synchronous open that its focus restoration started may already hold the slot (a native
+        // dialog opens at once): anything holding it with an older number than the close's goes too
+        const late = root.OVUserCardSlot;
+        if (late && late.seq < root.OVUserOpenSeq) { root.OVUserCardSlot = null; try { late.close(); } catch { /* already gone */ } }
     }
     return { card, bind, show, register, close };
 });

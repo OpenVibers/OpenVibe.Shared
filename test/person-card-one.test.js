@@ -215,6 +215,17 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.strictEqual(globalThis.OVUserCardSlot, null, 'and nothing holds the slot');
     globalThis.OVWindow = realWin9;
 
+    // Review 10 of #904: an open that the old card's focus restoration starts synchronously (a native dialog claims the slot
+    // at once) is closed by the same close().
+    let bClosed = false;
+    globalThis.OVUserCardSlot = { seq: 0, close: () => {
+        globalThis.OVUserOpenSeq = (globalThis.OVUserOpenSeq || 0) + 1;
+        globalThis.OVUserCardSlot = { seq: globalThis.OVUserOpenSeq, close: () => { bClosed = true; } };
+    } };
+    OVUser.close();
+    assert.ok(bClosed, 'the card claimed during the close was closed too');
+    assert.strictEqual(globalThis.OVUserCardSlot, null);
+
     // The old API opens the one card.
     const shows = [];
     globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };
