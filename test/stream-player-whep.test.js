@@ -162,6 +162,180 @@ function rig({ status = 201, location = 'https://live.example/whep/agent/ags_1/r
         await pause();
     }
 
+    // A successful POST that resolves after cancellation still releases its Location once with a bounded DELETE.
+    {
+        const r = rig();
+        const held = deferred();
+        const originalFetch = r.doc.defaultView.fetch;
+        r.doc.defaultView.fetch = (url, opts) => {
+            r.calls.push({ url, opts });
+            if (opts.method === 'DELETE') return Promise.resolve({ ok: true, status: 204 });
+            return held.promise;
+        };
+        const ac = new AbortController();
+        const ctl = P.play(r.box, [offer({ url: 'https://live.example/whep/agent/ags_late' })], { env, signal: ac.signal, startTimeoutMs: 1000 });
+        await pause();
+        assert.ok(r.calls.some((c) => c.opts.method === 'POST'), 'the offer POST started');
+        ac.abort();
+        assert.strictEqual(await ctl.ready, null, 'cancelled before the POST resolves');
+        assert.strictEqual(r.pcs[0].closed, true);
+        assert.ok(r.videos[0].removed);
+        assert.strictEqual(r.calls.filter((c) => c.opts.method === 'DELETE').length, 0, 'no resource is known yet');
+        held.resolve({
+            ok: true, status: 201,
+            headers: { get: (k) => k.toLowerCase() === 'location' ? 'https://live.example/whep/agent/ags_late/res_late' : null },
+            text: async () => 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n',
+        });
+        await pause(); await pause();
+        const dels = r.calls.filter((c) => c.opts.method === 'DELETE');
+        assert.strictEqual(dels.length, 1, 'the late successful response releases its Location exactly once');
+        assert.strictEqual(dels[0].url, 'https://live.example/whep/agent/ags_late/res_late');
+        assert.strictEqual(dels[0].opts.credentials, 'omit');
+        assert.ok(dels[0].opts.signal, 'the late DELETE is bounded with an abort signal');
+        await pause();
+        assert.strictEqual(r.calls.filter((c) => c.opts.method === 'DELETE').length, 1, 'no double release');
+        r.doc.defaultView.fetch = originalFetch;
+    }
+
+    // Response.body reader answers within the cap decode and apply; an oversized streamed body stops at the cap.
+    {
+        const r = rig();
+        const originalFetch = r.doc.defaultView.fetch;
+        r.doc.defaultView.fetch = (url, opts) => {
+            r.calls.push({ url, opts });
+            if (opts.method === 'DELETE') return Promise.resolve({ ok: true, status: 204 });
+            const bytes = new TextEncoder().encode('v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n');
+            let sent = false;
+            return Promise.resolve({
+                ok: true, status: 201,
+                headers: { get: (k) => k.toLowerCase() === 'location' ? '/whep/agent/ags_stream/res_ok' : null },
+                body: {
+                    getReader() {
+                        return {
+                            async read() { if (sent) return { done: true }; sent = true; return { done: false, value: bytes }; },
+                            releaseLock() {},
+                        };
+                    },
+                },
+            });
+        };
+        const ctl = P.play(r.box, [offer({ url: 'https://live.example/whep/agent/ags_stream' })], { env, startTimeoutMs: 1000 });
+        await pause();
+        r.videos[0].emit('loadeddata');
+        await ctl.ready;
+        assert.deepStrictEqual(r.pcs[0].remoteDescription, { type: 'answer', sdp: 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n' });
+        ctl.stop(); await pause();
+        assert.ok(r.calls.some((c) => c.opts.method === 'DELETE' && c.url === 'https://live.example/whep/agent/ags_stream/res_ok'));
+        r.doc.defaultView.fetch = originalFetch;
+    }
+    {
+        const r = rig();
+        const originalFetch = r.doc.defaultView.fetch;
+        let reads = 0, cancels = 0;
+        const chunk = new Uint8Array(64 * 1024).fill(120);
+        r.doc.defaultView.fetch = (url, opts) => {
+            r.calls.push({ url, opts });
+            if (opts.method === 'DELETE') return Promise.resolve({ ok: true, status: 204 });
+            return Promise.resolve({
+                ok: true, status: 201,
+                headers: { get: (k) => k.toLowerCase() === 'location' ? 'https://live.example/whep/agent/ags_big_stream/res_big' : null },
+                body: {
+                    getReader() {
+                        return {
+                            read() { reads++; return Promise.resolve({ done: false, value: chunk }); },
+                            cancel() { cancels++; return Promise.resolve(); },
+                            releaseLock() {},
+                        };
+                    },
+                },
+                text: async () => 'v=0\r\n',
+            });
+        };
+        const ctl = P.play(r.box, [offer({ url: 'https://live.example/whep/agent/ags_big_stream' })], { env, startTimeoutMs: 500 });
+        assert.strictEqual(await ctl.ready, null, 'an oversized streamed SDP fails the offer');
+        await pause();
+        assert.ok(reads >= 1 && reads <= 6, `the body reader stops after the byte cap (${reads} chunks read)`);
+        assert.ok(cancels >= 1, 'the oversized body reader is cancelled');
+        assert.strictEqual(r.pcs[0].closed, true);
+        assert.ok(r.videos[0].removed);
+        const dels = r.calls.filter((c) => c.opts.method === 'DELETE');
+        assert.strictEqual(dels.length, 1);
+        assert.strictEqual(dels[0].url, 'https://live.example/whep/agent/ags_big_stream/res_big');
+        assert.ok(dels[0].opts.signal, 'cleanup DELETE is bounded');
+        r.doc.defaultView.fetch = originalFetch;
+    }
+    {
+        const r = rig();
+        const originalFetch = r.doc.defaultView.fetch;
+        let cancelCalls = 0;
+        r.doc.defaultView.fetch = (url, opts) => {
+            r.calls.push({ url, opts });
+            if (opts.method === 'DELETE') return Promise.resolve({ ok: true, status: 204 });
+            return Promise.resolve({
+                ok: true, status: 201,
+                headers: {
+                    get: (k) => {
+                        if (k.toLowerCase() === 'location') return 'https://live.example/whep/agent/ags_big_length/res_big';
+                        if (k.toLowerCase() === 'content-length') return String(512 * 1024);
+                        return null;
+                    },
+                },
+                body: { cancel() { cancelCalls++; return Promise.resolve(); } },
+                text: async () => 'v=0\r\n',
+            });
+        };
+        const errs = [];
+        const ctl = P.play(r.box, [offer({ url: 'https://live.example/whep/agent/ags_big_length' })], {
+            env, startTimeoutMs: 500, onError: (e) => errs.push(e.code),
+        });
+        assert.strictEqual(await ctl.ready, null, 'an oversized Content-Length SDP fails the offer');
+        await pause();
+        assert.ok(cancelCalls >= 1, 'the oversized response body is cancelled');
+        assert.strictEqual(r.pcs[0].closed, true);
+        assert.ok(r.videos[0].removed);
+        const dels = r.calls.filter((c) => c.opts.method === 'DELETE');
+        assert.strictEqual(dels.length, 1, 'the Location allocated with the oversized answer is released');
+        assert.strictEqual(dels[0].url, 'https://live.example/whep/agent/ags_big_length/res_big');
+        assert.ok(dels[0].opts.signal, 'cleanup DELETE is bounded');
+        assert.ok(errs.includes('tech_failed'), 'the offer failed');
+        r.doc.defaultView.fetch = originalFetch;
+    }
+
+    // A hanging DELETE is bounded: its request signal aborts at the teardown timeout.
+    {
+        const r = rig();
+        const originalFetch = r.doc.defaultView.fetch;
+        let deleteCall = null;
+        r.doc.defaultView.fetch = (url, opts) => {
+            r.calls.push({ url, opts });
+            if (opts.method === 'DELETE') {
+                deleteCall = { url, opts };
+                return new Promise(() => {});
+            }
+            return originalFetch(url, opts);
+        };
+        const ctl = P.play(r.box, [offer({ url: 'https://live.example/whep/agent/ags_delete_bound' })], { env, startTimeoutMs: 1000 });
+        await pause();
+        r.videos[0].emit('loadeddata');
+        await ctl.ready;
+        const realSetTimeout = global.setTimeout, realClearTimeout = global.clearTimeout;
+        let timer = null;
+        global.setTimeout = (fn, ms) => { timer = { fn, ms }; return { id: 'teardown', unref() {} }; };
+        global.clearTimeout = () => {};
+        try { ctl.stop(); } finally {
+            global.setTimeout = realSetTimeout;
+            global.clearTimeout = realClearTimeout;
+        }
+        await pause();
+        assert.ok(deleteCall, 'stop sent the DELETE');
+        assert.ok(deleteCall.opts.signal, 'DELETE carries an abort signal');
+        assert.strictEqual(deleteCall.opts.signal.aborted, false);
+        assert.ok(timer && Number.isFinite(timer.ms) && timer.ms > 0 && timer.ms <= 10000, `DELETE has a finite timeout (${timer && timer.ms})`);
+        timer.fn();
+        assert.strictEqual(deleteCall.opts.signal.aborted, true, 'a hanging DELETE is aborted at the timeout');
+        r.doc.defaultView.fetch = originalFetch;
+    }
+
     assert.strictEqual(P.pick([offer()], { env }).length, 1, 'the other healthy offer URL is unaffected');
-    console.log('stream-player-whep: direct HTTPS WHEP negotiation, track attach, Location DELETE, fallback and cancellation');
+    console.log('stream-player-whep: direct HTTPS WHEP negotiation, track attach, Location DELETE, fallback, cancellation, late Location and oversized SDP bounds');
 })().catch((e) => { console.error(e); process.exit(1); });
