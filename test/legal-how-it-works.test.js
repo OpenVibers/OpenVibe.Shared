@@ -43,6 +43,12 @@ assert.match(html, /Folding@home/);
 assert.match(html, /Seven things to know/);
 assert.match(html, /ov-how-check-item/);
 assert.match(html, /Read the code:/);
+// plan-ai-activity-1217 item 16: Network's How OpenVibe works links the published AI activity page;
+// other sites' copies of this shared page do not (the /ai page is Network's).
+const networkHtml = legal.page('how-it-works', { id: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' });
+assert.match(networkHtml, /href="https:\/\/openvibe\.network\/ai">AI at work<\/a>/, 'network page links AI at work');
+assert.match(networkHtml, /published anonymous aggregates one completed hour at a time/);
+assert.doesNotMatch(html, /openvibe\.network\/ai/, 'non-network pages do not carry the /ai link');
 // Keep the privacy qualifiers next to the claims. A linked path on whole /main is not evidence for these.
 assert.match(text, /composer camera.*dictate a message.*speak a search.*talk to Vibe.*short recording to OpenVibe for transcription/);
 assert.match(text, /named sandbox.*tools and sign-ins you choose to save.*person who operates that computer could still look inside/);
