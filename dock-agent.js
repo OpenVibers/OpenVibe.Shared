@@ -71,6 +71,9 @@
         const frameBase = String(o.frameBase || 'https://openvibe.network/api/frame').replace(/\/+$/, '');
         const endpoint = (path) => (direct ? direct + path : frameBase + path.replace(/^\/api\/v1\/me\/agent-view/, '/agent-view'));
         let gone = false, timer = 0, busy = false, agent = null, frameUrl = null, lastFrame = '';
+        // Wipe confirmation, bound to the stream the button was painted for: requested on click,
+        // completed only when the view reports a wiped_at past the one on screen at press time.
+        let wipeFor = null, wipeState = null, wipeBefore = null, wipeError = '';
         container.innerHTML = '';
         container.classList.add('ovda');
         const stage = h('div', 'ovda-stage');
@@ -168,6 +171,9 @@
             if (live && agent.viewers > 0) bits.push(`${agent.viewers} watching`);
             if (agent.paused) bits.push(agent.paused_by ? `Paused by @${agent.paused_by}` : 'Paused');
             if (live && agent.curtain && agent.curtain.up) bits.push('Private screen');
+            if (wipeFor === agent.id && wipeState === 'requested') bits.push('Wipe requested…');
+            else if (wipeFor === agent.id && wipeState === 'completed') bits.push('Sandbox wiped');
+            else if (wipeFor === agent.id && wipeState === 'failed') bits.push('Wipe not confirmed');
             bits.push(`worked ${mins(agent.worked_seconds)}`);
             meta.textContent = bits.join(' · ');
 
@@ -210,8 +216,22 @@
                 const b = h('button', null);
                 b.type = 'button';
                 b.dataset.act = 'wipe';
-                b.innerHTML = `${svg(G.wipe)}Wipe`;
-                b.title = 'Stop the chat-plays run now and reset its sandbox';
+                b.dataset.stream = String(agent.id || '');
+                if (wipeFor === agent.id && wipeState === 'requested') {
+                    b.disabled = true;
+                    b.innerHTML = `${svg(G.wipe)}Wiping…`;
+                    b.title = 'Wipe requested — waiting for the sandbox reset to confirm';
+                } else if (wipeFor === agent.id && wipeState === 'completed') {
+                    b.disabled = true;
+                    b.innerHTML = `${svg(G.wipe)}Wiped`;
+                    b.title = 'The sandbox reset is confirmed';
+                } else if (wipeFor === agent.id && wipeState === 'failed') {
+                    b.innerHTML = `${svg(G.wipe)}Wipe retry`;
+                    b.title = wipeError || 'The wipe was not confirmed. Try again.';
+                } else {
+                    b.innerHTML = `${svg(G.wipe)}Wipe`;
+                    b.title = 'Stop the chat-plays run now and reset its sandbox';
+                }
                 acts.append(b);
             }
             // 4.154.0: Float puts the agent's screen in a floating card (overlay.js) that stays on screen as the person
@@ -275,6 +295,54 @@
             if (agent && agent.state !== 'ended') schedule();
         }
 
+        async function wipe(btn) {
+            const stream = btn && btn.dataset ? String(btn.dataset.stream || '') : '';
+            // Bound to the displayed stream: if the view has moved on (another run selected, ended, or
+            // no longer chatplays), wipe nothing — repainting for the current stream is the safe answer.
+            if (!agent || !stream || String(agent.id || '') !== stream || agent.state !== 'live' || agent.mode !== 'chatplays') {
+                paint();
+                return;
+            }
+            wipeFor = stream;
+            wipeState = 'requested';
+            wipeError = '';
+            wipeBefore = agent.wiped_at || null;
+            paint();
+            try {
+                const doc = await api('/api/v1/me/agent-view/wipe', { method: 'POST', json: true, body: { stream_id: stream } });
+                if (doc && doc.agent) agent = doc.agent;
+            } catch (e) {
+                wipeState = 'failed';
+                wipeError = (e && e.message) || 'That did not work. Try again.';
+                paint();
+                return;
+            }
+            // Requested is not done: Live records the request; the reset is done only when the view
+            // reports a wiped_at past the one on screen when the button was pressed. Poll for exactly that.
+            const deadline = Date.now() + 20000;
+            paint();
+            while (!gone && Date.now() < deadline) {
+                if (agent && String(agent.id || '') === stream && agent.wiped_at && agent.wiped_at !== wipeBefore) {
+                    wipeState = 'completed';
+                    paint();
+                    schedule();
+                    return;
+                }
+                await new Promise((ok) => setTimeout(ok, 1500));
+                if (gone) return;
+                try {
+                    const doc = await api('/api/v1/me/agent-view');
+                    if (doc && doc.agent) agent = doc.agent;
+                } catch { /* keep polling until the deadline */ }
+                paint();
+            }
+            if (wipeFor === stream && wipeState === 'requested') {
+                wipeState = 'failed';
+                wipeError = 'The wipe was requested but the sandbox reset never confirmed.';
+                paint();
+            }
+        }
+
         acts.addEventListener('click', (e) => {
             const b = e.target.closest('button[data-act]');
             if (!b) return;
@@ -282,7 +350,7 @@
             else if (b.dataset.act === 'curtain') control('curtain', b);
             else if (b.dataset.act === 'mute') control('mute', b, { muted: !(agent && agent.voice_muted) });
             else if (b.dataset.act === 'end') control('end', b);
-            else if (b.dataset.act === 'wipe') control('wipe', b);
+            else if (b.dataset.act === 'wipe') wipe(b);
             else if (b.dataset.act === 'float') floatIt(b);
         });
 

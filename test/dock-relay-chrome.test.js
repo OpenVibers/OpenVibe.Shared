@@ -24,7 +24,8 @@ const ROOT = path.join(__dirname, '..');
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
 const AGENT = { id: 'ags_01JAB2C3D4E5F6G7H8J9K0MNPQ', state: 'ended', title: 'Ship it', task: null, last_frame_url: 'https://openvibe.codes/api/v1/me/agent-view/frame' };
 let agentDoc = AGENT;
-const AGENT_LIVE = { ...AGENT, state: 'live', mode: 'chatplays', last_frame_url: null, embed_url: 'https://openvibe.live/embed/agent/ags_01JAB2C3D4E5F6G7H8J9K0MNPQ?vt=wvt_testticket' };
+const AGENT_LIVE = { ...AGENT, state: 'live', mode: 'chatplays', last_frame_url: null, embed_url: null, page_url: null };
+const AGENT_LIVE_B = { ...AGENT_LIVE, id: 'ags_01JAB2C3D4E5F6G7H8J9K0MNP' };
 const ACTOR = { id: 'act_1', enabled: true, name: 'Juniper', status: 'resting', brain: 'Auto', caps: {}, now: { cost_today: 0 }, asks: [] };
 const TIMELINE = { now: null, needs_you: [], entries: [], next_cursor: null, counts: {} };
 const calls = [];
@@ -35,7 +36,7 @@ const page = (signedIn) => `<!doctype html><html lang="en"><head><meta charset="
 <script src="/dock-agent.js"></script><script src="/dock-timeline.js"></script><script src="/dock-actor.js"></script>
 <script>
 const token = ${signedIn ? "async () => 'tok-1'" : 'null'};
-OpenVibeDockAgent.mount(document.getElementById('a'), { token, frameBase: '/api/frame', active: () => true });
+window.__da = OpenVibeDockAgent.mount(document.getElementById('a'), { token, ...(new URLSearchParams(location.search).get('direct') ? { base: location.origin } : { frameBase: '/api/frame' }), active: () => true });
 OpenVibeDockTimeline.mount(document.getElementById('t'), { token, frameBase: '/api/frame', active: () => true });
 OpenVibeDockActor.mount(document.getElementById('c'), { token, frameBase: '/api/frame', active: () => true });
 </script></body></html>`;
@@ -59,7 +60,16 @@ const server = http.createServer((req, res) => {
             res.writeHead(200, { 'content-type': 'image/jpeg' });
             return res.end(JPEG);
         }
-        if (/^\/api\/frame\/agent-view\/(pause|curtain|mute|end|wipe)$/.test(u.pathname)) {
+        if (/^\/api\/frame\/agent-view\/(pause|curtain|mute|end)$/.test(u.pathname)) {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            return res.end(JSON.stringify({ agent: agentDoc }));
+        }
+        if (u.pathname === '/api/v1/me/agent-view') {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            return res.end(JSON.stringify({ agent: agentDoc }));
+        }
+        if (u.pathname === '/api/v1/me/agent-view/wipe') {
+            agentDoc = { ...agentDoc, wiped_at: new Date().toISOString() };
             res.writeHead(200, { 'content-type': 'application/json' });
             return res.end(JSON.stringify({ agent: agentDoc }));
         }
@@ -121,15 +131,45 @@ const wait = async (pg, expr, ms = 4000) => {
         assert.ok(timeline, 'the timeline was asked');
         assert.ok(await pg.evaluate(`document.querySelector('.ovda-still') && document.querySelector('.ovda-still').src.startsWith('blob:')`), 'the still shows as the person\'s own picture');
 
-        // Wipe (item 31 parity): a live chatplays stream carries a Wipe button that posts through the
-        // relay to Codes' agent-view wipe; a watch-mode stream does not.
+        // Wipe (item 31 parity): bound to the displayed stream, asking through the path the page has.
+        // Through Network's relay there is no wipe route today (Network relays pause/curtain/mute/end
+        // only), so the honest outcome there is a visible failure, never a silent pretend-success.
+        // Direct to Codes (Codes' own pages), the wipe posts and completes when wiped_at advances.
         agentDoc = AGENT_LIVE;
         await pg.goto(`${base}/`, { maxMs: 8000 });
         assert.ok(await wait(pg, `document.querySelector('button[data-act="wipe"]')`, 8000), 'the Wipe button shows for a live chatplays stream');
+        assert.strictEqual(await pg.evaluate(`document.querySelector('button[data-act="wipe"]').dataset.stream`), AGENT_LIVE.id, 'the button is bound to the displayed stream');
+        const beforeWipe = calls.length;
         await pg.evaluate(`document.querySelector('button[data-act="wipe"]').click()`);
-        await wait(pg, `document.querySelectorAll('button[data-act="wipe"]').length === 0 || document.querySelector('button[data-act="wipe"]').disabled`, 4000).catch(() => {});
-        await new Promise((ok) => setTimeout(ok, 400));
-        assert.ok(calls.some((c) => c.method === 'POST' && c.url === '/api/frame/agent-view/wipe'), 'Wipe posts through the relay');
+        assert.ok(await wait(pg, `document.querySelector('button[data-act="wipe"]') && document.querySelector('button[data-act="wipe"]').textContent.includes('retry')`, 8000),
+            'through the Network relay (no wipe route) the failure is shown, not hidden');
+        assert.ok(calls.slice(beforeWipe).some((c) => c.method === 'POST' && c.url === '/api/frame/agent-view/wipe'), 'the wipe was attempted through the relay');
+        assert.strictEqual(calls.slice(beforeWipe).find((c) => c.method === 'POST' && c.url === '/api/frame/agent-view/wipe').body.stream_id, AGENT_LIVE.id, 'the post names the displayed stream');
+
+        // Direct to Codes: requested, then completed when the confirmation stamp advances.
+        const direct = await h.openPage(browser, context, { width: 390, height: 800 });
+        agentDoc = AGENT_LIVE;
+        await direct.goto(`${base}/?direct=1`, { maxMs: 8000 });
+        assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]')`, 8000), 'the Wipe button shows on the direct path too');
+        await direct.evaluate(`document.querySelector('button[data-act="wipe"]').click()`);
+        assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]') && document.querySelector('button[data-act="wipe"]').textContent.includes('Wiped')`, 8000),
+            'direct to Codes the wipe completes visibly once wiped_at advances');
+        assert.ok(await direct.evaluate(`[...document.querySelectorAll('.ovda-meta')].map((n) => n.textContent).join(' ').includes('Sandbox wiped')`), 'the meta line says the sandbox was wiped');
+        const wipePost = calls.filter((c) => c.method === 'POST' && c.url === '/api/v1/me/agent-view/wipe').pop();
+        assert.ok(wipePost && wipePost.body.stream_id === AGENT_LIVE.id, 'the direct wipe named the displayed stream');
+
+        // Binding: once the view moves to another run (or leaves chatplays), no wipe goes out for the old one.
+        const beforeBind = calls.filter((c) => c.method === 'POST' && c.url.includes('wipe')).length;
+        agentDoc = { ...AGENT_LIVE_B, wiped_at: null };
+        await direct.evaluate(`window.__da.refresh()`);
+        assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]') && document.querySelector('button[data-act="wipe"]').dataset.stream === '${AGENT_LIVE_B.id}'`, 8000),
+            'after the view moves, the button belongs to the new stream');
+        agentDoc = { ...AGENT_LIVE_B, mode: 'watch', wiped_at: null };
+        await direct.evaluate(`window.__da.refresh()`);
+        assert.ok(await wait(direct, `document.querySelector('button[data-act="pause"]') && !document.querySelector('button[data-act="wipe"]')`, 8000),
+            'leaving chatplays removes the Wipe button');
+        assert.strictEqual(calls.filter((c) => c.method === 'POST' && c.url.includes('wipe')).length, beforeBind, 'no wipe was posted for a stream that was no longer displayed');
+
         agentDoc = { ...AGENT_LIVE, mode: 'watch' };
         await pg.goto(`${base}/`, { maxMs: 8000 });
         assert.ok(await wait(pg, `document.querySelector('button[data-act="pause"]')`, 8000), 'the watch stream paints its controls');
