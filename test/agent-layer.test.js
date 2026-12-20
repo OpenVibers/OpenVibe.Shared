@@ -26,6 +26,17 @@ app.use((err, req, res, next) => res.status(500).send(err.message));
         assert.match(m.headers.get('content-type'), /^application\/json/);
         assert.equal(m.headers.get('cache-control'), 'public, max-age=3600');
         assert.deepEqual(await m.json(), manifest);
+        const cat = await fetch(base + '/.well-known/api-catalog');
+        assert.match(cat.headers.get('content-type'), /^application\/linkset\+json/);
+        assert.equal(cat.headers.get('cache-control'), 'public, max-age=3600');
+        assert.deepEqual(await cat.json(), { linkset: [{
+            anchor: 'https://example.com/',
+            'service-desc': [{ href: 'https://example.com/openapi.json', type: 'application/vnd.oai.openapi+json', title: 'Example API' }],
+            'service-doc': [{ href: 'https://example.com/docs', type: 'text/html', title: 'Documentation' }],
+            self: [{ href: 'https://example.com/', type: 'text/html' }],
+        }] }, 'the catalog links only what the descriptor really serves');
+        assert.equal(agent.apiCatalog({ home: 'https://x.example/', name: 'X' }).linkset[0]['service-desc'], undefined, 'no openapi in the descriptor, no dead service-desc link');
+        assert.equal(agent.apiCatalog({ home: 'https://x.example/', name: 'X', status: '/status' }).linkset[0].status[0].href, 'https://x.example/status', 'a status page joins the catalog only when the descriptor has one');
         // 4.371.0: the page itself has a tag too, its own, and a second visit to an unchanged page costs nothing.
         const page = await fetch(base + '/guide', { headers: { accept: 'text/html' } });
         assert.match(page.headers.get('content-type'), /^text\/html/);

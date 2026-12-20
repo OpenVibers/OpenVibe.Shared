@@ -33,6 +33,19 @@ function agentManifest(descriptor = {}, overrides = {}) {
     };
 }
 
+// RFC 9727 API Catalog (plan-agent-web item 05): a linkset over what the descriptor really serves —
+// a relation is present only when its target is, so the catalog never links to a dead endpoint.
+function apiCatalog(descriptor = {}) {
+    const m = agentManifest(descriptor);
+    const entry = {};
+    if (m.home) entry.anchor = m.home;
+    if (m.openapi) entry['service-desc'] = [{ href: m.openapi, type: 'application/vnd.oai.openapi+json', title: `${m.name || 'OpenVibe'} API` }];
+    if (m.docs) entry['service-doc'] = [{ href: m.docs, type: 'text/html', title: 'Documentation' }];
+    if (descriptor.status) entry.status = [{ href: m.home ? new URL(descriptor.status, m.home).href : descriptor.status, type: 'text/html', title: 'Status' }];
+    if (m.home) entry.self = [{ href: m.home, type: 'text/html' }];
+    return { linkset: [entry] };
+}
+
 function linkHeaderTags(canonical, llms = '/llms.txt') {
     const twin = twinUrl(canonical);
     // URL encoding keeps arbitrary caller input out of HTTP header syntax.
@@ -234,6 +247,12 @@ function mount(app, { descriptor = {}, render, auto = true }) {
             res.setHeader('Access-Control-Allow-Origin', '*');
             return res.end(req.method === 'HEAD' ? undefined : mcpCard);
         }
+        if (url.pathname === '/.well-known/api-catalog') {
+            res.setHeader('Content-Type', 'application/linkset+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(apiCatalog(descriptor)));
+        }
         if (url.pathname === '/.well-known/agent.json') {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -302,4 +321,4 @@ function mount(app, { descriptor = {}, render, auto = true }) {
 /** May this path have a Markdown twin at all? One list for the layer and for llms.txt (seo.js), which must not name one that is never made. */
 const mayHaveTwin = (path) => !NO_TWIN.test(path);
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL };
+module.exports = { mount, publicPage, answersItself, agentManifest, apiCatalog, markdownTwin, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL };
