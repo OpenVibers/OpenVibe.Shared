@@ -59,15 +59,36 @@ function headerPresent(headers, name) {
 
 function headerValue(headers, name) {
     if (!headers) return '';
-    if (typeof headers.get === 'function') return String(headers.get(name) || '');
+    // Header values are signed as transmitted: fetch strips leading/trailing optional whitespace.
+    if (typeof headers.get === 'function') return String(headers.get(name) || '').trim();
     const key = Object.keys(headers).find((k) => k.toLowerCase() === name);
-    return key ? String(headers[key] || '') : '';
+    return key ? String(headers[key] || '').trim() : '';
+}
+
+/** The headers as the request goes out: Fetch adds an automatic Content-Type for a string body
+ *  when none was set, and that transmitted header is part of what gets signed and verified. */
+function transmittedHeaders(headers, body) {
+    const base = headers || {};
+    if (typeof body === 'string' && body.length && !headerPresent(base, 'content-type')) {
+        if (typeof base.get === 'function') {
+            const merged = {};
+            base.forEach((v, k) => { merged[k] = v; });
+            merged['content-type'] = 'text/plain;charset=UTF-8';
+            return merged;
+        }
+        return { ...base, 'content-type': 'text/plain;charset=UTF-8' };
+    }
+    return base;
 }
 
 /** The target-uri as both sides canonize it: URL-parsed when absolute (Fetch normalization converges). */
 function canonicalTarget(url) {
     const raw = String(url == null ? '' : url);
-    try { return new URL(raw).href; } catch { return raw; }
+    try {
+        const u = new URL(raw);
+        u.hash = ''; // a fragment is never transmitted; the signed target excludes it
+        return u.href;
+    } catch { return raw.split('#')[0]; }
 }
 
 function signedComponents(headers) {
@@ -75,7 +96,8 @@ function signedComponents(headers) {
 }
 
 function signatureParams({ components, keyId, created, expires }) {
-    return `(${components.map((c) => `"${c}"`).join(' ')});keyid="${keyId}";alg="ed25519";created=${created};expires=${expires}`;
+    const quoted = String(keyId).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return `(${components.map((c) => `"${c}"`).join(' ')});keyid="${quoted}";alg="ed25519";created=${created};expires=${expires}`;
 }
 
 function signatureBase(input) {
@@ -88,8 +110,9 @@ function signatureBase(input) {
     }
     if (!components) components = signedComponents(headers);
     const lines = [
-        // RFC 9421 canonicalizes the method to lowercase; independent implementations sign that form.
-        `"@method": ${String(method || 'GET').toLowerCase()}`,
+        // RFC 9421 §2.2.1: the @method derived value is the method token as sent (uppercase verbs
+        // sign uppercase); independent implementations sign that form.
+        `"@method": ${String(method || 'GET').toUpperCase()}`,
         `"@target-uri": ${canonicalTarget(url)}`,
     ];
     if (components.includes('content-type')) lines.push(`"content-type": ${headerValue(headers, 'content-type')}`);
@@ -104,15 +127,16 @@ function signatureBase(input) {
  */
 function signRequest(input) {
     try {
-        const { method = 'GET', url, headers = {}, keyId, privateKey, now = Date.now(), ttlSeconds = DEFAULT_TTL_SECONDS } = input || {};
+        const { method = 'GET', url, headers = {}, body = null, keyId, privateKey, now = Date.now(), ttlSeconds = DEFAULT_TTL_SECONDS } = input || {};
         if (!url || !keyId || !privateKey) return null;
         const key = privateKey && typeof privateKey === 'object' && typeof privateKey.export === 'function'
             ? privateKey : crypto.createPrivateKey({ key: privateKey, format: 'jwk' });
         const created = Math.floor(now / 1000);
         const expires = created + Math.max(1, Math.floor(ttlSeconds));
-        const components = signedComponents(headers);
+        const sent = transmittedHeaders(headers, body);
+        const components = signedComponents(sent);
         const params = signatureParams({ components, keyId, created, expires });
-        const base = signatureBase({ method, url, headers, components, params });
+        const base = signatureBase({ method, url, headers: sent, components, params });
         const signature = crypto.sign(null, Buffer.from(base, 'utf8'), key).toString('base64');
         return {
             'Signature-Agent': `agent="${keyId}"`,
@@ -124,50 +148,156 @@ function signRequest(input) {
     }
 }
 
+
+/**
+ * Minimal RFC 8941 Structured Fields dictionary parser, just deep enough for Signature-Input /
+ * Signature: quoted strings with escapes, byte sequences, numbers, tokens, inner lists, and
+ * parameters in any order — a quoted keyid carrying ';' or '=' must not break the parse.
+ * Returns a Map name -> { value, inner, params: Map }, or null when malformed.
+ */
+function parseSFDict(text) {
+    const src = String(text || '');
+    let i = 0;
+    const out = new Map();
+    const skipWs = () => { while (src[i] === ' ' || src[i] === '\t') i++; };
+    const parseToken = () => {
+        const m = /^[A-Za-z*][A-Za-z0-9!#$%&'*+\-.^_`|~]*/.exec(src.slice(i));
+        if (!m) return null;
+        i += m[0].length;
+        return m[0];
+    };
+    const parseString = () => {
+        if (src[i] !== '"') return null;
+        i++;
+        let outStr = '';
+        while (i < src.length) {
+            const c = src[i++];
+            if (c === '"') return outStr;
+            if (c === '\\') {
+                const n = src[i++];
+                if (n !== '\\' && n !== '"') return null;
+                outStr += n;
+            } else outStr += c;
+        }
+        return null;
+    };
+    const parseValue = () => {
+        if (src[i] === '"') return { kind: 'string', value: parseString() };
+        if (src[i] === ':') {
+            const end = src.indexOf(':', i + 1);
+            if (end < 0) return null;
+            const b64 = src.slice(i + 1, end);
+            i = end + 1;
+            return /^[A-Za-z0-9+/=]*$/.test(b64) ? { kind: 'bytes', value: b64 } : null;
+        }
+        if (src[i] === '(') {
+            i++;
+            const items = [];
+            for (;;) {
+                skipWs();
+                if (src[i] === ')') { i++; break; }
+                const item = parseValue();
+                if (!item) return null;
+                // Inner-list quirk: parameters on items are skipped to the next item boundary.
+                while (src[i] === ';') { i++; parseToken(); if (src[i] === '=') { i++; if (!parseValue()) return null; } skipWs(); }
+                items.push(item);
+                skipWs();
+            }
+            return { kind: 'inner', value: items };
+        }
+        const num = /^-?\d+(?:\.\d+)?/.exec(src.slice(i));
+        if (num) { i += num[0].length; return { kind: 'number', value: num[0] }; }
+        const tok = parseToken();
+        return tok == null ? null : { kind: 'token', value: tok };
+    };
+    const parseParams = () => {
+        const params = new Map();
+        while (src[i] === ';') {
+            i++;
+            skipWs();
+            const name = parseToken();
+            if (name == null) return null;
+            let value = { kind: 'token', value: '?1' };
+            if (src[i] === '=') {
+                i++;
+                value = parseValue();
+                if (!value) return null;
+            }
+            params.set(name.toLowerCase(), value);
+        }
+        // Raw span of the parameter block follows the caller's own bookkeeping via indexByName.
+        return params;
+    };
+    while (i < src.length) {
+        skipWs();
+        if (i >= src.length) break;
+        const name = parseToken();
+        if (name == null) return null;
+        let parsed = { kind: 'token', value: '?1' };
+        if (src[i] === '=') {
+            i++;
+            parsed = parseValue();
+            if (!parsed) return null;
+        }
+        const params = parseParams();
+        if (params == null) return null;
+        out.set(name.toLowerCase(), { ...parsed, params });
+        skipWs();
+        if (src[i] === ',') { i++; continue; }
+        if (i < src.length) return null;
+    }
+    return out;
+}
+
 /**
  * Parse one `sig1` entry of Signature-Input. Parameters may appear in any legal order; the raw
  * parameter string is kept verbatim so the verifier reconstructs the base exactly as sent.
  */
 function parseSignatureInput(value) {
+    const dict = parseSFDict(value);
+    const entry = dict && dict.get(LABEL);
+    if (!entry || entry.kind !== 'inner') return null;
+    const components = entry.value.map((v) => (v.kind === 'string' || v.kind === 'token' ? String(v.value) : null));
+    if (components.some((c) => c == null) || !components.length) return null;
+    const p = entry.params;
+    const keyId = p.get('keyid') && p.get('keyid').kind === 'string' ? p.get('keyid').value : null;
+    const createdRaw = p.get('created') && p.get('created').kind === 'number' ? p.get('created').value : null;
+    const expiresRaw = p.get('expires') && p.get('expires').kind === 'number' ? p.get('expires').value : null;
+    if (!keyId || !/^\d+$/.test(createdRaw || '') || !/^\d+$/.test(expiresRaw || '')) return null;
+    // The verbatim @signature-params line: this label's own '(...)' plus its parameters, exactly as
+    // sent — find it by scanning for the label outside the parser's normalized view.
     const text = String(value || '');
     const at = text.search(new RegExp(`(?:^|,\\s*)${LABEL}=`));
     if (at < 0) return null;
-    let i = text.indexOf('=', at) + 1;
-    if (text[i] !== '(') return null;
-    const start = i;
+    const start = text.indexOf('(', at);
     let depth = 0;
-    while (i < text.length) {
-        if (text[i] === '(') depth++;
-        else if (text[i] === ')') { depth--; if (depth === 0) { i++; break; } }
-        i++;
+    let end = start;
+    let inStr = false;
+    while (end < text.length) {
+        const c = text[end];
+        if (inStr) { if (c === '\\') end++; else if (c === '"') inStr = false; }
+        else if (c === '"') inStr = true;
+        else if (c === '(') depth++;
+        else if (c === ')') { depth--; if (depth === 0) { end++; break; } }
+        end++;
     }
-    if (depth !== 0) return null;
-    const components = text.slice(start + 1, i - 1).trim().split(/\s+/).filter(Boolean).map((c) => c.replace(/^"|"$/g, ''));
-    const params = {};
-    let end = i;
     while (end < text.length && text[end] !== ',') {
-        if (text[end] === ';') {
-            const eq = text.indexOf('=', end);
-            const stop = text.indexOf(';', end + 1);
-            const comma = text.indexOf(',', end + 1);
-            let pairEnd = text.length;
-            if (stop >= 0) pairEnd = Math.min(pairEnd, stop);
-            if (comma >= 0) pairEnd = Math.min(pairEnd, comma);
-            if (eq < 0 || eq > pairEnd) break;
-            const name = text.slice(end + 1, eq).trim();
-            let val = text.slice(eq + 1, pairEnd).trim();
-            if (val.startsWith('"') && val.endsWith('"')) val = val.slice(1, -1);
-            params[name] = val;
-            end = pairEnd;
-        } else break;
+        // Stop at a top-level comma after the parameter block: SF params contain no bare comma
+        // outside quoted strings, which the scan above already consumed as part of values; a
+        // comma here at depth 0 ends this member. Track string state across the params too.
+        if (text[end] === '"') {
+            end++;
+            while (end < text.length) { if (text[end] === '\\') end += 2; else if (text[end] === '"') { end++; break; } else end++; }
+            continue;
+        }
+        end++;
     }
-    if (!params.keyid || !/^\d+$/.test(String(params.created || '')) || !/^\d+$/.test(String(params.expires || ''))) return null;
     return {
         components,
-        paramsRaw: text.slice(start, end),
-        keyId: params.keyid,
-        created: Number(params.created),
-        expires: Number(params.expires),
+        paramsRaw: text.slice(start, end).trim(),
+        keyId,
+        created: Number(createdRaw),
+        expires: Number(expiresRaw),
     };
 }
 
@@ -216,7 +346,14 @@ function verifyAgent(request, directory, opts) {
         if (!agent || !directory) return null;
         const bound = typeof directory.get === 'function' ? directory.get(agent) : directory[agent];
         if (!bound) return null;
-        return verifyRequest(request, bound, opts) ? agent : null;
+        // A directory entry is a key or { key, keyId }; the signed keyid must name THIS entry's key
+        // (defaulting to the agent id itself) before any agent id is returned as verified.
+        const key = Array.isArray(bound) ? bound[0] : (bound && typeof bound === 'object' && 'key' in bound ? bound.key : bound);
+        const expectedKeyId = Array.isArray(bound) ? bound[1]
+            : (bound && typeof bound === 'object' && 'key' in bound ? bound.keyId : agent);
+        const parsed = parseSignatureInput(headerValue(headers, 'signature-input'));
+        if (!parsed || (expectedKeyId != null && parsed.keyId !== expectedKeyId)) return null;
+        return verifyRequest(request, key, opts) ? agent : null;
     } catch {
         return null;
     }

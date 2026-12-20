@@ -53,7 +53,7 @@ console.log('all passed');
     const crypto = require('crypto');
     const created = Math.floor(now / 1000), expires = created + 300;
     const params = `("@method" "@target-uri");alg="ed25519";expires=${expires};created=${created};keyid="bot-1"`;
-    const base = `"@method": get\n"@target-uri": https://example.com/feed\n"@signature-params": ${params}`;
+    const base = `"@method": GET\n"@target-uri": https://example.com/feed\n"@signature-params": ${params}`;
     const sig = crypto.sign(null, Buffer.from(base, 'utf8'), keys.privateKey).toString('base64');
     const manual = { 'Signature-Agent': 'agent="bot-1"', 'Signature-Input': `sig1=${params}`, Signature: `sig1=:${sig}:` };
     assert.strictEqual(verifyRequest({ method: 'get', url: new URL('https://EXAMPLE.com:443/feed'), headers: manual }, keys.publicKey, { now: now + 1000 }), true,
@@ -87,3 +87,38 @@ console.log('all passed');
 }
 
 console.log('bot-auth round 2: headerless GET, normalized URL, reordered params, JWK/directory binding, null-total');
+
+// ── Round 3: transmitted-form signing, quoted metadata, keyid binding ──
+{
+    const { verifyAgent } = require('../bot-auth');
+    // Independent signature again, now RFC-correct: uppercase @method, fragment-free target.
+    const crypto = require('crypto');
+    const created2 = Math.floor(now / 1000), expires2 = created2 + 300;
+    const params2 = `("@method" "@target-uri");created=${created2};keyid="bo;t=1";expires=${expires2};alg="ed25519"`;
+    const base2 = `"@method": POST\n"@target-uri": https://example.com/submit?q=1\n"@signature-params": ${params2}`;
+    const sig2 = crypto.sign(null, Buffer.from(base2, 'utf8'), keys.privateKey).toString('base64');
+    const h2 = { 'Signature-Agent': 'agent="bo;t=1"', 'Signature-Input': `sig1=${params2}`, Signature: `sig1=:${sig2}:` };
+    assert.strictEqual(verifyRequest({ method: 'post', url: 'https://EXAMPLE.com:443/submit?q=1#frag', headers: h2 }, keys.publicKey, { now: now + 1000 }), true,
+        'quoted keyid with ; and =, lowercase method input, fragment and default port all verify as transmitted');
+
+    // Header whitespace is signed as transmitted (trimmed), not as handed over.
+    const ws = signRequest({ method: 'POST', url: 'https://example.com/x', headers: { 'content-type': '  application/json  ' }, keyId: 'bot-1', privateKey: keys.privateKey, now });
+    assert.strictEqual(verifyRequest({ method: 'POST', url: 'https://example.com/x', headers: { ...ws, 'content-type': 'application/json' } }, keys.publicKey, { now: now + 1000 }), true, 'padded Content-Type verifies trimmed');
+
+    // Automatic Content-Type for a string body is signed and verifies against transmitted headers.
+    const auto = signRequest({ method: 'POST', url: 'https://example.com/x', body: 'hello', keyId: 'bot-1', privateKey: keys.privateKey, now });
+    assert.ok(auto['Signature-Input'].includes('content-type'), 'a string body signs the automatic Content-Type');
+    assert.strictEqual(verifyRequest({ method: 'POST', url: 'https://example.com/x', headers: { ...auto, 'content-type': 'text/plain;charset=UTF-8' } }, keys.publicKey, { now: now + 1000 }), true, 'and verifies against the transmitted header');
+
+    // Fragment never reaches the wire: signing with one verifies without it.
+    const frag = signRequest({ method: 'GET', url: 'https://example.com/feed#section', keyId: 'bot-1', privateKey: keys.privateKey, now });
+    assert.strictEqual(verifyRequest({ method: 'GET', url: 'https://example.com/feed', headers: frag }, keys.publicKey, { now: now + 1000 }), true, 'the fragment is excluded on both sides');
+
+    // Keyid binding: the signed key identifier must name the directory entry's key.
+    const boundReq = { method: 'POST', url: 'https://example.com/submit?q=1', headers: h2 };
+    assert.strictEqual(verifyAgent(boundReq, { 'bo;t=1': { key: keys.publicKeyJwk, keyId: 'other-key' } }, { now: now + 1000 }), null, 'a keyid naming a different key is not the directory entry');
+    assert.strictEqual(verifyAgent(boundReq, { 'bo;t=1': { key: keys.publicKeyJwk, keyId: 'bo;t=1' } }, { now: now + 1000 }), 'bo;t=1', 'the bound entry verifies and returns the agent');
+    assert.strictEqual(verifyAgent(boundReq, { 'bo;t=1': keys.publicKeyJwk }, { now: now + 1000 }), 'bo;t=1', 'a bare-key entry binds the keyid to the agent id by default');
+}
+
+console.log('bot-auth round 3: RFC method case, transmitted-form signing, SF quoted params, keyid binding');
