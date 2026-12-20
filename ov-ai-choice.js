@@ -43,7 +43,7 @@
             // Normalize the control's initial value without dispatching a user edit on mount.
             if (Array.isArray(parsed)) value.value = JSON.stringify(compare ? picked : selected);
             let localChoice = !!selected, editId = 0, savedEditId = 0, loadId = 0;
-            let savedDefault, defaultMoved = false, saveRequest = null, saveFeedback = null;
+            let savedDefault = null, saveRequest = null, saveFeedback = null;
             let updateSave = () => {};
             let data = null, dialog = null, oldOverflow = '', order = 'recommended', query = '';
             const isPicked = (row) => (compare ? picked.some((p) => same(p, row)) : same(selected, row));
@@ -71,7 +71,6 @@
             function choose(row) {
                 localChoice = true;
                 editId++;
-                defaultMoved = false;
                 saveFeedback = null;
                 if (compare) {
                     const i = picked.findIndex((p) => same(p, row));
@@ -94,9 +93,7 @@
                 // The concrete example is not a pin. Refresh saved defaults on every open unless
                 // the caller supplied a per-run choice or the person has explicitly picked here.
                 const current = data.picked || data.choice;
-                const latestDefault = current ? slim(current) : null;
-                if (savedDefault !== undefined && savedDefault !== latestDefault && !same(savedDefault, latestDefault)) defaultMoved = true;
-                savedDefault = latestDefault;
+                savedDefault = current ? slim(current) : null;
                 if (!localChoice) selected = savedDefault;
                 saveFeedback = null;
                 data.recommended = data.recommended_pick || data.recommended || current;
@@ -181,9 +178,9 @@
                 const save = el('button', 'ovk-btn ovk-btn--primary', `Use this for every ${host.dataset.taskLabel || 'task'}`), manage = el('a', 'ov-ai-manage'), status = el('p', 'ov-ai-status');
                 status.setAttribute('role', 'status'); save.type = 'button'; manage.href = 'https://openvibe.exchange/console';
                 updateSave = () => {
-                    // The last successful default read can be the background mount read, not just a previous open.
-                    // Keep a room's untouched model for this run without silently replacing a changed default.
-                    const stale = localChoice && editId === savedEditId && defaultMoved && !same(selected, savedDefault);
+                    // A room pin is not a default edit. Compare with the freshly loaded default even on the
+                    // first open, whether or not the background mount read finished. Only a new pick can replace it.
+                    const stale = localChoice && editId === savedEditId && !same(selected, savedDefault);
                     save.disabled = !selected || !!saveRequest || stale;
                     status.classList.toggle('is-error', !saveRequest && !stale && !!saveFeedback?.error);
                     status.textContent = saveRequest ? 'Saving…' : stale ? 'Choose a model to change the saved default.'
@@ -203,7 +200,6 @@
                             if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || e.error || 'Sign in on Exchange to save your choice.'); }
                             savedEditId = editing;
                             savedDefault = saving;
-                            defaultMoved = false;
                             saveFeedback = { choice: saving };
                         } catch (e) { saveFeedback = { error: e.message }; }
                     });

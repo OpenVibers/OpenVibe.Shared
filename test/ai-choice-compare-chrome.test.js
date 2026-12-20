@@ -31,7 +31,7 @@ const CHAT_SAVED = '/api/vibe/choices';
 const BLOG_SAVED = '/api/ai/choices';
 const remote = new Map();
 const saved = [];
-let heldSave = null;
+let heldSave = null, heldRead = null;
 const reads = new Map();
 const page = (sources, endpoint = '/choices', choice = null, { task = 'chat.reply', compare = 3, theme = 'abyss' } = {}) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <script>localStorage.setItem('ov_theme', JSON.stringify({id:${JSON.stringify(theme)}}));</script><script src="/theme-loader.js"></script>
@@ -55,6 +55,9 @@ const server = http.createServer((req, res) => {
                 };
                 return;
             }
+            if (u.pathname.startsWith(CHAT_SAVED + '/') || u.pathname.startsWith(BLOG_SAVED + '/')) {
+                remote.set(u.pathname.slice(u.pathname.lastIndexOf('/') + 1), item.body);
+            }
             res.end('{}');
         });
     }
@@ -62,7 +65,9 @@ const server = http.createServer((req, res) => {
         reads.set(task, (reads.get(task) || 0) + 1);
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'private, no-store' });
         const current = remote.get(task) || CHOICES.choice;
-        return res.end(JSON.stringify(u.pathname === CHAT_SAVED ? { ...CHOICES, choice: current } : { ...MODES, picked: current }));
+        const send = () => res.end(JSON.stringify(u.pathname === CHAT_SAVED ? { ...CHOICES, choice: current } : { ...MODES, picked: current }));
+        if (heldRead?.task === task && !heldRead.finish) { heldRead.finish = send; return; }
+        return send();
     }
     if (u.pathname === '/choices' || u.pathname === '/modes') {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -134,6 +139,7 @@ const server = http.createServer((req, res) => {
         assert.equal(one.chip, 'DeepSeek V4.1 Flash');
         assert.equal(Array.isArray(one.value), false);
         assert.equal(one.save, 'Use this for every Vibe');
+        await p.close();
         // A page that runs every source shows every list.
         const q = await h.openPage(browser, await browser.newContext(), { width: 390, height: 800 });
         await q.goto(base + '/all', { maxMs: 5000 });
@@ -146,6 +152,7 @@ const server = http.createServer((req, res) => {
             await q.goto(base + path, { maxMs: 5000 });
             await q.evaluate(`document.querySelector('[data-ai-open]').click()`);
             await until(q, `!!document.querySelector('.ov-ai-sheet footer .ovk-btn--primary')`);
+            if (path === '/pin') await q.evaluate(`document.querySelector('.ov-ai-option[aria-pressed=true]').click()`);
             await q.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').click()`);
             await until(q, `document.querySelector('.ov-ai-status').textContent === 'Saved for this task.'`);
             assert.deepEqual(saved.shift(), { path: '/modes/chat.reply', body: expected }, 'the actual PUT body');
@@ -159,6 +166,7 @@ const server = http.createServer((req, res) => {
         await until(q, `!!document.querySelector('.ov-ai-sheet footer .ovk-btn--primary')`);
         assert.equal(await q.evaluate(`document.querySelector('[data-ai-label]').textContent`), 'Cheapest');
         assert.deepEqual(await q.evaluate(`JSON.parse(document.querySelector('[data-ai-value]').value)`), MODES.recommended_pick);
+        await q.close();
         // Both Blog tasks and Chat use the persisted default unless a person has made a local pick. Verify a fresh
         // read on every reopen and inspect the PUT body; the UI must not silently promote the catalogue's sample.
         for (const width of [390, 1280]) {
@@ -200,7 +208,50 @@ const server = http.createServer((req, res) => {
                     await tab.evaluate(`[...document.querySelectorAll('.ov-ai-option')].find((b) => b.querySelector('strong').firstChild.textContent.trim() === 'DeepSeek Chat').click()`);
                     await save(edited);
                 }
+                // An untouched per-run pin cannot replace a different default, whether the open GET superseded the
+                // mount GET or both completed reads already saw the newer default.
+                for (const held of [true, false]) {
+                    const task = 'chat.reply', button = '.ov-ai-sheet footer .ovk-btn--primary';
+                    const pick = (name) => tab.evaluate(`[...document.querySelectorAll('.ov-ai-option')].find(b => b.querySelector('strong').firstChild.textContent.trim() === ${JSON.stringify(name)}).click()`);
+                    remote.set(task, held ? PIN : MODES.choice);
+                    if (held) heldRead = { task };
+                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}&preset=1`, { maxMs: 5000 });
+                    if (held) {
+                        for (let i = 0; i < 100 && !heldRead.finish; i++) await new Promise(r => setTimeout(r, 50));
+                        assert.equal(typeof heldRead.finish, 'function', 'the mount GET is held before opening');
+                        remote.set(task, MODES.choice);
+                    } else {
+                        // Only a successful mount response supplies the friendly name from the catalogue.
+                        await until(tab, 'document.querySelector("[data-ai-label]").textContent === "Qwen3 Max"');
+                    }
+                    await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
+                    await until(tab, `!!document.querySelector('.ov-ai-find')`);
+                    if (held) { heldRead.finish(); heldRead = null; }
+                    const at = `${width}px ${themeMode}, mount GET ${held ? 'superseded' : 'completed'}`;
+                    assert.deepEqual(await tab.evaluate(`[innerWidth, document.documentElement.scrollWidth, document.documentElement.dataset.themeMode]`), [width, width, themeMode], at);
+                    assert.deepEqual(await tab.evaluate(`JSON.parse(document.querySelector('[data-ai-value]').value)`), PIN, 'keep the room pin');
+                    assert.equal(await tab.evaluate('window.events.length'), 0, 'do not migrate saved rooms');
+                    // Try the ordinary button and ensure no default PUT reached the fixture.
+                    await tab.evaluate(`document.querySelector('${button}').click()`);
+                    assert.equal(await tab.evaluate(`document.querySelector('${button}').disabled`), true, at);
+                    assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-status').textContent`), 'Choose a model to change the saved default.', at);
+                    assert.equal(saved.length, 0);
+                    for (const [name, choice] of [['Qwen3 Max', PIN], ['DeepSeek Chat', MODES.choice], ['Auto', CHOICES.choice]]) {
+                        await pick(name);
+                        assert.equal(await tab.evaluate(`document.querySelector('${button}').disabled`), false, `${name} was explicitly chosen`);
+                        await tab.evaluate(`document.querySelector('${button}').click()`);
+                        await until(tab, `document.querySelector('.ov-ai-status').textContent === 'Saved for this task.'`);
+                        assert.deepEqual(saved.shift(), { path: `${CHAT_SAVED}/${task}`, body: choice }, at);
+                    }
+                }
+                remote.set('chat.reply', PIN);
+                await tab.goto(`${base}/saved?task=chat.reply&theme=${theme}&preset=1`, { maxMs: 5000 });
+                await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
+                await until(tab, `!!document.querySelector('.ov-ai-find')`);
+                assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').disabled`), false, 'an equal request is not stale');
+                assert.equal(await tab.evaluate('window.events.length'), 0);
             }
+            await tab.close();
         }
         const race = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
         const ready = () => until(race, '!!document.querySelector(".ov-ai-find")');
@@ -257,9 +308,10 @@ const server = http.createServer((req, res) => {
             assert.equal(await race.evaluate('window.events.length'), 0, 'mount/open is not a user choice');
         }
         console.log('ai-choice-compare-chrome: both Blog tasks and Chat reread saved defaults without overwriting them; 390/1280 light and dark');
-        console.log('ai-choice-compare-chrome: saved mode and explicit pin survive a different catalogue estimate');
+        console.log('ai-choice-compare-chrome: unopened/held mount reads protect newer defaults without changing room pins; explicit picks still save');
         console.log('ai-choice-compare-chrome: sources limited, search keeps the cursor, compare picks up to 3 and refuses a fourth, the chip says 3 models, off returns to one with the save button');
     } finally {
+        heldRead?.finish?.();
         await browser.close();
         server.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
