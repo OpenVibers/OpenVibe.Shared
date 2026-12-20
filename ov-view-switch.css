@@ -5,7 +5,7 @@
 /* The pill the choices sit in: one raised row, the chosen view filled. */
 .ov-view-switch { display: inline-flex; max-width: 100%; }
 .ov-vs-group {
-    display: inline-flex; gap: 2px; padding: 3px; max-width: 100%; overflow-x: auto;
+    display: inline-flex; gap: 2px; padding: 3px; max-width: 100%; overflow-x: auto; overflow-y: hidden;
     border: 1px solid var(--border, #26314d); border-radius: 999px;
     background: var(--bg-card, #131a2c);
     scrollbar-width: none;

@@ -25,7 +25,7 @@
     'use strict';
     if (root.OpenVibeViewSwitch) return;
     const doc = root.document;
-    const CSS_REV = { 'ov-view-switch.css': 'b7e088886e2e' };
+    const CSS_REV = { 'ov-view-switch.css': '2188ef86a624' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
 
     function cssLink(id, file, rev, d) {
