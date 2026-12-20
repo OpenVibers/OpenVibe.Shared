@@ -11,22 +11,22 @@
     scrollbar-width: none;
 }
 .ov-vs-group::-webkit-scrollbar { display: none; }
-.ov-vs-btn {
+.ov-vs-group > button {
     flex: none; padding: 6px 12px; border: 0; border-radius: 999px; background: transparent;
     color: var(--text-secondary, #a7b3c9); font: 600 .85rem/1.2 system-ui, sans-serif;
     cursor: pointer; white-space: nowrap;
     transition: background-color .15s ease, color .15s ease;
 }
-.ov-vs-btn:hover { color: var(--text-primary, #eef2f8); }
-.ov-vs-btn[aria-checked="true"] { background: var(--accent, #2dd4bf); color: var(--on-accent, #06251f); }
-.ov-vs-btn:focus-visible { outline: 2px solid var(--accent, #2dd4bf); outline-offset: 2px; }
+.ov-vs-group > button:hover { color: var(--text-primary, #eef2f8); }
+.ov-vs-group > button[aria-checked="true"] { background: var(--accent, #2dd4bf); color: var(--on-accent, #06251f); }
+.ov-vs-group > button:focus-visible { outline: 2px solid var(--accent, #2dd4bf); outline-offset: 2px; }
 
 /* A finger gets the full 44px target height. */
 @media (pointer: coarse) {
-    .ov-vs-btn { min-height: 44px; padding-inline: 14px; }
+    .ov-vs-group > button { min-height: 44px; padding-inline: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ov-vs-btn { transition: none; }
+    .ov-vs-group > button { transition: none; }
 }
-html[data-ov-motion="off"] .ov-vs-btn { transition: none; }
+html[data-ov-motion="off"] .ov-vs-group > button { transition: none; }

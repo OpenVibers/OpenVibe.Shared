@@ -25,7 +25,7 @@
     'use strict';
     if (root.OpenVibeViewSwitch) return;
     const doc = root.document;
-    const CSS_REV = { 'ov-view-switch.css': '2188ef86a624' };
+    const CSS_REV = { 'ov-view-switch.css': 'd748aeb4be6d' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
 
     function cssLink(id, file, rev, d) {
@@ -45,16 +45,34 @@
     const DEFAULT_VIEWS = ['channel', 'forum', 'media', 'feed'];
     const LABELS = { channel: 'Channel', forum: 'Forum', media: 'Media grid', feed: 'Feed' };
     const KEY = (place) => 'ov-view:' + place;
+    // The visit's own memory is authoritative once this page has chosen: storage can refuse
+    // (private mode, quota) or read yesterday's value while writes fail, and in both cases the
+    // latest choice made here — not the stale stored one — is what restore must see (round 2).
     const memory = new Map();
+    const lsBroken = new Set();
+    function lsGet(key) {
+        if (lsBroken.has(key)) return null;
+        try { return root.localStorage ? root.localStorage.getItem(key) : null; }
+        catch { lsBroken.add(key); return null; }
+    }
+    function lsSet(key, view) {
+        try {
+            if (!root.localStorage) throw new Error('no storage');
+            root.localStorage.setItem(key, view);
+        } catch { lsBroken.add(key); }
+    }
     function stored(place) {
         if (!place) return null;
-        try { return root.localStorage && root.localStorage.getItem(KEY(place)); }
-        catch { return memory.get(place) || null; }
+        const key = KEY(place);
+        if (lsBroken.has(key)) return memory.get(place) || null;
+        const v = lsGet(key);
+        if (v && !memory.has(place)) memory.set(place, v);
+        return memory.has(place) ? memory.get(place) : v;
     }
     function persist(place, view) {
         if (!place) return;
         memory.set(place, view);
-        try { root.localStorage && root.localStorage.setItem(KEY(place), view); } catch { /* the visit-only copy above still holds it */ }
+        lsSet(KEY(place), view);
     }
     function remembered(place, fallback) {
         const v = stored(place);
@@ -78,7 +96,13 @@
             const labelOf = (v) => labels[v] || (v.charAt(0).toUpperCase() + v.slice(1));
 
             // Adopt buttons the page already rendered; otherwise build the group ourselves.
+            // Snapshot each adopted button first, so detach can put it back exactly as found
+            // (parent, order, role, tabindex — round 2).
             let buttons = [...el.querySelectorAll('[data-ov-view-value]')];
+            const adoptedSnap = buttons.map((b) => ({
+                b, parent: b.parentNode, next: b.nextSibling,
+                role: b.getAttribute('role'), tab: b.getAttribute('tabindex'), checked: b.getAttribute('aria-checked'),
+            }));
             let group = buttons.length ? buttons[0].closest('[data-ov-vs-group]') : el.querySelector('[data-ov-vs-group]');
             let madeGroup = false;
             const adopted = buttons.length > 0;
@@ -95,6 +119,7 @@
             if (!group.hasAttribute('role')) group.setAttribute('role', 'radiogroup');
             if (!group.hasAttribute('aria-label')) group.setAttribute('aria-label', opts.label || el.getAttribute('data-ov-view-label') || 'View');
             for (const b of buttons) if (!b.hasAttribute('role')) b.setAttribute('role', 'radio');
+            const generated = [];
             if (!buttons.length) {
                 for (const v of views) {
                     const b = doc.createElement('button');
@@ -104,31 +129,39 @@
                     b.setAttribute('data-ov-view-value', v);
                     b.textContent = labelOf(v);
                     group.appendChild(b);
+                    generated.push(b);
                 }
                 buttons = [...group.querySelectorAll('[data-ov-view-value]')];
             }
-            const btnOf = (v) => buttons.find((b) => b.getAttribute('data-ov-view-value') === v) || null;
+            const btnOf = (v) => buttons.find((b) => b.getAttribute('data-ov-view-value') === String(v)) || null;
+            const enabledBtns = () => buttons.filter((b) => !b.disabled);
+            // Restore in order — remembered, option, authored — but a disabled choice never lands:
+            // it falls through to the first usable one, and if every choice is disabled there is
+            // no checked view and no tab stop at all (round 2).
             let value = null;
-            const saved = remembered(place);
-            if (saved && btnOf(saved)) value = saved;
-            else if (opts.value && btnOf(opts.value)) value = String(opts.value);
-            else if (el.getAttribute('data-ov-view') && btnOf(el.getAttribute('data-ov-view'))) value = el.getAttribute('data-ov-view');
-            else value = buttons[0].getAttribute('data-ov-view-value');
+            for (const cand of [remembered(place), opts.value, el.getAttribute('data-ov-view')]) {
+                const b = cand ? btnOf(cand) : null;
+                if (b && !b.disabled) { value = b.getAttribute('data-ov-view-value'); break; }
+            }
+            if (!value) { const first = enabledBtns()[0]; value = first ? first.getAttribute('data-ov-view-value') : null; }
 
             const ac = new AbortController();
+            let gone = false;
             function render() {
+                const enabled = enabledBtns();
+                const focusable = (value && btnOf(value) && !btnOf(value).disabled) ? btnOf(value) : enabled[0] || null;
                 for (const b of buttons) {
-                    const on = b.getAttribute('data-ov-view-value') === value;
+                    const on = value != null && b.getAttribute('data-ov-view-value') === value && !b.disabled;
                     b.setAttribute('aria-checked', String(on));
-                    b.tabIndex = on ? 0 : -1;
+                    b.tabIndex = b === focusable ? 0 : -1;
                 }
-                el.dataset.view = value;
+                if (value) el.dataset.view = value; else delete el.dataset.view;
             }
             function select(v, focus) {
-                v = String(v);
+                if (gone) return false;
                 const b = btnOf(v);
-                if (!b) return false;
-                value = v;
+                if (!b || b.disabled) return false;
+                value = b.getAttribute('data-ov-view-value');
                 render();
                 persist(place, value);
                 if (focus) b.focus();
@@ -140,16 +173,17 @@
                 b.addEventListener('click', () => select(b.getAttribute('data-ov-view-value'), false), { signal: ac.signal });
             }
             group.addEventListener('keydown', (e) => {
-                const i = buttons.indexOf(doc.activeElement);
-                if (i < 0) return;
-                let j = null;
-                if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % buttons.length;
-                else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i + buttons.length - 1) % buttons.length;
-                else if (e.key === 'Home') j = 0;
-                else if (e.key === 'End') j = buttons.length - 1;
+                const enabled = enabledBtns();
+                if (!enabled.length) return;
+                const cur = enabled.indexOf(doc.activeElement);
+                let target = null;
+                if (e.key === 'ArrowRight' || e.key === 'ArrowDown') target = enabled[(cur + 1 + enabled.length) % enabled.length] || enabled[0];
+                else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') target = enabled[(cur - 1 + enabled.length * 2) % enabled.length] || enabled[enabled.length - 1];
+                else if (e.key === 'Home') target = enabled[0];
+                else if (e.key === 'End') target = enabled[enabled.length - 1];
                 else return;
                 e.preventDefault();
-                select(buttons[j].getAttribute('data-ov-view-value'), true);
+                select(target.getAttribute('data-ov-view-value'), true);
             }, { signal: ac.signal });
 
             render();
@@ -158,10 +192,21 @@
                 get value() { return value; },
                 select: (v) => select(v, false),
                 detach() {
+                    if (gone) return;
+                    gone = true;
                     ac.abort();
                     handles.delete(el);
-                    if (adopted) for (const b of buttons) { b.removeAttribute('aria-checked'); b.removeAttribute('role'); el.insertBefore(b, group); }
-                    if (madeGroup) group.remove();
+                    for (const b of generated) b.remove();
+                    // Adopted buttons go home exactly as found: original parent, original order,
+                    // original role/tabindex/aria-checked (removed again where there was none).
+                    for (const s of adoptedSnap) {
+                        const restore = (name, v) => { if (v == null) s.b.removeAttribute(name); else s.b.setAttribute(name, v); };
+                        restore('role', s.role); restore('tabindex', s.tab); restore('aria-checked', s.checked);
+                        const parent = s.parent && (s.parent === el || el.contains(s.parent)) ? s.parent : el;
+                        if (s.next && s.next.parentNode === parent) parent.insertBefore(s.b, s.next);
+                        else parent.appendChild(s.b);
+                    }
+                    if (madeGroup && group.parentNode) group.remove();
                     delete el.dataset.view;
                 },
             };

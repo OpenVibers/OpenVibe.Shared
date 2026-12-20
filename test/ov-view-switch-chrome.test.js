@@ -22,12 +22,22 @@ const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content
 <style>:root{color-scheme:dark;--text-primary:#f0f2f6;--text-secondary:#a7b3c9;--accent:#2dd4bf;--on-accent:#06251f;--bg-card:#151923;--border:#26314d}body{margin:0;padding:20px;background:#0b1220;color:#f0f2f6;font:15px system-ui}</style>
 <div id="sw-a" data-ov-view-switch data-ov-place="media:forum:42"></div>
 <div id="sw-b" data-ov-view-switch data-ov-place="live:channel:alex" data-ov-view="forum">
-  <button type="button" data-ov-view-value="channel">Channel</button>
+  <button type="button" data-ov-view-value="channel">Channel</button><span id="b-mid">·</span>
   <button type="button" data-ov-view-value="forum">Forum</button>
 </div>
 <div id="sw-c"></div>
+<div id="sw-d" data-ov-view-switch data-ov-place="empty:1"><span class="ov-vs-group" data-ov-vs-group></span></div>
+<div id="sw-e" data-ov-view-switch data-ov-place="dis:1">
+  <button type="button" data-ov-view-value="channel" disabled>Channel</button>
+  <button type="button" data-ov-view-value="forum">Forum</button>
+  <button type="button" data-ov-view-value="media" disabled>Media grid</button>
+  <button type="button" data-ov-view-value="feed">Feed</button>
+</div>
+<div id="sw-f" data-ov-view-switch data-ov-place="broken:1"></div>
+<div id="sw-g"></div>
 <script>
 localStorage.setItem('ov-view:media:forum:42', 'feed');
+localStorage.setItem('ov-view:dis:1', 'channel');
 window.__ev = [];
 document.addEventListener('ov-view-change', (e) => window.__ev.push({ place: e.detail.place, view: e.detail.view }));
 window.__handleA = null;
@@ -112,11 +122,75 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
 
         // A switch added later attaches itself (the observer), with its own memory.
         await p.evaluate(`localStorage.setItem('ov-view:late:1', 'feed');
-            const d = document.createElement('div'); d.id = 'sw-d'; d.setAttribute('data-ov-view-switch', ''); d.setAttribute('data-ov-place', 'late:1');
+            const d = document.createElement('div'); d.id = 'sw-late'; d.setAttribute('data-ov-view-switch', ''); d.setAttribute('data-ov-place', 'late:1');
             document.body.appendChild(d)`);
         await pause(500);
-        const d = await p.evaluate(state('#sw-d'));
+        const d = await p.evaluate(state('#sw-late'));
         assert.strictEqual(d.checked, 'feed', 'a late-added switch attaches on its remembered view');
+
+        // Round 2: adopted controls are themed like built ones (coarse pointers get 44px), and
+        // detach puts them back exactly as found — parent, order, roles, tabindex.
+        await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+        await h.eventually(async () => assert.ok(await p.evaluate(`matchMedia('(pointer: coarse)').matches`), 'a touch screen'), { timeout: 6000, every: 50 });
+        const adoptedSize = await p.evaluate(`(() => { const b = document.querySelector('#sw-b [data-ov-view-value="forum"]'); const r = b.getBoundingClientRect();
+            return { h: r.height, bg: getComputedStyle(b).backgroundColor }; })()`);
+        assert.ok(adoptedSize.h >= 44, `adopted button is a 44px touch target (${adoptedSize.h}px)`);
+        assert.strictEqual(adoptedSize.bg, 'rgb(45, 212, 191)', 'the checked adopted button wears the accent theme');
+        await p.evaluate(`OpenVibeViewSwitch.attach(document.getElementById('sw-b')).detach()`);
+        const bBack = await p.evaluate(`(() => { const el = document.getElementById('sw-b');
+            return { kids: [...el.children].map((c) => c.id || c.getAttribute('data-ov-view-value') || c.tagName),
+                roles: [...el.querySelectorAll('[data-ov-view-value]')].map((x) => x.getAttribute('role')),
+                tabs: [...el.querySelectorAll('[data-ov-view-value]')].map((x) => x.getAttribute('tabindex')),
+                grp: !!el.querySelector('[data-ov-vs-group]') }; })()`);
+        assert.deepStrictEqual(bBack.kids, ['channel', 'b-mid', 'forum'], `adopted buttons restored in order (${JSON.stringify(bBack.kids)})`);
+        assert.deepStrictEqual(bBack.roles, [null, null], 'roles removed again');
+        assert.deepStrictEqual(bBack.tabs, [null, null], 'tabindex removed again');
+        assert.strictEqual(bBack.grp, false, 'the made group is gone');
+
+        // Round 2: an authored but empty group does not retain generated controls after detach.
+        assert.ok(await p.evaluate(`document.querySelectorAll('#sw-d [data-ov-view-value]').length`) >= 4, 'D generated into the authored group');
+        await p.evaluate(`OpenVibeViewSwitch.attach(document.getElementById('sw-d')).detach()`);
+        assert.strictEqual(await p.evaluate(`document.querySelectorAll('#sw-d [data-ov-view-value]').length`), 0, 'detach clears generated controls from the authored group');
+        assert.ok(await p.evaluate(`!!document.querySelector('#sw-d [data-ov-vs-group]')`), 'the authored group itself stays');
+
+        // Round 2: disabled choices are skipped on restore, by the API and by keyboard; the
+        // tab stop lands on the first usable choice, never a disabled one.
+        let e = await p.evaluate(state('#sw-e'));
+        assert.strictEqual(e.checked, 'forum', `remembered-but-disabled falls through to the first usable choice (${e.checked})`);
+        const evBefore = (await p.evaluate(`window.__ev`)).length;
+        assert.strictEqual(await p.evaluate(`OpenVibeViewSwitch.attach(document.getElementById('sw-e')).select('channel')`), false, 'the API refuses a disabled choice');
+        assert.strictEqual((await p.evaluate(`window.__ev`)).length, evBefore, 'and fires nothing for it');
+        await p.evaluate(`document.querySelector('#sw-e [data-ov-view-value="forum"]').focus()`);
+        await p.evaluate(`document.querySelector('#sw-e [role="radiogroup"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
+        await pause(150);
+        e = await p.evaluate(state('#sw-e'));
+        assert.strictEqual(e.checked, 'feed', 'ArrowRight skips the disabled media choice');
+        await p.evaluate(`document.querySelector('#sw-e [role="radiogroup"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))`);
+        await pause(150);
+        e = await p.evaluate(state('#sw-e'));
+        assert.strictEqual(e.checked, 'forum', 'Home lands on the first enabled choice, not the disabled first button');
+        assert.strictEqual(e.focused, 'forum', 'the tab stop is usable');
+
+        // Round 2: storage that reads but refuses writes still keeps the visit's latest choice.
+        await p.evaluate(`window.__realSet = Storage.prototype.setItem;
+            Storage.prototype.setItem = function (k, v) { if (String(k) === 'ov-view:broken:1') throw new Error('quota'); return window.__realSet.call(this, k, v); }`);
+        await p.evaluate(`document.querySelector('#sw-f [data-ov-view-value="forum"]').click()`);
+        await pause(150);
+        assert.strictEqual(await p.evaluate(`OpenVibeViewSwitch.remembered('broken:1')`), 'forum', 'the latest choice survives a refusing write');
+        await p.evaluate(`OpenVibeViewSwitch.attach(document.getElementById('sw-f')).detach();
+            OpenVibeViewSwitch.scan(document);
+            Storage.prototype.setItem = window.__realSet`);
+        const f = await p.evaluate(state('#sw-f'));
+        assert.strictEqual(f.checked, 'forum', 're-attach restores from the visit memory');
+
+        // Round 2: detach is idempotent, and detaching from inside onChange does not throw.
+        const nested = await p.evaluate(`(() => { try {
+            const h = OpenVibeViewSwitch.attach(document.getElementById('sw-g'), { place: 'nest:1', onChange: () => h.detach() });
+            document.querySelector('#sw-g [data-ov-view-value="forum"]').click();
+            h.detach();
+            return { ok: true, left: document.querySelectorAll('#sw-g [data-ov-view-value]').length };
+        } catch (err) { return { ok: false, err: String(err) }; } })()`);
+        assert.deepStrictEqual(nested, { ok: true, left: 0 }, `nested + repeated detach is safe (${JSON.stringify(nested)})`);
 
         assert.deepStrictEqual(errors, [], `no page errors (${errors.join('; ')})`);
         console.log('ov-view-switch-chrome: remembered-per-place choices, adoption without duplication, keyboard radiogroup, detach/reattach, late attach: passed');
