@@ -110,7 +110,7 @@
             endBtn = doc.createElement('button');
             endBtn.type = 'button'; endBtn.className = 'ovs-end';
             endBtn.innerHTML = `${ICON.end}<span>Jump to the end</span>`;
-            endBtn.addEventListener('click', () => el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' }));
+            endBtn.addEventListener('click', () => { el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' }); try { endBtn.blur(); } catch { /* */ } });
             el.appendChild(endBtn);
         }
         let idle = 0, thumbH = 0, wasStart = null, wasEnd = null;
