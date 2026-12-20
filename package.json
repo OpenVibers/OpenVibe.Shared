@@ -26,6 +26,7 @@
     "./feed-source": "./feed-source.js",
     "./analytics/pg": "./analytics/pg.js",
     "./analytics/retention": "./analytics/retention.js",
+    "./agent-check": "./agent-check.js",
     "./app-icon": "./app-icon.js",
     "./app-icons": "./app-icons.js",
     "./assets": "./assets.js",
