@@ -197,6 +197,15 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.strictEqual(pins(), pinsBefore, 'the pin was removed');
     globalThis.OVWindow = realWin;
 
+    // Review 8 of #904: a close() fired while the old card closes (its focus restoration) cancels the incoming card: it
+    // neither paints nor holds the slot.
+    globalThis.OVUserCardSlot = { seq: 0, close: () => OVUser.close() };
+    const before8 = opened.length;
+    const late = await OVUser.show('Example', name, { fetchImpl });
+    assert.strictEqual(opened.length, before8, 'the incoming card did not paint');
+    assert.strictEqual(globalThis.OVUserCardSlot, null, 'and does not hold the slot');
+    assert.strictEqual(typeof late, 'function');
+
     // The old API opens the one card.
     const shows = [];
     globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };

@@ -68,8 +68,12 @@
     const takeSlot = (seq, close) => {
         if (seq !== root.OVUserOpenSeq) return false;
         const prev = root.OVUserCardSlot;
-        root.OVUserCardSlot = { seq, close };
+        root.OVUserCardSlot = null;
         if (prev && prev.close !== close) { try { prev.close(); } catch { /* already gone */ } }
+        // review 8 of #904: closing the old card restores focus, which can fire a close() or a newer open: claim the slot
+        // only if this open is still the newest after that, so nothing paints without owning it
+        if (seq !== root.OVUserOpenSeq || root.OVUserCardSlot) return false;
+        root.OVUserCardSlot = { seq, close };
         return true;
     };
     const giveSlot = (close) => { if (root.OVUserCardSlot && root.OVUserCardSlot.close === close) root.OVUserCardSlot = null; };
@@ -382,26 +386,30 @@
             const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet'); dismiss.type = 'button';
             const host = element(doc, 'div');
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
-            const mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
-            let gone = false;
+            let gone = false, mounted = null;
             // review 7 of #904: give the slot back first and restore focus last, so whatever focus sets off is newer
             const cleanup = () => {
                 if (gone) return;
                 gone = true;
                 giveSlot(cleanup);
                 if (close === cleanup) close = null;
-                mounted.destroy(); dialog.remove();
+                if (mounted) mounted.destroy();
+                dialog.remove();
                 trigger.focus?.();
             };
             // review 5 of #904: the fallback dialog holds the one slot too, so the next open of any kind closes it
-            if (!takeSlot(seq, cleanup)) { gone = true; mounted.destroy(); dialog.remove(); return false; }
+            if (!takeSlot(seq, cleanup)) { gone = true; dialog.remove(); return false; }
             close = cleanup;
-            dismiss.addEventListener('click', cleanup);
-            dialog.addEventListener('cancel', cleanup);
-            dialog.addEventListener('close', cleanup);
-            dialog.addEventListener('click', event => { if (event.target === dialog) cleanup(); });
-            // review 7 of #904: a dialog that cannot open leaves nothing behind, and the click goes where its link goes
-            try { dialog.showModal(); } catch { cleanup(); follow(trigger); return true; }
+            // reviews 7-8 of #904: the card is built after its cleanup exists; a builder or showModal that throws leaves
+            // nothing behind, and the click goes where its link goes
+            try {
+                mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                dismiss.addEventListener('click', cleanup);
+                dialog.addEventListener('cancel', cleanup);
+                dialog.addEventListener('close', cleanup);
+                dialog.addEventListener('click', event => { if (event.target === dialog) cleanup(); });
+                dialog.showModal();
+            } catch { cleanup(); follow(trigger); return true; }
             return true;
         }
         function handle(event) {

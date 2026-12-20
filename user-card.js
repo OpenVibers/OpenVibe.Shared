@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '36472622095a' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': 'ea8cffef12ad' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -292,7 +292,10 @@
     function paintClassic(data, x, y, mark) {
         if (mark !== root.OVUserOpenSeq) return;
         const prev = root.OVUserCardSlot;
-        if (prev && prev.close !== closeCard) { root.OVUserCardSlot = null; try { prev.close(); } catch { /* already gone */ } }
+        root.OVUserCardSlot = null;
+        if (prev && prev.close !== closeCard) { try { prev.close(); } catch { /* already gone */ } }
+        // review 8 of #904: the old card's focus restoration may have closed or opened: paint only if still the newest
+        if (mark !== root.OVUserOpenSeq || root.OVUserCardSlot) return;
         renderCard(data, x, y);
         root.OVUserCardSlot = { seq: mark, close: closeCard };
     }
