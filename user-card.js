@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '58ee41dfa4e9' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -55,6 +55,92 @@
     const wearNames = (scope) => { try { const OV = root.OV || (root.window && root.window.OV); if (OV && typeof OV.names === 'function') OV.names(scope); } catch { /* names stay plain */ } };
 
     function injectStyles() { cssLink('openvibe-usercard-styles', 'user-card.css', CSS_REV['user-card.css']); }
+
+    // ── The one person card ──────────────────────────────────
+    // 4.476.0 (the owner, 12-19, on Chat's name pop cut off inside its room and missing the staff tools: "Make sure this is
+    // the same universal shared menu across all sites … shows network, live, other info, chats, lets you DM them, voice
+    // call"): this file's API opens the one person card (ov-user.js: Network's card with what this viewer can do — Message,
+    // Call, Follow, Add friend, Tip, Watch, Mute, Block, Report, staff tools — and the site's own items), in the one window:
+    // beside the name on a computer, a sheet on a phone, never cut off by a frame or a scrolling box. The old card below is
+    // kept only for a page where ov-user.js cannot load.
+    let _ovUser = null, _bridgeClose = null;
+    const _bridged = new Map();
+    const _bridgedTo = new Map();   // item id -> the OVUser it is registered with
+    const syncItems = (U) => { for (const item of _menuItems.values()) if (_bridgedTo.get(item.id) !== U) bridgeItem(U, item); };
+    function needOVUser() {
+        if (root.OVUser && typeof root.OVUser.show === 'function') {
+            // review 2 of #904: a page that loaded ov-user.js itself still gets the items registered before it did
+            syncItems(root.OVUser);
+            return Promise.resolve(root.OVUser);
+        }
+        if (_ovUser) return _ovUser;
+        _ovUser = new Promise((ok) => {
+            if (typeof document === 'undefined') return ok(null);
+            const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+            const sc = document.createElement('script');
+            sc.src = (at ? at[1] : '/shared/') + 'ov-user.js' + (CSS_REV['ov-user.js'] ? '?v=' + CSS_REV['ov-user.js'] : '');
+            sc.onload = () => ok(root.OVUser && typeof root.OVUser.show === 'function' ? root.OVUser : null);
+            sc.onerror = () => ok(null);
+            (document.head || document.documentElement).appendChild(sc);
+        }).then((U) => {
+            if (!U) { _ovUser = null; return null; }
+            syncItems(U);
+            return U;
+        });
+        return _ovUser;
+    }
+    function bridgeItem(U, item) {
+        if (!U || typeof U.register !== 'function') return;
+        const old = _bridged.get(item.id); if (old) old();
+        const icon = /^[a-z][a-z0-9-]{1,40}$/.test(item.icon || '') ? item.icon : (EMOJI_ICON[String(item.icon || '').replace(/\uFE0F/g, '')] || '');
+        try { _bridged.set(item.id, U.register({ id: item.id, label: item.label, icon, legacy: true, onSelect: (person) => item.onSelect(person) })); _bridgedTo.set(item.id, U); } catch { /* the old card still lists it */ }
+    }
+    const EMOJI_ICON = { '💬': 'chat', '＋': 'plus', '➕': 'plus', '+': 'plus', '👤': 'user', '⚙': 'gear', '🔇': 'mute', '🔊': 'volume', '🚫': 'slash', '⚠': 'alert',
+        '🔄': 'swap', '🔔': 'bell', '⭐': 'star', '🔒': 'lock', '📞': 'phone', '🎤': 'mic', '🚩': 'flag', '🤝': 'handshake', '@': 'at' };
+    const NAME_RE = /^@?[A-Za-z0-9_]{3,24}$/;
+    // A name opens the card at once; a subject or Network id is turned into the name by the card read this file has
+    // always used (it answers to a name, @name, subject or id).
+    async function personFor(userId) {
+        const key = String(userId == null ? '' : userId).trim();
+        if (NAME_RE.test(key) && !/^\d+$/.test(key)) return { username: key.replace(/^@/, '') };
+        const data = await fetchUser(key);
+        const u = data && data.user;
+        return u && typeof u.username === 'string' ? { username: u.username, subject_id: subjectOf(u) || undefined } : null;
+    }
+    // The account the card is bound to (review 2 of #904: a point open dropped it, and the fallback read the name again):
+    // the caller's subject, the person object's, or the one the site rendered on (or around) the name.
+    const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+    function subjectFor(userId, at, opts) {
+        const fromOpts = opts && typeof opts.subject === 'string' ? opts.subject : null;
+        const fromUser = userId && typeof userId === 'object' ? subjectOf(userId) : null;
+        const el = at && at.nodeType === 1 && typeof at.getAttribute === 'function' ? at : null;
+        const fromEl = el ? (el.getAttribute('data-ov-subject') || (el.closest && el.closest('[data-ov-subject]') ? el.closest('[data-ov-subject]').getAttribute('data-ov-subject') : null)) : null;
+        return [fromOpts, fromUser, fromEl].find((s) => typeof s === 'string' && SUBJECT.test(s)) || null;
+    }
+    const keyOf = (userId) => userId && typeof userId === 'object' ? (userId.username || userId.handle || '') : userId;
+    // Review 4 of #904: the click takes the page's open number at once (ov-user.js shares it), so a lookup that resolves
+    // after a newer card opened by any path opens nothing.
+    const takeOpen = () => (root.OVUserOpenSeq = (Number(root.OVUserOpenSeq) || 0) + 1);
+    async function openOne(userId, at, ticket, where, subject, mark) {
+        const person = await personFor(keyOf(userId)).catch(() => null);
+        // Review of #904: the subject a site rendered on the name (data-ov-subject) binds the card to that person, so a
+        // handle that changed owner never opens someone else's card.
+        const rendered = at && at.nodeType === 1 && typeof at.getAttribute === 'function'
+            ? (at.getAttribute('data-ov-subject') || (at.closest && at.closest('[data-ov-subject]') ? at.closest('[data-ov-subject]').getAttribute('data-ov-subject') : null)) : null;
+        if (person && rendered && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(rendered)) person.subject_id = rendered;
+        if (person && subject) person.subject_id = subject;
+        if (!person || ticket !== _generation) return false;
+        const U = await needOVUser();
+        if (!U || ticket !== _generation) return false;
+        const base = /^https:\/\/[^/]+$/.test(String(_config.apiBase || '').replace(/\/+$/, '')) ? String(_config.apiBase).replace(/\/+$/, '') : undefined;
+        if (root.OVUserOpenSeq !== mark) return true;   // a newer card opened meanwhile: nothing to open, nothing to fall back to
+        const close = await U.show(person.username, at, { openSeq: mark, subject_id: person.subject_id, token: _config.token || undefined, networkUrl: base,
+            where: typeof where === 'string' ? where : undefined }).catch(() => null);
+        if (!close) return false;
+        if (ticket !== _generation) { close(); return true; }
+        _bridgeClose = close;
+        return true;
+    }
 
     // ── Fetch User Data ──────────────────────────────────────
     async function fetchUser(userId) {
@@ -143,9 +229,15 @@
         `;
 
         // Position
+        // Review 6 of #904: the classic card (only when the one card cannot load) fits the window it is in, a 260 px chat
+        // frame included: as wide as fits, clamped inside, and scrolling when taller than the window.
         const vw = window.innerWidth, vh = window.innerHeight;
-        card.style.left = Math.min(x, vw - 320) + 'px';
-        card.style.top = Math.min(y, vh - 400) + 'px';
+        const w = Math.max(200, Math.min(300, vw - 16));
+        card.style.width = w + 'px';
+        card.style.maxHeight = Math.max(160, vh - 16) + 'px';
+        card.style.overflowY = 'auto';
+        card.style.left = Math.max(8, Math.min(x, vw - w - 8)) + 'px';
+        card.style.top = Math.max(8, Math.min(y, vh - 408)) + 'px';
 
         // Overlay to close on click-outside
         const overlay = document.createElement('div');
@@ -156,6 +248,8 @@
         document.body.appendChild(overlay);
         document.body.appendChild(card);
         _cardEl = { card, overlay };
+        // measured: lift a card that runs off the bottom so all of it is in view
+        try { const r = card.getBoundingClientRect(); if (r.bottom > vh - 8) card.style.top = Math.max(8, vh - 8 - r.height) + 'px'; } catch { /* no layout */ }
         // §Z.3: the name in the card wears its effect, hat and badge.
         wearNames(card);
 
@@ -191,6 +285,19 @@
             _cardEl.overlay.remove();
             _cardEl = null;
         }
+        if (root.OVUserCardSlot && root.OVUserCardSlot.close === closeCard) root.OVUserCardSlot = null;
+    }
+    // Review 5 of #904: the classic card is painted only by the newest open, and takes the page's one card slot (closing
+    // a newer-looking modern card or dialog that is no longer the newest is the slot owner's job, never a late paint).
+    function paintClassic(data, x, y, mark) {
+        if (mark !== root.OVUserOpenSeq || Number(root.OVUserClosing) > 0) return;
+        const prev = root.OVUserCardSlot;
+        root.OVUserCardSlot = null;
+        if (prev && prev.close !== closeCard) { try { prev.close(); } catch { /* already gone */ } }
+        // review 8 of #904: the old card's focus restoration may have closed or opened: paint only if still the newest
+        if (mark !== root.OVUserOpenSeq || root.OVUserCardSlot) return;
+        renderCard(data, x, y);
+        root.OVUserCardSlot = { seq: mark, close: closeCard };
     }
 
     // ── Public API ───────────────────────────────────────────
@@ -206,26 +313,53 @@
             el.style.cursor = 'pointer';
             el.addEventListener('contextmenu', async e => {
                 e.preventDefault();
-                const ticket = ++_generation, data = await fetchUser(userId);
-                if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
+                const ticket = ++_generation, subject = subjectFor(userId, el), mark = takeOpen();
+                if (await openOne(userId, el, ticket, undefined, subject, mark)) return;
+                const data = await fetchUser(subject || keyOf(userId));
+                if (data && ticket === _generation) paintClassic(data, e.clientX, e.clientY, mark);
             });
             // Also support click on mobile
             el.addEventListener('click', async e => {
                 if (e.ctrlKey || e.metaKey) {
                     e.preventDefault();
-                    const ticket = ++_generation, data = await fetchUser(userId);
-                    if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
+                    const ticket = ++_generation, subject = subjectFor(userId, el), mark = takeOpen();
+                    if (await openOne(userId, el, ticket, undefined, subject, mark)) return;
+                    const data = await fetchUser(subject || keyOf(userId));
+                    if (data && ticket === _generation) paintClassic(data, e.clientX, e.clientY, mark);
                 }
             });
         },
 
-        /** Programmatically show a card at position. */
-        async show(userId, x, y) {
-            const ticket = ++_generation, data = await fetchUser(userId);
-            if (data && ticket === _generation) renderCard(data, x, y);
+        /** Show the card beside an element (show(user, element, { where, subject })) or at a point (show(user, x, y, { where, subject })).
+         *  `user` is a name, @name, subject or Network id, or { username, subject }. */
+        async show(userId, x, y, more) {
+            const ticket = ++_generation;
+            const anchor = x && x.nodeType === 1 ? x : { x: Number(x) || 0, y: Number(y) || 0 };
+            const opts = (anchor.nodeType === 1 ? y : more) || {};
+            const where = typeof opts.where === 'string' ? opts.where : undefined;
+            const subject = subjectFor(userId, anchor, opts), mark = takeOpen();
+            if (await openOne(userId, anchor, ticket, where, subject, mark)) return;
+            const data = await fetchUser(subject || keyOf(userId));
+            if (data && ticket === _generation) {
+                const box = anchor.nodeType === 1 ? anchor.getBoundingClientRect() : null;
+                paintClassic(data, box ? box.left : anchor.x, box ? box.bottom + 6 : anchor.y, mark);
+            }
         },
 
-        close: closeCard,
+        close() {
+            root.OVUserClosing = (Number(root.OVUserClosing) || 0) + 1;   // review 11 of #904: nothing opens while this runs
+            try {
+            _generation++;
+            if (_bridgeClose) { const c = _bridgeClose; _bridgeClose = null; c(); }
+            closeCard();
+            const slot = root.OVUserCardSlot;   // whatever path holds the one card slot (review 5 of #904)
+            if (slot) { root.OVUserCardSlot = null; try { slot.close(); } catch { /* already gone */ } }
+            takeOpen();   // reviews 6-7 of #904: after closing, so nothing still on its way, nor set off by focus restoration, opens
+            // review 10 of #904: and whatever a synchronous open claimed during that closing (older number) is closed too
+            const late = root.OVUserCardSlot;
+            if (late && late.seq < root.OVUserOpenSeq) { root.OVUserCardSlot = null; try { late.close(); } catch { /* already gone */ } }
+            } finally { root.OVUserClosing = Math.max(0, (Number(root.OVUserClosing) || 1) - 1); }
+        },
         clearCache() { _generation++; _cache.clear(); },
 
         /** Apply name effect CSS class to an element. */
@@ -244,9 +378,20 @@
             }
             const item = { id: key, label: label.trim().slice(0, 80), icon: typeof icon === 'string' ? icon.slice(0, 8) : '', onSelect };
             _menuItems.set(key, item);
-            return () => { if (_menuItems.get(key) === item) _menuItems.delete(key); };
+            if (root.OVUser) bridgeItem(root.OVUser, item);
+            return () => {
+                if (_menuItems.get(key) !== item) return;
+                _menuItems.delete(key);
+                const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); } _bridgedTo.delete(key);
+            };
         },
-        unregister(id) { return _menuItems.delete(String(id || '')); },
+        /** The registered items (ov-user.js shows them on every card, however it opened). */
+        items() { return [..._menuItems.values()].map((it) => ({ id: it.id, label: it.label, icon: /^[a-z][a-z0-9-]{1,40}$/.test(it.icon || '') ? it.icon : (EMOJI_ICON[String(it.icon || '').replace(/\uFE0F/g, '')] || ''), onSelect: it.onSelect })); },
+        unregister(id) {
+            const key = String(id || '');
+            const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); } _bridgedTo.delete(key);
+            return _menuItems.delete(key);
+        },
         attach: (...args) => OpenVibeUserCard.attach(...args),
         show: (...args) => OpenVibeUserCard.show(...args),
         close: () => OpenVibeUserCard.close(),
