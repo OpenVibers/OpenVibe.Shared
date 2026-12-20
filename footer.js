@@ -512,7 +512,7 @@
 .ovf-col a:hover{color:var(--accent,#60a5fa);transform:translateX(2px)}
 @media (pointer:coarse){.ovf-col a{display:inline-flex;align-items:center;min-height:44px}.ovf-col .ovf-social a{--t:44px}.ovf-legal-inline a,.ovf-compact-links a{position:relative}.ovf-legal-inline a::after,.ovf-compact-links a::after{content:'';position:absolute;left:-5px;right:-5px;top:-15px;bottom:-15px}}
 .ovf-more{font-weight:600;opacity:.85}.ovf-ic{flex:none;vertical-align:-.14em}.ovf-more .ovf-ic{width:18px;height:18px;font-size:18px;margin-left:4px;transition:transform .15s}.ovf-more:hover .ovf-ic{transform:translateX(3px)}.ovf-social .ovf-ic{font-size:17px}.ovf-account-links .ovf-ic{font-size:1.05em;opacity:.85}
-.ovf-brand{position:relative;display:inline-flex;align-items:center;gap:9px;color:var(--text-primary,#f1f4fb);font-family:'OV Brand',Nunito,Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-size:1.12rem;font-weight:800;letter-spacing:-.1px;text-decoration:none}
+.ovf-brand{position:relative;display:inline-flex;align-items:center;min-height:44px;gap:9px;color:var(--text-primary,#f1f4fb);font-family:'OV Brand',Nunito,Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-size:1.12rem;font-weight:800;letter-spacing:-.1px;text-decoration:none}
 .ovf-brand--sm{font-size:.9rem}
 .ovf-brand::after{content:'';position:absolute;inset:-6px 0}
 .ovf-tagline{margin:0;font-size:.82rem;line-height:1.55;color:var(--text-muted,#8b93ad);max-width:46ch}
@@ -533,11 +533,11 @@
   background:var(--accent-strong,var(--accent,#3472d8));color:var(--on-accent-strong,var(--on-accent,#fff));font-size:.75rem;font-weight:800;flex:none}
 .ovf-avatar img{width:100%;height:100%;object-fit:cover}
 .ovf-account-links{display:flex;flex-wrap:wrap;gap:6px}
-.ovf-account-links a{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:.78rem;font-weight:600;
+.ovf-account-links a{display:inline-flex;align-items:center;gap:6px;min-height:44px;box-sizing:border-box;padding:5px 11px;border-radius:999px;font-size:.78rem;font-weight:600;
   color:var(--text-secondary,#b6bdd2);background:var(--bg-secondary,#12131c);border:1px solid var(--border,rgba(255,255,255,.08));
   text-decoration:none;transition:color .15s,border-color .15s,transform .15s}
 .ovf-account-links a:hover{color:var(--accent,#60a5fa);border-color:var(--accent,#60a5fa);transform:translateY(-1px)}
-.ovf-account-links i{font-size:.72rem;opacity:.8}
+.ovf-account-links i{font-size:.75rem;opacity:.8}
 .ovf-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
   margin-top:clamp(20px,3vw,30px);padding-top:16px;border-top:1px solid var(--border,rgba(255,255,255,.08));
   padding-inline:clamp(0px, calc(84px - (100vw - 1240px) / 2), 84px)}
