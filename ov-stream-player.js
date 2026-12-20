@@ -386,9 +386,10 @@
                         const location = res.headers && typeof res.headers.get === 'function' ? res.headers.get('location') : null;
                         if (location) {
                             try {
+                                const offerOrigin = new URL(o.url).origin;
                                 const u = new URL(location, o.url);
-                                if (u.protocol === 'https:') resourceUrl = u.href;
-                            } catch { /* without a usable Location the offer URL itself is the resource */ }
+                                if (u.protocol === 'https:' && u.origin === offerOrigin) resourceUrl = u.href;
+                            } catch { /* without a same-origin https Location no resource is DELETEd */ }
                         }
                         const answer = await res.text();
                         if (closed) return;

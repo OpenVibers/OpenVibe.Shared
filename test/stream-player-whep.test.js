@@ -110,6 +110,18 @@ function rig({ status = 201, location = 'https://live.example/whep/agent/ags_1/r
         assert.ok(r.calls.some((c) => c.opts.method === 'DELETE' && c.url === 'https://live.example/whep/agent/ags_1/res_2'));
     }
 
+    // A cross-origin Location is ignored: stop() never sends DELETE to another host.
+    {
+        const r = rig({ location: 'https://evil.example/whep/agent/ags_1/res_3' });
+        const ctl = P.play(r.box, [offer()], { env, startTimeoutMs: 1000 });
+        await pause();
+        r.videos[0].emit('loadeddata');
+        await ctl.ready;
+        ctl.stop(); await pause();
+        assert.ok(!r.calls.some((c) => c.opts.method === 'DELETE'), 'a cross-origin Location is never DELETEd');
+        assert.ok(!r.calls.some((c) => String(c.url).includes('evil.example')), 'the other host is never contacted');
+    }
+
     // A failed POST rejects this offer, cleans up and falls back to the next playable offer.
     {
         const r = rig({ status: 503 });
