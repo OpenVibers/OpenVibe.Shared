@@ -23,6 +23,8 @@ assert.ok(navbarCss.includes('* { scrollbar-width: thin; }') && /html \{ scrollb
 assert.ok(/::-webkit-scrollbar-thumb:hover \{ background: color-mix\(in srgb, var\(--accent/.test(navbarCss), 'the thumb takes the accent under the pointer (Safari)');
 assert.ok(/sc\.src = siblingV\('ov-scroll\.js'\)/.test(navbar) && /document\.querySelector\('\[data-ov-scroll\]'\)/.test(navbar), 'loaded where a page asks');
 assert.ok(require('../files').isBrowserFile('ov-scroll.js'), 'sites serve it');
+const ovScrollSrc = fs.readFileSync(path.join(ROOT, 'ov-scroll.js'), 'utf8');
+assert.ok(ovScrollSrc.includes("rail.parentNode !== el") && ovScrollSrc.includes("endBtn.parentNode !== el"), 'overlay controls re-attach when a list replaces its children');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-scroll-chrome: source checks passed; browser part skipped (no Chrome)'); process.exit(0); }
 
 const chips = Array.from({ length: 24 }, (_, i) => `<span class="chip">Chip ${i + 1}</span>`).join('');
