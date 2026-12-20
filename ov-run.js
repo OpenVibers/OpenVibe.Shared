@@ -269,7 +269,7 @@
     }
 
     // ── the stream: a fetch reader over server-sent events (EventSource cannot send a bearer) ──
-    function follow({ url, headers, after, onEvent, signal }) {
+    function follow({ url, headers, after, onEvent, signal, onClose }) {
         let last = String(after || 0);
         let stopped = false;
         let activeReader = null, timer = null, wake = null;
@@ -326,7 +326,11 @@
             let failures = 0;
             try {
                 while (!stopped && !(signal && signal.aborted)) {
-                    try { const how = await once(); failures = 0; if (how === 'end') return; }
+                    try { const how = await once(); failures = 0; if (how === 'end') return;
+                        // Server closed without an end event: same hang as ov-session's (12-11). Let the
+                        // caller re-read the run; our own stop/abort never counts as such a close.
+                        if (how === 'closed' && !stopped && !(signal && signal.aborted) && onClose) { try { onClose(); } catch { /* a failed re-read retries on the next close */ } }
+                    }
                     catch { if (stopped || (signal && signal.aborted)) return; failures++; }
                     if (stopped || (signal && signal.aborted)) return;
                     await new Promise((resolve) => { wake = resolve; timer = setTimeout(resolve, Math.min(30000, 800 * 2 ** Math.min(failures, 5))); });
@@ -1148,7 +1152,20 @@
             if (isEnd(state.run)) return;
             const last = Math.max(0, ...state.steps.keys());
             state.abort = new AbortController();
+            let rereading = false;
             state.stopStream = follow({ url: `${base}/runs/${encodeURIComponent(ref)}/events`, headers: headers(), after: last, signal: state.abort.signal,
+                onClose() {
+                    // Stream closed without an end: re-read the run (the open() read above); finished
+                    // runs take the end event's path, running ones leave the reconnect loop alone.
+                    if (gen !== state.gen || rereading) return;
+                    rereading = true;
+                    api(`/${encodeURIComponent(ref)}`).then((r) => {
+                        rereading = false;
+                        if (gen !== state.gen || !r || !isEnd(r)) return;
+                        paintHead(r); flushQueue();
+                        const stop = state.stopStream; state.stopStream = null; if (stop) stop();
+                    }).catch(() => { rereading = false; });
+                },
                 onEvent(event, d) {
                     if (gen !== state.gen) return 'end';
                     if (event === 'step' && d && d.step) add(d.step);

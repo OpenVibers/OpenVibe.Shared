@@ -547,7 +547,7 @@
     const cardRender = (type) => CARDS.get(type) || (root.OpenVibeRun && typeof root.OpenVibeRun.cardFor === 'function' ? root.OpenVibeRun.cardFor(type) : null);
 
     // ── the Frame's live stream (agents.event@1 as server-sent events; fetch, so the token goes as a header) ──
-    function follow({ url, headers, after, onEvent, signal }) {
+    function follow({ url, headers, after, onEvent, signal, onClose }) {
         let last = String(after || 0);
         let stopped = false;
         const once = async () => {
@@ -575,7 +575,13 @@
         (async () => {
             let failures = 0;
             while (!stopped && !(signal && signal.aborted)) {
-                try { const how = await once(); failures = 0; if (how === 'end') return; }
+                try { const how = await once(); failures = 0; if (how === 'end') return;
+                    // The server closed the stream without an end event (12-11, Codex: a Codes task's stream
+                    // "finished" but neither run{done} nor end reached the session, so Working hung until a
+                    // reload, which re-reads fresh anyway): let the caller re-read the run once. Our own stop
+                    // or abort is not a close worth re-reading for.
+                    if (how === 'closed' && !stopped && !(signal && signal.aborted) && onClose) { try { onClose(); } catch { /* a failed re-read retries on the next close */ } }
+                }
                 catch { if (signal && signal.aborted) return; failures++; }
                 await new Promise((r) => setTimeout(r, Math.min(30000, 800 * 2 ** Math.min(failures, 5))));
             }
@@ -3494,8 +3500,26 @@
         function followRun() {
             const gen = state.gen; const ref = state.ref;
             const last = Math.max(0, ...[...state.steps.keys()].filter((k) => k > 0));
+            let rereading = false;
             state.abort = new AbortController();
             state.stop = follow({ url: `${base}/runs/${encodeURIComponent(ref)}/events`, headers, after: last, signal: state.abort.signal,
+                onClose() {
+                    // Stream closed without an end: the run may have finished anyway (the 12-11 hang).
+                    // Re-read once (the open() read, line for line); a finished run takes the same terminal
+                    // path as the end event, a still-running one leaves the reconnect loop to carry on.
+                    if (gen !== state.gen || rereading) return;
+                    rereading = true;
+                    api(`/runs/${encodeURIComponent(ref)}`).then((r) => {
+                        rereading = false;
+                        if (gen !== state.gen || !r || !isEnd(r)) return;
+                        state.live = ''; state.run = r;
+                        schedule(); flushQueue(); updateRow(r);
+                        loadRuns();
+                        emit('session.ended', { ref, run: r });
+                        loadResources(true);
+                        const stop = state.stop; state.stop = null; if (stop) stop();
+                    }).catch(() => { rereading = false; });
+                },
                 onEvent(event, d) {
                     if (gen !== state.gen) return 'end';
                     if (event === 'step' && d && d.step && Number.isInteger(d.step.seq)) {
