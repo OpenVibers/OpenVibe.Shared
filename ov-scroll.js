@@ -22,7 +22,7 @@
    smooth paging into jumps. Never throws: an element it cannot handle stays a plain scroller. */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-scroll.css': '9c92625dad60' };
+    const CSS_REV = { 'ov-scroll.css': '0647b2f96f54' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -163,7 +163,18 @@
         if (!el || el.nodeType !== 1) return null;
         if (handles.has(el)) return handles.get(el);
         const said = String(el.getAttribute('data-ov-scroll') || '');
-        const opts = Object.assign({ mode: /overlay/.test(said) ? 'overlay' : 'strip', end: /\bend\b/.test(said) }, options || {});
+        const attrMode = /\boverlay\b/.test(said) ? 'overlay' : /\bthin\b/.test(said) ? 'thin' : /\bhidden\b/.test(said) ? 'hidden' : 'strip';
+        const opts = Object.assign({ mode: attrMode, end: /\bend\b/.test(said) }, options || {});
+        if (opts.mode === 'thin' || opts.mode === 'hidden') {
+            const cls = opts.mode === 'thin' ? 'ovs-thin' : 'ovs-hidden';
+            el.classList.add(cls);
+            const handle = {
+                el, mode: opts.mode, update() {},
+                detach() { el.classList.remove(cls); handles.delete(el); },
+            };
+            handles.set(el, handle);
+            return handle;
+        }
         try {
             styles();
             el.classList.add('ovs-host');
@@ -184,7 +195,7 @@
                     if (mo) mo.disconnect();
                     if (typeof part.stop === 'function') part.stop();
                     part.parts.forEach((p) => p && p.remove());
-                    el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
+                    el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-thin', 'ovs-hidden', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
                     handles.delete(el);
                 },
             };

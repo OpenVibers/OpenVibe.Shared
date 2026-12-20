@@ -30,8 +30,8 @@ const rows = Array.from({ length: 60 }, (_, i) => `<div class="row">Row ${i + 1}
 const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <style>:root{color-scheme:dark;--text-primary:#f0f2f6;--accent:#2dd4bf;--bg-card:#151923}body{margin:0;padding:20px;background:#0b1220;color:#f0f2f6;font:15px system-ui}
 #strip,#plain{display:flex;gap:8px;width:360px;overflow-x:auto;padding:6px 0}.chip{flex:none;padding:8px 14px;border-radius:999px;background:#1e293b;white-space:nowrap}
-#list{display:flex;flex-direction:column;gap:6px;width:320px;height:240px;overflow:auto;margin-top:20px}.row{flex:none;padding:8px;background:#111827}</style>
-<div id="strip" data-ov-scroll="strip">${chips}</div><div id="plain" class="ov-scroll-x">${chips}</div><div id="list" data-ov-scroll="overlay end">${rows}</div>
+#list{display:flex;flex-direction:column;gap:6px;width:320px;height:240px;overflow:auto;margin-top:20px}.row{flex:none;padding:8px;background:#111827}#hidden,#thin{display:flex;flex-direction:column;gap:6px;width:320px;max-height:120px;overflow:auto;margin-top:12px}</style>
+<div id="strip" data-ov-scroll="strip">${chips}</div><div id="plain" class="ov-scroll-x">${chips}</div><div id="list" data-ov-scroll="overlay end">${rows}</div><div id="hidden" data-ov-scroll="hidden">${rows}</div><div id="thin" data-ov-scroll="thin">${rows}</div>
 <script>window.__ev = [];document.getElementById('strip').addEventListener('ovscroll:end', () => window.__ev.push('end'));
 window.__before = { chip: document.querySelector('#strip .chip').getBoundingClientRect().left, row: document.querySelector('#list .row').getBoundingClientRect().top - document.getElementById('list').getBoundingClientRect().top };</script>
 <script src="/ov-scroll.js"></script>`;
@@ -56,6 +56,9 @@ const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
             return { prev: op('.ovs-prev'), next: op('.ovs-next'), chip: Math.round(s.querySelector('.chip').getBoundingClientRect().left - window.__before.chip),
                 plain: !!document.querySelector('#plain .ovs-btn'), handle: !!OpenVibeScroll.handleOf(s) }; })()`);
         assert.deepStrictEqual(s0, { prev: '0', next: '1', chip: 0, plain: false, handle: true }, `a strip at its start: ${JSON.stringify(s0)}`);
+        const m0 = await p.evaluate(`(() => { const one = (el) => ({ cls: el.classList.contains('ovs-hidden') ? 'hidden' : el.classList.contains('ovs-thin') ? 'thin' : '', extra: el.querySelectorAll('.ovs-btn,.ovs-rail,.ovs-end').length, sw: getComputedStyle(el).scrollbarWidth, handle: !!OpenVibeScroll.handleOf(el) });
+            return { hidden: one(document.getElementById('hidden')), thin: one(document.getElementById('thin')) }; })()`);
+        assert.deepStrictEqual(m0, { hidden: { cls: 'hidden', extra: 0, sw: 'none', handle: true }, thin: { cls: 'thin', extra: 0, sw: 'thin', handle: true } }, `native thin/hidden modes: ${JSON.stringify(m0)}`);
         await p.evaluate(`document.querySelector('#strip .ovs-next').click()`);
         await pause(700);
         const s1 = await p.evaluate(`(() => { const s = document.getElementById('strip'); return { x: Math.round(s.scrollLeft), w: s.clientWidth, prev: getComputedStyle(s.querySelector('.ovs-prev')).opacity }; })()`);

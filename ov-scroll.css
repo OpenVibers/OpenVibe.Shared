@@ -23,3 +23,7 @@
 .ovs-away>.ovs-end{opacity:1;transform:none;pointer-events:auto}
 html[data-ov-motion=off] .ovs-btn,html[data-ov-motion=off] .ovs-track,html[data-ov-motion=off] .ovs-thumb,html[data-ov-motion=off] .ovs-end{transition:none}
 @media (forced-colors: active){.ovs-thumb{background:CanvasText}.ovs-btn,.ovs-end{border-color:ButtonText}}
+
+/* Native thin and hidden modes (data-ov-scroll="thin"|"hidden"): no custom overlay parts, the native bar styled or removed. */
+.ovs-hidden{scrollbar-width:none}.ovs-hidden::-webkit-scrollbar{display:none}
+.ovs-thin{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text-primary,#e6edf7) 34%,transparent) transparent}
