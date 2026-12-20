@@ -102,4 +102,35 @@ const ms = Number(process.hrtime.bigint() - t0) / 1e6;
 assert.ok(ms < 60, `a 5,000-word post with 5,000 terms links in ${ms.toFixed(1)} ms`);
 assert.ok(r.mentions.length >= 2);
 
+// Click counts (link graph piece 7): following a term link beacons one aggregate count to the
+// registry — once per term per page load, never blocking the navigation, never for a non-term click.
+assert.strictEqual(T.clickBeaconUrl('connect'), 'https://openvibe.network/api/v1/terms/connect/click');
+assert.strictEqual(T.clickBeaconUrl('bad/id'), null, 'a path-shaped id builds no URL');
+assert.strictEqual(T.clickBeaconUrl(''), null);
+{
+    const sent = [];
+    const listeners = {};
+    const fakeDoc = {
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        removeEventListener: (type, fn) => { if (listeners[type] === fn) delete listeners[type]; },
+    };
+    const uninstall = T.installClickBeacon(fakeDoc, { sendBeacon: (url) => { sent.push(url); return true; } });
+    const clickOn = (termId) => listeners.click({ target: { closest: () => (termId ? { getAttribute: () => termId } : null) } });
+    clickOn('connect');
+    clickOn('connect'); // same term again on this page: already counted
+    clickOn('tailscale-funnel');
+    clickOn(null); // not a term link
+    clickOn('bad/id');
+    assert.deepStrictEqual(sent, [
+        'https://openvibe.network/api/v1/terms/connect/click',
+        'https://openvibe.network/api/v1/terms/tailscale-funnel/click',
+    ], 'one beacon per term per page load, to the registry click route');
+    uninstall();
+    assert.strictEqual(listeners.click, undefined, 'uninstall removes the delegated listener');
+    const again = T.installClickBeacon(fakeDoc, { sendBeacon: (url) => { sent.push(url); return true; } });
+    clickOn('connect');
+    assert.strictEqual(sent.length, 3, 'reinstalling starts a fresh per-page count');
+    again();
+}
+
 console.log(`ov-terms: links our terms once per section, by the rules; quotes and code untouched; 5k terms over a long post in ${ms.toFixed(1)} ms`);
