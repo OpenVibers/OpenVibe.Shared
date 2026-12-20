@@ -3501,17 +3501,22 @@
             const gen = state.gen; const ref = state.ref;
             const last = Math.max(0, ...[...state.steps.keys()].filter((k) => k > 0));
             let rereading = false;
+            let ended = false;
             state.abort = new AbortController();
             state.stop = follow({ url: `${base}/runs/${encodeURIComponent(ref)}/events`, headers, after: last, signal: state.abort.signal,
                 onClose() {
                     // Stream closed without an end: the run may have finished anyway (the 12-11 hang).
                     // Re-read once (the open() read, line for line); a finished run takes the same terminal
                     // path as the end event, a still-running one leaves the reconnect loop to carry on.
-                    if (gen !== state.gen || rereading) return;
+                    if (gen !== state.gen || rereading || ended) return;
                     rereading = true;
-                    api(`/runs/${encodeURIComponent(ref)}`).then((r) => {
+                    Promise.all([api(`/runs/${encodeURIComponent(ref)}`), api(`/runs/${encodeURIComponent(ref)}/steps?limit=500`)]).then(([r, page]) => {
                         rereading = false;
-                        if (gen !== state.gen || !r || !isEnd(r)) return;
+                        if (gen !== state.gen || ended || !r || !isEnd(r)) return;
+                        ended = true;
+                        const tail = page && Array.isArray(page.steps) ? page.steps : [];
+                        if (tail.some((x) => x.kind === 'message' && x.from === 'person')) state.steps.delete(-1);
+                        tail.forEach((x) => { if (Number.isInteger(x.seq)) state.steps.set(x.seq, x); });
                         state.live = ''; state.run = r;
                         schedule(); flushQueue(); updateRow(r);
                         loadRuns();
@@ -3546,6 +3551,7 @@
                     } else if (event === 'approval' && d && d.approval) {
                         schedule();
                     } else if (event === 'end') {
+                        if (ended) return 'end'; ended = true;
                         if (state.run) state.run = { ...state.run, status: (d && d.status) || 'done', ended_at: state.run.ended_at || new Date().toISOString() };
                         state.stop = null; schedule(); flushQueue(); updateRow(state.run);
                         // The list is read again too (12-11, Codex: the composer cleared, the sidebar still said Starting

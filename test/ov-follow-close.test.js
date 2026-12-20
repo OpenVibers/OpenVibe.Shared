@@ -130,6 +130,8 @@ async function until(fn, ms = 4000) {
         const segment = src.slice(at, at + 1600);
         assert.ok(segment.includes(readText), `${label}: re-reads its run (the open() read)`);
         assert.ok(segment.includes('!isEnd(r)'), `${label}: ends only on a finished re-read`);
+        assert.ok(segment.includes('steps?limit='), `${label}: re-reads the stored steps tail before finishing`);
+        assert.ok(segment.includes('ended'), `${label}: terminal transition is fenced so a late re-read cannot finalize twice`);
         for (const t of paintTexts) assert.ok(segment.includes(t), `${label}: terminal path reaches ${t}`);
     };
     wiring(session.src, 'api(`/runs/${encodeURIComponent(ref)}`)', ['session.ended', 'loadRuns()'], 'ov-session');

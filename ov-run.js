@@ -1153,15 +1153,19 @@
             const last = Math.max(0, ...state.steps.keys());
             state.abort = new AbortController();
             let rereading = false;
+            let ended = false;
             state.stopStream = follow({ url: `${base}/runs/${encodeURIComponent(ref)}/events`, headers: headers(), after: last, signal: state.abort.signal,
                 onClose() {
-                    // Stream closed without an end: re-read the run (the open() read above); finished
-                    // runs take the end event's path, running ones leave the reconnect loop alone.
-                    if (gen !== state.gen || rereading) return;
+                    // Stream closed without an end: re-read the run and its stored steps (the open() read
+                    // above), replaying any tail the stream missed before the one terminal transition;
+                    // finished runs take the end event's path, running ones leave the reconnect loop alone.
+                    if (gen !== state.gen || rereading || ended) return;
                     rereading = true;
-                    api(`/${encodeURIComponent(ref)}`).then((r) => {
+                    Promise.all([api(`/${encodeURIComponent(ref)}`), api(`/${encodeURIComponent(ref)}/steps?limit=200`)]).then(([r, page]) => {
                         rereading = false;
-                        if (gen !== state.gen || !r || !isEnd(r)) return;
+                        if (gen !== state.gen || ended || !r || !isEnd(r)) return;
+                        ended = true;
+                        (page.steps || []).forEach(add);
                         paintHead(r); flushQueue();
                         const stop = state.stopStream; state.stopStream = null; if (stop) stop();
                     }).catch(() => { rereading = false; });
@@ -1171,7 +1175,7 @@
                     if (event === 'step' && d && d.step) add(d.step);
                     else if (event === 'delta' && d && state.steps.has(d.seq)) { const w = state.steps.get(d.seq).querySelector('.ovr-words'); if (w) w.append(document.createTextNode(String(d.text || ''))); }
                     else if (event === 'run' && d && d.run) { paintHead(d.run); flushQueue(); }
-                    else if (event === 'end') { if (state.run) paintHead({ ...state.run, status: (d && d.status) || 'done' }); flushQueue(); return 'end'; }
+                    else if (event === 'end') { if (ended) return 'end'; ended = true; if (state.run) paintHead({ ...state.run, status: (d && d.status) || 'done' }); flushQueue(); return 'end'; }
                     return null;
                 } });
         }
