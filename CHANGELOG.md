@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.479.0 — 2026-12-20
+
+- ov-home feed: `kinds`, `sites` and `allLabel` scope the one feed to a site's own content (a site's Feed page; Network #1550 serves `kinds=`/`sites=`)
+
 ## 4.478.0 — 2026-12-20
 
 - ov-home: sticky feed bars stay above card LIVE badges (polish F2) (#924)

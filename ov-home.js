@@ -1730,9 +1730,27 @@
     const KINDS = [['', 'For you'], ['following', 'Following'], ['live', 'Live'], ['video', 'Videos'], ['clip', 'Clips'], ['pic', 'Pics'], ['post', 'Posts'], ['rundown', 'Rundown'], ['meme', 'Memes'], ['game', 'Games'], ['chat', 'Chat'], ['event', 'Events'], ['work', 'Jobs'], ['deal', 'Deals'], ['report', 'Stats'], ['wiki', 'Wiki'], ['quest', 'Quests'], ['update', 'Updates']];
     // 4.241.0: each kind's glyph on its chip.
     const KIND_GL = { '': 'spark', following: 'people', live: 'live', video: 'video', clip: 'scissors', pic: 'image', post: 'pencil', rundown: 'page', meme: 'smile', game: 'game', chat: 'chat', event: 'calendar', work: 'briefcase', deal: 'tag', report: 'chart', wiki: 'book', quest: 'trophy', update: 'bell' };
+    // 4.479.0 (the owner, 12-20, on OpenVibe.Video: a 'Feed' page that reuses this feed "filtered to only openvibe.video
+    // related … across different sites with different types of content from deals to video"): o.kinds keeps the feed to
+    // those kinds (its first chip asks for all of them, the other chips are those kinds), o.sites to those sites, and
+    // o.allLabel names the first chip (Network's GET /api/v1/feed?kinds=&sites=, Network #1550).
+    const FEED_KIND_RE = /^[a-z]{2,20}$/, FEED_SITE_RE = /^[a-z0-9][a-z0-9:-]{0,39}$/;
+    function feedScope(o) {
+        const pick = (v, re) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && re.test(x)).slice(0, 8);
+        return { kinds: pick(o && o.kinds, FEED_KIND_RE), sites: pick(o && o.sites, FEED_SITE_RE) };
+    }
+    function feedChips(o, signed) {
+        const sc = feedScope(o);
+        const all = typeof (o && o.allLabel) === 'string' && o.allLabel.trim() ? o.allLabel.trim().slice(0, 24) : 'All';
+        return KINDS.filter(([k]) => (k !== 'following' || signed) && (!sc.kinds.length || k === '' || k === 'following' || sc.kinds.includes(k)))
+            .map(([k, label]) => [k, k === '' && sc.kinds.length ? all : label]);
+    }
     function feedUrl(o, kind, cursor) {
         const p = new URLSearchParams({ limit: '12' });
         if (kind === 'following') p.set('following', '1'); else if (kind) p.set('kind', kind);
+        const sc = feedScope(o);
+        if (sc.kinds.length && (!kind || kind === 'following')) p.set('kinds', sc.kinds.join(','));
+        if (sc.sites.length) p.set('sites', sc.sites.join(','));
         if (cursor) p.set('cursor', cursor);
         return `${o.frameBase || FRAME}/feed?${p}`;
     }
@@ -3207,8 +3225,7 @@
             if (done) sentinel.append(h('p', 'ovh-note ovfd-caught', list.querySelector('.ovfd-card,.ovfd-act,.ovfd-update') ? "You're all caught up."
                 : (kind === 'following' ? 'Nothing yet from the people you follow. Follow someone on their profile and what they share shows here.' : 'Nothing here yet.')));
         }
-        if (!glimpse) KINDS.forEach(([k, label]) => {
-            if (k === 'following' && !signedIn(o)) return;
+        if (!glimpse) feedChips(o, signedIn(o)).forEach(([k, label]) => {
             const b = h('button', 'ovfd-chip'); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === kind ? 'true' : 'false');
             { const g = svgIcon(KIND_GL[k] || 'spark'); g.setAttribute('class', 'ovfd-chip-g'); b.append(g, h('span', '', label)); }
             b.addEventListener('click', () => {
