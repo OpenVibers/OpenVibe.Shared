@@ -37,41 +37,60 @@ const apps = [
 // Ten popular singles (one left in every group for its folder), then the menu's eight groups in its order.
 assert.deepStrictEqual(H._defaultHome({ apps, yours: [] }), ['live', 'video', 'pics', 'stream', 'community', 'chat', 'tips', 'games', 'quest', 'surf', 'folder:g-watch', 'folder:g-talk', 'folder:g-play', 'folder:g-read', 'folder:g-shop', 'folder:g-tools', 'folder:g-make', 'folder:build', 'folder:tools'], 'signed out: ten popular places and one folder per group, in the menu\'s order');
 assert.deepStrictEqual(H._defaultHome({ apps, yours: [{ id: 'you:vibe' }, { id: 'you:files' }, { id: 'you:account' }] }).slice(0, 3), ['you:vibe', 'you:files', 'live'], 'signed in: their own places first');
-// A home feed with two timestamps uses one minute-aligned timer and catches up after a hidden tab resumes.
+// The old and new feed displays (including history) use one minute/half-minute ticker and show the reader's clock.
 const { parseHTML } = require('linkedom');
 const { document } = parseHTML('<html><body></body></html>');
 const timers = new Map();
 let nextTimer = 0;
 let now = Date.parse('2026-12-18T23:05:10.000Z');
+let zone = 'UTC';
 class Clock extends Date { static now() { return now; } }
 const queueTimer = (fn, delay) => { timers.set(++nextTimer, { fn, delay }); return nextTimer; };
-const clearTimer = (id) => timers.delete(id);
-const feed = {
-    OpenVibeThemeLoader: { time: { format: (value, kind) => `${kind} ${new Date(value).toISOString()}` } },
-};
+const clearTimer = id => timers.delete(id);
+const feed = Object.assign(new EventTarget(), {
+    OpenVibeThemeLoader: { time: { format: (value, kind) => `${kind} ${zone} ${new Date(value).toISOString()}` } },
+});
 new Function('globalThis', 'document', 'Date', 'setTimeout', 'clearTimeout',
-    src.replace('root.OpenVibeHome = {', 'root.OpenVibeHome = { agoEl,'))
+    src.replace('root.OpenVibeHome = {', 'root.OpenVibeHome = { timeEl, timeRange,'))
     (feed, document, Clock, queueTimer, clearTimer);
-const { agoEl } = feed.OpenVibeHome;
-const time = agoEl('2026-12-18 23:05:00', { site: 'OpenVibe.Deals' });
-const older = agoEl('2026-12-18T11:06:00Z', { calendar: true });
-document.body.append(time, older);
+const { timeEl, timeRange } = feed.OpenVibeHome;
+const time = timeEl('2026-12-18 23:05:00', { relative: true, site: 'OpenVibe.Deals' });
+const older = timeEl('2026-12-18T11:06:00Z');
+const future = timeEl('2026-12-18T23:06:15Z');
+document.body.append(time, older, future);
 assert.strictEqual(time.tagName, 'TIME');
 assert.strictEqual(time.getAttribute('datetime'), '2026-12-18T23:05:00.000Z');
-assert.strictEqual(time.getAttribute('data-ov-tip'), 'datetime 2026-12-18T23:05:00.000Z');
+assert.strictEqual(time.getAttribute('data-ov-tip'), 'full UTC 2026-12-18T23:05:00.000Z');
 assert.strictEqual(time.getAttribute('data-ov-tip-sub'), 'OpenVibe.Deals');
 assert.strictEqual(older.getAttribute('data-ov-tip-sub'), 'posted');
 assert.strictEqual(time.textContent, 'now');
-assert.strictEqual(agoEl('invalid'), null);
+assert.strictEqual(future.getAttribute('datetime'), '2026-12-18T23:06:15.000Z');
+assert.strictEqual(future.textContent, 'now', 'a slightly fast publisher clock never produces a negative age');
+for (const bad of [null, undefined, '', 'invalid', Infinity, 1e20]) assert.strictEqual(timeEl(bad), null);
+assert.strictEqual(timeRange('2026-12-18 23:05:00', '2026-12-19T08:05:00+09:00').filter(Boolean).length, 1);
+assert.strictEqual(timeRange('2026-12-18 23:05:00', '2026-12-18T23:05:05Z').filter(Boolean).length, 2);
+assert.strictEqual(timeRange('bad', '2026-12-18T23:05:05Z').filter(Boolean).length, 1);
 assert.strictEqual(timers.size, 1);
-assert.strictEqual(timers.get(1).delay, 20000);
-const tick = timers.get(1).fn;
-timers.delete(1);
-now = Date.parse('2026-12-18T23:06:00Z');
-tick();
+
+function tick(at, delay) {
+    const [id, queued] = timers.entries().next().value;
+    assert.strictEqual(queued.delay, delay);
+    timers.delete(id);
+    now = Date.parse(at);
+    queued.fn();
+}
+tick('2026-12-18T23:05:30Z', 20000);
+assert.strictEqual(time.textContent, 'now');
+tick('2026-12-18T23:06:00Z', 30000);
 assert.strictEqual(time.textContent, '1 min ago');
-assert.strictEqual(older.textContent, 'day 2026-12-18T11:06:00.000Z');
-assert.strictEqual(timers.get(2).delay, 30000);
+assert.strictEqual(older.textContent, 'day UTC 2026-12-18T11:06:00.000Z');
+
+zone = 'Tokyo';
+feed.dispatchEvent(new Event('ov:display'));
+assert.strictEqual(time.textContent, '1 min ago');
+assert.strictEqual(time.getAttribute('data-ov-tip'), 'full Tokyo 2026-12-18T23:05:00.000Z');
+assert.strictEqual(older.textContent, 'day Tokyo 2026-12-18T11:06:00.000Z');
+assert.strictEqual(timers.size, 1);
 
 document.hidden = true;
 document.dispatchEvent(new document.defaultView.Event('visibilitychange'));
@@ -81,4 +100,11 @@ document.hidden = false;
 document.dispatchEvent(new document.defaultView.Event('visibilitychange'));
 assert.strictEqual(time.textContent, '3 min ago');
 assert.strictEqual(timers.size, 1);
+document.body.replaceChildren();
+tick('2026-12-18T23:08:30Z', 30000);
+assert.strictEqual(timers.size, 0, 'no ticker after unmount');
+const remounted = timeEl('2026-12-18T23:08:20Z');
+document.body.append(remounted);
+assert.strictEqual(timers.size, 1, 'a newly mounted surface restarts the same ticker');
+assert.strictEqual(remounted.getAttribute('data-ov-tip'), 'full Tokyo 2026-12-18T23:08:20.000Z');
 console.log('ov-home: text only, safe links, kept here and on Network, no cookies, the composer and wall, long-press and keys, the default Home');
