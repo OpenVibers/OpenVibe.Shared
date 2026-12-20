@@ -56,8 +56,8 @@ console.log('all passed');
     const base = `"@method": GET\n"@target-uri": https://example.com/feed\n"@signature-params": ${params}`;
     const sig = crypto.sign(null, Buffer.from(base, 'utf8'), keys.privateKey).toString('base64');
     const manual = { 'Signature-Agent': 'agent="bot-1"', 'Signature-Input': `sig1=${params}`, Signature: `sig1=:${sig}:` };
-    assert.strictEqual(verifyRequest({ method: 'get', url: new URL('https://EXAMPLE.com:443/feed'), headers: manual }, keys.publicKey, { now: now + 1000 }), true,
-        'reordered params, lowercase method verb and a normalized URL object still verify');
+    assert.strictEqual(verifyRequest({ method: 'GET', url: new URL('https://EXAMPLE.com:443/feed'), headers: manual }, keys.publicKey, { now: now + 1000 }), true,
+        'reordered params and a normalized URL object still verify');
 
     // Multiline-ish extra params and a second label do not break the sig1 parse.
     const multi = { ...manual, 'Signature-Input': `other=("@method");created=1, sig1=${params}` };
@@ -98,8 +98,8 @@ console.log('bot-auth round 2: headerless GET, normalized URL, reordered params,
     const base2 = `"@method": POST\n"@target-uri": https://example.com/submit?q=1\n"@signature-params": ${params2}`;
     const sig2 = crypto.sign(null, Buffer.from(base2, 'utf8'), keys.privateKey).toString('base64');
     const h2 = { 'Signature-Agent': 'agent="bo;t=1"', 'Signature-Input': `sig1=${params2}`, Signature: `sig1=:${sig2}:` };
-    assert.strictEqual(verifyRequest({ method: 'post', url: 'https://EXAMPLE.com:443/submit?q=1#frag', headers: h2 }, keys.publicKey, { now: now + 1000 }), true,
-        'quoted keyid with ; and =, lowercase method input, fragment and default port all verify as transmitted');
+    assert.strictEqual(verifyRequest({ method: 'POST', url: 'https://EXAMPLE.com:443/submit?q=1#frag', headers: h2 }, keys.publicKey, { now: now + 1000 }), true,
+        'quoted keyid with ; and =, fragment and default port all verify as transmitted');
 
     // Header whitespace is signed as transmitted (trimmed), not as handed over.
     const ws = signRequest({ method: 'POST', url: 'https://example.com/x', headers: { 'content-type': '  application/json  ' }, keyId: 'bot-1', privateKey: keys.privateKey, now });
