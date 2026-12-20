@@ -28,7 +28,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'ov-home.css': '47c7f2f240bf' };
+    const CSS_REV = { 'ov-home.css': '2a061b6fe511' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -3010,6 +3010,29 @@
             });
         });
     }
+    // plan-ai-activity-1217 build order 4: the shared feed's "AI at work" highlight. One card above the For you cards,
+    // never in a glimpse, a search or a filtered feed, linking to the live page on Network. Text only; https.
+    const AI_WORK_URL = 'https://openvibe.network/ai';
+    function aiWorkCard() {
+        const box = h('aside', 'ovfd-aiwork');
+        box.setAttribute('aria-label', 'AI at work');
+        const a = h('a', 'ovfd-card');
+        a.href = AI_WORK_URL;
+        const head = h('span', 'ovfd-head');
+        const face = h('span', 'ovfd-face is-rundown');
+        face.append(glyph('spark'));
+        const who = h('span', 'ovfd-who');
+        who.append(h('b', '', 'AI at work'));
+        const meta = h('small', '');
+        joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'live from across OpenVibe']);
+        who.append(meta);
+        head.append(face, who);
+        a.append(head, h('span', 'ovfd-title', 'See what OpenVibe’s AI is doing right now'));
+        a.append(h('p', 'ovfd-text', 'Agents working, clips picked, summaries written and community machines lent — anonymous counts from every site, live.'));
+        a.append(h('span', 'ovfd-aiwork-more', 'Open AI at work'));
+        box.append(a);
+        return box;
+    }
     function feed(el, o) {
         styles(); feedStyles();
         el.classList.add('ovh', 'ovfd');
@@ -3020,7 +3043,9 @@
         const chips = h('div', 'ovfd-chips'); chips.setAttribute('role', 'tablist'); chips.setAttribute('aria-label', 'Feed');
         const list = h('div', 'ovfd-list');
         const sentinel = h('div', 'ovfd-more');
+        const highlight = aiWorkCard(); highlight.hidden = true;
         el.append(examples, resultHead, chips, list, sentinel);
+        el.insertBefore(highlight, list);
         // 4.329.0, a glimpse (the plan's §V.1 and the owner's #800: "a glimpse into the feed … on the homepage that shows
         // the beginning and then opens … the feed"): o.glimpse = how many cards; no chips, examples, days or endless
         // loading, and the end is a Show more button (o.onMore, else o.moreHref, else Network's feed).
@@ -3045,6 +3070,7 @@
             if (list.querySelector && list.querySelector('[data-ov-subject]')) loadItems(o).then(run);
         };
         let query = '', searchSeq = 0;
+        const syncHighlight = () => { highlight.hidden = !!glimpse || !!kind || !!query || o.aiHighlight === false; };
         const loaded = [];
         const feedBase = `${o.frameBase || FRAME}/feed`;
         const headers = () => Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
@@ -3091,6 +3117,7 @@
             resultHead.textContent = '';
             resultHead.hidden = !query; chips.hidden = !!query; sentinel.hidden = !!query;
             examples.hidden = !!query;
+            syncHighlight();
             if (!query) { cursor = null; done = false; busy = false; more(true); return; }
             list.textContent = '';
             resultHead.append(h('span', '', 'Searching…'));
@@ -3120,6 +3147,7 @@
         async function more(first) {
             if (busy || done) return;
             busy = true; const my = ++seq;
+            syncHighlight();
             if (glimpse) glimpsePages++;
             if (first) { list.textContent = ''; shownIds.clear(); lastDay = ''; skeletons(); } else skeletons();
             const j = await loadFeed(o, kind, cursor);
@@ -3132,6 +3160,7 @@
                 done = true; sentinel.textContent = ''; sentinel.append(h('p', 'ovh-note', 'That did not load. Pull the menu again to retry.')); return;
             }
             if (first && o.feedLive) o.feedLive();
+            syncHighlight();
             if (!kind) { if (first) loaded.length = 0; loaded.push(...j.items); }
             if (query) { busy = false; search(query); return; }
             // Back-to-back go-lives that are over fold into one card of faces (a wall of "X went live" was the whole feed).
