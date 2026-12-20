@@ -100,6 +100,11 @@
         if (o.title) el.setAttribute('aria-labelledby', title.id); else el.setAttribute('aria-label', o.label || 'Window');
         if (modal) document.body.append(scrim, el); else document.body.append(el);
         if (modal) document.documentElement.classList.add('ovw-locked');
+        // Review 13 of #904: anything that throws after the window is mounted (placing it, the float, the first focus)
+        // takes down what was mounted (the window, its scrim, the scroll lock) before the error leaves, so a caller that
+        // falls back never adds a second card next to a half-open one.
+        let w = null;
+        try {
 
         // Where it opens: a panel beside its opener (or where it was left), a dialog centred, a sheet at the bottom.
         let panelLeft = 0, panelTop = 0;
@@ -124,7 +129,7 @@
         }
 
         let closed = false;
-        const w = {
+        w = {
             id, el, body, foot,
             setTitle(t) { title.textContent = t || ''; },
             close(why) {
@@ -210,6 +215,14 @@
 
         const first = o.focus ? body.querySelector(o.focus) : focusables(body)[0];
         (first || x).focus({ preventScroll: true });
+        } catch (err) {
+            if (w) { try { w.close('error'); } catch { /* already gone */ } }
+            else {
+                el.remove(); scrim.remove();
+                if (!stack.some((s) => s.modal)) document.documentElement.classList.remove('ovw-locked');
+            }
+            throw err;
+        }
         return w;
     }
 
