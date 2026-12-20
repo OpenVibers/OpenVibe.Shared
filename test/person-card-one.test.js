@@ -144,6 +144,30 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     c3(); unbind2();
     opened.length = 0;
 
+    // Review 4 of #904: a bridged (legacy) item never replaces a site's own item with the same id.
+    const offModern = OVUser.register({ id: 'same-id', label: 'Modern', onSelect() {} });
+    const offLegacy = OVUser.register({ id: 'same-id', label: 'Legacy', legacy: true, onSelect() {} });
+    const both = OVUser.card(host, { username: 'Example', fetchImpl });
+    await both.ready;
+    assert.deepStrictEqual([...host.querySelectorAll('.ovu-here button')].map((b) => b.textContent), ['Modern'], 'the site\'s own item keeps its id');
+    both.destroy(); offLegacy(); offModern();
+
+    // An open that is no longer the newest (any path) opens nothing.
+    globalThis.OVUserOpenSeq = 41;
+    const before4 = opened.length;
+    const stale = await OVUser.show('Example', name, { fetchImpl, openSeq: 40 });
+    assert.strictEqual(opened.length, before4, 'a stale open number opens no window');
+    assert.strictEqual(typeof stale, 'function', 'and is not a failure to fall back from');
+
+    // bind({ onOpen }) gets the subject rendered around the name.
+    const scope3 = document.createElement('div'); scope3.setAttribute('data-ov-subject', SUBJ);
+    const n3 = document.createElement('span'); n3.setAttribute('data-ov-user', 'OldName'); scope3.appendChild(n3); document.body.appendChild(scope3);
+    let got = null;
+    const unbind3 = OVUser.bind(scope3, { onOpen: (o) => { got = o; } });
+    n3.dispatchEvent(new window.Event('click', { bubbles: true, cancelable: true }));
+    assert.ok(got && got.subject_id === SUBJ, 'onOpen carries the ancestor\'s subject');
+    unbind3();
+
     // The old API opens the one card.
     const shows = [];
     globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };

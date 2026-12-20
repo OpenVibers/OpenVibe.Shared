@@ -59,6 +59,9 @@
         }).then((W) => { if (!W) windowLoad = null; return W; }));   // a failed load is tried again next time
     }
     const mounts = new WeakMap();
+    // Review 4 of #904: one open counter for the page, shared with user-card.js (which counts a click before this file may
+    // have loaded): whatever opened last wins, and an older open that resolves late opens nothing.
+    const nextOpen = () => (root.OVUserOpenSeq = (Number(root.OVUserOpenSeq) || 0) + 1);
     // Review 3 of #904: the account a site rendered on (or around) a name, so every open path binds the card to it.
     const renderedSubject = (el) => { if (!el || el.nodeType !== 1 || typeof el.getAttribute !== 'function') return null; const v = el.getAttribute('data-ov-subject') || (el.closest && el.closest('[data-ov-subject]') ? el.closest('[data-ov-subject]').getAttribute('data-ov-subject') : null); return v && SUBJECT_RE.test(v) ? v : null; };
     // 4.476.0 (the owner, 12-19, on Chat's clipped name pop: "the same universal shared menu across all sites … lets you DM
@@ -66,13 +69,16 @@
     // Mention; a room's moderation for its moderators), shown under Network's as "On this site". OpenVibeUserMenu.register
     // (user-card.js) feeds the same list. onSelect gets the person as the card read them; `when(person)` may hide an item.
     const ITEMS = new Map();
-    function register({ id, label, icon, onSelect, when } = {}) {
+    function register({ id, label, icon, onSelect, when, legacy } = {}) {
         const key = String(id || '');
         if (!/^[a-zA-Z0-9_-]{1,48}$/.test(key) || typeof label !== 'string' || !label.trim() || typeof onSelect !== 'function') {
             throw new TypeError('OVUser.register: pass an id, a label and an onSelect function');
         }
         const item = { id: key, label: label.trim().slice(0, 80), icon: typeof icon === 'string' && /^[a-z][a-z0-9-]{1,40}$/.test(icon) ? icon : '',
-            onSelect, when: typeof when === 'function' ? when : null };
+            onSelect, when: typeof when === 'function' ? when : null, legacy: !!legacy };
+        // review 4 of #904: an item bridged from the old API never replaces a site's own item with the same id
+        const have = ITEMS.get(key);
+        if (item.legacy && have && !have.legacy) return () => {};
         ITEMS.set(key, item);
         return () => { if (ITEMS.get(key) === item) ITEMS.delete(key); };
     }
@@ -336,9 +342,9 @@
             close?.();
             if (root.OVWindow || selfSrc) {
                 // Review 2 of #904: two cold opens made two windows, and an unbind could still open one late.
-                const ticket = ++opening;
+                const ticket = nextOpen();
                 needWindow().then((W) => {
-                    if (disposed || ticket !== opening) return;
+                    if (disposed || ticket !== root.OVUserOpenSeq) return;
                     if (!W) { openDialog(username, trigger); return; }
                     const host = element(doc, 'div');
                     const mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
@@ -385,8 +391,9 @@
             // elements annotated with data-ov-user/data-username open the card;
             // a plain profile link just navigates.
             if (!username) return;
-            const subject = target.getAttribute('data-ov-subject');
-            if (subject !== null && !SUBJECT_RE.test(subject)) { event.preventDefault(); return; }
+            const raw = target.getAttribute('data-ov-subject');
+            if (raw !== null && !SUBJECT_RE.test(raw)) { event.preventDefault(); return; }
+            const subject = renderedSubject(target);   // review 4 of #904: the name's own or the nearest around it, for onOpen too
             if (typeof options.onOpen === 'function') {
                 event.preventDefault(); options.onOpen({ username, ...(subject ? { subject_id: subject } : {}), trigger: target, event });
             } else if (open(username, target)) event.preventDefault();
@@ -404,10 +411,13 @@
     // 4.476.0: open the card from code (user-card.js's bridge, a site's own name menu): beside an element, or at a point
     // (a right-click), in the one window (a panel beside it on a computer, a sheet on a phone: never cut off by a frame or
     // a scrolling box). Resolves to a close function, or null when the window could not load (the caller falls back).
-    let shown = null, opening = 0;
+    let shown = null;
     function show(username, at, options = {}) {
         const name = usernameOf(username);
         if (!name || typeof document === 'undefined') return Promise.resolve(null);
+        // the bridge passes the number it took at the click; anything opened since then wins
+        if (options.openSeq != null && options.openSeq !== root.OVUserOpenSeq) return Promise.resolve(() => {});
+        const ticket = options.openSeq != null ? options.openSeq : nextOpen();
         if (shown) shown();
         const doc = document;
         let from = at && at.nodeType === 1 ? at : null, pin = null;
@@ -416,11 +426,10 @@
             pin.style.cssText = `position:fixed;left:${Math.round(at.x)}px;top:${Math.round(at.y)}px;width:1px;height:1px;pointer-events:none`;
             doc.body.appendChild(pin); from = pin;
         }
-        const ticket = ++opening;
         return needWindow().then((W) => {
             if (!W) { if (pin) pin.remove(); return null; }
             // a newer open came while the window loaded: this one opens nothing (and is not a failure to fall back from)
-            if (ticket !== opening) { if (pin) pin.remove(); return () => {}; }
+            if (ticket !== root.OVUserOpenSeq) { if (pin) pin.remove(); return () => {}; }
             const host = element(doc, 'div');
             let win = null, done = false, mounted = null;
             const cleanup = () => {

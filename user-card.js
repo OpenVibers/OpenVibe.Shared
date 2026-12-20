@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '77d8076107d1' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': 'ea3c75632253' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -93,7 +93,7 @@
         if (!U || typeof U.register !== 'function') return;
         const old = _bridged.get(item.id); if (old) old();
         const icon = /^[a-z][a-z0-9-]{1,40}$/.test(item.icon || '') ? item.icon : (EMOJI_ICON[String(item.icon || '').replace(/\uFE0F/g, '')] || '');
-        try { _bridged.set(item.id, U.register({ id: item.id, label: item.label, icon, onSelect: (person) => item.onSelect(person) })); _bridgedTo.set(item.id, U); } catch { /* the old card still lists it */ }
+        try { _bridged.set(item.id, U.register({ id: item.id, label: item.label, icon, legacy: true, onSelect: (person) => item.onSelect(person) })); _bridgedTo.set(item.id, U); } catch { /* the old card still lists it */ }
     }
     const EMOJI_ICON = { '💬': 'chat', '＋': 'plus', '➕': 'plus', '+': 'plus', '👤': 'user', '⚙': 'gear', '🔇': 'mute', '🔊': 'volume', '🚫': 'slash', '⚠': 'alert',
         '🔄': 'swap', '🔔': 'bell', '⭐': 'star', '🔒': 'lock', '📞': 'phone', '🎤': 'mic', '🚩': 'flag', '🤝': 'handshake', '@': 'at' };
@@ -118,7 +118,11 @@
         return [fromOpts, fromUser, fromEl].find((s) => typeof s === 'string' && SUBJECT.test(s)) || null;
     }
     const keyOf = (userId) => userId && typeof userId === 'object' ? (userId.username || userId.handle || '') : userId;
+    // Review 4 of #904: the click takes the page's open number at once (ov-user.js shares it), so a lookup that resolves
+    // after a newer card opened by any path opens nothing.
+    const takeOpen = () => (root.OVUserOpenSeq = (Number(root.OVUserOpenSeq) || 0) + 1);
     async function openOne(userId, at, ticket, where, subject) {
+        const mark = takeOpen();
         const person = await personFor(keyOf(userId)).catch(() => null);
         // Review of #904: the subject a site rendered on the name (data-ov-subject) binds the card to that person, so a
         // handle that changed owner never opens someone else's card.
@@ -130,7 +134,8 @@
         const U = await needOVUser();
         if (!U || ticket !== _generation) return false;
         const base = /^https:\/\/[^/]+$/.test(String(_config.apiBase || '').replace(/\/+$/, '')) ? String(_config.apiBase).replace(/\/+$/, '') : undefined;
-        const close = await U.show(person.username, at, { subject_id: person.subject_id, token: _config.token || undefined, networkUrl: base,
+        if (root.OVUserOpenSeq !== mark) return true;   // a newer card opened meanwhile: nothing to open, nothing to fall back to
+        const close = await U.show(person.username, at, { openSeq: mark, subject_id: person.subject_id, token: _config.token || undefined, networkUrl: base,
             where: typeof where === 'string' ? where : undefined }).catch(() => null);
         if (!close) return false;
         if (ticket !== _generation) { close(); return true; }
