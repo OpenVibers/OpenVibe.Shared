@@ -65,8 +65,11 @@
     // Review 5 of #904 ("one latest-open token and one cleanup owner"): one card slot for the page, whatever paints the
     // card (this file's window or dialog, user-card.js's classic card). A path takes it only with the newest open number
     // and closes whatever held it; its own close gives it back.
+    // Review 11 of #904: while a close() runs (either API), nothing may claim the slot: dismissing a card restores focus,
+    // and a modal that focus starts synchronously would restore focus again and start the next one.
+    const closingNow = () => Number(root.OVUserClosing) > 0;
     const takeSlot = (seq, close) => {
-        if (seq !== root.OVUserOpenSeq) return false;
+        if (closingNow() || seq !== root.OVUserOpenSeq) return false;
         const prev = root.OVUserCardSlot;
         root.OVUserCardSlot = null;
         if (prev && prev.close !== close) { try { prev.close(); } catch { /* already gone */ } }
@@ -356,6 +359,7 @@
         // review 6 of #904: where no card can open (no window, no dialog support), the click still goes where its link goes
         const follow = (trigger) => { try { const a = trigger && trigger.closest && trigger.closest('a[href]'); if (a && a.href && !disposed) (root.location || {}).assign?.(a.href); } catch { /* nowhere to go */ } };
         function open(username, trigger) {
+            if (closingNow()) return true;   // review 11 of #904: consumed during a close: nothing opens, the link is not followed
             // review 9 of #904: the number is taken before the previous card of this binding closes, so a close() fired by
             // its focus restoration cancels this open instead of being overtaken by it
             const ticket = nextOpen();
@@ -403,7 +407,7 @@
                 trigger.focus?.();
             };
             // review 5 of #904: the fallback dialog holds the one slot too, so the next open of any kind closes it
-            if (!takeSlot(seq, cleanup)) { gone = true; dialog.remove(); return false; }
+            if (!takeSlot(seq, cleanup)) { gone = true; dialog.remove(); return true; }   // cancelled: consumed, the link is not followed (review 11)
             close = cleanup;
             // reviews 7-8 of #904: the card is built after its cleanup exists; a builder or showModal that throws leaves
             // nothing behind, and the click goes where its link goes
@@ -452,6 +456,7 @@
     // (a right-click), in the one window (a panel beside it on a computer, a sheet on a phone: never cut off by a frame or
     // a scrolling box). Resolves to a close function, or null when the window could not load (the caller falls back).
     function show(username, at, options = {}) {
+        if (closingNow()) return Promise.resolve(() => {});   // review 11 of #904
         const name = usernameOf(username);
         if (!name || typeof document === 'undefined') return Promise.resolve(null);
         // the bridge passes the number it took at the click; anything opened since then wins
@@ -493,6 +498,8 @@
     // Review 6 of #904: closing cancels opens still on their way (lookups, the window script, focus restoration): it takes a
     // new open number, so they resolve to nothing, and closes whatever holds the slot.
     function close() {
+        root.OVUserClosing = (Number(root.OVUserClosing) || 0) + 1;
+        try {
         const slot = root.OVUserCardSlot;
         if (slot) { root.OVUserCardSlot = null; try { slot.close(); } catch { /* already gone */ } }
         // review 7 of #904: the number is taken after the holder closed, so an open set off by its focus restoration is stale too
@@ -501,6 +508,7 @@
         // dialog opens at once): anything holding it with an older number than the close's goes too
         const late = root.OVUserCardSlot;
         if (late && late.seq < root.OVUserOpenSeq) { root.OVUserCardSlot = null; try { late.close(); } catch { /* already gone */ } }
+        } finally { root.OVUserClosing = Math.max(0, (Number(root.OVUserClosing) || 1) - 1); }
     }
     return { card, bind, show, register, close };
 });

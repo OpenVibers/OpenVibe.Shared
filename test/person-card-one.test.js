@@ -226,6 +226,17 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.ok(bClosed, 'the card claimed during the close was closed too');
     assert.strictEqual(globalThis.OVUserCardSlot, null);
 
+    // Review 11 of #904: while a close runs, an open its focus restoration starts opens nothing (no cascade of modals).
+    const before11 = opened.length;
+    let started = null;
+    globalThis.OVUserCardSlot = { seq: 0, close: () => { started = OVUser.show('Example', name, { fetchImpl }); } };
+    OVUser.close();
+    await started;
+    await new Promise((r) => setTimeout(r, 10));
+    assert.strictEqual(opened.length, before11, 'nothing opened during the close');
+    assert.strictEqual(globalThis.OVUserCardSlot, null);
+    assert.ok(!(Number(globalThis.OVUserClosing) > 0), 'the closing flag is cleared afterwards');
+
     // The old API opens the one card.
     const shows = [];
     globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };

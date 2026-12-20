@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '406df169b103' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': 'd9e5fc1a2578' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -290,7 +290,7 @@
     // Review 5 of #904: the classic card is painted only by the newest open, and takes the page's one card slot (closing
     // a newer-looking modern card or dialog that is no longer the newest is the slot owner's job, never a late paint).
     function paintClassic(data, x, y, mark) {
-        if (mark !== root.OVUserOpenSeq) return;
+        if (mark !== root.OVUserOpenSeq || Number(root.OVUserClosing) > 0) return;
         const prev = root.OVUserCardSlot;
         root.OVUserCardSlot = null;
         if (prev && prev.close !== closeCard) { try { prev.close(); } catch { /* already gone */ } }
@@ -347,6 +347,8 @@
         },
 
         close() {
+            root.OVUserClosing = (Number(root.OVUserClosing) || 0) + 1;   // review 11 of #904: nothing opens while this runs
+            try {
             _generation++;
             if (_bridgeClose) { const c = _bridgeClose; _bridgeClose = null; c(); }
             closeCard();
@@ -356,6 +358,7 @@
             // review 10 of #904: and whatever a synchronous open claimed during that closing (older number) is closed too
             const late = root.OVUserCardSlot;
             if (late && late.seq < root.OVUserOpenSeq) { root.OVUserCardSlot = null; try { late.close(); } catch { /* already gone */ } }
+            } finally { root.OVUserClosing = Math.max(0, (Number(root.OVUserClosing) || 1) - 1); }
         },
         clearCache() { _generation++; _cache.clear(); },
 
