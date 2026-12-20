@@ -103,7 +103,7 @@
         // Review 13 of #904: anything that throws after the window is mounted (placing it, the float, the first focus)
         // takes down what was mounted (the window, its scrim, the scroll lock) before the error leaves, so a caller that
         // falls back never adds a second card next to a half-open one.
-        let w = null;
+        let w = null, closed = false;
         try {
 
         // Where it opens: a panel beside its opener (or where it was left), a dialog centred, a sheet at the bottom.
@@ -128,7 +128,6 @@
             el.style.setProperty('--ov-pop-y', `${Math.round(f.top + f.height / 2 - r.top)}px`);
         }
 
-        let closed = false;
         w = {
             id, el, body, foot,
             setTitle(t) { title.textContent = t || ''; },
@@ -216,6 +215,7 @@
         const first = o.focus ? body.querySelector(o.focus) : focusables(body)[0];
         (first || x).focus({ preventScroll: true });
         } catch (err) {
+            closed = true;   // review 15 of #904: first, so a float still on its way (withFloat) sees it and never re-attaches
             // review 14 of #904: a teardown, not a Close: no onClose callback (the caller's own failure handling decides,
             // following the link or falling back), no focus moves; just nothing of this window is left
             if (w) {
