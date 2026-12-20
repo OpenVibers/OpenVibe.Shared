@@ -110,6 +110,7 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`window.__pulseFail = true; sessionStorage.removeItem('ov_pulse')`);
         await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
         await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await h.eventually(async () => { assert.ok(!(await p.evaluate(`!!document.querySelector('.ovs.is-open')`)), 'Escape closed the menu'); });
         const b2 = await p.evaluate(`(() => { const r = document.getElementById('open-feed').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
         await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b2.x, y: b2.y, button: 'left', clickCount: 1 });
         await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b2.x, y: b2.y, button: 'left', clickCount: 1 });
