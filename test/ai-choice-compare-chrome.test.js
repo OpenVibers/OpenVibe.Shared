@@ -31,6 +31,8 @@ const CHAT_SAVED = '/api/vibe/choices';
 const BLOG_SAVED = '/api/ai/choices';
 const remote = new Map();
 const saved = [];
+let heldSave = null;
+const reads = new Map();
 const page = (sources, endpoint = '/choices', choice = null, { task = 'chat.reply', compare = 3, theme = 'abyss' } = {}) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <script>localStorage.setItem('ov_theme', JSON.stringify({id:${JSON.stringify(theme)}}));</script><script src="/theme-loader.js"></script>
 <link rel="stylesheet" href="/kit.css"><link rel="stylesheet" href="/ov-ai-choice.css"><style>body{background:var(--bg-primary);color:var(--text-primary);font:15px system-ui;padding:8px}</style>
@@ -43,9 +45,21 @@ const server = http.createServer((req, res) => {
     if (req.method === 'PUT' && ['/modes', CHAT_SAVED, BLOG_SAVED].includes(u.pathname.slice(0, u.pathname.lastIndexOf('/')))) {
         let raw = '';
         req.on('data', (chunk) => { raw += chunk; });
-        return req.on('end', () => { saved.push({ path: u.pathname, body: JSON.parse(raw) }); res.end('{}'); });
+        return req.on('end', () => {
+            const item = { path: u.pathname, body: JSON.parse(raw) };
+            saved.push(item);
+            if (heldSave && heldSave.path === item.path && !heldSave.finish) {
+                heldSave.finish = () => {
+                    remote.set(task || u.pathname.slice(u.pathname.lastIndexOf('/') + 1), item.body);
+                    res.end('{}');
+                };
+                return;
+            }
+            res.end('{}');
+        });
     }
     if (u.pathname === CHAT_SAVED || u.pathname === BLOG_SAVED) {
+        reads.set(task, (reads.get(task) || 0) + 1);
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'private, no-store' });
         const current = remote.get(task) || CHOICES.choice;
         return res.end(JSON.stringify(u.pathname === CHAT_SAVED ? { ...CHOICES, choice: current } : { ...MODES, picked: current }));
@@ -56,7 +70,10 @@ const server = http.createServer((req, res) => {
     }
     res.writeHead(200, { 'content-type': 'text/html' });
     if (u.pathname === '/auto' || u.pathname === '/pin') return res.end(page(['openvibe'], '/modes', u.pathname === '/pin' ? PIN : null));
-    if (u.pathname === '/saved') return res.end(page(['openvibe'], task === 'chat.reply' ? CHAT_SAVED : BLOG_SAVED, null, { task, compare: task === 'chat.reply' ? 3 : 1, theme: u.searchParams.get('theme') }));
+    if (u.pathname === '/saved') return res.end(page(['openvibe'], task === 'chat.reply' ? CHAT_SAVED : BLOG_SAVED,
+        u.searchParams.has('preset') ? PIN : null, { task, compare: task === 'chat.reply' ? 3 : 1, theme: u.searchParams.get('theme') }));
+    if (u.pathname === '/prefill-compare') return res.end(page(['openvibe'], '/modes', [CHOICES.choice, PIN, MODES.recommended_pick, MODES.choice]));
+    if (u.pathname === '/prefill-cheapest') return res.end(page(['openvibe'], '/modes', [MODES.recommended_pick]));
     res.end(page(u.pathname === '/all' ? null : ['openvibe']));
 });
 
@@ -184,6 +201,60 @@ const server = http.createServer((req, res) => {
                     await save(edited);
                 }
             }
+        }
+        const race = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+        const ready = () => until(race, '!!document.querySelector(".ov-ai-find")');
+        const open = () => race.evaluate('document.querySelector("[data-ai-open]").click()');
+        const save = () => race.evaluate('document.querySelector(".ov-ai-sheet footer .ovk-btn--primary").click()');
+        const disabled = () => race.evaluate('document.querySelector(".ov-ai-sheet footer .ovk-btn--primary").disabled');
+        const choose = (name) => race.evaluate(`[...document.querySelectorAll('.ov-ai-option')].find(b => b.querySelector('strong').firstChild.textContent.trim() === ${JSON.stringify(name)}).click()`);
+        const status = () => race.evaluate('document.querySelector(".ov-ai-status").textContent');
+        const waitNode = async fn => { for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error('fixture did not receive the controlled save'); };
+        remote.delete('image.picture');
+        await race.goto(base + '/saved?task=image.picture&theme=paper', { maxMs: 5000 });
+        await open(); await ready(); await choose('DeepSeek Chat');
+        heldSave = { path: `${BLOG_SAVED}/image.picture` };
+        await save(); await waitNode(() => heldSave.finish);
+        await choose('Qwen3 Max');
+        assert.equal(await disabled(), true, 'redrawing after a choice cannot create a second write');
+        assert.equal(await status(), 'Saving…');
+        await save();
+        assert.equal(saved.length, 1);
+        heldSave.finish(); heldSave = null;
+        await until(race, 'document.querySelector(".ov-ai-status").textContent.includes("previous choice")');
+        assert.equal(await disabled(), false);
+        assert.deepEqual(saved.shift().body, MODES.choice);
+        heldSave = { path: `${BLOG_SAVED}/image.picture` };
+        await save(); await waitNode(() => heldSave.finish);
+        await race.evaluate('document.querySelector(".ov-ai-x").click()');
+        const beforeRead = reads.get('image.picture');
+        await open();
+        assert.equal(await race.evaluate('!!document.querySelector(".ov-ai-skeleton")'), true);
+        assert.equal(reads.get('image.picture'), beforeRead, 'reopen waits for its pending write before GET');
+        heldSave.finish(); heldSave = null;
+        await ready();
+        assert.equal(reads.get('image.picture'), beforeRead + 1);
+        assert.deepEqual(saved.shift().body, PIN);
+        assert.deepEqual(remote.get('image.picture'), PIN);
+
+        remote.delete('chat.reply');
+        await race.goto(base + '/saved?task=chat.reply&theme=paper&preset=1', { maxMs: 5000 });
+        await until(race, 'document.querySelector("[data-ai-label]").textContent === "Qwen3 Max"');
+        remote.set('chat.reply', MODES.choice);
+        await open(); await ready();
+        assert.equal(await disabled(), true, 'first open honors a default change after the mount read');
+        assert.equal(await status(), 'Choose a model to change the saved default.');
+        await save();
+        assert.equal(saved.length, 0, 'untouched room pin did not overwrite the newly saved default');
+        await choose('Qwen3 Max'); await save();
+        await until(race, 'document.querySelector(".ov-ai-status").textContent === "Saved for this task."');
+        assert.deepEqual(saved.shift().body, PIN, 'an explicit selection can replace the default');
+
+        for (const [url, expected] of [['/prefill-compare', [PIN, MODES.choice]], ['/prefill-cheapest', MODES.recommended_pick]]) {
+            await race.goto(base + url, { maxMs: 5000 });
+            await open(); await ready();
+            assert.deepEqual(await race.evaluate('JSON.parse(document.querySelector("[data-ai-value]").value)'), expected);
+            assert.equal(await race.evaluate('window.events.length'), 0, 'mount/open is not a user choice');
         }
         console.log('ai-choice-compare-chrome: both Blog tasks and Chat reread saved defaults without overwriting them; 390/1280 light and dark');
         console.log('ai-choice-compare-chrome: saved mode and explicit pin survive a different catalogue estimate');

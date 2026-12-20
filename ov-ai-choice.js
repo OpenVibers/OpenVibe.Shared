@@ -40,8 +40,11 @@
             let picked = Array.isArray(parsed) ? parsed.filter((c) => c && !mode(c)).slice(0, max) : [];
             let selected = Array.isArray(parsed) ? (picked[0] || parsed[0] || null) : parsed;
             let compare = max > 1 && picked.length > 1;
+            // Normalize the control's initial value without dispatching a user edit on mount.
+            if (Array.isArray(parsed)) value.value = JSON.stringify(compare ? picked : selected);
             let localChoice = !!selected, editId = 0, savedEditId = 0, loadId = 0;
-            let savedDefault = null, shownDefault, defaultMoved = false;
+            let savedDefault, defaultMoved = false, saveRequest = null, saveFeedback = null;
+            let updateSave = () => {};
             let data = null, dialog = null, oldOverflow = '', order = 'recommended', query = '';
             const isPicked = (row) => (compare ? picked.some((p) => same(p, row)) : same(selected, row));
             const nameOf = (c) => { const all = data ? [...(data.options.openvibe || []), ...(data.options.keys || []), ...(data.options.machines || [])] : []; const r = all.find((x) => same(x, c)); return mode(c) || (r && (r.name || r.model)) || (c && (c.name || c.model)) || ''; };
@@ -69,6 +72,7 @@
                 localChoice = true;
                 editId++;
                 defaultMoved = false;
+                saveFeedback = null;
                 if (compare) {
                     const i = picked.findIndex((p) => same(p, row));
                     if (i >= 0) { if (picked.length > 1) picked.splice(i, 1); }
@@ -80,6 +84,9 @@
             }
             async function load() {
                 const id = ++loadId;
+                // Reopening during Save must read after that write, not draw its older default.
+                if (saveRequest) await saveRequest;
+                if (id !== loadId) return;
                 const response = await fetch(`${host.dataset.endpoint}?task=${encodeURIComponent(host.dataset.task)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
                 const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error || 'Models are unavailable. Try again.');
                 if (id !== loadId) return;
@@ -87,8 +94,11 @@
                 // The concrete example is not a pin. Refresh saved defaults on every open unless
                 // the caller supplied a per-run choice or the person has explicitly picked here.
                 const current = data.picked || data.choice;
-                if (!localChoice) selected = current ? slim(current) : null;
-                savedDefault = current ? slim(current) : null;
+                const latestDefault = current ? slim(current) : null;
+                if (savedDefault !== undefined && savedDefault !== latestDefault && !same(savedDefault, latestDefault)) defaultMoved = true;
+                savedDefault = latestDefault;
+                if (!localChoice) selected = savedDefault;
+                saveFeedback = null;
                 data.recommended = data.recommended_pick || data.recommended || current;
                 // Some endpoints list only concrete models. Include the selected/recommended modes
                 // once so their checkmark and recommendation don't move to the example model.
@@ -100,7 +110,7 @@
                 }
                 paintChip();
             }
-            function close() { if (!dialog) return; dialog.close(); dialog.remove(); dialog = null; document.documentElement.style.overflow = oldOverflow; chip.focus(); }
+            function close() { if (!dialog) return; dialog.close(); dialog.remove(); dialog = null; updateSave = () => {}; document.documentElement.style.overflow = oldOverflow; chip.focus(); }
             const matches = (row) => !query || `${row.name || ''} ${row.model || ''} ${row.maker || makerOf(row.model)}`.toLowerCase().includes(query);
             function rows(parent, title, list, empty, rec) {
                 const shown = list.filter(matches);
@@ -162,36 +172,49 @@
             function drawFooter() {
                 if (!footer) return;
                 footer.replaceChildren();
+                updateSave = () => {};
                 if (compare) {
                     footer.append(el('p', 'ov-ai-count', `${picked.length} of ${max} chosen · answers side by side`));
                     const done = el('button', 'ovk-btn ovk-btn--primary', 'Done'); done.type = 'button'; done.addEventListener('click', close); footer.append(done);
                     return;
                 }
                 const save = el('button', 'ovk-btn ovk-btn--primary', `Use this for every ${host.dataset.taskLabel || 'task'}`), manage = el('a', 'ov-ai-manage'), status = el('p', 'ov-ai-status');
-                status.setAttribute('role', 'status'); save.type = 'button'; save.disabled = !selected; manage.href = 'https://openvibe.exchange/console';
-                // A room or previous local pick can still be the right model for this run. Don't let
-                // a subsequent untouched Save promote it over a newer saved default.
-                if (localChoice && editId === savedEditId && defaultMoved && !same(selected, savedDefault)) {
-                    save.disabled = true;
-                    status.textContent = 'Choose a model to change the saved default.';
-                }
+                status.setAttribute('role', 'status'); save.type = 'button'; manage.href = 'https://openvibe.exchange/console';
+                updateSave = () => {
+                    // The last successful default read can be the background mount read, not just a previous open.
+                    // Keep a room's untouched model for this run without silently replacing a changed default.
+                    const stale = localChoice && editId === savedEditId && defaultMoved && !same(selected, savedDefault);
+                    save.disabled = !selected || !!saveRequest || stale;
+                    status.classList.toggle('is-error', !saveRequest && !stale && !!saveFeedback?.error);
+                    status.textContent = saveRequest ? 'Saving…' : stale ? 'Choose a model to change the saved default.'
+                        : saveFeedback?.error || (saveFeedback ? (same(selected, saveFeedback.choice) ? 'Saved for this task.'
+                            : 'Saved the previous choice. Save again to use this one.') : '');
+                };
+                updateSave();
                 manage.target = '_blank'; manage.rel = 'noopener'; manage.setAttribute('aria-label', 'Manage your models on Exchange'); manage.title = 'Manage on Exchange'; manage.append(icon('manage'));
                 save.addEventListener('click', async () => {
-                    const saving = selected, editing = editId, reading = loadId;
-                    save.disabled = true;
-                    try {
-                        const r = await fetch(`${host.dataset.saveEndpoint}/${encodeURIComponent(host.dataset.task)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saving) });
-                        if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || e.error || 'Sign in on Exchange to save your choice.'); }
-                        savedEditId = Math.max(savedEditId, editing);
-                        if (reading === loadId) { shownDefault = saving; defaultMoved = false; }
-                        status.textContent = 'Saved for this task.'; status.classList.remove('is-error');
-                    } catch (e) { status.textContent = e.message; status.classList.add('is-error'); } finally { save.disabled = false; }
+                    if (saveRequest || save.disabled) return;
+                    const saving = selected, editing = editId;
+                    saveFeedback = null;
+                    // One write even if picking, sorting, searching or reopening replaces the button.
+                    saveRequest = Promise.resolve().then(async () => {
+                        try {
+                            const r = await fetch(`${host.dataset.saveEndpoint}/${encodeURIComponent(host.dataset.task)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saving) });
+                            if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || e.error || 'Sign in on Exchange to save your choice.'); }
+                            savedEditId = editing;
+                            savedDefault = saving;
+                            defaultMoved = false;
+                            saveFeedback = { choice: saving };
+                        } catch (e) { saveFeedback = { error: e.message }; }
+                    });
+                    updateSave();
+                    await saveRequest;
+                    saveRequest = null;
+                    updateSave();
                 });
                 footer.append(save, manage, status);
             }
             function draw() {
-                if (shownDefault !== undefined && shownDefault !== savedDefault && !same(shownDefault, savedDefault)) defaultMoved = true;
-                shownDefault = savedDefault;
                 dialog.replaceChildren();
                 const header = el('header'), titles = el('div'), title = el('h2', null, 'Choose a model'), sub = el('p', 'ov-ai-sub', `For ${host.dataset.taskLabel || 'this task'}`), x = el('button', 'ov-ai-x', '×');
                 title.id = 'ov-ai-title';
@@ -211,7 +234,7 @@
                     sw.append(el('span', 'ov-ai-switch-track'), el('span', 'ov-ai-switch-label', `Compare up to ${max}`));
                     sw.addEventListener('click', () => {
                         compare = !compare;
-                    if (compare) picked = selected && !mode(selected) ? [selected] : [];
+                        if (compare) picked = selected && !mode(selected) ? [selected] : [];
                         else { selected = picked[0] || selected; picked = []; }
                         sw.setAttribute('aria-checked', String(compare));
                         paintChip(); emit(); drawList();
