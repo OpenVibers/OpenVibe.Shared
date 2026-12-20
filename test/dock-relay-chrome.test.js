@@ -36,7 +36,7 @@ const page = (signedIn) => `<!doctype html><html lang="en"><head><meta charset="
 <script src="/dock-agent.js"></script><script src="/dock-timeline.js"></script><script src="/dock-actor.js"></script>
 <script>
 const token = ${signedIn ? "async () => 'tok-1'" : 'null'};
-window.__da = OpenVibeDockAgent.mount(document.getElementById('a'), { token, ...(new URLSearchParams(location.search).get('direct') ? { base: location.origin } : { frameBase: '/api/frame' }), active: () => true });
+window.__da = OpenVibeDockAgent.mount(document.getElementById('a'), { token, ...(new URLSearchParams(location.search).get('direct') ? { base: location.origin } : { frameBase: '/api/frame' }), wipeConfirmMs: Number(new URLSearchParams(location.search).get('wt') || 20000), wipeStallMs: Number(new URLSearchParams(location.search).get('ws') || 6000), active: () => true });
 OpenVibeDockTimeline.mount(document.getElementById('t'), { token, frameBase: '/api/frame', active: () => true });
 OpenVibeDockActor.mount(document.getElementById('c'), { token, frameBase: '/api/frame', active: () => true });
 </script></body></html>`;
@@ -60,6 +60,12 @@ const server = http.createServer((req, res) => {
             res.writeHead(200, { 'content-type': 'image/jpeg' });
             return res.end(JPEG);
         }
+        if (/^\/api\/frame\/agent-view\/wipe$/.test(u.pathname)) {
+            if (agentDoc.__rejectWipe) { res.writeHead(409, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'agent_view.stream_changed', detail: 'stream changed on server' })); }
+            if (!agentDoc.__nostamp) agentDoc = { ...agentDoc, wiped_at: new Date().toISOString() };
+            res.writeHead(200, { 'content-type': 'application/json' });
+            return res.end(JSON.stringify({ agent: agentDoc }));
+        }
         if (/^\/api\/frame\/agent-view\/(pause|curtain|mute|end)$/.test(u.pathname)) {
             res.writeHead(200, { 'content-type': 'application/json' });
             return res.end(JSON.stringify({ agent: agentDoc }));
@@ -69,7 +75,8 @@ const server = http.createServer((req, res) => {
             return res.end(JSON.stringify({ agent: agentDoc }));
         }
         if (u.pathname === '/api/v1/me/agent-view/wipe') {
-            agentDoc = { ...agentDoc, wiped_at: new Date().toISOString() };
+            if (agentDoc.__rejectWipe) { res.writeHead(409, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'agent_view.stream_changed', detail: 'stream changed on server' })); }
+            if (!agentDoc.__nostamp) agentDoc = { ...agentDoc, wiped_at: new Date().toISOString() };
             res.writeHead(200, { 'content-type': 'application/json' });
             return res.end(JSON.stringify({ agent: agentDoc }));
         }
@@ -131,32 +138,62 @@ const wait = async (pg, expr, ms = 4000) => {
         assert.ok(timeline, 'the timeline was asked');
         assert.ok(await pg.evaluate(`document.querySelector('.ovda-still') && document.querySelector('.ovda-still').src.startsWith('blob:')`), 'the still shows as the person\'s own picture');
 
-        // Wipe (item 31 parity): bound to the displayed stream, asking through the path the page has.
-        // Through Network's relay there is no wipe route today (Network relays pause/curtain/mute/end
-        // only), so the honest outcome there is a visible failure, never a silent pretend-success.
-        // Direct to Codes (Codes' own pages), the wipe posts and completes when wiped_at advances.
-        agentDoc = AGENT_LIVE;
+        // Wipe (item 31 parity, round 2): bound to the displayed stream; completion only on a stamp
+        // bound to this request (newer than the one on screen, not stamped before the press); pending,
+        // stalled, rejected, changed and timed-out are visibly distinct states.
+        const OLD_STAMP = '2020-01-01T00:00:00.000Z';
+        agentDoc = { ...AGENT_LIVE, wiped_at: OLD_STAMP };
         await pg.goto(`${base}/`, { maxMs: 8000 });
         assert.ok(await wait(pg, `document.querySelector('button[data-act="wipe"]')`, 8000), 'the Wipe button shows for a live chatplays stream');
         assert.strictEqual(await pg.evaluate(`document.querySelector('button[data-act="wipe"]').dataset.stream`), AGENT_LIVE.id, 'the button is bound to the displayed stream');
         const beforeWipe = calls.length;
         await pg.evaluate(`document.querySelector('button[data-act="wipe"]').click()`);
-        assert.ok(await wait(pg, `document.querySelector('button[data-act="wipe"]') && document.querySelector('button[data-act="wipe"]').textContent.includes('retry')`, 8000),
-            'through the Network relay (no wipe route) the failure is shown, not hidden');
-        assert.ok(calls.slice(beforeWipe).some((c) => c.method === 'POST' && c.url === '/api/frame/agent-view/wipe'), 'the wipe was attempted through the relay');
-        assert.strictEqual(calls.slice(beforeWipe).find((c) => c.method === 'POST' && c.url === '/api/frame/agent-view/wipe').body.stream_id, AGENT_LIVE.id, 'the post names the displayed stream');
+        assert.ok(await wait(pg, `document.querySelector('button[data-act="wipe"]') && document.querySelector('button[data-act="wipe"]').textContent.includes('Wiped')`, 8000),
+            'through the Network relay the wipe completes on the new stamp (the old stamp alone never completes it)');
+        assert.ok(await pg.evaluate(`[...document.querySelectorAll('.ovda-meta')].map((n) => n.textContent).join(' ').includes('Sandbox wiped')`), 'the meta line says the sandbox was wiped');
+        const relayPost = calls.slice(beforeWipe).find((c) => c.method === 'POST' && c.url === '/api/frame/agent-view/wipe');
+        assert.ok(relayPost && relayPost.body.stream_id === AGENT_LIVE.id, 'the relay wipe named the displayed stream');
 
-        // Direct to Codes: requested, then completed when the confirmation stamp advances.
+        // Direct to Codes: same completion, with the small confirm windows.
         const direct = await h.openPage(browser, context, { width: 390, height: 800 });
-        agentDoc = AGENT_LIVE;
-        await direct.goto(`${base}/?direct=1`, { maxMs: 8000 });
+        agentDoc = { ...AGENT_LIVE, wiped_at: OLD_STAMP };
+        await direct.goto(`${base}/?direct=1&wt=4000&ws=900`, { maxMs: 8000 });
         assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]')`, 8000), 'the Wipe button shows on the direct path too');
         await direct.evaluate(`document.querySelector('button[data-act="wipe"]').click()`);
         assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]') && document.querySelector('button[data-act="wipe"]').textContent.includes('Wiped')`, 8000),
-            'direct to Codes the wipe completes visibly once wiped_at advances');
-        assert.ok(await direct.evaluate(`[...document.querySelectorAll('.ovda-meta')].map((n) => n.textContent).join(' ').includes('Sandbox wiped')`), 'the meta line says the sandbox was wiped');
+            'direct to Codes the wipe completes on the receipt stamp');
         const wipePost = calls.filter((c) => c.method === 'POST' && c.url === '/api/v1/me/agent-view/wipe').pop();
         assert.ok(wipePost && wipePost.body.stream_id === AGENT_LIVE.id, 'the direct wipe named the displayed stream');
+
+        // No stamp advance: requested -> stalled -> timed out, each visible; the old stamp never completes it.
+        agentDoc = { ...AGENT_LIVE, wiped_at: OLD_STAMP, __nostamp: true };
+        await direct.goto(`${base}/?direct=1&wt=3500&ws=800`, { maxMs: 8000 });
+        assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]')`, 8000));
+        await direct.evaluate(`document.querySelector('button[data-act="wipe"]').click()`);
+        assert.ok(await wait(direct, `[...document.querySelectorAll('.ovda-meta')].map((n) => n.textContent).join(' ').includes('Wipe stalled')`, 8000),
+            'a wipe with no confirmation turns stalled visibly');
+        assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]') && document.querySelector('button[data-act="wipe"]').textContent.includes('retry')`, 8000),
+            'then times out to a visible failure');
+        assert.ok(await direct.evaluate(`document.querySelector('button[data-act="wipe"]').title.includes('timed out')`), 'the timeout reason is on the button');
+
+        // Rejected by the server: the refusal is shown as rejected, with its reason.
+        agentDoc = { ...AGENT_LIVE, wiped_at: OLD_STAMP, __rejectWipe: true };
+        await direct.goto(`${base}/?direct=1&wt=4000&ws=900`, { maxMs: 8000 });
+        assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]')`, 8000));
+        await direct.evaluate(`document.querySelector('button[data-act="wipe"]').click()`);
+        assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]') && document.querySelector('button[data-act="wipe"]').textContent.includes('retry')`, 8000),
+            'a rejected wipe shows its failure');
+        assert.ok(await direct.evaluate(`document.querySelector('button[data-act="wipe"]').title.includes('rejected')`), 'the rejection is named on the button');
+
+        // Stream changes under the pending wipe: abort visibly, never confirm against the new stream.
+        agentDoc = { ...AGENT_LIVE, wiped_at: OLD_STAMP, __nostamp: true };
+        await direct.goto(`${base}/?direct=1&wt=20000&ws=900`, { maxMs: 8000 });
+        assert.ok(await wait(direct, `document.querySelector('button[data-act="wipe"]')`, 8000));
+        await direct.evaluate(`document.querySelector('button[data-act="wipe"]').click()`);
+        await new Promise((ok) => setTimeout(ok, 300));
+        agentDoc = { ...AGENT_LIVE_B, wiped_at: new Date().toISOString() };
+        assert.ok(await wait(direct, `[...document.querySelectorAll('.ovda-meta')].map((n) => n.textContent).join(' ').includes('Wipe not confirmed')`, 8000),
+            'a stream change aborts the pending wipe visibly on the new stream meta line');
 
         // Binding: once the view moves to another run (or leaves chatplays), no wipe goes out for the old one.
         const beforeBind = calls.filter((c) => c.method === 'POST' && c.url.includes('wipe')).length;

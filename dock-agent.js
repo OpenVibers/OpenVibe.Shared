@@ -73,7 +73,7 @@
         let gone = false, timer = 0, busy = false, agent = null, frameUrl = null, lastFrame = '';
         // Wipe confirmation, bound to the stream the button was painted for: requested on click,
         // completed only when the view reports a wiped_at past the one on screen at press time.
-        let wipeFor = null, wipeState = null, wipeBefore = null, wipeError = '';
+        let wipeFor = null, wipeState = null, wipeBefore = null, wipeError = '', wipeNoticeFor = null;
         container.innerHTML = '';
         container.classList.add('ovda');
         const stage = h('div', 'ovda-stage');
@@ -172,8 +172,9 @@
             if (agent.paused) bits.push(agent.paused_by ? `Paused by @${agent.paused_by}` : 'Paused');
             if (live && agent.curtain && agent.curtain.up) bits.push('Private screen');
             if (wipeFor === agent.id && wipeState === 'requested') bits.push('Wipe requested…');
+            else if (wipeFor === agent.id && wipeState === 'stalled') bits.push('Wipe stalled — waiting for the reset');
             else if (wipeFor === agent.id && wipeState === 'completed') bits.push('Sandbox wiped');
-            else if (wipeFor === agent.id && wipeState === 'failed') bits.push('Wipe not confirmed');
+            else if (wipeState === 'failed' && (wipeFor === agent.id || wipeNoticeFor === agent.id)) bits.push('Wipe not confirmed');
             bits.push(`worked ${mins(agent.worked_seconds)}`);
             meta.textContent = bits.join(' · ');
 
@@ -221,6 +222,10 @@
                     b.disabled = true;
                     b.innerHTML = `${svg(G.wipe)}Wiping…`;
                     b.title = 'Wipe requested — waiting for the sandbox reset to confirm';
+                } else if (wipeFor === agent.id && wipeState === 'stalled') {
+                    b.disabled = true;
+                    b.innerHTML = `${svg(G.wipe)}Wiping…`;
+                    b.title = 'Wipe stalled — the reset has not confirmed yet';
                 } else if (wipeFor === agent.id && wipeState === 'completed') {
                     b.disabled = true;
                     b.innerHTML = `${svg(G.wipe)}Wiped`;
@@ -307,28 +312,46 @@
             wipeState = 'requested';
             wipeError = '';
             wipeBefore = agent.wiped_at || null;
+            const pressedAt = Date.now();
+            const beforeMs = wipeBefore ? Date.parse(wipeBefore) : NaN;
+            const confirmMs = Number(o.wipeConfirmMs) > 0 ? Number(o.wipeConfirmMs) : 20000;
+            const stallMs = Number(o.wipeStallMs) > 0 ? Number(o.wipeStallMs) : 6000;
             paint();
             try {
                 const doc = await api('/api/v1/me/agent-view/wipe', { method: 'POST', json: true, body: { stream_id: stream } });
                 if (doc && doc.agent) agent = doc.agent;
             } catch (e) {
                 wipeState = 'failed';
-                wipeError = (e && e.message) || 'That did not work. Try again.';
+                wipeError = `Wipe rejected: ${(e && e.message) || 'That did not work. Try again.'}`;
                 paint();
                 return;
             }
-            // Requested is not done: Live records the request; the reset is done only when the view
-            // reports a wiped_at past the one on screen when the button was pressed. Poll for exactly that.
-            const deadline = Date.now() + 20000;
+            // Requested is not done: the reset is done only when the view reports a wiped_at that is
+            // bound to THIS request's receipt — strictly newer than the stamp on screen at press time
+            // and not stamped before the press (an older stamp on the stream must never read as this
+            // wipe completing). Pending turns stalled, then timed out; a stream change aborts.
+            const deadline = pressedAt + confirmMs;
             paint();
             while (!gone && Date.now() < deadline) {
-                if (agent && String(agent.id || '') === stream && agent.wiped_at && agent.wiped_at !== wipeBefore) {
+                if (!agent || String(agent.id || '') !== stream) {
+                    wipeState = 'failed';
+                    wipeError = 'The stream changed — the wipe was not confirmed for the stream on screen.';
+                    wipeNoticeFor = agent ? String(agent.id || '') : null;
+                    paint();
+                    return;
+                }
+                const t = agent.wiped_at ? Date.parse(agent.wiped_at) : NaN;
+                if (Number.isFinite(t) && t >= pressedAt - 2000 && (!Number.isFinite(beforeMs) || t > beforeMs)) {
                     wipeState = 'completed';
                     paint();
                     schedule();
                     return;
                 }
-                await new Promise((ok) => setTimeout(ok, 1500));
+                if (wipeState === 'requested' && Date.now() - pressedAt > stallMs) {
+                    wipeState = 'stalled';
+                    paint();
+                }
+                await new Promise((ok) => setTimeout(ok, 1200));
                 if (gone) return;
                 try {
                     const doc = await api('/api/v1/me/agent-view');
@@ -336,9 +359,9 @@
                 } catch { /* keep polling until the deadline */ }
                 paint();
             }
-            if (wipeFor === stream && wipeState === 'requested') {
+            if (wipeFor === stream && (wipeState === 'requested' || wipeState === 'stalled')) {
                 wipeState = 'failed';
-                wipeError = 'The wipe was requested but the sandbox reset never confirmed.';
+                wipeError = 'Wipe timed out waiting for the reset confirmation.';
                 paint();
             }
         }
