@@ -82,6 +82,21 @@
 
     const handles = new WeakMap();
     const MOUNTED = 'data-ov-vs-mounted';
+    // One document-level resync observer for every mounted switch (round on #943): disabled
+    // state can change without any mutation on the switch itself — a direct fieldset toggle,
+    // an enclosing move (a wrapper carried into a disabled fieldset), a destination toggle
+    // after a move, or a first-legend reorder (legend membership is what exempts a control
+    // from its fieldset's disabledness, and reordering changes it silently). A shared
+    // observer over the whole document catches all of those; each switch's resync is a cheap
+    // recompute over its few buttons and renders only attributes nobody observes, so there
+    // is no feedback loop — and no per-switch sets retaining former parents after GC.
+    const resyncers = new Set();
+    let resyncObs = null;
+    function ensureResyncObs() {
+        if (resyncObs || !doc || typeof MutationObserver !== 'function') return;
+        resyncObs = new MutationObserver(() => { for (const fn of [...resyncers]) fn(); });
+        resyncObs.observe(doc, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
+    }
     // One document listener records focus changes without retaining any switch or DOM node.
     let focusSerial = 0;
     function attach(el, opts) {
@@ -188,7 +203,9 @@
             for (const b of buttons) {
                 b.addEventListener('click', () => { if (!disabled(b)) select(viewOf(b), false); }, { signal: ac.signal });
             }
-            group.addEventListener('keydown', (e) => {
+            // Arrows listen on el, not group: a radio moved out of its authored group (but
+            // still in the switch) keeps arrow navigation (round on #943).
+            el.addEventListener('keydown', (e) => {
                 const from = e.target.closest && e.target.closest('button');
                 if (e.defaultPrevented || !managed.has(from) || disabled(from)) return;
                 const enabled = enabledBtns();
@@ -205,54 +222,36 @@
 
             // Native disable may blur the active button before the mutation callback.
             // Only that blur (or a still-focused disabled button) owns a focus handoff.
+            // Track the last focused radio too: a move into a disabled fieldset can blur
+            // before the button yet reports disabled (round on #943).
             let disabledFocus = null;
             let disabledFocusAt = 0;
-            group.addEventListener('focusout', (e) => {
+            let lastFocused = null;
+            let lastFocusedAt = -1;
+            el.addEventListener('focusin', (e) => {
+                if (managed.has(e.target)) { lastFocused = e.target; lastFocusedAt = focusSerial; }
+            }, { signal: ac.signal });
+            el.addEventListener('focusout', (e) => {
                 if (managed.has(e.target)) {
                     disabledFocus = !e.relatedTarget && disabled(e.target) ? e.target : null;
                     disabledFocusAt = focusSerial;
                 }
             }, { signal: ac.signal });
-            let watchAncestors = () => {};
             const onDisabledChange = () => {
                 if (gone) return;
-                watchAncestors();
                 const active = doc.activeElement;
                 const handOff = managed.has(active) ? disabled(active) :
                     (!active || active === doc.body || active === doc.documentElement) &&
-                    disabledFocusAt === focusSerial && disabledFocus && disabled(disabledFocus);
+                    ((disabledFocusAt === focusSerial && disabledFocus && disabled(disabledFocus)) ||
+                        (lastFocusedAt === focusSerial && lastFocused && disabled(lastFocused)));
                 disabledFocus = null;
+                lastFocused = null;
                 if (value == null || !btnOf(value)) value = firstValue();
                 render();
                 if (handOff && value != null) btnOf(value)?.focus();
             };
-            const disObs = typeof MutationObserver === 'function' ? new MutationObserver(onDisabledChange) : null;
-            if (disObs) {
-                const fieldsets = new Set();
-                const seenParents = new Set();
-                // Register every ancestor fieldset (and el's parent, for whole-switch moves) not
-                // yet observed — called at attach and on every resync, so a switch moved between
-                // fieldsets refreshes its disabled state and watches the new ancestors from then
-                // on (dot follow-up on #937). A button's disabledness already reflects fieldset
-                // ancestors, so the resync itself needs no registration to be correct.
-                watchAncestors = () => {
-                    for (const b of buttons) {
-                        for (let parent = b.parentElement; parent; parent = parent.parentElement) {
-                            if (parent.tagName === 'FIELDSET' && !fieldsets.has(parent)) {
-                                fieldsets.add(parent);
-                                disObs.observe(parent, { attributes: true, attributeFilter: ['disabled'] });
-                            }
-                        }
-                    }
-                    if (el.parentNode && !seenParents.has(el.parentNode)) {
-                        seenParents.add(el.parentNode);
-                        disObs.observe(el.parentNode, { childList: true });
-                    }
-                };
-                for (const b of buttons) disObs.observe(b, { attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
-                watchAncestors();
-                disObs.observe(el, { childList: true, subtree: true });
-            }
+            resyncers.add(onDisabledChange);
+            ensureResyncObs();
 
             render();
             const handle = {
@@ -263,7 +262,7 @@
                     if (gone) return;
                     gone = true;
                     ac.abort();
-                    if (disObs) disObs.disconnect();
+                    resyncers.delete(onDisabledChange);
                     handles.delete(el);
                     for (const b of generated) b.remove();
                     // The nodes and their positions are the author's. Restore only our attributes.

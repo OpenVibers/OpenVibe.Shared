@@ -282,6 +282,53 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         await pause(300);
         assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'and re-enabling it restores the first usable choice');
 
+        // Round on #943: enclosing moves (the switch's own parent never changes), first-legend
+        // reordering, a focused radio moved into a disabled fieldset, and arrows after a radio
+        // leaves its authored group.
+        await p.evaluate(`document.getElementById('l-off').appendChild(document.getElementById('l-on'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: null }, 'enclosing move into a disabled fieldset refreshes: nothing checked, no tab stop');
+        await p.evaluate(`document.getElementById('sw-l').appendChild(document.getElementById('l-on'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'enclosing move back restores the first usable choice');
+
+        await p.evaluate(`(() => {
+            const wrap = document.createElement('div'); wrap.id = 'sw-lg';
+            wrap.innerHTML = '<fieldset id="lg-fs" disabled><legend id="lg-a"><button type="button" data-ov-view-value="forum" id="lg-forum">Forum</button></legend><legend id="lg-b">B</legend><div><button type="button" data-ov-view-value="channel" id="lg-channel">Channel</button></div></fieldset>';
+            wrap.setAttribute('data-ov-view-switch', ''); wrap.setAttribute('data-ov-place', 'lg:1'); wrap.setAttribute('data-ov-views', 'channel,forum');
+            document.body.appendChild(wrap);
+        })()`);
+        await pause(300);
+        const lgState = () => p.evaluate(`(() => { const el = document.getElementById('sw-lg');
+            const btns = [...el.querySelectorAll('[data-ov-view-value]')];
+            return { checked: btns.find((b) => b.getAttribute('aria-checked') === 'true')?.getAttribute('data-ov-view-value') ?? null,
+                tabs: btns.map((b) => b.tabIndex), view: el.dataset.view || null,
+                forumNativeDisabled: document.getElementById('lg-forum').matches(':disabled') }; })()`);
+        assert.deepStrictEqual(await lgState(), { checked: 'forum', tabs: [0, -1], view: 'forum', forumNativeDisabled: false }, 'first-legend radio is exempt from its fieldset and usable');
+        await p.evaluate(`document.getElementById('lg-fs').appendChild(document.getElementById('lg-a'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lgState(), { checked: null, tabs: [-1, -1], view: null, forumNativeDisabled: true }, 'legend reordered behind another legend: the radio becomes disabled and refreshes out');
+        await p.evaluate(`document.getElementById('lg-fs').insertBefore(document.getElementById('lg-a'), document.getElementById('lg-b'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lgState(), { checked: 'forum', tabs: [0, -1], view: 'forum', forumNativeDisabled: false }, 'legend restored first: the radio is usable again');
+
+        await p.evaluate(`document.querySelector('#sw-l [data-ov-view-value="channel"]').focus()`);
+        await p.evaluate(`(() => { const fs = document.createElement('fieldset'); fs.id = 'l-box'; fs.disabled = true; document.body.appendChild(fs);
+            fs.appendChild(document.querySelector('#sw-l [data-ov-view-value="channel"]')); })()`);
+        await h.eventually(async () => assert.deepStrictEqual(
+            await p.evaluate(`[document.activeElement && document.activeElement.getAttribute('data-ov-view-value'), document.getElementById('sw-l').dataset.view]`), ['forum', 'forum'],
+            'focused radio moved into a disabled fieldset hands focus and selection to the first usable choice'));
+        await p.evaluate(`document.querySelector('#sw-l [data-ov-vs-group]').appendChild(document.querySelector('#l-box [data-ov-view-value="channel"]'))`);
+        await pause(300);
+        assert.strictEqual((await lState()).checked, 'forum', 'moving it back enabled does not steal the selection back');
+
+        await p.evaluate(`(() => { const el = document.getElementById('sw-l');
+            el.appendChild(el.querySelector('[data-ov-view-value="feed"]'));
+            el.querySelector('[data-ov-view-value="forum"]').focus(); })()`);
+        await p.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
+        await pause(200);
+        assert.deepStrictEqual(await p.evaluate(`[document.getElementById('sw-l').dataset.view, document.activeElement.getAttribute('data-ov-view-value')]`), ['feed', 'feed'], 'arrow navigation still works for a radio moved outside its authored group');
+
 
         // Round 4: actual nested markup; theme fill and inherited ink do not always form a pair.
         // Re-run the same ownership, keyboard and focus cases with both palettes and widths.
