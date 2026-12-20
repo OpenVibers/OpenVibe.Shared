@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-metrics.js (4.232.0, ai-metrics.md): the network's one way to show numbers. In Node, the same words servers write;
 // in a real headless Chrome, tiles with a delta and a trend, a ranked bar list, p50 and p95 on one scale, a split with
 // its legend and a table that sorts on a click, at 390 px with no page overflow.
@@ -32,6 +33,7 @@ assert.ok(require('../files').isBrowserFile('ov-metrics.js'), '/shared/ov-metric
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-metrics-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url.startsWith('/ov-metrics.js')) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-metrics.js'))); }
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;padding:16px;font:14px system-ui">

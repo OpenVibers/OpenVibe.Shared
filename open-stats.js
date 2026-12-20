@@ -34,30 +34,92 @@ const exact = (n) => (n == null ? '—' : Math.round(Number(n)).toLocaleString('
 /** Change against the window before, as a percentage, or null when there is nothing to compare with. */
 const change = (now, before) => (before > 0 && now != null ? Math.round(((now - before) / before) * 100) : null);
 
-function sparkline(points, { w = 120, h = 32 } = {}) {
-    const vals = (points || []).map((p) => Number(p.n) || 0);
-    if (vals.length < 2 || !vals.some((v) => v > 0)) return '<span class="ovst-spark ovst-spark--empty" aria-hidden="true"></span>';
-    const max = Math.max(...vals, 1);
-    const xy = vals.map((v, i) => [(i / (vals.length - 1)) * w, h - 2 - (v / max) * (h - 6)]);
-    const line = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-    return `<svg class="ovst-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path class="ovst-spark-area" d="M0,${h} L${line.replace(/ /g, ' L')} L${w},${h} Z"/><polyline points="${line}"/></svg>`;
+const UTC_DAY_MS = 86_400_000;
+const PACE_FROM = UTC_DAY_MS / 4;
+const utcDay = (ms) => Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null;
+const dateKey = (day) => {
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    return utcDay(Date.parse(day + 'T00:00:00Z')) === day ? day : null;
+};
+const valueOf = (n) => {
+    if (typeof n !== 'number' && (typeof n !== 'string' || !n.trim())) return null;
+    const v = Number(n);
+    return Number.isFinite(v) && v >= 0 ? v : null;
+};
+const paper = (points) => Array.isArray(points) ? points.filter(Boolean) : [];
+
+// The day must still be current at render time, but divide by the portion
+// covered by the data snapshot, not the reader's later clock. Never invent
+// dates for undated points, or a pace for an unproven / pre-quarter bucket.
+function chartPlot(rows, { generatedAt, now = Date.now() } = {}) {
+    const renderMs = new Date(now).getTime(), today = utcDay(renderMs);
+    const snapshotMs = typeof generatedAt === 'string' && /^\d{4}-\d{2}-\d{2}T.*Z$/.test(generatedAt) ? Date.parse(generatedAt) : NaN;
+    const elapsed = today && utcDay(snapshotMs) === today && snapshotMs <= renderMs
+        ? snapshotMs - Date.parse(today + 'T00:00:00Z') : 0;
+    return rows.map((row, i) => {
+        const actual = valueOf(row.n), day = dateKey(row.day);
+        if (actual == null || (day && today && day > today)) return null;
+        const current = day != null && day === today;
+        if (current && (i !== rows.length - 1 || elapsed < PACE_FROM)) return null;
+        const plotted = current ? actual / (elapsed / UTC_DAY_MS) : actual;
+        return Number.isFinite(plotted) ? { i, day, actual, plotted, current } : null;
+    });
 }
-function bars(points, label, unit = '') {
-    const vals = (points || []).map((p) => Number(p.n) || 0);
-    if (!vals.length) return '';
-    const max = Math.max(...vals, 1), W = 720, H = 180, gap = vals.length > 40 ? 1 : 2;
-    const bw = W / vals.length - gap;
-    const total = vals.reduce((a, b) => a + b, 0);
-    const best = points.reduce((a, p) => (p.n > a.n ? p : a), points[0]);
-    const rects = points.map((p, i) => {
-        const v = Number(p.n) || 0;
-        const bh = Math.max(v > 0 ? 2 : 0, (v / max) * (H - 24));
-        return `<rect x="${(i * (bw + gap)).toFixed(1)}" y="${(H - 16 - bh).toFixed(1)}" width="${Math.max(1, bw).toFixed(1)}" height="${bh.toFixed(1)}" rx="${Math.min(3, bw / 2).toFixed(1)}"><title>${esc(p.day)}: ${exact(v)}${unit}</title></rect>`;
+const pointLabel = (p) => `Today so far: ${exact(p.actual)}; on pace for ${exact(p.plotted)}`;
+const coord = (n) => n.toFixed(1);
+
+function sparkline(points, { w = 120, h = 32, generatedAt, now = Date.now() } = {}) {
+    const rows = paper(points), plot = chartPlot(rows, { generatedAt, now });
+    const today = plot.at(-1)?.current ? plot.at(-1) : null;
+    const highest = Math.max(1, ...plot.map((p) => p?.plotted ?? 0));
+    if ((!today && !plot.some((p) => p?.actual > 0)) || !plot.length) return '<span class="ovst-spark ovst-spark--empty" aria-hidden="true"></span>';
+    const x = (p) => coord(rows.length > 1 ? 3 + (p.i / (rows.length - 1)) * (w - 6) : w / 2);
+    const y = (p) => coord(h - 3 - (p.plotted / highest) * (h - 6));
+    const xy = (p) => `${x(p)},${y(p)}`;
+    const runs = [];
+    let run = [];
+    for (const p of plot) {
+        if (p && !p.current) run.push(p);
+        else if (run.length) { runs.push(run); run = []; }
+    }
+    if (run.length) runs.push(run);
+    const history = runs.map((r) => r.length === 1
+        ? `<circle class="ovst-spark-single" cx="${x(r[0])}" cy="${y(r[0])}" r="2"/>`
+        : `<path class="ovst-spark-area" d="M${x(r[0])},${h} L${r.map(xy).join(' L')} L${x(r.at(-1))},${h} Z"/><polyline points="${r.map(xy).join(' ')}"/>`).join('');
+    const before = plot.at(-2);
+    const label = today ? esc(pointLabel(today)) : '';
+    const next = today ? `<g class="ovst-spark-pace" data-day="${today.day}"><title>${label}</title>${before && !before.current
+        ? `<line x1="${x(before)}" y1="${y(before)}" x2="${x(today)}" y2="${y(today)}"/>` : ''}<circle cx="${x(today)}" cy="${y(today)}" r="2.8"/></g>` : '';
+    return `<svg class="ovst-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" ${today ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${history}${next}</svg>`;
+}
+
+function bars(points, label, unit = '', { generatedAt, now = Date.now() } = {}) {
+    const rows = paper(points);
+    if (!rows.length) return '';
+    const plot = chartPlot(rows, { generatedAt, now });
+    const W = 720, H = 180, gap = rows.length > 40 ? 1 : 2, bw = W / rows.length - gap, floor = H - 16;
+    const max = Math.max(1, ...plot.map((p) => p?.plotted ?? 0));
+    const total = rows.reduce((sum, p) => sum + (valueOf(p.n) ?? 0), 0);
+    const best = rows.reduce((a, p) => valueOf(p.n) != null && (!a || Number(p.n) > Number(a.n)) ? p : a, null);
+    const rects = plot.map((p) => {
+        if (!p) return '';
+        const x = p.i * (bw + gap);
+        const box = (n) => {
+            const h = Math.max(n > 0 ? 2 : 0, (n / max) * (H - 24));
+            return `x="${coord(x)}" y="${coord(floor - h)}" width="${coord(Math.max(1, bw))}" height="${coord(h)}" rx="${coord(Math.max(0, Math.min(3, bw / 2)))}"`;
+        };
+        if (!p.current) return `<rect data-day="${esc(rows[p.i].day || '')}" ${box(p.actual)}><title>${esc(rows[p.i].day || '')}: ${exact(p.actual)}${esc(unit)}</title></rect>`;
+        const outline = p.plotted > 0 ? `<rect class="ovst-bar-pace" ${box(p.plotted)}/>`
+            : `<line class="ovst-bar-pace" x1="${coord(x)}" x2="${coord(x + Math.max(1, bw))}" y1="${floor}" y2="${floor}"/>`;
+        return `<g class="ovst-bar-current" data-day="${p.day}"><title>${esc(pointLabel(p))}${esc(unit)}</title><rect class="ovst-bar-actual" ${box(p.actual)}/>${outline}</g>`;
     }).join('');
-    const first = points[0].day, last = points[points.length - 1].day;
-    // The dates sit under the chart as text, so they stay readable however small the chart is drawn.
-    return `<figure class="ovst-chart"><svg viewBox="0 0 ${W} ${H - 16}" preserveAspectRatio="none" role="img" aria-label="${esc(`${label}, ${first} to ${last}: ${exact(total)} in all, the busiest day ${best.day} with ${exact(best.n)}`)}">${rects}</svg><div class="ovst-axis"><span>${esc(first)}</span><span>busiest ${esc(best.day)}: ${exact(best.n)}</span><span>${esc(last)}</span></div>
-<details class="ovst-table"><summary>Every day</summary><table><thead><tr><th>Day</th><th>${esc(label)}</th></tr></thead><tbody>${points.slice().reverse().map((p) => `<tr><td>${esc(p.day)}</td><td>${exact(p.n)}</td></tr>`).join('')}</tbody></table></details></figure>`;
+    const first = rows[0].day, last = rows.at(-1).day;
+    const busiest = best ? `busiest ${best.day}: ${exact(best.n)}` : '';
+    const current = plot.at(-1)?.current ? plot.at(-1) : null;
+    const summary = `${label}, ${first} to ${last}: ${exact(total)} in all${busiest ? ', ' + busiest : ''}${current ? '; ' + pointLabel(current) : ''}`;
+    // The chart can omit or estimate a partial point, but the dates, totals, and table use reported actuals.
+    return `<figure class="ovst-chart">${rects ? `<svg viewBox="0 0 ${W} ${H - 16}" preserveAspectRatio="none" role="img" aria-label="${esc(summary)}">${rects}</svg>` : ''}<div class="ovst-axis"><span>${esc(first)}</span><span>${esc(busiest)}</span><span>${esc(last)}</span></div>
+<details class="ovst-table"><summary>Every day</summary><table><thead><tr><th>Day</th><th>${esc(label)}</th></tr></thead><tbody>${rows.slice().reverse().map((p) => `<tr><td>${esc(p.day)}</td><td>${exact(p.n)}</td></tr>`).join('')}</tbody></table></details></figure>`;
 }
 /** A site's mark, drawn on the server and styled by the inlined icon CSS: complete on the first paint, no spinning ring. */
 // data-icon and data-ovi name it: the page's icon script re-draws every .ov-icon by its data-icon, and one without a
@@ -94,16 +156,17 @@ async function load(days, opts = {}) {
 }
 
 /** The page's <main>: every number, its charts and how they are counted. base: where this site's /stats is ('' here). */
-function article(data, days, { base = '' } = {}) {
+function article(data, days, { base = '', now = Date.now() } = {}) {
     const d = data || { totals: {}, sites: [] };
     const T = d.totals || {};
+    const chart = { generatedAt: d.generated_at, now };
     const tabs = WINDOWS.map((w) => `<a href="${base}/stats${w === 30 ? '' : `?days=${w}`}"${w === days ? ' aria-current="page"' : ''}>${w} days</a>`).join('');
     const siteRows = (d.sites || []).map((s) => {
         const t = s.traffic_24h;
         return `<li class="ovst-site">
 <a class="ovst-site-head" href="${esc(s.url)}">${mark(s.icon, 34, 'ovst-site-icon')}<span class="ovst-site-name"><b><span class="ovst-pre">OpenVibe.</span>${esc(s.short || s.name)}</b><small>${esc(s.host)}</small></span></a>
 <div class="ovst-site-main"><span class="ovst-site-n">${fmt(s.pageviews)}</span><span class="ovst-site-l">page views</span>${pill(s.change_pct, days)}</div>
-${s.daily ? sparkline(s.daily) : '<span class="ovst-site-own">counts its own visits</span>'}
+${s.daily ? sparkline(s.daily, chart) : '<span class="ovst-site-own">counts its own visits</span>'}
 <dl class="ovst-site-meta">${s.unique_visitors != null ? `<div><dt>Visitors</dt><dd>${fmt(s.unique_visitors)}</dd></div>` : ''}${t ? `<div><dt>Requests, 24 h</dt><dd>${fmt(t.requests)}</dd></div><div><dt>Fast (p95)</dt><dd>${t.p95_ms != null ? `${exact(t.p95_ms)} ms` : '—'}</dd></div><div><dt>Errors</dt><dd>${t.requests ? `${((t.server_errors / t.requests) * 100).toFixed(t.server_errors && t.server_errors / t.requests < 0.001 ? 2 : 1)}%` : '—'}</dd></div>` : ''}</dl>
 </li>`;
     }).join('');
@@ -127,19 +190,19 @@ ${s.daily ? sparkline(s.daily) : '<span class="ovst-site-own">counts its own vis
 </header>
 ${data ? '' : '<p class="ovst-lede">The numbers are being gathered. Try again in a minute.</p>'}
 <section class="ovst-tiles" aria-label="Across the network">
-${tile(`Page views, ${days} days`, fmt(T.pageviews), pill(T.change_pct, days), sparkline(d.pageviews_daily, { w: 160, h: 36 }))}
+${tile(`Page views, ${days} days`, fmt(T.pageviews), pill(T.change_pct, days), sparkline(d.pageviews_daily, { ...chart, w: 160, h: 36 }))}
 ${tile('Accounts', fmt(T.accounts), A ? `+${exact(A.new)} in ${days} days ${pill(change(A.new, A.prev), days)}` : '')}
 ${L ? tile('Live right now', fmt(L.live_now), `${fmt(L.watching)} watching`) : ''}
 ${C ? tile('OpenCoins earned', fmt(C.earned), `+${fmt(C.earned_window)} in ${days} days ${pill(change(C.earned_window, C.earned_prev), days)}`) : ''}
 ${T.services ? tile('Services up', `${exact(T.services.up)}<small> of ${exact(T.services.checked)}</small>`, '<a href="${API}/status">Status</a>') : ''}
 ${T.requests_24h != null ? tile('Requests, 24 h', fmt(T.requests_24h), `${exact(T.sites_open)} sites`) : ''}
 </section>
-${d.pageviews_daily ? `<section class="ovst-sec" aria-labelledby="h-pv"><h2 id="h-pv">Page views a day</h2><p class="ovst-fine">Every site with the shared navbar. OpenVibe.Live counts its own visits and is in the totals above, not in these bars.</p>${bars(d.pageviews_daily, 'Page views')}</section>` : ''}
+${d.pageviews_daily ? `<section class="ovst-sec" aria-labelledby="h-pv"><h2 id="h-pv">Page views a day</h2><p class="ovst-fine">Every site with the shared navbar. OpenVibe.Live counts its own visits and is in the totals above, not in these bars.</p>${bars(d.pageviews_daily, 'Page views', '', chart)}</section>` : ''}
 <section class="ovst-sec" aria-labelledby="h-sites"><h2 id="h-sites">Every site</h2><p class="ovst-fine">Most visited first, over the last ${days} days. Requests, speed (95% of answers were at least this fast) and server errors are over the last 24 hours.</p>
 <ul class="ovst-sites">${siteRows}</ul></section>
 ${L ? `<section class="ovst-sec" aria-labelledby="h-live"><h2 id="h-live">${mark('live', 28, 'ovst-h-icon')}OpenVibe.Live</h2><div class="ovst-minis">${liveTiles}</div><p class="ovst-fine"><a href="https://openvibe.live/">openvibe.live</a> has these over time on its home page: tap any number there.</p></section>` : ''}
-${A ? `<section class="ovst-sec" aria-labelledby="h-acc"><h2 id="h-acc">New accounts a day</h2>${bars(A.daily, 'New accounts')}</section>` : ''}
-${C ? `<section class="ovst-sec" aria-labelledby="h-coins"><h2 id="h-coins">OpenCoins</h2><p class="ovst-fine">The coin people earn across every OpenVibe site, for watching, chatting and using the tools.</p><div class="ovst-minis">${[['Earned', fmt(C.earned)], ['Spent', fmt(C.spent)], ['Wallets holding coins', fmt(C.holders)], ['Transactions', fmt(C.transactions)]].map(([l, v]) => `<div class="ovst-mini"><b>${v}</b><span>${esc(l)}</span></div>`).join('')}</div>${bars(C.daily, 'OpenCoins earned')}</section>` : ''}
+${A ? `<section class="ovst-sec" aria-labelledby="h-acc"><h2 id="h-acc">New accounts a day</h2>${bars(A.daily, 'New accounts', '', chart)}</section>` : ''}
+${C ? `<section class="ovst-sec" aria-labelledby="h-coins"><h2 id="h-coins">OpenCoins</h2><p class="ovst-fine">The coin people earn across every OpenVibe site, for watching, chatting and using the tools.</p><div class="ovst-minis">${[['Earned', fmt(C.earned)], ['Spent', fmt(C.spent)], ['Wallets holding coins', fmt(C.holders)], ['Transactions', fmt(C.transactions)]].map(([l, v]) => `<div class="ovst-mini"><b>${v}</b><span>${esc(l)}</span></div>`).join('')}</div>${bars(C.daily, 'OpenCoins earned', '', chart)}</section>` : ''}
 ${busy ? `<section class="ovst-sec" aria-labelledby="h-busy"><h2 id="h-busy">Busiest routes, 24 hours</h2><p class="ovst-fine">Pages and API routes, by their template (never a real address), with plumbing left out.</p><div class="ovst-scroll"><table class="ovst-busy"><thead><tr><th>Route</th><th>Service</th><th>Requests</th></tr></thead><tbody>${busy}</tbody></table></div></section>` : ''}
 <section class="ovst-sec ovst-how" aria-labelledby="h-how"><h2 id="h-how">How these are counted</h2><p class="ovst-fine">${esc(d.note || '')} Accounts leave out guests and banned accounts. Nothing here names or follows anyone. Reuse anything: <a href="${API}/api/v1/stats?days=${days}"><code>/api/v1/stats</code></a> answers the same numbers as JSON, open to every site and agent.</p></section>
 </main>`;
@@ -169,6 +232,10 @@ const CSS = `
 .ovst-spark{display:block;width:100%;height:32px;color:var(--accent);overflow:visible}
 .ovst-spark polyline{fill:none;stroke:currentColor;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .ovst-spark-area{fill:currentColor;opacity:.14}
+.ovst-spark-single{fill:currentColor}
+.ovst-spark-pace line,.ovst-spark-pace circle{stroke:currentColor;stroke-width:2;vector-effect:non-scaling-stroke}
+.ovst-spark-pace line{stroke-dasharray:4 3}
+.ovst-spark-pace circle{fill:none;stroke-dasharray:2 1}
 .ovst-spark--empty{display:block;height:32px;border-bottom:1px dashed var(--border)}
 .ovst-sec{margin-top:34px}
 .ovst-sec h2{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-size:1.25rem}
@@ -200,6 +267,7 @@ const CSS = `
 .ovst-axis span:nth-child(2){text-align:center}
 .ovst-chart rect{fill:var(--accent)}
 .ovst-chart rect:hover{fill:color-mix(in srgb,var(--accent) 70%,#fff)}
+.ovst-chart .ovst-bar-pace,.ovst-chart .ovst-bar-pace:hover{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3;vector-effect:non-scaling-stroke}
 .ovst-table{margin-top:8px;font-size:.84rem}
 .ovst-table summary{cursor:pointer;color:var(--text-secondary)}
 .ovst-table table,.ovst-busy{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
@@ -215,7 +283,7 @@ const CSS = `
 `;
 
 /** A complete page on any site: Shared's head, theme, navbar and footer; readable without JavaScript. */
-function page(data, days, site = {}) {
+function page(data, days, site = {}, { now = Date.now() } = {}) {
     const d = data || { totals: {}, sites: [] };
     const id = site.service || site.id || 'network';
     const self = `https://${site.host || 'openvibe.network'}/stats${days === 30 ? '' : `?days=${days}`}`;
@@ -241,7 +309,7 @@ ${appIcon}
 ${icons.CSS}
 ${CSS}</style></head><body>
 ${require('./frame').noscriptNav({ name: site.name || 'OpenVibe' })}
-${article(data, days)}${require('./footer').ssr({ service: id, variant: 'compact' })}
+${article(data, days, { now })}${require('./footer').ssr({ service: id, variant: 'compact' })}
 <script src="/shared/navbar.js" defer></script><script src="/shared/footer.js" defer></script>
 <script>addEventListener('DOMContentLoaded',function(){var t=null;try{t=(document.cookie.match(/(?:^|; )ov_token=([^;]*)/)||[])[1]||localStorage.getItem('ov_token')}catch(e){}
 try{OpenVibeNavbar.init({service:${JSON.stringify(id)},apiBase:'https://openvibe.network',token:t?decodeURIComponent(t):null})}catch(e){}
@@ -257,8 +325,13 @@ function handler(site = {}, opts = {}) {
         const days = windowOf(req.query && req.query.days);
         load(days, opts).then((data) => {
             res.set('Content-Type', 'text/html; charset=utf-8');
-            res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-            res.send(page(data, days, site));
+            const now = new Date(typeof opts.now === 'function' ? opts.now() : Date.now()).getTime();
+            const elapsed = now - Math.floor(now / UTC_DAY_MS) * UTC_DAY_MS;
+            const until = Math.max(0, Math.floor(((elapsed < PACE_FROM ? PACE_FROM : UTC_DAY_MS) - elapsed) / 1000)) || 0;
+            // Never serve a cached day's outline over a UTC cutoff, including via SWR.
+            const fresh = Math.min(60, until), stale = Math.min(300, until - fresh);
+            res.set('Cache-Control', `public, max-age=${fresh}${stale ? `, stale-while-revalidate=${stale}` : ''}`);
+            res.send(page(data, days, site, { now }));
         }, next);
     };
 }

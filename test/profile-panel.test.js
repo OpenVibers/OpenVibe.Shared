@@ -1,7 +1,7 @@
 'use strict';
 // profile-panel.js in a real headless Chrome at phone width: [data-ov-profile] elements become a person's stuff from
 // the Network's public profile JSON (worn items, counts, achievements by game, badges, links); every value is text
-// (a name with markup stays text), only https links on OpenVibe's own hosts become hrefs, a private profile shows its
+// (a mismatched display label is discarded), only https links on OpenVibe's own hosts become hrefs, a private profile shows its
 // name only, a missing one leaves the fallback link, "me" is whoever the site's /auth/me names (a hidden element shows
 // once drawn), and nothing on the panel widens the page past the phone.
 // Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
@@ -78,7 +78,7 @@ const server = http.createServer((req, res) => {
                 me: [document.getElementById('me').hidden, document.querySelector('#me .ovpp-who small').textContent, document.getElementById('stuff').hidden],
             }));
         }, 100); } }, 30); })`));
-        assert.strictEqual(got.name, 'Ana <img src=x onerror=alert(1)>', 'a name with markup stays text');
+        assert.strictEqual(got.name, 'ana', 'a mismatched display label is discarded');
         assert.strictEqual(got.imgs, 1, 'only the picture is an image (no injected img)');
         assert.deepStrictEqual(got.stats, ['12items', '1badges', '3achievements', '2games']);
         assert.deepStrictEqual(got.worn, [['👑Royal Crown', 'https://inventory.openvibe.network/items/itd_1'], ['🌈Rainbow', null]], 'a javascript: link never becomes an href');

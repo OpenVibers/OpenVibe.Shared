@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The one app icon (ov-icons.js .ov-appicon, OpenVibeIcons.app(), 4.225.0, design rule 142) in a real headless Chrome:
 // markup and script make the same icon as the menu and Home (the app's own hue on a rounded square, its glyph drawn
 // over it), at the size asked, labelled or decorative, filled when added later or when its app changes, and drawn
@@ -22,13 +23,15 @@ assert.ok(icons.CSS.startsWith(icons.APP_CSS) && /\.ov-appicon\[data-size="44"\]
     assert.ok(l.includes('aria-label="A &lt;b&gt; &amp; &quot;c&quot;"') && !l.includes('<b>'), 'appHtml: a label is escaped');
     assert.match(icons.appHtml('x', { size: 9999, hue: -30 }), /data-size="256" data-hue="30" style="--ova-h:30;--ova-size:256px"/, 'appHtml: size clamped, a given hue kept');
     const nav = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
-    for (const n of [20, 26, 32, 44, 56, 64]) assert.ok(icons.APP_CSS.includes(`[data-size="${n}"]{--ova-size:${n}px}`) && nav.includes(`.ov-appicon[data-size="${n}"] { --ova-size: ${n}px; }`), `size ${n}: the navbar holds the square before ov-icons.js, at the same size`);
+    const navCss = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
+    for (const n of [20, 26, 32, 44, 56, 64]) assert.ok(icons.APP_CSS.includes(`[data-size="${n}"]{--ova-size:${n}px}`) && navCss.includes(`.ov-appicon[data-size="${n}"] { --ova-size: ${n}px; }`), `size ${n}: the navbar holds the square before ov-icons.js, at the same size`);
     assert.ok(/class="ovnav-net"[^`]*<span class="ov-appicon" data-icon=/.test(nav), 'the menu\'s "Across OpenVibe" sites are app icons');
     assert.ok(/'ovq-site-icon ov-appicon'/.test(fs.readFileSync(path.join(__dirname, '..', 'quest.js'), 'utf8')), 'a quest step\'s site is its app icon');
 }
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-appicon-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/ssr') {
         // 4.227.0: drawn on the server: APP_CSS in the page's stylesheet, appHtml() markup, no script at all.
@@ -53,7 +56,7 @@ const server = http.createServer((req, res) => {
         const look = (sel) => page.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); const g = e.querySelector('.ov-icon');
             return { w: Math.round(r.width), h: Math.round(r.height), radius: cs.borderRadius, hue: e.style.getPropertyValue('--ova-h'), svg: !!e.querySelector('.ov-icon svg .ovi-glyph, .ov-icon svg .ovi-glyph--solid'),
                 ring: g && g.querySelector('.ovi-ring') ? getComputedStyle(g.querySelector('.ovi-ring')).display : 'none', hidden: e.getAttribute('aria-hidden'), role: e.getAttribute('role'), label: e.getAttribute('aria-label'),
-                glyph: g ? getComputedStyle(g).color : null, bg: cs.backgroundImage.startsWith('linear-gradient') }; })()`);
+                glyph: g ? getComputedStyle(g).color : null, bg: /^(linear|radial)-gradient/.test(cs.backgroundImage) }; })()`);
         await wait(100);
         const a = await look('#a');
         assert.deepEqual([a.w, a.h, a.radius, a.hue, a.svg, a.ring, a.hidden, a.bg], [64, 64, '22.5%', String(icons.hue('live')), true, 'none', 'true', true], 'from markup: its size, its hue, the glyph, no ring, decoration');

@@ -64,19 +64,20 @@
     --ovf-hover: var(--bg-hover, color-mix(in srgb, CanvasText 7%, transparent));
     --ovf-ok: var(--success, #22c55e); --ovf-warn: var(--warning, #f59e0b); --ovf-bad: var(--danger, #ef4444);
     box-sizing: border-box; z-index: 2147483000; display: flex; flex-direction: column;
-    color: var(--ovf-text); background: var(--ovf-surface);
+    color: var(--ovf-text); background: var(--ov-glass-surface, var(--ovf-surface)) var(--ov-glass-sheen, none);
+    -webkit-backdrop-filter: var(--ov-glass-backdrop, none); backdrop-filter: var(--ov-glass-backdrop, none);
     font-family: inherit; font-size: 14px; line-height: 1.35; text-align: start;
 }
 /* In the top layer (4.109.2) the list is a popover: the browser's own popover box (centred, bordered, padded) is undone. */
 .ov-sel-pop[popover], .ov-sel-sheet[popover], .ov-sel-scrim[popover] { margin: 0; inset: auto; }
-.ov-sel-pop[popover] { padding: 6px; border: 1px solid var(--ovf-line); overflow: hidden; }
-.ov-sel-sheet[popover] { left: 0; right: 0; bottom: 0; width: auto; max-width: none; border: 0; }
+.ov-sel-pop[popover] { padding: 6px; border: 1px solid var(--ov-glass-line, var(--ovf-line)); overflow: hidden; }
+.ov-sel-sheet[popover] { left: 0; right: 0; bottom: 0; width: auto; max-width: none; border: 0; border-top: 1px solid var(--ov-glass-line, var(--ovf-line)); }
 .ov-sel-scrim[popover] { inset: 0; width: auto; height: auto; padding: 0; border: 0; }
 .ov-sel-pop *, .ov-sel-sheet *, .ov-sel-pop *::before, .ov-sel-sheet *::after { box-sizing: border-box; }
 .ov-sel-pop {
     position: fixed; max-width: min(460px, calc(100vw - 16px)); padding: 6px; overflow: hidden;
-    border: 1px solid var(--ovf-line); border-radius: 12px;
-    box-shadow: 0 18px 48px -12px rgb(0 0 0 / .42), 0 3px 10px rgb(0 0 0 / .14);
+    border: 1px solid var(--ov-glass-line, var(--ovf-line)); border-radius: 12px;
+    box-shadow: var(--ov-glass-overlay-shadow, 0 18px 48px -12px rgb(0 0 0 / .42), 0 3px 10px rgb(0 0 0 / .14));
     opacity: 0; transform: translateY(-4px) scale(.985); transform-origin: top center;
     transition: opacity .14s ease, transform .16s cubic-bezier(.2, .8, .2, 1);
 }
@@ -86,7 +87,8 @@
     position: fixed; left: 0; right: 0; bottom: 0; max-height: min(86dvh, 680px); max-height: min(86vh, 680px);
     padding: 0 max(8px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
     border-radius: var(--ov-radius-3, 20px) var(--ov-radius-3, 20px) 0 0;
-    box-shadow: 0 -14px 44px rgb(0 0 0 / .38);
+    border-top: 1px solid var(--ov-glass-line, var(--ovf-line));
+    box-shadow: 0 -14px 44px rgb(0 0 0 / .30);
     font-size: 16px; transform: translateY(100%); transition: transform .26s cubic-bezier(.2, .85, .25, 1);
 }
 .ov-sel-sheet.is-open { transform: none; }
@@ -99,7 +101,7 @@ html.ov-sel-locked, html.ov-sel-locked body { overflow: hidden; overscroll-behav
 .ov-sel-done { min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--ovf-accent); font: inherit; font-weight: 650; cursor: pointer; }
 .ov-sel-done:focus-visible { outline: 2px solid var(--ovf-accent); outline-offset: 2px; }
 
-.ov-sel-search { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 0 10px; min-height: 40px; border-radius: 9px; background: var(--ovf-hover); color: var(--ovf-muted); cursor: text; }
+.ov-sel-search { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 0 10px; min-height: 40px; border-radius: 9px; background: var(--ov-glass-surface, var(--ovf-hover)) var(--ov-glass-sheen, none); color: var(--ov-glass-soft-text, var(--ovf-muted)); -webkit-backdrop-filter: var(--ov-glass-backdrop, none); backdrop-filter: var(--ov-glass-backdrop, none); cursor: text; }
 .ov-sel-sheet .ov-sel-search { margin: 4px 4px 8px; min-height: 46px; border-radius: 12px; }
 .ov-sel-search svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .ov-sel-search input { flex: 1; min-width: 0; height: 100%; min-height: 36px; padding: 0; border: 0; outline: 0; background: none; color: var(--ovf-text); font: inherit; -webkit-appearance: none; appearance: none; }
@@ -365,6 +367,10 @@ html[data-ov-motion="off"] :where(input[type="file"])::file-selector-button { tr
 .ov-field textarea, textarea.ov-input { min-height: 96px; resize: vertical; }
 .ov-field .ov-sel { min-height: 44px; padding-inline-start: 12px; }
 .ov-input::placeholder, .ov-field :is(input)::placeholder, .ov-field :is(textarea)::placeholder { color: var(--text-muted, color-mix(in srgb, CanvasText 45%, Canvas)); opacity: 1; }
+/* 4.467.0 (Codex's light sweeps, 12-18, UI notes #2643–#2650 on Rent, Reviews, Space, Surf, Today, Wiki): a field with no
+   placeholder style of its own got Firefox's default, 54 % of the text colour (about 4.2:1 on Bright's inputs). Every
+   page's placeholders are the theme's muted text at full strength; a site's own rule (any class) still wins. */
+:where(input)::placeholder, :where(textarea)::placeholder { color: var(--text-muted, color-mix(in srgb, CanvasText 55%, Canvas)); opacity: 1; }
 .ov-input:hover, .ov-field :is(input):hover, .ov-field :is(textarea):hover { border-color: color-mix(in srgb, var(--accent, #3b82f6) 45%, var(--border, color-mix(in srgb, CanvasText 20%, transparent))); }
 /* The same ring as every text field (4.274.0): the accent border and a soft outline on it, never a box-shadow halo. */
 .ov-input:focus-visible, .ov-field :is(input):focus-visible, .ov-field :is(textarea):focus-visible, .ov-input:focus, .ov-field :is(input):focus, .ov-field :is(textarea):focus {
@@ -395,3 +401,16 @@ html[data-ov-motion="off"] :where(input[type="file"])::file-selector-button { tr
     .ov-sel, .ov-sel-pop, .ov-sel-sheet { border: 1px solid CanvasText; }
     .ov-sel-opt.is-active, .ov-sel-opt[aria-selected="true"] { outline: 2px solid Highlight; }
 }
+
+/* The opt-in form remains customisable. Only its text fields take the material;
+   never repaint a disabled control's opacity, focus, invalid state or native opt-out. */
+:where(html:not([data-ov-forms=off])) :is(.ov-input, .ov-field :where(input, textarea)):where(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), textarea):where(:not([data-ov-native], [data-ov-native] *)) {
+    background: var(--ov-glass-surface, var(--bg-input, Field)) var(--ov-glass-sheen, none);
+    -webkit-backdrop-filter: var(--ov-glass-backdrop, none);
+    backdrop-filter: var(--ov-glass-backdrop, none);
+}
+:where(html:not([data-ov-forms=off])) :is(.ov-input, .ov-field :where(input, textarea)):where(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), textarea):where(:not([data-ov-native], [data-ov-native] *, :hover, :focus, [aria-invalid=true], :user-invalid)) {
+    border-color: var(--ov-glass-control-line, var(--border, CanvasText));
+}
+:where(html:not([data-ov-forms=off])) :is(.ov-input, .ov-field :where(input, textarea)):where(:not([data-ov-native], [data-ov-native] *))::placeholder,
+.ov-sel-search input::placeholder { color: var(--ov-glass-soft-text, var(--text-secondary, CanvasText)); opacity: 1; }

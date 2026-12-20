@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The icon picker (4.366.0; the owner, 2026-12-05: "a modular system for icons so people can set icons for stuff"). In a
 // real headless Chrome: an input[data-ov-icon-picker] becomes a button showing its icon; pressing it opens a searchable
 // grid of every glyph; typing filters; a pick writes the name and fires change; Esc closes. Skipped without Chrome.
@@ -12,6 +13,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('icon-picker-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (/^\/(ov-glyphs|ov-icon-picker)\.js$/.test(u)) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' });

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's alerts, 4.260.0 (the owner, 11-15: "more minimalist … use more icons … make those fixed on top so that
 // there's more space … auto-load more as you scroll down … lazy load type shit in an optimized async way"). In a real
 // headless Chrome, the menu's shape (one scroller), 95 notices served 30 a page:
@@ -18,6 +19,7 @@ const NOTES = Array.from({ length: 95 }, (_, i) => ({ id: i + 1, type: 'mention'
 const asked = [];
 const queries = [];
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const json = (b) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
     if (u.pathname === '/notification-ui.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'notification-ui.js'))); }

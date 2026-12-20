@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -7,6 +8,7 @@ const http = require('node:http');
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('composer-pending-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/ov-composer.js') {
         res.writeHead(200, { 'content-type': 'application/javascript' });
         return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-composer.js')));

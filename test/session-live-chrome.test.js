@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // An answer's words as they are written (4.313.0; the owner, 11-18: "stream response"; Network sends delta { live } while
 // an Actor turn runs), over a local Frame at 390 px: the bubble grows where "Working" was, piece by piece, and the stored
 // answer replaces it when it comes.
@@ -21,6 +22,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewp
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 let send = null;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }

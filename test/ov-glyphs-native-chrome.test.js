@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // OpenVibe's own icon markup (4.231.0) in a real headless Chrome: <i data-ov-icon> draws its glyph, takes a size
 // class, changes when its name changes, draws nothing for a name the glyphs lack; <i data-ov-brand> draws a logo from
 // brands.js; OVGlyphs.icon() makes one in script; Font Awesome markup still draws while sites move. The ring icons'
@@ -14,6 +15,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-gl
 const root = path.join(__dirname, '..');
 const files = { '/ov-glyphs.js': 'ov-glyphs.js', '/brands.js': 'brands.js', '/ov-icons.js': 'ov-icons.js' };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (files[u]) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, files[u]))); }
     res.writeHead(200, { 'content-type': 'text/html' });

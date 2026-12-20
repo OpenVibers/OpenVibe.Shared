@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // OVForms' focus ring for text fields is the field's own border and outline, never a box-shadow (11-15, the owner on a
 // phone: "a double border instead of just being no border on the inner one"): a component's bare inner field (border
 // 0, outline none, inside its own bordered pill) shows no ring of its own, so the pill's is the only one; a plain
@@ -22,6 +23,7 @@ const page = `<!doctype html><html><head><meta charset="utf-8"><link rel="styles
 <label class="pill"><input id="inner" type="search" placeholder="Search"></label>
 <p><input id="plain" type="text" placeholder="Name"></p></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/ov-forms.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(css); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
 });

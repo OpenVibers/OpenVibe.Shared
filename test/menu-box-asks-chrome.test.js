@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The top box talks (4.287.0; the owner, 11-16: "from the top box, start a conversation with Vibe, Actor or any agent").
 // In a real headless Chrome at 390 px, signed in, against a stand-in Frame:
 //   • a question gets an Ask group first: your Actor by its name, Codes, and an agent you made with its face (never
@@ -42,6 +43,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
     if (m) {

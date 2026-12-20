@@ -76,6 +76,21 @@
     // coding agent; Auto lets the route choose.
     const MODES = [['auto', 'Auto', 'spark'], ['chat', 'Chat', 'chat'], ['agent', 'Agent', 'robot'], ['code', 'Code', 'code']];
     'use strict';
+    const CSS_REV = { 'ov-session.css': 'c13dde61d005' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OpenVibeSession) return;
 
     // ── glyphs (the registry's drawings; 24-unit strokes) ──
@@ -144,16 +159,16 @@
     // their own computer"): the places that already do each part, in one list, from every session on every site. The
     // Frame's options may send their own list (setup: [{ id, name, line, url }]); https links only.
     const SETUP = [
-        // 4.294.0 (the owner, 11-17: "configure their own API keys, or … the coding harness … all the different methods work
-        // interconnected"): your own AI key first (sealed in OpenVibe.AI, used instead of the free allowance), then your
-        // computer (add-computer needs the page to come back to: it answered 400 without one), the coding agents, the
-        // machines, and the sign-ins agents use.
+        // Your own AI key first. Keep Frame setup IDs stable: machines is manage, computer is pair.
         { id: 'keys', name: 'Your own AI key', line: 'Anthropic, OpenAI, OpenRouter, Gemini and more: sealed in OpenVibe.AI, used instead of the free allowance', url: 'https://openvibe.actor/chat/model' },
-        { id: 'computer', name: 'Your computer', line: 'Add it with OpenVibe Link: coding agents and models run there, on your keys', url: 'https://openvibe.link/add-computer', back: true },
-        { id: 'harnesses', name: 'Coding agents', line: 'Claude Code, Codex, OpenCode and the rest: installed and signed in where they run', url: 'https://openvibe.codes/setup' },
-        { id: 'machines', name: 'Shared nodes and your computers', line: 'Where your sessions can run, and who else may use them', url: 'https://openvibe.link/machines' },
-        { id: 'signins', name: 'Sign-ins for your agents', line: 'Kept sealed in Locker; an agent asks you before it uses one', url: 'https://openvibe.locker/passwords' },
+        { id: 'machines', name: 'Your computers', line: 'Add one with OpenVibe Link, then choose what runs there and who else may use it', url: 'https://openvibe.link/machines' },
+        { id: 'harnesses', name: 'Your harnesses', line: 'Claude Code, Codex, OpenCode and the rest: installed and signed in where they run', url: 'https://openvibe.codes/setup' },
+        { id: 'signins', name: 'Your Locker', line: 'Sign-ins, keys and email for your agents, sealed: an agent asks you before it uses one', url: 'https://openvibe.locker/passwords' },
     ];
+    // 12-18 (the owner: the setup sheet's rows should match "Your own AI key"; computers and shared nodes in one row): Your
+    // computers is the machines page (sharing, nodes); adding one is its own step, for the Add buttons.
+    const ADD_COMPUTER = { id: 'computer', name: 'Add your computer', line: 'Add it with OpenVibe Link: coding agents and models run there, on your keys', url: 'https://openvibe.link/add-computer', back: true };
+    const SETUP_ALL = SETUP.concat([ADD_COMPUTER]);
     /** A setup page's address; the ones that send you back are told where to (this page). */
     // Your AI's words (4.297.0): a provider's name, a time today, short token counts, a key that answered its check.
     const KEY_NAMES = { openai: 'OpenAI', openrouter: 'OpenRouter', xai: 'xAI', deepseek: 'DeepSeek', minimax: 'MiniMax' };
@@ -184,7 +199,7 @@
         return out.join(' ').replace(/^GPT (\d)/, 'GPT-$1').slice(0, 60);
     };
     const setupUrl = (x) => { if (!x || !x.url) return null; if (!x.back) return x.url; try { const u = new URL(x.url); u.searchParams.set('return_to', root.location.href); return u.href; } catch { return x.url; } };
-    const setupGlyph = (id) => ({ keys: 'key', computer: 'computer', harnesses: 'code', machines: 'computer', signins: 'key', actor: 'robot' }[id] || 'link');
+    const setupGlyph = (id) => ({ keys: 'key', computer: 'computer', harnesses: 'code', machines: 'computer', signins: 'lock', actor: 'robot' }[id] || 'link');
     /** The free AI allowance is spent (OpenVibe.AI's ai.allowance_spent, said through Exchange's 402). */
     /** The free AI is spent, in any of the ways a service says it (Actor's actor.budget.day_spent words included). */
     const isSpent = (t) => isAllowance(t) || /used today's free allowance|free allowance for today is spent|free AI allowance[^.]*is spent|actor\.budget\.day_spent/i.test(String(t || ''));
@@ -228,7 +243,8 @@
         const own = opts && Array.isArray(opts.setup) ? opts.setup.filter((x) => x && x.id && x.name && /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(String(x.url || ''))) : [];
         return own.length ? own.slice(0, 12) : SETUP;
     };
-    const SETUP_ROW = { id: '__setup', name: 'Use your own…', line: 'Your computer, coding agents and keys, instead of OpenVibe\'s' };
+    const setupEntry = (opts, id) => setupOf(opts).find((x) => x.id === id) || SETUP_ALL.find((x) => x.id === id);
+    const SETUP_ROW = { id: '__setup', name: 'Use your own…', line: 'Your computers, harnesses, keys and Locker, instead of OpenVibe\'s' };
     const svgMarkup = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${G[name] || G.spark}</svg>`;
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; };
     const btn = (cls, label, glyph, words) => { const b = el('button', cls); b.type = 'button'; if (label) { b.setAttribute('aria-label', label); b.title = label; } if (glyph) b.append(svg(glyph)); if (words) b.append(el('span', '', words)); return b; };
@@ -1418,7 +1434,7 @@
                 const limL = el('div', 'ovse-use-list');
                 const lim = el('section', 'ovse-yai-sec'); lim.append(head('Limits and balances', 'coin'), limL);
                 const agL = el('div', 'ovse-use-list');
-                const ags = el('section', 'ovse-yai-sec'); ags.append(head('Coding agents', 'term'), agL);
+                const ags = el('section', 'ovse-yai-sec'); ags.append(head('Your harnesses', 'term'), agL);
                 b.append(what, lim, ags);
 
                 const dataOf = (id) => (id === 'session' ? sessionUse() : doc && doc[id] ? { ...doc[id], models: Array.isArray(doc.models) ? doc.models : [] } : null);
@@ -1571,7 +1587,7 @@
                     sec.append(r); return r;
                 };
                 const later = (fn) => () => { end(); setTimeout(fn, 240); };
-                const setup = (id) => setupOf(opts).find((x) => x.id === id) || SETUP.find((x) => x.id === id);
+                const setup = (id) => setupEntry(opts, id);
 
                 // Who works
                 const who = section('Your agents', 'robot', 'They do what you ask. Actor answers and acts with AI models through their APIs; Codes writes code with a coding agent.');
@@ -1581,7 +1597,7 @@
                     row(who, { face: actorFace('m'), name: actorName(), line: `AI models through their APIs · ${ACTOR_WORD[st]} · $${(Number(now.cost_today) || 0).toFixed(2)}${cap} today`, onClick: later(() => agentSheet()) });
                 }
                 if (o.codes) row(who, { glyph: 'code', name: 'Codes', line: 'Writes code with a coding agent, on a shared node or your computer', onClick: later(() => setupFor('codes')) });
-                const coders = section('Coding agents', 'term', 'The programs Codes runs to write code, each signed in on the machine it runs on. Ready means it can start now.');
+                const coders = section('Your harnesses', 'term', 'The programs Codes runs to write code, each signed in on the machine it runs on. Ready means it can start now.');
                 // 4.299.0 (Your AI on a phone, 11-17: nine coding agents pushed keys and the Balance far below the fold): the
                 // ready ones first, three shown, the rest one row that unfolds them in place.
                 const harnesses = (opts.agents || []).filter((a) => a && (a.kind === 'harness'));
@@ -1605,7 +1621,7 @@
                     const g = more.querySelector('.ovse-yai-go'); if (g) g.classList.remove('is-next');
                     more.setAttribute('aria-expanded', 'false');
                 }
-                if (!harnesses.length) row(coders, { glyph: 'term', name: 'Coding agents', line: 'Claude Code, Codex, OpenCode and the rest, signed in where they run', go: 'open', onClick: () => goSetup(setup('harnesses')) });
+                if (!harnesses.length) row(coders, { glyph: 'term', name: 'Your harnesses', line: 'Claude Code, Codex, OpenCode and the rest, signed in where they run', go: 'open', onClick: () => goSetup(setup('harnesses')) });
 
                 // How it's paid
                 const pay = section('How it\'s paid', 'coin', 'The free AI comes first; then your Vibes, or your own key.');
@@ -1682,13 +1698,13 @@
                 const shared = (opts.places || []).find((x) => x && x.kind === 'shared');
                 if (shared) row(where, { glyph: 'globe', name: shared.name || 'A shared node', line: shared.line || 'OpenVibe\'s shared machines, for coding and desks', onClick: later(() => { pick.where = placeKey(shared); savePick(); blank(); }) });
                 row(where, { glyph: 'plus', name: machines.length ? 'Add another computer' : 'Add your computer', line: setup('computer').line, go: 'open', onClick: () => goSetup(setup('computer')) });
-                row(where, { glyph: 'list', name: 'Shared nodes and your computers', line: setup('machines').line, go: 'open', onClick: () => goSetup(setup('machines')) });
+                row(where, { glyph: 'list', name: 'Your computers', line: setup('machines').line, go: 'open', onClick: () => goSetup(setup('machines')) });
 
                 // Sign-ins
                 // 4.311.0 (the owner, 11-18: "Your own AI key" → "Locker", beside the sign-ins): your keys and your sign-ins, together.
                 const ins = section('Keys and sign-ins', 'lock', 'Sealed and used only for you. An agent asks before it uses a sign-in.');
                 ins.append(keysAt);
-                row(ins, { glyph: 'key', name: 'Sign-ins for your agents', line: setup('signins').line, go: 'open', onClick: () => goSetup(setup('signins')) });
+                row(ins, { glyph: 'lock', name: 'Your Locker', line: setup('signins').line, go: 'open', onClick: () => goSetup(setup('signins')) });
                 emit('setup.your-ai', {});
             });
         }
@@ -1907,7 +1923,7 @@
             n.append(h, el('p', 'ovse-spent-l', `It comes back in ${backIn()}, at midnight UTC. Keep going now on your own key or your own computer: neither counts against it.`));
             const row = el('div', 'ovse-spent-acts');
             const opts = options || fallbackOptions;
-            const go = (id) => goSetup(setupOf(opts).find((x) => x.id === id) || SETUP.find((x) => x.id === id));
+            const go = (id) => goSetup(setupEntry(opts, id));
             const key = btn('ovse-spent-b is-primary', 'Use your own AI key', 'key', 'Your own key'); key.addEventListener('click', () => go('keys'));
             const pc = btn('ovse-spent-b', 'Run it on your computer', 'computer', 'Your computer'); pc.addEventListener('click', () => go('computer'));
             const all = btn('ovse-spent-b is-quiet', 'Every way to keep going', 'tune', 'More ways'); all.addEventListener('click', () => yourAI());
@@ -3068,7 +3084,7 @@
                     ...(coding(opts) ? [{ id: 'permission', name: 'Allowed to', line: p.permission || 'Edit files: asks before running commands', glyph: 'key' }] : []),
                 ];
                 if (Array.isArray(o.works) && o.works.length) rows.push({ id: 'works', name: 'Works on', line: p.works || 'Anything: it works out what you mean', glyph: 'repo' });
-                rows.push({ id: 'setup', name: 'Your own setup', line: 'Your computer, coding agents and keys, instead of OpenVibe\'s', glyph: 'key' });
+                rows.push({ id: 'setup', name: 'Your own setup', line: 'Your computers, harnesses, keys and Locker, instead of OpenVibe\'s', glyph: 'key' });
                 // 4.311.0 (the owner, 11-18: "explain this better … more organized"): the same rows in four groups, and one
                 // sentence on what they are.
                 const GROUPS = [['Who works on it', ['agent']], ['How it thinks', ['way', 'model', 'effort']], ['Where it runs', ['where', 'permission', 'works']], ['Your own AI', ['setup']]];
@@ -3093,7 +3109,7 @@
                 const sections = [
                     { title: '', rows: all.filter((a) => a.kind === 'auto').map(rowOf) },
                     { title: 'Your agents', rows: all.filter((a) => a.kind === 'actor' || a.kind === 'codes').map(rowOf) },
-                    { title: 'Coding agents (harnesses)', rows: all.filter((a) => a.kind === 'harness').map(rowOf) },
+                    { title: 'Harnesses', rows: all.filter((a) => a.kind === 'harness').map(rowOf) },
                     { title: 'Others', rows: all.filter((a) => !['auto', 'actor', 'codes', 'harness'].includes(a.kind)).map(rowOf) },
                     { title: 'Your own', rows: [{ ...SETUP_ROW, svg: svgMarkup('key') }] },
                 ].filter((x) => x.rows.length);
@@ -3142,7 +3158,7 @@
                     }
                     return sections;
                 }, onPick: (row) => {
-                    if (row.id === '__how-machines') { const x = setupOf(opts).find((y) => y.id === 'computer') || SETUP.find((y) => y.id === 'computer'); if (x) goSetup(x); return; }
+                    if (row.id === '__how-machines') { goSetup(setupEntry(opts, 'machines')); return; }
                     if (row.id === 'auto') pick.model = null;
                     else { const [source, ...rest] = String(row.id).split('|'); pick.model = { id: rest.join('|'), source, name: row.name, ...(priced.get(row.id) || {}) }; }
                     savePick();
@@ -3588,7 +3604,7 @@
             n.append(all);
             const last = () => { const m = [...state.steps.values()].filter((x) => x.kind === 'message' && x.from === 'person').pop(); return m ? String(m.text || '') : ''; };
             const opts = options || fallbackOptions;
-            const go = (id) => goSetup(setupOf(opts).find((x) => x.id === id) || SETUP.find((x) => x.id === id));
+            const go = (id) => goSetup(setupEntry(opts, id));
             const rows = [
                 ['key', 'Use your own AI key', 'Anthropic, OpenAI, OpenRouter and more: sealed, used only for you, never billed by OpenVibe', () => go('keys')],
                 ['code', 'Hand it to Codes', 'A coding agent on a shared node or your computer: it does not use the free allowance', () => {
@@ -3683,836 +3699,7 @@
     }
 
     let styled = false;
-    function styles() {
-        if (styled || document.getElementById('ovse-styles')) { styled = true; return; }
-        styled = true;
-        const css = `
-/* 4.336.0: a sheet hangs off <body>, outside .ovse: it reads the same tokens. */
-.ovse, .ovse-sheet { --ovse-fg: var(--text-primary, #e6edf7); --ovse-dim: var(--text-secondary, #a8b3c4); --ovse-mute: var(--text-muted, #93a0b4); --ovse-line: var(--border, rgba(255,255,255,.09)); --ovse-card: var(--bg-card, rgba(255,255,255,.035)); --ovse-bg: var(--bg-primary, #0b0f17); --ovse-acc: var(--accent, #3b82f6); --ovse-acc2: var(--accent-light, #60a5fa);
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; min-height: 0; color: var(--ovse-fg); font: 15px/1.5 var(--font-body, system-ui, sans-serif); overflow: hidden; background: var(--ovse-bg); }
-.ovse * { box-sizing: border-box; }
-/* A host page's rules for bare elements stay out of the frame (11-15: openvibe.design's .ds section margin-top
-   pushed the thread 40 px down; a site's header, aside or form margins would do the same). */
-.ovse > .ovse-drawer, .ovse > .ovse-main, .ovse > .ovse-main > .ovse-head, .ovse .ovse-plainbox { margin: 0; float: none; }
-.ovse [hidden], .ovse-sheet [hidden] { display: none !important; }
-.ovse-g { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ovse button { font: inherit; color: inherit; }
-.ovse-ib { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: var(--ovse-dim); cursor: pointer; transition: background .15s, color .15s, transform .15s; }
-.ovse-ib:hover { background: color-mix(in srgb, var(--ovse-fg) 8%, transparent); color: var(--ovse-fg); }
-.ovse-ib:active { transform: scale(.94); }
-.ovse :focus-visible { outline: 2px solid var(--ovse-acc2); outline-offset: 2px; }
-
-/* the drawer: over the session on a phone, a column on a computer */
-/* 4.315.0 (the owner's phone, 11-18, "Can't scroll!!"): the drawer scrolls as one. Only the list under Actor, Codes, Your
-   AI and the running card scrolled, and on a short screen those rows filled the drawer, so a drag on them moved
-   nothing; the head (Sessions, New, x) stays at the top. */
-.ovse-drawer { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.ovse-drawer > * { flex-shrink: 0; }
-.ovse-drawer { position: absolute; z-index: 5; inset: 0 auto 0 0; width: min(86%, 340px); display: flex; flex-direction: column; min-height: 0; background: var(--bg-secondary, var(--ovse-bg)); border-right: 1px solid var(--ovse-line); transform: translateX(-104%); transition: transform .28s cubic-bezier(.2,.8,.2,1); padding-top: env(safe-area-inset-top, 0px); }
-.ovse-scrim { position: absolute; z-index: 4; inset: 0; background: rgba(0,0,0,.42); opacity: 0; pointer-events: none; transition: opacity .25s; }
-/* 4.313.0 (the owner's phone, 11-18: a slice of the conversation and its ⋯ beside the drawer, "fix"): on a phone the
-   drawer is the whole width; its × closes it. */
-@media (max-width: 480px) { .ovse:not(.is-wide) .ovse-drawer { width: 100%; border-right: 0; } }
-.ovse.is-drawer .ovse-drawer { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.35); }
-.ovse.is-drawer:not(.is-wide) .ovse-scrim { opacity: 1; pointer-events: auto; }
-.ovse.is-wide { grid-template-columns: 0 minmax(0, 1fr); transition: grid-template-columns .28s cubic-bezier(.2,.8,.2,1); }
-.ovse.is-wide.is-drawer { grid-template-columns: 300px minmax(0, 1fr); }
-.ovse.is-wide .ovse-drawer { position: relative; inset: auto; width: auto; grid-row: 1; grid-column: 1; overflow-x: hidden; overflow-y: auto; box-shadow: none; transform: none; opacity: 0; transition: opacity .2s; }
-.ovse.is-wide.is-drawer .ovse-drawer { opacity: 1; }
-.ovse.is-wide .ovse-scrim, .ovse.is-wide .ovse-dclose { display: none; }
-.ovse.is-wide .ovse-main { grid-column: 2; }
-.ovse-dhead { display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px 16px; position: sticky; top: 0; z-index: 2; background: var(--bg-secondary, var(--ovse-bg)); }
-.ovse-dhead > b { flex: 1; font-size: 17px; }
-.ovse-new { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 10px; border: 0; border-radius: 999px; background: var(--ovse-acc); color: var(--on-accent, #fff) !important; font-weight: 600; cursor: pointer; transition: transform .15s, filter .15s; }
-.ovse-new:hover { filter: brightness(1.08); } .ovse-new:active { transform: scale(.96); }
-/* The search: one soft field, no hard edge, one focus ring on the field itself. The input inside is bare: a search
-   input keeps the platform's own rounded field and ring unless told not to (11-15, the owner on a phone: "a double
-   border instead of just being no border on the inner one"), and a host page's input rules never reach it. */
-.ovse-find { display: flex; align-items: center; gap: 10px; margin: 6px 12px 10px; padding: 0 14px; height: 42px; border-radius: 14px; background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); border: 1px solid transparent; color: var(--ovse-mute); cursor: text; transition: background .18s, border-color .18s, box-shadow .18s; }
-.ovse-find:hover { background: color-mix(in srgb, var(--ovse-fg) 9%, transparent); }
-.ovse-find > svg { flex: none; width: 17px; height: 17px; }
-.ovse .ovse-find input, .ovse .ovse-find input:focus, .ovse .ovse-find input:focus-visible { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ovse-fg); font: inherit; font-size: 15px; caret-color: var(--ovse-acc); -webkit-appearance: none; appearance: none; border-radius: 0; box-shadow: none; margin: 0; }
-.ovse .ovse-find input::placeholder { color: var(--ovse-mute); opacity: 1; }
-.ovse .ovse-find input::-webkit-search-decoration, .ovse .ovse-find input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
-.ovse-find:focus-within { background: var(--ovse-card); border-color: color-mix(in srgb, var(--ovse-acc) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovse-acc) 18%, transparent); color: var(--ovse-dim); }
-.ovse-runs { padding: 0 6px 12px; }
-.ovse-group { margin: 10px 10px 2px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ovse-mute); }
-/* 4.317.0 (the owner's phone, 11-18: "reduce spacing, padding"): a session row is one tight line of words under its title. */
-.ovse-runs .ovse-row { min-height: 50px; padding: 6px 10px; gap: 10px; }
-.ovse-runs .ovse-row .ovse-face.is-m { width: 36px; height: 36px; }
-/* Your agents (4.317.0): folded, one row of three, face and name; open, the full cards; the chevron turns between them. */
-.ovse-agents { display: grid; gap: 6px; margin: 2px 10px 8px; }
-.ovse-agents > .ovse-actor { margin: 0; }
-.ovse-agents > .ovse-agents-fold { justify-self: end; width: 36px; height: 28px; min-height: 28px; border-radius: 10px; color: var(--ovse-mute); }
-.ovse-agents-fold svg { transform: rotate(180deg); transition: transform .28s cubic-bezier(.2, .9, .25, 1.15); }
-.ovse-agents.is-folded { display: flex; align-items: stretch; }
-.ovse-agents.is-folded > .ovse-actor:not([hidden]) { flex: 1 1 0; min-width: 0; padding: 3px; border-radius: 14px; }
-.ovse-agents.is-folded > .ovse-actor > :not(.ovse-actor-who) { display: none; }
-.ovse-agents.is-folded .ovse-actor-who { gap: 7px; padding: 4px; }
-.ovse-agents.is-folded .ovse-actor-top i, .ovse-agents.is-folded .ovse-actor-t small, .ovse-agents.is-folded .ovse-ai-go { display: none; }
-.ovse-agents.is-folded .ovse-actor-top b { font-size: 13.5px; }
-.ovse-agents.is-folded .ovse-face, .ovse-agents.is-folded .ovse-codes-face, .ovse-agents.is-folded .ovse-ai-face { width: 30px; height: 30px; border-radius: 9px; }
-.ovse-agents.is-folded .ovse-codes-face svg, .ovse-agents.is-folded .ovse-ai-face svg { width: 17px; height: 17px; }
-.ovse-agents.is-folded .ovse-actor-who.is-working .ovse-actor-top b { color: var(--ovse-acc2); }
-.ovse-agents.is-folded .ovse-actor-who.is-asks .ovse-actor-top b { color: var(--warning-text, var(--warning, #f5a524)); }
-.ovse-agents.is-folded > .ovse-agents-fold { flex: none; align-self: center; width: 32px; height: 40px; min-height: 40px; }
-.ovse-agents.is-folded .ovse-agents-fold svg { transform: none; }
-.ovse-agents.is-turning > .ovse-actor { animation: ovse-agents-in .3s cubic-bezier(.2, .8, .2, 1) both; }
-.ovse-agents.is-turning > .ovse-actor:nth-child(2) { animation-delay: 30ms; } .ovse-agents.is-turning > .ovse-actor:nth-child(3) { animation-delay: 60ms; }
-@keyframes ovse-agents-in { from { opacity: .4; transform: translateY(calc(-4px * var(--ov-move, 1))) scale(.98); } }
-html[data-ov-motion=off] .ovse-agents.is-turning > .ovse-actor, html[data-ov-motion=off] .ovse-agents-fold svg { animation: none; transition: none; }
-.ovse-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; text-align: left; cursor: pointer; animation: ovse-in .32s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 22ms); transition: background .15s; }
-.ovse-row:hover { background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); }
-.ovse-row.is-on { background: color-mix(in srgb, var(--ovse-acc) 16%, transparent); }
-.ovse-row.is-ghost { height: 56px; background: linear-gradient(90deg, var(--ovse-card), color-mix(in srgb, var(--ovse-fg) 7%, transparent), var(--ovse-card)); background-size: 200% 100%; animation: ovse-shim 1.4s linear infinite; margin-bottom: 4px; }
-.ovse-row-t { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.ovse-row-top { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
-.ovse-row-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 600; }
-.ovse-row-top small, .ovse-row-l { color: var(--ovse-mute); font-size: 12.5px; }
-.ovse-row-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-row.is-needs .ovse-row-l { color: var(--warning-text, var(--warning, #f5a524)); }
-.ovse-li { display: grid; }
-.ovse-li.has-acts { margin: 2px 0 6px; border-radius: 16px; background: color-mix(in srgb, var(--warning, #f5a524) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning, #f5a524) 40%, transparent); }
-.ovse-li.has-acts > .ovse-row:hover { background: transparent; }
-.ovse-row-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 10px 10px 54px; }
-.ovse-row-acts .ovse-b { min-height: 36px; padding: 0 14px; font-size: 13.5px; } .ovse-row-acts .ovse-note { margin: 0; }
-.ovse-actor { display: flex; align-items: center; gap: 6px; margin: 2px 10px 8px; padding: 6px; border-radius: 16px; background: var(--ovse-card); border: 1px solid var(--ovse-line); }
-.ovse-actor-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px; border: 0; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; }
-.ovse-codes { margin-top: 6px; }
-.ovse-codes-face { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #3b82f6) 85%, #22d3ee), color-mix(in srgb, var(--accent, #3b82f6) 70%, #0f172a)); }
-.ovse-codes-face svg { width: 22px; height: 22px; }
-.ovse-actor-who:hover { background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); }
-.ovse-actor-t { flex: 1; min-width: 0; display: grid; }
-.ovse-actor-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; } .ovse-actor-top b { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-actor-top i { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: 11.5px; color: var(--ovse-mute); white-space: nowrap; }
-.ovse-actor-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ovse-mute); font-size: 12.5px; }
-.ovse-actor-who.is-working .ovse-actor-t small { color: var(--ovse-acc2); } .ovse-actor-who.is-asks .ovse-actor-t small { color: var(--warning-text, var(--warning, #f5a524)); }
-.ovse-actor-go.is-main { background: var(--ovse-acc); color: var(--on-accent, #fff); }
-/* 4.294.0: the agent a new session goes to is marked; Set up is the size of Pause on both rows. */
-.ovse-actor { transition: border-color .2s, box-shadow .2s; }
-.ovse-actor.is-on { border-color: color-mix(in srgb, var(--ovse-acc) 70%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovse-acc) 45%, transparent), 0 10px 24px -18px var(--ovse-acc); }
-.ovse-actor-set .ovse-g { width: 20px; height: 20px; }
-/* 4.296.0: one session, its mode on a switch */
-.ovse-ctxrow { flex-wrap: wrap; }
-.ovse-modes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--ovse-line); background: var(--ovse-card); }
-.ovse-mode { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 11px; border: 0; border-radius: 999px; background: transparent;
-  color: var(--ovse-dim); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .18s, color .18s, transform .15s; }
-.ovse-mode .ovse-g { width: 15px; height: 15px; }
-.ovse-mode:hover { color: var(--ovse-fg); }
-.ovse-mode[aria-checked="true"] { color: var(--on-accent, #fff); background: var(--ovse-acc); box-shadow: 0 6px 16px -10px var(--ovse-acc); }
-.ovse-mode:active { transform: scale(.95); }
-@media (max-width: 420px) { .ovse-mode { padding: 0 9px; } .ovse-mode[aria-checked="false"] span { display: none; } }
-}
-/* 4.296.0: Your AI, the one setup menu */
-.ovse-ai-row { margin-top: 6px; border-style: dashed; }
-.ovse-ai-face { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--accent-light, var(--accent, #3b82f6));
-  background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 35%, transparent); }
-.ovse-ai-face .ovse-g { width: 22px; height: 22px; }
-.ovse-ai-go { flex: none; width: 16px; height: 16px; transform: rotate(-90deg); color: var(--ovse-mute); }
-.ovse-yai { display: grid; gap: 4px; }
-.ovse-yai-sec { display: grid; gap: 6px; padding: 4px 0 10px; }
-.ovse-yai-keys { display: grid; gap: 6px; }
-.ovse-yai-sec + .ovse-yai-sec { border-top: 1px solid var(--border, rgba(255,255,255,.09)); padding-top: 12px; }
-.ovse-yai-h { display: flex; align-items: center; gap: 8px; margin: 0 2px 2px; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #8b8b96); }
-.ovse-yai-h .ovse-g { width: 16px; height: 16px; }
-.ovse-yai-l { margin: -2px 2px 4px; font-size: 12.5px; line-height: 1.4; color: var(--text-muted, #8b8b9e); }
-.ovse-yai-r { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.09)); border-radius: 16px;
-  background: color-mix(in srgb, var(--text-primary, #ececf1) 3%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer;
-  transition: border-color .15s, background .15s, transform .15s; animation: ovse-in .36s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 32ms); }
-.ovse-yai-r[hidden] { display: none; }
-.ovse-yai-r.is-unfold { border-style: dashed; background: transparent; }
-.ovse-yai-r.is-unfold .ovse-yai-tile { opacity: .8; }
-.ovse-yai-r:hover { border-color: color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); background: color-mix(in srgb, var(--accent, #3b82f6) 7%, transparent); }
-.ovse-yai-r:active { transform: scale(.98); }
-.ovse-yai-tile { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--accent-light, var(--accent, #3b82f6));
-  background: color-mix(in srgb, var(--accent, #3b82f6) 13%, transparent); }
-.ovse-yai-tile .ovse-g { width: 22px; height: 22px; }
-.ovse-yai-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.ovse-yai-t b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-yai-t small { font-size: 12.5px; line-height: 1.35; color: var(--text-muted, #8b8b96); }
-.ovse-yai-chip { flex: none; padding: 3px 9px; border-radius: 999px; font-style: normal; font-size: 12px; font-weight: 750; color: var(--text-secondary, #a8b3c4);
-  background: color-mix(in srgb, var(--text-primary, #ececf1) 8%, transparent); }
-.ovse-yai-chip.is-ok { color: var(--success-text, var(--success, #22c55e)); background: color-mix(in srgb, var(--success, #22c55e) 14%, transparent); }
-.ovse-yai-chip.is-warn { color: var(--warning-text, var(--warning, #f5a524)); background: color-mix(in srgb, var(--warning, #f5a524) 14%, transparent); }
-.ovse-yai-chip.is-off { opacity: .75; }
-.ovse-yai-chip.is-money { color: var(--text-primary, #ececf1); font-variant-numeric: tabular-nums; }
-.ovse-yai-go { flex: none; width: 16px; height: 16px; color: var(--text-muted, #8b8b96); }
-.ovse-yai-go.is-next { transform: rotate(-90deg); }
-.ovse-setup-all { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 10px; padding: 0 16px; border: 0; border-radius: 12px; cursor: pointer;
-  font: inherit; font-weight: 750; color: var(--on-accent, #fff); background: var(--accent, #3b82f6); box-shadow: 0 10px 22px -12px var(--accent, #3b82f6); transition: transform .15s; }
-.ovse-setup-all:active { transform: scale(.97); }
-.ovse-setup-all .ovse-g { width: 18px; height: 18px; }
-html[data-ov-motion="off"] .ovse-yai-r { animation: none; }
-/* 4.306.0: Usage — the status line's button and the sheet (tokens, cost, how it was paid, models, limits, coding agents) */
-.ovse-stat [hidden] { display: none; }
-.ovse-stat-sep { flex: none; opacity: .7; }
-.ovse-stat-use { position: relative; flex: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap;
-  text-decoration: underline dotted color-mix(in srgb, currentColor 55%, transparent); text-underline-offset: 3px; }
-.ovse-stat-use::after { content: ""; position: absolute; inset: -14px -6px; }
-.ovse-stat-use:hover, .ovse-stat-use:focus-visible { color: var(--text-primary, #e6edf7); }
-.ovse-use { --use-free: var(--accent, #3b82f6); --use-key: var(--warning, #f5a524); --use-mine: var(--success, #22c55e); --use-plan: var(--accent-light, #60a5fa); --use-bal: var(--text-secondary, #a8b3c4);
-  display: grid; gap: 4px; }
-/* A sheet is outside .ovse (on the body), so its border-box rule is not here: a div at width 100% with padding would
-   stick out of the sheet (buttons are border-box already). */
-.ovse-use, .ovse-use *, .ovse-use *::before, .ovse-use *::after { box-sizing: border-box; }
-.ovse-use-tabs { display: flex; gap: 6px; padding: 2px 0 6px; }
-.ovse-use-tab { flex: 1; min-height: 40px; padding: 0 12px; border: 1px solid var(--border, rgba(255,255,255,.09)); border-radius: 999px; background: transparent; color: var(--text-secondary, #a8b3c4);
-  font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: background .18s, color .18s, border-color .18s, transform .15s; }
-.ovse-use-tab.is-on { color: var(--on-accent, #fff); background: var(--accent, #3b82f6); border-color: transparent; box-shadow: 0 8px 18px -12px var(--accent, #3b82f6); }
-.ovse-use-tab:active { transform: scale(.97); }
-.ovse-use-hero { display: grid; gap: 2px; padding: 6px 4px 10px; }
-.ovse-use-top { display: flex; align-items: baseline; gap: 8px; }
-.ovse-use-big { font-size: 40px; line-height: 1.05; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; animation: ovse-in .4s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-use-unit { font-size: 15px; font-weight: 700; color: var(--text-muted, #8b8b96); }
-.ovse-use-sub { margin: 0; font-size: 13.5px; color: var(--text-secondary, #a8b3c4); font-variant-numeric: tabular-nums; }
-.ovse-use-hero.is-wait .ovse-use-big { opacity: .5; animation: ovse-beat 1.4s ease-in-out infinite; }
-.ovse-use-bar { display: flex; gap: 3px; height: 12px; margin: 2px 2px 10px; }
-.ovse-use-seg { flex: var(--w, 1) 1 0; min-width: 6px; border-radius: 999px; background: var(--use-free); transform-origin: left; animation: ovse-use-grow .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms); }
-.ovse-use-seg.is-key, .ovse-use-dot.is-key { background: var(--use-key); }
-.ovse-use-seg.is-mine, .ovse-use-dot.is-mine { background: var(--use-mine); }
-.ovse-use-seg.is-plan, .ovse-use-dot.is-plan { background: var(--use-plan); }
-.ovse-use-seg.is-bal, .ovse-use-dot.is-bal { background: var(--use-bal); }
-@keyframes ovse-use-grow { from { transform: scaleX(0); opacity: .4; } to { transform: none; opacity: 1; } }
-.ovse-use-legend { display: grid; gap: 4px; margin-bottom: 8px; }
-.ovse-use-leg { display: grid; grid-template-columns: 10px 18px auto minmax(0, 1fr); align-items: center; gap: 8px; min-height: 32px; padding: 0 4px; font-size: 13.5px;
-  animation: ovse-in .36s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 40ms); }
-.ovse-use-leg .ovse-g { width: 18px; height: 18px; color: var(--text-muted, #8b8b96); }
-.ovse-use-leg span { min-width: 0; text-align: right; color: var(--text-secondary, #a8b3c4); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-use-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--use-free); }
-.ovse-use-models, .ovse-use-list { display: grid; gap: 6px; }
-.ovse-use-model { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 8px 10px; border-radius: 14px;
-  background: color-mix(in srgb, var(--text-primary, #ececf1) 3%, transparent); animation: ovse-in .36s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 32ms); }
-.ovse-use-model .ovse-use-gauge { grid-column: 1 / -1; }
-.ovse-use-n { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-secondary, #a8b3c4); }
-.ovse-use-gauge { position: relative; display: block; height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--text-primary, #ececf1) 9%, transparent); }
-.ovse-use-gauge::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--accent, #3b82f6); transform-origin: left; transform: scaleX(var(--w, 0));
-  animation: ovse-use-fill .6s cubic-bezier(.2,.8,.2,1) both; }
-/* A gauge grows to its own scale: the keyframes name only the start, so the end is the rule's scaleX(var(--w)). */
-@keyframes ovse-use-fill { from { transform: scaleX(0); } }
-.ovse-use-gauge.is-warn::after { background: var(--warning, #f5a524); }
-.ovse-use-gauge.is-bad::after { background: var(--danger, #ef4444); }
-.ovse-use-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; width: 100%; min-height: 58px; padding: 8px 10px;
-  border: 1px solid var(--border, rgba(255,255,255,.09)); border-radius: 16px; background: color-mix(in srgb, var(--text-primary, #ececf1) 3%, transparent); color: inherit; font: inherit; text-align: left; }
-.ovse-use-row .ovse-use-gauge { grid-column: 2 / -1; }
-button.ovse-use-row { cursor: pointer; transition: border-color .15s, background .15s, transform .15s; }
-button.ovse-use-row:hover { border-color: color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); background: color-mix(in srgb, var(--accent, #3b82f6) 7%, transparent); }
-button.ovse-use-row:active { transform: scale(.98); }
-.ovse-use-agent { display: grid; gap: 4px; padding-bottom: 4px; animation: ovse-in .36s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 40ms); }
-.ovse-use-win { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 6px 12px 6px 62px; font-size: 13px; }
-.ovse-use-win .ovse-use-gauge { grid-column: 1 / -1; }
-.ovse-use-wn { min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-use-wv { color: var(--text-muted, #8b8b96); font-variant-numeric: tabular-nums; }
-html[data-ov-motion="off"] .ovse-use-seg, html[data-ov-motion="off"] .ovse-use-gauge::after, html[data-ov-motion="off"] .ovse-use-big { animation: none; }
-@media (min-width: 720px) { .ovse-use-legend { grid-template-columns: 1fr 1fr; column-gap: 18px; } }
-/* 4.295.0: Your agent, edited in place */
-.ovse-ag-top { display: flex; align-items: center; gap: 14px; padding: 6px 2px 4px; }
-.ovse-ag-face { flex: none; }
-.ovse-ag-tt { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.ovse-ag-namerow { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ovse-ag-name { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: color-mix(in srgb, var(--text-primary, #ececf1) 4%, transparent);
-  color: inherit; font: inherit; font-size: 17px; font-weight: 750; }
-.ovse-ag-name:focus { outline: none; border-color: var(--accent, #3b82f6); }
-.ovse-ag-line { color: var(--text-muted, #8b8b96); font-size: 12.5px; }
-.ovse-ag-save, .ovse-ag-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 12px;
-  background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; transition: transform .15s, background .15s; }
-.ovse-ag-save, .ovse-ag-btn.is-main { border-color: transparent; background: var(--accent, #3b82f6); color: var(--on-accent, #fff); }
-.ovse-ag-save:active, .ovse-ag-btn:active { transform: scale(.96); }
-.ovse-ag-save .ovse-g, .ovse-ag-btn .ovse-g { width: 18px; height: 18px; }
-.ovse-ag-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
-.ovse-ag-note { min-height: 1.2em; margin: 6px 2px; color: var(--text-secondary, #a8b3c4); font-size: 13px; }
-.ovse-ag-sec { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border, rgba(255,255,255,.09)); }
-.ovse-ag-h { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted, #8b8b96); }
-.ovse-ag-pics { display: flex; flex-wrap: wrap; gap: 8px; }
-.ovse-ag-pic { width: 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 18px; overflow: hidden; background: none; cursor: pointer; transition: transform .15s, border-color .15s; }
-.ovse-ag-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ovse-ag-pic[aria-checked="true"] { border-color: var(--accent, #3b82f6); }
-.ovse-ag-pic:active { transform: scale(.95); }
-.ovse-ag-draw { display: grid; gap: 8px; }
-.ovse-ag-words { height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: transparent; color: inherit; font: inherit; }
-.ovse-ag-words:focus { outline: none; border-color: var(--accent, #3b82f6); }
-.ovse-ag-styles { display: flex; flex-wrap: wrap; gap: 6px; }
-.ovse-ag-style { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
-.ovse-ag-style[aria-checked="true"] { border-color: var(--accent, #3b82f6); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); }
-.ovse-ag-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.09)); border-radius: 14px; background: transparent;
-  color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ovse-ag-row > .ovse-g:first-child { flex: none; width: 22px; height: 22px; color: var(--accent-light, var(--accent, #3b82f6)); }
-.ovse-ag-rt { flex: 1; min-width: 0; display: grid; gap: 2px; } .ovse-ag-rt small { color: var(--text-muted, #8b8b96); font-size: 12.5px; line-height: 1.35; }
-.ovse-ag-go { flex: none; width: 16px; height: 16px; color: var(--text-muted, #8b8b96); }
-.ovse-ag-link { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 12px; color: inherit; text-decoration: none; }
-.ovse-ag-link .ovse-g { width: 18px; height: 18px; } .ovse-ag-link span { flex: 1; }
-.ovse-ag-link:hover, .ovse-ag-row:hover { background: color-mix(in srgb, var(--text-primary, #ececf1) 5%, transparent); }
-.ovse-agent-face { color: #fff; background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #3b82f6) 85%, #22d3ee), color-mix(in srgb, var(--accent, #3b82f6) 70%, #0f172a)); }
-.ovse-agent-face.is-auto { background: linear-gradient(140deg, var(--ovse-acc), var(--ovse-acc2)); }
-.ovse-agent-face .ovse-g { width: 55%; height: 55%; }
-/* Group conversations (4.302.0, plan §AD.19): the bar, others' words, the @ chips, the sheet. */
-.ovse-gbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ovse-line, rgba(255,255,255,.08)); }
-.ovse-group-faces { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: 40px; padding: 0 6px 0 0; border: 0; border-radius: 999px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ovse-group-faces:hover .ovse-group-count { color: var(--text-primary, #e6edf7); }
-.ovse-gm-stack { display: flex; flex: none; }
-.ovse-gm-stack .ovse-gm-face { margin-left: -8px; box-shadow: 0 0 0 2px var(--bg-primary, #0b1120); animation: ovse-gm-in .28s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 30ms); }
-.ovse-gm-stack .ovse-gm-face:first-child { margin-left: 0; }
-.ovse-group-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary, #a8b3c4); font-size: .82rem; font-weight: 700; }
-.ovse-gm-more { font-size: .75rem; font-weight: 800; background: var(--bg-tertiary, rgba(255,255,255,.1)) !important; color: var(--text-secondary, #a8b3c4) !important; }
-.ovse-gmember { cursor: default; }
-@media (max-width: 520px) { .ovse-group-b { width: 40px; padding: 0; justify-content: center; } .ovse-group-b > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .ovse-gsheet .ovse-group-b { width: auto; padding: 0 12px; } .ovse-gsheet .ovse-group-b > span { position: static; width: auto; height: auto; clip-path: none; } }
-.ovse-gm { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 180px; padding: 3px 10px 3px 3px; border-radius: 999px; background: var(--bg-tertiary, rgba(255,255,255,.06)); font-size: .78rem; font-weight: 700; animation: ovse-gm-in .28s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 30ms); }
-.ovse-gm-face { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); color: var(--text-primary, #e6edf7); font-style: normal; font-size: .72rem; }
-.ovse-gm-face.is-agent { background: linear-gradient(135deg, var(--accent, #3b82f6), color-mix(in srgb, var(--accent, #3b82f6) 60%, #a855f7)); color: #fff; }
-.ovse-gm-face svg { width: 14px; height: 14px; }
-.ovse-gm-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ovse-group-b { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--ovse-line, rgba(255,255,255,.12)); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; }
-.ovse-group-b svg { width: 16px; height: 16px; }
-.ovse-group-b:hover { background: var(--bg-hover, rgba(255,255,255,.06)); }
-.ovse-them { align-self: flex-start; }
-.ovse-group-working .ovse-typing { color: var(--text-muted, #8a96ad); font-size: .85rem; }
-.ovse-group-start { display: flex; align-items: center; justify-content: center; gap: 8px; width: auto; min-height: 44px; margin: 6px auto 0; padding: 8px 16px; border: 1px dashed color-mix(in srgb, var(--accent, #3b82f6) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--accent, #3b82f6) 7%, transparent); color: inherit; font: inherit; font-size: 15px; text-align: left; cursor: pointer; transition: background-color .15s, transform .15s; }
-.ovse-group-start:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); }
-.ovse-group-start:active { transform: scale(.97); }
-.ovse-group-start > svg { flex: none; width: 20px; height: 20px; color: var(--accent, #3b82f6); }
-.ovse-group-start span, .ovse-gfile span { display: grid; gap: 2px; min-width: 0; }
-.ovse-group-start small, .ovse-gfile small { color: var(--text-muted, #8a96ad); font-size: .78rem; }
-.ovse-mention { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px 0; }
-.ovse-mention[hidden] { display: none; }
-.ovse-mention-b { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); color: inherit; font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
-.ovse-mention-b svg { width: 16px; height: 16px; }
-.ovse-gsheet { position: absolute; z-index: 30; inset: auto 8px 8px 8px; max-height: 70%; overflow-y: auto; display: grid; gap: 8px; padding: 12px; border: 1px solid var(--ovse-line, rgba(255,255,255,.12)); border-radius: 16px; background: var(--bg-secondary, #0f1729); box-shadow: 0 18px 48px rgba(0,0,0,.45); animation: ovse-gm-in .24s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-gsheet-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ovse-gsheet-l { color: var(--text-muted, #8a96ad); font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-.ovse-gsheet-f { display: flex; gap: 8px; }
-.ovse-gsheet-in { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--ovse-line, rgba(255,255,255,.14)); border-radius: 10px; background: var(--bg-tertiary, rgba(255,255,255,.04)); color: inherit; font: inherit; }
-.ovse-gsheet-list { display: grid; gap: 4px; }
-.ovse-gfile { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.ovse-gfile:hover { background: var(--bg-hover, rgba(255,255,255,.06)); }
-.ovse-gfile > svg { flex: none; width: 20px; height: 20px; }
-.ovse-gfile > svg:last-child { margin-left: auto; color: var(--text-muted, #8a96ad); }
-.ovse-gsheet-empty, .ovse-gsheet-note, .ovse-gsheet-hint { margin: 0; color: var(--text-muted, #8a96ad); font-size: .85rem; line-height: 1.45; }
-@keyframes ovse-gm-in { from { opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))); } }
-html[data-ov-motion=off] .ovse-gm, html[data-ov-motion=off] .ovse-gsheet { animation: none; }
-.ovse-hello-face.is-code { background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #3b82f6) 85%, #22d3ee), color-mix(in srgb, var(--accent, #3b82f6) 70%, #0f172a)); }
-/* How it runs, under a new session's hello */
-.ovse-how { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 2px 4px 14px; }
-.ovse-how-c { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 4px 14px 4px 10px; border: 1px solid var(--ovse-line); border-radius: 14px;
-  background: var(--ovse-card); color: var(--ovse-fg); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .15s;
-  animation: ovse-in .38s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 40ms); }
-.ovse-how-c:hover { border-color: color-mix(in srgb, var(--ovse-acc) 55%, transparent); }
-.ovse-how-c:active { transform: scale(.97); }
-.ovse-how-c .ovse-g { flex: none; width: 18px; height: 18px; color: var(--ovse-acc2); }
-.ovse-how-t { display: grid; min-width: 0; line-height: 1.15; }
-.ovse-how-t small { font-size: 12px; color: var(--ovse-mute); }
-.ovse-how-t b { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
-.ovse-ctx span em, .ovse-ctx span i { font-style: normal; }
-@media (max-width: 430px) { .ovse-ctx .ovse-ctx-agent, .ovse-ctx .ovse-ctx-agent + .ovse-ctx-sep { display: none; }
-  .ovse-ctx.has-where em:not(.ovse-ctx-where), .ovse-ctx.has-where .ovse-ctx-sep { display: none; } }
-.ovse-how-c.is-own { border-style: dashed; }
-/* the setup card for a spent allowance */
-.ovse-setup { padding: 14px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--warning, #f5a524) 40%, var(--ovse-line)); background: color-mix(in srgb, var(--warning, #f5a524) 7%, var(--ovse-card)); animation: ovse-in .4s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-setup-h { display: flex; align-items: center; gap: 8px; font-size: 15px; }
-.ovse-setup-h .ovse-g { width: 20px; height: 20px; color: var(--warning-text, var(--warning, #f5a524)); }
-.ovse-setup-l { margin: 6px 0 10px; color: var(--ovse-dim); font-size: 13.5px; }
-.ovse-setup-rows { display: grid; gap: 8px; }
-.ovse-setup-r { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 8px 12px; border: 1px solid var(--ovse-line); border-radius: 14px;
-  background: var(--ovse-bg); color: var(--ovse-fg); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, transform .15s;
-  animation: ovse-in .36s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(80ms + var(--i, 0) * 50ms); }
-.ovse-setup-r:hover { border-color: color-mix(in srgb, var(--ovse-acc) 60%, transparent); }
-.ovse-setup-r:active { transform: scale(.98); }
-.ovse-setup-r > .ovse-g:first-child { flex: none; width: 22px; height: 22px; color: var(--ovse-acc2); }
-.ovse-setup-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.ovse-setup-t b { font-size: 14px; } .ovse-setup-t small { color: var(--ovse-mute); font-size: 12.5px; line-height: 1.35; }
-.ovse-setup-go { flex: none; width: 16px; height: 16px; color: var(--ovse-mute); }
-.ovse-setup-raw { margin-top: 10px; color: var(--ovse-mute); font-size: 12px; }
-.ovse-setup-raw summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
-.ovse-setup-raw p { margin: 4px 0 0; overflow-wrap: anywhere; }
-html[data-ov-motion="off"] .ovse-how-c, html[data-ov-motion="off"] .ovse-setup, html[data-ov-motion="off"] .ovse-setup-r { animation: none; }
-.ovse-top:empty { display: none; }
-.ovse-face.is-xl { width: 60px; height: 60px; border-radius: 22px; }
-.ovse-me-face.is-working { box-shadow: 0 0 0 2px var(--ovse-bg), 0 0 0 4px var(--ovse-acc2); animation: ovse-ring 1.8s ease-in-out infinite; }
-@keyframes ovse-ring { 50% { box-shadow: 0 0 0 2px var(--ovse-bg), 0 0 0 4px color-mix(in srgb, var(--ovse-acc2) 35%, transparent); } }
-.ovse-hello-face.is-actor { background: none; box-shadow: none; width: auto; height: auto; }
-
-/* faces */
-.ovse-face { --ovse-h: 215; display: inline-grid; place-items: center; flex: none; border-radius: 30%; background: linear-gradient(140deg, hsl(var(--ovse-h) 70% 56%), hsl(calc(var(--ovse-h) + 40) 72% 44%)); color: #fff; overflow: hidden; }
-.ovse-face.is-s { width: 34px; height: 34px; } .ovse-face.is-m { width: 40px; height: 40px; }
-.ovse-face img { width: 100%; height: 100%; object-fit: cover; }
-.ovse-face .ovse-g { width: 60%; height: 60%; }
-
-/* the session */
-.ovse-main { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; grid-row: 1; }
-.ovse-main > .ovse-head { grid-row: 1; } .ovse-main > .ovse-body { grid-row: 2; } .ovse-main > .ovse-foot { grid-row: 3; }
-.ovse.has-nav-lead .ovse-menu { display: none; }
-.ovse.has-nav-lead.is-blank .ovse-head { display: none; }
-.ovse-sb-pane { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX(0); opacity: 0; transition: transform .34s cubic-bezier(.2, .9, .3, 1), opacity .22s ease; }
-.ovse-sb-line { transform-box: fill-box; transform: translateX(calc(-1.5px * var(--ov-move, 1))); transition: transform .34s cubic-bezier(.2, .9, .3, 1); }
-.ovse-menu[aria-expanded="true"] { color: var(--ovse-accent, var(--accent, #60a5fa)); }
-.ovse-menu[aria-expanded="true"] .ovse-sb-pane { transform: scaleX(1); opacity: .42; }
-.ovse-menu[aria-expanded="true"] .ovse-sb-line { transform: none; }
-html[data-ov-motion="off"] .ovse-sb-pane, html[data-ov-motion="off"] .ovse-sb-line { transition: none; }
-.ovse-head { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 8px 8px 6px; padding-top: max(8px, env(safe-area-inset-top, 0px)); border-bottom: 1px solid var(--ovse-line); }
-.ovse-who { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.ovse-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15.5px; }
-.ovse-rename { min-width: 0; width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--ovse-line); border-radius: 8px; background: var(--ovse-card); color: var(--ovse-fg); font: 600 15px/1 inherit; outline: none; }
-.ovse-rename:focus-visible { border-color: var(--ovse-acc); }
-.ovse-stat { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ovse-mute); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.ovse-stat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ovse-mute); flex: none; }
-.ovse-stat.is-run .ovse-dot { background: var(--ovse-acc2); animation: ovse-beat 1.4s ease-in-out infinite; }
-.ovse-stat.is-wait .ovse-dot { background: var(--warning, #f5a524); } .ovse-stat.is-wait { color: var(--warning-text, var(--warning, #f5a524)); }
-.ovse-stat.is-ok .ovse-dot { background: var(--success, #22c55e); }
-.ovse-stat.is-bad .ovse-dot { background: var(--danger, #ef4444); }
-.ovse-chg { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--ovse-line); border-radius: 999px; background: var(--ovse-card); color: var(--ovse-dim); font-size: 13px; cursor: pointer; flex: none; }
-.ovse-chg .ovse-g { width: 15px; height: 15px; }
-.ovse-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
-.ovse-thread { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 820px; margin: 0 auto; padding: 18px 16px 24px; }
-.ovse-me { align-self: flex-end; max-width: min(86%, 640px); display: grid; justify-items: end; gap: 4px; animation: ovse-in .28s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-bubble { padding: 10px 14px; border-radius: 20px 20px 6px 20px; background: color-mix(in srgb, var(--ovse-acc) 24%, var(--ovse-card)); overflow-wrap: anywhere; }
-.ovse-bubble .ovse-words p { margin: 0; }
-.ovse-me.is-queued .ovse-bubble { opacity: .65; border: 1px dashed var(--ovse-line); }
-.ovse-queued { color: var(--ovse-mute); font-size: 12px; }
-.ovse-me.is-failed .ovse-queued { color: var(--danger-text, var(--danger, #ef4444)); }
-.ovse-say { min-width: 0; overflow-wrap: anywhere; animation: ovse-in .3s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-author { display: block; margin-bottom: 2px; color: var(--ovse-mute); font-size: 12px; font-weight: 600; }
-/* 4.308.0: read aloud — the speaker in the head, and its sheet */
-.ovse-speak.is-speaking { color: var(--ovse-acc2); }
-.ovse-speak.is-speaking .ovse-g { animation: ovse-beat 1.1s ease-in-out infinite; }
-.ovse-speaksheet { display: grid; gap: 4px; }
-.ovse-speaksheet, .ovse-speaksheet * { box-sizing: border-box; }
-.ovse-switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 12px; border: 1px solid var(--border, rgba(255,255,255,.09)); border-radius: 16px;
-  background: color-mix(in srgb, var(--text-primary, #ececf1) 3%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ovse-switch-k { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; background: color-mix(in srgb, var(--text-primary, #ececf1) 18%, transparent); transition: background .2s; }
-.ovse-switch-k::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--text-primary, #ececf1); transition: transform .22s cubic-bezier(.2,.8,.2,1); }
-.ovse-switch.is-on .ovse-switch-k { background: var(--accent, #3b82f6); }
-.ovse-switch.is-on .ovse-switch-k::after { transform: translateX(18px); background: var(--on-accent, #fff); }
-.ovse-speak-note { display: block; margin: 2px 4px 4px; font-size: 12.5px; color: var(--text-muted, #8b8b96); }
-.ovse-speaksheet .ovse-use-row { cursor: pointer; }
-.ovse-speaksheet .ovse-use-row.is-on { border-color: color-mix(in srgb, var(--accent, #3b82f6) 60%, transparent); background: color-mix(in srgb, var(--accent, #3b82f6) 9%, transparent); }
-html[data-ov-motion="off"] .ovse-speak.is-speaking .ovse-g, html[data-ov-motion="off"] .ovse-switch-k, html[data-ov-motion="off"] .ovse-switch-k::after { animation: none; transition: none; }
-/* 4.307.0: rooms — why an agent spoke, and a reviewer's verdict */
-.ovse-why { margin-left: 6px; font-style: normal; font-weight: 600; color: var(--ovse-mute); opacity: .85; }
-.ovse-why::before { content: "·"; margin-right: 6px; }
-.ovse-verdict { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; min-height: 28px; padding: 0 11px 0 9px; border-radius: 999px;
-  font-size: 12.5px; font-weight: 750; color: var(--ovse-dim); background: color-mix(in srgb, var(--ovse-fg) 7%, transparent);
-  animation: ovse-in .36s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-verdict .ovse-g { width: 16px; height: 16px; }
-.ovse-verdict.is-ok { color: var(--success-text, var(--success, #22c55e)); background: color-mix(in srgb, var(--success, #22c55e) 14%, transparent); }
-.ovse-verdict.is-warn { color: var(--warning-text, var(--warning, #f5a524)); background: color-mix(in srgb, var(--warning, #f5a524) 14%, transparent); }
-.ovse-verdict.is-done { color: var(--ovse-acc2); background: color-mix(in srgb, var(--ovse-acc) 13%, transparent); }
-.ovse-words > :first-child { margin-top: 0; } .ovse-words > :last-child { margin-bottom: 0; }
-.ovse-words p { margin: 0 0 10px; } .ovse-words .ovse-h { font-weight: 700; margin-top: 14px; }
-.ovse-words ul, .ovse-words ol { margin: 0 0 10px; padding-left: 22px; } .ovse-words li { margin: 3px 0; }
-.ovse-words a { color: var(--ovse-acc2); text-decoration: underline; text-underline-offset: 2px; }
-/* 4.335.0: a link is a chip that says what it is; the address is its title. */
-.ovse-words a.ovse-lk { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; box-sizing: border-box; padding: 1px 8px 1px 6px; margin: 1px 0; border-radius: 8px; vertical-align: baseline; background: color-mix(in srgb, var(--ovse-acc) 12%, transparent); color: var(--ovse-acc2); font-weight: 600; text-decoration: none; line-height: 1.45; transition: background-color .15s; }
-.ovse-words a.ovse-lk:hover { background: color-mix(in srgb, var(--ovse-acc) 22%, transparent); }
-.ovse-words a.ovse-lk > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-words a.ovse-lk .ovse-lk-g { flex: none; width: 15px; height: 15px; }
-.ovse-wait { padding: 12px; border-radius: 14px; border: 1px dashed var(--ovse-line); color: var(--ovse-mute); font-size: 13px; }
-.ovse-ic { padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--ovse-fg) 9%, transparent); font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.ovse-cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin: 0 2px; padding: 0 4px; border-radius: 6px; background: color-mix(in srgb, var(--ovse-acc) 22%, transparent); color: var(--ovse-acc2) !important; font-size: 12px; font-weight: 700; text-decoration: none !important; vertical-align: 2px; }
-.ovse-pre, .ovse-out { margin: 0 0 10px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--ovse-bg) 60%, #000 40%); border: 1px solid var(--ovse-line); overflow-x: auto; overflow-y: auto; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
-.ovse-say.is-writing .ovse-words > :last-child::after { content: ''; display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px; border-radius: 2px; background: var(--ovse-acc2); animation: ovse-caret 1s steps(2) infinite; }
-/* An answer's receipt (4.298.0): one quiet line; it opens on the spend by rung. */
-.ovse-receipt { margin-top: 8px; color: var(--ovse-mute); font-size: 12px; container-type: inline-size; }
-.ovse-receipt > summary { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0 9px 0 7px; border-radius: 999px;
-  list-style: none; cursor: pointer; font-variant-numeric: tabular-nums; transition: background .18s, color .18s; }
-.ovse-receipt > summary::-webkit-details-marker { display: none; }
-.ovse-receipt > summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-receipt-more { flex: none; margin-left: -3px; }
-@container (max-width: 520px) { .ovse-receipt-more { display: none; } }
-.ovse-receipt > summary .ovse-g { flex: none; width: 13px; height: 13px; color: var(--ovse-acc2); }
-.ovse-receipt > summary:hover, .ovse-receipt[open] > summary { background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); color: var(--ovse-dim); }
-.ovse-receipt-rows { display: grid; gap: 4px; margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--ovse-line); border-radius: 12px; background: var(--ovse-card); max-width: 460px; }
-.ovse-receipt-r { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); align-items: center; gap: 8px; min-height: 24px;
-  animation: ovse-receipt-in .26s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 50ms); }
-.ovse-receipt-r .ovse-g { width: 14px; height: 14px; color: var(--ovse-acc2); }
-.ovse-receipt-r b { color: var(--ovse-fg); font-weight: 650; white-space: nowrap; }
-.ovse-receipt-r span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
-@keyframes ovse-receipt-in { from { opacity: 0; transform: translateY(calc(3px * var(--ov-move, 1))); } }
-html[data-ov-motion="off"] .ovse-receipt-r { animation: none; }
-.ovse-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.ovse-source { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 30px; padding: 0 10px 0 4px; border-radius: 999px; background: var(--ovse-card); border: 1px solid var(--ovse-line); color: var(--ovse-dim); font-size: 12.5px; text-decoration: none; }
-.ovse-source i { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--ovse-acc) 22%, transparent); color: var(--ovse-acc2); font-style: normal; font-weight: 700; font-size: 11px; }
-.ovse-source span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
-.ovse-attach { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-/* 4.313.0: the sites a group of steps looked at, as chips under its line. */
-.ovse-acts-h { flex-wrap: wrap; }
-.ovse-sites { order: 9; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px 28px; min-width: 0; }
-.ovse-site { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; max-width: 100%; padding: 0 10px 0 4px; border-radius: 999px; border: 1px solid var(--ovse-line); background: var(--ovse-card); color: var(--ovse-dim); font-size: 12.5px; font-weight: 600; min-width: 0; }
-.ovse-site span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ovse-site i { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-style: normal; font-size: 11px; font-weight: 800; color: #fff; background: hsl(var(--h, 210) 55% 42%); }
-.ovse-site.is-more { padding: 0 10px; }
-/* 4.313.0: an answer being written, with a caret. */
-.ovse-live .ovse-live-t { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ovse-live .ovse-live-t::after { content: ""; display: inline-block; width: .5em; height: 1.05em; margin-left: 2px; vertical-align: -3px; border-radius: 2px; background: var(--ovse-acc2); opacity: .7; animation: ovse-caret 1s steps(2, start) infinite; }
-@keyframes ovse-caret { to { visibility: hidden; } }
-html[data-ov-motion="off"] .ovse-live .ovse-live-t::after { animation: none; }
-/* 4.311.0: a picture you sent, as a picture. */
-.ovse-thumb-box { display: block; border-radius: 14px; overflow: hidden; border: 1px solid var(--ovse-line); background: var(--ovse-card); max-width: min(260px, 70vw); }
-.ovse-thumb-box .ovse-thumb { display: block; width: 100%; height: auto; max-height: 260px; object-fit: cover; }
-.ovse-thumb { width: 120px; height: 90px; object-fit: cover; border-radius: 12px; border: 1px solid var(--ovse-line); }
-.ovse-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 10px; background: var(--ovse-card); border: 1px solid var(--ovse-line); color: var(--ovse-dim); font-size: 12.5px; text-decoration: none; }
-.ovse-chip .ovse-g { width: 14px; height: 14px; }
-.ovse-chips { display: flex; flex-wrap: wrap; gap: 6px; } .ovse-chip.is-undone { opacity: .6; text-decoration: line-through; }
-.ovse-card { margin-top: 8px; }
-.ovse-linkcard { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 14px; border: 1px solid var(--ovse-line); background: var(--ovse-card); color: inherit; text-decoration: none; }
-.ovse-linkcard img { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; }
-.ovse-linkcard span { display: grid; min-width: 0; } .ovse-linkcard small { color: var(--ovse-mute); }
-.ovse-table { overflow-x: auto; overflow-y: auto; border: 1px solid var(--ovse-line); border-radius: 12px; }
-.ovse-table table { border-collapse: collapse; width: 100%; font-size: 13.5px; } .ovse-table th, .ovse-table td { padding: 7px 10px; border-bottom: 1px solid var(--ovse-line); text-align: left; }
-
-/* thinking, the tool block, the files, helpers */
-.ovse-think, .ovse-acts { border-radius: 14px; animation: ovse-in .28s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-think > summary, .ovse-acts-h { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; border-radius: 12px; color: var(--ovse-dim); font-size: 13.5px; cursor: pointer; list-style: none; user-select: none; transition: background .15s; }
-.ovse-think > summary::-webkit-details-marker, .ovse-acts-h::-webkit-details-marker, .ovse-tool-h::-webkit-details-marker, .ovse-plan-h::-webkit-details-marker { display: none; }
-.ovse-think > summary:hover, .ovse-acts-h:hover { background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); }
-.ovse-think > summary .ovse-g { width: 16px; height: 16px; }
-.ovse-think.is-running > summary span { background: linear-gradient(90deg, var(--ovse-dim), var(--ovse-fg), var(--ovse-dim)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ovse-shim 1.6s linear infinite; }
-.ovse-think > .ovse-words { margin: 4px 10px 8px 34px; padding-left: 12px; border-left: 2px solid var(--ovse-line); color: var(--ovse-dim); font-size: 14px; }
-/* 4.286.0: thoughts in a row as one line of connected dots; opened, a dot per thought on one line. */
-.ovse-dots { display: inline-flex; align-items: center; gap: 0; margin-left: 2px; }
-.ovse-dots i { position: relative; width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--ovse-dim) 70%, transparent); animation: ovse-dot-in .3s cubic-bezier(.2, 1.2, .4, 1) calc(var(--i, 0) * 40ms) both; }
-.ovse-dots i + i { margin-left: 10px; }
-.ovse-dots i + i::before { content: ""; position: absolute; right: 100%; top: 50%; width: 10px; height: 1.5px; margin-top: -.75px; background: color-mix(in srgb, var(--ovse-dim) 45%, transparent); }
-.ovse-dots i.is-now { background: var(--ovse-accent, var(--accent, #60a5fa)); animation: ovse-dot-pulse 1.1s ease-in-out infinite; }
-@keyframes ovse-dot-in { from { transform: scale(0); opacity: 0; } }
-@keyframes ovse-dot-pulse { 50% { transform: scale(1.5); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ovse-accent, var(--accent, #60a5fa)) 22%, transparent); } }
-.ovse-thinks-list { list-style: none; margin: 4px 10px 8px 22px; padding: 0; position: relative; }
-.ovse-thinks-list::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 1.5px; background: var(--ovse-line); }
-.ovse-thinks-list li { position: relative; padding: 4px 0 8px 22px; color: var(--ovse-dim); font-size: 14px; animation: ovse-in .28s cubic-bezier(.2, .8, .2, 1) both; }
-.ovse-thinks-list li::before { content: ""; position: absolute; left: 1px; top: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--ovse-bg, var(--bg, #0b0f1a)); border: 2px solid color-mix(in srgb, var(--ovse-dim) 70%, transparent); box-sizing: border-box; }
-.ovse-thinks-list li.is-now::before { border-color: var(--ovse-accent, var(--accent, #60a5fa)); animation: ovse-dot-pulse 1.1s ease-in-out infinite; }
-html[data-ov-motion="off"] .ovse-dots i, html[data-ov-motion="off"] .ovse-thinks-list li, html[data-ov-motion="off"] .ovse-thinks-list li::before { animation: none; }
-.ovse-fold { width: 16px; height: 16px; margin-left: auto; color: var(--ovse-mute); transition: transform .2s; }
-details[open] > summary > .ovse-fold { transform: rotate(180deg); }
-.ovse-acts { border: 1px solid var(--ovse-line); background: var(--ovse-card); }
-.ovse-acts-ic { display: inline-flex; flex: none; }
-.ovse-acts-ic .ovse-g { width: 26px; height: 26px; padding: 5px; margin-right: -6px; border-radius: 50%; background: var(--bg-secondary, var(--ovse-bg)); border: 1px solid var(--ovse-line); color: var(--ovse-acc2); }
-.ovse-acts-w { margin-left: 8px; color: var(--ovse-fg); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.ovse-acts-now, .ovse-acts-bad { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ovse-mute); font-size: 12.5px; }
-.ovse-acts-bad { color: var(--danger-text, var(--danger, #ef4444)); }
-.ovse-acts.is-running .ovse-acts-now { color: var(--ovse-acc2); }
-.ovse-acts-list { display: grid; gap: 2px; padding: 0 6px 8px; }
-.ovse-tool { border-radius: 10px; animation: ovse-in .22s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-tool-h { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; color: var(--ovse-dim); font-size: 13px; cursor: default; list-style: none; }
-details.ovse-tool > .ovse-tool-h { cursor: pointer; } details.ovse-tool > .ovse-tool-h:hover { color: var(--ovse-fg); }
-.ovse-tool-h .ovse-g { width: 15px; height: 15px; color: var(--ovse-mute); }
-.ovse-tool-h span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-.ovse-tool-h small { color: var(--ovse-mute); font-size: 12px; font-variant-numeric: tabular-nums; }
-.ovse-tool.is-failed .ovse-tool-h { color: var(--danger-text, var(--danger, #ef4444)); } .ovse-bad { color: var(--danger-text, var(--danger, #ef4444)) !important; }
-.ovse-out { margin: 2px 8px 8px 31px; max-height: 280px; overflow: auto; font-size: 12px; }
-/* 4.335.0: a tool's result as something to read. */
-.ovse-outv { display: grid; gap: 6px; margin: 2px 8px 10px 31px; min-width: 0; }
-.ovse-outv .ovse-out { margin: 0; }
-.ovse-out-rows { display: grid; gap: 4px; }
-.ovse-out-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--ovse-acc) 5%, transparent); color: inherit; text-decoration: none; }
-a.ovse-out-row:hover { background: color-mix(in srgb, var(--ovse-acc) 11%, transparent); }
-.ovse-out-row .ovse-g { width: 16px; height: 16px; margin-top: 2px; color: var(--ovse-acc2); }
-.ovse-out-row span { display: grid; gap: 2px; min-width: 0; }
-.ovse-out-row b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-out-row small { font-size: 12.5px; color: var(--ovse-mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.ovse-out-row i { font-style: normal; font-size: 11.5px; color: var(--ovse-mute); white-space: nowrap; }
-.ovse-out-table { max-height: 300px; overflow: auto; }
-.ovse-out-kv { display: grid; grid-template-columns: minmax(80px, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; }
-.ovse-out-kv dt { color: var(--ovse-mute); text-transform: capitalize; }
-.ovse-out-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.ovse-out-list { margin: 0; padding-left: 18px; font-size: 13px; }
-.ovse-out-name, .ovse-out-more { font-size: 12px; color: var(--ovse-mute); text-transform: capitalize; }
-.ovse-out-group { display: grid; gap: 6px; }
-.ovse-out-none { margin: 0; font-size: 13px; color: var(--ovse-mute); }
-.ovse-out-raw { justify-self: start; min-height: 28px; padding: 0 10px; border: 1px solid var(--ovse-line); border-radius: 8px; background: none; color: var(--ovse-mute); font: inherit; font-size: 12px; cursor: pointer; }
-.ovse-out-raw[aria-pressed=true] { color: var(--ovse-acc2); border-color: color-mix(in srgb, var(--ovse-acc) 50%, var(--ovse-line)); }
-.ovse-watch { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin-top: 6px; padding: 0 12px; border: 1px solid var(--ovse-line); border-radius: 999px; background: none; color: var(--ovse-acc2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.ovse-watch .ovse-g { width: 14px; height: 14px; }
-.ovse-watch:hover { background: color-mix(in srgb, var(--ovse-acc) 10%, transparent); }
-.ovse-brief { margin: 0 0 8px; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--ovse-line); color: var(--ovse-mute); font-size: 13px; }
-.ovse-brief > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
-.ovse-brief > summary::-webkit-details-marker { display: none; }
-.ovse-brief > summary .ovse-g { width: 16px; height: 16px; }
-.ovse-brief > summary .ovse-fold { margin-left: auto; }
-.ovse-brief[open] > summary .ovse-fold { transform: rotate(180deg); }
-/* 4.310.0 (the owner's phone, 11-18: a tool's JSON ran past the screen): a tool's output wraps inside its box. */
-.ovse-out { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; box-sizing: border-box; }
-.ovse-pre { max-width: 100%; box-sizing: border-box; }
-.ovse-words { min-width: 0; overflow-wrap: anywhere; }
-/* 4.310.0: tables, quotes, rules, heading levels and checkbox items in answers. */
-.ovse-table { max-width: 100%; overflow-x: auto; overflow-y: hidden; margin: 6px 0 12px; border: 1px solid var(--ovse-line); border-radius: 12px; }
-.ovse-table table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
-.ovse-table th, .ovse-table td { padding: 8px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--ovse-line); overflow-wrap: normal; word-break: normal; min-width: 64px; }
-.ovse-table th { font-weight: 650; color: var(--ovse-fg); background: color-mix(in srgb, var(--ovse-acc) 8%, transparent); white-space: nowrap; }
-.ovse-table tbody tr:last-child td { border-bottom: 0; }
-.ovse-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--ovse-fg) 3%, transparent); }
-.ovse-hr { border: 0; border-top: 1px solid var(--ovse-line); margin: 14px 0; }
-.ovse-quote { margin: 8px 0; padding: 6px 14px; border-left: 3px solid color-mix(in srgb, var(--ovse-acc) 60%, transparent); color: var(--ovse-dim); }
-.ovse-h.is-h1 { font-size: 1.2em; } .ovse-h.is-h2 { font-size: 1.1em; } .ovse-h.is-h3, .ovse-h.is-h4 { font-size: 1em; }
-.ovse-checks { list-style: none; padding-left: 4px; }
-.ovse-checks li { position: relative; padding-left: 26px; }
-.ovse-checks li::before { content: ""; position: absolute; left: 0; top: .2em; width: 15px; height: 15px; border-radius: 5px; border: 1.5px solid var(--ovse-line); }
-.ovse-checks li.is-done::before { background: var(--success, #22c55e); border-color: transparent; }
-.ovse-checks li.is-done { color: var(--ovse-mute); text-decoration: line-through; }
-/* 4.310.0: the plan's assumptions, folded under its checklist. */
-.ovse-plan-asm { margin: 0 12px 10px; font-size: 13px; color: var(--ovse-dim); }
-.ovse-plan-asm > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--ovse-mute); }
-.ovse-plan-asm ul { margin: 2px 0 0; padding-left: 18px; display: grid; gap: 4px; }
-/* 4.310.0: a queued message can go now. */
-.ovse-queued-row { display: flex; justify-content: flex-end; margin: 6px 0 2px; }
-.ovse-sendnow { min-height: 36px; padding: 0 14px; font-size: 13px; }
-.ovse-files, .ovse-made { display: grid; gap: 2px; padding: 6px; border-radius: 14px; border: 1px solid var(--ovse-line); background: var(--ovse-card); animation: ovse-in .3s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-files-h { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13.5px; }
-.ovse-files-h > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-files-h .ovse-g { width: 16px; height: 16px; color: var(--ovse-acc2); }
-.ovse-file { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background .15s; }
-.ovse-file:hover { background: color-mix(in srgb, var(--ovse-fg) 6%, transparent); }
-.ovse-file .ovse-g { width: 16px; height: 16px; color: var(--ovse-mute); }
-.ovse-file-t { flex: 1; min-width: 0; display: grid; }
-.ovse-file-t b, .ovse-file-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-file-t b { font-size: 13.5px; font-weight: 600; } .ovse-file-t small { color: var(--ovse-mute); font-size: 12px; }
-.ovse-stat2 { display: inline-flex; gap: 6px; font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.ovse-stat2 .is-add { color: var(--success-text, var(--success, #34d399)); font-style: normal; } .ovse-stat2 .is-del { color: var(--danger-text, var(--danger, #ef4444)); font-style: normal; }
-.ovse-files-more { height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--ovse-acc2); cursor: pointer; }
-.ovse-child { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; border: 1px solid var(--ovse-line); border-radius: 14px; background: var(--ovse-card); text-align: left; cursor: pointer; transition: border-color .15s, transform .15s; animation: ovse-in .28s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-child:hover { border-color: color-mix(in srgb, var(--ovse-acc) 50%, var(--ovse-line)); } .ovse-child:active { transform: scale(.99); }
-.ovse-child > span { flex: 1; min-width: 0; display: grid; } .ovse-child small { color: var(--ovse-mute); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-child .ovse-g { color: var(--ovse-acc2); } .ovse-child.is-running > .ovse-g:first-child { animation: ovse-beat 1.4s ease-in-out infinite; }
-.ovse-ask { display: grid; gap: 8px; padding: 12px 14px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--warning, #f5a524) 45%, var(--ovse-line)); background: color-mix(in srgb, var(--warning, #f5a524) 9%, var(--ovse-card)); animation: ovse-pop .34s cubic-bezier(.2,1.3,.4,1) both; }
-.ovse-ask.is-done { border-color: var(--ovse-line); background: var(--ovse-card); } .ovse-ask .ovse-note { margin: 0; }
-.ovse-ask-h { display: flex; align-items: center; gap: 8px; } .ovse-ask-h .ovse-g { color: var(--warning-text, var(--warning, #f5a524)); }
-.ovse-ask-acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.ovse-b { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 1px solid var(--ovse-line); border-radius: 12px; background: var(--ovse-card); font-weight: 600; cursor: pointer; text-decoration: none; color: inherit; transition: transform .15s, filter .15s; }
-.ovse-b.is-primary { background: var(--ovse-acc); border-color: transparent; color: var(--on-accent, #fff); } .ovse-b:active { transform: scale(.97); } .ovse-b:disabled { opacity: .55; }
-.ovse-mark { display: flex; align-items: center; gap: 10px; color: var(--ovse-mute); font-size: 12.5px; }
-.ovse-mark::before, .ovse-mark::after { content: ''; flex: 1; height: 1px; background: var(--ovse-line); }
-.ovse-sys { align-self: center; max-width: 90%; color: var(--ovse-mute); font-size: 12.5px; text-align: center; }
-.ovse-working { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--ovse-dim); font-size: 13.5px; animation: ovse-in .3s both; }
-.ovse-working > span:last-child { background: linear-gradient(90deg, var(--ovse-dim), var(--ovse-fg), var(--ovse-dim)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ovse-shim 1.8s linear infinite; }
-.ovse-dots { display: inline-flex; gap: 4px; } .ovse-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--ovse-acc2); animation: ovse-beat 1.2s ease-in-out infinite; } .ovse-dots i:nth-child(2) { animation-delay: .15s; } .ovse-dots i:nth-child(3) { animation-delay: .3s; }
-.ovse-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--ovse-acc2); flex: none; animation: ovse-beat 1.4s ease-in-out infinite; }
-.ovse-note { margin: 8px 10px; color: var(--ovse-mute); font-size: 13px; } .ovse-note.is-err { color: var(--danger-text, var(--danger, #ef4444)); }
-.ovse-empty { display: grid; justify-items: center; gap: 6px; padding: 48px 16px; text-align: center; color: var(--ovse-dim); } .ovse-empty .ovse-g { width: 30px; height: 30px; color: var(--ovse-acc2); } .ovse-empty p { margin: 0; color: var(--ovse-mute); }
-
-/* a new session */
-.ovse.is-blank .ovse-thread { min-height: 100%; justify-content: center; }
-.ovse-hello { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 8px 8px 4px; animation: ovse-in .4s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-hello-face { display: inline-grid; place-items: center; width: 60px; height: 60px; border-radius: 22px; background: linear-gradient(140deg, var(--ovse-acc), var(--ovse-acc2)); color: var(--on-accent, #fff); box-shadow: 0 12px 40px color-mix(in srgb, var(--ovse-acc) 40%, transparent); animation: ovse-float 5s ease-in-out infinite; }
-.ovse-hello-face .ovse-g { width: 30px; height: 30px; }
-.ovse-hello-t { font-size: clamp(27px, 7.4vw, 36px); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
-.ovse-hello-l { margin: 0; max-width: 34ch; font-size: clamp(16.5px, 4.4vw, 19px); line-height: 1.4; color: var(--ovse-dim); text-wrap: balance; }
-.ovse.is-blank .ovse-hello { gap: 10px; padding: 8px 8px 2px; }
-.ovse.is-blank .ovse-hello-face:not(.is-actor) { width: 72px; height: 72px; border-radius: 26px; }
-.ovse.is-blank .ovse-hello-face:not(.is-actor) .ovse-g { width: 36px; height: 36px; }
-/* 4.334.0: the choices as tiles (two across on a phone, four on a wide screen). */
-.ovse-how.is-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: min(560px, 100%); box-sizing: border-box; margin: 20px auto 6px; padding: 0; border: 0; background: none; }
-.ovse.is-wide .ovse-how.is-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(820px, 100%); }
-.ovse-how.is-tiles .ovse-how-c { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; max-width: none; min-height: 70px; box-sizing: border-box; padding: 12px; border: 1px solid var(--ovse-line); border-radius: 18px; background: var(--ovse-card); text-align: left; animation: ovse-in .35s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(60ms + var(--i, 0) * 45ms); transition: border-color .15s, background-color .15s, transform .15s; }
-.ovse-how.is-tiles .ovse-how-c:hover { border-color: color-mix(in srgb, var(--ovse-acc) 55%, var(--ovse-line)); background: color-mix(in srgb, var(--ovse-acc) 6%, var(--ovse-card)); }
-.ovse-how.is-tiles .ovse-how-c:active { transform: scale(.97); }
-.ovse-how.is-tiles .ovse-how-c:focus-visible { outline: 2px solid var(--ovse-acc); outline-offset: 2px; }
-.ovse-how.is-tiles .ovse-how-i { width: 40px; height: 40px; border-radius: 13px; }
-.ovse-how.is-tiles .ovse-how-i .ovse-g { width: 22px; height: 22px; }
-.ovse-how.is-tiles .ovse-how-t { gap: 2px; }
-.ovse-how.is-tiles .ovse-how-t small { font-size: 12.5px; color: var(--ovse-mute); }
-/* 4.415.0 (UI notes 546, 611: the hello's Runs on tile still read "ov-node-0…" at 390 px, 89 px of word in 83; 4.412.0's two
-   lines sat above this rule and lost to it): a tile's value takes two lines, broken where it can ("ov-" / "node-01"). */
-.ovse-how.is-tiles .ovse-how-t b { max-width: none; font-size: 16.5px; line-height: 1.2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.ovse-how.is-tiles .ovse-how-c.is-own { border-style: dashed; }
-.ovse-how.is-tiles .ovse-how-c.is-own .ovse-how-i { background: transparent; border: 1px dashed var(--ovse-line); }
-html[data-ov-motion=off] .ovse-how.is-tiles .ovse-how-c { animation: none; transition: none; }
-/* 4.386.0 (UI notes #172 #174, Codex 12-09 at 320 px: "Set it…" and "Cod…" cut, the tiles running under the
-   composer): Your AI alone on its row takes the row; on a small phone the tiles are tighter and a value may take two
-   lines rather than be cut. */
-.ovse-how.is-tiles .ovse-how-c.is-own:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.ovse.is-wide .ovse-how.is-tiles .ovse-how-c.is-own:last-child:nth-child(odd) { grid-column: auto; }
-@media (max-width: 380px) {
-  .ovse-how.is-tiles { gap: 8px; margin-top: 14px; }
-  .ovse-how.is-tiles .ovse-how-c { grid-template-columns: 34px minmax(0, 1fr); gap: 8px; min-height: 60px; padding: 9px 10px; }
-  .ovse-how.is-tiles .ovse-how-i { width: 34px; height: 34px; border-radius: 11px; }
-  .ovse-how.is-tiles .ovse-how-i .ovse-g { width: 20px; height: 20px; }
-  .ovse-how.is-tiles .ovse-how-t b { font-size: 15px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-}
-.ovse-starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; margin-top: 10px; }
-.ovse-starter { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px; border: 1px solid var(--ovse-line); border-radius: 16px; background: var(--ovse-card); text-align: left; cursor: pointer; animation: ovse-in .35s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(80ms + var(--i, 0) * 45ms); transition: border-color .15s, transform .15s; }
-.ovse-starter:hover { border-color: color-mix(in srgb, var(--ovse-acc) 50%, var(--ovse-line)); transform: translateY(calc(-1px * var(--ov-move, 1))); }
-.ovse-starter .ovse-g { color: var(--ovse-acc2); } .ovse-starter span { min-width: 0; }
-
-/* the foot: the plan, the commands, the chip, the box */
-.ovse-foot { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: 100%; max-width: 852px; margin: 0 auto; padding: 6px 16px max(10px, env(safe-area-inset-bottom, 0px)); container: ovse-foot / inline-size; }
-.ovse-hs { display: grid; gap: 14px; align-content: start; }
-.ovse-how-c.is-warn { border-color: color-mix(in srgb, var(--warning, #f59e0b) 55%, var(--ovse-line)); }
-.ovse-how-warn { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--warning-text, var(--warning, #f59e0b)); }
-.ovse-hs-why { margin: 0; color: var(--ovse-dim); font-size: 14.5px; line-height: 1.5; }
-.ovse-hs-steps { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: hs; }
-.ovse-hs-step { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; align-items: start; counter-increment: hs; }
-.ovse-hs-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--ovse-line); color: var(--ovse-dim); font: 600 13px/1 inherit; }
-.ovse-hs-n:empty::before { content: counter(hs); }
-.ovse-hs-step.is-done .ovse-hs-n { background: var(--success, #22c55e); border-color: transparent; color: #fff; }
-.ovse-hs-n svg { width: 16px; height: 16px; }
-.ovse-hs-t { display: grid; gap: 6px; min-width: 0; padding-top: 4px; }
-.ovse-hs-t > b { font-size: 15px; }
-.ovse-hs-t2 { display: grid; gap: 10px; justify-items: start; }
-.ovse-hs-note { color: var(--ovse-mute); font-size: 13px; }
-.ovse-hs-link, .ovse-hs-check, .ovse-hs-use { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ovse-line); background: transparent; color: var(--ovse-fg); font: 600 14px/1 inherit; cursor: pointer; }
-.ovse-hs-link { justify-self: start; }
-/* The next thing to do is the filled one: Sign in, then Use it; Check stays quiet beside them. */
-.ovse-hs-t2 .ovse-hs-link, .ovse-hs-use { background: var(--ovse-acc); border-color: transparent; color: var(--ovse-on-acc, #fff); }
-.ovse-hs-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.ovse-hs-said { margin: 0; min-height: 1.2em; color: var(--ovse-dim); font-size: 13.5px; }
-.ovse-hs-link svg, .ovse-hs-check svg, .ovse-hs-use svg { width: 18px; height: 18px; }
-.ovse-plan { min-width: 0; max-width: 100%; border: 1px solid var(--ovse-line); border-radius: 14px; background: var(--ovse-card); animation: ovse-in .3s both; }
-.ovse-plan-h { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 12px; cursor: pointer; list-style: none; font-size: 13.5px; }
-.ovse-plan-h > b { flex: none; } .ovse-plan-now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ovse-dim); }
-.ovse-ring { --p: 0; width: 18px; height: 18px; flex: none; border-radius: 50%; background: conic-gradient(var(--success, #22c55e) calc(var(--p) * 360deg), color-mix(in srgb, var(--ovse-fg) 14%, transparent) 0); -webkit-mask: radial-gradient(circle, transparent 5px, #000 5.5px); mask: radial-gradient(circle, transparent 5px, #000 5.5px); }
-.ovse-plan-list { display: grid; gap: 2px; max-height: 40vh; overflow-y: auto; margin: 0; padding: 0 12px 10px; list-style: none; font-size: 13.5px; }
-.ovse-plan-list li { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; color: var(--ovse-dim); min-width: 0; overflow-wrap: anywhere; }
-.ovse-plan-list li.is-done { color: var(--ovse-mute); } .ovse-plan-list li.is-done > span:last-child { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ovse-mute) 60%, transparent); }
-.ovse-plan-list li.is-doing { color: var(--ovse-fg); font-weight: 600; }
-.ovse-tick { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; flex: none; border-radius: 6px; border: 1.6px solid color-mix(in srgb, var(--ovse-fg) 28%, transparent); }
-.ovse-plan-list li.is-done .ovse-tick { background: var(--success, #22c55e); border-color: transparent; color: #fff; animation: ovse-pop .3s cubic-bezier(.2,1.4,.4,1) both; }
-.ovse-plan-list li.is-doing .ovse-tick { border-color: var(--ovse-acc2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovse-acc) 25%, transparent); }
-.ovse-tick .ovse-g { width: 13px; height: 13px; stroke-width: 2.6; }
-.ovse-slash { position: absolute; left: 16px; right: 16px; bottom: calc(100% - 2px); z-index: 3; display: grid; gap: 2px; max-height: 320px; overflow-y: auto; padding: 6px; border-radius: 16px; border: 1px solid var(--ovse-line); background: var(--bg-elevated, var(--bg-secondary, #141a24)); box-shadow: 0 18px 50px rgba(0,0,0,.35); animation: ovse-pop .22s cubic-bezier(.2,1.2,.4,1) both; transform-origin: bottom left; }
-.ovse-sl { display: grid; grid-template-columns: 20px auto minmax(0, 1fr); align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; }
-.ovse-sl small { color: var(--ovse-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-sl.is-on, .ovse-sl:hover { background: color-mix(in srgb, var(--ovse-acc) 16%, transparent); }
-.ovse-sl .ovse-g { width: 17px; height: 17px; color: var(--ovse-acc2); }
-.ovse-ctxrow { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ovse-ctx { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 34px; padding: 0 12px 0 9px; border: 1px solid var(--ovse-line); border-radius: 999px; background: var(--ovse-card); color: var(--ovse-dim); font-size: 13px; cursor: pointer; transition: border-color .15s, color .15s, transform .15s; }
-.ovse-ctx span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ovse-ctx .ovse-g { width: 15px; height: 15px; color: var(--ovse-acc2); }
-.ovse-ctx:hover, .ovse-ctx.is-on { color: var(--ovse-fg); border-color: color-mix(in srgb, var(--ovse-acc) 45%, var(--ovse-line)); }
-.ovse-ctx:active { transform: scale(.97); }
-/* The road (4.297.0): where the next answer goes. The ring is the free AI left today; it fills as the read lands. */
-@property --ovse-road-p { syntax: '<number>'; inherits: true; initial-value: 0; }
-.ovse-road { --ovse-road-c: var(--success, #22c55e); display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 34px; padding: 0 12px 0 5px;
-  border: 1px solid var(--ovse-line); border-radius: 999px; background: var(--ovse-card); color: var(--ovse-dim); font: inherit; font-size: 12.5px; font-weight: 650;
-  font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: color .18s, border-color .18s, transform .12s, --ovse-road-p .9s cubic-bezier(.2,.8,.2,1);
-  animation: ovse-road-in .32s cubic-bezier(.2,.8,.2,1) both; }
-.ovse-road[hidden] { display: none; }
-.ovse-road:hover { color: var(--ovse-fg); border-color: color-mix(in srgb, var(--ovse-road-c) 45%, var(--ovse-line)); }
-.ovse-road:active { transform: scale(.97); }
-.ovse-road-ring { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-style: normal; }
-.ovse-road-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%;
-  background: conic-gradient(var(--ovse-road-c) calc(var(--ovse-road-p) * 360deg), color-mix(in srgb, var(--ovse-road-c) 18%, transparent) 0);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
-.ovse-road-ring svg { position: relative; width: 13px; height: 13px; color: var(--ovse-road-c); }
-.ovse-road.is-key, .ovse-road.is-computer { --ovse-road-c: var(--ovse-acc2, #8ab4ff); --ovse-road-p: 1; }
-.ovse-road.is-none { --ovse-road-c: var(--warning, #f5a524); color: var(--warning-text, var(--warning, #f5a524)); border-color: color-mix(in srgb, var(--warning, #f5a524) 40%, var(--ovse-line)); }
-/* A narrow box (a phone, the menu's panel): the ring alone keeps the row to one line; its label says the rest. */
-@container ovse-foot (max-width: 480px) { .ovse-road { gap: 0; padding: 0 5px; } .ovse-road > span { display: none; } }
-@keyframes ovse-road-in { from { opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))) scale(.96); } }
-html[data-ov-motion="off"] .ovse-road { animation: none; transition: none; }
-/* A finger's target (4.428.0; Codex's 390 px walk of Actor /chat, UI note #727): on a touch screen Chat, Agent and Code
-   (glyph-only on a phone) were 33 x 36 px, the "how it runs" chip 45 x 34, the free AI ring 36 x 34. Each is 44 x 44 now;
-   the modes' frame loses 2 px of padding so the row stays one 48 px line at 390 px (session-organized-chrome). */
-@media (pointer: coarse) {
-  .ovse-ctxrow .ovse-modes { padding: 1px; }
-  .ovse-ctxrow .ovse-mode { min-height: 44px; min-width: 44px; justify-content: center; }
-  .ovse-ctxrow :is(.ovse-ctx, .ovse-road, .ovse-level) { min-height: 44px; min-width: 44px; justify-content: center; }
-.ovse-cost { flex: none; color: var(--ovse-mute); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ovse-ctxinfo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ovse-mute); font-size: 12.5px; padding-left: 4px; }
-.ovse-plainbox { display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 22px; border: 1px solid var(--ovse-line); background: var(--ovse-card); }
-.ovse .ovse-plainbox textarea, .ovse .ovse-plainbox textarea:focus, .ovse .ovse-plainbox textarea:focus-visible { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; color: inherit; font: inherit; padding: 8px 0; outline: 0; max-height: 40vh; caret-color: var(--ovse-acc); -webkit-appearance: none; appearance: none; border-radius: 0; box-shadow: none; margin: 0; }
-.ovse-plainbox:focus-within { border-color: color-mix(in srgb, var(--ovse-acc) 55%, var(--ovse-line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovse-acc) 16%, transparent); }
-.ovse-send { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--ovse-acc); color: var(--on-accent, #fff); cursor: pointer; }
-
-/* sheets, the menu, a flash */
-.ovse-veil { position: fixed; inset: 0; z-index: 2147482990; background: rgba(0,0,0,.45); opacity: 0; transition: opacity .2s; }
-.ovse-veil.is-in { opacity: 1; }
-.ovse-sheet { position: fixed; z-index: 2147482991; left: 0; right: 0; bottom: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: 86vh; border-radius: 22px 22px 0 0; background: var(--bg-elevated, var(--bg-secondary, #141a24)); color: var(--text-primary, #e6edf7); border: 1px solid var(--border, rgba(255,255,255,.09)); box-shadow: 0 -20px 60px rgba(0,0,0,.4); padding-bottom: env(safe-area-inset-bottom, 0px); transform: translateY(calc(100% * var(--ov-move, 1))); opacity: 0; transition: transform .32s cubic-bezier(.2,.9,.2,1), opacity .2s; font: 15px/1.5 var(--font-body, system-ui, sans-serif); }
-.ovse-sheet.is-in { transform: none; opacity: 1; }
-@media (min-width: 900px) { .ovse-sheet { left: auto; top: 0; bottom: 0; width: min(720px, 60vw); max-height: none; border-radius: 22px 0 0 22px; transform: translateX(calc(40px * var(--ov-move, 1))); } }
-.ovse-sheet-h { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 18px; border-bottom: 1px solid var(--border, rgba(255,255,255,.09)); }
-.ovse-sheet-h b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovse-sheet .ovse-ib { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: inherit; cursor: pointer; }
-.ovse-sheet .ovse-g { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ovse-sheet-b { overflow: auto; padding: 8px 10px 18px; }
-.ovse-sheet .ovse-file { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
-.ovse-sheet .ovse-file:hover { background: rgba(127,127,127,.12); }
-.ovse-sheet .ovse-file-t { flex: 1; min-width: 0; display: grid; } .ovse-sheet .ovse-file-t b, .ovse-sheet .ovse-file-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ovse-sheet .ovse-file-t small { color: var(--text-muted, #93a0b4); font-size: 12px; }
-.ovse-sheet .ovse-files-h { display: flex; align-items: center; gap: 8px; padding: 6px 8px; } .ovse-sheet .ovse-files-h b { flex: 1; } .ovse-sheet .ovse-files-h b.is-dim { color: var(--text-muted, #93a0b4); font-weight: 500; font-size: 13px; }
-.ovse-sheet .ovse-stat2 { display: inline-flex; gap: 6px; font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; } .ovse-sheet .ovse-stat2 i { font-style: normal; }
-.ovse-sheet .ovse-stat2 .is-add { color: var(--success-text, var(--success, #34d399)); } .ovse-sheet .ovse-stat2 .is-del { color: var(--danger-text, var(--danger, #ef4444)); }
-.ovse-diff { margin: 6px 0 0; border-radius: 12px; border: 1px solid var(--border, rgba(255,255,255,.09)); overflow-x: auto; overflow-y: auto; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.ovse-dl { display: grid; grid-template-columns: 22px max-content; min-width: 100%; padding-right: 12px; white-space: pre; }
-.ovse-dl i { font-style: normal; text-align: center; color: var(--text-muted, #93a0b4); user-select: none; }
-.ovse-dl.is-add { background: color-mix(in srgb, var(--success, #22c55e) 14%, transparent); } .ovse-dl.is-add i { color: var(--success-text, var(--success, #34d399)); }
-.ovse-dl.is-del { background: color-mix(in srgb, var(--danger, #ef4444) 13%, transparent); } .ovse-dl.is-del i { color: var(--danger-text, var(--danger, #ef4444)); }
-.ovse-dl.is-hunk { display: block; padding: 4px 12px; color: var(--text-muted, #93a0b4); background: rgba(127,127,127,.08); }
-.ovse-sheet .ovse-note { margin: 10px; color: var(--text-muted, #93a0b4); }
-.ovse-mini { position: fixed; z-index: 2147482992; display: grid; min-width: 220px; padding: 6px; border-radius: 14px; background: var(--bg-elevated, #141a24); color: var(--text-primary, #e6edf7); border: 1px solid var(--border, rgba(255,255,255,.09)); box-shadow: 0 18px 50px rgba(0,0,0,.4); }
-.ovse-mini-b { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ovse-mini-b:hover { background: rgba(127,127,127,.14); } .ovse-mini .ovse-g { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ovse-flash { position: absolute; z-index: 6; left: 50%; bottom: 120px; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 9px 16px; border-radius: 999px; background: var(--text-primary, #e6edf7); color: var(--bg-primary, #0b0f17); font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,.3); animation: ovse-pop .26s cubic-bezier(.2,1.3,.4,1) both; transition: opacity .4s; }
-.ovse-flash.is-out { opacity: 0; }
-/* 4.311.0: the spent free AI, one card (in a thread, under an approval, or floating over the box). */
-.ovse-spent { display: grid; gap: 8px; margin-top: 10px; padding: 12px 14px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--warning, #f5a524) 45%, var(--ovse-line)); background: color-mix(in srgb, var(--ovse-bg) 88%, var(--warning, #f5a524) 12%); color: var(--ovse-fg); text-align: left; }
-.ovse-spent-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ovse-spent-h b { flex: 1; min-width: 0; font-size: 14.5px; }
-.ovse-spent-h > .ovse-g { flex: none; width: 18px; height: 18px; color: var(--warning-text, var(--warning, #f5a524)); }
-.ovse-spent-x { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; margin: -6px -8px -6px 0; border: 0; border-radius: 999px; background: transparent; color: var(--ovse-mute); cursor: pointer; }
-.ovse-spent-x .ovse-g { width: 16px; height: 16px; }
-.ovse-spent-l { margin: 0; color: var(--ovse-dim); font-size: 13px; line-height: 1.45; }
-.ovse-spent-acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.ovse-spent-b { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--ovse-line); background: var(--ovse-card); color: var(--ovse-fg); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; transition: transform .12s ease, border-color .15s ease; }
-.ovse-spent-b .ovse-g { width: 16px; height: 16px; color: var(--ovse-acc2); }
-.ovse-spent-b.is-primary { background: var(--ovse-acc); border-color: transparent; color: var(--on-accent, #fff); }
-.ovse-spent-b.is-primary .ovse-g { color: currentColor; }
-.ovse-spent-b.is-quiet { background: transparent; }
-.ovse-spent-b:hover { border-color: color-mix(in srgb, var(--ovse-acc) 60%, transparent); }
-.ovse-spent-b:active { transform: scale(calc(1 - .03 * var(--ov-move, 1))); }
-.ovse-spent.is-float { position: absolute; z-index: 7; left: 16px; right: 16px; bottom: 120px; margin: 0 auto; max-width: 460px; box-shadow: 0 18px 40px -18px rgba(0,0,0,.55); animation: ovse-spent-in .28s cubic-bezier(.2,.8,.2,1); }
-.ovse-spent.is-out { opacity: 0; transform: translateY(calc(8px * var(--ov-move, 1))); transition: opacity .25s ease, transform .25s ease; }
-@keyframes ovse-spent-in { from { opacity: 0; transform: translateY(calc(12px * var(--ov-move, 1))); } }
-/* 4.311.0: the box's row on one line: the modes, one chip that gives way, the road. */
-.ovse-ctxrow { flex-wrap: nowrap; }
-.ovse-ctxrow > .ovse-modes, .ovse-ctxrow > .ovse-road, .ovse-ctxrow > .ovse-cost, .ovse-ctxrow > .ovse-level { flex: none; }
-/* 4.313.0: the approval level chip; on a narrow phone only its glyph. */
-.ovse-level { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; min-width: 34px; padding: 0 11px 0 9px; border-radius: 999px; border: 1px solid var(--ovse-line); background: var(--ovse-card); color: var(--ovse-dim); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
-.ovse-level svg { flex: none; width: 15px; height: 15px; color: var(--ovse-acc2); }
-.ovse-level[data-level="full"] svg, .ovse-level[data-level="approve-for-me"] svg { color: var(--warning-text, var(--warning, #f5a524)); }
-.ovse-level:hover, .ovse-level:focus-visible { color: var(--ovse-fg); border-color: var(--ovse-acc2); }
-@media (max-width: 430px) { .ovse-level { padding: 0; justify-content: center; } .ovse-level span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
-.ovse-ctxrow > .ovse-ctx { flex: 0 1 auto; min-width: 0; }
-.ovse-ctxrow > .ovse-ctxinfo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 480px) { .ovse-ctxrow > .ovse-cost { display: none; } }
-/* 4.420.0 (UI note #639, Codex at 390 px on Codes: the chip said "ov-…" in 42 px): on a narrow phone, while the chip says where
-   it runs, the chosen mode shows its glyph only, so the chip has the room to say ov-node-01. */
-@media (max-width: 430px) { .ovse-ctxrow:has(> .ovse-ctx.has-where:not([hidden])) .ovse-mode[aria-checked="true"] span { display: none; } }
-/* 4.311.0: the hello's card, a row per choice with what it means. */
-.ovse-how.is-list { display: grid; gap: 0; width: min(520px, 100%); box-sizing: border-box; margin: 4px auto 14px; padding: 4px 4px 6px; border: 1px solid var(--ovse-line); border-radius: 18px; background: var(--ovse-card); justify-content: stretch; }
-.ovse-how-h { margin: 8px 12px 4px; font-size: 12px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--ovse-mute); text-align: left; }
-.ovse-how.is-list .ovse-how-c { display: grid; grid-template-columns: 36px minmax(0, 1fr) 16px; align-items: center; gap: 12px; width: 100%; max-width: none; min-height: 62px; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; text-align: left; }
-.ovse-how.is-list .ovse-how-c { position: relative; }
-.ovse-how.is-list .ovse-how-c + .ovse-how-c::before { content: ""; position: absolute; top: 0; left: 58px; right: 12px; height: 1px; background: color-mix(in srgb, var(--ovse-line) 80%, transparent); }
-.ovse-how.is-list .ovse-how-c:hover { background: color-mix(in srgb, var(--ovse-acc) 7%, transparent); }
-.ovse-how-i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: color-mix(in srgb, var(--ovse-acc) 15%, transparent); color: var(--ovse-acc2); }
-.ovse-how.is-list .ovse-how-i .ovse-g { width: 20px; height: 20px; }
-.ovse-how.is-list .ovse-how-t { display: grid; gap: 1px; min-width: 0; }
-.ovse-how.is-list .ovse-how-t b { max-width: none; font-size: 14.5px; }
-.ovse-how-l { font-size: 12.5px; line-height: 1.35; color: var(--ovse-mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.ovse-how.is-list .ovse-how-go { width: 16px; height: 16px; color: var(--ovse-mute); }
-.ovse-how.is-list .ovse-how-c.is-own .ovse-how-i { background: transparent; border: 1px dashed var(--ovse-line); }
-/* 4.310.0: the flash is a card in the theme (it was a white pill): a glyph, the words, a link as a button; errors tinted. */
-.ovse-flash { display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 10px 12px 10px 14px; width: max-content; max-width: min(460px, calc(100% - 32px)); box-sizing: border-box;
-  background: color-mix(in srgb, var(--ovse-bg) 82%, var(--ovse-fg) 18%); color: var(--ovse-fg); border: 1px solid var(--ovse-line); font-weight: 550; line-height: 1.4; cursor: pointer;
-  backdrop-filter: blur(10px); box-shadow: 0 14px 36px rgba(0,0,0,.35); }
-.ovse-flash.is-bad { border-color: color-mix(in srgb, var(--danger, #ef4444) 55%, var(--ovse-line)); background: color-mix(in srgb, var(--ovse-bg) 80%, var(--danger, #ef4444) 20%); }
-.ovse-flash .ovse-flash-g { flex: none; width: 18px; height: 18px; color: var(--ovse-acc2); }
-.ovse-flash.is-bad .ovse-flash-g { color: var(--danger-text, var(--danger, #ef4444)); }
-.ovse-flash-t { min-width: 0; overflow-wrap: anywhere; }
-.ovse-flash-go { flex: none; min-height: 36px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 10px; background: var(--ovse-acc); color: #fff; text-decoration: none; font-weight: 650; }
-.ovse-allow-l { margin: 4px 0 10px; color: var(--ovse-dim); }
-.ovse-gsheet-go { min-height: 44px; flex: none; }
-
-@keyframes ovse-in { from { opacity: 0; transform: translateY(calc(8px * var(--ov-move, 1))); } }
-@keyframes ovse-pop { from { opacity: 0; transform: scale(.94); } }
-@keyframes ovse-shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-@keyframes ovse-beat { 0%, 100% { opacity: .45; transform: scale(.85); } 50% { opacity: 1; transform: scale(1); } }
-@keyframes ovse-caret { 50% { opacity: 0; } }
-@keyframes ovse-float { 50% { transform: translateY(calc(-4px * var(--ov-move, 1))); } }
-.ovse-flash { animation-name: ovse-flash-in; } @keyframes ovse-flash-in { from { opacity: 0; transform: translate(-50%, 10px); } }
-html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse-sheet, html[data-ov-motion="off"] .ovse-veil, html[data-ov-motion="off"] .ovse-flash, html[data-ov-motion="off"] .ovse-spent { animation: none !important; transition: none !important; }
-.ovse-chg b { font-weight: 700; color: var(--ovse-fg); } .ovse-chg span { margin-left: -4px; }
-@media (max-width: 899px) { .ovse-chg span { display: none; } .ovse-chg { padding: 0 10px; } }
-`;
-        const st = document.createElement('style'); st.id = 'ovse-styles'; st.textContent = css; document.head.appendChild(st);
-    }
+    function styles() { cssLink('ovse-styles', 'ov-session.css', CSS_REV['ov-session.css']); }
 
     root.OpenVibeSession = { mount, card, version: 1 };
 })(typeof window !== 'undefined' ? window : globalThis);

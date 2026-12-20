@@ -56,6 +56,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-trending.css': '0a533460e613' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OVTrending) return;
     const API = root.OV_TRENDING_API || 'https://openvibe.network/api/frame';
     const DIVE = root.OV_DEEP_DIVE_URL || 'https://openvibe.exchange/deep-dive';
@@ -92,53 +107,7 @@
         if (m === 'off') return 'off';
         return m === 'calm' || m === 'reduced' ? 'calm' : 'full';
     };
-    const css = () => {
-        if (document.getElementById('ov-trending-css')) return;
-        const st = document.createElement('style');
-        st.id = 'ov-trending-css';
-        st.textContent = '.ovt-ghost{position:absolute;z-index:1;pointer-events:none;overflow:hidden;display:flex;align-items:center;white-space:nowrap;box-sizing:border-box;contain:layout paint}'
-            + '.ovt-ghost[hidden]{display:none}'
-            + '.ovt-line{position:absolute;left:0;right:0;top:0;height:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:transform var(--ovt-dur,.55s) cubic-bezier(.2,.8,.2,1),opacity var(--ovt-dur,.55s) ease}'
-            // One line at a time (4.450.0, UI note #1260: under Calm the lines move a third as far, so the two crossed while
-            // both faded): the old line leaves in the first half, the next one starts once it has gone.
-            + '.ovt-line.is-out{transform:translateY(calc(-110% * var(--ov-move,1)));opacity:0;transition-duration:calc(var(--ovt-dur,.55s) * .5)}'
-            + '.ovt-line.is-next{transition-delay:calc(var(--ovt-dur,.55s) * .45)}'
-            + '.ovt-line.is-in{transform:translateY(calc(110% * var(--ov-move,1)));opacity:0}'
-            + '.ovt-ghost{opacity:.62}.ovt-pre{opacity:.8}.ovt-term{position:relative;font-weight:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis}.ovt-term::after{content:attr(data-t);position:absolute;left:0;top:0;line-height:normal;white-space:nowrap;color:var(--ovk-accent,var(--accent,#7aa2ff));pointer-events:none;opacity:0;animation:ovt-shine 1.6s ease-out .15s 1 both}'
-            + '.ovt-tab{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:.72em;padding:1px 6px;border:1px solid currentColor;border-radius:6px;opacity:.55;font-weight:600}'
-            + '@keyframes ovt-shine{from{opacity:1}to{opacity:0}}'
-            + '.ovt-tab{opacity:.8}'
-            // 4.391.0 (the owner's shot, 12-10: "ugly/weird border on this arrow … happens in other places too"): the hint
-            // took the field's line height inside a ghost that clips, so it drew as a tall box with only its two side
-            // borders. Now a small keycap of its own: fixed height, centred, a soft edge and fill.
-            + '.ovt-tab{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:1.65em;max-height:calc(100% - 4px);min-width:1.9em;right:2px;padding:0 6px;line-height:1;border:1px solid color-mix(in srgb,currentColor 38%,transparent);border-radius:7px;background:color-mix(in srgb,currentColor 9%,transparent);opacity:.75}'
-            + '.ovt-tab svg{display:block;vertical-align:0!important}'
-            + 'html[data-ov-motion="off"] .ovt-line{transition:none}html[data-ov-motion="off"] .ovt-term::after{animation:none;display:none}'
-            // 4.317.0 (the owner's phone, 11-18: "Deep dive the be…", "animate to see full"): a line longer than its box rests,
-            // slides to show its end, rests, and only then makes way for the next (fitLine); Off keeps the ellipsis.
-            + '.ovt-run{display:inline-block;white-space:nowrap}'
-            + '.ovt-line.is-long{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}'
-            + 'html[data-ov-motion="off"] .ovt-line.is-long{text-overflow:ellipsis;-webkit-mask-image:none;mask-image:none}html[data-ov-motion="off"] .ovt-line.is-long .ovt-run{display:inline;animation:none}'
-            + '.ovt-chips{position:fixed;z-index:9000;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px;box-sizing:border-box;border-radius:14px;'
-            + 'background:var(--ovk-panel,var(--panel,Canvas));color:var(--ovk-text,var(--text,CanvasText));border:1px solid var(--ovk-line,var(--line,rgba(127,127,127,.3)));'
-            + 'box-shadow:0 12px 32px rgba(0,0,0,.28);transform-origin:top center;animation:ovt-pop .22s cubic-bezier(.2,.8,.2,1) both}'
-            + '.ovt-chips-head{flex:1 0 100%;font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6;padding:0 2px 2px}'
-            + '.ovt-chip{appearance:none;font:inherit;font-size:.9rem;line-height:1.2;min-height:40px;padding:8px 14px;border-radius:999px;color:inherit;cursor:pointer;max-width:100%;'
-            + 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--ovk-line,rgba(127,127,127,.35));'
-            + 'background:color-mix(in srgb,var(--ovk-accent,var(--accent,#7aa2ff)) 8%,transparent);'
-            + 'animation:ovt-chip .32s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--ovt-n,0) * 40ms);transition:background .15s,border-color .15s,transform .15s}'
-            + '.ovt-chip:hover,.ovt-chip:focus-visible{background:color-mix(in srgb,var(--ovk-accent,var(--accent,#7aa2ff)) 20%,transparent);border-color:var(--ovk-accent,var(--accent,#7aa2ff));outline:none}'
-            + '.ovt-chip:active{transform:scale(.97)}'
-            + '.ovt-dive{display:grid !important;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 10px;width:100%;border-radius:12px !important;text-align:left;text-decoration:none;white-space:normal !important}'
-            + '.ovt-dive b{grid-row:span 2;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;color:var(--ovk-accent,var(--accent,#7aa2ff));background:color-mix(in srgb,var(--ovk-accent,var(--accent,#7aa2ff)) 16%,transparent);font-size:1rem}'
-            + '.ovt-dive span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}'
-            + '.ovt-dive small{opacity:.7;font-size:.76rem}'
-            + '@media (pointer:coarse){.ovt-chip{min-height:44px}}'
-            + '@keyframes ovt-pop{from{opacity:0;transform:translateY(calc(-6px * var(--ov-move,1))) scale(.98)}}'
-            + '@keyframes ovt-chip{from{opacity:0;transform:translateY(calc(4px * var(--ov-move,1)))}}'
-            + 'html[data-ov-motion="off"] .ovt-chips,html[data-ov-motion="off"] .ovt-chip{animation:none}';
-        document.head.appendChild(st);
-    };
+    const css = () => { cssLink('ov-trending-css', 'ov-trending.css', CSS_REV['ov-trending.css']); };
 
     function load() {
         if (list) return Promise.resolve(list);

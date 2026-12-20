@@ -505,6 +505,28 @@ const USER = { id: 7, username: 'vibe', display_name: 'Vibe', avatar_url: null, 
         await navbar.refreshAuth();
         assert.strictEqual(calls.filter(c => c.navigation).length, 1, 'stored guest + an OpenVibe referrer: one silent round trip');
     }
+    // ── 13. An older session reply never overwrites a newer account switch ──
+    {
+        const OLD = { id: 1, username: 'old', display_name: 'Old', subject: 'usr_00000000000000000000000001' };
+        const NEW = { id: 2, username: 'new', display_name: 'New', subject: 'usr_00000000000000000000000002' };
+        let releaseOld;
+        const { navbar } = loadNavbar({
+            hostname: 'openvibe.network',
+            fetch: (url) => (/\/api\/auth\/me$/.test(String(url))
+                ? new Promise((resolve) => { releaseOld = () => resolve(jsonResponse(200, { user: OLD })); })
+                : Promise.resolve(jsonResponse(404, {}))),
+        });
+        navbar.init({ service: 'site', auth: 'external', apiBase: 'https://openvibe.network', token: 'old-token' });
+        const pending = navbar.refreshAuth();
+        navbar.setUser(NEW, 'new-token');
+        releaseOld();
+        const returned = await pending;
+        assert.strictEqual(navbar.session.user.username, 'new', 'the newer account stays after the old session reply');
+        assert.strictEqual(navbar.session.token, 'new-token', 'the old reply cannot restore the old token');
+        assert.strictEqual(returned && returned.username, 'new', 'the refresh resolves to the newer account');
+        assert.ok(navbar.getElement().innerHTML.includes('New') && !navbar.getElement().innerHTML.includes('>Old<'), 'the bar keeps the newer name');
+        assert.strictEqual(navbar.session.user.subject, NEW.subject, 'and keeps the newer subject for subject-addressed links');
+    }
     console.log('navbar-auth: all tests passed');
 })().catch((err) => {
     console.error(err);

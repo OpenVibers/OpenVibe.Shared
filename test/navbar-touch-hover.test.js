@@ -9,8 +9,8 @@ const path = require('path');
 
 const hoverOnly = (src) => [...src.matchAll(/@media \(hover: hover\) \{([^\n]*)\}/g)].map((m) => m[1]).join('\n');
 const outsideOf = (src) => src.replace(/@media \(hover: hover\) \{[^\n]*\}/g, '');
-const nav = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
-const menu = fs.readFileSync(path.join(__dirname, '..', 'search.js'), 'utf8');
+const nav = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
+const menu = fs.readFileSync(path.join(__dirname, '..', 'search.css'), 'utf8');
 
 assert.ok(/\.ovs-item a:hover, \.ovs-chip:hover, \.ovs-tile:hover/.test(hoverOnly(menu)), 'menu rows, chips and tiles light on hover only where hover exists');
 assert.ok(!/\.ovs-(item a|chip|tile|tab|x):hover/.test(outsideOf(menu)), 'no menu hover rule outside (hover: hover)');

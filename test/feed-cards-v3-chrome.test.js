@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The feed, polished (4.456.0; the owner's shot of Live's "On OpenVibe now", 12-16). In real Chrome, with navbar.js:
 //   - "instead of this tiny icon use the actual branding from the site it came from, short or long name format depending
 //     on space": a card's site is its brand (the mark and OpenVibe.Community, or Community where the card is narrow); a
@@ -54,6 +55,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>OpenVibeHome.feed(document.getElementById('feed'), { frameBase: '/api/v1', glimpse: 8, siteLines: false, masonry: 300, token: 'tok_test', user: { id: 1, username: 'me' } });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css|woff2))$/.exec(u.pathname);
@@ -79,17 +81,33 @@ const server = http.createServer((req, res) => {
             const chip = post.querySelector('.ovfd-who small .ov-site-chip.is-badge');
             const shown = (el) => el && getComputedStyle(el).display !== 'none';
             const deal = document.querySelector('.ovfd-k-deal');
-            const title = deal && deal.querySelector('.ovfd-brand-title');
+            const title = deal && deal.querySelector('.ovfd-who small .ov-site-chip');
+            const line = deal && deal.querySelector('.ovfd-who small');
+            const order = line ? [...line.querySelectorAll('.ov-site-chip, time.ovh-ago, .ovfd-line')].map((x) => x.matches('time') ? 'time' : x.matches('.ovfd-line') ? 'line' : 'site') : [];
+            const t = line && line.querySelector('time.ovh-ago');
             return { chip: !!chip, long: chip && chip.querySelector('.ovsc-long').textContent, short: chip && chip.querySelector('.ovsc-short').textContent,
                 oneShown: chip && [chip.querySelector('.ovsc-long'), chip.querySelector('.ovsc-short')].filter(shown).length, mark: !!(chip && chip.querySelector('.ov-mark')),
-                siteTitle: title && title.textContent.replace(/\\s+/g, ''), siteTitleMark: !!(title && title.querySelector('.ov-mark')) };
+                siteTitle: title && title.textContent.replace(/\\s+/g, ''), siteTitleMark: !!(title && title.querySelector('.ov-mark')),
+                head: deal && deal.querySelector('.ovfd-who > b') && deal.querySelector('.ovfd-who > b').textContent, twice: deal ? [...deal.querySelectorAll('.ovfd-title')].length : -1,
+                order, timeTip: !!(t && t.getAttribute('data-ov-tip') && t.dateTime) };
         })())`));
         assert.ok(brand.chip, "a person's card says its site as the site's brand");
         assert.deepStrictEqual([brand.long, brand.short], ['OpenVibe.Community', 'Community'], 'the long name and the short one');
         assert.strictEqual(brand.oneShown, 1, 'one of them shows, by the room the card has');
         assert.ok(brand.mark, "with the site's mark");
-        assert.ok(/^OpenVibe\.DealsDeals$/.test(brand.siteTitle || ''), `a site's own card is named by its brand: ${brand.siteTitle}`);
+        // 4.47x (the owner, 12-19: "OpenVibe.Deals is the first text … it should probably be the second text and should be
+        // consistent"): a site's own card says what it is first, then its site, then the time (live, with the whole moment
+        // as its tooltip), then the site's live line; the headline is not said twice.
+        assert.strictEqual(brand.head, '120 new deals this hour', `a site's own card leads with its headline: ${brand.head}`);
+        assert.strictEqual(brand.twice, 0, 'and does not repeat it under the head');
+        assert.ok(/^OpenVibe\.DealsDeals$/.test(brand.siteTitle || ''), `its second line starts with the site's brand: ${brand.siteTitle}`);
         assert.strictEqual(brand.siteTitleMark, false, 'without a second mark beside its face');
+        assert.deepStrictEqual(brand.order.filter((x, i, a) => a.indexOf(x) === i).slice(0, 2), ['site', 'time'], `the site, then the time: ${brand.order}`);
+        assert.ok(brand.timeTip, 'the time is a <time> with the whole moment as its tooltip');
+        // ("Make timestamp update live"): the page keeps every card's time true; coming back to the tab refreshes them at once.
+        const ticked = await p.evaluate(`(() => { const t = document.querySelector('.ovfd-k-deal time.ovh-ago'); t.dateTime = new Date(Date.now() - 5 * 60e3 - 5e3).toISOString();
+            document.dispatchEvent(new Event('visibilitychange')); return t.textContent; })()`);
+        assert.strictEqual(ticked, '5 min ago', `a card's time moves on by itself: ${ticked}`);
 
         // 2. The row under every card, a run's included.
         const rows = JSON.parse(await p.evaluate(`JSON.stringify([...document.querySelectorAll('.ovfd-list > *')].map((card) => {

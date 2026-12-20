@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The inline Community thread's composer (openvibe-shared 4.215.0, thread.renderThread + ov-thread.js): the
 // server-drawn comment form still posts without script; with the script it becomes the shared composer v2
 // (form.ovc-v2[data-preset=comment]) in place, keeps the action and the reply's parent_id, and sends the words
@@ -20,6 +21,7 @@ const answer = {
 const HTML = thread.renderThread({ answer, base: '/p/x', post: '/p/x/comments', remove: '/p/x/comments/remove', signedIn: true, attachmentsAllowed: true, replyId: 1 });
 let posted = null, postedRaw = '';
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (req.method === 'POST' && u.pathname === '/p/x/comments') {
         let body = '';

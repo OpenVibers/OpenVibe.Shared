@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // OpenVibeSession (ov-session.js, 4.265.0; plan §AD.8, the owner: "a complete rethink and redesign … way smarter,
 // intelligent type system sessions, kind of like Claude Code … but way better") in a real headless Chrome, over a local
 // Frame: a coding session drawn as a harness draws it (thinking folded, the tools it used grouped, the files it changed
@@ -64,6 +65,7 @@ window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: loca
   onEvent: (t, d) => window.__events.push(t) });
 </script></body></html>`;
 const server = http.createServer(async (req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const p = u.pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }

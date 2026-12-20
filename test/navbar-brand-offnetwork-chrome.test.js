@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A site served from an address the navbar does not know (localhost, a preview, a test) is named for its service
 // (4.348.0): the blog reads OpenVibe.Blog, not OpenVibe.Network (the owner, 11-29: "why does it show Network in the
 // navbar rather than the correct website"). A service with no one-word id still falls back to the network.
@@ -17,6 +18,7 @@ const page = (service) => `<!doctype html><html lang="en"><head><meta charset="u
 <script src="/shared/navbar.js"></script></head><body><div id="navbar-mount"></div>
 <script>OpenVibeNavbar.init({ service: ${JSON.stringify(service)}, user: null, links: [{ label: 'Home', href: '/' }], countViews: false, notifications: false, wallet: false, messages: false });</script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname.startsWith('/p/')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(decodeURIComponent(u.pathname.slice(3)))); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css))$/.exec(u.pathname);

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // A composer's Emoji and GIF panels stay on screen (4.384.0; Codex 12-09 on openvibe.community: the reply box sat high in
 // a long server form, the Emoji panel opened above the form with its top at y -28 and its first row behind the site bar).
 // In a real headless Chrome:
@@ -14,6 +15,7 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('composer-panel-fits-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/ov-composer.js' || u === '/ov-window.js' || u === '/ov-emotes.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' });

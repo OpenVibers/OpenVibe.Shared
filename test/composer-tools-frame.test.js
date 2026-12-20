@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The composer's Tools go through the Frame by default (4.284.0; 11-16: "Failed to fetch" on openvibe.live, whose CSP
 // does not allow openvibe.tools but, like every site's, allows openvibe.network): search, popular, a tool, its schema and
 // a run are asked at https://openvibe.network/api/frame/tools…; a page that names Tools (data-ovc-tools or OV_TOOLS_URL)
@@ -20,6 +21,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <script src="/ov-composer.js"></script></head><body><div id="host"></div>
 <script>window.c = OpenVibeComposer.mount(document.getElementById('host'), { preset: 'chat', id: 'c1' });</script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     const m = /^\/([a-z0-9-]+\.js)$/.exec(req.url);
     if (m && fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, m[1]))); }

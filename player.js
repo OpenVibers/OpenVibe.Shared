@@ -57,6 +57,66 @@
     const SPEEDS = [1, 1.25, 1.5, 2, 0.5, 0.75];
     const VOLUME_KEY = 'ov-player-volume';
     const DESCRIPTIONS_KEY = 'ov-player-descriptions';
+    const CAPTION_LANG_KEY = 'ov-player-caption-lang';
+
+
+    /** Where to step a stalled video to: forward by `step` inside the buffered range it is in (keeping 0.3 s of buffer),
+     *  or to the start of the next range when it sits in a gap just before one. Null when there is nothing to step to. */
+    function stallTarget(buffered, t, step) {
+        if (!buffered) return null;
+        for (let k = 0; k < buffered.length; k++) {
+            const a = buffered.start(k), b = buffered.end(k);
+            if (a <= t + 0.05 && b > t) return b - t > step + 0.3 ? t + step : null;
+            if (a > t && a - t < 10) return a + 0.05;
+        }
+        return null;
+    }
+
+    /** The stalled-video guard (4.466.0): when the video should be moving, is not, and the buffer runs on past it, step
+     *  over the spot, a little further each time (0.25, 1, 2, 4, 8 s), then leave it to the browser. Its own steps never
+     *  count as progress (the dot's review, 12-18: they reset the budget, 14 seeks in a fixture); a seek someone else
+     *  makes starts a fresh budget; it never steps past the end of a #t=a,b clip or of the video. */
+    const STALL_STEPS = [0.25, 1, 2, 4, 8];
+    function stallGuard(video, now = () => Date.now()) {
+        let at = -1, since = 0, nudges = 0, target = -1, ours = false;
+        const sourceOf = () => String(video.currentSrc || video.src || '');
+        let source = sourceOf();
+        const restart = () => { at = -1; since = 0; nudges = 0; target = -1; ours = false; };
+        const syncSource = () => {
+            const next = sourceOf();
+            // currentSrc can briefly be empty at 'emptied'. Only a different URL gets a new recovery budget.
+            if (next && next !== source) { source = next; restart(); }
+        };
+        const endOf = () => {
+            const fragment = source.split('#', 2)[1] || '';
+            const m = /(?:^|&)t=[^,&]*,([\d.]+)/.exec(fragment);
+            const clip = m ? parseFloat(m[1]) : Infinity;
+            return Math.min(Number.isFinite(clip) ? clip : Infinity, Number.isFinite(video.duration) ? video.duration : Infinity);
+        };
+        return {
+            /** A 'seeking' event: ours is expected; anyone else's (a person on the bar, a chapter link) starts over. */
+            seeking() { syncSource(); if (ours) { ours = false; return; } restart(); },
+            reset() { syncSource(); at = -1; since = 0; },
+            tick() {
+                syncSource();
+                if (video.paused || video.ended || video.seeking) { at = -1; since = 0; return false; }
+                ours = false;
+                const t = video.currentTime;
+                if (t !== at) {
+                    // Progress is playback past the last step, never the step itself.
+                    if (at >= 0 && t > at && (target < 0 || t > target + 0.5)) { nudges = 0; target = -1; }
+                    at = t; since = now();
+                    return false;
+                }
+                if (!since || now() - since < 2500 || nudges >= STALL_STEPS.length) return false;
+                const to = stallTarget(video.buffered, t, STALL_STEPS[nudges]);
+                if (to == null || to >= endOf() - 0.1) return false;
+                nudges += 1; since = now(); target = to; ours = true;
+                try { video.currentTime = to; } catch { ours = false; }
+                return true;
+            },
+        };
+    }
 
     function fmt(s) {
         if (!Number.isFinite(s) || s < 0) s = 0;
@@ -75,6 +135,27 @@
     }
     function storeDescriptions(on) {
         try { localStorage.setItem(DESCRIPTIONS_KEY, on ? 'on' : 'off'); } catch { /* private window */ }
+    }
+    function captionLangStored() {
+        try {
+            const raw = localStorage.getItem(CAPTION_LANG_KEY);
+            if (!raw) return null;
+            if (raw === 'off') return { off: true };
+            if (raw[0] === '{') { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : null; }
+            return { lang: raw }; // legacy plain-language value
+        } catch { return null; }
+    }
+    function storeCaptionLang(v) {
+        try { localStorage.setItem(CAPTION_LANG_KEY, typeof v === 'string' ? v : JSON.stringify(v)); } catch { /* private window */ }
+    }
+    function captionLangName(lang) {
+        if (typeof lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(lang)) return lang || '';
+        try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) || lang; } catch { return lang; }
+    }
+    function captionLabel(track) {
+        if (track.label) return track.label;
+        const named = captionLangName(track.language);
+        return named || track.language || 'Captions';
     }
     function el(tag, cls, attrs) {
         const e = document.createElement(tag);
@@ -97,7 +178,11 @@
             return ok;
         } catch { return false; }
     }
-    const captionTrack = (video) => Array.from(video.textTracks || []).find((t) => t.kind === 'captions' || t.kind === 'subtitles') || null;
+    const captionTracks = (video) => Array.from(video.textTracks || []).filter((t) => t.kind === 'captions' || t.kind === 'subtitles');
+    const captionTrack = (video) => {
+        const tracks = captionTracks(video);
+        return tracks.find((t) => t.mode === 'showing') || tracks[0] || null;
+    };
     const descriptionTrack = (video) => Array.from(video.textTracks || []).find((t) => t.kind === 'descriptions') || null;
     const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
 
@@ -231,7 +316,8 @@
             if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = url;
             return null;
         }
-        const hls = new Hls({ ...options, ...policy.hls, autoStartLoad: policy.preload === 'auto' });
+        const { gapRetryMs = 1500, ...hlsOptions } = options;
+        const hls = new Hls({ ...hlsOptions, ...policy.hls, autoStartLoad: policy.preload === 'auto' });
         let loading = policy.preload === 'auto';
         const start = () => { if (!loading) { loading = true; hls.startLoad(); } };
         const update = () => {
@@ -248,8 +334,49 @@
             power = battery = b; update();
             b.addEventListener('levelchange', update); b.addEventListener('chargingchange', update);
         }).catch(() => {});
+        // Fatal-error recovery (continuity): a dropped part or network change must not
+        // end the broadcast in the player. Before the manifest parses, startLoad()
+        // alone never re-requests it, so the manifest itself is retried via
+        // loadSource; after that, network fatals reload with backoff and one media
+        // fatal recovers in place. Budgets are CONSECUTIVE failures: only actual
+        // playback ('playing') refunds them -- a fragment that downloads but never
+        // decodes must not reset the budget forever. Exhaustion destroys and
+        // surfaces through the error card, whose retry rebuilds this attachment.
+        const MAX_MANIFEST_RETRIES = 4, MAX_NET_RETRIES = 5;
+        let manifestRetries = 0, netRetries = 0, mediaRetries = 0, netTimer = null, manifestParsed = false;
+        const backoff = (n) => Math.min(8000, gapRetryMs * Math.pow(2, Math.min(3, n)));
+        const terminal = () => {
+            hls.destroy();
+            try { video.dispatchEvent(new window.Event('error')); } catch { /* no enhance card watching */ }
+        };
+        hls.on(Hls.Events.ERROR, (_evt, data) => {
+            if (!data || !data.fatal || disposed) return;
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                if (netTimer) return;
+                if (!manifestParsed) {
+                    if (manifestRetries++ >= MAX_MANIFEST_RETRIES) { terminal(); return; }
+                    netTimer = setTimeout(() => { netTimer = null; if (!disposed) hls.loadSource(url); }, backoff(manifestRetries - 1));
+                } else {
+                    if (netRetries++ >= MAX_NET_RETRIES) { terminal(); return; }
+                    netTimer = setTimeout(() => { netTimer = null; if (!disposed) hls.startLoad(); }, backoff(netRetries - 1));
+                }
+            } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 1) {
+                hls.recoverMediaError();
+            } else {
+                terminal();
+            }
+        });
+        hls.on(Hls.Events.MANIFEST_PARSED, () => { manifestParsed = true; });
+        const resetRetries = () => { manifestRetries = 0; netRetries = 0; mediaRetries = 0; };
+        video.addEventListener('playing', resetRetries);
+        // The error card's retry rebuilds the whole attachment: a destroyed
+        // instance cannot be revived by loadSource alone.
+        video._ovHlsRetry = () => {
+            try { hls.destroy(); } catch { /* already gone */ }
+            attachHls(video, Hls, url, options);
+        };
         hls.on(Hls.Events.DESTROYING, () => {
-            disposed = true; video.removeEventListener('play', start);
+            disposed = true; if (netTimer) { clearTimeout(netTimer); netTimer = null; } video.removeEventListener('play', start); video.removeEventListener('playing', resetRetries);
             if (nav.connection && nav.connection.removeEventListener) nav.connection.removeEventListener('change', update);
             if (power) { power.removeEventListener('levelchange', update); power.removeEventListener('chargingchange', update); }
         });
@@ -358,15 +485,63 @@
         root.insertBefore(placeholder, video);
         root.insertBefore(posterLayer, video);
         root.insertBefore(audioLayer, video);
-        const shown = () => root.classList.add('has-frame');
-        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(shown);
-        else if (video.readyState >= 2) shown();
-        else video.addEventListener('loadeddata', shown, { once: true });
-        video.addEventListener('emptied', () => {
-            root.classList.remove('has-frame');
+        // A real held frame (continuity): emptied clears the decoded picture, so a
+        // CSS flag alone would show a black box after a source replacement. Capture
+        // the last decoded frame (throttled, size-capped; a cross-origin taint just
+        // skips) and hold it on the poster layer across the gap; with no capturable
+        // frame the placeholder fallback stands instead.
+        let frameUrl = null, lastCapture = -10, captureAt = null, heldPoster = null;
+        const captureFrame = () => {
+            try {
+                if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+                const scale = Math.min(1, 640 / video.videoWidth);
+                const c = document.createElement('canvas');
+                c.width = Math.max(1, Math.round(video.videoWidth * scale));
+                c.height = Math.max(1, Math.round(video.videoHeight * scale));
+                c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+                frameUrl = c.toDataURL('image/jpeg', 0.8);
+                captureAt = video.currentTime || 0;
+            } catch { frameUrl = null; captureAt = null; }
+        };
+        const releaseHeldFrame = () => {
+            if (!heldPoster) return;
+            posterLayer.style.backgroundImage = heldPoster.bg;
+            if (!heldPoster.cls) root.classList.remove('has-poster');
+            heldPoster = null;
+        };
+        const holdFrame = () => {
+            captureFrame();
+            if (!frameUrl) { root.classList.remove('has-frame'); return; }
+            heldPoster = { bg: posterLayer.style.backgroundImage || '', cls: root.classList.contains('has-poster') };
+            posterLayer.style.backgroundImage = `url("${frameUrl}")`;
+            root.classList.add('has-poster');
+        };
+        const shown = () => { releaseHeldFrame(); root.classList.add('has-frame'); };
+        const armShown = () => {
             if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(shown);
+            else if (video.readyState >= 2) shown();
             else video.addEventListener('loadeddata', shown, { once: true });
+        };
+        armShown();
+        video.addEventListener('emptied', () => {
+            if (gapHoldWanted()) holdFrame();
+            else root.classList.remove('has-frame');
+            armShown();
         });
+        video.addEventListener('timeupdate', () => {
+            if ((video.currentTime || 0) - lastCapture >= 1) { lastCapture = video.currentTime || 0; captureFrame(); }
+        });
+        video.addEventListener('pause', () => captureFrame());
+        // A new source (or a backward seek) invalidates the captured frame: it
+        // belongs to the previous source/position and must never pose as this one.
+        const dropCapturedFrame = () => { frameUrl = null; captureAt = null; lastCapture = -10; releaseHeldFrame(); };
+        // Chromium fires emptied BEFORE loadstart on a source switch: emptied may
+        // hold the old source's frame, and loadstart (the new source definitively
+        // has no decoded frame yet) must then clear the frame state entirely or
+        // the player sits blank -- has-frame with nothing decoded, poster and
+        // placeholder both hidden -- while the next source loads.
+        video.addEventListener('loadstart', () => { dropCapturedFrame(); root.classList.remove('has-frame'); });
+        video.addEventListener('seeking', () => { if (captureAt != null && (video.currentTime || 0) < captureAt) dropCapturedFrame(); });
 
         // ── Build ────────────────────────────────────────────
         const big = button('ov-player-big', 'Play', ICON.play);
@@ -478,9 +653,96 @@
             volSlider.value = String(v);
             volSlider.style.setProperty('--ovp-fill', `${v * 100}%`);
         }
+        // Caption language (media-brain): with several caption tracks (source +
+        // translations), CC opens a small sheet instead of a blind toggle; the
+        // choice is remembered per viewer and applied to every player.
+        let capMenu = null;
+        let captionUserPicked = false; // once the viewer chooses in THIS player, saved prefs never override
+        function applyCaptionPreference() {
+            if (captionUserPicked) return;
+            // An attached overlay owns caption state (it hides/shows tracks itself):
+            // restoring the saved language here would turn captions back on after
+            // the overlay hid them — duplicate captions, or text left visible after Off.
+            if (ccBtn.hasAttribute('data-ov-caption-options')) return;
+            const pref = captionLangStored();
+            if (!pref) return;
+            const tracks = captionTracks(video);
+            if (!tracks.length) return;
+            if (pref.off) { for (const t of tracks) t.mode = 'hidden'; return; }
+            const langEq = (t) => pref.lang && t.language && t.language.toLowerCase() === String(pref.lang).toLowerCase();
+            const labelEq = (t) => pref.label && t.label && t.label.toLowerCase() === String(pref.label).toLowerCase();
+            const match = tracks.find((t) => langEq(t) && labelEq(t))
+                || tracks.find((t) => langEq(t))
+                || tracks.find((t) => labelEq(t))
+                || tracks.find((t) => pref.lang && t.label && t.label.toLowerCase() === String(pref.lang).toLowerCase())
+                || null;
+            if (!match) return;
+            for (const t of tracks) t.mode = t === match ? 'showing' : 'hidden';
+        }
+        function closeCaptionMenu() {
+            if (capMenu) { capMenu.remove(); capMenu = null; }
+            ccBtn.setAttribute('aria-expanded', 'false');
+        }
+        function openCaptionMenu() {
+            closeCaptionMenu();
+            const tracks = captionTracks(video);
+            capMenu = el('div', 'ov-player-capmenu', { role: 'menu', 'aria-label': 'Caption language' });
+            const item = (label, active, pick) => {
+                const b = el('button', 'ov-player-capitem', { type: 'button', role: 'menuitemradio', 'aria-checked': active ? 'true' : 'false' });
+                const check = el('span', 'ov-player-capcheck'); check.textContent = active ? '\u2713' : '';
+                const text = el('span'); text.textContent = label;
+                b.append(check, text);
+                b.addEventListener('click', () => { pick(); closeCaptionMenu(); paintCaptions(); ccBtn.focus(); });
+                return b;
+            };
+            const showing = tracks.find((t) => t.mode === 'showing') || null;
+            capMenu.appendChild(item('Off', !showing, () => { captionUserPicked = true; for (const t of tracks) t.mode = 'hidden'; storeCaptionLang('off'); }));
+            for (const t of tracks) {
+                capMenu.appendChild(item(captionLabel(t), t === showing, () => {
+                    captionUserPicked = true;
+                    for (const o of tracks) o.mode = o === t ? 'showing' : 'hidden';
+                    storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
+                }));
+            }
+            capMenu.appendChild(item('Close', false, () => {}));
+            root.appendChild(capMenu);
+            ccBtn.setAttribute('aria-expanded', 'true');
+            // Short player: above the controls there is not room for one full
+            // option, so anchor from the top instead of squeezing (390x78 left a
+            // 12px menu). The list scrolls; one option is always readable.
+            const rootH = root.clientHeight || 0;
+            if (rootH && rootH < 200) {
+                capMenu.style.bottom = 'auto';
+                capMenu.style.top = '8px';
+                capMenu.style.maxHeight = `${Math.max(52, rootH - 16)}px`;
+            }
+            const focusTarget = capMenu.querySelector('.ov-player-capitem[aria-checked="true"]') || capMenu.querySelector('.ov-player-capitem');
+            if (focusTarget) focusTarget.focus();
+        }
+        function hideNativeCaptionTracks() {
+            for (const t of captionTracks(video)) if (t.mode === 'showing') t.mode = 'hidden';
+        }
+        // The overlay's takeover is an attribute appearing on CC — with
+        // pre-supplied tracks no track-change event follows, so watch for the
+        // handoff itself and hide native cues the moment ownership changes
+        // (real Chrome kept showing the saved native track under an Off overlay).
+        const CaptionMO = typeof window !== 'undefined' ? window.MutationObserver : null;
+        if (CaptionMO) {
+            const captionOwnerObserver = new CaptionMO(() => {
+                if (!video.isConnected) { captionOwnerObserver.disconnect(); return; }
+                if (ccBtn.hasAttribute('data-ov-caption-options')) hideNativeCaptionTracks();
+            });
+            captionOwnerObserver.observe(ccBtn, { attributes: true, attributeFilter: ['data-ov-caption-options'] });
+        }
         function paintCaptions() {
             const t = captionTrack(video);
-            ccBtn.hidden = !t;
+            ccBtn.hidden = !captionTracks(video).length;
+            if (ccBtn.hasAttribute('data-ov-caption-options')) {
+                // The overlay owns captions: native cues must not render alongside
+                // its own box (cues stay readable through the DOM for the overlay).
+                hideNativeCaptionTracks();
+                return;
+            }
             ccBtn.classList.toggle('is-on', !!t && t.mode === 'showing');
             ccBtn.setAttribute('aria-pressed', t && t.mode === 'showing' ? 'true' : 'false');
         }
@@ -587,7 +849,17 @@
             toggleMute() { pageMuted = false; if (video.muted && video.volume === 0) video.volume = 0.5; video.muted = !video.muted; store(video); },
             /** Sound on, at the remembered level (full when that was zero). */
             unmute() { pageMuted = false; if (video.volume === 0) video.volume = 1; video.muted = false; store(video); show(ICON.volume, `${Math.round(video.volume * 100)}%`); },
-            toggleCaptions() { const t = captionTrack(video); if (t) { t.mode = t.mode === 'showing' ? 'hidden' : 'showing'; paintCaptions(); } },
+            toggleCaptions() {
+                const tracks = captionTracks(video);
+                if (tracks.length > 1) { if (capMenu) closeCaptionMenu(); else openCaptionMenu(); return; }
+                const t = tracks[0]; if (t) {
+                    captionUserPicked = true;
+                    t.mode = t.mode === 'showing' ? 'hidden' : 'showing';
+                    if (t.mode === 'showing') storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
+                    else storeCaptionLang('off');
+                    paintCaptions();
+                }
+            },
             /** Turn the descriptions track on or off, remember the choice, and stop talking when it goes off. */
             toggleDescriptions() {
                 const t = descriptionTrack(video);
@@ -696,11 +968,30 @@
         root.addEventListener('focusin', () => { current = api; });
         root.addEventListener('pointermove', wake);
         root.addEventListener('focusin', wake);
+        // Tap-away dismisses the caption menu (on a short player the menu covers
+        // the CC button, and touch has no Escape).
+        root.addEventListener('pointerdown', (e) => {
+            if (!capMenu || !e.target || capMenu.contains(e.target)) return;
+            if (e.target === ccBtn || ccBtn.contains(e.target)) return; // CC's own click toggles it
+            closeCaptionMenu();
+        });
         root.addEventListener('keydown', (e) => {
             if (e.altKey || e.ctrlKey || e.metaKey) return;
             const tag = e.target && e.target.tagName;
             if (tag === 'INPUT' && e.target !== volSlider) return;
             const k = e.key;
+            // Inside the caption menu the arrows move through it (not volume), and Escape returns focus to CC.
+            if (capMenu && e.target && capMenu.contains && capMenu.contains(e.target)) {
+                const items = Array.from(capMenu.querySelectorAll('.ov-player-capitem'));
+                const idx = items.indexOf(e.target);
+                if (k === 'ArrowDown' || k === 'ArrowUp') {
+                    const next = items[(idx + (k === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+                    if (next) next.focus();
+                    e.preventDefault(); wake(); return;
+                }
+                if (k === 'Escape') { closeCaptionMenu(); ccBtn.focus(); e.preventDefault(); wake(); return; }
+                if (k === 'Tab') closeCaptionMenu();
+            }
             const onSlider = e.target === volSlider;
             let handled = true;
             if (k === ' ' || k === 'k' || k === 'K') { if (tag === 'BUTTON' && k === ' ') return; api.toggle(); }
@@ -714,7 +1005,12 @@
             else if (k === 'End' && e.target === scrub) api.seek(duration());
             else if (k === 'm' || k === 'M') api.toggleMute();
             else if (k === 'f' || k === 'F') api.toggleFullscreen();
-            else if (k === 'c' || k === 'C') api.toggleCaptions();
+            else if (k === 'c' || k === 'C') {
+                // One captions control: an attached overlay handles the shortcut too, even when this button is hidden.
+                const request = new window.Event('ov-player-captions-request', { cancelable: true });
+                if (ccBtn.dispatchEvent(request)) api.toggleCaptions();
+            }
+            else if (k === 'Escape' && capMenu) { closeCaptionMenu(); ccBtn.focus(); }
             else if (k === 'd' || k === 'D') api.toggleDescriptions();
             else if (/^[0-9]$/.test(k)) api.seek(duration() * Number(k) / 10);
             else if (VOLUME_KEYS.test(k)) volumeKey(api, k);
@@ -724,25 +1020,82 @@
 
         // ── Media events ─────────────────────────────────────
         video.addEventListener('play', () => { root.classList.remove('is-start'); paintPlay(); paintVolume(); current = api; session(api, options); if (ambient) ambient.start(); });
-        video.addEventListener('pause', () => { paintPlay(); paintVolume(); stopDescriptionSpeech(); if (ambient) ambient.stop(); clearTimeout(idleTimer); setIdle(false); });
+        video.addEventListener('pause', () => { clearGap(false); paintPlay(); paintVolume(); stopDescriptionSpeech(); if (ambient) ambient.stop(); clearTimeout(idleTimer); setIdle(false); });
         video.addEventListener('ended', paintPlay);
-        video.addEventListener('timeupdate', () => { paintTime(); checkSound(); paintDescriptionCue(); });
+        video.addEventListener('timeupdate', () => { paintTime(); checkSound(); paintDescriptionCue(); if (gapAt != null && root.classList.contains('is-gap') && !video.paused && video.currentTime > gapAt + 0.25) clearGap(); });
         video.addEventListener('emptied', () => { silent = false; soundKnown = false; playedFrom = null; describedText = null; adLine.textContent = ''; paintVolume(); root.classList.remove('is-audio'); });
         video.addEventListener('durationchange', paintTime);
         video.addEventListener('loadedmetadata', () => { paintTime(); paintCaptions(); paintAudioOnly(); applyDescriptionsPreference(); });
         video.addEventListener('progress', paintBuffered);
         video.addEventListener('volumechange', paintVolume);
         video.addEventListener('ratechange', paintSpeed);
-        video.addEventListener('waiting', () => root.classList.add('is-waiting'));
-        video.addEventListener('playing', () => { root.classList.remove('is-waiting', 'is-error'); message.textContent = ''; if (playedFrom == null) playedFrom = video.currentTime || 0; paintPlay(); wake(); });
+        video.addEventListener('waiting', () => { if (gapHoldWanted() && !video.paused && !seekingNow) showGap(); else root.classList.add('is-waiting'); });
+        video.addEventListener('stalled', () => { if (gapHoldWanted() && !video.paused && !seekingNow && bufferedAhead() < 3) showGap(); });
+        video.addEventListener('playing', () => { clearGap(); root.classList.remove('is-waiting', 'is-error'); message.textContent = ''; if (playedFrom == null) playedFrom = video.currentTime || 0; paintPlay(); wake(); });
         // Playing starts the idle count (a tap on play ran wake() while the video was still paused, so nothing ever hid the
         // bar: the owner, 12-05, "the controls never go away"); a pause shows the bar for good.
         video.addEventListener('seeked', () => { stopDescriptionSpeech(); describedText = null; adLine.textContent = ''; if (!soundKnown) playedFrom = video.currentTime || 0; });
         video.addEventListener('canplay', () => root.classList.remove('is-waiting'));
+        // 4.466.0 (12-17: a recording whose first video frame lasts 8 s left Firefox 162 at 0:00 under a spinner with the
+        // next 16 s already buffered): stallGuard steps over the spot while the video plays.
+        const stall = stallGuard(video);
+        let stallTimer = 0;
+        const stallStop = () => { if (stallTimer) { clearInterval(stallTimer); stallTimer = 0; } stall.reset(); };
+        video.addEventListener('seeking', () => stall.seeking());
+        video.addEventListener('play', () => {
+            if (stallTimer || typeof setInterval !== 'function') return;
+            stallTimer = setInterval(() => {
+                if (!video.isConnected || video.paused || video.ended) { stallStop(); return; }
+                stall.tick();
+            }, 500);
+            if (stallTimer && typeof stallTimer.unref === 'function') stallTimer.unref();
+        });
+        for (const e of ['pause', 'ended', 'emptied']) video.addEventListener(e, stallStop);
         // 4.317.0 (the owner's phone, 11-18: "This video could not be played" printed across the play button, "improve"):
         // a failed video is a card of its own over the picture: the sign, what happened in plain words (offline, or the
         // file), and Try again, which loads the source again. The big play button stands down while it shows.
+        // ── Gap hold (continuity): a stall or transient failure after playback began
+        // is a reconnecting moment over the last frame, not an error card. The error
+        // card is deferred (options.gapErrorMs, default 6s) behind it and only stands
+        // when the picture never comes back; a video that never played errors at once.
+        const gapErrorMs = options.gapErrorMs != null ? Number(options.gapErrorMs) : 6000;
+        let gapTimer = null, gapAt = null;
+        let seekingNow = false;
+        function gapHoldWanted() { return playedFrom != null; }
+        function bufferedAhead() {
+            try {
+                const b = video.buffered, t = video.currentTime || 0;
+                for (let i = 0; i < b.length; i++) if (t >= b.start(i) && t <= b.end(i)) return b.end(i) - t;
+                return 0;
+            } catch { return 0; }
+        }
+        function showGap() {
+            if (root.classList.contains('is-error')) return;
+            root.classList.remove('is-waiting');
+            root.classList.add('is-gap');
+            message.textContent = '';
+            const dots = el('span', 'ov-player-gap-dots', { 'aria-hidden': 'true' });
+            dots.append(el('span', 'ov-player-gap-dot'), el('span', 'ov-player-gap-dot'), el('span', 'ov-player-gap-dot'));
+            gapAt = Number(video.currentTime) || 0;
+            const words = el('span', 'ov-player-gap-t');
+            words.textContent = 'Reconnecting…';
+            message.append(dots, words);
+        }
+        function clearGap(cancelTimer = true) {
+            gapAt = null;
+            if (cancelTimer && gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
+            if (root.classList.contains('is-gap')) { root.classList.remove('is-gap'); if (!root.classList.contains('is-error')) message.textContent = ''; }
+        }
+        function deferError() {
+            showGap();
+            if (gapTimer) clearTimeout(gapTimer);
+            gapTimer = setTimeout(() => { gapTimer = null; showError(); }, Math.max(0, gapErrorMs));
+        }
+        video.addEventListener('seeking', () => { seekingNow = true; });
+        video.addEventListener('seeked', () => { seekingNow = false; });
+
         const showError = () => {
+            clearGap();
             root.classList.remove('is-waiting');
             root.classList.add('is-error');
             message.textContent = '';
@@ -754,18 +1107,19 @@
             again.textContent = 'Try again';
             again.addEventListener('click', (e) => {
                 e.stopPropagation();
+                clearGap();
                 root.classList.remove('is-error');
                 message.textContent = '';
-                try { video.load(); const pr = video.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* the error fires again */ }
+                try { if (typeof video._ovHlsRetry === 'function') video._ovHlsRetry(); else video.load(); const pr = video.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* the error fires again */ }
             });
             message.append(sign, words, again);
         };
-        video.addEventListener('error', showError);
+        video.addEventListener('error', () => { if (gapHoldWanted()) deferError(); else showError(); });
         // 4.319.0: a source that failed before this script ran (a fast 404 while the page was still loading) fired its
         // error with nobody listening; the card shows for it now too, instead of a play button that never plays.
         if (video.error) showError();
         if (video.textTracks && video.textTracks.addEventListener) {
-            const onTracks = () => { paintCaptions(); paintDescriptions(); captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); };
+            const onTracks = () => { applyCaptionPreference(); paintCaptions(); paintDescriptions(); captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); };
             // A <track>'s cues arrive after it loads: place them by where the bar is then.
             for (const tr of video.querySelectorAll('track')) tr.addEventListener('load', () => { captionsUp = null; liftCaptions(!root.classList.contains('is-idle')); });
             video.textTracks.addEventListener('addtrack', onTracks);
@@ -774,7 +1128,7 @@
         document.addEventListener('fullscreenchange', paintFull);
         document.addEventListener('webkitfullscreenchange', paintFull);
 
-        paintTime(); paintBuffered(); paintPlay(); paintVolume(); paintCaptions(); applyDescriptionsPreference(); paintSpeed(); paintFull(); paintAudioOnly();
+        paintTime(); paintBuffered(); paintPlay(); paintVolume(); applyCaptionPreference(); paintCaptions(); applyDescriptionsPreference(); paintSpeed(); paintFull(); paintAudioOnly();
         if (!video.paused) root.classList.remove('is-start');
         return api;
     }

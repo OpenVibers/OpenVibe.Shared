@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // 4.441.0 (the owner, 12-15: "improve resource usage overall on any pages"): an endless CSS animation off screen pauses
 // until it is near view again. Chrome runs only what it paints on the GPU, so each loop off screen made the page restyle
 // every frame (Live's phone home: 452 restyled frames in 8 s, 87 with them paused). In a real headless Chrome with
@@ -29,6 +30,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><script src="/the
 <div id="far" class="loop"></div><div id="far-glow" class="glow"></div><div id="once" class="once"></div>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE); }
     if (u === '/theme-loader.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'theme-loader.js'))); }

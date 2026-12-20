@@ -1,5 +1,129 @@
 # Changelog
 
+## 4.475.0 — 2026-12-19
+
+- Reap test Chrome when its harness exits unexpectedly (#899)
+
+## 4.474.0 — 2026-12-19
+
+- Share the chat AI disclosure and room presentation rules (#897)
+- Keep Feed Close visible while search is tucked (#900)
+
+## 4.473.0 — 2026-12-19
+
+- Measure the compact Your AI sheet after its entrance (#892)
+- Show current-day pace on shared charts (#894)
+- ov-timeline: stepKinds — prev/next moment can walk only highlights (plan-dvr §5) (#895)
+
+## 4.472.0 — 2026-12-19
+
+- Use shared glass on folds, menus and text controls (#891)
+- Headings keep room for their icon; site tiles are named like apps (#887)
+- Separate blog stories from code updates on the Network homepage (#890)
+- Feed cards: one header order, live times with tooltips, member cards from Report (#886)
+
+## 4.471.0 — 2026-12-19
+
+- App icons stand alone: no clipped disc in the tile, gloss and shadow (#885)
+
+## 4.470.0 — 2026-12-18
+
+- seo: JSON Feed 1.1 in feedXml and feedLinkTags (#861)
+- link-names.js: links show the site's name (GitHub.com, PayPal.com, OpenVibe.Video), on every site (#870)
+- Privacy: the public chat archive, described (Chat full, Network link) (#879)
+- Shared: wall-clock multi-view timeline sync (#872)
+- pin-bump: security workflow pin moves only when security.yml changed (#882)
+
+## 4.469.0 — 2026-12-18
+
+- pin-bump: remove each clone as soon as its repository is done (#875)
+- soft-chrome test: cold stylesheet in 60 ms, inside the 1 s wait (flaky on hosted runners) (#876)
+- ov-terms.js: one linker for every site (link graph, piece 1) (#866)
+- Views: require visible impressions and flush final dwell before pagehide (#804)
+- ci: macOS runs on main, not on pull requests (Shared PRs queued ~30 min+ behind it) (#878)
+- Player: caption language picker with remembered choice (R1218-1812-2, media-brain) (#871)
+
+## 4.468.0 — 2026-12-18
+
+- test-runner: a test-result cache: a passed file that read nothing changed is not run again (#845)
+- How it works: ninth heading glyph and code-backed retention claims (#837)
+- Notification UI: keyed notices — count, updated time, resolved state, mute (#828)
+- Shared: repo-hygiene static checks for every repository (#849)
+- Shared: refresh repo-hygiene comment to the pinned workflow commit (#854)
+- DMCA page: align the tools retention wording with the legal profile (#851)
+- thread: label agent-made comments "via <agent>" beside the person (12-17) (#820)
+- Shared 4.469.0: Sign out on openvibe.network really signs out, and says whose account (#842)
+- test-runner: OV_TEST_PARALLEL sets a CI run's share of the machine (#855)
+- How OpenVibe works: official nodes, your own computers first, friends, said once (#864)
+- Player: gap hold over the last frame (R1218-1642-2) (#865)
+- Shared: add the SEO action registry and wire it into seo-types and agent blocks (#868)
+- CI: Chrome tests two at a time, and a newer push cancels the run it replaces (#867)
+- Your own setup: Your computers, Your harnesses, Your Locker (#863)
+
+## 4.467.0 — 2026-12-18
+
+- M60: feed items may carry an image thumbnail (#835)
+- Shared 4.467.0: placeholders read on every theme (#839)
+- Shared 4.470.0: share cards say what OpenVibe is now, with OpenVibe.<Site> domains (#843)
+- Avatars by subject; no bare @ on display names; no person read from an href (#840)
+- Shared 4.468.0: one stream player core (ov-stream-player.js) (#841)
+- wallet-chrome fixture: allow openvibe.network images (the canonical avatar) (#847)
+- Keep agent session replays responsive by filtering incrementally and batching Follow (#806)
+- test-runner: Chrome test files 2-3 at once on a big machine (Shared CI 28 min → ~10) (#848)
+
+## 4.466.0 — 2026-12-17
+
+- **After review (12-18):** the player's stall guard counts only real playback as progress (its own steps no longer
+  refill its five tries), starts over when someone else seeks, and never steps past a `#t=a,b` clip's end; captions keep
+  exactly one CC button whether or not the player shows its own, and hand the player's CC back on destroy (a remount no
+  longer leaves the old menu attached); the colour field loads when any colour input may be upgraded, not only the first;
+  How OpenVibe works covers dictation, your own saved sandbox sign-ins, and your agents' internet being on by default
+  (Network #1477), with its code card.
+- **Colour picker (S6):** every `<input type="color">` on every site is OpenVibe's colour field, loaded by the navbar the
+  first time one is on a page (and by ov-forms.js for one that arrives later): a field with its colour and hex that opens
+  a pop-over on a computer and a sheet on a phone, with a saturation/brightness area, a hue slider, the hex (or `rgb()`),
+  the colour you had beside the new one, theme colours and a palette, recent colours, a screen eyedropper where the
+  browser has one, and `data-ov-contrast` for a "hard to read on this theme" note. Dragging previews (`input`), a choice
+  commits (`change`); the native input stays in the form; `data-ov-native` and `<html data-ov-forms="off">` keep the
+  browser's own.
+- **How OpenVibe works (S7):** rebuilt to read the way it should: four promises at the top, a diagram of where requests
+  go (your browser, OpenVibe's servers, the Link app, community computers, each with when it applies), a chip row of the
+  sections, the seven facts as cards, common questions, the self-hosted-and-rented story, and the code behind each claim
+  pinned to a commit and a line on both OpenVibe Git and GitHub. OpenVibe's sites are written OpenVibe.Report,
+  OpenVibe.Help in link text.
+- **Player:** a video that should be playing but sits still with data buffered ahead steps over the spot (0.25 s, then 1,
+  2, 4 and 8 s), so a recording whose first frame lasts seconds no longer hangs at 0:00 (Firefox 162).
+- **Navbar:** more room between the OV mark and the site's name on every site: 10 px wide, 9 px on a phone (was 7 and
+  2; the owner, 12-17: "still too close").
+- **Captions:** inside the player, the player's CC button opens the captions menu (Captions off, then each language) and
+  the overlay draws no second CC button.
+
+## 4.465.0 — 2026-12-17
+
+- **Feeds:** a feed-level Atom author and a stable updated time for empty feeds (#829).
+
+## 4.464.0 — 2026-12-17
+
+- **Menu (#825):** a page's own button or link (a Feed button, `data-ov-menu`) opens the menu at its home by the menu
+  button, not in the top-left corner (measured at 1280 px: 8–730 → 552–1274); the bar's own buttons still drop it
+  from where they are.
+  (sheets plus recent frames, nearest within the index's limit), the same in every player.
+- **player-prefs and ov-captions (#826):** captions on or off, caption language and size, volume, mute, speed,
+  quality, theater, autoplay and chat replay persist across videos and, signed in, across every site through the
+  person's Network account (newest change wins per setting); `ov-captions` draws live and VOD captions in any player.
+
+## 4.463.0 — 2026-12-17
+
+- **seo-types (#824):** describe a page once (16 types) and get its head, JSON-LD, Link header, sitemap entry, feed
+  item, llms.txt line and the rules it breaks (`problems`): an answer-first sentence of at most 160 characters with
+  reading ease 60 or more, a canonical on an OpenVibe site, each type's required fields, dated facts.
+- **Navbar (#818):** the site's word sits 2 px from the OV mark on every site (it was 2–8.7 px on touch screens) and
+  is 19 px on a phone; "Skip to content" appears only for keyboard focus (no more flash on page load); a site's More
+  links sit in the bar while they fit.
+- **Icons and dropdowns (#823):** bar icons paint from a per-site cache on every visit after the first (measured
+  111–374 ms → 0 ms), nav-icons.js preloads, and bar dropdowns draw above the open menu panel.
+- **Footer (#819):** a "For AI agents" link to openvibe.network/agents in the Network column.
+
 ## 4.462.0 — 2026-12-16
 
 - **Every site welcomes AI agents and sends them on (new `openvibe-shared/agent-hospitality`):** one place that says what

@@ -31,6 +31,12 @@ name: test
 #                README versions block yet and a default-on check would fail its CI; a repository turns it on
 #                with `docs-status: true` once its README carries the `<!-- versions:start -->` block and its
 #                STATUS.json contracts/sdk/shared fields match its pins
+#   repo hygiene scripts/repo-hygiene.js loaded from the reusable workflow's own pinned Shared commit
+#                (job.workflow_sha, independent of the caller's install) over the whole repository: tracked
+#                node_modules or absolute symlinks, migrations numbered at/below main, duplicated by another open
+#                pull request or used twice in the change, unused public/css selectors (report-only) and literal
+#                #hex/rgb() text colours outside tokens, both compared with base so existing debt does not block
+#                unrelated PRs (Task SC)
 #   floating     scripts/floating-promises.js from OpenVibe.Shared main over the whole repository: an
 #                async call whose result nobody awaits is listed as a warning for now, and fails the build once
 #                every repository is clean (acorn installed first; plan T0)
@@ -115,9 +121,14 @@ on:
         description: OpenVibe.Shared ref scripts/pin-only.js is fetched from (a branch name for workflow development; consumers leave it at main).
         type: string
         default: main
+      require-chrome:
+        description: Install pinned Chrome for Testing and its ChromeDriver on the Ubuntu runner, expose CHROME_BIN/CHROMEDRIVER_BIN, and fail skipped Chrome tests (OV_REQUIRE_CHROME=1). Off by default so repositories without browser tests stay unprovisioned.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  pull-requests: read   # repo-hygiene lists another open PR's migration files when a PR adds one (private repos)
 
 jobs:
   # Cheap first job: is this pull request pin-only? scripts/pin-only.js decides from the pull
@@ -175,6 +186,18 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: ${{ inputs.cache && inputs.package-manager || '' }}
           cache-dependency-path: ${{ inputs.working-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || 'package-lock.json' }}
+      - name: Chrome for Testing and ChromeDriver (pinned, opt-in)
+        id: chrome
+        if: ${{ inputs.require-chrome }}
+        uses: browser-actions/setup-chrome@v2
+        with:
+          chrome-version: 159.0.8154.112
+          install-chromedriver: true
+      - name: verify Chrome and its driver
+        if: ${{ inputs.require-chrome }}
+        run: |
+          "${{ steps.chrome.outputs.chrome-path }}" --version
+          "${{ steps.chrome.outputs.chromedriver-path }}" --version
       - name: packages
         if: ${{ inputs.apt-packages != '' }}
         env:
@@ -188,6 +211,12 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends $missing
       - name: install
         run: ${{ inputs.install }}
+      - name: Playwright driver for the pinned Chrome (isolated; no project install)
+        if: ${{ inputs.require-chrome }}
+        run: |
+          dir="$RUNNER_TEMP/ov-playwright"
+          mkdir -p "$dir"
+          (cd "$dir" && npm init -y >/dev/null 2>&1 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-audit --no-fund playwright@1.62.1)
       - name: syntax
         if: ${{ inputs.syntax-dirs != '' && steps.plan.outputs.mode == 'full' }}
         env:
@@ -206,6 +235,11 @@ jobs:
       - name: test
         # A case, not if/elif: the override branch holds only the pin-only-test input, and an empty
         # branch is a syntax error under if (`then` + `elif` with no command) but legal under case.
+        env:
+          OV_REQUIRE_CHROME: ${{ inputs.require-chrome && '1' || '' }}
+          CHROME_BIN: ${{ inputs.require-chrome && steps.chrome.outputs.chrome-path || '' }}
+          CHROMEDRIVER_BIN: ${{ inputs.require-chrome && steps.chrome.outputs.chromedriver-path || '' }}
+          NODE_PATH: ${{ runner.temp }}/ov-playwright/node_modules
         run: |
           case "${{ steps.plan.outputs.mode }}" in
           override)
@@ -255,6 +289,28 @@ jobs:
         if: ${{ steps.plan.outputs.mode == 'full' }}
         working-directory: .
         run: curl -fsSL https://raw.githubusercontent.com/OpenVibers/OpenVibe.Shared/main/scripts/browser-compat.js | node - "$GITHUB_WORKSPACE" || echo "::warning title=browser compat::the check could not run"
+      - name: repo hygiene (tracked dependencies, migration numbers, unused selectors report, literal text colours)
+        if: ${{ steps.plan.outputs.mode == 'full' }}
+        working-directory: .
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # read-only; pull-requests: read lets a PR adding a migration list other open PRs
+          HYGIENE_BASE: ${{ github.event.pull_request.base.sha || '' }}
+          CHECKER_REPO: ${{ job.workflow_repository }}
+          CHECKER_SHA: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CHECKER_SHA:-}" ]; then
+            echo "::error title=repo hygiene::the reusable workflow's Shared commit (job.workflow_sha) is unavailable"
+            exit 1
+          fi
+          checker="$RUNNER_TEMP/repo-hygiene.js"
+          curl -fsSL --retry 3 --retry-all-errors "https://raw.githubusercontent.com/${CHECKER_REPO:-OpenVibers/OpenVibe.Shared}/${CHECKER_SHA}/scripts/repo-hygiene.js" -o "$checker"
+          args=("$GITHUB_WORKSPACE")
+          if [ -n "$HYGIENE_BASE" ]; then
+            git fetch -q --depth 1 origin "$HYGIENE_BASE"
+            args+=(--base "$HYGIENE_BASE")
+          fi
+          node "$checker" "${args[@]}"
       - name: extra
         if: ${{ inputs.extra != '' && steps.plan.outputs.mode == 'full' }}
         env:

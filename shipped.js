@@ -33,6 +33,21 @@
     }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+    const CSS_REV = { 'shipped.css': '6dda4d3c8c3b' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     const API = 'https://openvibe.network/api/v1/changelog';
     // Every OpenVibe service's display name (openvibe-contracts site.name). A service missing here still reads as a name
     // (siteName capitalises its id), never as a lowercase id next to capitalised ones.
@@ -42,7 +57,7 @@
         codes: 'Codes', host: 'Host', ai: 'AI', search: 'Search', sources: 'Sources', events: 'Events', billing: 'Billing',
         tips: 'Tips', vip: 'VIP', openre: 'OpenRe.Stream', bot: 'Bot', sites: 'Sites', realtime: 'Realtime', space: 'Space',
         services: 'Services', actor: 'Actor', run: 'Run', watch: 'Watch', link: 'Link', zone: 'Zone', download: 'Download',
-        video: 'Video', pics: 'Pics', rent: 'Rent', homes: 'Homes', work: 'Work', food: 'Food', help: 'Help', quest: 'Quest',
+        video: 'Video', pics: 'Pics', rent: 'Rent', connect: 'Connect', homes: 'Homes', work: 'Work', food: 'Food', help: 'Help', quest: 'Quest',
         website: 'Website', fund: 'Fund', 'media-hub': 'Video', extensions: 'Extensions', contracts: 'Contracts', sdk: 'SDK',
         shared: 'Shared', examples: 'Examples', publishing: 'Publishing', play: 'Play', inventory: 'Inventory',
         bench: 'Bench', cam: 'Cam', casino: 'Casino', design: 'Design', domains: 'Domains', exchange: 'Exchange', fun: 'Fun',
@@ -51,89 +66,6 @@
         studio: 'Studio', markets: 'Markets', finance: 'Finance',
     };
     const STYLE_ID = 'ov-shipped-style';
-    const TEXT = 'var(--text-primary,var(--text,inherit))';
-    const MUTED = 'var(--text-secondary,var(--text-muted,#8b93ad))';
-    const ACCENT = 'var(--accent-light,var(--accent,#3b82f6))';
-    const BORDER = 'var(--border,rgba(127,127,127,.25))';
-    const CSS = [
-        // 4.410.0 (the owner's phone, 12-12: "small and awkward pos and styles", "improve or redesign"): a small card, not a
-        // pill of loose words: the rocket in its tile, "Shipped · 7m ago" above the change in plain words (no "(#580)"),
-        // a chevron; one line for the change on a wide screen, up to two on a phone.
-        `.ov-shipped-latest{display:inline-grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:7px 12px 7px 7px;border-radius:14px;font-size:.8rem;line-height:1.3;text-decoration:none;text-align:left;color:${MUTED};background:color-mix(in srgb,var(--bg-secondary,#111827) 72%,transparent);border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 22%,transparent);max-width:min(560px,100%);min-width:0;box-sizing:border-box;white-space:normal;transition:border-color .2s ease,transform .2s ease,box-shadow .2s ease}`,
-        `.ov-shipped-latest:hover,.ov-shipped-latest:focus-visible{border-color:var(--accent,#3b82f6);color:${TEXT};box-shadow:0 6px 18px -10px color-mix(in srgb,var(--accent,#3b82f6) 60%,transparent)}`,
-        `@media (hover:hover){.ov-shipped-latest:hover{transform:translateY(-1px)}}html[data-ov-motion=off] .ov-shipped-latest{transition:none;transform:none}`,
-        `.ov-shipped-ic{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,var(--accent,#3b82f6) 15%,transparent);color:var(--accent-light,var(--accent,#3b82f6))}.ov-shipped-ic svg{width:20px;height:20px}`,
-        `.ov-shipped-txt{display:flex;flex-direction:column;min-width:0;gap:1px}.ov-shipped-when{font-size:.75rem;color:${MUTED};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
-        `.ov-shipped-latest b{color:${TEXT};font-weight:600;font-size:.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}`,
-        `.ov-shipped-go{flex:none;width:16px;height:16px;color:${MUTED};opacity:.75}`,
-        `@media (max-width:560px){.ov-shipped-latest{display:grid;width:100%}.ov-shipped-latest b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere}}`,
-        '[data-ov-shipped][hidden],.ov-shipped[hidden],.ov-shipped-latest[hidden]{display:none!important}',
-        '.ov-shipped-home{display:grid;gap:12px;justify-items:start;margin:16px 0;min-width:0}.ov-shipped-home>.ov-shipped{justify-self:stretch}',
-        `.ov-shipped-n{margin-left:2px;white-space:pre;font-size:.78em;font-weight:600;font-variant-numeric:tabular-nums}`,
-        `.ov-shipped-kinds{margin-top:-4px}.ov-shipped-house{margin-top:6px;border-top:1px dashed var(--border,rgba(255,255,255,.12));padding-top:6px}.ov-shipped-house>summary{cursor:pointer;color:${MUTED};font-size:13px;padding:6px 0}.ov-shipped-house .ov-shipped-entry{opacity:.85}`,
-        `.ov-updates{min-width:0}.ov-updates h1{margin:.2em 0 .3em}.ov-updates-lede{color:${MUTED};line-height:1.55;margin:0 0 18px}`,
-        '.ov-shipped{font-size:.92rem;min-width:0}.ov-shipped h3{font-size:1rem;margin:0 0 .5rem;display:flex;gap:.4rem;align-items:center}',
-        '.ov-shipped ul{list-style:none;margin:0;padding:0;display:grid;gap:.35rem}.ov-shipped li{display:flex;gap:.5rem;align-items:baseline;min-width:0}',
-        `.ov-shipped-site{flex:none;font-size:.75rem;font-weight:700;padding:.05rem .45rem;border-radius:999px;background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent);color:${TEXT};text-decoration:none}`,
-        `.ov-shipped a.ov-shipped-subject{color:${TEXT};text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}`,
-        // Touch (4.46.0): a taller hit box with no change to the layout (padding in, margin out); overflow:hidden rules out a pseudo-element.
-        '@media (pointer:coarse){.ov-shipped ul{gap:0}.ov-shipped li{min-height:44px;align-items:center}.ov-shipped a.ov-shipped-subject{padding-top:12px;padding-bottom:12px}}',
-        '.ov-shipped a.ov-shipped-subject:hover{text-decoration:underline}.ov-shipped li time{flex:none;margin-left:auto;font-size:.75rem;opacity:.7}',
-        `.ov-shipped-major{font-weight:600}.ov-shipped-links{display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin-top:.6rem}.ov-shipped-links a{font-weight:600;color:${ACCENT};text-decoration:none}.ov-shipped-links a:hover{text-decoration:underline}`,
-        '.ov-shipped-log{display:flex;flex-direction:column;gap:22px;min-width:0}',
-        '.ov-shipped-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}',
-        `.ov-shipped-chip{font:inherit;font-size:.8rem;padding:4px 12px;border-radius:999px;border:1px solid ${BORDER};background:transparent;color:${MUTED};cursor:pointer;text-decoration:none}`,
-        `.ov-shipped-chip:hover{color:${TEXT};border-color:var(--accent,#3b82f6)}.ov-shipped-chip[aria-pressed="true"]{background:var(--accent-strong,#1d4ed8);border-color:var(--accent-strong,#1d4ed8);color:var(--on-accent-strong,#fff)}`,
-        `.ov-shipped-day h3{font-size:.95rem;font-weight:600;color:${MUTED};padding-bottom:8px;border-bottom:1px solid ${BORDER};margin:0 0 4px}`,
-        '.ov-shipped-entries{display:flex;flex-direction:column;gap:2px}',
-        '.ov-shipped-entry{display:flex;align-items:baseline;gap:10px;padding:8px 12px;border-radius:6px;min-width:0}',
-        '.ov-shipped-entry:hover{background:var(--bg-tertiary,rgba(127,127,127,.08))}',
-        `.ov-shipped-hash{font-family:'JetBrains Mono','Fira Code',ui-monospace,monospace;font-size:.8rem;color:${ACCENT};text-decoration:none;flex:none}.ov-shipped-hash:hover{text-decoration:underline}`,
-        `.ov-shipped-text{flex:1;min-width:0;font-size:.9rem;color:${TEXT};overflow-wrap:anywhere}.ov-shipped-text.ov-shipped-major{font-weight:600}`,
-        `.ov-shipped-meta{font-size:.75rem;color:${MUTED};flex:none;white-space:nowrap}`,
-        `.ov-shipped-more{align-self:center;font:inherit;font-size:.85rem;padding:8px 18px;border-radius:999px;border:1px solid ${BORDER};background:transparent;color:${TEXT};cursor:pointer}.ov-shipped-more:hover{border-color:var(--accent,#3b82f6)}.ov-shipped-more[disabled]{opacity:.6;cursor:default}`,
-        `.ov-shipped-posts{border:1px solid ${BORDER};border-radius:12px;padding:12px 16px}.ov-shipped-posts h3{font-size:.95rem;margin:0 0 8px}.ov-shipped-posts ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}`,
-        `.ov-shipped-posts a{color:${ACCENT};text-decoration:none;font-weight:600}.ov-shipped-posts a:hover{text-decoration:underline}.ov-shipped-posts small{color:${MUTED};margin-left:6px}`,
-        `.ov-shipped-empty{color:${MUTED};text-align:center;padding:24px 0;margin:0}`,
-        // 4.47.2: the same change on many sites is one row (a pin round was 31 rows of the same line).
-        '.ov-shipped-group{flex-wrap:wrap}',
-        `.ov-shipped-count{flex:none;min-width:2em;text-align:center;font-size:.75rem;font-weight:800;padding:.12rem .45rem;border-radius:999px;background:color-mix(in srgb,var(--accent,#3b82f6) 22%,transparent);color:${TEXT}}`,
-        `.ov-shipped-notes{color:${ACCENT};font-size:.82rem;font-weight:600;text-decoration:none;white-space:nowrap}.ov-shipped-notes:hover{text-decoration:underline}`,
-        // 4.53.1: the patch-notes link under the list carries a whole post title ("Patch notes: 81 changes across 43 sites
-        // (Oct 30) →"); kept on one line it ran past a 320 px screen. It wraps there; the short "What's in it" stays whole.
-        '.ov-shipped-links .ov-shipped-notes{white-space:normal;min-width:0;overflow-wrap:anywhere}',
-        '@media (pointer:coarse){.ov-shipped-links a{display:inline-flex;align-items:center;min-height:44px}.ov-shipped-entry{padding-top:12px;padding-bottom:12px}.ov-shipped-hash{padding-top:12px;padding-bottom:12px;margin-top:-12px;margin-bottom:-12px}}',
-        `.ov-shipped-fold{flex-basis:100%;min-width:0;font-size:.82rem;color:${MUTED}}.ov-shipped-fold summary{cursor:pointer;padding:3px 0;overflow-wrap:anywhere}`,
-        `.ov-shipped-fold .ov-shipped-entries{margin:4px 0 2px;padding-left:10px;border-left:2px solid ${BORDER}}.ov-shipped-fold .ov-shipped-entry{padding:5px 8px}`,
-        '@media (max-width:600px){.ov-shipped-entry{flex-wrap:wrap;gap:4px 8px}.ov-shipped-meta{width:100%}}',
-        // 11-09 (Opus): the "What's new" card: a devblog lead with its picture, rows with a kind tag and area chips.
-        `.ov-shipped-dev{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;margin:0 0 12px;padding:8px;border:1px solid ${BORDER};border-radius:14px;text-decoration:none;color:${TEXT}}`,
-        '.ov-shipped-dev:not(:has(img)){grid-template-columns:minmax(0,1fr)}',
-        // 4.348.0: the lead drawn by the devblog kit, one card the box's width.
-        // 4.351.0: the box's own rows rule (.ov-shipped li: a flex row, 44 px) squeezed the card (its tag wrapped one letter
-        // a line on Actor's home, 11-29). The card is its own grid: its picture beside its words where the box is wide,
-        // above them on a phone.
-        '.ov-shipped-dev-kit{margin:0 0 14px}.ov-shipped-dev-kit .ovdb-grid{grid-template-columns:minmax(0,1fr)}',
-        '.ov-shipped .ov-shipped-dev-kit li.ovdb-card{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;min-height:0}',
-        '.ov-shipped .ov-shipped-dev-kit .ovdb-card-t{font-size:20px}.ov-shipped .ov-shipped-dev-kit .ovdb-card-meta{display:flex;flex-wrap:wrap;gap:6px}',
-        '@media (min-width:640px){.ov-shipped .ov-shipped-dev-kit li.ovdb-card{grid-template-columns:minmax(0,260px) minmax(0,1fr);column-gap:18px;align-items:center}.ov-shipped .ov-shipped-dev-kit .ovdb-card-pic{grid-row:1 / span 3}}',
-        `.ov-shipped-dev:hover{border-color:var(--accent,#3b82f6)}.ov-shipped-dev img{width:96px;height:64px;object-fit:cover;border-radius:10px;display:block;background:${BORDER}}`,
-        `.ov-shipped-dev-text{display:grid;gap:2px;min-width:0}.ov-shipped-dev-text small{font-size:.75rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:${ACCENT}}`,
-        '.ov-shipped-dev-text b{font-size:.95rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}',
-        `.ov-shipped-dev-text>span{font-size:.82rem;color:${MUTED};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}`,
-        '.ov-shipped .ov-shipped-row{display:flex;align-items:center;gap:8px;min-width:0}',
-        // The kind of a change: a drawn mark (a star, an arrow up, a tick) and, for New and Fixed, the word. An improvement
-        // is the mark alone: most rows are improvements, and the word beside every one of them read as noise.
-        '.ov-shipped-kind{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:.75rem;font-weight:700;line-height:1.2;padding:2px 9px 2px 6px;border-radius:999px}',
-        '.ov-shipped-kind::before{content:"";flex:none;width:11px;height:11px;background:var(--k,currentColor)}',
-        '.ov-shipped-kind.is-new::before{--k:#22c55e;clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%)}',
-        '.ov-shipped-kind.is-better::before{--k:var(--accent-light,var(--accent,#60a5fa));clip-path:polygon(50% 0,100% 52%,68% 52%,68% 100%,32% 100%,32% 52%,0 52%)}',
-        '.ov-shipped-kind.is-fixed::before{--k:#f59e0b;clip-path:polygon(6% 54%,22% 38%,40% 56%,78% 12%,94% 28%,40% 88%)}',
-        '.ov-shipped-kind.is-better{gap:0;padding:5px;font-size:0}',
-        `.ov-shipped-kind.is-new{background:color-mix(in srgb,#22c55e 20%,transparent);color:${TEXT}}.ov-shipped-kind.is-better{background:color-mix(in srgb,var(--accent,#3b82f6) 20%,transparent);color:${TEXT}}.ov-shipped-kind.is-fixed{background:color-mix(in srgb,#f59e0b 22%,transparent);color:${TEXT}}`,
-        `.ov-shipped-areas{display:inline-flex;gap:4px;flex:none}.ov-shipped-areas span{font-size:.75rem;padding:1px 7px;border-radius:999px;border:1px solid ${BORDER};color:${MUTED};white-space:nowrap}`,
-        '@media (max-width:520px){.ov-shipped .ov-shipped-row{flex-wrap:wrap;row-gap:2px}.ov-shipped .ov-shipped-row .ov-shipped-subject{flex:1 1 60%;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.ov-shipped-areas{order:5}}',
-    ].join('');
     const ROCKET = 'M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09zM12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2zM9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5';
 
     // ── helpers ─────────────────────────────────────────────────
@@ -153,12 +85,7 @@
         if (text != null) n.textContent = text;
         return n;
     }
-    function style() {
-        if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
-        const s = el('style', { id: STYLE_ID });
-        s.textContent = CSS;
-        (document.head || document.documentElement).appendChild(s);
-    }
+    function style() { cssLink(STYLE_ID, 'shipped.css', CSS_REV['shipped.css']); }
     function safeUrl(u) { return /^https:\/\//.test(String(u || '')) ? String(u) : null; }
     function localHref(u) { const s = String(u || ''); return /^\/(?!\/)/.test(s) || /^https:\/\//.test(s) ? s : null; }
     function clamp(n, lo, hi, d) { const v = parseInt(n, 10); return Number.isFinite(v) ? Math.min(Math.max(v, lo), hi) : d; }
@@ -226,10 +153,14 @@
         if (kind) url.searchParams.set('kind', String(kind));
         url.searchParams.set('limit', String(clamp(limit, 1, 100, 5)));
         if (before) url.searchParams.set('before', String(before));
-        const key = url.toString();
+        return readFeed(url.toString());
+    }
+    function readFeed(key, timeoutMs) {
         const hit = _feeds.get(key);
         if (hit && Date.now() - hit.at < 30000) return hit.promise;
-        const promise = fetch(key, { headers: { Accept: 'application/json' }, credentials: 'omit' })
+        const init = { headers: { Accept: 'application/json' }, credentials: 'omit' };
+        if (timeoutMs && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(timeoutMs);
+        const promise = Promise.resolve().then(() => fetch(key, init))
             .then((r) => (r.ok ? r.json() : null)).catch(() => null);
         _feeds.set(key, { at: Date.now(), promise });
         return promise;
@@ -369,6 +300,155 @@
         a.appendChild(text);
         return a;
     }
+
+    // The Network home already mounts this exact widget. Keep the other sites' compact lists and /updates unchanged.
+    function isSplitHome(node, o) {
+        return !o.service && node.id === 'ov-shipped' && o.more === '/updates'
+            && node.parentElement && node.parentElement.classList.contains('shipped-strip');
+    }
+    const splitMounts = new WeakMap();
+    let splitCounter = 0;
+    const BLOG_API = 'https://openvibe.blog/api/v1/blogs/openvibe/posts?limit=2';
+    const BLOG_ARCHIVE = 'https://openvibe.blog/#posts';
+
+    function httpsOn(value, hosts) {
+        if (typeof value !== 'string' || !value) return null;
+        try {
+            const u = new URL(value);
+            return u.protocol === 'https:' && !u.username && !u.password && !u.port && hosts.includes(u.hostname) ? u : null;
+        } catch { return null; }
+    }
+    function blogPost(post) {
+        const u = post && httpsOn(post.url, ['openvibe.blog']);
+        const title = post && typeof post.title === 'string' ? post.title.trim() : '';
+        if (!u || !/^\/@openvibe\/[^/]+\/?$/.test(u.pathname) || !title) return null;
+        return { title, url: u.href, summary: typeof post.summary === 'string' ? post.summary.trim() : '', date: post.published_at };
+    }
+    function blogCard(post, next) {
+        const a = el('a', { class: 'ov-shipped-blog-card' + (next ? ' ov-shipped-blog-next' : ''), href: post.url });
+        const meta = el('span', { class: 'ov-shipped-blog-meta' });
+        meta.appendChild(el('span', { class: 'ov-shipped-site' }, next ? 'Up next' : 'OpenVibe.Blog'));
+        if (post.date && Number.isFinite(Date.parse(post.date))) meta.appendChild(timeEl(post.date));
+        a.append(meta, el('strong', { class: 'ov-shipped-blog-title' }, post.title));
+        if (post.summary) a.appendChild(el('span', { class: 'ov-shipped-blog-summary' }, post.summary));
+        return a;
+    }
+    function drawSplitBlog(box, data) {
+        const source = data && Array.isArray(data.posts) ? data.posts : null;
+        const total = source && Number.isSafeInteger(data.total) && data.total >= source.length ? data.total : null;
+        const posts = (source || []).map(blogPost).filter(Boolean).slice(0, 2);
+        box.textContent = '';
+        if (posts.length) {
+            box.appendChild(blogCard(posts[0], false));
+            if (posts[1] && posts[1].url !== posts[0].url) box.appendChild(blogCard(posts[1], true));
+        } else {
+            box.appendChild(el('p', { class: 'ov-shipped-split-note' },
+                total === 0 ? 'No posts have been published yet.' : 'The latest posts are unavailable right now.'));
+        }
+        const caption = total === null ? 'Visit OpenVibe.Blog' : 'See all ' + total.toLocaleString() + ' ' + (total === 1 ? 'post' : 'posts');
+        box.appendChild(el('a', { class: 'ov-shipped-split-more', href: BLOG_ARCHIVE }, caption));
+    }
+    function splitSite(id) {
+        // These used the same Video site in the registry before and after its repository rename.
+        return id === 'media-hub' ? 'video' : id;
+    }
+    function splitCodeRow(e, areaNames) {
+        const service = splitSite(e.service);
+        const kind = KINDS[e.kind] || (e.kind === 'internal' ? 'Internal' : null);
+        const title = words(e) || 'Code update';
+        const item = el('li', { class: 'ov-shipped-code-row', 'data-service': service });
+        const stamp = el('div', { class: 'ov-shipped-code-stamp' });
+        stamp.appendChild(el('span', { class: 'ov-shipped-site' }, siteName(service)));
+        if (kind) stamp.appendChild(el('span', { class: 'ov-shipped-kind is-' + e.kind }, kind));
+        if (e.deployed_at && Number.isFinite(Date.parse(e.deployed_at))) stamp.appendChild(timeEl(e.deployed_at));
+
+        const details = el('div', { class: 'ov-shipped-code-details' });
+        const tags = Array.isArray(e.areas) ? [...new Set(e.areas.filter((a) => typeof a === 'string' && a))].slice(0, 4) : [];
+        if (tags.length) {
+            const chips = el('span', { class: 'ov-shipped-areas' });
+            for (const id of tags) chips.appendChild(el('span', {}, areaNames.get(id) || siteName(id)));
+            details.appendChild(chips);
+        }
+        const sourceHosts = ['github.com', 'git.openvibe.codes'];
+        const pr = httpsOn(e.pr_url, sourceHosts), commit = httpsOn(e.url, sourceHosts);
+        if (pr || commit) {
+            const n = Number(e.pr);
+            const short = /^[0-9a-f]{7,12}$/i.test(String(e.short || '')) ? e.short : '';
+            const label = pr ? (Number.isSafeInteger(n) && n > 0 ? 'PR #' + n : 'Pull request') : (short ? 'Commit ' + short : 'Commit');
+            const href = (pr || commit).href;
+            details.appendChild(el('a', { class: 'ov-shipped-code-link', href, 'aria-label': label + ': ' + title }, label));
+        }
+        item.append(stamp, el('strong', { class: 'ov-shipped-code-title' }, title));
+        if (details.childNodes.length) item.appendChild(details);
+        return item;
+    }
+    function drawSplitCode(box, data, o) {
+        box.textContent = '';
+        const all = data && Array.isArray(data.entries) ? data.entries : null;
+        const entries = forVisitors(all && all.filter((e) => e && typeof e.service === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(e.service)),
+            clamp(o.limit, 1, 20, 5));
+        if (!entries.length) {
+            box.appendChild(el('p', { class: 'ov-shipped-split-note' }, all ? 'No code updates yet.' : 'Code updates are unavailable right now.'));
+        } else {
+            const values = data.vocabulary && Array.isArray(data.vocabulary.areas) ? data.vocabulary.areas : [];
+            const areaNames = new Map(values.filter((v) => v && typeof v.id === 'string' && typeof v.label === 'string').map((v) => [v.id, v.label]));
+            const rows = entries.map((e) => splitCodeRow(e, areaNames));
+            const listId = 'ov-shipped-code-list-' + ++splitCounter;
+            const list = el('ul', { id: listId, class: 'ov-shipped-code-list' });
+            list.append(...rows);
+            const bar = el('div', { class: 'ov-shipped-bar ov-shipped-site-filters', role: 'group', 'aria-label': 'Filter code updates by site' });
+            const status = el('p', { class: 'ov-shipped-split-status', role: 'status' });
+            const sites = [...new Set(entries.map((e) => splitSite(e.service)))];
+            const buttons = new Map();
+            for (const service of ['', ...sites]) {
+                const b = el('button', { type: 'button', class: 'ov-shipped-chip', 'aria-controls': listId, 'aria-pressed': String(!service) },
+                    service ? siteName(service) : 'All');
+                b.addEventListener('click', () => {
+                    for (const [id, chip] of buttons) chip.setAttribute('aria-pressed', String(id === service));
+                    let shown = 0;
+                    for (const row of rows) { row.hidden = Boolean(service && row.getAttribute('data-service') !== service); if (!row.hidden) shown++; }
+                    status.textContent = shown + (shown === 1 ? ' update' : ' updates') + (service ? ' for ' + siteName(service) : ' across all sites');
+                });
+                buttons.set(service, b);
+                bar.appendChild(b);
+            }
+            box.append(bar, status, list);
+        }
+        const more = localHref(o.more);
+        if (more) box.appendChild(el('a', { class: 'ov-shipped-split-more', href: more }, 'All code updates'));
+    }
+    function splitMount(node, o) {
+        const existing = splitMounts.get(node);
+        if (existing && Date.now() - existing.at < 30000) return existing.promise;
+        const grid = el('div', { class: 'ov-shipped-split-grid' });
+        const section = (className, title, waiting) => {
+            const block = el('section', { class: 'ov-shipped-split-panel ' + className, 'aria-label': title });
+            const box = el('div');
+            box.appendChild(el('p', { class: 'ov-shipped-split-note' }, waiting));
+            block.append(el('h3', {}, title), box);
+            grid.appendChild(block);
+            return box;
+        };
+        const blog = section('ov-shipped-blog', 'From the blog', 'Loading posts…');
+        const code = section('ov-shipped-code', 'Code updates', 'Loading updates…');
+        keepFocusPlace(() => {
+            node.textContent = '';
+            node.classList.add('ov-shipped', 'ov-shipped-split');
+            node.append(el('h2', { class: 'ov-shipped-split-title' }, o.title || 'Recently shipped across OpenVibe'), grid);
+            node.hidden = false;
+        });
+        const [entries, posts] = [
+            feed({ limit: Math.min(50, clamp(o.limit, 1, 20, 5) * 3), api: o.api })
+                .then((data) => keepFocusPlace(() => drawSplitCode(code, data, o))),
+            readFeed(BLOG_API, 4500)
+                .then((data) => keepFocusPlace(() => drawSplitBlog(blog, data))),
+        ];
+        const promise = Promise.all([entries, posts]).then(() => { tick(); return node; });
+        splitMounts.set(node, { at: Date.now(), promise });
+        return promise;
+    }
+
+
     /** Render a changelog answer into `node` (exported for tests). */
     function render(node, data, opts) {
         const o = opts || {};
@@ -412,6 +492,7 @@
         if (!node) return null;
         o.service = resolveService(o.service);
         style();
+        if (isSplitHome(node, o)) return splitMount(node, o);
         return render(node, await feed({ service: o.service, limit: Math.min(50, clamp(o.limit, 1, 20, 5) * 3), api: o.api }), o);
     }
 

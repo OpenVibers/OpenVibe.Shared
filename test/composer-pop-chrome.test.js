@@ -18,8 +18,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('compo
 const root = path.join(__dirname, '..');
 const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <body style="margin:0;padding:16px;background:#0b1220;color:#e6edf7;font-family:sans-serif">
-<div id="a"></div>
-<script src="/ov-composer.js"></script>
+<div id="a"></div><div id="narrow" style="width:320px"></div><div id="live" style="width:320px"></div><div id="feed"></div>
+<script src="/ov-composer.js"></script><script src="/ov-home.js"></script>
 <script>
 OpenVibeComposer.mod({ id: 'pop-test', commands: [
     { name: 'search', hint: 'Find things', insert: '[search] ' },
@@ -27,10 +27,27 @@ OpenVibeComposer.mod({ id: 'pop-test', commands: [
     { name: 'send', hint: 'Go', insert: '[send] ' },
 ] });
 window.box = OpenVibeComposer.mount(document.getElementById('a'), {
-    preset: 'post', id: 'p1', user: { display_name: 'Alex' },
+    preset: 'post', id: 'p1', user: { username: 'Alex' },
     placeholder: "What's new, Alex? Share a photo from today with everyone",
     onSubmit: async () => true,
+    mentions: { search: (q) => q === 'alpha' ? [{ label: 'First Person', handle: 'alpha' }] :
+        new Promise((resolve) => { window.releaseMention = () => resolve([{ label: 'Late Person', handle: q }]); }) },
 });
+window.box.form.setAttribute('data-ovt-commands', JSON.stringify([
+    { name: 'dupe', hint: 'First command', insert: 'first insert' },
+    { name: 'spare', hint: 'Other command', insert: 'spare' },
+]));
+OpenVibeComposer.mod({ id: 'local-command', match: (f) => f === window.box.form, commands: [
+    { name: 'dupe', hint: 'Second command', insert: 'second insert' },
+] });
+OpenVibeComposer.tool('emote', { label: 'Emotes and emoji', run: (_ctx, _button, form) => { window.emotesFrom = form.querySelector('textarea').id; } });
+window.liveBox = OpenVibeComposer.mount(document.querySelector('#live'), { preset: 'chat', tools: ['emote'] });
+window.liveBox.text.id = 'fixture-live-chat';
+window.narrowBox = OpenVibeComposer.mount(document.querySelector('#narrow'), {
+    preset: 'agent', run: false, noPlus: true, tools: ['camera', 'file', 'gif', 'emoji'], placeholder: 'Fixture words must return after resize', examples: [],
+});
+OpenVibeHome.wallTop(document.querySelector('#feed'), { user: { username: 'Fixture' }, token: 'fixture-only',
+    apiBase: location.origin, frameBase: location.origin + '/fixture', pulseReady: Promise.resolve({ viewer: { can_post: true } }) });
 window.__popNodes = new Set();
 window.__popEl = null;
 window.__popWatch = () => {
@@ -40,16 +57,24 @@ window.__popWatch = () => {
         .observe(pop, { childList: true });
 };
 </script>`;
+let finishPost;
 const server = http.createServer((req, res) => {
     const p = req.url.split('?')[0];
-    if (/^\/[a-z0-9-]+\.js$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
+    if (p === '/api/v1/frame/today') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{}'); }
+    if (p === '/fixture/status' && req.method === 'POST') {
+        req.resume();
+        req.on('end', () => { finishPost = () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"id":"fictional-post"}'); }; });
+        return;
+    }
+    if (/^\/[a-z0-9-]+\.(?:js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
 });
 const KEY = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-    const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'composer-pop-')) });
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composer-pop-'));
+    const browser = await h.launch({ tmpDir });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 900 });
@@ -154,10 +179,69 @@ const KEY = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
         assert.ok(ph.endsWith('…') || ph.length < 57, 'a long placeholder is cut to fit the box');
         assert.notStrictEqual(ph, 'Message…', 'no generic short form jumps in');
 
+        // Two commands with the same name both keep their own visible labels and callbacks as others drop out.
+        const enterText = (value) => p.evaluate(`(() => { const t = window.box.text; t.focus(); t.value = ${JSON.stringify(value)};
+            t.setSelectionRange(t.value.length, t.value.length); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await enterText('/');
+        assert.ok(await until(`document.querySelectorAll('#a .ovc-pop-i b').length > 4`));
+        await enterText('/du');
+        assert.ok(await until(`document.querySelectorAll('#a .ovc-pop-i').length === 2`));
+        await p.evaluate(`[...document.querySelectorAll('#a .ovc-pop-i')].find((b) => b.textContent.includes('Second command')).click()`);
+        assert.equal(await p.evaluate(`window.box.text.value`), 'second insert');
+
+        // Escape while an older row is displayed, and before the first answer, both cancel the async response.
+        for (const prior of [true, false]) {
+            if (prior) { await enterText('@alpha'); assert.ok(await until(`!document.querySelector('#a .ovc-pop').hidden`)); }
+            await p.evaluate(`window.releaseMention = null`);
+            await enterText(prior ? '@alphax' : '@nobody');
+            assert.ok(await until(`typeof window.releaseMention === 'function'`));
+            await press('Escape');
+            await p.evaluate(`new Promise((done) => { window.releaseMention(); requestAnimationFrame(() => requestAnimationFrame(done)); })`);
+            assert.equal(await p.evaluate(`window.box.text.getAttribute('aria-expanded')`), 'false');
+            assert.ok(await until(`document.querySelector('#a .ovc-pop').hidden`));
+        }
+
+        // Widening restores the original (then an externally changed placeholder), and repeats after shrinking.
+        const narrowInit = await p.evaluate(`window.narrowBox.text.placeholder`);
+        assert.match(narrowInit, /…$/);
+        await p.evaluate(`document.querySelector('#narrow').style.width = '100%'`);
+        // Use an independently resizable post card so its textarea can really fit the entire placeholder.
+        await p.evaluate(`(() => { const a = document.createElement('div'); a.style.width = '150px'; document.body.append(a);
+            window.resizeBox = OpenVibeComposer.mount(a, { preset: 'post', tools: [], noPlus: true, examples: [], placeholder: 'Fixture words must return after resize' });
+            window.resizeHost = a; })()`);
+        assert.ok(await until(`window.resizeBox.text.placeholder.endsWith('…')`));
+        await p.evaluate(`window.resizeHost.style.width = '100%'`);
+        assert.ok(await until(`window.resizeBox.text.placeholder === 'Fixture words must return after resize'`), 'the full original returns');
+        await p.evaluate(`window.resizeHost.style.width = '150px'; window.resizeBox.text.placeholder = 'The site changed its own invitation';`);
+        assert.ok(await until(`window.resizeBox.text.placeholder.startsWith('The site') && window.resizeBox.text.placeholder.endsWith('…')`));
+        await p.evaluate(`window.resizeHost.style.width = '100%'`);
+        assert.ok(await until(`window.resizeBox.text.placeholder === 'The site changed its own invitation'`));
+
+        await p.evaluate(`window.box.text.value = 'x'.repeat(window.box.text.maxLength - 100); window.box.text.dispatchEvent(new Event('input', { bubbles: true }));`);
+        assert.equal(await p.evaluate(`window.box.form.querySelector('.ovc-ring-n').textContent`), '100');
+        const available = await p.evaluate(`['camera','file','gif','emoji'].map((id) => window.narrowBox.form.querySelector('.ovc-t-' + id).getClientRects().length > 0)`);
+        assert.deepEqual(available, [true, true, true, true], 'no + tray: camera and file are not hidden');
+        await p.evaluate(`(() => { const b = window.liveBox.form.querySelector('.ovc-t-emote'); if (b.getClientRects().length) b.click(); })()`);
+        assert.equal(await p.evaluate(`window.emotesFrom`), 'fixture-live-chat', 'the chat wrapper’s named tool stays in its own row');
+
+        // The actual Shared Feed changes the accessible progress label, never the original SVG.
+        assert.ok(await until(`!!document.querySelector('#feed [data-ovt-send] svg')`));
+        await p.evaluate(`(() => { const form = document.querySelector('#feed form'), t = form.querySelector('textarea');
+            t.value = 'Synthetic feed note'; t.dispatchEvent(new Event('input', { bubbles: true })); form.querySelector('[data-ovt-send]').click(); })()`);
+        assert.ok(await until(`document.querySelector('#feed [data-ovt-send]').getAttribute('aria-label') === 'Posting'`));
+        assert.equal(await p.evaluate(`!!document.querySelector('#feed [data-ovt-send] svg')`), true);
+        const requestDeadline = Date.now() + 6000;
+        while (!finishPost && Date.now() < requestDeadline) await wait(40);
+        assert.equal(typeof finishPost, 'function', 'the real Feed sends to the fixture');
+        finishPost();
+        assert.ok(await until(`document.querySelector('#feed [data-ovt-send]').getAttribute('aria-label') === 'Post'`));
+        assert.equal(await p.evaluate(`!!document.querySelector('#feed [data-ovt-send] svg')`), true);
+
         console.log('composer-pop-chrome: one diffed list while typing, Escape/choose, selection kept, floating 44px row, Post icon, fitted placeholder');
     } finally {
         await browser.close().catch(() => {});
+        server.closeAllConnections();
         server.close();
-        fs.rmSync(path.join(os.tmpdir(), 'x'), { recursive: true, force: true });
+        fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 })().catch((err) => { console.error(err); process.exit(1); });

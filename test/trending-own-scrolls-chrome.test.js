@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The suggestion lines are placed again only by a scroll that can move their box (4.444.0). A sideways strip that drifts
 // by itself (kit-web data-ovk-scroll="drift") scrolls every frame, and each of those scrolls measured and placed every
 // line on the page: openvibe.tools' home, sitting idle, ran 2.2 s of script and 4,000 style recalcs a half-minute. In a
@@ -29,6 +30,7 @@ input{box-sizing:border-box;font:inherit;height:48px;border:1px solid #888;borde
 <script src="/ov-trending.js"></script>
 </body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/ov-trending.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-trending.js'))); }

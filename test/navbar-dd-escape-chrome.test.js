@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Escape inside a navbar dropdown (4.385.0; Codex 12-09 on openvibe.codes: Escape from the More menu's keyboard-focused
 // Run locally left focus on the page body). In a real headless Chrome at 1280: open More, focus a link inside it, press
 // Escape: focus is back on More and the menu is shut (since 4.386.0 a dropdown opens when asked, not on focus:
@@ -12,7 +13,9 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('navbar-dd-escape-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const LINKS = [{ id: 'chat', label: 'Chat', href: '/chat', icon: 'fa-circle' }, { id: 'tasks', label: 'Tasks', href: '/tasks', icon: 'fa-circle' },
-    { id: 'run', label: 'Run locally', href: '/run', icon: 'fa-circle', more: true }, { id: 'docs', label: 'Docs', href: '/docs', icon: 'fa-circle', more: true }];
+    { id: 'run', label: 'Run locally', href: '/run', icon: 'fa-circle', more: true }, { id: 'docs', label: 'Docs', href: '/docs', icon: 'fa-circle', more: true },
+    // Since 4.463.0 a site's More links sit in the bar while they fit: enough of them that they do not, so More is there.
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `extra${i}`, label: `Another place with a long name ${i + 1}`, href: `/extra/${i}`, icon: 'fa-circle', more: true }))];
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bar</title></head><body style="margin:0;min-height:120vh">
 <script>const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b, text: async () => JSON.stringify(b) });
   window.fetch = (u) => { const s = String(u); if (s.includes('/api/frame?')) return J({ nav: [], groups: [], soon: [], footer: {} }); return J({}, false, 404); };</script>
@@ -20,6 +23,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>OpenVibeNavbar.init({ service: 'codes', auth: 'external', apiBase: 'https://openvibe.network', user: null, presence: false, dock: false, links: ${JSON.stringify(LINKS)} });</script>
 <main><button id="after">After</button></main></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u.startsWith('/shared/')) { const f = path.join(root, u.slice(8)); if (fs.existsSync(f) && fs.statSync(f).isFile()) { res.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(f)); } res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(html);

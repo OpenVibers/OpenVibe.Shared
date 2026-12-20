@@ -1,4 +1,12 @@
 'use strict';
+// BEGIN username helpers (scripts/build-usernames.js)
+function ovAccountLabel(p) {
+    const u = p?.username, d = p?.display_name;
+    if (typeof u !== 'string') return '';
+    return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+        d.toLowerCase() === u.toLowerCase() ? d : u;
+}
+// END username helpers
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // openvibe-shared/thread — one conversation UI for the network (plan L55 C4): the chats in a sidebar, the thread of
 // turns, the work an agent did folded under its answer, and the composer. Actor's chat proved the shape (L55 C1–C3);
@@ -342,7 +350,14 @@ function mediaAttachment(a) {
 }
 const author = (c) => c.author || c;
 const username = (c) => author(c).username || c.username || '';
-const name = (c) => author(c).display_name || c.display_name || username(c) || c.anon_name || 'Member';
+const name = (c) => ovAccountLabel({ username: username(c), display_name: author(c).display_name || c.display_name }) || c.anon_name || 'Member';
+// An agent the person authorized wrote this comment (12-17, M20; Community's author.via): the person's
+// name stands, with who made it beside it — "via ChatGPT" — in every embedded thread on every site.
+const viaBadge = (c) => {
+    const via = (author(c) || {}).via;
+    const label = via && String(via.name || '').trim();
+    return label ? ` <span class="ovc-via" title="Posted by ${esc(label)} for this person, with their permission">via ${esc(label)}</span>` : '';
+};
 // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the answer carries is what is used.
 const OVC_SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
 const ovcSubjectOf = (c) => {
@@ -444,12 +459,13 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
         if (!ID.test(id)) return '';
         const gone = !!(c.deleted || c.is_deleted);
         const user = username(c);
-        const profile = USERNAME.test(user) ? `https://openvibe.network/@${encodeURIComponent(user)}` : null;
-        const avatar = safeHttps(author(c).avatar_url || c.avatar_url) || (profile ? `https://openvibe.network/avatar/${encodeURIComponent(user)}?s=80` : null);
+        const subject = ovcSubjectOf(c);
+        const profile = subject ? 'https://openvibe.network/u/' + subject : USERNAME.test(user) ? `https://openvibe.network/@${encodeURIComponent(user)}` : null;
+        const avatar = safeHttps(author(c).avatar_url || c.avatar_url) || (subject ? `https://openvibe.network/avatar/u/${subject}?s=80` : profile ? `https://openvibe.network/avatar/${encodeURIComponent(user)}?s=80` : null);
         const when = date(c.created_at);
         const targetId = ID.test(String(c.reply_to_id || '')) ? String(c.reply_to_id) : null;
         const topId = root || id;
-        const target = targetId && c.reply_to ? `<a class="ovc-target" href="${query(base, sort, { replies: topId }, `comment-${targetId}`)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14" style="margin-right:4px;vertical-align:-2px"><path d="M9.2 5.8L4 11l5.1 5.1M4 11h10.3a6.2 6.2 0 0 1 6.2 6.2v1"/></svg>@${ovcNameMarkup(c.reply_to, c.reply_to.display_name || 'Member')}</a>` : '';
+        const target = targetId && c.reply_to ? `<a class="ovc-target" href="${query(base, sort, { replies: topId }, `comment-${targetId}`)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14" style="margin-right:4px;vertical-align:-2px"><path d="M9.2 5.8L4 11l5.1 5.1M4 11h10.3a6.2 6.2 0 0 1 6.2 6.2v1"/></svg>${ovcNameMarkup(c.reply_to, name(c.reply_to))}</a>` : '';
         const quote = forum && signedIn && !gone ? `<a class="ovk-btn ovk-btn--quiet" href="${query(base, sort, { reply: id }, `comment-${id}`)}" data-ovc-reply="${id}" data-ovc-quote="${esc(String(c.message || '').slice(0, 600))}" data-ovc-quote-name="${esc(name(c))}">Quote</a>` : '';
         const controls = !gone ? `<div class="ovc-actions">${quote}${signedIn ? `<a class="ovk-btn ovk-btn--quiet" href="${query(base, sort, { reply: id }, `comment-${id}`)}" data-ovc-reply="${id}">Reply</a>` : ''}${c.can_delete && signedIn ? `<form method="post" action="${esc(remove)}"><input type="hidden" name="comment_id" value="${id}"><button class="ovk-btn ovk-btn--quiet" type="submit">Delete</button></form>` : ''}</div>` : '';
         let replies = '';
@@ -459,7 +475,7 @@ function renderThread({ answer, base, post, remove, signedIn, attachmentsAllowed
             replies = `<div class="ovc-replies" data-ovc-replies="${id}">${rows.map((r, i) => comment(r, id, n ? `${n}.${i + 1}` : '')).join('')}${more ? `<a class="ovc-more ovk-btn ovk-btn--quiet" data-ovc-more="${id}" href="${query(base, sort, { replies: id })}">${more} more ${more === 1 ? 'reply' : 'replies'}</a>` : ''}</div>`;
         }
         const number = forum && n ? `<a class="ovc-n" href="#comment-${id}" title="Link to this post">#${n}</a>` : '';
-        return `<article class="ovc-comment" id="comment-${id}"><header>${avatar ? `<img src="${esc(avatar)}" alt="" width="32" height="32" loading="lazy">` : ''}${profile ? `<a href="${profile}">${ovcNameMarkup(c, name(c))}</a>` : ovcNameMarkup(c, name(c))}${when.short ? `<time datetime="${esc(c.created_at)}" data-ov-time="ago" title="${esc(when.full)}">${esc(when.short)}</time>` : ''}${number}</header>${target}${gone ? '<p>Comment removed</p>' : `${body(c.message)}${attachments(c)}`}${controls}${validReply === id ? `<div data-ovc-composer-slot>${composer_html(id)}</div>` : ''}${replies}</article>`;
+        return `<article class="ovc-comment" id="comment-${id}"><header>${avatar ? `<img src="${esc(avatar)}" alt="" width="32" height="32" loading="lazy">` : ''}${profile ? `<a href="${profile}">${ovcNameMarkup(c, name(c))}</a>` : ovcNameMarkup(c, name(c))}${viaBadge(c)}${when.short ? `<time datetime="${esc(c.created_at)}" data-ov-time="ago" title="${esc(when.full)}">${esc(when.short)}</time>` : ''}${number}</header>${target}${gone ? '<p>Comment removed</p>' : `${body(c.message)}${attachments(c)}`}${controls}${validReply === id ? `<div data-ovc-composer-slot>${composer_html(id)}</div>` : ''}${replies}</article>`;
     };
     const hasReplySlot = validReply && comments.some((c) => String(c.id) === validReply || (validExpanded === String(c.id) && Array.isArray(expandedReplies) ? expandedReplies : c.replies || []).some((r) => String(r.id) === validReply));
     // Top and Newest only when there is something to put in order.

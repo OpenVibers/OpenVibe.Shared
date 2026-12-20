@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Rooms (4.307.0, plan §AD.25; the owner, 11-17: "have claude code work on the code and interface and then have muse and
 // codex or API analyze and review the gui and critique it … a Design bot as a default next to Actor and Codes"). Over a
 // local Frame at 390 px, a group whose round went build, review, fix:
@@ -53,6 +54,7 @@ async function until(p, expr, ms = 6000) { const end = Date.now() + ms; while (D
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const run = (id) => ({ id, ref: `group:${id}`, kind: 'group', title: id === 'g1' ? 'Usage sheet' : 'Build and review', status: 'waiting', members, agent: { id: 'group', name: 'Usage sheet', product: 'group' } });
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x'); const p = decodeURIComponent(u.pathname);
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) {

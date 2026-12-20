@@ -55,6 +55,14 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    // END username helpers
     if (!root || !root.document || root.OVShare) return;
     const doc = root.document;
     const NAME_RE = /^[A-Za-z0-9_.-]{1,40}$/;   // Network's username rule
@@ -109,7 +117,7 @@
     const sid = (s) => (!s ? '' : typeof s === 'string' ? s : `${s.type}:${s.id}`);
     const same = (a, b) => !!a && !!b && sid(a) === sid(b);
     const handle = (p) => (p && p.username ? `@${p.username}` : '');
-    const nameOf = (p) => (p && (p.display_name || p.username)) || 'Someone';
+    const nameOf = (p) => (p && (ovAccountLabel(p))) || 'Someone';
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the data carries is what is used.
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
     const subjectOf = (data) => {
@@ -961,7 +969,7 @@
         const open = st.audience === 'public' || st.audience === 'link';
         const role = open && roles(st).includes('editor') ? 'editor' : 'viewer';
         st.members.push({
-            subject: p.subject, name: p.subject ? undefined : p.name, username: p.username, display_name: p.display_name,
+            subject: p.subject, name: p.subject ? undefined : p.name, username: p.username, display_name: ovAccountLabel(p),
             avatar_url: p.avatar_url, role, expires_at: null, isNew: true, unchecked: !!p.unchecked,
             ...(p.key_slot ? { key_slot: p.key_slot } : {}),
             ...(p.needsKey ? { needsKey: true } : {}),

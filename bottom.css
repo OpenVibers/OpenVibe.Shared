@@ -1,0 +1,11 @@
+/* openvibe-shared/bottom.css — the look bottom.js uses, loaded beside it so a strict style-src shows it. */
+:root {
+    --ovb-lift: 0px;
+    --ovb-bar: 0px;
+    --ovb-mini: 0px;
+    --ovb-base: max(var(--ovb-bar, 0px), env(safe-area-inset-bottom, 0px));
+    --ovb-dock: calc(var(--ovb-base) + var(--ovb-mini, 0px));
+    --ovb-z-bar: 9990;
+    --ovb-z-mini: 9991;
+}
+.ovnav-appbar, .ovmini { will-change: translate; }

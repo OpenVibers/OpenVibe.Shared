@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The phone menu's close orb goes back into the bar's menu button (11-13, the owner: "the close button … goes into the
 // users avatar drop-down spot rather than where it should"). It is measured when the menu closes, after the sheet lets
 // the page go: opened from the menu button or from You (no button passed), it lands on the button, never on the avatar
@@ -31,6 +32,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     links: [{ label: 'Rooms', href: '/rooms' }], search: { label: 'OpenVibe.Chat', page: '/search' } });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     const name = u.pathname.slice(1);
