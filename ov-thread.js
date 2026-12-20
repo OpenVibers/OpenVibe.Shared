@@ -290,6 +290,48 @@
     };
     root.OVThread = api;
 
+    // Content thread views (plan-connected-content-1219 pieces 3 and 5): the server renders one thread four ways
+    // with a radio switcher that works without script (thread.css :has); here a choice is restored from, and saved
+    // to, localStorage per place so a person keeps the view they like.
+    var CONTENT_VIEWS = ['channel', 'forum', 'media', 'feed'];
+    var CONTENT_VIEW_STORAGE = 'ov.contentView:';
+    function selectContentView(box, view, remember) {
+        if (!box || CONTENT_VIEWS.indexOf(view) < 0) return false;
+        var radio = qa(box, '.ovcv-radio').filter(function (r) { return r.value === view; })[0];
+        if (!radio) return false;
+        radio.checked = true;
+        box.setAttribute('data-ovcv-current', view);
+        if (remember) {
+            try {
+                var place = box.getAttribute('data-ovcv-place');
+                if (place) root.localStorage.setItem(CONTENT_VIEW_STORAGE + place, view);
+            } catch (e) { /* storage may be disabled; the switch still works */ }
+        }
+        return true;
+    }
+    function applyStoredContentViews(scope) {
+        qa(scope || document, '[data-ovcv]').forEach(function (box) {
+            if (!box.__ovcvBound) {
+                box.__ovcvBound = true;
+                qa(box, '.ovcv-radio').forEach(function (radio) {
+                    radio.addEventListener('change', function () { if (radio.checked) selectContentView(box, radio.value, true); });
+                });
+            }
+            var place = box.getAttribute('data-ovcv-place');
+            if (!place) return;
+            try {
+                var saved = root.localStorage.getItem(CONTENT_VIEW_STORAGE + place);
+                if (saved && CONTENT_VIEWS.indexOf(saved) >= 0) selectContentView(box, saved, false);
+            } catch (e) { /* storage may be disabled; the server's initial view stays */ }
+        });
+    }
+    api.contentViews = {
+        select: selectContentView,
+        apply: applyStoredContentViews,
+        VIEWS: CONTENT_VIEWS,
+        STORAGE_PREFIX: CONTENT_VIEW_STORAGE,
+    };
+
     // §Z.3: every person's name under the scope wears its effect, hat and badge (items.js; items.css). Never throws.
     function wearNames(scope) {
         try { if (root.OV && typeof root.OV.names === 'function') root.OV.names(scope || document); } catch (e) { /* names stay plain */ }
@@ -297,6 +339,7 @@
     function start() {
         loadCombo();
         loadPlayer();
+        applyStoredContentViews(document);
         qa(document, '[data-ovt], [data-ovc-thread]').forEach(function (box) {
             if (box.dataset.ovtReady) return;
             box.dataset.ovtReady = '1';
