@@ -183,6 +183,7 @@
             let ro = null;
             if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(update); ro.observe(el); }
             let mo = null;
+            if (opts.mode === 'strip' && typeof MutationObserver === 'function') { mo = new MutationObserver(update); mo.observe(el, { childList: true }); }
             part.update();
             const handle = {
                 el, mode: opts.mode, update,
