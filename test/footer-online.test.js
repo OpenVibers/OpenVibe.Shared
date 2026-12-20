@@ -23,8 +23,8 @@ const f = load();
 const read = {
     updated: '2026-11-10T10:00:00.000Z',
     members: 3, guests: 7, total: 10, more: 2,
-    people: [{ name: 'Ann', username: 'ann', avatar: 'https://openvibe.network/avatar/ann?s=64', site: 'Live' },
-        { name: 'Bo<b>b</b>', username: 'bob', avatar: 'javascript:alert(1)', site: 'Games<script>' }],
+    people: [{ name: 'Ann', username: 'ann', avatar: 'https://openvibe.network/avatar/ann?s=64', site: 'Live', doing: 'watching streams' },
+        { name: 'Bo<b>b</b>', username: 'bob', avatar: 'javascript:alert(1)', site: 'Games<script>', doing: '<b>doing</b>' }],
     live: { channels: 2, watching: 41, first: [{ name: 'Eve', url: 'https://openvibe.live/@eve' }, { name: 'Fay', url: 'http://evil.example/' }] },
     counts: [
         { id: 'joined', label: 'Joined this week', value: 23, icon: 'members', url: 'https://openvibe.network/stats' },
@@ -43,6 +43,8 @@ const clean = f.cleanOnline(read);
 assert.deepStrictEqual(clean.people.map((p) => p.username), ['ann', 'bob']);
 assert.strictEqual(clean.people[1].avatar, '', 'a picture must be https');
 assert.ok(!clean.people[1].site.includes('<'), 'markup is gone');
+assert.strictEqual(clean.people[0].doing, 'watching streams', 'the action and place label is kept');
+assert.ok(!clean.people[1].doing.includes('<'), 'markup is gone from the action label too');
 assert.deepStrictEqual(clean.live.first.map((s) => s.url), ['https://openvibe.live/@eve'], 'an http channel link is dropped');
 assert.deepStrictEqual(clean.counts.map((c) => c.link), ['https://openvibe.network/stats', 'https://openvibe.video/'], 'an http count link is dropped');
 assert.strictEqual(clean.items.length, 2, 'a site item with no value and no line is dropped, as on the server');
@@ -58,7 +60,9 @@ assert.ok(html.includes('<details class="ovf-who">') && html.includes('<b>10</b>
 assert.ok(html.includes('<p class="ovf-who-when">In the last 30 minutes · 3 members · 7 guests</p>'), 'a press opens the same words (a finger never sees a tooltip)');
 assert.ok(!/online in the last 30 min/.test(html), 'the strip itself stays short');
 assert.ok(/class="ovf-who-faces" aria-hidden="true"><img src="https:\/\/openvibe\.network\/avatar\/ann\?s=64"[^>]*><i aria-hidden="true">B<\/i>/.test(html), 'a few faces beside the count: a picture, or a first letter where there is none');
-assert.ok(html.includes('href="https://openvibe.network/@ann"') && html.includes('https://openvibe.network/avatar/ann?s=64') && html.includes('<small>Live</small>'), 'a named member links to their profile with their picture and site');
+assert.ok(html.includes('href="https://openvibe.network/@ann"') && html.includes('https://openvibe.network/avatar/ann?s=64') && html.includes('<small class="ovf-who-what">watching streams on Live</small>'), 'a named member links to their profile with what they are doing and where');
+assert.ok(html.includes('aria-label="Ann, watching streams on Live"') && html.includes('title="Ann, watching streams on Live"'), 'the chip says the action and place to assistive tech and on hover');
+assert.ok(html.includes('<p class="ovf-who-gh">Members here</p>'), 'the open card labels the members list');
 assert.ok(html.includes('and 2 more'), 'the rest of the list is a count');
 assert.ok(!html.includes('guest') || !/guest[^s]/.test(html.replace(/7 guests/, '')), 'nothing about a guest but the count');
 assert.ok(html.includes('href="https://openvibe.network/stats"') && html.includes('23') && html.includes('Joined this week'), 'a count opens what it counts');
@@ -68,16 +72,33 @@ assert.ok(html.includes('class="ovf-ic"'), 'a count and an item carry their glyp
 assert.ok(html.includes('data-icon=') === false, 'the glyph is drawn, not left for another script');
 assert.ok(!html.includes('http://'), 'no insecure link reaches the page');
 
+// A member who is live now says what they are doing (Streaming) and where (on Live), with the viewers beside it;
+// an older read with no `doing` still labels the place instead of leaving a bare site word.
+{
+    const live = f.onlineHTML(f.cleanOnline({ ...read, people: [
+        { name: 'Alex', username: 'alex', site: 'Live', doing: 'streaming', live: true, live_url: 'https://openvibe.live/@alex', viewers: 4 },
+        { name: 'Nils', username: 'nils', site: 'Network' },
+    ] }));
+    assert.ok(live.includes('<em class="ovf-who-live">Streaming</em><small class="ovf-who-what">on Live · 4 watching</small>'), 'a live member: Streaming badge, place and viewers');
+    assert.ok(live.includes('aria-label="Alex, streaming on Live · 4 watching"'), 'the live member chip says streaming on Live');
+    assert.ok(live.includes('href="https://openvibe.live/@alex"'), 'a live member links to their channel');
+    assert.ok(live.includes('<small class="ovf-who-what">on Network</small>'), 'no doing from an older answer: the right place is still named');
+    assert.ok(!live.includes('<em class="ovf-who-live">Live</em>'), 'the bare "Live" word beside a name is gone');
+}
+
 // Nobody live: nothing at all about live (the owner: show it only while someone is). Nobody online: no disclosure.
 assert.ok(!f.onlineHTML(f.cleanOnline({ ...read, live: { channels: 0, watching: 0, first: [] } })).includes('live now'), 'nobody live: no live line');
 // 12-11 (the owner: "add the number of anonymous users online … when you click it, you show a list of all of them"):
 // the head says how many guests, and what a press opens lists them by number, with where they are; nothing else.
 {
-    const g = f.onlineHTML(f.cleanOnline({ ...read, guests_list: [
-        { label: 'Guest 4821', site: 'Deals', doing: 'browsing deals', url: 'https://openvibe.deals/' },
-        { label: 'Guest 0193', site: null, doing: 'looking around', url: null },
-        { label: '<b>x</b>', site: 'Evil', doing: 'x', url: 'javascript:alert(1)' },
-    ] }));
+    const g = f.onlineHTML(f.cleanOnline({ ...read,
+        guest_sites: [{ name: 'Deals', n: 7, doing: 'browsing deals', url: 'https://openvibe.deals/' }],
+        guests_list: [
+            { label: 'Guest 4821', site: 'Deals', doing: 'browsing deals', url: 'https://openvibe.deals/' },
+            { label: 'Guest 0193', site: null, doing: 'looking around', url: null },
+            { label: '<b>x</b>', site: 'Evil', doing: 'x', url: 'javascript:alert(1)' },
+        ] }));
+    assert.ok(g.includes('<p class="ovf-who-gh">Guests by site</p>') && g.indexOf('Members here') < g.indexOf('Guests by site'), 'members first, then guests by site in the open card');
     assert.ok(g.includes('<span class="ovf-who-g"> · <b>7</b> guests</span>'), 'the head: 10 online · 7 guests');
     // 4.422.0 (the owner, 12-13: "compact and consolidate"): folded under one line that says how many it lists.
     assert.ok(g.includes('<details class="ovf-who-each"><summary>See each guest <b>7</b> <small>the newest 2</small></summary><ul class="ovf-who-guests">'), 'each guest folded, the line says how many');
