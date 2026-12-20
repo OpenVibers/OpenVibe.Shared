@@ -213,8 +213,10 @@
                     disabledFocusAt = focusSerial;
                 }
             }, { signal: ac.signal });
+            let watchAncestors = () => {};
             const onDisabledChange = () => {
                 if (gone) return;
+                watchAncestors();
                 const active = doc.activeElement;
                 const handOff = managed.has(active) ? disabled(active) :
                     (!active || active === doc.body || active === doc.documentElement) &&
@@ -227,13 +229,29 @@
             const disObs = typeof MutationObserver === 'function' ? new MutationObserver(onDisabledChange) : null;
             if (disObs) {
                 const fieldsets = new Set();
-                for (const b of buttons) {
-                    disObs.observe(b, { attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
-                    for (let parent = b.parentElement; parent; parent = parent.parentElement) {
-                        if (parent.tagName === 'FIELDSET') fieldsets.add(parent);
+                const seenParents = new Set();
+                // Register every ancestor fieldset (and el's parent, for whole-switch moves) not
+                // yet observed — called at attach and on every resync, so a switch moved between
+                // fieldsets refreshes its disabled state and watches the new ancestors from then
+                // on (dot follow-up on #937). A button's disabledness already reflects fieldset
+                // ancestors, so the resync itself needs no registration to be correct.
+                watchAncestors = () => {
+                    for (const b of buttons) {
+                        for (let parent = b.parentElement; parent; parent = parent.parentElement) {
+                            if (parent.tagName === 'FIELDSET' && !fieldsets.has(parent)) {
+                                fieldsets.add(parent);
+                                disObs.observe(parent, { attributes: true, attributeFilter: ['disabled'] });
+                            }
+                        }
                     }
-                }
-                for (const fieldset of fieldsets) disObs.observe(fieldset, { attributes: true, attributeFilter: ['disabled'] });
+                    if (el.parentNode && !seenParents.has(el.parentNode)) {
+                        seenParents.add(el.parentNode);
+                        disObs.observe(el.parentNode, { childList: true });
+                    }
+                };
+                for (const b of buttons) disObs.observe(b, { attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
+                watchAncestors();
+                disObs.observe(el, { childList: true, subtree: true });
             }
 
             render();

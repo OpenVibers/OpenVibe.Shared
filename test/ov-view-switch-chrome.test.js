@@ -45,6 +45,10 @@ const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content
   <button type="button" data-ov-view-value="channel">Channel</button><button type="button" id="j-extra" data-ov-view-value="forum">Forum</button><button type="button" data-ov-view-value="feed">Feed</button>
 </div>
 <div id="sw-k"></div>
+<div id="sw-l" data-ov-view-switch data-ov-place="l:1" data-ov-views="channel,forum,feed">
+  <fieldset id="l-on"><div data-ov-vs-group role="radiogroup" aria-label="L"><button type="button" data-ov-view-value="channel">Channel</button><button type="button" data-ov-view-value="forum">Forum</button><button type="button" data-ov-view-value="feed">Feed</button></div></fieldset>
+  <fieldset id="l-off" disabled></fieldset>
+</div>
 <script>
 localStorage.setItem('ov-view:media:forum:42', 'feed');
 localStorage.setItem('ov-view:dis:1', 'channel');
@@ -256,6 +260,27 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         await pause(200);
         const k2 = await p.evaluate(`document.querySelector('#sw-k [data-ov-view-value]') && document.getElementById('sw-k').dataset.view`);
         assert.strictEqual(k2, 'channel', 're-enabling does not steal the selection back');
+
+        // Dot follow-up on #937: moving an existing switch between fieldsets refreshes its
+        // disabled state — selection and tab stop leave a now-disabled choice, and the new
+        // fieldset's own disabled toggle is watched from then on.
+        const lState = () => p.evaluate(`(() => { const el = document.getElementById('sw-l');
+            const btns = [...el.querySelectorAll('[data-ov-view-value]')];
+            return { checked: btns.find((b) => b.getAttribute('aria-checked') === 'true')?.getAttribute('data-ov-view-value') ?? null,
+                tabs: btns.map((b) => b.tabIndex), view: el.dataset.view || null }; })()`);
+        assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'starts usable in the enabled fieldset');
+        await p.evaluate(`document.getElementById('l-off').appendChild(document.querySelector('#l-on [data-ov-vs-group]'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: null }, 'moved into a disabled fieldset: nothing checked, no tab stop');
+        await p.evaluate(`document.getElementById('l-on').appendChild(document.querySelector('#l-off [data-ov-vs-group]'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'moved back: first usable choice restored with its tab stop');
+        await p.evaluate(`document.getElementById('l-on').disabled = true`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: null }, 'the destination fieldset\u2019s own toggle refreshes the switch');
+        await p.evaluate(`document.getElementById('l-on').disabled = false`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'and re-enabling it restores the first usable choice');
 
 
         // Round 4: actual nested markup; theme fill and inherited ink do not always form a pair.
