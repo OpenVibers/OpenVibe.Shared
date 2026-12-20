@@ -37,14 +37,18 @@
     }
 
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': 'bd34b9d7ddc5', 'ov-user.css': 'cc08f326fa20' };
+    const USER_REV = { 'ov-window.js': '20db1c2c4934', 'ov-user.css': '821a60703c1d' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
     const hueOf = (name) => { let h = 0; for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
     const compact = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n);
+    let windowLoad = null;
     function needWindow() {
-        return new Promise((ok) => {
+        // 4.476.0 (review of #904: two quick cold opens made two windows): one load, shared by every open waiting on it.
+        if (root.OVWindow) return Promise.resolve(root.OVWindow);
+        if (windowLoad) return windowLoad;
+        return (windowLoad = new Promise((ok) => {
             if (root.OVWindow) return ok(root.OVWindow);
             const m = /^(https?:\/\/[^?#]*\/)ov-user(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
             if (!m || typeof document === 'undefined') return ok(null);
@@ -52,9 +56,88 @@
             sc.src = m[1] + 'ov-window.js' + (USER_REV['ov-window.js'] ? '?v=' + USER_REV['ov-window.js'] : '');
             sc.onload = () => ok(root.OVWindow || null); sc.onerror = () => ok(null);
             document.head.appendChild(sc);
-        });
+        }).then((W) => { if (!W) windowLoad = null; return W; }));   // a failed load is tried again next time
     }
     const mounts = new WeakMap();
+    // Review 4 of #904: one open counter for the page, shared with user-card.js (which counts a click before this file may
+    // have loaded): whatever opened last wins, and an older open that resolves late opens nothing.
+    const nextOpen = () => (root.OVUserOpenSeq = (Number(root.OVUserOpenSeq) || 0) + 1);
+    // Review 5 of #904 ("one latest-open token and one cleanup owner"): one card slot for the page, whatever paints the
+    // card (this file's window or dialog, user-card.js's classic card). A path takes it only with the newest open number
+    // and closes whatever held it; its own close gives it back.
+    // Review 11 of #904: while a close() runs (either API), nothing may claim the slot: dismissing a card restores focus,
+    // and a modal that focus starts synchronously would restore focus again and start the next one.
+    const closingNow = () => Number(root.OVUserClosing) > 0;
+    const takeSlot = (seq, close) => {
+        if (closingNow() || seq !== root.OVUserOpenSeq) return false;
+        const prev = root.OVUserCardSlot;
+        root.OVUserCardSlot = null;
+        if (prev && prev.close !== close) { try { prev.close(); } catch { /* already gone */ } }
+        // review 8 of #904: closing the old card restores focus, which can fire a close() or a newer open: claim the slot
+        // only if this open is still the newest after that, so nothing paints without owning it
+        if (seq !== root.OVUserOpenSeq || root.OVUserCardSlot) return false;
+        root.OVUserCardSlot = { seq, close };
+        return true;
+    };
+    const giveSlot = (close) => { if (root.OVUserCardSlot && root.OVUserCardSlot.close === close) root.OVUserCardSlot = null; };
+    // Review 3 of #904: the account a site rendered on (or around) a name, so every open path binds the card to it.
+    const renderedSubject = (el) => { if (!el || el.nodeType !== 1 || typeof el.getAttribute !== 'function') return null; const v = el.getAttribute('data-ov-subject') || (el.closest && el.closest('[data-ov-subject]') ? el.closest('[data-ov-subject]').getAttribute('data-ov-subject') : null); return v && SUBJECT_RE.test(v) ? v : null; };
+    // 4.476.0 (the owner, 12-19, on Chat's clipped name pop: "the same universal shared menu across all sites … lets you DM
+    // them, voice call … all the cool features interconnected"): a site adds its own actions to the one card (Chat:
+    // Mention; a room's moderation for its moderators), shown under Network's as "On this site". OpenVibeUserMenu.register
+    // (user-card.js) feeds the same list. onSelect gets the person as the card read them; `when(person)` may hide an item.
+    const ITEMS = new Map();
+    function register({ id, label, icon, onSelect, when, legacy } = {}) {
+        const key = String(id || '');
+        if (!/^[a-zA-Z0-9_-]{1,48}$/.test(key) || typeof label !== 'string' || !label.trim() || typeof onSelect !== 'function') {
+            throw new TypeError('OVUser.register: pass an id, a label and an onSelect function');
+        }
+        const item = { id: key, label: label.trim().slice(0, 80), icon: typeof icon === 'string' && /^[a-z][a-z0-9-]{1,40}$/.test(icon) ? icon : '',
+            onSelect, when: typeof when === 'function' ? when : null, legacy: !!legacy };
+        // review 4 of #904: an item bridged from the old API never replaces a site's own item with the same id
+        const have = ITEMS.get(key);
+        if (item.legacy && have && !have.legacy) return () => {};
+        ITEMS.set(key, item);
+        return () => { if (ITEMS.get(key) === item) ITEMS.delete(key); };
+    }
+    function siteItems(section, person) {
+        const doc = section.ownerDocument;
+        // A site item never repeats an action Network already put on the card (review of #904: Chat's own Message and
+        // Add friend showed twice): the same id or the same words is the same action.
+        const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const taken = new Set(['profile', 'channel', 'send message', 'view profile']);
+        for (const x of Array.isArray(person.actions) ? person.actions : []) { if (x && x.id) taken.add(norm(x.id)); if (x && x.label) taken.add(norm(x.label)); }
+        // Review 2 of #904 (a pending or accepted friendship showed Chat's Add friend beside Requested / Unfriend): one of a
+        // family on the card stands for the whole family.
+        const FAMILIES = [['message', 'send message', 'dm', 'direct message', 'chat dm', 'chat message'],
+            ['add friend', 'friend', 'unfriend', 'requested', 'cancel request', 'accept', 'befriend'],
+            ['follow', 'unfollow', 'following'], ['mute', 'unmute'], ['block', 'unblock'], ['report', 'reported'],
+            ['profile', 'view profile', 'open profile'], ['call', 'voice call', 'ring']];
+        for (const fam of FAMILIES) if (fam.some((w) => taken.has(w))) for (const w of fam) taken.add(w);
+        // Review 3 of #904: items a page registered through the old API (OpenVibeUserMenu) before this file loaded count
+        // on every card, however it opened; this file's own registration wins for the same id.
+        const legacy = (() => { try { const M = root.OpenVibeUserMenu; return M && typeof M.items === 'function' ? M.items() : []; } catch { return []; } })();
+        const all = new Map();
+        for (const it of legacy) if (it && /^[a-zA-Z0-9_-]{1,48}$/.test(String(it.id || '')) && typeof it.label === 'string' && typeof it.onSelect === 'function') all.set(it.id, { id: it.id, label: it.label.slice(0, 80), icon: /^[a-z][a-z0-9-]{1,40}$/.test(it.icon || '') ? it.icon : '', onSelect: it.onSelect, when: null });
+        for (const it of ITEMS.values()) all.set(it.id, it);
+        const here = [...all.values()].filter((it) => {
+            if (taken.has(norm(it.id)) || taken.has(norm(it.label))) return false;
+            try { return !it.when || it.when({ ...person }) !== false; } catch { return false; }
+        });
+        if (!here.length) return;
+        const row = element(doc, 'div', undefined, 'ovu-here'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'On this site');
+        for (const it of here) {
+            const b = element(doc, 'button', undefined, ''); b.type = 'button';
+            if (it.icon) { const i = element(doc, 'i'); i.setAttribute('data-ov-icon', it.icon); i.setAttribute('aria-hidden', 'true'); b.appendChild(i); }
+            b.appendChild(element(doc, 'span', it.label));
+            b.addEventListener('click', () => {
+                try { it.onSelect({ ...person }); } catch (err) { console.error('[OVUser] a site item failed:', err); }
+                if (typeof section.__ovuDone === 'function') section.__ovuDone();
+            });
+            row.appendChild(b);
+        }
+        section.appendChild(row);
+    }
     const bindings = new WeakMap();
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the card carries is what is used.
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -115,6 +198,8 @@
         names.appendChild(element(doc, 'p', `@${person.username}`, 'ovu-handle'));
         head.append(face, names);
         section.appendChild(head);
+        // 4.476.0: where the site met this person ("in Maticus's room", "on Twitch"), in the site's own words.
+        if (typeof section.__ovuWhere === 'string' && section.__ovuWhere.trim()) section.appendChild(element(doc, 'p', section.__ovuWhere.trim().slice(0, 140), 'ovu-where'));
         // §Z.3: the name in the card wears its effect, hat and badge.
         wearNames(section);
         if (live) {
@@ -152,7 +237,7 @@
         // Message, Follow, Add friend, Tip, Watch together, Mute, Block, Report, and staff tools by capability. A link
         // opens; an action calls Network with the viewer's token, then the card reads itself again for the new state.
         const more = Array.isArray(person.actions) ? person.actions.filter((x) => x && x.id && x.label && !['profile', 'channel'].includes(x.id)).slice(0, 14) : [];
-        if (!more.length || !section.__ovuAct || !pinned) return;
+        if (more.length && section.__ovuAct && pinned) {
         const row = element(doc, 'div', undefined, 'ovu-more'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Actions');
         const MAIN = new Set(['follow', 'add-friend']), QUIET = new Set(['unfollow', 'unmute', 'unblock', 'unfriend', 'cancel-request', 'mute']), DANGER = new Set(['block', 'report']);
         for (const x of more) {
@@ -167,6 +252,8 @@
             row.appendChild(b);
         }
         if (row.childNodes.length) section.appendChild(row);
+        }
+        siteItems(section, person);
     }
     function card(host, options = {}) {
         const username = usernameOf(options.username);
@@ -177,6 +264,8 @@
         styles(doc);
         const section = element(doc, 'section', undefined, 'ovu');
         section.setAttribute('data-ov-user-card', '');
+        if (typeof options.where === 'string') section.__ovuWhere = options.where;
+        if (typeof options.onDone === 'function') section.__ovuDone = options.onDone;
         host.replaceChildren(section);
         let generation = 0, controller, disposed = false;
         let expected = options.subject_id ?? host.getAttribute?.('data-ov-subject');
@@ -210,11 +299,23 @@
                         api.refresh();
                     } catch { if (button) { button.disabled = false; button.textContent = 'Try again'; } }
                 } : null;
-                api.ready = Promise.resolve().then(() => fetcher(url, { credentials: 'omit', cache: 'no-store',
-                    headers: Object.assign({ Accept: 'application/json' }, auth), signal: request.signal }))
-                    .then(async response => {
-                        if (!response.ok) throw new Error('Profile unavailable');
-                        let person = await response.json();
+                const read = (name) => fetcher(`${base}/api/v1/people/${encodeURIComponent(name)}/card`, { credentials: 'omit', cache: 'no-store',
+                    headers: Object.assign({ Accept: 'application/json' }, auth), signal: request.signal })
+                    .then(async (r) => (r && r.ok ? r.json().catch(() => null) : null));
+                // Review 3 of #904: with a known account, a stale handle (renamed, or the name now someone else's) recovers
+                // by the account: Network's card read by subject gives the current name, and the card reads that.
+                const currentName = (subject) => fetcher(`${base}/api/users/${subject}/card`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal: request.signal })
+                    .then(async (r) => { const d = r && r.ok ? await r.json().catch(() => null) : null; const u = d && d.user; return u && subjectOf(u) === subject ? usernameOf(u.username) : null; })
+                    .catch(() => null);
+                api.ready = Promise.resolve().then(async () => {
+                    let person = await read(username);
+                    if (expected && (!person || subjectOf(person) !== expected)) {
+                        const now = await currentName(expected);
+                        if (now && now.toLowerCase() !== String((person && person.username) || username).toLowerCase()) person = await read(now);
+                    }
+                    return person;
+                })
+                    .then(async person => {
                         if (!person || !usernameOf(person.username)) throw new Error('Profile unavailable');
                         if (disposed || ticket !== generation) return null;
                         const subject = subjectOf(person);
@@ -255,40 +356,73 @@
         bindings.get(scope)?.();
         const doc = scope.ownerDocument || scope;
         let close = null, disposed = false;
+        // review 6 of #904: where no card can open (no window, no dialog support), the click still goes where its link goes
+        const follow = (trigger) => { try { const a = trigger && trigger.closest && trigger.closest('a[href]'); if (a && a.href && !disposed) (root.location || {}).assign?.(a.href); } catch { /* nowhere to go */ } };
         function open(username, trigger) {
+            if (closingNow()) return true;   // review 11 of #904: consumed during a close: nothing opens, the link is not followed
+            // review 9 of #904: the number is taken before the previous card of this binding closes, so a close() fired by
+            // its focus restoration cancels this open instead of being overtaken by it
+            const ticket = nextOpen();
             close?.();
+            if (ticket !== root.OVUserOpenSeq) return true;
             if (root.OVWindow || selfSrc) {
+                // Review 2 of #904: two cold opens made two windows, and an unbind could still open one late.
                 needWindow().then((W) => {
-                    if (!W) { openDialog(username, trigger); return; }
+                    if (disposed || ticket !== root.OVUserOpenSeq) return;
+                    if (!W) { if (!openDialog(username, trigger, ticket)) follow(trigger); return; }
                     const host = element(doc, 'div');
-                    const mounted = card(host, { ...options, username, subject_id: trigger.getAttribute?.('data-ov-subject') ?? options.subject_id });
-                    let win = null;
-                    const cleanup = () => { mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; };
+                    let win = null, gone = false, mounted = null;
+                    const cleanup = () => { if (gone) return; gone = true; if (mounted) mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; giveSlot(cleanup); };
+                    if (!takeSlot(ticket, cleanup)) { gone = true; return; }
                     close = cleanup;
-                    win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; mounted.destroy(); if (close === cleanup) close = null; } });
+                    // review 6 of #904: the window's own X runs the same cleanup (the slot is given back), and a card or window
+                    // that fails to build leaves nothing behind but the profile link
+                    try {
+                        mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                        const w = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; cleanup(); } });
+                        // review 9 of #904: a close() during the window's initial focus already ran cleanup: close what was opened
+                        if (gone) { try { w && w.close(); } catch { /* already gone */ } } else win = w;
+                    // review 12 of #904: the link is followed only if no close() ran while cleanup restored focus
+                    } catch { if (!gone) { const t = root.OVUserOpenSeq; cleanup(); if (t === root.OVUserOpenSeq && !closingNow()) follow(trigger); } }
                 });
                 return true;
             }
-            return openDialog(username, trigger);
+            return openDialog(username, trigger, ticket);
         }
-        function openDialog(username, trigger) {
+        function openDialog(username, trigger, seq) {
             const dialog = element(doc, 'dialog');
             if (typeof dialog.showModal !== 'function') return false;
             dialog.setAttribute('aria-label', `User @${username}`);
             const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet'); dismiss.type = 'button';
             const host = element(doc, 'div');
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
-            const mounted = card(host, { ...options, username, subject_id: trigger.getAttribute?.('data-ov-subject') ?? options.subject_id });
+            let gone = false, mounted = null;
+            // review 7 of #904: give the slot back first and restore focus last, so whatever focus sets off is newer
             const cleanup = () => {
-                mounted.destroy(); dialog.remove(); trigger.focus?.();
+                if (gone) return;
+                gone = true;
+                giveSlot(cleanup);
                 if (close === cleanup) close = null;
+                if (mounted) mounted.destroy();
+                dialog.remove();
+                trigger.focus?.();
             };
+            // review 5 of #904: the fallback dialog holds the one slot too, so the next open of any kind closes it
+            if (!takeSlot(seq, cleanup)) { gone = true; dialog.remove(); return true; }   // cancelled: consumed, the link is not followed (review 11)
             close = cleanup;
-            dismiss.addEventListener('click', cleanup);
-            dialog.addEventListener('cancel', cleanup);
-            dialog.addEventListener('close', cleanup);
-            dialog.addEventListener('click', event => { if (event.target === dialog) cleanup(); });
-            dialog.showModal();
+            // reviews 7-8 of #904: the card is built after its cleanup exists; a builder or showModal that throws leaves
+            // nothing behind, and the click goes where its link goes
+            try {
+                mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                dismiss.addEventListener('click', cleanup);
+                dialog.addEventListener('cancel', cleanup);
+                dialog.addEventListener('close', cleanup);
+                dialog.addEventListener('click', event => { if (event.target === dialog) cleanup(); });
+                if (gone) return true;   // review 9 of #904: closed while it was being built
+                dialog.showModal();
+                // a close() during showModal's initial focus already ran cleanup: make sure the dialog is shut and gone
+                if (gone) { try { if (dialog.open) dialog.close(); } catch { /* already shut */ } dialog.remove(); }
+            } catch { if (!gone) { const t = root.OVUserOpenSeq; cleanup(); if (t === root.OVUserOpenSeq && !closingNow()) follow(trigger); } else dialog.remove(); return true; }   // review 12 of #904
             return true;
         }
         function handle(event) {
@@ -302,8 +436,9 @@
             // elements annotated with data-ov-user/data-username open the card;
             // a plain profile link just navigates.
             if (!username) return;
-            const subject = target.getAttribute('data-ov-subject');
-            if (subject !== null && !SUBJECT_RE.test(subject)) { event.preventDefault(); return; }
+            const raw = target.getAttribute('data-ov-subject');
+            if (raw !== null && !SUBJECT_RE.test(raw)) { event.preventDefault(); return; }
+            const subject = renderedSubject(target);   // review 4 of #904: the name's own or the nearest around it, for onOpen too
             if (typeof options.onOpen === 'function') {
                 event.preventDefault(); options.onOpen({ username, ...(subject ? { subject_id: subject } : {}), trigger: target, event });
             } else if (open(username, target)) event.preventDefault();
@@ -318,5 +453,63 @@
         bindings.set(scope, cleanup);
         return cleanup;
     }
-    return { card, bind };
+    // 4.476.0: open the card from code (user-card.js's bridge, a site's own name menu): beside an element, or at a point
+    // (a right-click), in the one window (a panel beside it on a computer, a sheet on a phone: never cut off by a frame or
+    // a scrolling box). Resolves to a close function, or null when the window could not load (the caller falls back).
+    function show(username, at, options = {}) {
+        if (closingNow()) return Promise.resolve(() => {});   // review 11 of #904
+        const name = usernameOf(username);
+        if (!name || typeof document === 'undefined') return Promise.resolve(null);
+        // the bridge passes the number it took at the click; anything opened since then wins
+        if (options.openSeq != null && options.openSeq !== root.OVUserOpenSeq) return Promise.resolve(() => {});
+        const ticket = options.openSeq != null ? options.openSeq : nextOpen();
+        const doc = document;
+        let from = at && at.nodeType === 1 ? at : null, pin = null;
+        if (!from && at && Number.isFinite(at.x) && Number.isFinite(at.y)) {
+            pin = element(doc, 'span'); pin.setAttribute('aria-hidden', 'true');
+            pin.style.cssText = `position:fixed;left:${Math.round(at.x)}px;top:${Math.round(at.y)}px;width:1px;height:1px;pointer-events:none`;
+            doc.body.appendChild(pin); from = pin;
+        }
+        return needWindow().then((W) => {
+            if (!W) { if (pin) pin.remove(); return null; }
+            // a newer open came while the window loaded: this one opens nothing (and is not a failure to fall back from)
+            if (ticket !== root.OVUserOpenSeq) { if (pin) pin.remove(); return () => {}; }
+            const host = element(doc, 'div');
+            let win = null, done = false, mounted = null;
+            const cleanup = () => {
+                if (done) return;
+                done = true;
+                if (mounted) mounted.destroy();
+                if (pin) pin.remove();
+                if (win) { const w = win; win = null; w.close(); }
+                giveSlot(cleanup);
+            };
+            if (!takeSlot(ticket, cleanup)) { done = true; if (pin) pin.remove(); return () => {}; }
+            // review 7 of #904: a card or window that throws while building releases the slot and the pin
+            try {
+                mounted = card(host, { ...options, username: name, subject_id: options.subject_id ?? renderedSubject(at), onDone: cleanup });
+                const w = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${name}`, body: host, from, onClose: () => { win = null; cleanup(); } });
+                // review 9 of #904: a close() during the window's initial focus already ran cleanup: close what was opened
+                if (done) { try { w && w.close(); } catch { /* already gone */ } return () => {}; }
+                win = w;
+            } catch { if (done) return () => {}; cleanup(); return null; }
+            return cleanup;
+        });
+    }
+    // Review 6 of #904: closing cancels opens still on their way (lookups, the window script, focus restoration): it takes a
+    // new open number, so they resolve to nothing, and closes whatever holds the slot.
+    function close() {
+        root.OVUserClosing = (Number(root.OVUserClosing) || 0) + 1;
+        try {
+        const slot = root.OVUserCardSlot;
+        if (slot) { root.OVUserCardSlot = null; try { slot.close(); } catch { /* already gone */ } }
+        // review 7 of #904: the number is taken after the holder closed, so an open set off by its focus restoration is stale too
+        nextOpen();
+        // review 10 of #904: a synchronous open that its focus restoration started may already hold the slot (a native
+        // dialog opens at once): anything holding it with an older number than the close's goes too
+        const late = root.OVUserCardSlot;
+        if (late && late.seq < root.OVUserOpenSeq) { root.OVUserCardSlot = null; try { late.close(); } catch { /* already gone */ } }
+        } finally { root.OVUserClosing = Math.max(0, (Number(root.OVUserClosing) || 1) - 1); }
+    }
+    return { card, bind, show, register, close };
 });
