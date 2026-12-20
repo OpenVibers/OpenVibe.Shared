@@ -370,6 +370,7 @@ html[data-ov-motion=off] .ovs-place .ovs-place-from { display: none; }
 .ovs-live { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); color: inherit; text-decoration: none; font-size: 13.5px; font-weight: 650; }
 .ovs-live.is-count { border-color: color-mix(in srgb, var(--danger, #ef4444) 45%, transparent); background: color-mix(in srgb, var(--danger, #ef4444) 10%, transparent); }
 .ovs-live small { color: var(--text-muted, #93a0b4); font-size: 12px; font-weight: 600; }
+.ovs-live small:has(> .ov-icon) { display: inline-flex; align-items: center; gap: 4px; }
 .ovs-livedot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--danger, #ef4444); animation: ovs-livedot 1.6s ease-in-out infinite; }
 @keyframes ovs-livedot { 50% { opacity: .4; transform: scale(.75); } }
 .ovs-foldrow { padding: 6px 4px 2px; }
