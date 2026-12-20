@@ -24,8 +24,10 @@ const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** The URL forms the draft allows: a relative path, a root-relative path, or an absolute https URL with a host. */
 function validSkillUrl(url) {
     if (!url || /\s/.test(url) || url.startsWith('//')) return false;
-    if (/^https:\/\//i.test(url)) {
-        try { return !!new URL(url).host; } catch { return false; }
+    if (/^https:/i.test(url)) {
+        // An explicit authority is required: 'https:///path' has none — URL parsing would silently
+        // promote the first path segment to host, publishing a hostless address as if it had one.
+        return /^https:\/\/[^\s/?#]+/i.test(url);
     }
     if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return false;
     return true;
@@ -58,9 +60,15 @@ function skillsIndex(skills) {
     if (!Array.isArray(skills) || !skills.length) throw new TypeError('agent-skills: at least one skill is required');
     const clean = skills.map(cleanSkill).sort((a, b) => a.name.localeCompare(b.name));
     const seen = new Set();
+    const byUrl = new Map();
     for (const s of clean) {
         if (seen.has(s.name)) throw new TypeError(`agent-skills: duplicate skill ${s.name}`);
         seen.add(s.name);
+        // One URL, one byte content: two names publishing different bytes for the same address would
+        // make an index no single download can satisfy.
+        const prior = byUrl.get(s.url);
+        if (prior && prior.digest !== s.digest) throw new TypeError(`agent-skills: conflicting content for ${s.url} (${prior.name} and ${s.name})`);
+        byUrl.set(s.url, s);
     }
     return { $schema: SCHEMA, skills: clean };
 }
@@ -73,11 +81,15 @@ function verifyIndex(index, bodies) {
     if (!index || !Array.isArray(index.skills)) throw new TypeError('agent-skills: index.skills is required');
     const mismatches = [];
     for (const entry of index.skills) {
-        const body = bodies ? bodies[entry.url] : undefined;
+        // Only the fetched map's own entries count: an inherited member (url 'toString') is a
+        // missing body to report, never something to feed the hasher.
+        const body = bodies && Object.prototype.hasOwnProperty.call(bodies, entry.url) ? bodies[entry.url] : undefined;
         const tagged = typeof entry.digest === 'string' && entry.digest.startsWith('sha256:')
             ? entry.digest.slice('sha256:'.length) : null;
         if (body === undefined) {
             mismatches.push({ name: entry.name, url: entry.url, problem: 'missing body' });
+        } else if (typeof body !== 'string' && !Buffer.isBuffer(body) && !(body instanceof Uint8Array)) {
+            mismatches.push({ name: entry.name, url: entry.url, problem: 'body is not bytes' });
         } else if (!tagged || !/^[0-9a-f]{64}$/.test(tagged)) {
             mismatches.push({ name: entry.name, url: entry.url, problem: 'digest missing or unsupported' });
         } else if (sha256Hex(body) !== tagged) {

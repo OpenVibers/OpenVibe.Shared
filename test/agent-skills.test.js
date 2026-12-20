@@ -59,6 +59,8 @@ assert.throws(() => skillsIndex([
 assert.doesNotThrow(() => skillsIndex([{ name: 'rel', url: 'skills/rel/SKILL.md', description: 'd', body: 'x' }]), 'a relative path passes');
 assert.doesNotThrow(() => skillsIndex([{ name: 'root', url: '/skills/root/SKILL.md', description: 'd', body: 'x' }]), 'a root-relative path passes');
 assert.throws(() => skillsIndex([{ name: 'ok', url: 'https://', description: 'd', body: 'x' }]), /invalid url/, 'https with no host refuses');
+assert.throws(() => skillsIndex([{ name: 'ok', url: 'https:///skills/x.md', description: 'd', body: 'x' }]), /invalid url/, 'hostless https with a path refuses (no authority to promote)');
+assert.doesNotThrow(() => skillsIndex([{ name: 'ok', url: 'https://example.com/x.md', description: 'd', body: 'x' }]), 'https with an explicit host passes');
 assert.throws(() => skillsIndex([{ name: 'ok', url: '//evil.example/x.md', description: 'd', body: 'x' }]), /invalid url/, 'a protocol-relative URL refuses');
 assert.throws(() => skillsIndex([{ name: 'ok', url: 'javascript:alert(1)', description: 'd', body: 'x' }]), /invalid url/, 'a non-https scheme refuses');
 
@@ -72,6 +74,26 @@ assert.deepStrictEqual(verifyIndex(fixture, { '/c.md': CHAT_MD }), [], 'a valid 
 const untagged = { skills: [{ name: 'chat', url: '/c.md', sha256: sha(CHAT_MD) }] };
 assert.deepStrictEqual(verifyIndex(untagged, { '/c.md': CHAT_MD }),
     [{ name: 'chat', url: '/c.md', problem: 'digest missing or unsupported' }], 'a bare-sha256 entry is named, not silently accepted');
+
+// One URL, one content: conflicting bytes for the same address refuse; identical bytes are fine.
+assert.throws(() => skillsIndex([
+    { name: 'one', url: '/shared.md', description: 'd', body: 'first' },
+    { name: 'two', url: '/shared.md', description: 'd', body: 'second' },
+]), /conflicting content for \/shared\.md/, 'different bytes at one URL refuse');
+assert.doesNotThrow(() => skillsIndex([
+    { name: 'one', url: '/shared.md', description: 'd', body: 'same' },
+    { name: 'two', url: '/shared.md', description: 'd', body: 'same' },
+]), 'identical bytes at one URL publish under both names');
+
+// Only own fetched entries count: a relative artifact literally named toString reports missing, never throws.
+{
+    const idx = skillsIndex([{ name: 'ts', url: 'toString', description: 'd', body: 'bytes' }]);
+    assert.deepStrictEqual(verifyIndex(idx, {}),
+        [{ name: 'ts', url: 'toString', problem: 'missing body' }], 'an inherited toString is a missing body, not a crash');
+    assert.deepStrictEqual(verifyIndex(idx, { toString: 'bytes' }), [], 'an OWN toString entry verifies');
+    assert.deepStrictEqual(verifyIndex(idx, { toString: 42 }),
+        [{ name: 'ts', url: 'toString', problem: 'body is not bytes' }], 'a non-bytes own entry is named');
+}
 
 console.log('agent-skills: index renders, sha256 verifies, tamper and gaps flagged');
 console.log('all passed');
