@@ -1958,6 +1958,7 @@
             form.classList.toggle('is-running', !!on);
             if (on) { send.innerHTML = svg(IC.stop); send.classList.add('ovt-send--round'); send.setAttribute('aria-label', 'Stop'); send.title = 'Stop'; send.disabled = false; }
             else { send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = ''; api.refresh(); }
+            paintFold();
         };
         // One bar above the box at a time: "Editing your message" or "Replying to …" (openvibe.design rule 138: a
         // message's actions are a cluster at its corner, and what they start is said here, in the box).
@@ -2313,20 +2314,30 @@
                 if (!keep) setTimeout(() => paintFold(true), 0);
             });
         }
-        // Folded to one row (polish F1, 12-20): a post box at rest is one compact row (the words, the mic, the +,
-        // Post). It opens when the tap lands in it; words, a file, an edit/reply/bar or a running send keep it open;
-        // blurred to nowhere and empty (or just sent empty) it folds again. Focus moved to another control — a
-        // picker's sheet, a button — leaves it open until a blur to nowhere. Other presets never fold.
+        // Folded to one row (polish F1, 12-20; review round 2): a post box at rest is one compact row (the words,
+        // the mic, the +, Post). The state is recomputed whole on every change: open while words or a file are in
+        // it, an edit/reply/bar shows, a run/send is busy, focus is in the box, a picker sheet holds focus, or a
+        // pointer is down in the box — that last one matters: focusing a folded tool on pointer-down must not move
+        // it before pointer-up, or the first Mic/Add tap lands on whatever slid into its place and is dropped.
+        // Empty with none of those (blurred anywhere, including to another control, or just sent empty) it folds.
+        // Other presets never fold.
+        let foldPointer = false;
         const paintFold = (force) => {
-            if (name !== 'post') return;
+            if (name !== 'post' || (foldPointer && !force)) return;
             const ae = document.activeElement;
             const empty = !ta.value.trim() && !api.files().length;
             const held = !!(bar || editing || replying) || form.classList.contains('is-running') || form.classList.contains('is-busy');
-            const folded = empty && !held && (force || !ae || ae === document.body);
+            const inside = !!(ae && form.contains(ae));
+            const inSheet = !!(ae && ae !== document.body && !inside && ae.closest && ae.closest('[role="dialog"], dialog, .ovp, .ov-picker, .ov-sheet, .ovc-set'));
+            const folded = empty && !held && !inSheet && !foldPointer && (force || !inside);
             form.classList.toggle('ovc-folded', folded);
             const want = folded ? 1 : (p.rows || 1);
             if (ta.rows !== want) ta.rows = want;
         };
+        form.addEventListener('pointerdown', () => { foldPointer = true; }, true);
+        form.addEventListener('click', () => { if (foldPointer) { foldPointer = false; paintFold(); } }, true);
+        window.addEventListener('pointercancel', () => { if (foldPointer) { foldPointer = false; paintFold(); } }, true);
+        window.addEventListener('pointerup', () => { setTimeout(() => { if (foldPointer) { foldPointer = false; paintFold(); } }, 0); }, true);
         form.addEventListener('focusin', () => paintFold());
         form.addEventListener('focusout', () => setTimeout(() => paintFold(), 0));
         form.addEventListener('input', () => paintFold());
