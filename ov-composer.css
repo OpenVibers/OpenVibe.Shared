@@ -106,6 +106,16 @@ html[data-ov-motion=off] .ovc-file, html[data-ov-motion=off] .ovc-pop, html[data
 .ovc-v2 .ovc-body { min-width: 0; display: grid; gap: 8px; }
 .ovc-v2 .ovc-body > * { min-width: 0; }
 .ovc-v2 .ovc-files { max-width: 100%; }
+/* Folded to one row (polish F1, 12-20, the owner's phone): a post box at rest is a single compact row — the words,
+   the mic, the + and Post on one line; the name line, the ask/run chips and the row's other tools wait inside the +.
+   Tapping in opens it back to the full box (mount paints ovc-folded; words or a file keep it open, blur empty folds). */
+.ovc-v2.ovc-folded .ovc-head, .ovc-v2.ovc-folded .ovc-ask-chips, .ovc-v2.ovc-folded .ovc-run, .ovc-v2.ovc-folded .ovc-files { display: none; }
+.ovc-v2.ovc-folded .ovc-body { display: flex; align-items: center; gap: 8px; }
+.ovc-v2.ovc-folded .ovc-body > textarea { flex: 1; min-width: 0; }
+.ovc-v2.ovc-folded .ovc-body > textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ovc-v2.ovc-folded .ovt-c-row { flex: none; padding-top: 0; border-top: 0; }
+.ovc-v2.ovc-folded .ovt-c-tools { flex: none; overflow: visible; }
+.ovc-v2.ovc-folded .ovt-c-tools > .ovt-btn:not(.ovc-mic):not(.ovc-more) { display: none; }
 .ovc-v2 textarea { display: block; width: 100%; min-height: 26px; max-height: 40vh; box-sizing: border-box; margin: 0; padding: 8px 2px 4px; border: 0; outline: 0; resize: none; overflow-y: auto; background: transparent; color: var(--text-primary, #e6edf7); font: inherit; font-size: 17px; line-height: 1.45; }
 .ovc-v2 textarea::placeholder { color: var(--text-muted, #7386a3); }
 /* 4.260.0, one line (the owner, 11-15, circling the mic and + under a divider: "make these buttons so they're fixed on

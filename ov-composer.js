@@ -70,7 +70,7 @@
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '20db1c2c4934', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'b1540f8f7d11', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '57c87620992f' };
+    const COMPOSER_REV = { 'ov-window.js': '20db1c2c4934', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'b1540f8f7d11', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': 'ce53166f457b' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
@@ -401,7 +401,10 @@
             if (now !== full && now !== shortOf()) full = now;
             const w = text.clientWidth;
             if (!w || !full) return;
-            const next = width(full) > w ? shortOf() : full;
+            // Folded to one row (polish F1): the words keep their long form and the CSS ellipsises them on the row,
+            // instead of the generic short form — the row still says what it is for.
+            const holder = text.closest && text.closest('form');
+            const next = width(full) > w && !(holder && holder.classList.contains('ovc-folded')) ? shortOf() : full;
             if (next !== now) text.placeholder = next;
         };
         new ResizeObserver(fit).observe(text);
@@ -1964,6 +1967,7 @@
             if (bar) { bar.remove(); bar = null; }
             form.classList.remove('is-editing', 'is-replying');
             if (f) f();
+            paintFold();
         };
         const showBar = (icon, title, detail, onClose, kind) => {
             clearBar();
@@ -1976,6 +1980,7 @@
             bar.append(t, d, x);
             body.insertBefore(bar, head.parentNode === body ? head.nextSibling : body.firstChild);
             barClose = onClose;
+            paintFold();
         };
         const sendFaceOf = () => { send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = ''; };
         const edit = (spec = {}) => {
@@ -2305,8 +2310,30 @@
                 setBusy(false);
                 finishDraft(!keep);
                 api.refresh();
+                if (!keep) setTimeout(() => paintFold(true), 0);
             });
         }
+        // Folded to one row (polish F1, 12-20): a post box at rest is one compact row (the words, the mic, the +,
+        // Post). It opens when the tap lands in it; words, a file, an edit/reply/bar or a running send keep it open;
+        // blurred to nowhere and empty (or just sent empty) it folds again. Focus moved to another control — a
+        // picker's sheet, a button — leaves it open until a blur to nowhere. Other presets never fold.
+        const paintFold = (force) => {
+            if (name !== 'post') return;
+            const ae = document.activeElement;
+            const empty = !ta.value.trim() && !api.files().length;
+            const held = !!(bar || editing || replying) || form.classList.contains('is-running') || form.classList.contains('is-busy');
+            const folded = empty && !held && (force || !ae || ae === document.body);
+            form.classList.toggle('ovc-folded', folded);
+            const want = folded ? 1 : (p.rows || 1);
+            if (ta.rows !== want) ta.rows = want;
+        };
+        form.addEventListener('focusin', () => paintFold());
+        form.addEventListener('focusout', () => setTimeout(() => paintFold(), 0));
+        form.addEventListener('input', () => paintFold());
+        form.addEventListener('ovc:file-added', () => paintFold());
+        form.addEventListener('ovc:file-removed', () => paintFold());
+        form.addEventListener('reset', () => setTimeout(() => paintFold(), 0));
+        paintFold();
         return Object.assign(api, { form, text: ta, send, note, setBusy, setRunning, values, edit, reply, bar: contextBar, clearBar, editing: () => !!editing,
             verb: () => verb, setVerb, model: () => model, sources: () => [...sources], answer });
     }
