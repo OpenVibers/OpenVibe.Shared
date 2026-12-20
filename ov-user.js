@@ -81,6 +81,13 @@
         const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
         const taken = new Set(['profile', 'channel', 'send message', 'view profile']);
         for (const x of Array.isArray(person.actions) ? person.actions : []) { if (x && x.id) taken.add(norm(x.id)); if (x && x.label) taken.add(norm(x.label)); }
+        // Review 2 of #904 (a pending or accepted friendship showed Chat's Add friend beside Requested / Unfriend): one of a
+        // family on the card stands for the whole family.
+        const FAMILIES = [['message', 'send message', 'dm', 'direct message', 'chat dm', 'chat message'],
+            ['add friend', 'friend', 'unfriend', 'requested', 'cancel request', 'accept', 'befriend'],
+            ['follow', 'unfollow', 'following'], ['mute', 'unmute'], ['block', 'unblock'], ['report', 'reported'],
+            ['profile', 'view profile', 'open profile'], ['call', 'voice call', 'ring']];
+        for (const fam of FAMILIES) if (fam.some((w) => taken.has(w))) for (const w of fam) taken.add(w);
         const here = [...ITEMS.values()].filter((it) => {
             if (taken.has(norm(it.id)) || taken.has(norm(it.label))) return false;
             try { return !it.when || it.when({ ...person }) !== false; } catch { return false; }
@@ -308,7 +315,10 @@
         function open(username, trigger) {
             close?.();
             if (root.OVWindow || selfSrc) {
+                // Review 2 of #904: two cold opens made two windows, and an unbind could still open one late.
+                const ticket = ++opening;
                 needWindow().then((W) => {
+                    if (disposed || ticket !== opening) return;
                     if (!W) { openDialog(username, trigger); return; }
                     const host = element(doc, 'div');
                     const mounted = card(host, { ...options, username, subject_id: trigger.getAttribute?.('data-ov-subject') ?? options.subject_id });

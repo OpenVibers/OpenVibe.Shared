@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '9186e59c17cd' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '8268cd7577bc' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -65,8 +65,14 @@
     // kept only for a page where ov-user.js cannot load.
     let _ovUser = null, _bridgeClose = null;
     const _bridged = new Map();
+    const _bridgedTo = new Map();   // item id -> the OVUser it is registered with
+    const syncItems = (U) => { for (const item of _menuItems.values()) if (_bridgedTo.get(item.id) !== U) bridgeItem(U, item); };
     function needOVUser() {
-        if (root.OVUser && typeof root.OVUser.show === 'function') return Promise.resolve(root.OVUser);
+        if (root.OVUser && typeof root.OVUser.show === 'function') {
+            // review 2 of #904: a page that loaded ov-user.js itself still gets the items registered before it did
+            syncItems(root.OVUser);
+            return Promise.resolve(root.OVUser);
+        }
         if (_ovUser) return _ovUser;
         _ovUser = new Promise((ok) => {
             if (typeof document === 'undefined') return ok(null);
@@ -78,7 +84,7 @@
             (document.head || document.documentElement).appendChild(sc);
         }).then((U) => {
             if (!U) { _ovUser = null; return null; }
-            for (const item of _menuItems.values()) bridgeItem(U, item);
+            syncItems(U);
             return U;
         });
         return _ovUser;
@@ -87,7 +93,7 @@
         if (!U || typeof U.register !== 'function') return;
         const old = _bridged.get(item.id); if (old) old();
         const icon = /^[a-z][a-z0-9-]{1,40}$/.test(item.icon || '') ? item.icon : (EMOJI_ICON[String(item.icon || '').replace(/\uFE0F/g, '')] || '');
-        try { _bridged.set(item.id, U.register({ id: item.id, label: item.label, icon, onSelect: (person) => item.onSelect(person) })); } catch { /* the old card still lists it */ }
+        try { _bridged.set(item.id, U.register({ id: item.id, label: item.label, icon, onSelect: (person) => item.onSelect(person) })); _bridgedTo.set(item.id, U); } catch { /* the old card still lists it */ }
     }
     const EMOJI_ICON = { '💬': 'chat', '＋': 'plus', '➕': 'plus', '+': 'plus', '👤': 'user', '⚙': 'gear', '🔇': 'mute', '🔊': 'volume', '🚫': 'slash', '⚠': 'alert',
         '🔄': 'swap', '🔔': 'bell', '⭐': 'star', '🔒': 'lock', '📞': 'phone', '🎤': 'mic', '🚩': 'flag', '🤝': 'handshake', '@': 'at' };
@@ -101,13 +107,25 @@
         const u = data && data.user;
         return u && typeof u.username === 'string' ? { username: u.username, subject_id: subjectOf(u) || undefined } : null;
     }
-    async function openOne(userId, at, ticket, where) {
-        const person = await personFor(userId).catch(() => null);
+    // The account the card is bound to (review 2 of #904: a point open dropped it, and the fallback read the name again):
+    // the caller's subject, the person object's, or the one the site rendered on (or around) the name.
+    const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+    function subjectFor(userId, at, opts) {
+        const fromOpts = opts && typeof opts.subject === 'string' ? opts.subject : null;
+        const fromUser = userId && typeof userId === 'object' ? subjectOf(userId) : null;
+        const el = at && at.nodeType === 1 && typeof at.getAttribute === 'function' ? at : null;
+        const fromEl = el ? (el.getAttribute('data-ov-subject') || (el.closest && el.closest('[data-ov-subject]') ? el.closest('[data-ov-subject]').getAttribute('data-ov-subject') : null)) : null;
+        return [fromOpts, fromUser, fromEl].find((s) => typeof s === 'string' && SUBJECT.test(s)) || null;
+    }
+    const keyOf = (userId) => userId && typeof userId === 'object' ? (userId.username || userId.handle || '') : userId;
+    async function openOne(userId, at, ticket, where, subject) {
+        const person = await personFor(keyOf(userId)).catch(() => null);
         // Review of #904: the subject a site rendered on the name (data-ov-subject) binds the card to that person, so a
         // handle that changed owner never opens someone else's card.
         const rendered = at && at.nodeType === 1 && typeof at.getAttribute === 'function'
             ? (at.getAttribute('data-ov-subject') || (at.closest && at.closest('[data-ov-subject]') ? at.closest('[data-ov-subject]').getAttribute('data-ov-subject') : null)) : null;
         if (person && rendered && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(rendered)) person.subject_id = rendered;
+        if (person && subject) person.subject_id = subject;
         if (!person || ticket !== _generation) return false;
         const U = await needOVUser();
         if (!U || ticket !== _generation) return false;
@@ -270,30 +288,33 @@
             el.style.cursor = 'pointer';
             el.addEventListener('contextmenu', async e => {
                 e.preventDefault();
-                const ticket = ++_generation;
-                if (await openOne(userId, el, ticket)) return;
-                const data = await fetchUser(userId);
+                const ticket = ++_generation, subject = subjectFor(userId, el);
+                if (await openOne(userId, el, ticket, undefined, subject)) return;
+                const data = await fetchUser(subject || keyOf(userId));
                 if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
             });
             // Also support click on mobile
             el.addEventListener('click', async e => {
                 if (e.ctrlKey || e.metaKey) {
                     e.preventDefault();
-                    const ticket = ++_generation;
-                    if (await openOne(userId, el, ticket)) return;
-                    const data = await fetchUser(userId);
+                    const ticket = ++_generation, subject = subjectFor(userId, el);
+                    if (await openOne(userId, el, ticket, undefined, subject)) return;
+                    const data = await fetchUser(subject || keyOf(userId));
                     if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
                 }
             });
         },
 
-        /** Show the card beside an element (show(userId, element, { where })) or at a point (show(userId, x, y)). */
-        async show(userId, x, y) {
+        /** Show the card beside an element (show(user, element, { where, subject })) or at a point (show(user, x, y, { where, subject })).
+         *  `user` is a name, @name, subject or Network id, or { username, subject }. */
+        async show(userId, x, y, more) {
             const ticket = ++_generation;
             const anchor = x && x.nodeType === 1 ? x : { x: Number(x) || 0, y: Number(y) || 0 };
-            const where = anchor.nodeType === 1 && y && typeof y === 'object' && typeof y.where === 'string' ? y.where : undefined;
-            if (await openOne(userId, anchor, ticket, where)) return;
-            const data = await fetchUser(userId);
+            const opts = (anchor.nodeType === 1 ? y : more) || {};
+            const where = typeof opts.where === 'string' ? opts.where : undefined;
+            const subject = subjectFor(userId, anchor, opts);
+            if (await openOne(userId, anchor, ticket, where, subject)) return;
+            const data = await fetchUser(subject || keyOf(userId));
             if (data && ticket === _generation) {
                 const box = anchor.nodeType === 1 ? anchor.getBoundingClientRect() : null;
                 renderCard(data, box ? box.left : anchor.x, box ? box.bottom + 6 : anchor.y);
@@ -323,12 +344,12 @@
             return () => {
                 if (_menuItems.get(key) !== item) return;
                 _menuItems.delete(key);
-                const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); }
+                const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); } _bridgedTo.delete(key);
             };
         },
         unregister(id) {
             const key = String(id || '');
-            const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); }
+            const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); } _bridgedTo.delete(key);
             return _menuItems.delete(key);
         },
         attach: (...args) => OpenVibeUserCard.attach(...args),

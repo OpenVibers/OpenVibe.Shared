@@ -75,6 +75,31 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     c2();
     opened.length = before;
 
+    // A family on the card hides the site's item for the whole family (review 2 of #904: Add friend beside Requested).
+    const offFriend = OVUser.register({ id: 'chat-friend', label: 'Add friend', onSelect() {} });
+    const offMention2 = OVUser.register({ id: 'mention2', label: 'Mention', onSelect() {} });
+    const pending = OVUser.card(host, { username: 'Example', fetchImpl: async () => ({ ok: true, json: async () => ({ ...person, actions: [{ id: 'cancel-request', label: 'Requested', method: 'DELETE', path: '/api/v1/me/friends/' + person.subject }] }) }) });
+    await pending.ready;
+    assert.deepStrictEqual([...host.querySelectorAll('.ovu-here button')].map((b) => b.textContent), ['Mention'], 'Requested stands for the friend family');
+    pending.destroy(); offFriend(); offMention2();
+
+    // bind(): two quick opens make one window; after unbinding, nothing opens late (review 2 of #904).
+    const scope = document.createElement('div');
+    const n1 = document.createElement('span'); n1.setAttribute('data-ov-user', 'Example'); scope.appendChild(n1);
+    document.body.appendChild(scope);
+    const unbind = OVUser.bind(scope, { fetchImpl });
+    const b0 = opened.length;
+    n1.dispatchEvent(new window.Event('click', { bubbles: true, cancelable: true }));
+    n1.dispatchEvent(new window.Event('click', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(opened.filter((o) => o && o.id === 'ov-user-card').length - opened.slice(0, b0).filter((o) => o && o.id === 'ov-user-card').length, 1, 'one window for two quick delegated opens');
+    const b1 = opened.length;
+    n1.dispatchEvent(new window.Event('click', { bubbles: true, cancelable: true }));
+    unbind();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(opened.slice(b1).filter((o) => o && o.id === 'ov-user-card').length, 0, 'nothing opens after unbinding');
+    opened.length = 0;
+
     // The old API opens the one card.
     const shows = [];
     globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };
@@ -100,9 +125,34 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.strictEqual(s.o.subject_id, person.subject, 'and the card is bound to that person');
     assert.strictEqual(s.a, name);
     assert.strictEqual(s.o.where, 'on Twitch');
+    const S2 = 'usr_01JAB2C3D4E5F6G7H8J9K0MNTV';
+    await OpenVibeUserCard.show('Example', 5, 6, { subject: S2 });
+    assert.strictEqual(shows.shift().o.subject_id, S2, 'a point open keeps the subject the caller gave (review 2 of #904)');
+    await OpenVibeUserCard.show({ username: 'Example', subject: S2 }, 5, 6);
+    s = shows.shift();
+    assert.strictEqual(s.n, 'Example');
+    assert.strictEqual(s.o.subject_id, S2, 'a person object carries its subject');
     OpenVibeUserCard.close();
     assert.strictEqual(shows.shift(), 'closed');
     offOld();
     assert.deepStrictEqual(shows.shift(), ['unregister', 'chat-mention']);
+    const saved = globalThis.OVUser;
+    globalThis.OVUser = undefined;
+    const offLate = OpenVibeUserMenu.register({ id: 'late-item', label: 'Late item', icon: 'star', onSelect() {} });
+    const seen = [];
+    globalThis.OVUser = { show: async () => () => {}, register: (it) => { seen.push(it.id); return () => {}; } };
+    await OpenVibeUserCard.show('Example', 1, 1);
+    assert.ok(seen.includes('late-item'), 'an OVUser the page loaded on its own gets the items registered before (review 2 of #904)');
+    offLate();
+    globalThis.OVUser = saved;
+    // When the one card cannot open, the old card reads the person by the subject, never the handle again.
+    const urls = [];
+    globalThis.OVUser = { show: async () => null, register: () => () => {} };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => { urls.push(url); return { ok: false, json: async () => null }; };
+    OpenVibeUserCard.clearCache();
+    await OpenVibeUserCard.show('Example', 5, 6, { subject: S2 }).catch(() => {});
+    assert.ok(urls.some((u) => u.endsWith('/api/users/' + S2 + '/card')), 'the fallback reads by subject: ' + urls.join(', '));
+    globalThis.fetch = realFetch;
     console.log('person card: one card on every site (site items, where, the one window, the old API bridged)');
 })().catch((err) => { console.error(err); process.exit(1); });
