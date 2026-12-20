@@ -17,8 +17,9 @@
  * onChange(view, place). Arrow keys move and choose (radiogroup pattern); the element works
  * with a mouse, touch and keyboard, and a place whose storage is refused (private mode) keeps
  * its choice for the visit only. Elements attach on load, when added later, and after an
- * in-place page swap (ov:boost:load). Nothing attaches without data-ov-view-switch (or an
- * explicit attach call); detach() puts the element back as it was. The look is
+ * in-place page swap (ov:boost:load). A removed switch tears down, but a same-turn move keeps
+ * its handle. Nothing attaches without data-ov-view-switch (or an explicit attach call);
+ * detach() puts the element back as it was. The look is
  * ov-view-switch.css, injected like every shared script's sheet.
  */
 (function (root) {
@@ -80,6 +81,9 @@
     }
 
     const handles = new WeakMap();
+    const MOUNTED = 'data-ov-vs-mounted';
+    // One document listener records focus changes without retaining any switch or DOM node.
+    let focusSerial = 0;
     function attach(el, opts) {
         opts = opts || {};
         if (!el || el.nodeType !== 1) return null;
@@ -110,6 +114,7 @@
                 role: b.getAttribute('role'), tab: b.getAttribute('tabindex'), checked: b.getAttribute('aria-checked'),
             }));
             const elViewSnap = el.getAttribute('data-view');
+            const mountedSnap = el.getAttribute(MOUNTED);
             let group = buttons.length ? buttons[0].closest('[data-ov-vs-group]') :
                 [...el.querySelectorAll('[data-ov-vs-group]')].find(owns);
             if (group && ((group !== el && !el.contains(group)) || buttons.some((b) => !group.contains(b)))) group = null;
@@ -201,17 +206,19 @@
             // Native disable may blur the active button before the mutation callback.
             // Only that blur (or a still-focused disabled button) owns a focus handoff.
             let disabledFocus = null;
+            let disabledFocusAt = 0;
             group.addEventListener('focusout', (e) => {
-                if (managed.has(e.target)) disabledFocus = !e.relatedTarget && disabled(e.target) ? e.target : null;
+                if (managed.has(e.target)) {
+                    disabledFocus = !e.relatedTarget && disabled(e.target) ? e.target : null;
+                    disabledFocusAt = focusSerial;
+                }
             }, { signal: ac.signal });
-            doc.addEventListener('focusin', (e) => {
-                if (e.target !== doc.body && e.target !== doc.documentElement) disabledFocus = null;
-            }, { capture: true, signal: ac.signal });
             const onDisabledChange = () => {
                 if (gone) return;
                 const active = doc.activeElement;
                 const handOff = managed.has(active) ? disabled(active) :
-                    (!active || active === doc.body || active === doc.documentElement) && disabledFocus && disabled(disabledFocus);
+                    (!active || active === doc.body || active === doc.documentElement) &&
+                    disabledFocusAt === focusSerial && disabledFocus && disabled(disabledFocus);
                 disabledFocus = null;
                 if (value == null || !btnOf(value)) value = firstValue();
                 render();
@@ -254,10 +261,12 @@
                         restore(group, 'aria-label', groupSnap.aria);
                         restore(group, 'class', groupSnap.cls);
                     }
-                    if (elViewSnap == null) delete el.dataset.view; else el.dataset.view = elViewSnap;
+                    restore(el, 'data-view', elViewSnap);
+                    restore(el, MOUNTED, mountedSnap);
                 },
             };
             handles.set(el, handle);
+            el.setAttribute(MOUNTED, '');
             return handle;
         } catch {
             return null;   // a switcher that cannot build leaves the element as it was
@@ -276,16 +285,27 @@
     root.OpenVibeViewSwitch = { attach, scan, remembered, views: DEFAULT_VIEWS.slice() };
 
     if (doc) {
+        const mountedSelector = '[' + MOUNTED + ']';
+        const inPage = (el) => el.isConnected && el.ownerDocument === doc;
+        doc.addEventListener('focusin', (e) => {
+            if (e.target !== doc.body && e.target !== doc.documentElement) focusSerial++;
+        }, true);
         const boot = () => {
             scan(doc);
-            if (typeof MutationObserver !== 'undefined' && doc.body) {
+            if (typeof MutationObserver !== 'undefined') {
                 new MutationObserver((recs) => {
-                    for (const r of recs) for (const n of r.addedNodes) {
-                        if (n.nodeType !== 1) continue;
-                        if (n.matches && n.matches('[data-ov-view-switch]') && !handles.has(n)) attach(n);
-                        else if (n.querySelectorAll) scan(n);
+                    // Process the settled DOM, not transient removals during a move.
+                    // The marker is also on explicit mounts without data-ov-view-switch.
+                    for (const r of recs) for (const n of r.removedNodes) {
+                        if (n.nodeType !== 1 || inPage(n)) continue;
+                        const removed = n.querySelectorAll(mountedSelector);
+                        handles.get(n)?.detach();
+                        for (const el of removed) if (!inPage(el)) handles.get(el)?.detach();
                     }
-                }).observe(doc.body, { childList: true, subtree: true });
+                    for (const r of recs) for (const n of r.addedNodes) {
+                        if (n.nodeType === 1 && inPage(n)) scan(n);
+                    }
+                }).observe(doc, { childList: true, subtree: true });
             }
             doc.addEventListener('ov:boost:load', () => scan(doc));
         };

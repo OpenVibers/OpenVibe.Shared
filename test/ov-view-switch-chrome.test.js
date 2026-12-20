@@ -330,6 +330,13 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
             await h.eventually(async () => assert.deepStrictEqual(
                 await p.evaluate("[window.__matrix.handle.value, document.activeElement.id]"), ['channel', 'sw-first'],
                 `${label}: genuinely focused choice hands off through native fieldset disable`));
+            await p.evaluate(`document.getElementById('sw-field').disabled = false;
+                window.__matrix.handle.select('forum'); document.getElementById('sw-inside').focus();
+                document.getElementById('sw-field').disabled = true;
+                document.getElementById('sw-outside').focus(); document.getElementById('sw-outside').blur();`);
+            await h.eventually(async () => assert.deepStrictEqual(
+                await p.evaluate("[window.__matrix.handle.value, document.activeElement === document.body]"), ['channel', true],
+                `${label}: a later external focus and blur cancels the handoff even after returning to body`));
             await p.evaluate("for (const id of ['sw-first','sw-legend','sw-last']) document.getElementById(id).disabled = true");
             await h.eventually(async () => assert.deepStrictEqual(
                 await p.evaluate("[window.__matrix.handle.value, document.querySelectorAll('#sw-owned [aria-checked=true], #sw-owned .ov-vs-btn[tabindex=\"0\"]').length]"), [null, 0]));
