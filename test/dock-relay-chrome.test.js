@@ -23,6 +23,8 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 const ROOT = path.join(__dirname, '..');
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
 const AGENT = { id: 'ags_01JAB2C3D4E5F6G7H8J9K0MNPQ', state: 'ended', title: 'Ship it', task: null, last_frame_url: 'https://openvibe.codes/api/v1/me/agent-view/frame' };
+let agentDoc = AGENT;
+const AGENT_LIVE = { ...AGENT, state: 'live', mode: 'chatplays', last_frame_url: null, embed_url: 'https://openvibe.live/embed/agent/ags_01JAB2C3D4E5F6G7H8J9K0MNPQ?vt=wvt_testticket' };
 const ACTOR = { id: 'act_1', enabled: true, name: 'Juniper', status: 'resting', brain: 'Auto', caps: {}, now: { cost_today: 0 }, asks: [] };
 const TIMELINE = { now: null, needs_you: [], entries: [], next_cursor: null, counts: {} };
 const calls = [];
@@ -51,15 +53,15 @@ const server = http.createServer((req, res) => {
         calls.push({ method: req.method, url: req.url, auth: req.headers.authorization || '', body: body ? JSON.parse(body) : null });
         if (u.pathname === '/api/frame/agent-view') {
             res.writeHead(200, { 'content-type': 'application/json' });
-            return res.end(JSON.stringify({ agent: AGENT }));
+            return res.end(JSON.stringify({ agent: agentDoc }));
         }
         if (u.pathname === '/api/frame/agent-view/frame') {
             res.writeHead(200, { 'content-type': 'image/jpeg' });
             return res.end(JPEG);
         }
-        if (/^\/api\/frame\/agent-view\/(pause|curtain|mute|end)$/.test(u.pathname)) {
+        if (/^\/api\/frame\/agent-view\/(pause|curtain|mute|end|wipe)$/.test(u.pathname)) {
             res.writeHead(200, { 'content-type': 'application/json' });
-            return res.end(JSON.stringify({ agent: AGENT }));
+            return res.end(JSON.stringify({ agent: agentDoc }));
         }
         if (u.pathname === '/api/frame/agent/timeline') {
             res.writeHead(200, { 'content-type': 'application/json' });
@@ -118,6 +120,21 @@ const wait = async (pg, expr, ms = 4000) => {
         const timeline = calls.find((c) => c.url.startsWith('/api/frame/agent/timeline'));
         assert.ok(timeline, 'the timeline was asked');
         assert.ok(await pg.evaluate(`document.querySelector('.ovda-still') && document.querySelector('.ovda-still').src.startsWith('blob:')`), 'the still shows as the person\'s own picture');
+
+        // Wipe (item 31 parity): a live chatplays stream carries a Wipe button that posts through the
+        // relay to Codes' agent-view wipe; a watch-mode stream does not.
+        agentDoc = AGENT_LIVE;
+        await pg.goto(`${base}/`, { maxMs: 8000 });
+        assert.ok(await wait(pg, `document.querySelector('button[data-act="wipe"]')`, 8000), 'the Wipe button shows for a live chatplays stream');
+        await pg.evaluate(`document.querySelector('button[data-act="wipe"]').click()`);
+        await wait(pg, `document.querySelectorAll('button[data-act="wipe"]').length === 0 || document.querySelector('button[data-act="wipe"]').disabled`, 4000).catch(() => {});
+        await new Promise((ok) => setTimeout(ok, 400));
+        assert.ok(calls.some((c) => c.method === 'POST' && c.url === '/api/frame/agent-view/wipe'), 'Wipe posts through the relay');
+        agentDoc = { ...AGENT_LIVE, mode: 'watch' };
+        await pg.goto(`${base}/`, { maxMs: 8000 });
+        assert.ok(await wait(pg, `document.querySelector('button[data-act="pause"]')`, 8000), 'the watch stream paints its controls');
+        assert.ok(!(await pg.evaluate(`!!document.querySelector('button[data-act="wipe"]')`)), 'no Wipe button outside chatplays');
+        agentDoc = AGENT;
 
         // Signed out: the same three modules ask the relay nothing.
         const before = calls.length;

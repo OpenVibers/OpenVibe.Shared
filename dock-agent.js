@@ -48,6 +48,7 @@
         mute: '<path d="M4 9.5h4L13 5v14l-5-4.5H4z"/><path d="M17 9l4 4m0-4l-4 4"/>',
         sound: '<path d="M4 9.5h4L13 5v14l-5-4.5H4z"/><path d="M17 9.5a4 4 0 0 1 0 5"/>',
         stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/>',
+        wipe: '<path d="M4.5 6h15M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6M6.5 6l1 13.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 6M10 10v5M14 10v5"/>',
         open: '<path d="M14 4h6v6M20 4l-9 9M19 14v5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19V7a1.5 1.5 0 0 1 1.5-1.5H10"/>',
         float: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="11.5" y="11" width="7" height="6" rx="1.2" fill="currentColor" stroke="none"/>',
     };
@@ -170,7 +171,9 @@
             bits.push(`worked ${mins(agent.worked_seconds)}`);
             meta.textContent = bits.join(' · ');
 
-            // S5: the four controls, for the owner (the Dock is their own view, so resume is always theirs).
+            // S5: the controls, for the owner (the Dock is their own view, so resume is always theirs).
+            // Wipe (S6) joins them for a chatplays stream: it stops the run and resets its sandbox (item 31
+            // parity; the Live matrix records it as the Dock's missing control until Codes#772 + this button).
             acts.innerHTML = '';
             if (!ended) {
                 const pause = h('button', null);
@@ -201,6 +204,14 @@
                 b.type = 'button';
                 b.dataset.act = 'end';
                 b.innerHTML = `${svg(G.stop)}End`;
+                acts.append(b);
+            }
+            if (live && agent.mode === 'chatplays') {
+                const b = h('button', null);
+                b.type = 'button';
+                b.dataset.act = 'wipe';
+                b.innerHTML = `${svg(G.wipe)}Wipe`;
+                b.title = 'Stop the chat-plays run now and reset its sandbox';
                 acts.append(b);
             }
             // 4.154.0: Float puts the agent's screen in a floating card (overlay.js) that stays on screen as the person
@@ -271,6 +282,7 @@
             else if (b.dataset.act === 'curtain') control('curtain', b);
             else if (b.dataset.act === 'mute') control('mute', b, { muted: !(agent && agent.voice_muted) });
             else if (b.dataset.act === 'end') control('end', b);
+            else if (b.dataset.act === 'wipe') control('wipe', b);
             else if (b.dataset.act === 'float') floatIt(b);
         });
 
