@@ -382,7 +382,8 @@
                         const w = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; cleanup(); } });
                         // review 9 of #904: a close() during the window's initial focus already ran cleanup: close what was opened
                         if (gone) { try { w && w.close(); } catch { /* already gone */ } } else win = w;
-                    } catch { if (!gone) { cleanup(); follow(trigger); } }
+                    // review 12 of #904: the link is followed only if no close() ran while cleanup restored focus
+                    } catch { if (!gone) { const t = root.OVUserOpenSeq; cleanup(); if (t === root.OVUserOpenSeq && !closingNow()) follow(trigger); } }
                 });
                 return true;
             }
@@ -421,7 +422,7 @@
                 dialog.showModal();
                 // a close() during showModal's initial focus already ran cleanup: make sure the dialog is shut and gone
                 if (gone) { try { if (dialog.open) dialog.close(); } catch { /* already shut */ } dialog.remove(); }
-            } catch { if (!gone) { cleanup(); follow(trigger); } else dialog.remove(); return true; }
+            } catch { if (!gone) { const t = root.OVUserOpenSeq; cleanup(); if (t === root.OVUserOpenSeq && !closingNow()) follow(trigger); } else dialog.remove(); return true; }   // review 12 of #904
             return true;
         }
         function handle(event) {
