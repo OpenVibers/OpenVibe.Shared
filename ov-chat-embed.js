@@ -94,12 +94,20 @@
         const onMessage = (e) => {
             if (st.failed || e.origin !== origin || e.source !== frame.contentWindow || !e.data || typeof e.data !== 'object') return;
             if (e.data.type === 'ov-chat-hello') {
-                clearTimeout(st.timer);
                 sendLook(e.source);
                 sendToken(e.source);
                 if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && !wrap.classList.contains('is-ready')) {
+                    // The room itself is up: the deadline has done its job.
+                    clearTimeout(st.timer);
                     wrap.classList.add('is-ready');
                     if (typeof o.onReady === 'function') { try { o.onReady(); } catch { /* */ } }
+                } else if (!wrap.classList.contains('is-ready')) {
+                    // A bootstrap hello (/embed/app) is NOT the room: keep a deadline running through
+                    // channel readiness, restarted from this hello, so a missing/blocked channel or a
+                    // failed session still reaches onFallback instead of spinning on "Opening chat"
+                    // forever (12-20 review of the mini-player chat, Shared #933).
+                    clearTimeout(st.timer);
+                    st.timer = setTimeout(() => fallback('no answer'), o.timeoutMs);
                 }
             } else if (e.data.type === 'ov-chat-signin') {
                 if (typeof o.onSignin === 'function') { try { o.onSignin(); } catch { /* */ } }
