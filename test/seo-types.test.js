@@ -32,6 +32,13 @@ assert.equal(live.shareText, live.share.text);
 const untitled = describe({ type: 'item', site: 'live', path: '/x', answer: '', title: 'A page without an answer' });
 assert.ok(untitled.share && untitled.share.text.includes(untitled.title) && untitled.share.text.includes('https://openvibe.network/agents'), 'share text falls back to the title');
 
+// Share only a valid absolute HTTPS canonical on our sites: off-network, http and relative URLs stay out of share fields.
+for (const url of ['http://example.com/x', 'https://example.com/x', '/relative', '//example.com/x', '']) {
+    const d = describe({ type: 'item', site: 'live', url: url || '/relative', title: 'A page title', answer: 'One clear sentence explains this page to a reader.' });
+    assert.equal(d.share, null, `no share link for ${url || '(empty)'}`);
+    assert.equal(d.shareText, '', `no share text for ${url || '(empty)'}`);
+}
+
 // The rules: each type's needs, the answer's length and plainness, internal words, our own canonical, dated facts.
 const bad = describe({ type: 'live', url: 'http://example.com/x', title: 'X',
     answer: 'The comprehensive multidimensional streaming visualization infrastructure leverages heterogeneous computational methodologies for default_stream undefined.',
