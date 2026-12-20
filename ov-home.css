@@ -919,6 +919,7 @@ html[data-ov-motion=off] :is(.ovfd-chip),html[data-ov-motion=off] :is(.ovfd-act-
 .ovfd-who small .ovfd-mp{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 @container (max-width:300px){.ovfd-who small .ovfd-mp:has(.ovfd-sitename){display:none}.ovfd-who small .ovfd-mp:has(.ovfd-sitename)+.ovfd-sep{display:none}}
 .ovfd-sep{white-space:pre}
+.ovfd-lives .ovfd-who small{flex-wrap:wrap}
 .ovfd-who small[data-ovfd-site]{flex-wrap:wrap;row-gap:3px}
 .ovfd-media>.ovfd-livechip.is-over{position:absolute;top:10px;left:10px;z-index:2;margin:0;box-shadow:0 6px 16px -8px rgba(0,0,0,.7)}
 .ovfd-nameline>.ovfd-livechip{flex:none;margin-left:2px;padding:1px 7px;font-size:12px}
