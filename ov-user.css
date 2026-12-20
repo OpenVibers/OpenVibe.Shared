@@ -42,3 +42,11 @@
 @keyframes ovu-beat { 50% { opacity: .35; transform: scale(.75); } }
 @keyframes ovu-shine { 50% { opacity: .45; } }
 html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i { animation: none; }
+/* 4.476.0: where the site met the person, and the site's own actions ("On this site": Chat's Mention, a room's moderation) */
+.ovu-where { margin: -2px 16px 0; font-size: 12.5px; color: var(--text-muted, #8b98ad); overflow-wrap: anywhere; }
+.ovu-here { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 16px 0; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--text-primary, #e6edf7) 10%, transparent); }
+.ovu-here button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--text-secondary, #a8b3c4); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #e6edf7) 14%, transparent); transition: background .15s ease, color .15s ease; }
+.ovu-here button:hover { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); }
+.ovu-here button:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.ovu-here button i { width: 16px; height: 16px; display: inline-grid; place-items: center; }
+.ovu-here button i:empty { display: none; }   /* no gap on a page that has not loaded the glyphs */

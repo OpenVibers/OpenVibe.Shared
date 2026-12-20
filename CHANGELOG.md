@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.477.0 — 2026-12-20
+
+- menu live chip: short Live count with eye glyph (polish L8) (#926)
+
+## 4.476.0 — 2026-12-19
+
+- seo-types: page share text with the network agents front door (#896)
+- Keep home feed timestamps current (#884)
+- One person card on every site (the old card's API opens the new one, never cut off) (#904)
+
 ## 4.475.0 — 2026-12-19
 
 - Reap test Chrome when its harness exits unexpectedly (#899)
