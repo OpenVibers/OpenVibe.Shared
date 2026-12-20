@@ -34,10 +34,13 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
     assert.ok(r.cards > 100, `cards rendered through the real path (${r.cards})`);
     assert.strictEqual(r.folds + r.appends, r.cards, `folds + appends account for every card (${r.folds}+${r.appends} vs ${r.cards})`);
     assert.strictEqual(r.appends, r.rows, `appends are the DOM rows (${r.appends} appends, ${r.rows} rows)`);
-    assert.ok(r.burst.longestFrameMs >= Math.max(1, Math.round(r.appendMs * 0.5)), `burst stall is in the frame math (longest ${r.burst.longestFrameMs}ms vs append ${r.appendMs}ms)`);
-    assert.ok(r.scroll.frames >= 3, `scroll frames recorded (${r.scroll.frames})`);
+    assert.ok(r.paintMs >= r.appendMs, `burst measured through first paint, not just synchronous append (paint ${r.paintMs}ms vs append ${r.appendMs}ms)`);
+    assert.ok(r.burst.longestFrameMs >= Math.round(r.paintMs * 0.9), `burst stall incl. paint is in the frame math (longest ${r.burst.longestFrameMs}ms vs paint ${r.paintMs}ms)`);
+    assert.ok(r.scroll.frames >= 3, `active-scroll frames recorded (${r.scroll.frames})`);
     assert.ok(r.scroll.fps > 0, `scroll fps derived (${r.scroll.fps})`);
+    assert.ok(r.avatars > 0, `avatars served locally, never from production (${r.avatars})`);
+    assert.strictEqual(r.externalBlocked, 0, `no other external https traffic (${r.externalBlocked} blocked)`);
     assert.ok(r.appendMs < 30000 && Date.now() - t0 < 60000, `probe completes promptly (append ${r.appendMs}ms)`);
-    console.log(`chat-cards-perf: ${r.messages} messages -> ${r.cards} cards (${r.folds} folds + ${r.appends} appends = ${r.rows} rows) in ${r.appendMs}ms; burst longest ${r.burst.longestFrameMs}ms; scroll ${r.scroll.fps} fps, ${r.longTasks} long tasks (longest ${r.longestTaskMs}ms): passed`);
+    console.log(`chat-cards-perf: ${r.messages} messages -> ${r.cards} cards (${r.folds} folds + ${r.appends} appends = ${r.rows} rows); append ${r.appendMs}ms, paint ${r.paintMs}ms; active scroll ${r.scroll.fps} fps, ${r.longTasks} long tasks (longest ${r.longestTaskMs}ms); ${r.avatars} local avatars: passed`);
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

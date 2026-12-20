@@ -6,8 +6,12 @@
  * drives the shared card renderer (OVChatCards.of/render/fold — the path the Chat/Live lists
  * render through) with a message burst in headless Chrome, then scrolls the list, reporting
  * the burst and the scroll as separate phases. The burst is synchronous, so no animation
- * frame can land inside it: burst start/end are recorded as frame markers, which puts the
- * burst stall into the longest-frame math instead of omitting it. Messages, cards, folds
+ * frame can land inside it: burst start and its first presented frame are recorded as frame
+ * markers (append time alone understates it — layout/paint follow), which puts the whole
+ * stall into the longest-frame math instead of omitting it; the scroll sample steps through
+ * the list so its frames are active scrolling, not idle settle. Card avatars are served
+ * from a local 1px PNG via Fetch interception and all other https is refused — if
+ * interception cannot be enabled the probe fails closed. Messages, cards, folds
  * and appends are counted separately (folds merge into the previous row, so appends are
  * the DOM rows created). What this does not exercise: the Chat/Live lists' own append
  * batching loops around the renderer — change those and probe them in their repos. The
@@ -72,14 +76,25 @@ window.__run = async (count) => {
         if (C.fold(list.lastElementChild, c)) folds++;
         else { list.append(C.render(c)); appends++; }
     }
-    const burstEnd = performance.now();
-    const appendMs = burstEnd - t0;
-    list.scrollTop = 0;
-    await new Promise((r) => setTimeout(r, 700));
-    list.scrollTop = list.scrollHeight;
-    await new Promise((r) => setTimeout(r, 700));
+    const appendMs = performance.now() - t0;
+    // Through first paint (round on #942): the synchronous append time alone understates the
+    // burst — layout and paint of the new rows land in the next frames. The second rAF's
+    // timestamp is the first frame presented with the burst's rows in it.
+    const paintT = await new Promise((res) => requestAnimationFrame((t1) => requestAnimationFrame((t2) => res(t2))));
+    const paintMs = paintT - t0;
+    // Active scroll only (round on #942): settle idle frames unrecorded, then step through
+    // the list so the recorded frames are frames spent scrolling, not waiting.
+    await new Promise((r) => setTimeout(r, 300));
+    frames.length = 0;
+    const jumpT = performance.now();
+    const maxY = Math.max(0, list.scrollHeight - list.clientHeight);
+    for (let i = 1; i <= 10; i++) {
+        list.scrollTop = Math.round((maxY * i) / 10);
+        await new Promise((r) => requestAnimationFrame(r));
+    }
+    await new Promise((r) => requestAnimationFrame(r));
     stop = true; cancelAnimationFrame(raf);
-    return { burstFrames: [t0, burstEnd], scrollFrames: frames.filter((t) => t > burstEnd), tasks, appendMs, messages: count, cards, folds, appends, rows: list.children.length };
+    return { burstFrames: [t0, paintT], scrollFrames: [...frames], jumpT, tasks, appendMs, paintMs, messages: count, cards, folds, appends, rows: list.children.length };
 };
 </script>`;
 
@@ -104,17 +119,40 @@ async function probe({ count = 500, width = 1280 } = {}) {
         await p.send('Page.bringToFront').catch(() => {});
         await p.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
         await p.send('Page.setWebLifecycleState', { state: 'active' }).catch(() => {});
-        // No external traffic: cards lazily load production avatars (openvibe.network) — block
-        // all https after the loopback page itself has loaded (the page is http).
-        await p.send('Network.setBlockedURLs', { urls: ['https://*'] }).catch(() => {});
-        const raw = await p.evaluate(`window.__run(${Number(count) || 500})`);
-        const burstEndMs = raw.burstFrames[raw.burstFrames.length - 1];
-        const inBurst = (t) => t.start < burstEndMs;
-        const burst = summarize({ frameTimes: raw.burstFrames, longtasks: raw.tasks.filter(inBurst).map((t) => t.duration) });
-        const scroll = summarize({ frameTimes: raw.scrollFrames, longtasks: raw.tasks.filter((t) => !inBurst(t)).map((t) => t.duration) });
+        // Avatars are served locally and external traffic fails closed (round on #942): every
+        // https request is intercepted at Fetch — production avatars get a local 1px PNG, any
+        // other https gets a 404 — and if interception cannot be enabled the probe throws
+        // instead of continuing against production. (The page itself is loopback http.)
+        let avatars = 0, externalBlocked = 0;
+        const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        const onPaused = async (ev) => {
+            const url = (ev.request && ev.request.url) || '';
+            try {
+                if (url.startsWith('https://openvibe.network/avatar/')) {
+                    avatars++;
+                    await p.send('Fetch.fulfillRequest', { requestId: ev.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/png' }], body: PNG });
+                } else {
+                    externalBlocked++;
+                    await p.send('Fetch.fulfillRequest', { requestId: ev.requestId, responseCode: 404, body: '' });
+                }
+            } catch { /* the request was already answered or the page moved on */ }
+        };
+        p.on('Fetch.requestPaused', onPaused);
+        await p.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] }); // throws = fail closed
+        let raw;
+        try {
+            raw = await p.evaluate(`window.__run(${Number(count) || 500})`);
+        } finally {
+            await p.send('Fetch.disable').catch(() => {});
+            if (typeof p.off === 'function') p.off('Fetch.requestPaused', onPaused);
+        }
+        const paintT = raw.burstFrames[raw.burstFrames.length - 1];
+        const burst = summarize({ frameTimes: raw.burstFrames, longtasks: raw.tasks.filter((t) => t.start < paintT).map((t) => t.duration) });
+        const scroll = summarize({ frameTimes: raw.scrollFrames, longtasks: raw.tasks.filter((t) => t.start >= raw.jumpT).map((t) => t.duration) });
         return {
             messages: raw.messages, cards: raw.cards, folds: raw.folds, appends: raw.appends, rows: raw.rows,
-            appendMs: Math.round(raw.appendMs),
+            avatars, externalBlocked,
+            appendMs: Math.round(raw.appendMs), paintMs: Math.round(raw.paintMs),
             burst, scroll,
             // Top-level mirrors the scroll phase (the steady-state list) for quick reads.
             frames: scroll.frames, fps: scroll.fps, frameMedianMs: scroll.frameMedianMs, longestFrameMs: scroll.longestFrameMs,
@@ -133,7 +171,7 @@ if (require.main === module) {
     probe({ count: at('--count') || 500, width: at('--width') || 1280 })
         .then((r) => {
             if (args.includes('--json')) console.log(JSON.stringify(r, null, 1));
-            else console.log(`chat-cards perf: ${r.messages} messages -> ${r.cards} cards (${r.folds} folds, ${r.appends} appends = ${r.rows} rows) in ${r.appendMs}ms; burst longest frame ${r.burst.longestFrameMs}ms, ${r.burst.longTasks} long tasks (longest ${r.burst.longestTaskMs}ms); scroll ${r.scroll.fps} fps (median ${r.scroll.frameMedianMs}ms, longest ${r.scroll.longestFrameMs}ms), ${r.scroll.longTasks} long tasks (longest ${r.scroll.longestTaskMs}ms)`);
+            else console.log(`chat-cards perf: ${r.messages} messages -> ${r.cards} cards (${r.folds} folds, ${r.appends} appends = ${r.rows} rows); append ${r.appendMs}ms, through first paint ${r.paintMs}ms (burst longest frame ${r.burst.longestFrameMs}ms, ${r.burst.longTasks} long tasks longest ${r.burst.longestTaskMs}ms); active scroll ${r.scroll.fps} fps (median ${r.scroll.frameMedianMs}ms, longest ${r.scroll.longestFrameMs}ms), ${r.scroll.longTasks} long tasks longest ${r.scroll.longestTaskMs}ms; ${r.avatars} local avatars, ${r.externalBlocked} external blocked`);
         })
         .catch((e) => { console.error(e); process.exit(1); });
 } else {
