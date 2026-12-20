@@ -1,0 +1,203 @@
+/* openvibe-shared/ov-view-switch.js — a view switcher remembered per place (connected content,
+ * R1220-0803-1): one thread of content, shown as a channel, a forum, a media grid or a feed
+ * (the renderers are ov-thread.js's views, #912). This is only the switch: which view is chosen
+ * for this place, remembered across visits.
+ *
+ *   <div data-ov-view-switch data-ov-place="media:forum:42" data-ov-views="channel,forum,media,feed"></div>
+ *
+ *   OpenVibeViewSwitch.attach(el, { place, views, value, labels, onChange })
+ *       renders a radiogroup of buttons into el (buttons the page already put there with
+ *       data-ov-view-value are adopted, not duplicated), picks the remembered view for the
+ *       place when there is one, and keeps el.dataset.view = the current view. Returns a
+ *       handle { el, place, get value(), select(view), detach() }.
+ *   OpenVibeViewSwitch.remembered(place, fallback)   the stored view for a place, or fallback.
+ *   OpenVibeViewSwitch.scan(root)                    attach every [data-ov-view-switch] under root.
+ *
+ * Choosing fires 'ov-view-change' on el ({ detail: { place, view } }, bubbles) and calls
+ * onChange(view, place). Arrow keys move and choose (radiogroup pattern); the element works
+ * with a mouse, touch and keyboard, and a place whose storage is refused (private mode) keeps
+ * its choice for the visit only. Elements attach on load, when added later, and after an
+ * in-place page swap (ov:boost:load). Nothing attaches without data-ov-view-switch (or an
+ * explicit attach call); detach() puts the element back as it was. The look is
+ * ov-view-switch.css, injected like every shared script's sheet.
+ */
+(function (root) {
+    'use strict';
+    if (root.OpenVibeViewSwitch) return;
+    const doc = root.document;
+    const CSS_REV = { 'ov-view-switch.css': 'b7e088886e2e' };
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link');
+        l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+    function styles() { cssLink('ov-view-switch-css', 'ov-view-switch.css', CSS_REV['ov-view-switch.css'], doc); }
+
+    const DEFAULT_VIEWS = ['channel', 'forum', 'media', 'feed'];
+    const LABELS = { channel: 'Channel', forum: 'Forum', media: 'Media grid', feed: 'Feed' };
+    const KEY = (place) => 'ov-view:' + place;
+    const memory = new Map();
+    function stored(place) {
+        if (!place) return null;
+        try { return root.localStorage && root.localStorage.getItem(KEY(place)); }
+        catch { return memory.get(place) || null; }
+    }
+    function persist(place, view) {
+        if (!place) return;
+        memory.set(place, view);
+        try { root.localStorage && root.localStorage.setItem(KEY(place), view); } catch { /* the visit-only copy above still holds it */ }
+    }
+    function remembered(place, fallback) {
+        const v = stored(place);
+        return v || (fallback !== undefined ? fallback : null);
+    }
+
+    const handles = new WeakMap();
+    function attach(el, opts) {
+        opts = opts || {};
+        if (!el || el.nodeType !== 1) return null;
+        const have = handles.get(el);
+        if (have) return have;
+        try {
+            styles();
+            const place = String(opts.place || el.getAttribute('data-ov-place') || '');
+            const fromAttr = String(el.getAttribute('data-ov-views') || '').split(',').map((s) => s.trim()).filter(Boolean);
+            const views = (Array.isArray(opts.views) && opts.views.length ? opts.views : (fromAttr.length ? fromAttr : DEFAULT_VIEWS))
+                .map(String).filter((v, i, a) => v && a.indexOf(v) === i);
+            if (!views.length) return null;
+            const labels = { ...LABELS, ...(opts.labels || {}) };
+            const labelOf = (v) => labels[v] || (v.charAt(0).toUpperCase() + v.slice(1));
+
+            // Adopt buttons the page already rendered; otherwise build the group ourselves.
+            let buttons = [...el.querySelectorAll('[data-ov-view-value]')];
+            let group = buttons.length ? buttons[0].closest('[data-ov-vs-group]') : el.querySelector('[data-ov-vs-group]');
+            let madeGroup = false;
+            const adopted = buttons.length > 0;
+            if (!group) {
+                group = doc.createElement('span');
+                group.className = 'ov-vs-group';
+                group.setAttribute('role', 'radiogroup');
+                group.setAttribute('aria-label', opts.label || el.getAttribute('data-ov-view-label') || 'View');
+                group.setAttribute('data-ov-vs-group', '');
+                el.insertBefore(group, el.firstChild);
+                madeGroup = true;
+            }
+            if (adopted) for (const b of buttons) group.appendChild(b);   // gather loose buttons into the group
+            if (!group.hasAttribute('role')) group.setAttribute('role', 'radiogroup');
+            if (!group.hasAttribute('aria-label')) group.setAttribute('aria-label', opts.label || el.getAttribute('data-ov-view-label') || 'View');
+            for (const b of buttons) if (!b.hasAttribute('role')) b.setAttribute('role', 'radio');
+            if (!buttons.length) {
+                for (const v of views) {
+                    const b = doc.createElement('button');
+                    b.type = 'button';
+                    b.className = 'ov-vs-btn';
+                    b.setAttribute('role', 'radio');
+                    b.setAttribute('data-ov-view-value', v);
+                    b.textContent = labelOf(v);
+                    group.appendChild(b);
+                }
+                buttons = [...group.querySelectorAll('[data-ov-view-value]')];
+            }
+            const btnOf = (v) => buttons.find((b) => b.getAttribute('data-ov-view-value') === v) || null;
+            let value = null;
+            const saved = remembered(place);
+            if (saved && btnOf(saved)) value = saved;
+            else if (opts.value && btnOf(opts.value)) value = String(opts.value);
+            else if (el.getAttribute('data-ov-view') && btnOf(el.getAttribute('data-ov-view'))) value = el.getAttribute('data-ov-view');
+            else value = buttons[0].getAttribute('data-ov-view-value');
+
+            const ac = new AbortController();
+            function render() {
+                for (const b of buttons) {
+                    const on = b.getAttribute('data-ov-view-value') === value;
+                    b.setAttribute('aria-checked', String(on));
+                    b.tabIndex = on ? 0 : -1;
+                }
+                el.dataset.view = value;
+            }
+            function select(v, focus) {
+                v = String(v);
+                const b = btnOf(v);
+                if (!b) return false;
+                value = v;
+                render();
+                persist(place, value);
+                if (focus) b.focus();
+                el.dispatchEvent(new CustomEvent('ov-view-change', { bubbles: true, detail: { place, view: value } }));
+                if (typeof opts.onChange === 'function') opts.onChange(value, place);
+                return true;
+            }
+            for (const b of buttons) {
+                b.addEventListener('click', () => select(b.getAttribute('data-ov-view-value'), false), { signal: ac.signal });
+            }
+            group.addEventListener('keydown', (e) => {
+                const i = buttons.indexOf(doc.activeElement);
+                if (i < 0) return;
+                let j = null;
+                if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % buttons.length;
+                else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i + buttons.length - 1) % buttons.length;
+                else if (e.key === 'Home') j = 0;
+                else if (e.key === 'End') j = buttons.length - 1;
+                else return;
+                e.preventDefault();
+                select(buttons[j].getAttribute('data-ov-view-value'), true);
+            }, { signal: ac.signal });
+
+            render();
+            const handle = {
+                el, place,
+                get value() { return value; },
+                select: (v) => select(v, false),
+                detach() {
+                    ac.abort();
+                    handles.delete(el);
+                    if (adopted) for (const b of buttons) { b.removeAttribute('aria-checked'); b.removeAttribute('role'); el.insertBefore(b, group); }
+                    if (madeGroup) group.remove();
+                    delete el.dataset.view;
+                },
+            };
+            handles.set(el, handle);
+            return handle;
+        } catch {
+            return null;   // a switcher that cannot build leaves the element as it was
+        }
+    }
+
+    function scan(rootEl) {
+        const scope = rootEl && rootEl.nodeType === 1 ? rootEl : doc;
+        if (!scope || !scope.querySelectorAll) return;
+        const els = scope.matches && scope.matches('[data-ov-view-switch]')
+            ? [scope, ...scope.querySelectorAll('[data-ov-view-switch]')]
+            : [...scope.querySelectorAll('[data-ov-view-switch]')];
+        for (const el of els) { if (!handles.has(el)) attach(el); }
+    }
+
+    root.OpenVibeViewSwitch = { attach, scan, remembered, views: DEFAULT_VIEWS.slice() };
+
+    if (doc) {
+        const boot = () => {
+            scan(doc);
+            if (typeof MutationObserver !== 'undefined' && doc.body) {
+                new MutationObserver((recs) => {
+                    for (const r of recs) for (const n of r.addedNodes) {
+                        if (n.nodeType !== 1) continue;
+                        if (n.matches && n.matches('[data-ov-view-switch]') && !handles.has(n)) attach(n);
+                        else if (n.querySelectorAll) scan(n);
+                    }
+                }).observe(doc.body, { childList: true, subtree: true });
+            }
+            doc.addEventListener('ov:boost:load', () => scan(doc));
+        };
+        if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', boot, { once: true });
+        else boot();
+    }
+})(typeof window !== 'undefined' ? window : globalThis);
