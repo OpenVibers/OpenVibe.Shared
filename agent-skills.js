@@ -27,7 +27,7 @@ const DEFAULT_INDEX_URL = 'https://agent-skills.invalid/.well-known/agent-skills
 
 // The URL constructor accepts some malformed encodings which fail at the HTTP route.
 const BAD_ESCAPE = /%(?![\da-f]{2})/i;
-const PATH_ESCAPE = /%([\da-f]{2})/gi;
+const PCT_ESCAPE = /%([\da-f]{2})/gi;
 const UNRESERVED = /^[\w.~-]$/;
 
 function absoluteHttpsUrl(value) {
@@ -56,15 +56,16 @@ function skillUrl(value, indexUrl) {
     } catch {
         return null;
     }
-    // Canonicalize RFC 3986 unreserved path octets and hex case. Keep encoded delimiters,
-    // case-sensitive path letters, non-default ports and the exact query; fragments are not sent.
-    resolved.pathname = resolved.pathname.replace(PATH_ESCAPE, (encoded, digits) => {
+    // RFC 3986 syntax comparison only: normalize unreserved octets and hex case
+    // in the path and query. Do not parse form values or change delimiters, order,
+    // plus signs or an explicit empty query (href retains the '?' that search loses).
+    resolved.hash = '';
+    const { href, origin } = resolved;
+    const resource = href.slice(origin.length).replace(PCT_ESCAPE, (encoded, digits) => {
         const char = String.fromCharCode(parseInt(digits, 16));
         return UNRESERVED.test(char) ? char : encoded.toUpperCase();
     });
-    resolved.hash = '';
-    const resource = resolved.href.slice(resolved.origin.length);
-    return { key: absolute || indexUrl ? resolved.href : 'relative:' + resource, resource, absolute };
+    return { key: (absolute || indexUrl ? origin : 'relative:') + resource, resource, absolute };
 }
 
 function sha256Hex(bytes) {

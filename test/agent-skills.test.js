@@ -86,7 +86,7 @@ assert.doesNotThrow(() => skillsIndex([
 ]), 'identical bytes at one URL publish under both names');
 
 // Fetch identity uses the canonical index directory for relative paths. It ignores only browser
-// URL aliases, never different queries, non-default ports, hosts, or path letter case.
+// URL aliases, never meaningful query differences, non-default ports, hosts, or path case.
 {
     const pair = (left, right, rightBody = 'second') => [
         { name: 'one', url: left, description: 'd', body: 'first' },
@@ -101,6 +101,11 @@ assert.doesNotThrow(() => skillsIndex([
         ['draft/../skill/SKILL.md#a', './skill/SKILL.md#b'],
         ['skill/SKILL.md', '/.well-known/agent-skills/skill/SKILL.md'],
         ['/draft/../shared.md?format=md#a', '/shared.md?format=md#b'],
+        ['/x.md?%61=%78', '/x.md?a=x'],
+        ['/x.md?tap=%7e%2d%2e%5f', '/x.md?tap=~-._'],
+        ['/x.md?k%2fy=v%3dz', '/x.md?k%2Fy=v%3Dz'],
+        ['/x.md?q=caf%c3%a9', '/x.md?q=café'],
+        ['HTTPS://EXAMPLE.com:443/x.md?%74opic=%78#read', 'https://example.com/x.md?topic=x#read'],
         ['HTTPS://EXAMPLE.com:443/skills/../x.md#a', 'https://example.com/x.md#b'],
         ['https://[2001:DB8::1]:443/x.md', 'https://[2001:db8::1]/x.md#heading'],
     ];
@@ -129,11 +134,29 @@ assert.doesNotThrow(() => skillsIndex([
     assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://other.example/y.md')), 'mixed unambiguous paths need no base');
     assert.doesNotThrow(() => skillsIndex(pair('/path%2Fx.md', '/path/x.md')), 'encoded delimiters remain distinct');
     assert.doesNotThrow(() => skillsIndex(pair('/%2578.md', '/%78.md')), 'encoded percent is not decoded twice');
-    assert.doesNotThrow(() => skillsIndex(pair('/x.md?a=%78', '/x.md?a=x')), 'the query stays opaque');
-    assert.doesNotThrow(() => skillsIndex(pair('/x.md?', '/x.md')), 'an explicitly empty query stays distinct');
+    const queryAlias = ['./x.md?%6dode=%31', 'https://example.com/.well-known/agent-skills/x.md?mode=1'];
+    assert.throws(() => skillsIndex(pair(...queryAlias), options), /conflicting content/);
+    assert.throws(() => skillsIndex(pair(...queryAlias)), /conflicting content.*provide indexUrl/);
+    const known = 'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+    for (const base of [undefined, options]) {
+        const tagged = skillsIndex(pair(...queryAlias).map(s => ({ ...s, body: 'abc' })), base);
+        assert.deepStrictEqual(tagged.skills.map(({ url, digest }) => [url, digest]), queryAlias.map(url => [url, known]));
+        assert.deepStrictEqual(verifyIndex(tagged, Object.fromEntries(queryAlias.map(url => [url, Buffer.from('abc')]))), []);
+    }
+    assert.doesNotThrow(() => skillsIndex(pair(queryAlias[0], queryAlias[1].replace('example.com', 'other.example')), options));
+    const distinct = [
+        ['?a=1', '?a=2'], ['?A=1', '?a=1'], ['?a=X', '?a=x'],
+        ['?a=1&b=2', '?b=2&a=1'], ['?a=1&a=2', '?a=2&a=1'], ['?a=1&a=1', '?a=1'],
+        ['?a', '?a='], ['?a=1&', '?a=1'], ['?', ''],
+        ['?a=a+b', '?a=a%20b'], ['?a=a+b', '?a=a%2Bb'],
+        ['?a=x%2Fy', '?a=x/y'], ['?a=x%3Fy', '?a=x?y'], ['?a=x%26b=y', '?a=x&b=y'],
+        ['?a%3Db=c', '?a=b=c'], ['?a=x%3Bb=y', '?a=x;b=y'], ['?a=%2578', '?a=%78'],
+    ];
+    for (const [left, right] of distinct) {
+        assert.doesNotThrow(() => skillsIndex(pair('/x.md' + left, '/x.md' + right)), 'distinct query syntax: ' + left + ' / ' + right);
+    }
     assert.throws(() => skillsIndex(pair('/x.md', '/y.md'), { indexUrl: 'https://example.com/%xy/index.json' }), /invalid index url/);
     assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://other.example/x.md'), options));
-    assert.doesNotThrow(() => skillsIndex(pair('/x.md?a=1', '/x.md?a=2')));
     assert.doesNotThrow(() => skillsIndex(pair('/x.md', '/X.md')));
     assert.doesNotThrow(() => skillsIndex(pair('https://example.com:8443/x.md', 'https://example.com/x.md')));
 }
