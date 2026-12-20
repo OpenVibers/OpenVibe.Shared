@@ -111,7 +111,7 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
 
         // Arrow keys move and choose (radiogroup pattern), focus follows.
         await p.evaluate(`document.querySelector('#sw-a [data-ov-view-value="forum"]').focus()`);
-        await p.evaluate(`document.querySelector('#sw-a [role="radiogroup"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
+        await p.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
         await pause(150);
         a = await p.evaluate(state('#sw-a'));
         assert.strictEqual(a.checked, 'media', 'ArrowRight chooses the next view');
@@ -145,7 +145,9 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         const adoptedSize = await p.evaluate(`(() => { const b = document.querySelector('#sw-b [data-ov-view-value="forum"]'); const r = b.getBoundingClientRect();
             return { h: r.height, bg: getComputedStyle(b).backgroundColor }; })()`);
         assert.ok(adoptedSize.h >= 44, `adopted button is a 44px touch target (${adoptedSize.h}px)`);
-        assert.strictEqual(adoptedSize.bg, 'rgb(45, 212, 191)', 'the checked adopted button wears the accent theme');
+        if (await p.evaluate("CSS.supports('color', 'contrast-color(black)')")) {
+            assert.strictEqual(adoptedSize.bg, 'rgb(45, 212, 191)', 'the checked adopted button wears the accent theme');
+        }
         await p.evaluate(`OpenVibeViewSwitch.attach(document.getElementById('sw-b')).detach()`);
         const bBack = await p.evaluate(`(() => { const el = document.getElementById('sw-b');
             return { kids: [...el.children].map((c) => c.id || c.getAttribute('data-ov-view-value') || c.tagName),
@@ -171,11 +173,11 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         assert.strictEqual(await p.evaluate(`OpenVibeViewSwitch.attach(document.getElementById('sw-e')).select('channel')`), false, 'the API refuses a disabled choice');
         assert.strictEqual((await p.evaluate(`window.__ev`)).length, evBefore, 'and fires nothing for it');
         await p.evaluate(`document.querySelector('#sw-e [data-ov-view-value="forum"]').focus()`);
-        await p.evaluate(`document.querySelector('#sw-e [role="radiogroup"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
+        await p.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
         await pause(150);
         e = await p.evaluate(state('#sw-e'));
         assert.strictEqual(e.checked, 'feed', 'ArrowRight skips the disabled media choice');
-        await p.evaluate(`document.querySelector('#sw-e [role="radiogroup"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))`);
+        await p.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))`);
         await pause(150);
         e = await p.evaluate(state('#sw-e'));
         assert.strictEqual(e.checked, 'forum', 'Home lands on the first enabled choice, not the disabled first button');
@@ -254,6 +256,96 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         await pause(200);
         const k2 = await p.evaluate(`document.querySelector('#sw-k [data-ov-view-value]') && document.getElementById('sw-k').dataset.view`);
         assert.strictEqual(k2, 'channel', 're-enabling does not steal the selection back');
+
+
+        // Round 4: actual nested markup; theme fill and inherited ink do not always form a pair.
+        // Re-run the same ownership, keyboard and focus cases with both palettes and widths.
+        const { BUILTIN_THEMES } = require('../builtin-themes');
+        await p.evaluate("document.documentElement.dataset.ovMotion = 'off'");
+        for (const width of [390, 1280]) for (const theme of ['paper', 'vibe']) {
+            await p.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+            const vars = { ...BUILTIN_THEMES.find((t) => t.id === theme).variables };
+            delete vars['--on-accent'];
+            delete vars['--on-accent-strong'];
+            delete vars['--accent-strong'];
+            const label = `${width}px ${theme}`;
+            await p.evaluate(`(() => {
+                const box = document.createElement('form'); box.id = 'sw-matrix';
+                for (const [key, value] of Object.entries(${JSON.stringify(vars)})) box.style.setProperty(key, value);
+                box.innerHTML = '<div id="sw-owned"><div id="sw-authored" data-ov-vs-group><button id="sw-first" type="button" data-ov-view-value="channel">C</button><button id="sw-unlisted" type="button" data-ov-view-value="extra" class="authored" tabindex="0" style="padding:2px;font:11px system-ui">Other control</button><fieldset id="sw-field" disabled><legend><button id="sw-legend" type="button" data-ov-view-value="legend">Legend</button></legend><button id="sw-inside" type="button" data-ov-view-value="forum">Forum</button></fieldset><button id="sw-last" type="button" data-ov-view-value="feed">Feed</button></div></div><button id="sw-outside" type="button">Outside</button>';
+                document.body.append(box);
+                const owned = document.getElementById('sw-owned'), unlisted = document.getElementById('sw-unlisted');
+                window.__matrix = {
+                    oldKids: [...document.getElementById('sw-authored').children].map((b) => b.id),
+                    oldOther: [unlisted.outerHTML, getComputedStyle(unlisted).fontSize, unlisted.getBoundingClientRect().height],
+                    handle: OpenVibeViewSwitch.attach(owned, { place: 'matrix:${width}:${theme}', views: ['channel', 'forum', 'legend', 'feed'], value: 'forum' })
+                };
+            })()`);
+            const first = await p.evaluate(`(() => {
+                const box = document.querySelector('#sw-owned'), g = document.querySelector('#sw-authored'),
+                    other = document.querySelector('#sw-unlisted'), b = document.querySelector('#sw-first');
+                const paint = getComputedStyle(b), rgb = (s) => {
+                    const ctx = document.createElement('canvas').getContext('2d'); ctx.fillStyle = s;
+                    ctx.fillRect(0, 0, 1, 1); return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3);
+                };
+                const lum = (c) => rgb(c).map((x) => { const s = x / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; })
+                    .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+                const foreground = lum(paint.color), background = lum(paint.backgroundColor), r = b.getBoundingClientRect();
+                return { contrast: (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05),
+                    paint: [paint.backgroundColor, paint.color], size: [r.width, r.height], viewport: innerWidth, view: box.dataset.view,
+                    inField: document.querySelector('#sw-inside').parentElement.id === 'sw-field',
+                    nativeDisabled: document.querySelector('#sw-inside').matches(':disabled'), legendEnabled: !document.querySelector('#sw-legend').matches(':disabled'),
+                    untouched: JSON.stringify(window.__matrix.oldOther) === JSON.stringify([other.outerHTML, getComputedStyle(other).fontSize, other.getBoundingClientRect().height]),
+                    order: JSON.stringify(window.__matrix.oldKids) === JSON.stringify([...g.children].map((x) => x.id))
+                };
+            })()`);
+            assert.ok(first.contrast >= 4.5, `${label}: inherited ink contrast is ${first.contrast.toFixed(2)}:1`);
+            assert.ok(first.size.every((v) => v >= 44), `${label}: 44px switch target`);
+            assert.strictEqual(first.viewport, width);
+            assert.strictEqual(first.view, 'channel', `${label}: disabled authored default is skipped`);
+            assert.ok(first.inField && first.nativeDisabled && first.legendEnabled, `${label}: native fieldset ownership and first legend exemption`);
+            assert.ok(first.untouched && first.order, `${label}: preserve unlisted controls and the group's authored order`);
+            const unlistedEvent = await p.evaluate(`(() => {
+                const b = document.getElementById('sw-unlisted'); b.focus();
+                const e = new KeyboardEvent('keydown', { key:'ArrowRight', bubbles:true, cancelable:true }); b.dispatchEvent(e);
+                return [e.defaultPrevented, document.activeElement.id, window.__matrix.handle.value];
+            })()`);
+            assert.deepStrictEqual(unlistedEvent, [false, 'sw-unlisted', 'channel'], `${label}: leave authored keys alone`);
+            assert.strictEqual(await p.evaluate("window.__matrix.handle.select('forum')"), false, `${label}: API refuses fieldset-disabled option`);
+            await p.evaluate("document.getElementById('sw-first').focus()");
+            await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight' });
+            await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight' });
+            assert.deepStrictEqual(await p.evaluate("[window.__matrix.handle.value, document.activeElement.id]"), ['legend', 'sw-legend']);
+            await p.evaluate(`document.getElementById('sw-field').disabled = false;
+                window.__matrix.handle.select('forum'); document.getElementById('sw-inside').focus();
+                document.getElementById('sw-outside').focus(); window.__matrix.eventCount = window.__ev.length;
+                document.getElementById('sw-field').disabled = true;`);
+            await h.eventually(async () => assert.deepStrictEqual(
+                await p.evaluate(`[window.__matrix.handle.value, document.activeElement.id, window.__ev.length === window.__matrix.eventCount,
+                    localStorage.getItem('ov-view:matrix:${width}:${theme}')]`),
+                ['channel', 'sw-outside', true, 'forum'], `${label}: disable after leaving does not take focus/write a choice`));
+            await p.evaluate(`document.getElementById('sw-field').disabled = false;
+                window.__matrix.handle.select('forum'); document.getElementById('sw-inside').focus();
+                document.getElementById('sw-field').disabled = true;`);
+            await h.eventually(async () => assert.deepStrictEqual(
+                await p.evaluate("[window.__matrix.handle.value, document.activeElement.id]"), ['channel', 'sw-first'],
+                `${label}: genuinely focused choice hands off through native fieldset disable`));
+            await p.evaluate("for (const id of ['sw-first','sw-legend','sw-last']) document.getElementById(id).disabled = true");
+            await h.eventually(async () => assert.deepStrictEqual(
+                await p.evaluate("[window.__matrix.handle.value, document.querySelectorAll('#sw-owned [aria-checked=true], #sw-owned .ov-vs-btn[tabindex=\"0\"]').length]"), [null, 0]));
+            await p.evaluate("document.getElementById('sw-last').disabled = false");
+            await h.eventually(async () => assert.deepStrictEqual(await p.evaluate(
+                "[window.__matrix.handle.value, document.getElementById('sw-last').getAttribute('aria-checked'), document.getElementById('sw-last').tabIndex]"),
+                ['feed', 'true', 0], `${label}: re-enable from all disabled restores a coherent choice and tab stop`));
+            assert.deepStrictEqual(await p.evaluate(`(() => {
+                window.__matrix.handle.detach();
+                const g = document.querySelector('#sw-authored'), b = document.querySelector('#sw-inside'), x = document.querySelector('#sw-unlisted');
+                const result = [g.getAttribute('role'), g.getAttribute('class'), b.parentElement.id,
+                    x.outerHTML === window.__matrix.oldOther[0], document.querySelector('#sw-owned').hasAttribute('data-view')];
+                document.querySelector('#sw-matrix').remove(); return result;
+            })()`), [null, null, 'sw-field', true, false]);
+            console.log(`ov-view-switch: ${label}, contrast ${first.contrast.toFixed(2)}:1 (${first.paint.join(' / ')}), native ownership and keyboard/focus matrix passed`);
+        }
 
         assert.deepStrictEqual(errors, [], `no page errors (${errors.join('; ')})`);
         console.log('ov-view-switch-chrome: remembered-per-place choices, adoption without duplication, keyboard radiogroup, detach/reattach, late attach: passed');

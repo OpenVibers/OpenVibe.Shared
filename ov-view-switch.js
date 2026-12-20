@@ -25,7 +25,7 @@
     'use strict';
     if (root.OpenVibeViewSwitch) return;
     const doc = root.document;
-    const CSS_REV = { 'ov-view-switch.css': '8f7f7d09fcde' };
+    const CSS_REV = { 'ov-view-switch.css': '09a890ef3464' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
 
     function cssLink(id, file, rev, d) {
@@ -95,82 +95,84 @@
             const labels = { ...LABELS, ...(opts.labels || {}) };
             const labelOf = (v) => labels[v] || (v.charAt(0).toUpperCase() + v.slice(1));
 
-            // Adopt buttons the page already rendered; otherwise build the group ourselves.
-            // Only buttons for configured views are adopted — an authored button for a view this
-            // switch does not offer stays exactly where the page put it (round 3). Snapshot each
-            // adopted button (and the group, and el's data-view) first, so detach can put
-            // everything back exactly as found (parent, order, role, tabindex, class — round 2/3).
-            let buttons = [...el.querySelectorAll('[data-ov-view-value]')]
-                .filter((b) => views.includes(b.getAttribute('data-ov-view-value')));
+            // Adopt only our own buttons and leave them where the page put them. Moving a
+            // button also moves its label, form and fieldset context, including native disabled state.
+            const owns = (b) => {
+                const nearest = b.closest('[data-ov-view-switch]');
+                return !nearest || nearest === el || !el.contains(nearest);
+            };
+            const viewOf = (b) => b.getAttribute('data-ov-view-value');
+            const disabled = (b) => b.matches(':disabled') || b.getAttribute('aria-disabled') === 'true';
+            let buttons = [...el.querySelectorAll('button[data-ov-view-value]')]
+                .filter((b) => owns(b) && views.includes(viewOf(b)));
             const adoptedSnap = buttons.map((b) => ({
-                b, parent: b.parentNode, next: b.nextSibling, cls: b.className,
+                b, cls: b.getAttribute('class'),
                 role: b.getAttribute('role'), tab: b.getAttribute('tabindex'), checked: b.getAttribute('aria-checked'),
             }));
             const elViewSnap = el.getAttribute('data-view');
-            let group = buttons.length ? buttons[0].closest('[data-ov-vs-group]') : el.querySelector('[data-ov-vs-group]');
-            let madeGroup = false;
-            const adopted = buttons.length > 0;
-            if (!group) {
+            let group = buttons.length ? buttons[0].closest('[data-ov-vs-group]') :
+                [...el.querySelectorAll('[data-ov-vs-group]')].find(owns);
+            if (group && ((group !== el && !el.contains(group)) || buttons.some((b) => !group.contains(b)))) group = null;
+            if (!group && buttons.length) group = el;   // mixed/nested markup keeps its authored layout
+            const madeGroup = !group;
+            if (madeGroup) {
                 group = doc.createElement('span');
                 group.setAttribute('data-ov-vs-group', '');
                 el.insertBefore(group, el.firstChild);
-                madeGroup = true;
             }
             const groupSnap = madeGroup ? null : {
-                role: group.getAttribute('role'), aria: group.getAttribute('aria-label'), cls: group.className,
+                role: group.getAttribute('role'), aria: group.getAttribute('aria-label'), cls: group.getAttribute('class'),
             };
             const groupLabel = opts.label || el.getAttribute('data-ov-view-label') || 'View';
             if (!group.hasAttribute('role')) group.setAttribute('role', 'radiogroup');
             if (!group.hasAttribute('aria-label')) group.setAttribute('aria-label', groupLabel);
-            group.classList.add('ov-vs-group');   // an authored group may carry only the attribute
-            if (adopted) for (const b of buttons) group.appendChild(b);   // gather loose buttons into the group
-            for (const b of buttons) {
-                if (!b.hasAttribute('role')) b.setAttribute('role', 'radio');
-                b.classList.add('ov-vs-btn');
-            }
             const generated = [];
             if (!buttons.length) {
                 for (const v of views) {
                     const b = doc.createElement('button');
                     b.type = 'button';
-                    b.className = 'ov-vs-btn';
-                    b.setAttribute('role', 'radio');
                     b.setAttribute('data-ov-view-value', v);
                     b.textContent = labelOf(v);
                     group.appendChild(b);
                     generated.push(b);
                 }
-                buttons = [...group.querySelectorAll('[data-ov-view-value]')];
+                buttons = generated;
             }
-            const btnOf = (v) => buttons.find((b) => b.getAttribute('data-ov-view-value') === String(v)) || null;
-            const enabledBtns = () => buttons.filter((b) => !b.disabled);
-            // Restore in order — remembered, option, authored — but a disabled choice never lands:
-            // it falls through to the first usable one, and if every choice is disabled there is
-            // no checked view and no tab stop at all (round 2).
+            const managed = new Set(buttons);
+            group.classList.add('ov-vs-group');
+            // A dedicated group gets the pill layout. In mixed markup, don't restyle its other children.
+            if ([...group.children].every((child) => managed.has(child))) group.classList.add('ov-vs-pill');
+            for (const b of buttons) {
+                if (!b.hasAttribute('role')) b.setAttribute('role', 'radio');
+                b.classList.add('ov-vs-btn');
+            }
+            const btnOf = (v) => buttons.find((b) => viewOf(b) === String(v) && !disabled(b)) || null;
+            const enabledBtns = () => buttons.filter((b) => !disabled(b));
+            const firstValue = () => { const first = enabledBtns()[0]; return first ? viewOf(first) : null; };
+            // Restore in order — remembered, option, authored — then the first usable choice.
             let value = null;
             for (const cand of [remembered(place), opts.value, el.getAttribute('data-ov-view')]) {
                 const b = cand ? btnOf(cand) : null;
-                if (b && !b.disabled) { value = b.getAttribute('data-ov-view-value'); break; }
+                if (b) { value = viewOf(b); break; }
             }
-            if (!value) { const first = enabledBtns()[0]; value = first ? first.getAttribute('data-ov-view-value') : null; }
+            if (!value) value = firstValue();
 
+            const restore = (node, name, v) => { if (v == null) node.removeAttribute(name); else node.setAttribute(name, v); };
             const ac = new AbortController();
             let gone = false;
             function render() {
-                const enabled = enabledBtns();
-                const focusable = (value && btnOf(value) && !btnOf(value).disabled) ? btnOf(value) : enabled[0] || null;
+                const selected = value == null ? null : btnOf(value);
                 for (const b of buttons) {
-                    const on = value != null && b.getAttribute('data-ov-view-value') === value && !b.disabled;
-                    b.setAttribute('aria-checked', String(on));
-                    b.tabIndex = b === focusable ? 0 : -1;
+                    b.setAttribute('aria-checked', String(b === selected));
+                    b.tabIndex = b === selected ? 0 : -1;
                 }
-                if (value) el.dataset.view = value; else delete el.dataset.view;
+                if (value != null) el.dataset.view = value; else delete el.dataset.view;
             }
             function select(v, focus) {
                 if (gone) return false;
                 const b = btnOf(v);
-                if (!b || b.disabled) return false;
-                value = b.getAttribute('data-ov-view-value');
+                if (!b) return false;
+                value = viewOf(b);
                 render();
                 persist(place, value);
                 if (focus) b.focus();
@@ -179,12 +181,13 @@
                 return true;
             }
             for (const b of buttons) {
-                b.addEventListener('click', () => select(b.getAttribute('data-ov-view-value'), false), { signal: ac.signal });
+                b.addEventListener('click', () => { if (!disabled(b)) select(viewOf(b), false); }, { signal: ac.signal });
             }
             group.addEventListener('keydown', (e) => {
+                const from = e.target.closest && e.target.closest('button');
+                if (e.defaultPrevented || !managed.has(from) || disabled(from)) return;
                 const enabled = enabledBtns();
-                if (!enabled.length) return;
-                const cur = enabled.indexOf(doc.activeElement);
+                const cur = enabled.indexOf(from);
                 let target = null;
                 if (e.key === 'ArrowRight' || e.key === 'ArrowDown') target = enabled[(cur + 1 + enabled.length) % enabled.length] || enabled[0];
                 else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') target = enabled[(cur - 1 + enabled.length * 2) % enabled.length] || enabled[enabled.length - 1];
@@ -192,29 +195,39 @@
                 else if (e.key === 'End') target = enabled[enabled.length - 1];
                 else return;
                 e.preventDefault();
-                select(target.getAttribute('data-ov-view-value'), true);
+                select(viewOf(target), true);
             }, { signal: ac.signal });
 
-            // A choice disabled after attach must not strand the group: selection, the tab stop
-            // and focus move to an allowed usable choice (round 3). Re-enabling changes nothing —
-            // the selection stays where it landed; no event fires for availability moves.
-            let groupFocus = null;
-            group.addEventListener('focusin', (e) => { if (buttons.includes(e.target)) groupFocus = e.target; }, { signal: ac.signal });
+            // Native disable may blur the active button before the mutation callback.
+            // Only that blur (or a still-focused disabled button) owns a focus handoff.
+            let disabledFocus = null;
+            group.addEventListener('focusout', (e) => {
+                if (managed.has(e.target)) disabledFocus = !e.relatedTarget && disabled(e.target) ? e.target : null;
+            }, { signal: ac.signal });
+            doc.addEventListener('focusin', (e) => {
+                if (e.target !== doc.body && e.target !== doc.documentElement) disabledFocus = null;
+            }, { capture: true, signal: ac.signal });
             const onDisabledChange = () => {
                 if (gone) return;
-                const cur = value ? btnOf(value) : null;
-                if (cur && cur.disabled) {
-                    const first = enabledBtns()[0];
-                    value = first ? first.getAttribute('data-ov-view-value') : null;
-                    render();
-                    if (groupFocus && groupFocus.disabled) {
-                        const f = (value && btnOf(value)) || enabledBtns()[0];
-                        if (f) f.focus();
-                    }
-                } else render();
+                const active = doc.activeElement;
+                const handOff = managed.has(active) ? disabled(active) :
+                    (!active || active === doc.body || active === doc.documentElement) && disabledFocus && disabled(disabledFocus);
+                disabledFocus = null;
+                if (value == null || !btnOf(value)) value = firstValue();
+                render();
+                if (handOff && value != null) btnOf(value)?.focus();
             };
             const disObs = typeof MutationObserver === 'function' ? new MutationObserver(onDisabledChange) : null;
-            if (disObs) for (const b of buttons) disObs.observe(b, { attributes: true, attributeFilter: ['disabled'] });
+            if (disObs) {
+                const fieldsets = new Set();
+                for (const b of buttons) {
+                    disObs.observe(b, { attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
+                    for (let parent = b.parentElement; parent; parent = parent.parentElement) {
+                        if (parent.tagName === 'FIELDSET') fieldsets.add(parent);
+                    }
+                }
+                for (const fieldset of fieldsets) disObs.observe(fieldset, { attributes: true, attributeFilter: ['disabled'] });
+            }
 
             render();
             const handle = {
@@ -228,23 +241,18 @@
                     if (disObs) disObs.disconnect();
                     handles.delete(el);
                     for (const b of generated) b.remove();
-                    // Adopted buttons go home exactly as found: original parent, original order,
-                    // original role/tabindex/aria-checked/class (removed again where there was
-                    // none). Reverse order, so an adjacent button's original next-sibling is
-                    // already home when its turn comes (round 3).
-                    for (const s of [...adoptedSnap].reverse()) {
-                        const restore = (name, v) => { if (v == null) s.b.removeAttribute(name); else s.b.setAttribute(name, v); };
-                        restore('role', s.role); restore('tabindex', s.tab); restore('aria-checked', s.checked);
-                        if (s.cls) s.b.className = s.cls; else s.b.removeAttribute('class');
-                        const parent = s.parent && (s.parent === el || el.contains(s.parent)) ? s.parent : el;
-                        if (s.next && s.next.parentNode === parent) parent.insertBefore(s.b, s.next);
-                        else parent.appendChild(s.b);
+                    // The nodes and their positions are the author's. Restore only our attributes.
+                    for (const s of adoptedSnap) {
+                        restore(s.b, 'role', s.role);
+                        restore(s.b, 'tabindex', s.tab);
+                        restore(s.b, 'aria-checked', s.checked);
+                        restore(s.b, 'class', s.cls);
                     }
-                    if (madeGroup) { if (group.parentNode) group.remove(); }
-                    else if (groupSnap) {
-                        const restore = (name, v) => { if (v == null) group.removeAttribute(name); else group.setAttribute(name, v); };
-                        restore('role', groupSnap.role); restore('aria-label', groupSnap.aria);
-                        if (groupSnap.cls) group.className = groupSnap.cls; else group.removeAttribute('class');
+                    if (madeGroup) group.remove();
+                    else {
+                        restore(group, 'role', groupSnap.role);
+                        restore(group, 'aria-label', groupSnap.aria);
+                        restore(group, 'class', groupSnap.cls);
                     }
                     if (elViewSnap == null) delete el.dataset.view; else el.dataset.view = elViewSnap;
                 },

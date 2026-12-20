@@ -1,39 +1,39 @@
-/* openvibe-shared/ov-view-switch.css — the view switcher (one content thread as channel, forum,
-   media grid or feed; the choice is remembered per place). Theme tokens only (kit.css presets),
-   so it reads in every look; the behaviour is ov-view-switch.js. */
-
-/* The pill the choices sit in: one raised row, the chosen view filled. Every supported group is
-   styled — ours by class, an authored one by its data attribute (round 3). */
+/* openvibe-shared/ov-view-switch.css: theme tokens and controls owned by the view switcher. */
 .ov-view-switch { display: inline-flex; max-width: 100%; }
-.ov-vs-group, [data-ov-vs-group] {
+.ov-vs-group.ov-vs-pill {
     display: inline-flex; gap: 2px; padding: 3px; max-width: 100%; overflow-x: auto; overflow-y: hidden;
     border: 1px solid var(--border, #26314d); border-radius: 999px;
     background: var(--bg-card, #131a2c);
     scrollbar-width: none;
 }
-.ov-vs-group::-webkit-scrollbar, [data-ov-vs-group]::-webkit-scrollbar { display: none; }
-.ov-vs-group > button, [data-ov-vs-group] > button {
+.ov-vs-group.ov-vs-pill::-webkit-scrollbar { display: none; }
+.ov-vs-group .ov-vs-btn {
     flex: none; min-width: 44px; min-height: 44px; padding: 6px 12px; border: 0; border-radius: 999px; background: transparent;
     color: var(--text-secondary, #a7b3c9); font: 600 .85rem/1.2 system-ui, sans-serif;
     cursor: pointer; white-space: nowrap;
     transition: background-color .15s ease, color .15s ease;
 }
-.ov-vs-group > button:hover, [data-ov-vs-group] > button:hover { color: var(--text-primary, #eef2f8); }
-/* The chosen fill follows kit's strong-pair convention, so the label keeps ≥4.5:1 even where a
-   theme has not derived --on-accent yet: white on --accent-dark (#1d4ed8 under Vibe) is ~6.7:1,
-   where ink on raw --accent measured 3.68:1 (round 3). */
-.ov-vs-group > button[aria-checked="true"], [data-ov-vs-group] > button[aria-checked="true"] {
-    background: var(--accent-strong, var(--accent-dark, var(--accent, #2563eb)));
-    color: var(--on-accent-strong, var(--on-accent, #ffffff));
+.ov-vs-group .ov-vs-btn:hover { color: var(--text-primary, #eef2f8); }
+/* Pair ink with the actual fill, not with a foreground inherited from a different accent.
+   Older engines use a dark accent tint and white ink; even pure white mixed in at 34% stays readable. */
+.ov-vs-group .ov-vs-btn[aria-checked="true"] {
+    --ov-vs-fill: var(--accent-strong, var(--accent-dark, var(--accent, #2563eb)));
+    background: #1d4ed8;
+    background: color-mix(in srgb, #111827, var(--ov-vs-fill) 34%);
+    color: #fff;
 }
-.ov-vs-group > button:focus-visible, [data-ov-vs-group] > button:focus-visible { outline: 2px solid var(--accent, #2dd4bf); outline-offset: 2px; }
+@supports (color: contrast-color(black)) {
+    .ov-vs-group .ov-vs-btn[aria-checked="true"] {
+        background: var(--ov-vs-fill);
+        color: contrast-color(var(--ov-vs-fill));
+    }
+}
+.ov-vs-group .ov-vs-btn:focus-visible { outline: 2px solid var(--accent, #2dd4bf); outline-offset: 2px; }
 
-/* A finger gets a little more room around the label; the 44px floor above holds everywhere. */
 @media (pointer: coarse) {
-    .ov-vs-group > button, [data-ov-vs-group] > button { padding-inline: 14px; }
+    .ov-vs-group .ov-vs-btn { padding-inline: 14px; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-    .ov-vs-group > button, [data-ov-vs-group] > button { transition: none; }
+    .ov-vs-group .ov-vs-btn { transition: none; }
 }
-html[data-ov-motion="off"] .ov-vs-group > button, html[data-ov-motion="off"] [data-ov-vs-group] > button { transition: none; }
+html[data-ov-motion="off"] .ov-vs-group .ov-vs-btn { transition: none; }
