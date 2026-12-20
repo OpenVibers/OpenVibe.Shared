@@ -849,10 +849,21 @@
                     const a = option('a', k === 0 ? 'ovs-live is-count' : 'ovs-live', it);
                     if (k === 0) { const dot = document.createElement('span'); dot.className = 'ovs-livedot'; a.appendChild(dot); }
                     const t = document.createElement('span'); t.className = 'ovs-livename'; t.textContent = it.title; a.appendChild(t);
-                    if (it.meta) { const m = document.createElement('small');
-                        if (it.watching) { const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', 'watch'); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none'); g.setAttribute('aria-hidden', 'true'); m.appendChild(g); }
-                        m.appendChild(document.createTextNode(it.meta)); a.appendChild(m);
-                        if (it.watching) a.setAttribute('aria-label', `${it.title}, ${it.watching} watching`); }
+                    if (it.meta) {
+                        const m = document.createElement('small');
+                        if (it.watching != null) {
+                            const g = document.createElement('span');
+                            g.className = 'ov-icon';
+                            g.setAttribute('data-icon', 'watch');
+                            g.setAttribute('data-size', '20');
+                            g.setAttribute('data-fx', 'none');
+                            g.setAttribute('aria-hidden', 'true');
+                            m.appendChild(g);
+                            a.setAttribute('aria-label', `${it.title}, ${it.watching} watching`);
+                        }
+                        m.appendChild(document.createTextNode(it.meta));
+                        a.appendChild(m);
+                    }
                     box.appendChild(a); return;
                 }
                 const a = option('a', 'ovs-tile', it);
@@ -2194,7 +2205,13 @@
         const liveNow = p && Number(p.live_now) > 0 ? Number(p.live_now) : 0;
         if (!liveNow) return null;
         const chans = Array.isArray(p.live) ? p.live.slice(0, 8).map((c) => ({ title: String(c.name || ''), meta: c.viewers ? `${c.viewers} watching` : 'Live', url: safeUrl(c.url), site: 'live', kind: 'live' })).filter((x) => x.url && x.title) : [];
-        return { title: '', as: 'livebar', section: 'live', items: [{ title: `${liveNow} Live`, meta: p.watching ? String(p.watching) : 'Watch on Live', watching: p.watching ? Number(p.watching) : 0, url: 'https://openvibe.live/', site: 'live', kind: 'live' }, ...chans] };
+        const count = typeof p.watching === 'string' && p.watching.trim() ? Number(p.watching) : p.watching;
+        const watching = Number.isSafeInteger(count) && count >= 0 ? count : null;
+        const summary = {
+            title: `${liveNow} Live`, meta: watching === null ? 'Watch on Live' : String(watching),
+            watching, url: 'https://openvibe.live/', site: 'live', kind: 'live'
+        };
+        return { title: '', as: 'livebar', section: 'live', items: [summary, ...chans] };
     }
 
     /**
