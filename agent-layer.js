@@ -5,6 +5,12 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const esc = s => String(s).replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
 const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '\\$1');
+// Markdown v2 (plan-agent-web item 02): the content signal every twin declares — header, frontmatter and
+// robots.txt (seo.js) all say the same words — and the token estimate both carry, so they always agree.
+const SIGNAL = 'search=yes, ai-input=yes, ai-train=yes';
+const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
+// The body both token counts measure: frontmatter plus the blank separator line after it excluded.
+const afterFrontmatter = (body) => String(body).replace(/^---\n[\s\S]*?\n---\n\n?/, '');
 
 function twinUrl(value) {
     const url = new URL(value, 'https://agent.invalid');
@@ -17,6 +23,7 @@ function agentManifest(descriptor = {}, overrides = {}) {
     const d = { ...descriptor, ...overrides };
     const home = d.home || d.canonical;
     const abs = value => value && home ? new URL(value, home).href : value;
+    const search = d.search === false ? null : (typeof d.search === 'string' && d.search.trim() ? d.search.trim() : '/.well-known/search');
     return {
         network: 'OpenVibe', site: d.site || (home ? new URL(home).hostname : undefined),
         id: d.id, name: d.name, purpose: d.purpose, home,
@@ -24,6 +31,7 @@ function agentManifest(descriptor = {}, overrides = {}) {
         mcp: d.mcp ? { transport: 'streamable-http', ...d.mcp, url: abs(d.mcp.url) } : undefined,
         docs: abs(d.docs), llms: abs(d.llms || (home && '/llms.txt')),
         llmsFull: abs(d.llmsFull || (home && '/llms-full.txt')), sitemap: abs(d.sitemap || (home && '/sitemap.xml')),
+        ...(home && search ? { search: abs(search) } : {}),
         policy: { robots: 'https://openvibe.network/bot.json', ...d.policy },
     };
 }
@@ -94,7 +102,8 @@ function markdownTwin({ html, title, canonical, updated = null, agents = null })
     const destination = value => String(value).replace(/[\s()<>]/g, c => encodeURIComponent(c).replace(/\(/g, '%28').replace(/\)/g, '%29'));
     const content = walk(document.querySelector('main') || document.body).replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
     const forAgents = agents ? '\n\n' + require('./agent-hospitality').forAgents({ descriptor: agents, canonical, title, updated }) + '\n' : '';
-    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\n---\n\n# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
+    const rest = `# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
+    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${SIGNAL}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
 }
 
 // Paths that never have a twin, whatever they answer: sign-in, machine and private surfaces.
@@ -176,14 +185,16 @@ function answersItself(req, named) {
     });
 }
 
+// Search for agents (plan-agent-web item 04): the per-site /.well-known/search facade.
+const MAX_SEARCH_BODY_BYTES = 65536;
+const SEARCH_PICS_TWIN_PATH = /^\/(?:exif|content-policy|ai-training|terms|privacy|dmca|updates)?$/;
+const searchCharLength = (value) => Array.from(String(value == null ? '' : value)).length;
+const searchSliceChars = (value, max) => Array.from(String(value == null ? '' : value)).slice(0, max).join('');
+const searchHttpError = (status, message) => Object.assign(new Error(message), { status });
+
 /** Normalise a search query string for the facade response heading (single line, bounded). */
 function searchQueryText(value) {
-    return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, 200);
-}
-
-function searchScore(result) {
-    const n = Number(result && result.score);
-    return Number.isFinite(n) ? Math.max(0, n).toFixed(2) : '0.00';
+    return searchSliceChars(String(value == null ? '' : value).replace(/\s+/g, ' ').trim(), 200);
 }
 
 function searchHostMatches(host, site) {
@@ -197,96 +208,208 @@ function resultHost(result) {
     try { return new URL(String(result && result.url || '')).hostname.toLowerCase(); } catch { return ''; }
 }
 
+/** Whether a result URL is a public OpenVibe page with a Markdown twin; external URLs and Pics pictures are canonical. */
+function searchTwinKnown(url) {
+    let u;
+    try { u = new URL(String(url)); } catch { return false; }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    const host = u.hostname.toLowerCase();
+    if (!OURS.test(host)) return false;
+    const path = u.pathname.replace(/\/+$/, '') || '/';
+    if (host === 'openvibe.pics' || host.endsWith('.openvibe.pics')) return SEARCH_PICS_TWIN_PATH.test(path);
+    return true;
+}
+
 /**
- * Render the Search-for-agents Markdown facade: one heading per passage (the source's Markdown twin URL and its score)
- * followed by the passage text and a separator. Never a generated answer; the query is the only caller text echoed.
+ * Render the Search-for-agents Markdown facade: one heading per passage (canonical URL, or its Markdown twin when the
+ * site has one, and its score when known) followed by the passage text and a separator. Never a generated answer; the
+ * query is the only caller text echoed.
  */
-function searchMarkdown(q, results) {
+function searchMarkdown(q, results, answer = null) {
     const query = searchQueryText(q);
     const lines = [`# Search results for: "${query.replace(/"/g, '\\"')}"`, ''];
     const items = Array.isArray(results) ? results : [];
+    const emptyLines = () => {
+        const explain = answer && answer.route && Array.isArray(answer.route.explain) ? answer.route.explain : [];
+        const rows = explain.filter((e) => e && e.step === 'index');
+        const unindexed = [...new Set(rows.filter((e) => e.ok === false && /not indexed/i.test(String(e.skipped || ''))).map((e) => String(e.scope || 'scope')))];
+        const anyIndexed = rows.some((e) => e.ok !== false);
+        if (unindexed.length && !anyIndexed) {
+            return [`No results: ${unindexed.join(', ')} ${unindexed.length === 1 ? 'is' : 'are'} not indexed yet.`, '', 'Try the network or web scopes.', ''];
+        }
+        return ['No public passages matched this query.', '', 'Try fewer or different words; only public, published pages are searchable.', ''];
+    };
     if (!items.length) {
-        lines.push('No public passages matched this query.', '', 'Try fewer or different words; only public, published pages are searchable.', '');
+        lines.push(...emptyLines());
         return lines.join('\n');
     }
     for (const r of items.slice(0, 10)) {
         const url = r && r.url ? String(r.url) : '';
         if (!url) continue;
-        const twin = twinUrl(url);
+        const target = searchTwinKnown(url) ? twinUrl(url) : url;
+        const rawScore = r ? r.score : null;
+        const n = rawScore === null || rawScore === undefined || rawScore === '' ? NaN : Number(rawScore);
+        const score = Number.isFinite(n) ? ` (score: ${Math.max(0, n).toFixed(2)})` : '';
         const title = String(r.title || '').replace(/\s+/g, ' ').trim().slice(0, 300);
         const passage = String(r.snippet || r.summary || '').replace(/\r\n?/g, '\n').trim().slice(0, 1000)
             .replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        lines.push(`## ${twin} (score: ${searchScore(r)})`, '');
+        lines.push(`## ${target}${score}`, '');
         if (title) lines.push(`**${title.replace(/[*_`\[\]]/g, '\\$&')}**`, '');
         if (passage) lines.push(passage, '');
         lines.push('---', '');
     }
-    if (lines.length <= 2) lines.push('No public passages matched this query.', '');
+    if (lines.length <= 2) lines.push(...emptyLines());
     return lines.join('\n');
 }
 
+function searchFields(obj, url) {
+    return { q: obj.q == null ? '' : String(obj.q), limit: obj.limit, site: obj.site, scopes: Array.isArray(obj.scopes) ? obj.scopes.join(',') : obj.scopes };
+}
+
+function searchQueryParams(url) {
+    return {
+        q: url.searchParams.get('q') == null ? '' : String(url.searchParams.get('q')),
+        limit: url.searchParams.get('limit'), site: url.searchParams.get('site'), scopes: url.searchParams.get('scopes'),
+    };
+}
+
 async function readSearchRequest(req, url) {
-    if (req.method !== 'QUERY') {
-        return { q: url.searchParams.get('q') == null ? '' : String(url.searchParams.get('q')), limit: url.searchParams.get('limit'), site: url.searchParams.get('site'), scopes: url.searchParams.get('scopes') };
-    }
-    let raw = '';
+    if (req.method !== 'QUERY') return searchQueryParams(url);
+    let raw = null;
     if (req.body !== undefined) {
-        if (Buffer.isBuffer(req.body)) raw = req.body.toString('utf8');
-        else if (typeof req.body === 'string') raw = req.body;
-        else if (req.body && typeof req.body === 'object') {
-            return { q: req.body.q == null ? '' : String(req.body.q), limit: req.body.limit, site: req.body.site, scopes: Array.isArray(req.body.scopes) ? req.body.scopes.join(',') : req.body.scopes };
-        }
-    } else {
-        for await (const chunk of req) {
-            raw += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
-            if (raw.length > 65536) throw Object.assign(new Error('search query body is too large'), { status: 413 });
+        if (Buffer.isBuffer(req.body)) {
+            if (req.body.length > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
+            raw = req.body.toString('utf8');
+        } else if (typeof req.body === 'string') {
+            if (Buffer.byteLength(req.body, 'utf8') > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
+            raw = req.body;
+        } else if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+            const keys = Object.keys(req.body);
+            if (keys.length || req._body) {
+                let size = 0;
+                try { size = Buffer.byteLength(JSON.stringify(req.body), 'utf8'); } catch { size = 0; }
+                if (size > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
+                return searchFields(req.body, url);
+            }
+            // A generic JSON middleware sets {} on a text/plain QUERY without consuming the raw stream.
         }
     }
+    if (raw === null) {
+        const chunks = [];
+        let total = 0;
+        for await (const chunk of req) {
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+            total += buf.length;
+            if (total > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
+            chunks.push(buf);
+        }
+        raw = Buffer.concat(chunks, total).toString('utf8');
+    }
+    if (!raw.trim()) return searchQueryParams(url);
     const contentType = String(req.headers['content-type'] || '').toLowerCase();
     if (/application\/json|\+json/.test(contentType) || /^\s*[{[]/.test(raw)) {
-        try {
-            const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                return { q: parsed.q == null ? '' : String(parsed.q), limit: parsed.limit, site: parsed.site, scopes: Array.isArray(parsed.scopes) ? parsed.scopes.join(',') : parsed.scopes };
-            }
-        } catch { /* plain text query that happens to start with a bracket */ }
+        let parsed;
+        try { parsed = JSON.parse(raw); } catch { throw searchHttpError(400, 'QUERY JSON body is not valid JSON'); }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw searchHttpError(400, 'QUERY JSON body must be an object');
+        return searchFields(parsed, url);
     }
-    const text = raw.trim();
-    return { q: text || (url.searchParams.get('q') == null ? '' : String(url.searchParams.get('q'))), limit: url.searchParams.get('limit'), site: url.searchParams.get('site'), scopes: url.searchParams.get('scopes') };
+    return {
+        q: raw.trim(), limit: url.searchParams.get('limit'), site: url.searchParams.get('site'), scopes: url.searchParams.get('scopes'),
+    };
+}
+
+function createSearchLimiter({ now = () => Date.now() } = {}) {
+    const hits = new Map();
+    const MINUTE = 60 * 1000, HOUR = 60 * MINUTE;
+    return function check(req) {
+        const auth = req.headers && req.headers.authorization ? String(req.headers.authorization) : '';
+        if (auth) return null;
+        const key = req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
+        const t = now();
+        const min = Math.floor(t / MINUTE), hr = Math.floor(t / HOUR);
+        let hit = hits.get(key);
+        if (!hit) {
+            hit = { min, minCount: 0, hr, hrCount: 0 };
+            hits.set(key, hit);
+            if (hits.size > 50000) hits.delete(hits.keys().next().value);
+        }
+        if (hit.min !== min) { hit.min = min; hit.minCount = 0; }
+        if (hit.hr !== hr) { hit.hr = hr; hit.hrCount = 0; }
+        if (hit.minCount >= 30) return Math.max(1, Math.ceil(((min + 1) * MINUTE - t) / 1000));
+        if (hit.hrCount >= 600) return Math.max(1, Math.ceil(((hr + 1) * HOUR - t) / 1000));
+        hit.minCount++;
+        hit.hrCount++;
+        return null;
+    };
+}
+
+async function upstreamSearchRetryAfter(upstream) {
+    const header = upstream && upstream.headers && typeof upstream.headers.get === 'function' ? upstream.headers.get('retry-after') : null;
+    const fromHeader = parseInt(String(header == null ? '' : header), 10);
+    if (Number.isFinite(fromHeader) && fromHeader > 0) return Math.min(86400, fromHeader);
+    try {
+        let body = null;
+        if (upstream && typeof upstream.json === 'function') body = await upstream.json();
+        else if (upstream && typeof upstream.text === 'function') { try { body = JSON.parse(await upstream.text()); } catch { /* not json */ } }
+        const n = Number(body && (body.retry_after_seconds != null ? body.retry_after_seconds : (body.retry_after != null ? body.retry_after : body.retryAfter)));
+        if (Number.isFinite(n) && n > 0) return Math.min(86400, Math.ceil(n));
+    } catch { /* no body */ }
+    return null;
 }
 
 /**
  * Per-site Search for agents: GET|QUERY /.well-known/search?q= delegates to OpenVibe.Search's fabric (/api/v1/query)
  * scoped to this site unless the mount opts into cross-site search. Responds with Markdown passages only, each a
- * source's Markdown twin URL and score; anonymous callers get only what the fabric returns anonymously (signed-in
- * Authorization is forwarded so the fabric keeps the caller's rules), caches 60 s with ETag for anonymous GET, and
- * answers 503 + Retry-After when the fabric is unavailable. QUERY takes plain text or JSON { q, limit? }.
+ * source's canonical URL (or Markdown twin when known) and score; anonymous callers get only what the fabric returns
+ * anonymously (signed-in Authorization is forwarded so the fabric keeps the caller's rules). Answers are never publicly
+ * cached (Search's no-store deletion policy), keep GET/HEAD validator parity, preserve upstream auth/throttling statuses
+ * and Retry-After, forward the caller address so Search keeps per-caller budgets, answer 503 + Retry-After when the
+ * fabric is unavailable, and take plain text or JSON { q, limit? } as a QUERY body with strict 64 KiB UTF-8 handling.
  */
-async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}, base }) {
+async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}, base, limiter = null }) {
     const methodHead = req.method === 'HEAD';
-    const markdown = (status, body, { publicCache = false, retryAfter = null } = {}) => {
+    const auth = req.headers && req.headers.authorization ? String(req.headers.authorization) : '';
+    const cookie = req.headers && req.headers.cookie ? String(req.headers.cookie) : '';
+    const credential = Boolean(auth || cookie);
+    const markdown = (status, body, { retryAfter = null, extraHeaders = null } = {}) => {
         res.statusCode = status;
         res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-        res.setHeader('Vary', 'Accept, Authorization');
-        res.setHeader('Cache-Control', publicCache ? 'public, max-age=60' : 'no-store');
+        res.setHeader('Vary', 'Accept, Authorization, Cookie');
+        res.setHeader('Cache-Control', 'no-store');
         if (retryAfter) res.setHeader('Retry-After', String(retryAfter));
+        if (extraHeaders) for (const [k, v] of Object.entries(extraHeaders)) if (v != null) res.setHeader(k, String(v));
+        const isGetHead = req.method === 'GET' || methodHead;
+        if (status === 200 && isGetHead && !credential) {
+            const tag = `W/"search-${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 22)}"`;
+            res.setHeader('ETag', tag);
+            if (String(req.headers['if-none-match'] || '').split(/,\s*/).some((t) => t === tag || t === '*')) {
+                res.statusCode = 304;
+                res.removeHeader('Content-Type');
+                return res.end();
+            }
+        }
         return res.end(methodHead ? undefined : body);
     };
+    if (limiter) {
+        const limitedFor = limiter(req);
+        if (limitedFor != null) return markdown(429, `# Search is busy\n\nToo many searches from this caller; ask again in ${limitedFor} seconds.\n`, { retryAfter: limitedFor });
+    }
     let parsed;
     try { parsed = await readSearchRequest(req, url); }
     catch (err) {
         if (err && err.status === 413) return markdown(413, '# Search request too large\n\nA QUERY body is at most 64 KB of plain text or JSON.\n');
+        if (err && err.status === 400) return markdown(400, '# Search request refused\n\nThe query body must be plain text or a JSON object.\n');
         throw err;
     }
     const q = String(parsed.q == null ? '' : parsed.q).trim();
-    if (!q) return markdown(200, '# Search\n\nNo query was given. Ask with `?q=your question` (GET) or send the question in a QUERY request body.\n\nResults are Markdown passages from public pages, each naming its source Markdown twin URL and score.\n', { publicCache: true });
-    if (q.length > 200) return markdown(400, '# Search query too long\n\nQueries are at most 200 characters.\n');
+    if (!q) return markdown(200, '# Search\n\nNo query was given. Ask with `?q=your question` (GET) or send the question in a QUERY request body.\n\nResults are Markdown passages from public pages, each naming its source URL and score.\n');
+    if (searchCharLength(q) > 200) return markdown(400, '# Search query too long\n\nQueries are at most 200 characters.\n');
     const rawLimit = parseInt(parsed.limit, 10);
     const limit = Math.min(10, Math.max(1, Number.isFinite(rawLimit) ? rawLimit : 10));
     const crossSite = Boolean(cfg.crossSite || cfg.network);
     const host = (manifest.site ? String(manifest.site) : manifest.home ? new URL(manifest.home).hostname : '').toLowerCase().replace(/^www\./, '');
     const allowedSites = cfg.allowedSites || null;
-    let site = crossSite ? (parsed.site ? String(parsed.site).trim().toLowerCase() : null) : (cfg.site || host || null);
+    const site = crossSite ? (parsed.site ? String(parsed.site).trim().toLowerCase() : null) : (cfg.site || host || null);
     if (!crossSite && parsed.site && String(parsed.site).trim().toLowerCase() !== site) return markdown(400, '# Search site does not match\n\nThis endpoint searches only this site.\n');
     if (site && !/^[a-z0-9.-]{1,253}$/.test(site)) return markdown(400, '# Invalid site filter\n\nsite must be a host name.\n');
     if (site && Array.isArray(allowedSites) && !allowedSites.some((s) => searchHostMatches(site, s))) return markdown(400, '# Site not allowed\n\nThis search covers only OpenVibe sites.\n');
@@ -296,41 +419,40 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
     searchUrl.searchParams.set('scopes', scopes.join(','));
     searchUrl.searchParams.set('limit', String(limit));
     if (site) searchUrl.searchParams.set('site', site);
-    const auth = req.headers && req.headers.authorization ? String(req.headers.authorization) : '';
+    // HEAD is metadata only: a credentialed HEAD must not dispatch paid web providers.
+    if (methodHead && credential) searchUrl.searchParams.set('depth', 'quick');
     const fetchImpl = (cfg && cfg.fetchImpl) || globalThis.fetch;
+    const outHeaders = { Accept: 'application/json' };
+    if (auth) outHeaders.Authorization = auth;
+    const ip = req.ip || (req.socket && req.socket.remoteAddress);
+    if (ip) outHeaders['X-Forwarded-For'] = String(ip);
     let upstream;
     try {
         upstream = await fetchImpl(searchUrl.href, {
-            method: 'GET', redirect: 'error',
-            headers: { Accept: 'application/json', ...(auth ? { Authorization: auth } : {}) },
+            method: 'GET', redirect: 'error', headers: outHeaders,
             signal: AbortSignal.timeout(Math.max(250, Number(cfg.timeoutMs) || 8000)),
         });
     } catch {
         return markdown(503, '# Search is unavailable\n\nThe site index could not be read. Ask again in half a minute.\n', { retryAfter: 30 });
     }
     if (!upstream || !upstream.ok) {
-        if (upstream && upstream.status === 400) return markdown(400, '# Search request refused\n\nThe query is not valid.\n');
-        return markdown(503, '# Search is unavailable\n\nThe site index could not be read. Ask again in half a minute.\n', { retryAfter: 30 });
+        const status = upstream ? upstream.status : 503;
+        const retry = upstream ? await upstreamSearchRetryAfter(upstream) : null;
+        const extra = {};
+        const wwwAuth = upstream && upstream.headers && typeof upstream.headers.get === 'function' ? upstream.headers.get('www-authenticate') : null;
+        if (wwwAuth) extra['WWW-Authenticate'] = wwwAuth;
+        if (status === 400) return markdown(400, '# Search request refused\n\nThe query is not valid.\n');
+        if (status === 401) return markdown(401, '# Search needs sign-in\n\nThe site index needs a valid sign-in for this request.\n', { extraHeaders: extra });
+        if (status === 403) return markdown(403, '# Search refused this caller\n\nThe site index refused this request.\n', { extraHeaders: extra });
+        if (status === 413) return markdown(413, '# Search request too large\n\nThe query is too large.\n');
+        if (status === 429) return markdown(429, '# Search is busy\n\nToo many searches; retry after the wait.\n', { retryAfter: retry || 30 });
+        return markdown(503, '# Search is unavailable\n\nThe site index could not be read. Ask again in half a minute.\n', { retryAfter: retry || 30 });
     }
     const answer = await upstream.json().catch(() => null);
     if (!answer || !Array.isArray(answer.results)) return markdown(503, '# Search is unavailable\n\nThe site index answered unexpectedly.\n', { retryAfter: 30 });
     let results = answer.results.filter((r) => r && typeof r === 'object' && typeof r.url === 'string' && r.url);
     if (site) results = results.filter((r) => searchHostMatches(resultHost(r), site));
-    const body = searchMarkdown(q, results.slice(0, limit));
-    const publicCache = !auth && req.method === 'GET';
-    if (!publicCache) return markdown(200, body, { publicCache: false });
-    res.statusCode = 200;
-    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-    res.setHeader('Vary', 'Accept, Authorization');
-    res.setHeader('Cache-Control', 'public, max-age=60');
-    const tag = `W/"search-${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 22)}"`;
-    res.setHeader('ETag', tag);
-    if (String(req.headers['if-none-match'] || '').split(/,\s*/).some((t) => t === tag || t === '*')) {
-        res.statusCode = 304;
-        res.removeHeader('Content-Type');
-        return res.end();
-    }
-    return res.end(methodHead ? undefined : body);
+    return markdown(200, searchMarkdown(q, results.slice(0, limit), answer));
 }
 
 /**
@@ -341,7 +463,8 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
  * this site's host; pass { crossSite: true } for Network/Search hosts or false to turn the route off).
  */
 function mount(app, { descriptor = {}, render, auto = true, search = null } = {}) {
-    const manifest = agentManifest(descriptor);
+    const manifest = agentManifest(descriptor, search === false ? { search: false } : {});
+    const searchLimiter = createSearchLimiter();
     // Every twin ends with what an agent can do here and where to go next (4.462.0); `forAgents: false` leaves it off.
     const agents = descriptor.forAgents === false ? null : { ...descriptor, home: manifest.home };
     const mcpCard = JSON.stringify(require('./agent-hospitality').mcpCard({ ...descriptor, home: manifest.home }));
@@ -374,8 +497,8 @@ function mount(app, { descriptor = {}, render, auto = true, search = null } = {}
         res.setHeader('Vary', [...new Set(String(res.getHeader('Vary') || '').split(/,\s*/).concat('Accept').filter(Boolean))].join(', '));
         // One address with two answers is kept out of shared caches: Cloudflare does not key on Accept.
         res.setHeader('Cache-Control', negotiated ? 'private, max-age=300' : 'public, max-age=300');
-        res.setHeader('X-Markdown-Tokens', String(Math.ceil(body.length / 4)));
-        res.setHeader('Content-Signal', 'search=yes, ai-input=yes, ai-train=yes');
+        res.setHeader('X-Markdown-Tokens', String(estimateTokens(afterFrontmatter(body))));
+        res.setHeader('Content-Signal', SIGNAL);
         return tagged(req, res, 'md', body);
     };
     if (search !== false) {
@@ -386,7 +509,7 @@ function mount(app, { descriptor = {}, render, auto = true, search = null } = {}
             try { url = new URL(req.url, 'https://agent.invalid'); } catch { return next(); }
             if (url.pathname !== '/.well-known/search') return next();
             if (typeof search === 'function') return Promise.resolve(search(req, res, url, next)).catch(next);
-            return handleSearch(req, res, url, { manifest, descriptor, cfg: searchCfg, base: searchCfg.url || searchCfg.searchUrl }).catch(next);
+            return handleSearch(req, res, url, { manifest, descriptor, cfg: searchCfg, base: searchCfg.url || searchCfg.searchUrl, limiter: searchLimiter }).catch(next);
         });
     }
     app.use((req, res, next) => {
@@ -466,4 +589,4 @@ function mount(app, { descriptor = {}, render, auto = true, search = null } = {}
 /** May this path have a Markdown twin at all? One list for the layer and for llms.txt (seo.js), which must not name one that is never made. */
 const mayHaveTwin = (path) => !NO_TWIN.test(path);
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL };
