@@ -1,0 +1,89 @@
+'use strict';
+// One person card on every site (4.476.0; the owner, 12-19, on Chat's name pop cut off inside its room and missing the
+// staff tools: "Make sure this is the same universal shared menu across all sites … lets you DM them, voice call"):
+// - a site's own items (OVUser.register) show on the one card as "On this site", with or without a signed-in viewer;
+// - where the site met the person is a line of text, never markup;
+// - OVUser.show opens the card in the one window, beside an element or at a point (never a box inside the page);
+// - the old API (OpenVibeUserCard.show/attach, OpenVibeUserMenu.register) opens the one card and feeds it its items.
+const assert = require('assert');
+const { parseHTML } = require('linkedom');
+
+const { document, window } = parseHTML('<html><body><div id="host"></div><b id="name">Example</b></body></html>');
+globalThis.document = document;
+globalThis.window = undefined;
+const opened = [];
+globalThis.OVWindow = { open(o) { opened.push(o); return { close() { opened.push('closed'); } }; } };
+const OVUser = require('../ov-user');
+
+const person = { username: 'Example', display_name: 'Example', profile_url: 'https://openvibe.network/@Example', subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ', identity_version: 1 };
+const fetchImpl = async () => ({ ok: true, json: async () => person });
+
+(async () => {
+    // Site items: registered once, shown on every card, even with no viewer token (Network's actions need one).
+    const picked = [];
+    const off = OVUser.register({ id: 'mention', label: 'Mention', icon: 'at', onSelect: (p) => picked.push(p.username) });
+    const offHidden = OVUser.register({ id: 'ban-here', label: 'Ban from this room', onSelect: () => picked.push('ban'), when: () => false });
+    assert.throws(() => OVUser.register({ id: '../x', label: 'Bad', onSelect() {} }), TypeError, 'an id is a plain key');
+    assert.throws(() => OVUser.register({ id: 'x', label: ' ', onSelect() {} }), TypeError, 'a label is required');
+    const host = document.getElementById('host');
+    let done = 0;
+    const mounted = OVUser.card(host, { username: 'Example', fetchImpl, where: 'in <b>Maticus</b>\'s room', onDone: () => { done += 1; } });
+    await mounted.ready;
+    const here = host.querySelector('.ovu-here');
+    assert.ok(here, 'the site\'s own items are on the card without a viewer token');
+    assert.strictEqual(here.getAttribute('aria-label'), 'On this site');
+    const buttons = [...here.querySelectorAll('button')];
+    assert.deepStrictEqual(buttons.map((b) => b.textContent), ['Mention'], 'a hidden item (when → false) is left out');
+    assert.strictEqual(buttons[0].querySelector('i').getAttribute('data-ov-icon'), 'at', 'an item names its glyph');
+    buttons[0].dispatchEvent(new window.Event('click'));
+    assert.deepStrictEqual(picked, ['Example'], 'the item gets the person the card read');
+    assert.strictEqual(done, 1, 'choosing an item closes the card');
+    const where = host.querySelector('.ovu-where');
+    assert.ok(where && where.textContent === 'in <b>Maticus</b>\'s room' && !where.querySelector('b'), 'where is text, never markup');
+    off(); offHidden();
+    await mounted.refresh();
+    assert.strictEqual(host.querySelector('.ovu-here'), null, 'an unregistered item is gone');
+    mounted.destroy();
+
+    // OVUser.show: the one window, beside an element or at a point.
+    const close = await OVUser.show('@Example', { x: 40, y: 60 }, { fetchImpl });
+    assert.strictEqual(typeof close, 'function');
+    const at = opened.pop();
+    assert.strictEqual(at.id, 'ov-user-card');
+    assert.strictEqual(at.kind, 'panel', 'a panel beside the name on a computer (OVWindow makes it a sheet on a phone)');
+    assert.strictEqual(at.from.style.position, 'fixed', 'a point becomes a fixed one-pixel anchor');
+    close();
+    assert.strictEqual(opened.pop(), 'closed');
+    assert.ok(!document.body.contains(at.from), 'the anchor goes with the card');
+    const name = document.getElementById('name');
+    const close2 = await OVUser.show('Example', name, { fetchImpl });
+    assert.strictEqual(opened.pop().from, name, 'beside the element that was pressed');
+    close2();
+    assert.strictEqual(await OVUser.show('../bad', name), null, 'a bad name opens nothing');
+
+    // The old API opens the one card.
+    const shows = [];
+    globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };
+    globalThis.fetch = async (url) => ({ ok: true, json: async () => (/\/api\/users\/42\/card$/.test(url) ? { ok: true, user: { id: 42, username: 'ById', subject_id: person.subject } } : null) });
+    const OpenVibeUserCard = require('../user-card');
+    const { OpenVibeUserMenu } = require('../user-card');
+    OpenVibeUserCard.init({ apiBase: 'https://openvibe.network', token: 'tok' });
+    const offOld = OpenVibeUserMenu.register({ id: 'chat-mention', label: 'Mention', icon: '💬', onSelect() {} });
+    assert.deepStrictEqual(shows.shift(), ['register', 'chat-mention', 'chat'], 'an old item reaches the one card, its emoji as a glyph');
+    await OpenVibeUserCard.show('Example', 10, 20);
+    let s = shows.shift();
+    assert.strictEqual(s.n, 'Example');
+    assert.deepStrictEqual(s.a, { x: 10, y: 20 });
+    assert.strictEqual(s.o.token, 'tok', 'the viewer\'s token, so Network says what they may do');
+    await OpenVibeUserCard.show(42, name, { where: 'on Twitch' });
+    s = shows.shift();
+    assert.strictEqual(s.n, 'ById', 'a Network id becomes the name through the card read');
+    assert.strictEqual(s.o.subject_id, person.subject, 'and the card is bound to that person');
+    assert.strictEqual(s.a, name);
+    assert.strictEqual(s.o.where, 'on Twitch');
+    OpenVibeUserCard.close();
+    assert.strictEqual(shows.shift(), 'closed');
+    offOld();
+    assert.deepStrictEqual(shows.shift(), ['unregister', 'chat-mention']);
+    console.log('person card: one card on every site (site items, where, the one window, the old API bridged)');
+})().catch((err) => { console.error(err); process.exit(1); });

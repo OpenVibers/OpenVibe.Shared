@@ -37,7 +37,7 @@
     }
 
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': 'bd34b9d7ddc5', 'ov-user.css': 'cc08f326fa20' };
+    const USER_REV = { 'ov-window.js': 'bd34b9d7ddc5', 'ov-user.css': '821a60703c1d' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
@@ -55,6 +55,38 @@
         });
     }
     const mounts = new WeakMap();
+    // 4.476.0 (the owner, 12-19, on Chat's clipped name pop: "the same universal shared menu across all sites … lets you DM
+    // them, voice call … all the cool features interconnected"): a site adds its own actions to the one card (Chat:
+    // Mention; a room's moderation for its moderators), shown under Network's as "On this site". OpenVibeUserMenu.register
+    // (user-card.js) feeds the same list. onSelect gets the person as the card read them; `when(person)` may hide an item.
+    const ITEMS = new Map();
+    function register({ id, label, icon, onSelect, when } = {}) {
+        const key = String(id || '');
+        if (!/^[a-zA-Z0-9_-]{1,48}$/.test(key) || typeof label !== 'string' || !label.trim() || typeof onSelect !== 'function') {
+            throw new TypeError('OVUser.register: pass an id, a label and an onSelect function');
+        }
+        const item = { id: key, label: label.trim().slice(0, 80), icon: typeof icon === 'string' && /^[a-z][a-z0-9-]{1,40}$/.test(icon) ? icon : '',
+            onSelect, when: typeof when === 'function' ? when : null };
+        ITEMS.set(key, item);
+        return () => { if (ITEMS.get(key) === item) ITEMS.delete(key); };
+    }
+    function siteItems(section, person) {
+        const doc = section.ownerDocument;
+        const here = [...ITEMS.values()].filter((it) => { try { return !it.when || it.when({ ...person }) !== false; } catch { return false; } });
+        if (!here.length) return;
+        const row = element(doc, 'div', undefined, 'ovu-here'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'On this site');
+        for (const it of here) {
+            const b = element(doc, 'button', undefined, ''); b.type = 'button';
+            if (it.icon) { const i = element(doc, 'i'); i.setAttribute('data-ov-icon', it.icon); i.setAttribute('aria-hidden', 'true'); b.appendChild(i); }
+            b.appendChild(element(doc, 'span', it.label));
+            b.addEventListener('click', () => {
+                try { it.onSelect({ ...person }); } catch (err) { console.error('[OVUser] a site item failed:', err); }
+                if (typeof section.__ovuDone === 'function') section.__ovuDone();
+            });
+            row.appendChild(b);
+        }
+        section.appendChild(row);
+    }
     const bindings = new WeakMap();
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the card carries is what is used.
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -115,6 +147,8 @@
         names.appendChild(element(doc, 'p', `@${person.username}`, 'ovu-handle'));
         head.append(face, names);
         section.appendChild(head);
+        // 4.476.0: where the site met this person ("in Maticus's room", "on Twitch"), in the site's own words.
+        if (typeof section.__ovuWhere === 'string' && section.__ovuWhere.trim()) section.appendChild(element(doc, 'p', section.__ovuWhere.trim().slice(0, 140), 'ovu-where'));
         // §Z.3: the name in the card wears its effect, hat and badge.
         wearNames(section);
         if (live) {
@@ -152,7 +186,7 @@
         // Message, Follow, Add friend, Tip, Watch together, Mute, Block, Report, and staff tools by capability. A link
         // opens; an action calls Network with the viewer's token, then the card reads itself again for the new state.
         const more = Array.isArray(person.actions) ? person.actions.filter((x) => x && x.id && x.label && !['profile', 'channel'].includes(x.id)).slice(0, 14) : [];
-        if (!more.length || !section.__ovuAct || !pinned) return;
+        if (more.length && section.__ovuAct && pinned) {
         const row = element(doc, 'div', undefined, 'ovu-more'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Actions');
         const MAIN = new Set(['follow', 'add-friend']), QUIET = new Set(['unfollow', 'unmute', 'unblock', 'unfriend', 'cancel-request', 'mute']), DANGER = new Set(['block', 'report']);
         for (const x of more) {
@@ -167,6 +201,8 @@
             row.appendChild(b);
         }
         if (row.childNodes.length) section.appendChild(row);
+        }
+        siteItems(section, person);
     }
     function card(host, options = {}) {
         const username = usernameOf(options.username);
@@ -177,6 +213,8 @@
         styles(doc);
         const section = element(doc, 'section', undefined, 'ovu');
         section.setAttribute('data-ov-user-card', '');
+        if (typeof options.where === 'string') section.__ovuWhere = options.where;
+        if (typeof options.onDone === 'function') section.__ovuDone = options.onDone;
         host.replaceChildren(section);
         let generation = 0, controller, disposed = false;
         let expected = options.subject_id ?? host.getAttribute?.('data-ov-subject');
@@ -318,5 +356,38 @@
         bindings.set(scope, cleanup);
         return cleanup;
     }
-    return { card, bind };
+    // 4.476.0: open the card from code (user-card.js's bridge, a site's own name menu): beside an element, or at a point
+    // (a right-click), in the one window (a panel beside it on a computer, a sheet on a phone: never cut off by a frame or
+    // a scrolling box). Resolves to a close function, or null when the window could not load (the caller falls back).
+    let shown = null;
+    function show(username, at, options = {}) {
+        const name = usernameOf(username);
+        if (!name || typeof document === 'undefined') return Promise.resolve(null);
+        if (shown) shown();
+        const doc = document;
+        let from = at && at.nodeType === 1 ? at : null, pin = null;
+        if (!from && at && Number.isFinite(at.x) && Number.isFinite(at.y)) {
+            pin = element(doc, 'span'); pin.setAttribute('aria-hidden', 'true');
+            pin.style.cssText = `position:fixed;left:${Math.round(at.x)}px;top:${Math.round(at.y)}px;width:1px;height:1px;pointer-events:none`;
+            doc.body.appendChild(pin); from = pin;
+        }
+        return needWindow().then((W) => {
+            if (!W) { if (pin) pin.remove(); return null; }
+            const host = element(doc, 'div');
+            let win = null, done = false, mounted = null;
+            const cleanup = () => {
+                if (done) return;
+                done = true;
+                if (mounted) mounted.destroy();
+                if (pin) pin.remove();
+                if (win) { const w = win; win = null; w.close(); }
+                if (shown === cleanup) shown = null;
+            };
+            mounted = card(host, { ...options, username: name, onDone: cleanup });
+            shown = cleanup;
+            win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${name}`, body: host, from, onClose: () => { win = null; cleanup(); } });
+            return cleanup;
+        });
+    }
+    return { card, bind, show, register };
 });

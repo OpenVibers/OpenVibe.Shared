@@ -118,7 +118,8 @@ const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'the
     'surfaces.js': { name: 'CSS_REV', files: ['surfaces.css'] },
     'tooltip.js': { name: 'CSS_REV', files: ['tooltip.css'] },
     'ui.js': { name: 'CSS_REV', files: ['ui.css'] },
-    'user-card.js': { name: 'CSS_REV', files: ['user-card.css'] },
+    // 4.476.0: the old card's API opens the one person card (ov-user.js), loaded from beside it.
+    'user-card.js': { name: 'CSS_REV', files: ['user-card.css', 'ov-user.js'] },
     'vibes-pay.js': { name: 'CSS_REV', files: ['vibes-pay.css'] },
     'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },

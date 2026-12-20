@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': 'fc4c39aacebd' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -55,6 +55,65 @@
     const wearNames = (scope) => { try { const OV = root.OV || (root.window && root.window.OV); if (OV && typeof OV.names === 'function') OV.names(scope); } catch { /* names stay plain */ } };
 
     function injectStyles() { cssLink('openvibe-usercard-styles', 'user-card.css', CSS_REV['user-card.css']); }
+
+    // ── The one person card ──────────────────────────────────
+    // 4.476.0 (the owner, 12-19, on Chat's name pop cut off inside its room and missing the staff tools: "Make sure this is
+    // the same universal shared menu across all sites … shows network, live, other info, chats, lets you DM them, voice
+    // call"): this file's API opens the one person card (ov-user.js: Network's card with what this viewer can do — Message,
+    // Call, Follow, Add friend, Tip, Watch, Mute, Block, Report, staff tools — and the site's own items), in the one window:
+    // beside the name on a computer, a sheet on a phone, never cut off by a frame or a scrolling box. The old card below is
+    // kept only for a page where ov-user.js cannot load.
+    let _ovUser = null, _bridgeClose = null;
+    const _bridged = new Map();
+    function needOVUser() {
+        if (root.OVUser && typeof root.OVUser.show === 'function') return Promise.resolve(root.OVUser);
+        if (_ovUser) return _ovUser;
+        _ovUser = new Promise((ok) => {
+            if (typeof document === 'undefined') return ok(null);
+            const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+            const sc = document.createElement('script');
+            sc.src = (at ? at[1] : '/shared/') + 'ov-user.js' + (CSS_REV['ov-user.js'] ? '?v=' + CSS_REV['ov-user.js'] : '');
+            sc.onload = () => ok(root.OVUser && typeof root.OVUser.show === 'function' ? root.OVUser : null);
+            sc.onerror = () => ok(null);
+            (document.head || document.documentElement).appendChild(sc);
+        }).then((U) => {
+            if (!U) { _ovUser = null; return null; }
+            for (const item of _menuItems.values()) bridgeItem(U, item);
+            return U;
+        });
+        return _ovUser;
+    }
+    function bridgeItem(U, item) {
+        if (!U || typeof U.register !== 'function') return;
+        const old = _bridged.get(item.id); if (old) old();
+        const icon = /^[a-z][a-z0-9-]{1,40}$/.test(item.icon || '') ? item.icon : (EMOJI_ICON[String(item.icon || '').replace(/\uFE0F/g, '')] || '');
+        try { _bridged.set(item.id, U.register({ id: item.id, label: item.label, icon, onSelect: (person) => item.onSelect(person) })); } catch { /* the old card still lists it */ }
+    }
+    const EMOJI_ICON = { '💬': 'chat', '＋': 'plus', '➕': 'plus', '+': 'plus', '👤': 'user', '⚙': 'gear', '🔇': 'mute', '🔊': 'volume', '🚫': 'slash', '⚠': 'alert',
+        '🔄': 'swap', '🔔': 'bell', '⭐': 'star', '🔒': 'lock', '📞': 'phone', '🎤': 'mic', '🚩': 'flag', '🤝': 'handshake', '@': 'at' };
+    const NAME_RE = /^@?[A-Za-z0-9_]{3,24}$/;
+    // A name opens the card at once; a subject or Network id is turned into the name by the card read this file has
+    // always used (it answers to a name, @name, subject or id).
+    async function personFor(userId) {
+        const key = String(userId == null ? '' : userId).trim();
+        if (NAME_RE.test(key) && !/^\d+$/.test(key)) return { username: key.replace(/^@/, '') };
+        const data = await fetchUser(key);
+        const u = data && data.user;
+        return u && typeof u.username === 'string' ? { username: u.username, subject_id: subjectOf(u) || undefined } : null;
+    }
+    async function openOne(userId, at, ticket, where) {
+        const person = await personFor(userId).catch(() => null);
+        if (!person || ticket !== _generation) return false;
+        const U = await needOVUser();
+        if (!U || ticket !== _generation) return false;
+        const base = /^https:\/\/[^/]+$/.test(String(_config.apiBase || '').replace(/\/+$/, '')) ? String(_config.apiBase).replace(/\/+$/, '') : undefined;
+        const close = await U.show(person.username, at, { subject_id: person.subject_id, token: _config.token || undefined, networkUrl: base,
+            where: typeof where === 'string' ? where : undefined }).catch(() => null);
+        if (!close) return false;
+        if (ticket !== _generation) { close(); return true; }
+        _bridgeClose = close;
+        return true;
+    }
 
     // ── Fetch User Data ──────────────────────────────────────
     async function fetchUser(userId) {
@@ -206,26 +265,37 @@
             el.style.cursor = 'pointer';
             el.addEventListener('contextmenu', async e => {
                 e.preventDefault();
-                const ticket = ++_generation, data = await fetchUser(userId);
+                const ticket = ++_generation;
+                if (await openOne(userId, el, ticket)) return;
+                const data = await fetchUser(userId);
                 if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
             });
             // Also support click on mobile
             el.addEventListener('click', async e => {
                 if (e.ctrlKey || e.metaKey) {
                     e.preventDefault();
-                    const ticket = ++_generation, data = await fetchUser(userId);
+                    const ticket = ++_generation;
+                    if (await openOne(userId, el, ticket)) return;
+                    const data = await fetchUser(userId);
                     if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
                 }
             });
         },
 
-        /** Programmatically show a card at position. */
+        /** Show the card beside an element (show(userId, element, { where })) or at a point (show(userId, x, y)). */
         async show(userId, x, y) {
-            const ticket = ++_generation, data = await fetchUser(userId);
-            if (data && ticket === _generation) renderCard(data, x, y);
+            const ticket = ++_generation;
+            const anchor = x && x.nodeType === 1 ? x : { x: Number(x) || 0, y: Number(y) || 0 };
+            const where = anchor.nodeType === 1 && y && typeof y === 'object' && typeof y.where === 'string' ? y.where : undefined;
+            if (await openOne(userId, anchor, ticket, where)) return;
+            const data = await fetchUser(userId);
+            if (data && ticket === _generation) {
+                const box = anchor.nodeType === 1 ? anchor.getBoundingClientRect() : null;
+                renderCard(data, box ? box.left : anchor.x, box ? box.bottom + 6 : anchor.y);
+            }
         },
 
-        close: closeCard,
+        close() { _generation++; if (_bridgeClose) { const c = _bridgeClose; _bridgeClose = null; c(); } closeCard(); },
         clearCache() { _generation++; _cache.clear(); },
 
         /** Apply name effect CSS class to an element. */
@@ -244,9 +314,18 @@
             }
             const item = { id: key, label: label.trim().slice(0, 80), icon: typeof icon === 'string' ? icon.slice(0, 8) : '', onSelect };
             _menuItems.set(key, item);
-            return () => { if (_menuItems.get(key) === item) _menuItems.delete(key); };
+            if (root.OVUser) bridgeItem(root.OVUser, item);
+            return () => {
+                if (_menuItems.get(key) !== item) return;
+                _menuItems.delete(key);
+                const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); }
+            };
         },
-        unregister(id) { return _menuItems.delete(String(id || '')); },
+        unregister(id) {
+            const key = String(id || '');
+            const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); }
+            return _menuItems.delete(key);
+        },
         attach: (...args) => OpenVibeUserCard.attach(...args),
         show: (...args) => OpenVibeUserCard.show(...args),
         close: () => OpenVibeUserCard.close(),
