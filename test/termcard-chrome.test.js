@@ -1,8 +1,9 @@
 'use strict';
 // ov-termcard.js (plan-link-graph-1218 piece 1) in real Chrome with the shared navbar: a term link loads the card
 // lazily, the mouse's rest and the keyboard's focus show it (name, one line, the site chip, Read more and Ask Vibe
-// about this), leaving/Escape hide it, Tab moves into its actions, a normal touch tap follows the link and a long
-// press opens the card instead.
+// about this), leaving/Escape hide it, keyboard focus stays tied to its term while tabbing through both actions,
+// a normal touch tap follows the link, a canceled long press does not swallow the next tap, and a cold stylesheet is
+// applied before the card is placed.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -20,19 +21,26 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   <p><a id="t2" class="ov-term" href="#landed" data-ov-term="link-app" data-ov-tip="OpenVibe Link">the Link app</a></p>
   <p><a id="plain" href="/plain">Plain link</a></p>
 </main>
+<p style="position:fixed;left:24px;bottom:4px;margin:0;font:16px/1.4 system-ui"><a id="t3" class="ov-term" href="https://openvibe.wiki/glossary/tailscale-funnel" data-ov-term="tailscale-funnel" data-ov-tip="Tailscale Funnel" data-ov-tip-sub="Reach a local service from the public internet without opening a port on your router, using a managed TLS endpoint">Tailscale Funnel</a></p>
 <script>document.addEventListener('DOMContentLoaded', function () {
   try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
   OpenVibeNavbar.init({ service: 'live', user: null, links: [{ label: 'Home', href: '/' }], countViews: false, notifications: false, wallet: false, messages: false });
 });</script></body></html>`;
 
+let cssDelayMs = 0;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (u.pathname === '/shared/ov-home.js' || u.pathname === '/shared/ov-related.js') { res.writeHead(404); return res.end(); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css|woff2))$/.exec(u.pathname);
     if (m && fs.existsSync(path.join(ROOT, m[1]))) {
-        res.writeHead(200, { 'content-type': m[2] === 'css' ? 'text/css' : (m[2] === 'woff2' ? 'font/woff2' : 'application/javascript') });
-        return res.end(fs.readFileSync(path.join(ROOT, m[1])));
+        const send = () => {
+            if (res.destroyed) return;
+            res.writeHead(200, { 'content-type': m[2] === 'css' ? 'text/css' : (m[2] === 'woff2' ? 'font/woff2' : 'application/javascript') });
+            res.end(fs.readFileSync(path.join(ROOT, m[1])));
+        };
+        if (m[1] === 'ov-termcard.css' && cssDelayMs) { setTimeout(send, cssDelayMs); return; }
+        return send();
     }
     res.writeHead(404); return res.end();
 });
@@ -43,7 +51,11 @@ const server = http.createServer((req, res) => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-termcard-'));
     const browser = await h.launch({ tmpDir: tmp });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const until = async (p, expr, ms = 5000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v || Date.now() > end) return v; await wait(40); } };
+    const until = async (p, expr, ms = 5000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr).catch(() => false); if (v || Date.now() > end) return v; await wait(40); } };
+    const key = async (p, name, code, vk, modifiers = 0) => {
+        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code, windowsVirtualKeyCode: vk, modifiers });
+        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code, windowsVirtualKeyCode: vk, modifiers });
+    };
     try {
         const p = await h.openPage(browser, await browser.newContext(), { width: 900, height: 700 });
         const errors = [];
@@ -61,12 +73,12 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(ready.plain, null, 'a plain link is untouched');
         assert.strictEqual(ready.cards, 0, 'no card element is built until needed');
 
-        const boxOf = async (id) => { const b = await p.evaluate(`(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`); return b; };
-        const move = (x, y) => p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, pointerType: 'mouse' });
-        const t1 = await boxOf('t1');
-        await move(t1.x, t1.y);
+        const boxOf = async (pg, id) => await pg.evaluate(`(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        const move = (pg, x, y) => pg.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, pointerType: 'mouse' });
+        const t1 = await boxOf(p, 't1');
+        await move(p, t1.x, t1.y);
         assert.ok(await until(p, `!!document.querySelector('.ovtc.is-on')`), 'a mouse rest shows the card');
-        assert.ok(await until(p, `!!document.getElementById('ov-termcard-css') && document.getElementById('ov-termcard-css').sheet !== null`), 'its stylesheet loads from beside itself');
+        assert.ok(await until(p, `!!document.getElementById('ov-termcard-css') && document.getElementById('ov-termcard-css').sheet !== null && document.querySelector('.ovtc').style.visibility === ''`), 'its stylesheet loads from beside itself and positions the card');
         const shown = JSON.parse(await p.evaluate(`JSON.stringify((() => {
             const box = document.querySelector('.ovtc');
             const r = box.getBoundingClientRect();
@@ -92,42 +104,111 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(shown.position, 'fixed');
 
         // Leaving hides it.
-        await move(20, 650);
+        await move(p, 20, 650);
         assert.ok(await until(p, `!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').hidden`), 'leaving hides the card');
 
-        // Keyboard focus shows it; Tab moves into Read more; Escape from the action hides it and returns focus.
+        // Keyboard focus stays tied to its term: Tab and Shift+Tab move through Read more and Ask, Shift+Tab from
+        // Read more returns to the link (not another term), hovering another term does not retarget the card, Escape
+        // still returns focus to the original trigger, and Tab after Ask continues to the next page link.
         await p.evaluate(`document.getElementById('t1').focus(), true`);
-        assert.ok(await until(p, `!!document.querySelector('.ovtc.is-on')`), 'keyboard focus shows the card');
-        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-        assert.ok(await until(p, `document.activeElement && document.activeElement.classList.contains('ovtc-more')`), 'Tab moves from the link into its actions');
-        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-        assert.ok(await until(p, `!document.querySelector('.ovtc.is-on') && document.activeElement && document.activeElement.id === 't1'`), 'Escape closes it and returns focus to the term link');
+        assert.ok(await until(p, `!!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').getAttribute('aria-label') === 'About WHIP ingest'`), 'keyboard focus shows the card');
+        await key(p, 'Tab', 'Tab', 9);
+        assert.ok(await until(p, `document.activeElement && document.activeElement.classList.contains('ovtc-more')`), 'Tab moves from the link into Read more');
+        await key(p, 'Tab', 'Tab', 9, 8);
+        assert.ok(await until(p, `document.activeElement && document.activeElement.id === 't1'`), 'Shift+Tab from Read more returns to its own term link');
+        await key(p, 'Tab', 'Tab', 9);
+        await until(p, `document.activeElement && document.activeElement.classList.contains('ovtc-more')`);
+        await key(p, 'Tab', 'Tab', 9);
+        assert.ok(await until(p, `document.activeElement && document.activeElement.classList.contains('ovtc-ask')`), 'Tab reaches Ask Vibe');
+        const t2 = await boxOf(p, 't2');
+        const retargeted = await p.evaluate(`new Promise((resolve) => {
+            const box = document.querySelector('.ovtc');
+            let changed = false;
+            const mo = new MutationObserver(() => { if (box.getAttribute('aria-label') !== 'About WHIP ingest') changed = true; });
+            mo.observe(box, { attributes: true, attributeFilter: ['aria-label'] });
+            const a = document.getElementById('t2');
+            a.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', clientX: ${t2.x}, clientY: ${t2.y} }));
+            setTimeout(() => { mo.disconnect(); resolve(changed); }, 300);
+        })`);
+        assert.strictEqual(retargeted, false, 'hovering another term does not retarget the focused card');
+        assert.strictEqual(await p.evaluate(`document.getElementById('t1').getAttribute('aria-expanded')`), 'true');
+        assert.strictEqual(await p.evaluate(`document.getElementById('t2').getAttribute('aria-expanded')`), 'false');
+        await key(p, 'Escape', 'Escape', 27);
+        assert.ok(await until(p, `!document.querySelector('.ovtc.is-on') && document.activeElement && document.activeElement.id === 't1'`), 'Escape closes it and returns focus to the original term link, not the hovered one');
         await p.evaluate(`document.getElementById('t1').blur(), true`);
-        await wait(200);
+        assert.ok(await until(p, `!document.querySelector('.ovtc.is-on')`), 'blur hides the card');
+        assert.strictEqual(await p.evaluate(`document.getElementById('t2').textContent`), 'the Link app');
 
-        // Touch: a normal tap follows the link (no card); a long press opens the card and swallows that click.
+        await p.evaluate(`document.getElementById('t1').focus(), true`);
+        await until(p, `!!document.querySelector('.ovtc.is-on')`);
+        await key(p, 'Tab', 'Tab', 9);
+        await until(p, `document.activeElement && document.activeElement.classList.contains('ovtc-more')`);
+        await key(p, 'Tab', 'Tab', 9);
+        await until(p, `document.activeElement && document.activeElement.classList.contains('ovtc-ask')`);
+        await key(p, 'Tab', 'Tab', 9);
+        assert.ok(await until(p, `document.activeElement && document.activeElement.id === 't2'`), 'Tab after Ask continues to the next link in the page');
+        await key(p, 'Escape', 'Escape', 27);
+        assert.ok(await until(p, `!document.querySelector('.ovtc.is-on')`), 'Escape hides the next term card');
+        await p.evaluate(`document.activeElement.blur(), true`);
+        await until(p, `!document.querySelector('.ovtc.is-on')`);
+
+        // Touch: a normal tap follows the link; a canceled long press must not swallow the next normal tap; a
+        // completed long press opens the card and swallows only its own click.
+        await p.evaluate(`history.replaceState(null, '', '/'), true`);
         await p.evaluate(`(() => { const a = document.getElementById('t2'); const r = a.getBoundingClientRect();
             a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: r.left + 4, clientY: r.top + 4 }));
             a.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: r.left + 4, clientY: r.top + 4 }));
             a.click(); return true; })()`);
         assert.ok(await until(p, `location.hash === '#landed'`), 'a normal touch tap follows the link');
         assert.strictEqual(await p.evaluate(`!!document.querySelector('.ovtc.is-on')`), false, 'a normal tap shows no card');
-        const t1b = await boxOf('t1');
-        await p.evaluate(`(() => { const a = document.getElementById('t1'); const r = a.getBoundingClientRect();
+
+        await p.evaluate(`history.replaceState(null, '', '/'), true`);
+        await p.evaluate(`(() => { const a = document.getElementById('t2'); const r = a.getBoundingClientRect();
             a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: r.left + 4, clientY: r.top + 4 })); return true; })()`);
-        await wait(620);
-        assert.ok(await until(p, `!!document.querySelector('.ovtc.is-on')`), 'holding a touch link opens the card');
-        await p.evaluate(`(() => { const a = document.getElementById('t1'); const r = a.getBoundingClientRect();
+        assert.ok(await until(p, `!!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').getAttribute('aria-label') === 'About OpenVibe Link'`), 'holding a touch link opens its card');
+        await p.evaluate(`(() => { const a = document.getElementById('t2'); const r = a.getBoundingClientRect();
+            a.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch', clientX: r.left + 4, clientY: r.top + 4 })); return true; })()`);
+        await p.evaluate(`(() => { const a = document.getElementById('t2'); const r = a.getBoundingClientRect();
+            a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: r.left + 4, clientY: r.top + 4 }));
             a.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: r.left + 4, clientY: r.top + 4 }));
             a.click(); return true; })()`);
-        await wait(120);
-        assert.strictEqual(await p.evaluate(`location.pathname + location.hash`), `/#landed`, 'the long press swallows the click, so the page stays');
+        assert.ok(await until(p, `location.hash === '#landed'`), 'a canceled long press does not swallow the next normal tap');
+        await until(p, `!document.querySelector('.ovtc.is-on')`);
+
+        await p.evaluate(`history.replaceState(null, '', '/'), true`);
+        await p.evaluate(`(() => { const a = document.getElementById('t1'); const r = a.getBoundingClientRect();
+            a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: r.left + 4, clientY: r.top + 4 })); return true; })()`);
+        assert.ok(await until(p, `!!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').getAttribute('aria-label') === 'About WHIP ingest'`), 'holding a touch link opens the card');
+        const stayed = await p.evaluate(`(() => { const a = document.getElementById('t1'); const r = a.getBoundingClientRect();
+            a.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: r.left + 4, clientY: r.top + 4 }));
+            a.click(); return location.pathname + location.hash; })()`);
+        assert.strictEqual(stayed, '/', 'the long press swallows the click, so the page stays');
         assert.ok(await p.evaluate(`!!document.querySelector('.ovtc.is-on')`), 'and the card stays open');
+
+        // A cold stylesheet load: the card near the bottom is placed only after its styles apply, so its actions
+        // remain inside the viewport instead of falling below the bottom edge.
+        cssDelayMs = 500;
+        const cold = await h.openPage(browser, await browser.newContext(), { width: 390, height: 600 });
+        await cold.goto(`${base}/`, { maxMs: 15000 });
+        assert.ok(await until(cold, `!!window.OVTermcard && !!document.getElementById('t3')`), 'the cold page loads the term card');
+        await cold.evaluate(`document.getElementById('t3').focus(), true`);
+        assert.ok(await until(cold, `!!document.querySelector('.ovtc.is-on')`), 'the cold card opens');
+        assert.ok(await until(cold, `!!document.getElementById('ov-termcard-css') && document.getElementById('ov-termcard-css').sheet !== null && document.querySelector('.ovtc').style.visibility === ''`), 'the card is positioned after its cold stylesheet applies');
+        const coldBox = await cold.evaluate(`(() => {
+            const box = document.querySelector('.ovtc');
+            const r = box.getBoundingClientRect();
+            const links = [...box.querySelectorAll('.ovtc-link')].map((a) => { const b = a.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; });
+            return { onScreen: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, links, position: getComputedStyle(box).position };
+        })()`);
+        assert.strictEqual(coldBox.position, 'fixed');
+        assert.strictEqual(coldBox.onScreen, true, 'the cold card stays inside the viewport');
+        assert.ok(coldBox.links.every(Boolean), 'its actions are not below the viewport');
+        cssDelayMs = 0;
+        await cold.close && await cold.close().catch(() => {});
         assert.deepStrictEqual(errors, [], 'no page errors');
-        console.log('termcard-chrome: lazy navbar load, hover and focus card with site/actions, Escape/Tab, tap vs long-press');
+        console.log('termcard-chrome: lazy navbar load, hover and focus card with site/actions, tied keyboard focus, Escape/Tab, tap/long-press cancel and cold styles');
     } finally {
+        cssDelayMs = 0;
         await browser.close();
         server.close();
         fs.rmSync(tmp, { recursive: true, force: true });

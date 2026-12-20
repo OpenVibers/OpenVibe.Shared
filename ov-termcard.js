@@ -13,15 +13,34 @@
     const doc = typeof document !== 'undefined' ? document : null;
     const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
+    let styleReady = false;
+    function styleApplied() {
+        if (!state.open || !state.anchor || !state.card) return;
+        state.card.style.visibility = '';
+        place(state.anchor);
+    }
+    function watchStyle(l) {
+        if (!l || l.__ovTermcardWatched) return l;
+        l.__ovTermcardWatched = true;
+        const done = () => {
+            l.__ovStyleReady = true;
+            styleReady = true;
+            styleApplied();
+        };
+        if (l.sheet) { l.__ovStyleReady = true; styleReady = true; return l; }
+        l.addEventListener('load', done, { once: true });
+        l.addEventListener('error', done, { once: true });
+        return l;
+    }
     function cssLink(d, file, rev) {
         if (!d) return null;
-        const have = d.getElementById('ov-termcard-css');
-        if (have) return have;
+        let have = d.getElementById('ov-termcard-css');
+        if (have) return watchStyle(have);
         const l = d.createElement('link'); l.id = 'ov-termcard-css'; l.rel = 'stylesheet';
         const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
         l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
         (d.head || d.documentElement).appendChild(l);
-        return l;
+        return watchStyle(l);
     }
 
     function baseOf(d) {
@@ -138,7 +157,9 @@
         const above = r.bottom + gap + hgt > vh - 8 && r.top - gap - hgt >= 8;
         const cx = r.left + r.width / 2;
         const left = Math.max(8, Math.min(view - w - 8, cx - w / 2));
-        const top = above ? r.top - gap - hgt : r.bottom + gap;
+        let top = above ? r.top - gap - hgt : r.bottom + gap;
+        if (top + hgt > vh - 8) top = vh - 8 - hgt;
+        if (top < 8) top = 8;
         card.classList.toggle('is-above', above);
         card.style.left = `${Math.round(left)}px`;
         card.style.top = `${Math.round(top)}px`;
@@ -153,7 +174,8 @@
         if (!t) return null;
         const card = ensureCard();
         if (!card) return null;
-        cssLink(doc, 'ov-termcard.css', CSS_REV['ov-termcard.css']);
+        const link = cssLink(doc, 'ov-termcard.css', CSS_REV['ov-termcard.css']);
+        styleReady = !!(link && link.__ovStyleReady);
         fill(t);
         if (state.anchor && state.anchor !== anchor) {
             try { state.anchor.setAttribute('aria-expanded', 'false'); } catch { /* an old node */ }
@@ -164,7 +186,14 @@
         anchor.setAttribute('aria-expanded', 'true');
         card.hidden = false;
         card.classList.add('is-on');
-        place(anchor);
+        if (styleReady) {
+            card.style.visibility = '';
+            place(anchor);
+        } else {
+            // A cold stylesheet has no box sizes or fixed positioning yet; wait for it before placing the card so
+            // its actions cannot land below the viewport.
+            card.style.visibility = 'hidden';
+        }
         return card;
     }
 
@@ -196,10 +225,32 @@
         const inCard = (target) => !!(state.card && target && (target === state.card || (typeof state.card.contains === 'function' && state.card.contains(target))));
         const cancelHold = () => { if (state.holdTimer) { clearTimeout(state.holdTimer); state.holdTimer = 0; } state.holdStart = null; };
         const clearHide = () => { clearTimeout(state.hideTimer); state.hideTimer = 0; };
+        const focusOwned = () => {
+            const active = doc.activeElement;
+            return !!(active && state.anchor && (active === state.anchor || inCard(active)));
+        };
+        const nextPageFocus = (owner, backward) => {
+            if (!owner || !doc.querySelectorAll) return null;
+            const list = Array.from(doc.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')).filter((el) => {
+                if (!el || el === owner || el === state.anchor || inCard(el) || el.disabled || el.tabIndex < 0) return false;
+                if (el.hidden || (el.closest && el.closest('[hidden], [inert]'))) return false;
+                try {
+                    const cs = root.getComputedStyle ? root.getComputedStyle(el) : null;
+                    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+                } catch { /* no style engine */ }
+                return true;
+            });
+            if (typeof owner.compareDocumentPosition !== 'function') return null;
+            const after = list.filter((el) => owner.compareDocumentPosition(el) & 4);
+            const before = list.filter((el) => owner.compareDocumentPosition(el) & 2);
+            return backward ? before[before.length - 1] || null : after[0] || null;
+        };
         const scheduleShow = (anchor) => {
             clearHide();
             clearTimeout(state.showTimer);
             if (state.open && state.anchor === anchor) return;
+            // Keyboard focus owns the open card: hovering another term must not retarget the focused link/card.
+            if (state.open && focusOwned()) return;
             state.showTimer = setTimeout(() => {
                 state.showTimer = 0;
                 if (!anchor.isConnected) return;
@@ -270,14 +321,32 @@
                 e.preventDefault();
                 return;
             }
-            if (e.key === 'Tab' && !e.shiftKey && doc.activeElement === state.anchor && state.card) {
-                const first = state.card.querySelector('a[href]');
-                if (first) { e.preventDefault(); first.focus(); }
+            const active = doc.activeElement;
+            const parts = state.parts;
+            if (e.key === 'Tab' && state.card && parts) {
+                const owner = state.anchor;
+                if (!e.shiftKey && active === owner) {
+                    e.preventDefault(); parts.more.focus(); return;
+                }
+                if (!e.shiftKey && active === parts.more) {
+                    e.preventDefault(); parts.ask.focus(); return;
+                }
+                if (e.shiftKey && active === parts.more && owner) {
+                    e.preventDefault(); owner.focus(); return;
+                }
+                if (e.shiftKey && active === parts.ask) {
+                    e.preventDefault(); parts.more.focus(); return;
+                }
+                if (!e.shiftKey && active === parts.ask) {
+                    const next = nextPageFocus(owner, false);
+                    if (next) { e.preventDefault(); next.focus(); }
+                }
             }
         });
         doc.addEventListener('pointerdown', (e) => {
             if (e.pointerType === 'mouse') { clearHide(); return; }
             state.touchAt = Date.now();
+            state.suppressClick = null;   // a new touch starts clean: a canceled hold must not swallow this tap
             const anchor = anchorFrom(e.target);
             if (!anchor) {
                 if (!inCard(e.target) && state.open) scheduleHide();
@@ -300,7 +369,7 @@
             if (Math.abs((Number(e.clientX) || 0) - s.x) > 8 || Math.abs((Number(e.clientY) || 0) - s.y) > 8) cancelHold();
         }, true);
         doc.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') cancelHold(); }, true);
-        doc.addEventListener('pointercancel', () => cancelHold(), true);
+        doc.addEventListener('pointercancel', () => { cancelHold(); state.suppressClick = null; }, true);
         doc.addEventListener('click', (e) => {
             const anchor = anchorFrom(e.target);
             if (anchor && state.suppressClick === anchor) {
