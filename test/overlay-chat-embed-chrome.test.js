@@ -1,7 +1,7 @@
 'use strict';
 const serveCss = require('./helpers/serve-css');
 // M8-PIPCHAT: the shared mini-player's Chat button must open OpenVibe.Chat's embeddable channel room
-// (GET /embed/channel/:username in Chat), signed in silently with the token this site already has, beside a
+// (GET /channel/:username in Chat), signed in silently with the token this site already has, beside a
 // picture that keeps playing — and never frame Live's own page (openvibe.live refuses framing in Firefox).
 // Here Chat is a stand-in on another origin that answers the embed hello like embed-app.js does, and the
 // framing site stands in for any OpenVibe site the player followed the person to.
@@ -77,7 +77,7 @@ const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
             return { frames, mainSrc: main ? main.src : '', sideOpen: s.classList.contains('is-open'),
                 echo: window.__echo.map((x) => x.got && x.got.type), token: (window.__echo.find((x) => x.got.type === 'ov-chat-token') || {}).got }; })()`);
         assert.ok(r.sideOpen, 'the side sheet is open beside the picture');
-        assert.ok(r.frames.some((src) => src.startsWith(`http://127.0.0.1:${chatPort}/embed/app?path=`) && decodeURIComponent(src).includes('/embed/channel/bob')),
+        assert.ok(r.frames.some((src) => src.startsWith(`http://127.0.0.1:${chatPort}/embed/app?path=`) && decodeURIComponent(src).includes('/channel/bob')),
             `the side frames Chat's channel room (${JSON.stringify(r.frames)})`);
         assert.ok(!r.frames.some((src) => src.includes('openvibe.live')), 'Live\u2019s own page is never framed for chat');
         assert.deepStrictEqual(r.token, { type: 'ov-chat-token', token: 'tok.test' }, 'signed in silently with this site\u2019s token');
@@ -97,7 +97,7 @@ const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
         assert.ok(await until2(`!!document.querySelector('.ovo-side-fallback a')`), 'the side falls back to a link');
         const fb = await p2.evaluate(`(() => ({ href: document.querySelector('.ovo-side-fallback a').href,
             liveFrames: [...document.querySelectorAll('.ovo-side iframe')].filter((f) => f.src.includes('openvibe.live')).length }))()`);
-        assert.ok(fb.href.startsWith('https://openvibe.chat/embed/channel/bob'), `the fallback opens Chat\u2019s room (${fb.href})`);
+        assert.ok(fb.href.startsWith('https://openvibe.chat/channel/bob'), `the fallback opens Chat\u2019s room (${fb.href})`);
         assert.strictEqual(fb.liveFrames, 0, 'and still never frames Live');
         await p2.close();
         assert.deepStrictEqual(errors, []);

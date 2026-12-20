@@ -257,7 +257,7 @@
         const p = document.createElement('p'); p.className = 'ovo-side-fallback';
         p.appendChild(document.createTextNode('Chat could not load here. '));
         const a = document.createElement('a');
-        a.href = `${chatBase()}/embed/channel/${encodeURIComponent(channel)}`;
+        a.href = `${chatBase()}/channel/${encodeURIComponent(channel)}`;
         a.target = '_blank'; a.rel = 'noopener';
         a.textContent = 'Open the channel chat';
         p.appendChild(a);
@@ -270,7 +270,7 @@
         try {
             c.chatEmbed = api.mount(holder, {
                 base: chatBase(),
-                path: `/embed/channel/${encodeURIComponent(channel)}`,
+                path: `/channel/${encodeURIComponent(channel)}`,
                 shell: 'channel',
                 title: c.d.side.title || `${channel} chat`,
                 token: chatToken,
