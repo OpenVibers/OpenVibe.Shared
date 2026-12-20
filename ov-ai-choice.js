@@ -3,8 +3,8 @@
  * 4.419.0 (the owner 12-12 on Vibe's picker: "model selector sucks and needs complete overhaul and needs to function
  * properly"; "always use shared systems"): every site's model picker is this one. Added:
  *   search        a field over every list (name, model, maker), the cursor kept while typing;
- *   compare       data-compare="3": a Compare switch; on, a tap adds or removes a model (up to 3), the chip says
- *                 "3 models", the value is a JSON list and 'ai-choice' carries { choices: […] };
+ *   compare       data-compare="3": a Compare switch; on, a tap adds or removes a concrete model (up to 3),
+ *                 the chip says "3 models", the value is a JSON list and 'ai-choice' carries { choices: […] };
  *   sources       data-sources="openvibe" shows only the lists the page can run (openvibe, keys, machines).
  * Kept: the maker marks, one list in the order the person picks (Recommended, Fastest, Cheapest, Best quality), the
  * owner's recommendation badged, Your keys, Your machines, Uncensored 18+ only where the person confirmed, each row's
@@ -34,14 +34,16 @@
             const sources = String(host.dataset.sources || 'openvibe,keys,machines').split(',').map((x) => x.trim());
             let parsed = null;
             try { parsed = value.value ? JSON.parse(value.value) : null; } catch { parsed = null; }
-            let picked = Array.isArray(parsed) ? parsed.slice(0, max) : [];
-            let selected = Array.isArray(parsed) ? (parsed[0] || null) : parsed;
-            let compare = max > 1 && picked.length > 1;
-            let data = null, dialog = null, oldOverflow = '', order = 'recommended', query = '';
             const same = (a, b) => a && b && a.model === b.model && a.source === b.source && a.machine === b.machine;
             const slim = (row) => ({ model: row.model, source: row.source, ...(row.machine ? { machine: row.machine } : {}) });
-            const isPicked = (row) => (compare ? picked.some((p) => same(p, row)) : same(selected, row));
             const mode = (c) => c && c.source === 'openvibe' && (c.model === 'openvibe/auto' ? 'Auto' : c.model === 'openvibe/cheapest' ? 'Cheapest' : null);
+            let picked = Array.isArray(parsed) ? parsed.filter((c) => c && !mode(c)).slice(0, max) : [];
+            let selected = Array.isArray(parsed) ? (picked[0] || parsed[0] || null) : parsed;
+            let compare = max > 1 && picked.length > 1;
+            let localChoice = !!selected, editId = 0, savedEditId = 0, loadId = 0;
+            let savedDefault = null, shownDefault, defaultMoved = false;
+            let data = null, dialog = null, oldOverflow = '', order = 'recommended', query = '';
+            const isPicked = (row) => (compare ? picked.some((p) => same(p, row)) : same(selected, row));
             const nameOf = (c) => { const all = data ? [...(data.options.openvibe || []), ...(data.options.keys || []), ...(data.options.machines || [])] : []; const r = all.find((x) => same(x, c)); return mode(c) || (r && (r.name || r.model)) || (c && (c.name || c.model)) || ''; };
 
             function mark(model) {
@@ -55,31 +57,38 @@
                 const label = host.querySelector('[data-ai-label]');
                 chip.querySelector('.ov-aim')?.remove();
                 if (compare && picked.length > 1) { label.textContent = `${picked.length} models`; chip.prepend(mark(picked[0].model)); return; }
-                const one = compare ? picked[0] : selected;
-                if (one) { label.textContent = nameOf(one); chip.prepend(mark(one.model)); }
+                const one = (compare && picked[0]) || selected;
+                label.textContent = one ? nameOf(one) : 'Choose model';
+                if (one) chip.prepend(mark(one.model));
             }
             function emit() {
                 value.value = JSON.stringify(compare ? picked : selected);
                 host.dispatchEvent(new CustomEvent('ai-choice', { bubbles: true, detail: compare ? { choices: picked.slice() } : selected }));
             }
-            function choose(row, fromPerson = true) {
-                if (compare && fromPerson) {
+            function choose(row) {
+                localChoice = true;
+                editId++;
+                defaultMoved = false;
+                if (compare) {
                     const i = picked.findIndex((p) => same(p, row));
                     if (i >= 0) { if (picked.length > 1) picked.splice(i, 1); }
                     else if (picked.length < max) picked.push(slim(row));
                     selected = picked[0] || null;
                 } else selected = slim(row);
                 paintChip();
-                if (fromPerson) emit();
+                emit();
             }
             async function load() {
-                const response = await fetch(`${host.dataset.endpoint}?task=${encodeURIComponent(host.dataset.task)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                const id = ++loadId;
+                const response = await fetch(`${host.dataset.endpoint}?task=${encodeURIComponent(host.dataset.task)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
                 const body = await response.json(); if (!response.ok) throw new Error(body.detail || body.error || 'Models are unavailable. Try again.');
+                if (id !== loadId) return;
                 data = body; data.options = data.options || {};
-                // A dynamic choice can have a concrete catalogue example in choice. Never turn that
-                // example into a pin on Save. A choice already made on this page wins on every reload.
+                // The concrete example is not a pin. Refresh saved defaults on every open unless
+                // the caller supplied a per-run choice or the person has explicitly picked here.
                 const current = data.picked || data.choice;
-                if (!selected && current) selected = slim(current);
+                if (!localChoice) selected = current ? slim(current) : null;
+                savedDefault = current ? slim(current) : null;
                 data.recommended = data.recommended_pick || data.recommended || current;
                 // Some endpoints list only concrete models. Include the selected/recommended modes
                 // once so their checkmark and recommendation don't move to the example model.
@@ -89,9 +98,7 @@
                 if (models.length) for (const c of [selected, current, data.recommended]) {
                     if (mode(c) && !models.some((row) => same(c, row))) models.unshift({ ...slim(c), name: mode(c) });
                 }
-                if (compare && !picked.length && selected) picked = [selected];
                 paintChip();
-                return body;
             }
             function close() { if (!dialog) return; dialog.close(); dialog.remove(); dialog = null; document.documentElement.style.overflow = oldOverflow; chip.focus(); }
             const matches = (row) => !query || `${row.name || ''} ${row.model || ''} ${row.maker || makerOf(row.model)}`.toLowerCase().includes(query);
@@ -135,7 +142,8 @@
                 if (!dialog || !content) return;
                 const scrollTop = content.scrollTop;
                 content.replaceChildren();
-                const all = data.options.openvibe || [], standard = all.filter((x) => !x.adult);
+                // Auto and Cheapest choose one route; they are not additional answer lanes.
+                const all = (data.options.openvibe || []).filter((x) => !compare || !mode(x)), standard = all.filter((x) => !x.adult);
                 if (sources.includes('openvibe')) rows(content, 'Models', ordered(standard), 'No models are available right now.', data.recommended || data.choice);
                 if (sources.includes('keys')) rows(content, 'Your keys', data.options.keys || [], 'Add your own provider key on Exchange.');
                 if (sources.includes('machines')) rows(content, 'Your machines', data.options.machines || [], 'Connect a computer with OpenVibe Link.');
@@ -143,7 +151,7 @@
                 if (!content.children.length) content.append(el('p', 'ov-ai-muted ov-ai-none', 'Nothing matches that.'));
                 // A routing mode adds a choice, not another model.
                 if (total) {
-                    const all2 = [...(sources.includes('openvibe') ? (data.options.openvibe || []).filter((x) => !x.adult || data.adult) : []), ...(sources.includes('keys') ? data.options.keys || [] : []), ...(sources.includes('machines') ? data.options.machines || [] : [])];
+                    const all2 = [...(sources.includes('openvibe') ? all.filter((x) => !x.adult || data.adult) : []), ...(sources.includes('keys') ? data.options.keys || [] : []), ...(sources.includes('machines') ? data.options.machines || [] : [])];
                     const shown = all2.filter(matches).length;
                     const noun = all2.some(mode) ? 'choice' : 'model';
                     total.textContent = query ? `${shown} of ${all2.length}` : `${all2.length} ${noun}${all2.length === 1 ? '' : 's'}`;
@@ -161,18 +169,29 @@
                 }
                 const save = el('button', 'ovk-btn ovk-btn--primary', `Use this for every ${host.dataset.taskLabel || 'task'}`), manage = el('a', 'ov-ai-manage'), status = el('p', 'ov-ai-status');
                 status.setAttribute('role', 'status'); save.type = 'button'; save.disabled = !selected; manage.href = 'https://openvibe.exchange/console';
+                // A room or previous local pick can still be the right model for this run. Don't let
+                // a subsequent untouched Save promote it over a newer saved default.
+                if (localChoice && editId === savedEditId && defaultMoved && !same(selected, savedDefault)) {
+                    save.disabled = true;
+                    status.textContent = 'Choose a model to change the saved default.';
+                }
                 manage.target = '_blank'; manage.rel = 'noopener'; manage.setAttribute('aria-label', 'Manage your models on Exchange'); manage.title = 'Manage on Exchange'; manage.append(icon('manage'));
                 save.addEventListener('click', async () => {
+                    const saving = selected, editing = editId, reading = loadId;
                     save.disabled = true;
                     try {
-                        const r = await fetch(`${host.dataset.saveEndpoint}/${encodeURIComponent(host.dataset.task)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selected) });
+                        const r = await fetch(`${host.dataset.saveEndpoint}/${encodeURIComponent(host.dataset.task)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saving) });
                         if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || e.error || 'Sign in on Exchange to save your choice.'); }
+                        savedEditId = Math.max(savedEditId, editing);
+                        if (reading === loadId) { shownDefault = saving; defaultMoved = false; }
                         status.textContent = 'Saved for this task.'; status.classList.remove('is-error');
                     } catch (e) { status.textContent = e.message; status.classList.add('is-error'); } finally { save.disabled = false; }
                 });
                 footer.append(save, manage, status);
             }
             function draw() {
+                if (shownDefault !== undefined && shownDefault !== savedDefault && !same(shownDefault, savedDefault)) defaultMoved = true;
+                shownDefault = savedDefault;
                 dialog.replaceChildren();
                 const header = el('header'), titles = el('div'), title = el('h2', null, 'Choose a model'), sub = el('p', 'ov-ai-sub', `For ${host.dataset.taskLabel || 'this task'}`), x = el('button', 'ov-ai-x', '×');
                 title.id = 'ov-ai-title';
@@ -192,7 +211,7 @@
                     sw.append(el('span', 'ov-ai-switch-track'), el('span', 'ov-ai-switch-label', `Compare up to ${max}`));
                     sw.addEventListener('click', () => {
                         compare = !compare;
-                        if (compare) picked = selected ? [selected] : [];
+                    if (compare) picked = selected && !mode(selected) ? [selected] : [];
                         else { selected = picked[0] || selected; picked = []; }
                         sw.setAttribute('aria-checked', String(compare));
                         paintChip(); emit(); drawList();
@@ -215,12 +234,12 @@
             }
             chip.addEventListener('click', async () => {
                 if (dialog) return;
-                dialog = el('dialog', 'ov-ai-sheet'); dialog.innerHTML = '<div class="ov-ai-skeleton" role="status" aria-label="Loading models"></div>';
+                const opened = dialog = el('dialog', 'ov-ai-sheet'); dialog.innerHTML = '<div class="ov-ai-skeleton" role="status" aria-label="Loading models"></div>';
                 document.body.append(dialog); oldOverflow = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden'; dialog.showModal();
                 dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
                 dialog.addEventListener('click', (e) => { if (e.target === dialog) { const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); } });
-                try { await load(); if (dialog) draw(); }
-                catch (e) { if (dialog) { dialog.textContent = e.message; const b = el('button', 'ovk-btn ovk-btn--quiet', 'Close'); b.type = 'button'; b.addEventListener('click', close); dialog.append(b); } }
+                try { await load(); if (dialog === opened) draw(); }
+                catch (e) { if (dialog === opened) { dialog.textContent = e.message; const b = el('button', 'ovk-btn ovk-btn--quiet', 'Close'); b.type = 'button'; b.addEventListener('click', close); dialog.append(b); } }
             });
             load().catch(() => {});
         });
