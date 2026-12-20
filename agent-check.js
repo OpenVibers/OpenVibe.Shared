@@ -51,19 +51,43 @@ async function checkHost(host, { fetch: fetchImpl = globalThis.fetch, mcp = true
     };
     const rows = [];
 
+    // A file row is ok on positive evidence about the file itself, not just a 200: a soft-404 HTML
+    // placeholder answers 200 too, and scoring it as the file would wave a host through with nothing.
+    const fileEvidence = async (item, res) => {
+        if (res.__error) return { ok: false, detail: `unreachable: ${res.__error.message}` };
+        if (res.status !== 200) return { ok: false, detail: `answers ${res.status}` };
+        const type = headerOf(res, 'content-type');
+        const body = (await bodyText(res)).trim();
+        if (/text\/html/i.test(type) || /^<!doctype|^<html[\s>]/i.test(body)) {
+            return { ok: false, detail: 'answers 200 with an HTML page, not the file (placeholder or soft 404)' };
+        }
+        if (item === 'sitemap' && !/<(urlset|sitemapindex)(?=[\s>/])/.test(body)) {
+            return { ok: false, detail: 'answers 200 but the body is no sitemap XML' };
+        }
+        if (item === 'agent-json') {
+            try {
+                const parsed = JSON.parse(body);
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
+            } catch { return { ok: false, detail: 'answers 200 but the body is no JSON object' }; }
+        }
+        if (!body) return { ok: false, detail: 'answers 200 with an empty body' };
+        return { ok: true, detail: 'answers 200 with the file itself' };
+    };
     for (const f of FILES) {
         const res = await get(f.path);
-        rows.push(res.__error
-            ? row(f.item, false, `${f.path} unreachable: ${res.__error.message}`)
-            : row(f.item, res.status === 200, res.status === 200 ? `${f.path} answers 200` : `${f.path} answers ${res.status}`));
+        const ev = await fileEvidence(f.item, res);
+        rows.push(row(f.item, ev.ok, `${f.path} ${ev.detail}`));
     }
 
     const md = await get('/', { accept: 'text/markdown' });
     const mdType = md.__error ? '' : headerOf(md, 'content-type');
+    const mdBody = md.__error ? '' : (await bodyText(md)).trim();
+    const mdOk = !md.__error && md.status === 200 && /text\/markdown/i.test(mdType) && mdBody.length > 0 && !/^<!doctype|^<html[\s>]/i.test(mdBody);
     rows.push(md.__error
         ? row('markdown', false, `home unreachable: ${md.__error.message}`)
-        : row('markdown', /text\/markdown/i.test(mdType),
-            /text\/markdown/i.test(mdType) ? 'Accept: text/markdown negotiates a Markdown twin' : `Accept: text/markdown answered ${md.status} ${mdType || '(no content-type)'}`));
+        : row('markdown', mdOk, mdOk
+            ? 'Accept: text/markdown negotiates a Markdown twin (200, non-empty)'
+            : `Accept: text/markdown answered ${md.status} ${mdType || '(no content-type)'}${md.status === 200 && /text\/markdown/i.test(mdType) && !mdBody ? ' with an empty body' : ''}`));
 
     const probe = await get(PROBE_PATH);
     rows.push(probe.__error
@@ -73,18 +97,31 @@ async function checkHost(host, { fetch: fetchImpl = globalThis.fetch, mcp = true
     try {
         const httpRes = await fetchImpl(`http://${host}/`, { method: 'GET', redirect: 'manual' });
         const location = headerOf(httpRes, 'location');
-        const upgraded = httpRes.status >= 300 && httpRes.status < 400 && /^https:\/\//i.test(location);
-        rows.push(row('https', upgraded, upgraded ? `http redirects to ${location}` : `http answers ${httpRes.status}${location ? ` toward ${location}` : ''}`));
+        let canonical = false;
+        try {
+            const target = new URL(location, base);
+            canonical = target.protocol === 'https:' && target.hostname.toLowerCase() === String(host).toLowerCase().replace(/:\d+$/, '');
+        } catch { /* an unparseable Location is not a canonical upgrade */ }
+        const upgraded = httpRes.status >= 300 && httpRes.status < 400 && canonical;
+        rows.push(row('https', upgraded, upgraded
+            ? `http redirects to its https canonical ${location}`
+            : `http answers ${httpRes.status}${location ? ` toward ${location} (not this host's https canonical)` : ''}`));
     } catch (err) {
         rows.push(row('https', false, `http unreachable: ${err.message}`));
     }
 
     const slash = await get('/llms.txt/');
     const slashBase = rows.find((r) => r.item === 'llms');
+    let slashCanonical = false;
+    if (!slash.__error && slash.status >= 300 && slash.status < 400) {
+        try { slashCanonical = new URL(headerOf(slash, 'location'), base).pathname === '/llms.txt'; } catch { /* unparseable */ }
+    }
     rows.push(slash.__error
         ? row('trailing-slash', false, `/llms.txt/ unreachable: ${slash.__error.message}`)
-        : row('trailing-slash', slash.status === 200 || (slash.status >= 300 && slash.status < 400),
-            `/llms.txt/ answers ${slash.status}${slashBase && !slashBase.ok ? ' (file itself missing)' : ''}`));
+        : row('trailing-slash', slash.status === 200 || slashCanonical,
+            slash.status === 200 || slashCanonical
+                ? `/llms.txt/ answers ${slash.status}${slashBase && !slashBase.ok ? ' (file itself missing)' : ''}`
+                : `/llms.txt/ answers ${slash.status} toward ${headerOf(slash, 'location') || '(no location)'} (not the canonical /llms.txt)`));
 
     const utm = await get('/?utm_source=agent-check');
     rows.push(utm.__error
@@ -93,38 +130,90 @@ async function checkHost(host, { fetch: fetchImpl = globalThis.fetch, mcp = true
 
     if (mcp) {
         const card = await get('/.well-known/mcp.json');
-        if (card.__error || card.status !== 200) {
+        if (card.__error) {
+            rows.push(row('mcp', false, `discovery card unreachable: ${card.__error.message}`));
+        } else if (card.status === 404) {
             rows.push(row('mcp', true, 'MCP not advertised; nothing to probe (no false advertising)'));
+        } else if (card.status !== 200) {
+            rows.push(row('mcp', false, `discovery card answers ${card.status}; whether MCP is advertised cannot be told`));
         } else {
-            // The card names its endpoint when it can; otherwise the card URL itself is where MCP answers.
+            // The card is the estate's servers[] shape (agent-hospitality mcpCard): the first server's
+            // url is the endpoint to probe. Only approved HTTPS destinations are ever posted to — an
+            // advertised http (or hostless) endpoint is reported, never probed.
             let endpoint = `${base}/.well-known/mcp.json`;
+            let endpointBad = null;
             try {
                 const cardBody = JSON.parse(await bodyText(card));
-                const named = cardBody && (cardBody.url || cardBody.endpoint || (cardBody.mcp && cardBody.mcp.url));
-                if (typeof named === 'string' && /^https?:\/\//i.test(named)) endpoint = named;
+                const first = cardBody && Array.isArray(cardBody.servers) && cardBody.servers.length ? cardBody.servers[0] : null;
+                const named = first && typeof first === 'object'
+                    ? (first.url || first.endpoint)
+                    : cardBody && (cardBody.url || cardBody.endpoint || (cardBody.mcp && cardBody.mcp.url));
+                if (typeof named === 'string' && named) {
+                    const resolved = new URL(named, base);
+                    if (resolved.protocol === 'https:' && resolved.host) endpoint = resolved.href;
+                    else endpointBad = named;
+                }
             } catch { /* an unparseable card still gets the initialize probe at its own path */ }
-            const rpc = async (method, params) => {
-                try {
-                    const res = await fetchImpl(endpoint, {
-                        method: 'POST',
-                        headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-                        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-                    });
-                    return { res, text: await bodyText(res) };
-                } catch (err) { return { error: err }; }
-            };
-            const init = await rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'openvibe-agent-check', version: '1' } });
-            rows.push(init.error
-                ? row('mcp', false, `initialize unreachable: ${init.error.message}`)
-                : row('mcp', init.res.status === 200 && /"result"/.test(init.text),
-                    init.res.status === 200 ? 'initialize answers' : `initialize answers ${init.res.status}`));
-            const list = await rpc('tools/list', {});
-            let tools = null;
-            try { const parsed = JSON.parse(list.text); tools = parsed.result && Array.isArray(parsed.result.tools) ? parsed.result.tools : null; } catch { tools = null; }
-            rows.push(list.error
-                ? row('mcp-tools', false, `tools/list unreachable: ${list.error.message}`)
-                : row('mcp-tools', list.res.status === 200 && tools !== null,
-                    `tools/list answers ${list.res.status} (${tools ? tools.length : 0} tools listed, none invoked)`));
+            if (endpointBad) {
+                rows.push(row('mcp', false, `the card advertises ${endpointBad}, not an approved HTTPS destination; not probed`));
+            } else {
+                // A JSON-RPC reply is evidence only when it answers the request we sent: matching id,
+                // a result, no error — in a JSON body or in SSE data events alike.
+                const parseReply = (text, wantId, contentType) => {
+                    const candidates = [];
+                    if (/text\/event-stream/i.test(contentType || '')) {
+                        for (const line of String(text || '').split(/\r?\n/)) {
+                            if (line.startsWith('data:')) candidates.push(line.slice(5).trim());
+                        }
+                    }
+                    candidates.push(String(text || ''));
+                    for (const candidate of candidates) {
+                        if (!candidate) continue;
+                        try {
+                            const parsed = JSON.parse(candidate);
+                            if (parsed && typeof parsed === 'object' && parsed.id === wantId) return parsed;
+                        } catch { /* try the next candidate */ }
+                    }
+                    return null;
+                };
+                const validResult = (reply) => !!reply && !('error' in reply) && 'result' in reply;
+                const rpc = async (id, method, params, sessionId) => {
+                    try {
+                        const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
+                        if (sessionId) headers['Mcp-Session-Id'] = sessionId;
+                        const res = await fetchImpl(endpoint, {
+                            method: 'POST',
+                            headers,
+                            body: JSON.stringify(id == null ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id, method, params }),
+                        });
+                        return { res, text: await bodyText(res) };
+                    } catch (err) { return { error: err }; }
+                };
+                const initParams = { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'openvibe-agent-check', version: '1' } };
+                const init = await rpc(1, 'initialize', initParams, null);
+                const initReply = !init.error && init.res.status === 200
+                    ? parseReply(init.text, 1, headerOf(init.res, 'content-type')) : null;
+                rows.push(init.error
+                    ? row('mcp', false, `initialize unreachable: ${init.error.message}`)
+                    : row('mcp', validResult(initReply), validResult(initReply)
+                        ? 'initialize answers with a matching result'
+                        : `initialize answers ${init.res.status} without a matching result (error, mismatched id, or unreadable body)`));
+                if (validResult(initReply)) {
+                    const sessionId = headerOf(init.res, 'mcp-session-id');
+                    await rpc(null, 'notifications/initialized', {}, sessionId || null).catch(() => {});
+                    const list = await rpc(2, 'tools/list', {}, sessionId || null);
+                    const listReply = !list.error && list.res.status === 200
+                        ? parseReply(list.text, 2, headerOf(list.res, 'content-type')) : null;
+                    const tools = validResult(listReply) && listReply.result && Array.isArray(listReply.result.tools)
+                        ? listReply.result.tools : null;
+                    rows.push(list.error
+                        ? row('mcp-tools', false, `tools/list unreachable: ${list.error.message}`)
+                        : row('mcp-tools', tools !== null,
+                            `tools/list answers ${list.res.status} (${tools ? tools.length : 0} tools listed, none invoked)`));
+                } else {
+                    rows.push(row('mcp-tools', false, 'tools/list not probed: initialize did not answer validly'));
+                }
+            }
         }
     }
 
