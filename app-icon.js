@@ -64,7 +64,7 @@ function favicon({ site = 'network' } = {}) {
 function faviconUrl(site = 'network') {
     const id = String(site).replace(/[^a-z0-9-]/g, '') || 'network';
     const hash = require('./assets').hashAsset(favicon({ site: id }));
-    return `/shared/favicon/${id}.svg?v=${hash}`;
+    return `/shared/favicon/${require('./assets').hashedName(`${id}.svg`, hash)}`;
 }
 
 /**

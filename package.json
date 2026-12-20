@@ -5,7 +5,8 @@
   "main": "index.js",
   "bin": {
     "openvibe-build-assets": "./scripts/build-assets.js",
-    "ov-icon-audit": "./scripts/icon-audit.js"
+    "ov-icon-audit": "./scripts/icon-audit.js",
+    "openvibe-asset-manifest": "./scripts/asset-manifest.js"
   },
   "exports": {
     "./seo-actions": "./seo-actions.js",
@@ -240,7 +241,8 @@
     "size": "node scripts/size-report.js",
     "build:icons": "node scripts/build-navbar-icons.js",
     "build:themes": "node scripts/build-theme-loader.js",
-    "build:styles": "node scripts/build-styles.js"
+    "build:styles": "node scripts/build-styles.js",
+    "check:asset-names": "node scripts/check-asset-names.js"
   },
   "repository": {
     "type": "git",

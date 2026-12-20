@@ -27,7 +27,7 @@ assert.match(html, /<meta property="og:title" content="Example &lt;site&gt;">/, 
 assert.match(html, /<div id="navbar-mount"><nav class="openvibe-navbar" aria-label="Site"/, 'server nav present in the client mount');
 assert.match(html, /<footer id="ov-footer"/, 'shared footer present');
 assert.ok(html.includes('<main id="hero">Hello</main>'), 'body kept verbatim');
-assert.ok(html.includes('<script src="/shared/theme-loader.js?v='), 'theme-loader via serve.url');
+assert.match(html, /<script src="\/shared\/theme-loader\.[0-9a-f]{12}\.js">/, 'theme-loader via serve.url');
 // The deferred navbar lands in a #navbar-mount that already holds its height; without JavaScript the mount goes away.
 assert.ok(html.includes('#navbar-mount{min-height:52px}</style>'), 'navbar mount reserved');
 assert.ok(html.includes('<style>body{margin:0}'), 'no browser margin around the body');
@@ -39,13 +39,13 @@ assert.ok(html.indexOf('#navbar-mount{min-height:52px}') < html.indexOf('</head>
 // ── Script order: theme-loader first (eager); the runtime after it (deferred) ─────────────────────
 const scripts = shell.scripts({ name: 'example' });
 assert.ok(!scripts.includes('<!doctype'), 'scripts() is the head block only');
-const order = ['theme-loader.js', 'web-runtime.js', 'navbar.js', 'footer.js'].map((f) => html.indexOf(f));
+const order = ['theme-loader.', 'web-runtime.', 'navbar.', 'footer.'].map((f) => html.indexOf(f));
 assert.ok(order.every((i) => i > 0), 'every runtime script is present');
 assert.deepEqual([...order].sort((a, b) => a - b), order, 'theme-loader, web-runtime, navbar, footer');
 const themeTag = html.match(/<script src="[^"]*theme-loader[^"]*"[^>]*><\/script>/)[0];
 assert.ok(!/ defer/.test(themeTag), 'theme-loader is eager (before first paint)');
-for (const f of ['web-runtime.js', 'navbar.js', 'footer.js']) {
-    assert.match(html, new RegExp(`<script src="[^"]*${f.replace('.', '\\.')}[^"]*" defer><\\/script>`), `${f} is deferred`);
+for (const f of ['web-runtime.', 'navbar.', 'footer.']) {
+    assert.match(html, new RegExp(`<script src="/shared/${f.replace('.', '\\.')}[0-9a-f]{12}\\.js" defer><\\/script>`), `${f}js is deferred`);
 }
 
 // ── The runtime boot is JSON, parseable, and can never close the <script> ─────────────────────────
@@ -116,7 +116,7 @@ assert.ok(withSummary.indexOf('</head>') < withSummary.indexOf('<noscript><secti
     const withIcon = shell.page({ name: 'OpenVibe.Email', service: 'mail', body: '' });
     const icons = withIcon.match(/<link rel="icon"[^>]*>/g) || [];
     assert.equal(icons.length, 1, 'one tab icon');
-    assert.match(icons[0], /type="image\/svg\+xml" data-ov-icon="[a-z0-9-]+" href="\/shared\/favicon\/[a-z0-9-]+\.svg\?v=[0-9a-f]+"/, "the mark at a served address a crawler can fetch (4.379.0)");
+    assert.match(icons[0], /type="image\/svg\+xml" data-ov-icon="[a-z0-9-]+" href="\/shared\/favicon\/[a-z0-9-]+\.[0-9a-f]{12}\.svg"/, "the mark at a served address a crawler can fetch (4.379.0)");
     assert.ok(!/['"<>]/.test(icons[0].slice(icons[0].indexOf('href="') + 6, -2)), 'the data URI is fully encoded');
     assert.ok(withIcon.indexOf(icons[0]) < withIcon.indexOf('</head>'), 'in the head');
     const own = shell.page({ name: 'X', service: 'mail', head: '<link rel="icon" href="/icon.svg">', body: '' });
