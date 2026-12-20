@@ -3,6 +3,7 @@
 const { parseHTML } = require('linkedom');
 const http = require('node:http');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const esc = s => String(s).replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
 const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '\\$1');
 // Markdown v2 (plan-agent-web item 02): the content signal every twin declares — header, frontmatter and
@@ -187,6 +188,9 @@ function answersItself(req, named) {
 
 // Search for agents (plan-agent-web item 04): the per-site /.well-known/search facade.
 const MAX_SEARCH_BODY_BYTES = 65536;
+// Captured decoded request bytes from a body parser mounted before this layer (Express strips padded JSON and
+// chunked/gzip framing hides the decoded length, so the raw decoded byte count is checked at the 64 KiB boundary).
+const SEARCH_RAW_BYTES = Symbol('ovSearchRawBodyBytes');
 const SEARCH_PICS_TWIN_PATH = /^\/(?:exif|content-policy|ai-training|terms|privacy|dmca|updates)?$/;
 // Paths that look like account, private or machine surfaces: a search hit there keeps its canonical URL.
 const SEARCH_PRIVATE_PATH = /^\/(?:account|accounts|settings|preferences|my|me|dashboard|profile\/edit|notifications?|messages?|inbox|dms?|saved|bookmarks|library|history|billing|wallet|subscriptions?|checkout|console|manage|studio|moderation|reports?|sessions?|tokens?|keys?|integrations?|private|drafts?|signout|logout)(?:\/|$)/i;
@@ -239,6 +243,26 @@ function searchResultPrivate(result) {
     return [result.document, result.doc].some((nested) => nested && typeof nested === 'object' && searchMarkersPrivate(nested));
 }
 
+/** Positive public proof carried by a result (or its nested document); absence of visibility is not proof. */
+function searchMarkersPublic(result) {
+    if (!result || typeof result !== 'object') return false;
+    const lower = (v) => String(v == null ? '' : v).trim().toLowerCase();
+    if (result.visibility != null) return lower(result.visibility) === 'public';
+    if (result.public === true || result.isPublic === true || result.is_public === true) return true;
+    if (result.indexable === true || result.isIndexable === true || result.is_indexable === true) return true;
+    if (result.access && typeof result.access === 'object') {
+        if (result.access.public === true) return true;
+        if (result.access.visibility != null && lower(result.access.visibility) === 'public') return true;
+    }
+    return false;
+}
+
+function searchResultPublic(result) {
+    if (searchMarkersPublic(result)) return true;
+    if (!result || typeof result !== 'object') return false;
+    return [result.document, result.doc].some((nested) => nested && typeof nested === 'object' && searchMarkersPublic(nested));
+}
+
 /** Whether a result URL is a public OpenVibe page with a Markdown twin; private hits, private paths, external URLs and Pics pictures are canonical. */
 function searchTwinKnown(url, result = null) {
     if (searchResultPrivate(result)) return false;
@@ -249,6 +273,13 @@ function searchTwinKnown(url, result = null) {
     if (!OURS.test(host)) return false;
     const path = u.pathname.replace(/\/+$/, '') || '/';
     if (NO_TWIN.test(path) || SIGN_IN.test(path) || SEARCH_PRIVATE_PATH.test(path)) return false;
+    // Real Search results (main and #501) omit visibility on authorized Network and vertical document hits, so a
+    // document/scope result only gets a .md link when it proves public or is a public web page; unknown stays canonical.
+    const scope = String(result && result.scope || '').trim().toLowerCase();
+    const kind = String(result && result.kind || '').trim().toLowerCase();
+    const searchDocument = Boolean(scope || kind === 'document'
+        || (result && (result.owner != null || result.type != null || result.id != null)));
+    if (searchDocument && !searchResultPublic(result) && scope !== 'web') return false;
     if (host === 'openvibe.pics' || host.endsWith('.openvibe.pics')) return SEARCH_PICS_TWIN_PATH.test(path);
     return true;
 }
@@ -285,13 +316,15 @@ function searchExplainNoteLine(notes) {
  * site has one, and its score when known) followed by the passage text and a separator. Never a generated answer; the
  * query is the only caller text echoed.
  */
-function searchMarkdown(q, results, answer = null) {
+function searchMarkdown(q, results, answer = null, context = {}) {
     const query = searchQueryText(q);
     const lines = [`# Search results for: "${query.replace(/"/g, '\\"')}"`, ''];
     const items = Array.isArray(results) ? results : [];
     const { rows, notes } = searchExplainNotes(answer);
     const ranRows = rows.filter((e) => e.ok === true);
     const ranScopes = [...new Set(ranRows.map((e) => String(e.scope || 'scope')))];
+    const ctx = context && typeof context === 'object' ? context : {};
+    const requestedScopes = Array.isArray(ctx.scopes) ? ctx.scopes.map((x) => String(x).trim()).filter(Boolean) : [];
     const emptyLines = () => {
         const hasNotes = notes.length > 0;
         const notesText = notes.map((n) => `${n.scope} ${n.reasons.join('; ')}`).join('; ');
@@ -303,8 +336,18 @@ function searchMarkdown(q, results, answer = null) {
             }
             return [`No results: ${notesText}.`, '', needsSignIn ? 'Sign in to search scopes that need a signed-in person.' : 'Try the network or web scopes.', ''];
         }
-        if (ranScopes.length && ranScopes.every((scope) => /^mine$/i.test(scope))) {
-            return ['No results: mine matched nothing.', '', ...(hasNotes ? [searchExplainNoteLine(notes), ''] : []), 'Try fewer or different words in your own signed-in material.', ''];
+        const mineRan = ranScopes.some((scope) => /^mine$/i.test(scope));
+        const mineRequested = requestedScopes.some((scope) => /^mine$/i.test(scope));
+        if (mineRan || (mineRequested && ctx.signedIn)) {
+            const shown = ranScopes.length ? [...new Set([...ranScopes, ...(mineRan ? [] : ['mine'])])]
+                : [...new Set(requestedScopes.length ? requestedScopes : ['mine'])];
+            if (shown.every((scope) => /^mine$/i.test(scope))) {
+                return ['No results: mine matched nothing.', '', ...(hasNotes ? [searchExplainNoteLine(notes), ''] : []), 'Try fewer or different words in your own signed-in material.', ''];
+            }
+            return [`No results: the searched scopes (${shown.join(', ')}) matched nothing.`, '',
+                ...(hasNotes ? [searchExplainNoteLine(notes), ''] : []),
+                ...(needsSignIn ? ['Sign in to search scopes that need a signed-in person.', ''] : []),
+                'Try fewer or different words, or search other scopes.', ''];
         }
         const out = ['No public passages matched this query.', ''];
         if (hasNotes) out.push(searchExplainNoteLine(notes), '');
@@ -338,10 +381,10 @@ function searchMarkdown(q, results, answer = null) {
 }
 
 function searchFields(obj, url) {
-    if (Object.prototype.hasOwnProperty.call(obj, 'q') && obj.q != null && typeof obj.q !== 'string') {
+    if (Object.prototype.hasOwnProperty.call(obj, 'q') && typeof obj.q !== 'string') {
         throw searchHttpError(400, 'QUERY JSON q must be a string');
     }
-    return { q: obj.q == null ? '' : obj.q, limit: obj.limit, site: obj.site, scopes: Array.isArray(obj.scopes) ? obj.scopes.join(',') : obj.scopes };
+    return { q: obj.q === undefined ? '' : obj.q, limit: obj.limit, site: obj.site, scopes: Array.isArray(obj.scopes) ? obj.scopes.join(',') : obj.scopes };
 }
 
 function searchQueryParams(url) {
@@ -356,10 +399,98 @@ function isSearchJsonType(contentType) {
     return mediaType === 'application/json' || /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+\+json$/.test(mediaType);
 }
 
+function decodeSearchEncoding(buffer, encodingHeader) {
+    const encodings = String(encodingHeader || '').split(',')
+        .map((part) => part.trim().toLowerCase())
+        .filter((part) => part && part !== 'identity');
+    let out = buffer;
+    for (let i = encodings.length - 1; i >= 0; i--) {
+        const encoding = encodings[i];
+        const opts = { maxOutputLength: MAX_SEARCH_BODY_BYTES + 1 };
+        if (encoding === 'gzip' || encoding === 'x-gzip') out = zlib.gunzipSync(out, opts);
+        else if (encoding === 'deflate') {
+            try { out = zlib.inflateSync(out, opts); } catch { out = zlib.inflateRawSync(out, opts); }
+        } else if (encoding === 'br') out = zlib.brotliDecompressSync(out, opts);
+        else throw Object.assign(new Error('unsupported content encoding'), { status: 400 });
+    }
+    return out;
+}
+
+/** Decoded byte length for a parser-captured body; a decompression over the cap reports max+1 (413 on read). */
+function decodedSearchBodyBytes(buffer, encodingHeader) {
+    try { return decodeSearchEncoding(buffer, encodingHeader).length; } catch { return MAX_SEARCH_BODY_BYTES + 1; }
+}
+
+/**
+ * Wrap body-parser layers mounted before the agent layer so QUERY requests still expose their decoded raw byte
+ * count (Express strips outer JSON whitespace and chunked/gzip framing hides the decoded length). The parallel data
+ * listener observes the same stream the parser reads and never pauses or consumes it; without a parser the facade
+ * reads the raw stream itself. Returns nothing; safe when there is no Express router.
+ */
+function wrapSearchBodyParsers(app) {
+    const stack = app && app._router && Array.isArray(app._router.stack) ? app._router.stack : null;
+    if (!stack) return;
+    for (const layer of stack) {
+        const original = layer && layer.handle;
+        if (typeof original !== 'function' || original._ovSearchBodyCapture) continue;
+        if (!['jsonParser', 'textParser', 'rawParser', 'urlencodedParser'].includes(original.name || '')) continue;
+        const wrapped = function searchBodyCapture(req, res, next) {
+            let pathname = '';
+            try { pathname = new URL(req.url, 'http://agent.invalid').pathname; } catch { /* not our path */ }
+            if (req.method !== 'QUERY' || pathname !== '/.well-known/search') return original(req, res, next);
+            if (req[SEARCH_RAW_BYTES] !== undefined) return original(req, res, next);
+            const chunks = [];
+            let ended = false;
+            let parserDone = false;
+            let returned = false;
+            const cleanup = () => {
+                req.removeListener('data', onData);
+                req.removeListener('end', onEnd);
+                req.removeListener('error', onError);
+            };
+            const onData = (chunk) => {
+                chunks.push(Buffer.isBuffer(chunk) ? Buffer.from(chunk) : Buffer.from(String(chunk)));
+            };
+            const finish = () => {
+                if (!parserDone || !ended) return;
+                cleanup();
+                req[SEARCH_RAW_BYTES] = decodedSearchBodyBytes(Buffer.concat(chunks), req.headers && req.headers['content-encoding']);
+                next();
+            };
+            const onEnd = () => { ended = true; finish(); };
+            const onError = () => { ended = true; cleanup(); if (parserDone) next(new Error('request body error')); };
+            req.on('data', onData);
+            req.once('end', onEnd);
+            req.once('error', onError);
+            original(req, res, (err) => {
+                if (err) {
+                    parserDone = true;
+                    cleanup();
+                    return next(err);
+                }
+                if (!returned && !ended) {
+                    // The parser skipped this content type synchronously without consuming the stream; let the next
+                    // parser (or the facade) read it from the start.
+                    cleanup();
+                    return next();
+                }
+                parserDone = true;
+                finish();
+            });
+            returned = true;
+        };
+        wrapped._ovSearchBodyCapture = true;
+        layer.handle = wrapped;
+    }
+}
+
 async function readSearchRequest(req, url) {
     if (req.method !== 'QUERY') return searchQueryParams(url);
-    // Express strips outer whitespace when it re-serializes a parsed JSON body, so the declared length is checked
-    // before trusting req.body (a padded JSON body over 64 KiB must still be refused).
+    // Express strips outer whitespace when it re-serializes a parsed JSON body, and chunked/gzip framing hides the
+    // decoded length: check the captured decoded byte count (from the parser wrapper), then the declared length and
+    // serialized object size before trusting req.body.
+    const captured = req[SEARCH_RAW_BYTES];
+    if (typeof captured === 'number' && captured > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
     const declaredLength = req.headers && req.headers['content-length'];
     if (declaredLength != null && String(declaredLength).trim() !== '') {
         const length = Number(String(declaredLength).trim());
@@ -397,10 +528,23 @@ async function readSearchRequest(req, url) {
             if (total > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
             chunks.push(buf);
         }
-        raw = Buffer.concat(chunks, total).toString('utf8');
+        let body = Buffer.concat(chunks, total);
+        const encoding = req.headers && req.headers['content-encoding'];
+        if (encoding && String(encoding).split(',').some((part) => part.trim() && part.trim().toLowerCase() !== 'identity')) {
+            try { body = decodeSearchEncoding(body, encoding); } catch (err) {
+                if (err && err.status === 400) throw searchHttpError(400, 'QUERY content encoding is not supported');
+                throw searchHttpError(413, 'search query body is too large');
+            }
+            if (body.length > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
+        }
+        raw = body.toString('utf8');
     }
-    if (!raw.trim()) return searchQueryParams(url);
-    if (isSearchJsonType(req.headers && req.headers['content-type'])) {
+    const jsonType = isSearchJsonType(req.headers && req.headers['content-type']);
+    if (!raw.trim()) {
+        if (jsonType) throw searchHttpError(400, 'QUERY JSON body is not valid JSON');
+        return searchQueryParams(url);
+    }
+    if (jsonType) {
         let parsed;
         try { parsed = JSON.parse(raw); } catch { throw searchHttpError(400, 'QUERY JSON body is not valid JSON'); }
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw searchHttpError(400, 'QUERY JSON body must be an object');
@@ -556,7 +700,7 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
     if (!answer || !Array.isArray(answer.results)) return markdown(503, '# Search is unavailable\n\nThe site index answered unexpectedly.\n', { retryAfter: 30 });
     let results = answer.results.filter((r) => r && typeof r === 'object' && typeof r.url === 'string' && r.url);
     if (site) results = results.filter((r) => searchHostMatches(resultHost(r), site));
-    return markdown(200, searchMarkdown(q, results.slice(0, limit), answer));
+    return markdown(200, searchMarkdown(q, results.slice(0, limit), answer, { scopes, signedIn: credential }));
 }
 
 /**
@@ -567,6 +711,7 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
  * this site's host; pass { crossSite: true } for Network/Search hosts or false to turn the route off).
  */
 function mount(app, { descriptor = {}, render, auto = true, search = null } = {}) {
+    wrapSearchBodyParsers(app);
     const manifest = agentManifest(descriptor, search === false ? { search: false } : {});
     const searchLimiter = createSearchLimiter();
     // Every twin ends with what an agent can do here and where to go next (4.462.0); `forAgents: false` leaves it off.

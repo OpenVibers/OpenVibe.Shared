@@ -7,6 +7,7 @@
 // (including HTTP-dates and zero) are preserved.
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const zlib = require('node:zlib');
 const express = require('express');
 const agent = require('../agent-layer');
 
@@ -71,6 +72,28 @@ const queryHttp = (base, path, body, headers = {}, chunks = null) => new Promise
     if (chunks) { for (const c of chunks) req.write(c); req.end(); }
     else if (body === undefined || body === null) req.end();
     else req.end(body);
+});
+
+const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = false } = {}) => new Promise((resolve, reject) => {
+    const u = new URL(path, base);
+    let payload = Buffer.isBuffer(body) ? body : Buffer.from(String(body), 'utf8');
+    const hs = { 'content-type': 'text/plain', ...headers };
+    if (gzip) { payload = zlib.gzipSync(payload); hs['content-encoding'] = 'gzip'; }
+    if (chunked) hs['transfer-encoding'] = 'chunked';
+    else hs['content-length'] = String(payload.length);
+    const req = http.request({ host: '127.0.0.1', port: u.port, path: u.pathname + u.search, method: 'QUERY', headers: hs }, (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => { text += c; });
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }));
+    });
+    req.on('error', reject);
+    if (chunked) {
+        const mid = Math.floor(payload.length / 2);
+        req.write(payload.subarray(0, mid));
+        req.write(payload.subarray(mid));
+        req.end();
+    } else req.end(payload);
 });
 
 (async () => {
@@ -263,6 +286,17 @@ const queryHttp = (base, path, body, headers = {}, chunks = null) => new Promise
             assert.equal(emptyText.status, 200);
             assert.match(emptyText.text, /No query was given/);
             assert.equal(calls.length, 0, 'empty/whitespace text bodies never call Search');
+            assert.equal((await queryHttp(raw.base, '/.well-known/search', '   ', { 'content-type': 'application/json' })).status, 400, 'whitespace-only declared JSON is refused');
+            assert.equal((await queryHttp(raw.base, '/.well-known/search', '{"q":null}', { 'content-type': 'application/json' })).status, 400, 'JSON q:null is refused');
+            assert.equal((await queryRaw(raw.base, '/.well-known/search', '{"q":null}', { headers: { 'content-type': 'application/json' } })).status, 400, 'raw q:null is refused');
+            const rawExactGzip = await queryRaw(raw.base, '/.well-known/search', ' '.repeat(65536 - 1) + 'g', { headers: { 'content-type': 'text/plain' }, gzip: true });
+            assert.equal(rawExactGzip.status, 200, 'gzip-decoded 65536 bytes accepted on the raw stream path');
+            const rawOverGzip = await queryRaw(raw.base, '/.well-known/search', ' '.repeat(65536) + 'g', { headers: { 'content-type': 'text/plain' }, gzip: true });
+            assert.equal(rawOverGzip.status, 413, 'gzip-decoded 65537 bytes refused on the raw stream path');
+            const rawChunkedExact = await queryRaw(raw.base, '/.well-known/search', ' '.repeat(65535) + 'c', { headers: { 'content-type': 'text/plain' }, chunked: true });
+            assert.equal(rawChunkedExact.status, 200, 'chunked 65536 bytes accepted');
+            const rawChunkedOver = await queryRaw(raw.base, '/.well-known/search', ' '.repeat(65536) + 'c', { headers: { 'content-type': 'text/plain' }, chunked: true });
+            assert.equal(rawChunkedOver.status, 413, 'chunked 65537 bytes refused');
         } finally { await stopApp(raw.server); }
 
         // Parsed req.body from express.json: arrays/primitives/numeric q refused, and padded JSON over 64 KiB
@@ -299,6 +333,22 @@ const queryHttp = (base, path, body, headers = {}, chunks = null) => new Promise
             });
             assert.equal(overPaddedRes.status, 413, '65537-byte whitespace-padded JSON is refused before trusting req.body');
             assert.equal(calls.length, callsBeforePadded413);
+            // Chunked and gzip framing hide the decoded length from Content-Length; the captured decoded byte count
+            // still enforces the exact 65,536/65,537 boundary through express.json.
+            calls = [];
+            const chunkedExact = await queryRaw(json.base, '/.well-known/search', paddedJson, { headers: { 'content-type': 'application/json' }, chunked: true });
+            assert.equal(chunkedExact.status, 200, '65536 decoded chunked JSON is accepted');
+            assert.equal(new URL(calls[0].url).searchParams.get('q'), 'x');
+            const chunkedOver = await queryRaw(json.base, '/.well-known/search', overPadded, { headers: { 'content-type': 'application/json' }, chunked: true });
+            assert.equal(chunkedOver.status, 413, '65537 decoded chunked JSON is refused');
+            calls = [];
+            const gzipExact = await queryRaw(json.base, '/.well-known/search', paddedJson, { headers: { 'content-type': 'application/json' }, gzip: true });
+            assert.equal(gzipExact.status, 200, '65536 decoded gzip JSON is accepted');
+            assert.equal(new URL(calls[0].url).searchParams.get('q'), 'x');
+            const gzipOver = await queryRaw(json.base, '/.well-known/search', overPadded, { headers: { 'content-type': 'application/json' }, gzip: true });
+            assert.equal(gzipOver.status, 413, '65537 decoded gzip JSON is refused');
+            assert.equal((await queryHttp(json.base, '/.well-known/search', '{"q":null}', { 'content-type': 'application/json' })).status, 400, 'parsed JSON q:null is refused');
+            assert.equal((await queryHttp(json.base, '/.well-known/search', '   ', { 'content-type': 'application/json' })).status, 400, 'whitespace-only JSON behind express.json is refused');
         } finally { await stopApp(json.server); }
 
         // Parsed string/Buffer bodies (a text parser or middleware) also keep exact byte bounds and declared JSON.
@@ -346,14 +396,20 @@ const queryHttp = (base, path, body, headers = {}, chunks = null) => new Promise
         // Private/authorized hits and private-looking paths keep canonical URLs; public hits still twin.
         const publicMarkers = agent.searchMarkdown('q', [
             { title: 'Public vis', url: 'https://openvibe.wiki/p/public-vis', snippet: 'ok', visibility: 'public' },
-            { title: 'Public scope', url: 'https://openvibe.blog/p/public-scope', snippet: 'ok', scope: 'network' },
+            { title: 'Public network', url: 'https://openvibe.blog/p/public-network', snippet: 'ok', scope: 'network', visibility: 'public' },
+            { title: 'Public web', url: 'https://openvibe.wiki/p/public-web', snippet: 'ok', scope: 'web' },
             { title: 'Pics legal', url: 'https://openvibe.pics/terms', snippet: 'ok' },
         ]);
         assert.ok(publicMarkers.includes('## https://openvibe.wiki/p/public-vis.md\n'));
-        assert.ok(publicMarkers.includes('## https://openvibe.blog/p/public-scope.md\n'));
+        assert.ok(publicMarkers.includes('## https://openvibe.blog/p/public-network.md\n'));
+        assert.ok(publicMarkers.includes('## https://openvibe.wiki/p/public-web.md\n'));
         assert.ok(publicMarkers.includes('## https://openvibe.pics/terms.md\n'));
         const privateCases = [
             ['mine scope', { scope: 'mine' }, 'https://openvibe.wiki/p/secret'],
+            ['network hit without visibility', { scope: 'network', kind: 'document', owner: 'wiki', type: 'article', id: 'p1' }, 'https://openvibe.wiki/p/private-network'],
+            ['vertical hit without visibility', { scope: 'video', kind: 'document', owner: 'live', type: 'vod', id: 'v1' }, 'https://openvibe.live/v/private-vertical'],
+            ['news hit without visibility', { scope: 'news', kind: 'document' }, 'https://openvibe.news/p/private-news'],
+            ['document without visibility', { kind: 'document' }, 'https://openvibe.blog/p/private-doc'],
             ['private visibility', { visibility: 'private' }, 'https://openvibe.blog/p/vis'],
             ['unlisted visibility', { visibility: 'unlisted' }, 'https://openvibe.blog/p/unlisted'],
             ['private flag', { private: true }, 'https://openvibe.blog/p/private'],
@@ -391,6 +447,13 @@ const queryHttp = (base, path, body, headers = {}, chunks = null) => new Promise
         assert.match(signedInMineEmpty, /mine matched nothing/i);
         assert.ok(!signedInMineEmpty.includes('No public passages matched this query.'));
         assert.ok(!signedInMineEmpty.includes('only public, published pages are searchable'));
+        const signedInNetworkMineEmpty = agent.searchMarkdown('q', [], { results: [], route: { explain: [
+            { scope: 'network', step: 'index', ok: true, count: 0 },
+            { scope: 'mine', step: 'index', ok: true, count: 0 },
+        ] } }, { scopes: ['network', 'mine'], signedIn: true });
+        assert.match(signedInNetworkMineEmpty, /the searched scopes \(network, mine\) matched nothing/i);
+        assert.ok(!signedInNetworkMineEmpty.includes('No public passages matched this query.'));
+        assert.ok(!signedInNetworkMineEmpty.includes('only public, published pages are searchable'));
         const mixedEmpty = agent.searchMarkdown('q', [], { results: [], route: { explain: [
             { scope: 'network', step: 'index', ok: true, count: 0 },
             { scope: 'mine', step: 'index', ok: false, count: 0, skipped: 'needs a signed-in person' },
@@ -438,6 +501,30 @@ const queryHttp = (base, path, body, headers = {}, chunks = null) => new Promise
             assert.match(httpSignedInMine, /mine matched nothing/i);
             assert.ok(!httpSignedInMine.includes('No public passages matched this query.'));
             assert.ok(!httpSignedInMine.includes('only public, published pages are searchable'));
+            setAnswer({ results: [], route: { explain: [
+                { scope: 'network', step: 'index', ok: true, count: 0 },
+                { scope: 'mine', step: 'index', ok: true, count: 0 },
+            ] } });
+            const httpSignedInNetworkMine = await (await fetch(`${feature.base}/.well-known/search?q=none&scopes=network,mine`, { headers: { authorization: 'Bearer person-token' } })).text();
+            assert.match(httpSignedInNetworkMine, /the searched scopes \(network, mine\) matched nothing/i);
+            assert.ok(!httpSignedInNetworkMine.includes('No public passages matched this query.'));
+            assert.ok(!httpSignedInNetworkMine.includes('only public, published pages are searchable'));
+
+            setAnswer({
+                results: [
+                    { title: 'Private Network hit', url: 'https://openvibe.blog/p/private-network', snippet: 'Private wiki.', score: 0.9, site: 'openvibe.blog', scope: 'network', kind: 'document', owner: 'wiki', type: 'article', id: 'p1' },
+                    { title: 'Private vertical hit', url: 'https://openvibe.blog/v/private-vod', snippet: 'Private video.', score: 0.8, site: 'openvibe.blog', scope: 'video', kind: 'document', owner: 'media-hub', type: 'video', id: 'v1' },
+                    { title: 'Private mine hit', url: 'https://openvibe.blog/p/private-mine', snippet: 'Private mine.', score: 0.7, site: 'openvibe.blog', scope: 'mine' },
+                ],
+                route: { explain: [{ scope: 'network', step: 'index', ok: true, count: 1 }, { scope: 'mine', step: 'index', ok: true, count: 1 }] },
+            });
+            const httpUnknownPrivate = await (await fetch(`${feature.base}/.well-known/search?q=hit&scopes=network,mine`, { headers: { authorization: 'Bearer person-token' } })).text();
+            assert.ok(httpUnknownPrivate.includes('## https://openvibe.blog/p/private-network (score: 0.90)\n'), 'Network hit without visibility keeps canonical URL');
+            assert.ok(!httpUnknownPrivate.includes('private-network.md'));
+            assert.ok(httpUnknownPrivate.includes('## https://openvibe.blog/v/private-vod (score: 0.80)\n'), 'vertical hit without visibility keeps canonical URL');
+            assert.ok(!httpUnknownPrivate.includes('private-vod.md'));
+            assert.ok(httpUnknownPrivate.includes('## https://openvibe.blog/p/private-mine (score: 0.70)\n'));
+            assert.ok(!httpUnknownPrivate.includes('private-mine.md'));
 
             setAnswer({
                 results: [
