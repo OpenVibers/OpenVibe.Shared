@@ -282,5 +282,128 @@
     register('mp4', videoTech('mp4'));
     register('hls', videoTech('hls'));
 
+    // Built-in WHEP (WebRTC HTTP Egress Protocol): a direct https offer is answered by one SDP POST to the resource,
+    // with the video element attached to the received tracks; DELETE releases the resource when the offer stops.
+    function whepTech() {
+        return {
+            canPlay: (o, env) => (o.delivery === undefined || o.delivery === 'direct') && /^https:\/\//.test(o.url) && !!(env && env.webrtc),
+            play: (box, o, { signal }) => new Promise((resolve, reject) => {
+                const doc = box && box.ownerDocument;
+                const win = doc && doc.defaultView;
+                const PC = win && (win.RTCPeerConnection || win.webkitRTCPeerConnection);
+                const fetchImpl = win && win.fetch || (root && root.fetch);
+                if (!doc || typeof PC !== 'function' || typeof fetchImpl !== 'function') {
+                    reject(new Error('whep is unavailable in this page'));
+                    return;
+                }
+                let v = null, pc = null, resourceUrl = null, started = false, failed = false, closed = false, mediaStream = null;
+                const listeners = new Set();
+                function cleanup(removeResource = true) {
+                    if (closed) return;
+                    closed = true;
+                    signal.removeEventListener('abort', cancel);
+                    listeners.clear();
+                    if (v) {
+                        v.removeEventListener('loadeddata', ready);
+                        v.removeEventListener('error', fail);
+                        try { v.srcObject = null; } catch { /* */ }
+                        v.removeAttribute('src');
+                        try { v.load(); } catch { /* */ }
+                        v.remove();
+                    }
+                    try { if (pc) pc.close(); } catch { /* */ }
+                    const resource = resourceUrl;
+                    resourceUrl = null;
+                    if (removeResource && resource) {
+                        try { Promise.resolve(fetchImpl(resource, { method: 'DELETE', credentials: 'omit' })).catch(() => {}); } catch { /* */ }
+                    }
+                }
+                function cancel() {
+                    cleanup(true);
+                    if (!started) reject(new Error('whep opening cancelled'));
+                }
+                function fail() {
+                    if (closed) return;
+                    failed = true;
+                    const notify = [...listeners];
+                    cleanup(true);
+                    if (!started) reject(new Error('whep could not start'));
+                    else for (const fn of notify) fn();
+                }
+                function ready() {
+                    if (closed || started) return;
+                    started = true;
+                    resolve({
+                        element: v, capabilities: { seek: false, volume: true, clock: 'media' }, stop: () => cleanup(true),
+                        on(event, fn) {
+                            if (event !== 'failed') return;
+                            if (failed) fn();
+                            else if (!closed) listeners.add(fn);
+                            return () => listeners.delete(fn);
+                        },
+                    });
+                }
+                if (signal.aborted) { reject(new Error('whep opening cancelled')); return; }
+                signal.addEventListener('abort', cancel, { once: true });
+                (async () => {
+                    try {
+                        v = doc.createElement('video');
+                        v.playsInline = true; v.autoplay = true; v.muted = true; v.controls = false;
+                        v.addEventListener('loadeddata', ready, { once: true });
+                        v.addEventListener('error', fail);
+                        box.appendChild(v);
+                        pc = new PC({ bundlePolicy: 'max-bundle' });
+                        if (typeof pc.addTransceiver === 'function') {
+                            pc.addTransceiver('video', { direction: 'recvonly' });
+                            pc.addTransceiver('audio', { direction: 'recvonly' });
+                        }
+                        pc.ontrack = (ev) => {
+                            if (closed || !v) return;
+                            let stream = ev && ev.streams && ev.streams[0];
+                            if (!stream && ev && ev.track && win && typeof win.MediaStream === 'function') {
+                                if (!mediaStream) mediaStream = new win.MediaStream();
+                                mediaStream.addTrack(ev.track);
+                                stream = mediaStream;
+                            }
+                            if (stream) { try { v.srcObject = stream; } catch { /* */ } }
+                        };
+                        pc.onconnectionstatechange = () => {
+                            const state = pc && pc.connectionState;
+                            if (state === 'failed' || state === 'closed') fail();
+                        };
+                        const offer = await pc.createOffer();
+                        if (closed) return;
+                        await pc.setLocalDescription(offer);
+                        if (closed) return;
+                        const local = pc.localDescription || offer;
+                        const res = await fetchImpl(o.url, {
+                            method: 'POST', credentials: 'omit', signal,
+                            headers: { Accept: 'application/sdp', 'Content-Type': 'application/sdp' },
+                            body: String(local && local.sdp || ''),
+                        });
+                        if (closed) return;
+                        if (!res || !res.ok) throw new Error(`whep answered ${res && res.status}`);
+                        const location = res.headers && typeof res.headers.get === 'function' ? res.headers.get('location') : null;
+                        if (location) {
+                            try {
+                                const u = new URL(location, o.url);
+                                if (u.protocol === 'https:') resourceUrl = u.href;
+                            } catch { /* without a usable Location the offer URL itself is the resource */ }
+                        }
+                        const answer = await res.text();
+                        if (closed) return;
+                        if (!answer || !/^v=0/.test(answer.trim())) throw new Error('whep returned no SDP answer');
+                        await pc.setRemoteDescription({ type: 'answer', sdp: answer });
+                    } catch (err) {
+                        if (closed) return;
+                        if (!started) { cleanup(true); reject(err || new Error('whep could not start')); }
+                        else fail();
+                    }
+                })();
+            }),
+        };
+    }
+    register('whep', whepTech());
+
     return { register, techs, pick, play, deviceEnv, _reset: () => failedHere.clear() };
 });
