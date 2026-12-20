@@ -222,5 +222,20 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     await OpenVibeUserCard.show('Example', 5, 6, { subject: S2 }).catch(() => {});
     assert.ok(urls.some((u) => u.endsWith('/api/users/' + S2 + '/card')), 'the fallback reads by subject: ' + urls.join(', '));
     globalThis.fetch = realFetch;
+    // Review 5 of #904: one card slot for the page. A new card closes whatever held it (any path) ...
+    globalThis.OVUser = OVUser;
+    let oldClosed = false;
+    globalThis.OVUserCardSlot = { seq: 1, close: () => { oldClosed = true; } };
+    const c5 = await OVUser.show('Example', name, { fetchImpl });
+    assert.ok(oldClosed, 'the new card closed the card that held the slot');
+    assert.strictEqual(globalThis.OVUserCardSlot && globalThis.OVUserCardSlot.close, c5, 'and holds it now');
+    c5();
+    assert.strictEqual(globalThis.OVUserCardSlot, null, 'closing gives the slot back');
+    // ... and a classic fallback whose lookup finishes after a newer open paints nothing.
+    globalThis.OVUser = { show: async () => null, register: () => () => {} };
+    globalThis.fetch = async () => { globalThis.OVUserOpenSeq = (globalThis.OVUserOpenSeq || 0) + 1; return { ok: true, json: async () => ({ ok: true, user: { id: 7, username: 'Late', subject_id: S2 } }) }; };
+    OpenVibeUserCard.clearCache();
+    await OpenVibeUserCard.show(7, 5, 6);
+    assert.strictEqual(document.querySelector('.openvibe-usercard'), null, 'a stale classic card is never painted over a newer open');
     console.log('person card: one card on every site (site items, where, the one window, the old API bridged)');
 })().catch((err) => { console.error(err); process.exit(1); });

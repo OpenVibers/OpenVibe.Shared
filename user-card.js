@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': 'ea3c75632253' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '723e7b94fd20' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -121,8 +121,7 @@
     // Review 4 of #904: the click takes the page's open number at once (ov-user.js shares it), so a lookup that resolves
     // after a newer card opened by any path opens nothing.
     const takeOpen = () => (root.OVUserOpenSeq = (Number(root.OVUserOpenSeq) || 0) + 1);
-    async function openOne(userId, at, ticket, where, subject) {
-        const mark = takeOpen();
+    async function openOne(userId, at, ticket, where, subject, mark) {
         const person = await personFor(keyOf(userId)).catch(() => null);
         // Review of #904: the subject a site rendered on the name (data-ov-subject) binds the card to that person, so a
         // handle that changed owner never opens someone else's card.
@@ -278,6 +277,16 @@
             _cardEl.overlay.remove();
             _cardEl = null;
         }
+        if (root.OVUserCardSlot && root.OVUserCardSlot.close === closeCard) root.OVUserCardSlot = null;
+    }
+    // Review 5 of #904: the classic card is painted only by the newest open, and takes the page's one card slot (closing
+    // a newer-looking modern card or dialog that is no longer the newest is the slot owner's job, never a late paint).
+    function paintClassic(data, x, y, mark) {
+        if (mark !== root.OVUserOpenSeq) return;
+        const prev = root.OVUserCardSlot;
+        if (prev && prev.close !== closeCard) { root.OVUserCardSlot = null; try { prev.close(); } catch { /* already gone */ } }
+        renderCard(data, x, y);
+        root.OVUserCardSlot = { seq: mark, close: closeCard };
     }
 
     // ── Public API ───────────────────────────────────────────
@@ -293,19 +302,19 @@
             el.style.cursor = 'pointer';
             el.addEventListener('contextmenu', async e => {
                 e.preventDefault();
-                const ticket = ++_generation, subject = subjectFor(userId, el);
-                if (await openOne(userId, el, ticket, undefined, subject)) return;
+                const ticket = ++_generation, subject = subjectFor(userId, el), mark = takeOpen();
+                if (await openOne(userId, el, ticket, undefined, subject, mark)) return;
                 const data = await fetchUser(subject || keyOf(userId));
-                if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
+                if (data && ticket === _generation) paintClassic(data, e.clientX, e.clientY, mark);
             });
             // Also support click on mobile
             el.addEventListener('click', async e => {
                 if (e.ctrlKey || e.metaKey) {
                     e.preventDefault();
-                    const ticket = ++_generation, subject = subjectFor(userId, el);
-                    if (await openOne(userId, el, ticket, undefined, subject)) return;
+                    const ticket = ++_generation, subject = subjectFor(userId, el), mark = takeOpen();
+                    if (await openOne(userId, el, ticket, undefined, subject, mark)) return;
                     const data = await fetchUser(subject || keyOf(userId));
-                    if (data && ticket === _generation) renderCard(data, e.clientX, e.clientY);
+                    if (data && ticket === _generation) paintClassic(data, e.clientX, e.clientY, mark);
                 }
             });
         },
@@ -317,16 +326,22 @@
             const anchor = x && x.nodeType === 1 ? x : { x: Number(x) || 0, y: Number(y) || 0 };
             const opts = (anchor.nodeType === 1 ? y : more) || {};
             const where = typeof opts.where === 'string' ? opts.where : undefined;
-            const subject = subjectFor(userId, anchor, opts);
-            if (await openOne(userId, anchor, ticket, where, subject)) return;
+            const subject = subjectFor(userId, anchor, opts), mark = takeOpen();
+            if (await openOne(userId, anchor, ticket, where, subject, mark)) return;
             const data = await fetchUser(subject || keyOf(userId));
             if (data && ticket === _generation) {
                 const box = anchor.nodeType === 1 ? anchor.getBoundingClientRect() : null;
-                renderCard(data, box ? box.left : anchor.x, box ? box.bottom + 6 : anchor.y);
+                paintClassic(data, box ? box.left : anchor.x, box ? box.bottom + 6 : anchor.y, mark);
             }
         },
 
-        close() { _generation++; if (_bridgeClose) { const c = _bridgeClose; _bridgeClose = null; c(); } closeCard(); },
+        close() {
+            _generation++;
+            if (_bridgeClose) { const c = _bridgeClose; _bridgeClose = null; c(); }
+            closeCard();
+            const slot = root.OVUserCardSlot;   // whatever path holds the one card slot (review 5 of #904)
+            if (slot) { root.OVUserCardSlot = null; try { slot.close(); } catch { /* already gone */ } }
+        },
         clearCache() { _generation++; _cache.clear(); },
 
         /** Apply name effect CSS class to an element. */

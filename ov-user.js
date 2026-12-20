@@ -62,6 +62,17 @@
     // Review 4 of #904: one open counter for the page, shared with user-card.js (which counts a click before this file may
     // have loaded): whatever opened last wins, and an older open that resolves late opens nothing.
     const nextOpen = () => (root.OVUserOpenSeq = (Number(root.OVUserOpenSeq) || 0) + 1);
+    // Review 5 of #904 ("one latest-open token and one cleanup owner"): one card slot for the page, whatever paints the
+    // card (this file's window or dialog, user-card.js's classic card). A path takes it only with the newest open number
+    // and closes whatever held it; its own close gives it back.
+    const takeSlot = (seq, close) => {
+        if (seq !== root.OVUserOpenSeq) return false;
+        const prev = root.OVUserCardSlot;
+        root.OVUserCardSlot = { seq, close };
+        if (prev && prev.close !== close) { try { prev.close(); } catch { /* already gone */ } }
+        return true;
+    };
+    const giveSlot = (close) => { if (root.OVUserCardSlot && root.OVUserCardSlot.close === close) root.OVUserCardSlot = null; };
     // Review 3 of #904: the account a site rendered on (or around) a name, so every open path binds the card to it.
     const renderedSubject = (el) => { if (!el || el.nodeType !== 1 || typeof el.getAttribute !== 'function') return null; const v = el.getAttribute('data-ov-subject') || (el.closest && el.closest('[data-ov-subject]') ? el.closest('[data-ov-subject]').getAttribute('data-ov-subject') : null); return v && SUBJECT_RE.test(v) ? v : null; };
     // 4.476.0 (the owner, 12-19, on Chat's clipped name pop: "the same universal shared menu across all sites … lets you DM
@@ -345,22 +356,21 @@
                 const ticket = nextOpen();
                 needWindow().then((W) => {
                     if (disposed || ticket !== root.OVUserOpenSeq) return;
-                    if (!W) { openDialog(username, trigger); return; }
+                    if (!W) { openDialog(username, trigger, ticket); return; }
                     const host = element(doc, 'div');
                     const mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
                     let win = null;
-                    const cleanup = () => { mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; if (shown === cleanup) shown = null; };
-                    // review 3 of #904: one card at a time across bind() and show()
-                    if (shown && shown !== cleanup) shown();
-                    shown = cleanup;
+                    let gone = false;
+                    const cleanup = () => { if (gone) return; gone = true; mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; giveSlot(cleanup); };
+                    if (!takeSlot(ticket, cleanup)) { gone = true; mounted.destroy(); return; }
                     close = cleanup;
                     win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; mounted.destroy(); if (close === cleanup) close = null; } });
                 });
                 return true;
             }
-            return openDialog(username, trigger);
+            return openDialog(username, trigger, nextOpen());
         }
-        function openDialog(username, trigger) {
+        function openDialog(username, trigger, seq) {
             const dialog = element(doc, 'dialog');
             if (typeof dialog.showModal !== 'function') return false;
             dialog.setAttribute('aria-label', `User @${username}`);
@@ -368,10 +378,16 @@
             const host = element(doc, 'div');
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
             const mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+            let gone = false;
             const cleanup = () => {
+                if (gone) return;
+                gone = true;
                 mounted.destroy(); dialog.remove(); trigger.focus?.();
                 if (close === cleanup) close = null;
+                giveSlot(cleanup);
             };
+            // review 5 of #904: the fallback dialog holds the one slot too, so the next open of any kind closes it
+            if (!takeSlot(seq, cleanup)) { gone = true; mounted.destroy(); dialog.remove(); return false; }
             close = cleanup;
             dismiss.addEventListener('click', cleanup);
             dialog.addEventListener('cancel', cleanup);
@@ -411,14 +427,12 @@
     // 4.476.0: open the card from code (user-card.js's bridge, a site's own name menu): beside an element, or at a point
     // (a right-click), in the one window (a panel beside it on a computer, a sheet on a phone: never cut off by a frame or
     // a scrolling box). Resolves to a close function, or null when the window could not load (the caller falls back).
-    let shown = null;
     function show(username, at, options = {}) {
         const name = usernameOf(username);
         if (!name || typeof document === 'undefined') return Promise.resolve(null);
         // the bridge passes the number it took at the click; anything opened since then wins
         if (options.openSeq != null && options.openSeq !== root.OVUserOpenSeq) return Promise.resolve(() => {});
         const ticket = options.openSeq != null ? options.openSeq : nextOpen();
-        if (shown) shown();
         const doc = document;
         let from = at && at.nodeType === 1 ? at : null, pin = null;
         if (!from && at && Number.isFinite(at.x) && Number.isFinite(at.y)) {
@@ -438,10 +452,10 @@
                 if (mounted) mounted.destroy();
                 if (pin) pin.remove();
                 if (win) { const w = win; win = null; w.close(); }
-                if (shown === cleanup) shown = null;
+                giveSlot(cleanup);
             };
+            if (!takeSlot(ticket, cleanup)) { done = true; if (pin) pin.remove(); return () => {}; }
             mounted = card(host, { ...options, username: name, subject_id: options.subject_id ?? renderedSubject(at), onDone: cleanup });
-            shown = cleanup;
             win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${name}`, body: host, from, onClose: () => { win = null; cleanup(); } });
             return cleanup;
         });
