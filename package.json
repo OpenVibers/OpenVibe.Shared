@@ -104,6 +104,7 @@
     "./ov-share": "./ov-share.js",
     "./ov-terms": "./ov-terms-server.js",
     "./ov-scroll": "./ov-scroll.js",
+    "./ov-view-switch": "./ov-view-switch.js",
     "./ov-chat-embed": "./ov-chat-embed.js",
     "./ov-compat": "./ov-compat.js",
     "./ov-upload": "./ov-upload.js",
