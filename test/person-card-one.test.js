@@ -168,6 +168,24 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.ok(got && got.subject_id === SUBJ, 'onOpen carries the ancestor\'s subject');
     unbind3();
 
+    // Review 6 of #904: close() cancels an open still on its way, and the window's own X gives the slot back.
+    const before6 = opened.length;
+    const pending6 = OVUser.show('Example', name, { fetchImpl });
+    OVUser.close();
+    assert.strictEqual(typeof (await pending6), 'function', 'the cancelled open resolves to nothing to close');
+    assert.strictEqual(opened.length, before6, 'and opened no window');
+    const scope6 = document.createElement('div');
+    const n6 = document.createElement('span'); n6.setAttribute('data-ov-user', 'Example'); scope6.appendChild(n6); document.body.appendChild(scope6);
+    const unbind6 = OVUser.bind(scope6, { fetchImpl });
+    n6.dispatchEvent(new window.Event('click', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 20));
+    const win6 = opened.filter((o) => o && o.id === 'ov-user-card').pop();
+    assert.ok(win6 && globalThis.OVUserCardSlot, 'the delegated card holds the slot');
+    win6.onClose();
+    assert.strictEqual(globalThis.OVUserCardSlot, null, "the window's X gives the slot back");
+    unbind6();
+    opened.length = 0;
+
     // The old API opens the one card.
     const shows = [];
     globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };

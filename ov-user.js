@@ -349,6 +349,8 @@
         bindings.get(scope)?.();
         const doc = scope.ownerDocument || scope;
         let close = null, disposed = false;
+        // review 6 of #904: where no card can open (no window, no dialog support), the click still goes where its link goes
+        const follow = (trigger) => { try { const a = trigger && trigger.closest && trigger.closest('a[href]'); if (a && a.href && !disposed) (root.location || {}).assign?.(a.href); } catch { /* nowhere to go */ } };
         function open(username, trigger) {
             close?.();
             if (root.OVWindow || selfSrc) {
@@ -356,15 +358,18 @@
                 const ticket = nextOpen();
                 needWindow().then((W) => {
                     if (disposed || ticket !== root.OVUserOpenSeq) return;
-                    if (!W) { openDialog(username, trigger, ticket); return; }
+                    if (!W) { if (!openDialog(username, trigger, ticket)) follow(trigger); return; }
                     const host = element(doc, 'div');
-                    const mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
-                    let win = null;
-                    let gone = false;
-                    const cleanup = () => { if (gone) return; gone = true; mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; giveSlot(cleanup); };
-                    if (!takeSlot(ticket, cleanup)) { gone = true; mounted.destroy(); return; }
+                    let win = null, gone = false, mounted = null;
+                    const cleanup = () => { if (gone) return; gone = true; if (mounted) mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; giveSlot(cleanup); };
+                    if (!takeSlot(ticket, cleanup)) { gone = true; return; }
                     close = cleanup;
-                    win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; mounted.destroy(); if (close === cleanup) close = null; } });
+                    // review 6 of #904: the window's own X runs the same cleanup (the slot is given back), and a card or window
+                    // that fails to build leaves nothing behind but the profile link
+                    try {
+                        mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                        win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; cleanup(); } });
+                    } catch { cleanup(); follow(trigger); }
                 });
                 return true;
             }
@@ -460,5 +465,12 @@
             return cleanup;
         });
     }
-    return { card, bind, show, register };
+    // Review 6 of #904: closing cancels opens still on their way (lookups, the window script, focus restoration): it takes a
+    // new open number, so they resolve to nothing, and closes whatever holds the slot.
+    function close() {
+        nextOpen();
+        const slot = root.OVUserCardSlot;
+        if (slot) { root.OVUserCardSlot = null; try { slot.close(); } catch { /* already gone */ } }
+    }
+    return { card, bind, show, register, close };
 });

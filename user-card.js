@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '723e7b94fd20' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '50dbb7b22846' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -229,9 +229,15 @@
         `;
 
         // Position
+        // Review 6 of #904: the classic card (only when the one card cannot load) fits the window it is in, a 260 px chat
+        // frame included: as wide as fits, clamped inside, and scrolling when taller than the window.
         const vw = window.innerWidth, vh = window.innerHeight;
-        card.style.left = Math.min(x, vw - 320) + 'px';
-        card.style.top = Math.min(y, vh - 400) + 'px';
+        const w = Math.max(200, Math.min(300, vw - 16));
+        card.style.width = w + 'px';
+        card.style.maxHeight = Math.max(160, vh - 16) + 'px';
+        card.style.overflowY = 'auto';
+        card.style.left = Math.max(8, Math.min(x, vw - w - 8)) + 'px';
+        card.style.top = Math.max(8, Math.min(y, vh - 408)) + 'px';
 
         // Overlay to close on click-outside
         const overlay = document.createElement('div');
@@ -242,6 +248,8 @@
         document.body.appendChild(overlay);
         document.body.appendChild(card);
         _cardEl = { card, overlay };
+        // measured: lift a card that runs off the bottom so all of it is in view
+        try { const r = card.getBoundingClientRect(); if (r.bottom > vh - 8) card.style.top = Math.max(8, vh - 8 - r.height) + 'px'; } catch { /* no layout */ }
         // §Z.3: the name in the card wears its effect, hat and badge.
         wearNames(card);
 
@@ -337,6 +345,7 @@
 
         close() {
             _generation++;
+            takeOpen();   // review 6 of #904: anything still on its way opens nothing
             if (_bridgeClose) { const c = _bridgeClose; _bridgeClose = null; c(); }
             closeCard();
             const slot = root.OVUserCardSlot;   // whatever path holds the one card slot (review 5 of #904)
