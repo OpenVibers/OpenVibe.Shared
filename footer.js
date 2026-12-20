@@ -599,14 +599,15 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-who-guests a,.ovf-who-guests li>span{display:inline-flex;align-items:baseline;gap:6px;min-height:36px;box-sizing:border-box;padding:7px 12px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);text-decoration:none;font-size:13px}
 .ovf-who-guests b{font-variant-numeric:tabular-nums}.ovf-who-guests small{color:var(--text-muted,#8793a3);font-size:12px}
 .ovf-who-guests a:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent)}
-.ovf-who-list{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;animation:ovf-list .3s cubic-bezier(.2,.9,.3,1.1) both}
+.ovf-who-list{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;min-width:0;max-width:100%;animation:ovf-list .3s cubic-bezier(.2,.9,.3,1.1) both}
+.ovf-who-list li{max-width:100%;min-width:0}
 @keyframes ovf-list{from{opacity:0;transform:translateY(calc(-6px*var(--ov-move,1)))}}
 .ovf-who-list a{display:inline-flex;align-items:center;gap:7px;min-height:36px;max-width:100%;min-width:0;box-sizing:border-box;padding:3px 12px 3px 4px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);transition:background-color .15s,transform .12s}
-.ovf-who-list a>span{flex:none;max-width:55vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovf-who-list a>span{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ovf-who-list a:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent);color:var(--text-primary,#f1f4fb)}
 .ovf-who-list a:active{transform:scale(.96)}
 .ovf-who-list img,.ovf-who-list i{flex:none;width:26px;height:26px;border-radius:50%;object-fit:cover}
-.ovf-who-list small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary,#a8b3c4);font-weight:500;font-size:.75rem}
+.ovf-who-list small{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary,#a8b3c4);font-weight:500;font-size:.75rem}
 .ovf-who-more{margin:8px 2px 0;color:var(--text-muted,#8b93ad)}
 /* 4.248.0 (the owner, 11-14): who is live wears red; where the guests are; today; open, everything stacks. */
 .ovf-who img.is-live,.ovf-who i.is-live{box-shadow:0 0 0 2px var(--bg-secondary,#0f1420),0 0 0 4px var(--live-red-text,#ef4444)!important}
@@ -840,7 +841,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
             const username = onlineText(p && p.username, 40);
             const avatar = onlineUrl(p && p.avatar);
             return username && /^[A-Za-z0-9_.-]+$/.test(username)
-                ? { name: onlineText(p.name, 60) || username, username, avatar, site: onlineText(p.site, 40), doing: onlineText(p.doing, 40),
+                ? { name: onlineText(p.name, 60) || username, username, avatar, site: onlineText(p.site, 40),
                     ...(p.live === true ? { live: true, liveUrl: onlineUrl(p.live_url), viewers: onlineN(p.viewers) } : {}) }
                 : null;
         }).filter(Boolean);
@@ -892,21 +893,23 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
                 const inner = `<b>${esc(g.label.replace(/^Guest /, '#'))}</b><span>${esc(g.site || 'OpenVibe')}</span><small>${esc(g.doing)}</small>`;
                 return `<li>${g.url ? `<a href="${esc(g.url)}" aria-label="${esc(`${g.label}, ${g.doing} on ${g.site || 'OpenVibe'}`)}">${inner}</a>` : `<span>${inner}</span>`}</li>`;
             }).join('')}</ul></details>` : '';
-            // A person's chip says what they are doing and where ("watching streams on Live", "on their account ·
-            // Network"; someone live says so in a red badge and where they are streaming), never just the site word
-            // beside their name. Network supplies `doing`; older answers without it still read as "on <site>".
-            const whatOf = (doing, site) => {
-                const d = String(doing || '').trim();
-                const s = String(site || '').trim();
-                if (!d) return s ? `on ${s}` : '';
-                if (!s) return d;
-                return /^on\b/i.test(d) ? `${d} · ${s}` : `${d} on ${s}`;
+            // Presence only: the last site says where a member was seen, never what they were doing there (that
+            // would be a typical-use guess). Someone live says so in a red badge, with the provider taken from their
+            // stream URL rather than their last visited site and the viewers beside it.
+            const providerOf = (u) => {
+                try {
+                    const host = new URL(String(u)).hostname.toLowerCase().replace(/^www\./, '');
+                    if (host === 'openre.stream') return 'OpenRestream';
+                    const m = /(?:^|\.)openvibe\.([a-z]+)$/.exec(host);
+                    return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) : '';
+                } catch { return ''; }
             };
             const list = o.people.map((p) => {
                 const live = p.live === true;
+                const provider = live ? (providerOf(p.liveUrl) || 'Live') : '';
                 const what = live
-                    ? `on ${p.site || 'Live'}${p.viewers > 0 ? ` · ${fmtN(p.viewers)} watching` : ''}`
-                    : whatOf(p.doing, p.site);
+                    ? `on ${provider}${p.viewers > 0 ? ` · ${fmtN(p.viewers)} watching` : ''}`
+                    : (p.site ? `on ${p.site}` : '');
                 const aria = `${p.name}${live ? `, streaming ${what}` : what ? `, ${what}` : ''}`;
                 const badge = live ? '<em class="ovf-who-live">Streaming</em>' : '';
                 const meta = what ? `<small class="ovf-who-what">${esc(what)}</small>` : '';
