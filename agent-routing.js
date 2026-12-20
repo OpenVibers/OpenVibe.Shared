@@ -3,6 +3,9 @@
 // Paths that never have a twin, whatever they answer: sign-in, machine and private surfaces.
 const NO_TWIN = /^\/(?:api|auth|oauth|internal|admin|metrics|release-metrics|realtime|ws|mcp|_openvibe|\.well-known|shared|assets|static)(?:\/|$|\.)/i;
 const READ_METHODS = ['GET', 'HEAD'];
+// In-process only: a request selector or a response header cannot confirm a twin.
+const TWIN_LIMIT = Symbol('OpenVibe agent twin limit');
+const allowTwin = (res, path) => !res[TWIN_LIMIT] || res[TWIN_LIMIT](path);
 const isRead = (method) => READ_METHODS.includes(method);
 const mayHaveTwin = (path) => !NO_TWIN.test(path);
 const requestUrl = (req) => new URL(req.url || req.originalUrl || '/', 'https://agent.invalid');
@@ -44,4 +47,4 @@ function twinRequest(req, url = requestUrl(req)) {
     return { path, named, isTwin: named || (isRead(req.method) && prefersMarkdown(req)) };
 }
 
-module.exports = { READ_METHODS, isRead, mayHaveTwin, requestUrl, mcpPath, twinRequest };
+module.exports = { READ_METHODS, isRead, mayHaveTwin, requestUrl, mcpPath, twinRequest, TWIN_LIMIT, allowTwin };

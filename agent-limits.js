@@ -6,9 +6,10 @@
 // negotiates), the search endpoint (GET/HEAD/QUERY), and any extra
 // surfaces the host declares via `routes` (matched on a path boundary at the mount point, so a
 // declared '/api/agent' locks its subtree inside a sub-router but never the sibling '/api/agents') —
-// a wrong method or a bloated parameter list is refused before it costs anything, and response
-// bytes are metered per canonical surface per bucket over a fixed window. Aliases of one surface
-// (a twin named, queried or negotiated) share its bucket; distinct canonical routes never do.
+// a wrong method or a bloated parameter list is refused before the agent response is written.
+// Declared surfaces are gated immediately; a page twin is gated only when the agent layer
+// confirms it can serve that representation. Named, query and negotiated variants share
+// their canonical route's byte budget; distinct canonical routes get separate fixed windows.
 // Ordinary API routes are not this middleware's business: never locked, never metered, whatever
 // Accept or query they carry. A bucket is a verified identity (the host's `key(req)` when it
 // returns one, else the viewer/actor its auth middleware verified) — an unverified Authorization
@@ -20,12 +21,10 @@
 // its window rolls charges the CURRENT window, not the retired one. State is per-process memory
 // (a waste brake, not a quota ledger): expired buckets sweep on a throttle as the map grows and a
 // hard cap evicts oldest-first, so live state stays bounded.
-const { READ_METHODS, mayHaveTwin, requestUrl, mcpPath, twinRequest } = require('./agent-routing');
+const { READ_METHODS, mayHaveTwin, requestUrl, mcpPath, twinRequest, TWIN_LIMIT } = require('./agent-routing');
 
 const MAX_BUCKETS = 8192;
 const SEARCH_METHODS = [...READ_METHODS, 'QUERY'];
-// A file/address with its own machine representation does not render a page twin.
-const MACHINE_FILE = /\.(?:xml|rss|atom|json|jsonl|ndjson|txt|csv|tsv|opml|ico|webmanifest)\/?$/i;
 const AGENT_PATHS = new Set([
     '/.well-known/agent.json',
     '/.well-known/api-catalog',
@@ -64,30 +63,20 @@ function createAgentLimits({
         if (subject) return { id: `subject:${subject}`, signedIn: true };
         return { id: `ip:${req.ip || (req.socket && req.socket.remoteAddress) || 'unknown'}`, signedIn: false };
     };
-    const surfaceFor = (req, rawUrl) => {
-        const local = requestUrl(req);
-        const scope = req.baseUrl || '';
-        const full = new URL(rawUrl, 'https://agent.invalid').pathname;
+    const surfaceFor = (path, full, scope) => {
         if (mayHaveTwin(scope)) {
-            if (local.pathname === '/.well-known/search') return { id: scope + local.pathname, search: true };
+            if (path === '/.well-known/search') return { id: scope + path, search: true };
             // Network's published Markdown companion is an alias, not a page twin.
             // Keep agent-layer's mcpPath() limited to its own JSON responses.
-            if (mcpPath(local.pathname) || /^\/\.well-known\/mcp\.md\/?$/i.test(local.pathname)) {
+            if (mcpPath(path) || /^\/\.well-known\/mcp\.md\/?$/i.test(path)) {
                 return { id: scope + '/.well-known/mcp.json', readOnly: true };
             }
-            if (AGENT_PATHS.has(local.pathname)) return { id: scope + local.pathname, readOnly: true };
+            if (AGENT_PATHS.has(path)) return { id: scope + path, readOnly: true };
         }
         for (const base of declared) {
             if (full === base || full.startsWith(base + '/')) return { id: base };
         }
-        const twin = twinRequest(req, local);
-        // Express strips mount prefixes from req.url. A /doc.md under /api
-        // must not become a public twin just because that prefix was stripped.
-        if (!twin.isTwin || !mayHaveTwin(full) || !mayHaveTwin(twin.path) || MACHINE_FILE.test(twin.path)) return null;
-        // Named, query and Accept variants of the same page share their budget. Other
-        // parameters stay intact for the handler but do not open a new budget.
-        const page = twin.path.replace(/\/+$/, '') || '/';
-        return { id: 'twin:' + scope + page, readOnly: true, twin: true };
+        return null;
     };
     const sweep = (t) => {
         // Throttle full sweeps, not the hard cap enforced on insertion.
@@ -106,38 +95,36 @@ function createAgentLimits({
         }
         return b;
     };
-    function agentLimits(req, res, next) {
-        // CORS preflight is never locked out: it carries no body and costs nothing.
-        if (req.method === 'OPTIONS') return next();
-        // Declared paths use originalUrl; built-in agent routes use the mount-relative URL.
-        const rawUrl = String(req.originalUrl || req.url || '/');
-        const surface = surfaceFor(req, rawUrl);
-        if (!surface) return next();
+    function meter(req, res, rawUrl, surface) {
         const allowed = surface.search ? SEARCH_METHODS.filter((m) => m === 'QUERY' || methods.includes(m))
             : surface.readOnly ? READ_METHODS.filter((m) => methods.includes(m)) : methods;
         if (!allowed.includes(req.method)) {
             res.setHeader('Allow', allowed.join(', '));
-            return refuse(res, 405, 'method_not_allowed', 'method ' + req.method + ' is not accepted here');
+            refuse(res, 405, 'method_not_allowed', 'method ' + req.method + ' is not accepted here');
+            return false;
         }
         // Occurrences, not distinct names — counted over the whole query string after the FIRST
         // literal '?', so parameters following a '?' inside a value still count.
         const qIndex = rawUrl.indexOf('?');
         const rawQuery = qIndex >= 0 ? rawUrl.slice(qIndex + 1) : '';
         const params = rawQuery ? rawQuery.split('&').filter(Boolean).length : 0;
-        if (params > maxParams) return refuse(res, 400, 'bad_request', 'too many query parameters');
+        if (params > maxParams) {
+            refuse(res, 400, 'bad_request', 'too many query parameters');
+            return false;
+        }
         const t = now();
         const { id, signedIn } = bucketOf(req);
         const bucketId = JSON.stringify([surface.id, id]);
-        // A possible twin is not an accounting bucket until its response proves
-        // it really rendered one. Unrelated negotiated responses cannot occupy
-        // the bucket map or evict a page that has actually spent bytes.
+        // A confirmed twin still uses no accounting state until it writes body bytes.
         const prior = surface.twin ? buckets.get(bucketId) : currentBucket(bucketId);
         const bucket = prior && t - prior.start < windowMs ? prior : null;
         const budget = signedIn ? signedInBytes : anonymousBytes;
         if ((bucket?.bytes ?? 0) >= budget) {
             const retryAfter = Math.max(1, Math.ceil(((bucket?.start ?? t) + windowMs - t) / 1000));
             res.setHeader('Retry-After', String(retryAfter));
-            return refuse(res, 429, 'rate_limited', 'rate limited: budget exhausted', { retryAfter });
+            res.setHeader('Cache-Control', 'no-store');
+            refuse(res, 429, 'rate_limited', 'rate limited: budget exhausted', { retryAfter });
+            return false;
         }
         const sizeOf = (chunk, encoding) => {
             if (chunk == null || typeof chunk === 'function') return 0;
@@ -151,13 +138,9 @@ function createAgentLimits({
             // are charged, into the CURRENT window's bucket — a response still streaming when
             // its window rolled stops charging the retired one.
             if (req.method === 'HEAD' || res.statusCode === 204 || res.statusCode === 304) return;
+            // An inner limit or an error handler can still replace a confirmed twin.
+            if (surface.twin && (res.statusCode < 200 || res.statusCode >= 300)) return;
             const bytes = sizeOf(chunk, encoding);
-            // A preference or .md filename alone is not a rendered twin: the
-            // handler can return HTML, feed bytes, authored Markdown or an error.
-            // Other agent routes are explicitly classified and need no marker.
-            if (surface.twin && (res.statusCode < 200 || res.statusCode >= 300
-                || !/^text\/markdown(?:\s*;|\s*$)/i.test(String(res.getHeader?.('Content-Type') || ''))
-                || !/^\d+$/.test(String(res.getHeader?.('X-Markdown-Tokens') ?? '')))) return;
             if (bytes) currentBucket(bucketId).bytes += bytes;
         };
         const write = res.write.bind(res);
@@ -173,6 +156,30 @@ function createAgentLimits({
         };
         res.write = (chunk, ...rest) => write(chunk, ...withCount(rest, chunk, typeof rest[0] === 'string' ? rest[0] : undefined));
         res.end = (chunk, ...rest) => end(chunk, ...withCount(rest, chunk, typeof rest[0] === 'string' ? rest[0] : undefined));
+        return true;
+    }
+    function agentLimits(req, res, next) {
+        if (req.method === 'OPTIONS') return next();
+        // Declared paths use originalUrl; built-in agent routes use the mount-relative URL.
+        const rawUrl = String(req.originalUrl || req.url || '/');
+        const local = requestUrl(req);
+        const full = new URL(rawUrl, 'https://agent.invalid').pathname;
+        const explicit = surfaceFor(local.pathname, full, req.baseUrl || '');
+        if (explicit) {
+            if (meter(req, res, rawUrl, explicit)) return next();
+            return;
+        }
+        // A selector is not proof of a twin. Let the real renderer commit to that
+        // representation; authored resources and fallbacks never call this gate.
+        // originalUrl preserves exclusions when Express has stripped a mount prefix.
+        if (mayHaveTwin(full) && twinRequest(req, local).isTwin) {
+            const before = res[TWIN_LIMIT];
+            res[TWIN_LIMIT] = (path) => {
+                if (before && !before(path)) return false;
+                const page = ((req.baseUrl || '') + path).replace(/\/+$/, '') || '/';
+                return meter(req, res, rawUrl, { id: 'twin:' + page, readOnly: true, twin: true });
+            };
+        }
         return next();
     }
     // Exposed for tests/ops visibility: the live bucket map (expired entries are swept in-band).

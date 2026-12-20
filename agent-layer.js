@@ -3,7 +3,7 @@
 const { parseHTML } = require('linkedom');
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { isRead, mayHaveTwin, requestUrl, mcpPath, twinRequest } = require('./agent-routing');
+const { isRead, mayHaveTwin, requestUrl, mcpPath, twinRequest, TWIN_LIMIT, allowTwin } = require('./agent-routing');
 const esc = s => String(s).replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
 const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '\\$1');
 // Markdown v2 (plan-agent-web item 02): the content signal every twin declares — header, frontmatter and
@@ -226,20 +226,22 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         return tagged(req, res, 'md', body);
     };
     app.use((req, res, next) => {
-        if (!isRead(req.method)) return next();
+        const read = isRead(req.method);
+        if (!read && !res[TWIN_LIMIT]) return next();
         const url = requestUrl(req);
-        if (mcpPath(url.pathname)) {
+        if (read && mcpPath(url.pathname)) {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=3600');
             res.setHeader('Access-Control-Allow-Origin', '*');
             return res.end(req.method === 'HEAD' ? undefined : mcpCard);
         }
-        if (url.pathname === '/.well-known/agent.json') {
+        if (read && url.pathname === '/.well-known/agent.json') {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=3600');
             return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(manifest));
         }
         const { named, isTwin, path } = twinRequest(req, url);
+        if (!read && !named) return next();
         url.searchParams.delete('format');
         if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || !mayHaveTwin(path))) return next();
         const notFound = (status = 404) => {
@@ -249,7 +251,7 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         };
         // No twin: a plain 404 for a .md address, the page itself for a reader who only prefers Markdown. Without `render` the site answers:
         // on a code host README.md is a page of its own.
-        const none = (status) => (named && render ? notFound(status) : next());
+        const none = (status) => (read && named && render ? notFound(status) : next());
         // Preserve the named-twin 404 and the negotiated HTML fallback on excluded routes.
         if (isTwin && !mayHaveTwin(path)) return none();
         Promise.resolve().then(() => (render ? render(path, { query: url.searchParams }) : null)).then(async page => {
@@ -260,7 +262,7 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                 let own = null;
                 if (auto && mayHaveTwin(path)) {
                     if (!(await turn())) {
-                        if (!named) return next();
+                        if (!read || !named) return next();
                         res.statusCode = 503;
                         res.setHeader('Retry-After', '30');
                         res.setHeader('Cache-Control', 'no-store');
@@ -270,7 +272,7 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                     try { own = await publicPage(req, path + url.search); } finally { done(); }
                 }
                 // A named twin that is not there is a plain 404; a page asked for by Accept alone stays the page.
-                if (!own) return none();
+                if (!own || (!read && !own.html)) return none();
                 if (own.location) {
                     const to = new URL(own.location, canonical);
                     const here = to.origin === new URL(canonical).origin;
@@ -283,8 +285,10 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                     return res.end();
                 }
                 if (!own.html) return none(own.status);
+                if (!allowTwin(res, path)) return;
                 return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated, agents }), { negotiated: !named || !own.kept, canonical });
             }
+            if (isTwin && !allowTwin(res, path)) return;
             const links = linkHeaderTags(path + url.search, manifest.llms || '/llms.txt');
             res.setHeader('Link', [res.getHeader('Link'), links.header].filter(Boolean).join(', '));
             if (isTwin) return send(req, res, markdownTwin({ ...page, canonical, agents }), { negotiated: !named, canonical });

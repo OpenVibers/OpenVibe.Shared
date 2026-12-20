@@ -15,6 +15,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const { createAgentLimits } = require('../agent-limits');
 const agentLayer = require('../agent-layer');
+const { allowTwin, twinRequest } = require('../agent-routing');
 
 async function testMountedLayer() {
     const limits = createAgentLimits({ anonymousBytes: 1, maxParams: 5 });
@@ -135,6 +136,79 @@ async function testMountedLayer() {
     } finally { await new Promise((resolve) => server.close(resolve)); }
 }
 
+
+// Same URLs can be actual automatic twins or native authored/HTML/feed responses.
+// Verify every selector and both quota states against the actual automatic layer,
+// not by guessing from MIME, suffix, token-looking headers, or a previously used bucket.
+async function testAutomaticTwinSelection() {
+    const limits = createAgentLimits({ anonymousBytes: 1, maxParams: 3 });
+    const app = express();
+    const router = express.Router();
+    router.use(limits);
+    agentLayer.mount(router, { descriptor: { home: 'https://fixture.example', forAgents: false } });
+    const native = [
+        ['/readme', 'text/markdown', '# Authored, not a twin'],
+        ['/notes', 'text/markdown', '# Authored Markdown with a token header', true],
+        ['/digest', 'text/html', '<main>HTML fallback, not a twin</main>'],
+        ['/timeline', 'application/atom+xml', '<feed><title>Native feed</title></feed>'],
+    ];
+    for (const [path, type, body, tokenHeader] of native) {
+        router.all([path, path + '.md'], (req, res, next) => {
+            if (req.query.view === 'native') {
+                if (tokenHeader) res.set('X-Markdown-Tokens', '90');
+                return res.set('Cache-Control', 'private, no-store').type(type).send(body);
+            }
+            if (req.path === path) return res.set('Cache-Control', 'public').type('html').send('<main><h1>Public fixture</h1><p>Generated Markdown source.</p></main>');
+            return next();
+        });
+    }
+    app.use(router);
+    app.use((_req, res) => res.status(404).type('text/plain').send('Native 404'));
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    const root = 'http://127.0.0.1:' + server.address().port;
+    const cases = [
+        ['named', '.md', '', '*/*'],
+        ['query', '', 'format=markdown&', '*/*'],
+        ['Accept', '', '', 'text/markdown'],
+    ];
+    const failures = [];
+    try {
+        for (const [path, type, body] of native) {
+            for (const state of ['fresh', 'spent']) {
+                if (state === 'spent') {
+                    const served = await fetch(root + path + '.md');
+                    assert.equal(served.status, 200, path + ' initially serves a genuine twin');
+                    assert.match(await served.text(), /Generated Markdown source/);
+                }
+                for (const [label, suffix, prefix, Accept] of cases) {
+                    for (const [method, extra] of [['GET', ''], ['GET', '&a=1&b=2&c=3&d=4'], ['HEAD', '&a=1&b=2&c=3&d=4'], ['POST', '&a=1&b=2&c=3&d=4']]) {
+                        const res = await fetch(root + path + suffix + '?' + prefix + 'view=native' + extra, { method, headers: { Accept } });
+                        const actual = [res.status, res.headers.get('content-type').split(';')[0], res.headers.get('cache-control'), await res.text()];
+                        const expected = [200, type, 'private, no-store', method === 'HEAD' ? '' : body];
+                        if (JSON.stringify(actual) !== JSON.stringify(expected)) failures.push([path, state, label, method, extra ? 'overlimit' : 'normal', actual[0], actual[1]]);
+                    }
+                }
+                if (state === 'fresh') assert.ok(![...limits.buckets.keys()].some(key => JSON.parse(key)[0] === 'twin:' + path));
+            }
+            for (const [label, suffix, prefix, Accept] of cases) {
+                const headers = { Accept };
+                const response = await fetch(root + path + suffix + (prefix ? '?' + prefix.slice(0, -1) : ''), { headers });
+                assert.equal(response.status, 429, label + ' still enforces the real twin budget');
+                assert.ok(Number(response.headers.get('retry-after')) > 0);
+                const tooMany = await fetch(root + path + suffix + '?' + prefix + 'a=1&b=2&c=3&d=4', { headers });
+                assert.equal(tooMany.status, 400, label + ' still enforces the real twin parameter limit');
+                if (label !== 'Accept') {
+                    const wrong = await fetch(root + path + suffix + (prefix ? '?' + prefix.slice(0, -1) : ''), { method: 'POST' });
+                    assert.equal(wrong.status, 405, label + ' still rejects a wrong method on a confirmed twin');
+                    assert.equal(wrong.headers.get('allow'), 'GET, HEAD');
+                }
+            }
+        }
+        assert.deepEqual(failures, [], 'the native route must retain its status, media type, cache policy and body');
+    } finally { await new Promise((resolve) => server.close(resolve)); }
+}
+
 function testHardBucketCap() {
     let now = 10_000;
     const limit = createAgentLimits({ windowMs: 20, anonymousBytes: 1000, routes: ['/cap'], now: () => now });
@@ -183,23 +257,29 @@ function testHardBucketCap() {
     app.use((req, res, next) => { if (req.headers['x-subject']) req.viewer = { subject: req.headers['x-subject'] }; next(); });
     app.use(limits);
     const body100 = 'x'.repeat(100);
-    const asTwin = (res) => res.type('text/markdown').set('X-Markdown-Tokens', '25');
+    // Exercise accepted-byte accounting with streaming/typed bodies without a Markdown converter.
+    const asTwin = (req, res, send) => {
+        if (allowTwin(res, twinRequest(req).path)) send(res.type('text/markdown').set('X-Markdown-Tokens', '25'));
+    };
     app.get('/.well-known/agent.json', (req, res) => res.type('application/json').send(JSON.stringify({ name: 'fixture', pad: body100 })));
     app.delete('/.well-known/security.txt', (req, res) => res.type('text/plain').send('sibling surface, not locked'));
-    app.get('/guide', (req, res) => asTwin(res).send(body100));
-    app.get('/guide.md', (req, res) => asTwin(res).send(body100));
-    app.head('/guide.md', (req, res) => { res.setHeader('Content-Length', '10000'); asTwin(res).send(body100); });
-    app.get('/typed', (req, res) => { asTwin(res).end(new Uint8Array(100)); });
+    app.get('/guide', (req, res) => asTwin(req, res, (out) => out.send(body100)));
+    app.head('/guide.md', (req, res) => asTwin(req, res, (out) => {
+        out.setHeader('Content-Length', '10000');
+        out.end();
+    }));
+    app.get('/guide.md', (req, res) => asTwin(req, res, (out) => out.send(body100)));
+    app.get('/typed', (req, res) => asTwin(req, res, (out) => out.end(new Uint8Array(100))));
     app.all('/.well-known/search', (req, res) => res.type('text/markdown').send(body100));
     app.get('/.well-known/mcp.json', (req, res) => res.type('application/json').send(JSON.stringify({ name: 'fixture-mcp' })));
-    app.get('/guide-204.md', (req, res) => { res.status(204).end(body100); });
-    app.get('/failtype.md', (req, res) => { try { res.write({}); } catch { /* the write itself failed: nothing accepted */ } res.end(); });
+    app.get('/guide-204.md', (req, res) => asTwin(req, res, (out) => out.status(204).end(body100)));
+    app.get('/failtype.md', (req, res) => asTwin(req, res, (out) => { try { out.write({}); } catch { /* nothing accepted */ } out.end(); }));
     app.get('/api/agent/search', (req, res) => res.type('text/markdown').send(body100));
     app.get('/api/agent/other', (req, res) => res.type('text/plain').send(body100));
     const mounted = express.Router();
     mounted.use(createAgentLimits({ windowMs: 60_000, anonymousBytes: 250, signedInBytes: 1000, maxParams: 4, routes: ['/mounted/declared'], now: () => now }));
     mounted.get('/declared', (req, res) => res.type('text/plain').send(body100));
-    mounted.get('/guide.md', (req, res) => asTwin(res).send(body100));
+    mounted.get('/guide.md', (req, res) => asTwin(req, res, (out) => out.send(body100)));
     app.use('/mounted', mounted);
     app.get('/api/agents', (req, res) => res.type('text/plain').send(body100));
     app.post('/api/doc', (req, res) => res.type('text/plain').send('posted'));
@@ -320,7 +400,7 @@ function testHardBucketCap() {
             const fakeRes = () => ({ statusCode: 200, setHeader() {}, getHeader(name) { return name === 'Content-Type' ? 'text/markdown' : '25'; }, write(c, ...r) { const cb = r.find((f) => typeof f === 'function'); if (cb) cb(); return true; }, end(c, ...r) { const cb = r.find((f) => typeof f === 'function'); if (cb) cb(); } });
             const driveKeyed = (extra) => {
                 const res = fakeRes();
-                keyed({ method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip: '198.51.100.7', query: {}, ...extra }, res, () => res.end(body100));
+                keyed({ method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip: '198.51.100.7', query: {}, ...extra }, res, () => { if (allowTwin(res, '/guide')) res.end(body100); });
                 return res.statusCode;
             };
             assert.equal(driveKeyed({}), 200); assert.equal(driveKeyed({}), 200); assert.equal(driveKeyed({}), 200);
@@ -330,7 +410,7 @@ function testHardBucketCap() {
             // In-flight charging follows the current window, not the retired bucket object.
             const res = fakeRes();
             const req = { method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip: '198.51.100.8', query: {} };
-            keyed(req, res, () => {});
+            keyed(req, res, () => { assert.ok(allowTwin(res, '/guide')); });
             now += 61_000;
             res.write(body100);
             const charged = keyed.buckets.get(JSON.stringify(['twin:/guide', 'ip:198.51.100.8']));
@@ -352,7 +432,7 @@ function testHardBucketCap() {
                 write() { return true; },
                 end(_body, callback) { if (callback) callback(); },
             };
-            limits({ method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip, query: {} }, res, () => res.end('fixture'));
+            limits({ method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip, query: {} }, res, () => { if (allowTwin(res, '/guide')) res.end('fixture'); });
         };
         for (let i = 0; i < 1100; i++) drive(`198.51.100.${i % 250}.${i}`);
         assert.ok(limits.buckets.size > 1024, `state grew past the sweep threshold (${limits.buckets.size})`);
@@ -361,6 +441,7 @@ function testHardBucketCap() {
         assert.ok(limits.buckets.size < 100, `expired buckets swept on the next request (size ${limits.buckets.size})`);
 
         await testMountedLayer();
+        await testAutomaticTwinSelection();
         testHardBucketCap();
 
         console.log('agent-limits: surface scope, verified identity, per-surface budgets, occurrence params, typed/HEAD accounting and expiry sweep passed');

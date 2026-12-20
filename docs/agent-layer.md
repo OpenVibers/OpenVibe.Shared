@@ -18,6 +18,16 @@ unknown twins return 404. Render failures pass to Express's error handler. GET a
 Paths ending in `.md` are reserved for twins. A trailing-slash page should accept its
 slashless path too, since `/guide/` advertises `/guide.md`.
 
+## Optional agent limits
+
+Mount `createAgentLimits()` from `openvibe-shared/agent-limits` after authentication and
+before `agent.mount()` and the agent routes to be limited. Discovery, search and routes
+explicitly configured in `routes` are gated on entry. The page-twin budget and method/parameter
+limits apply only after this layer confirms a rendered or automatic twin, regardless of whether
+the request used `.md`, `?format=markdown`, or `Accept`. If the site instead serves its own
+Markdown, an HTML fallback, an XML feed, or no page, its existing response is not limited as a
+twin. Add independently implemented agent endpoints to `routes` if they need a budget.
+
 ## Descriptor and manifest
 
 `agentManifest(descriptor, overrides?)` returns a JSON-serialisable object. Missing optional
