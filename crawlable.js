@@ -10,8 +10,9 @@ const GLOSSARY_MAX = 500;
 /**
  * Static navigation, network links and discovery metadata for HTML sent before JavaScript runs.
  * `glossary` (link graph piece 7): registry terms [{ label, url, summary? }] the site hands over to
- * be listed in its llms.txt under "## Glossary" — https URLs only (the registry enforces that too),
- * de-duplicated by URL and capped, so a crawler-facing file can never carry a script URL or a flood.
+ * be listed in its llms.txt under "## Glossary" — https URLs to OpenVibe targets only (an openvibe.*
+ * host or a catalogued site, custom domains included), de-duplicated by URL and capped, so a
+ * crawler-facing file can never carry a script URL, an unrelated destination or a flood.
  */
 function render({ name, service, url, description = '', links, pages = [], searchUrl, glossary = [] } = {}) {
     if (!name || !url) throw new TypeError('crawlable.render requires name and url');
@@ -31,14 +32,23 @@ function render({ name, service, url, description = '', links, pages = [], searc
     const head = jsonLd.map((item) => `<script type="application/ld+json">${JSON.stringify(item).replace(/</g, '\\u003c')}</script>`).join('\n');
     const glossaryLinks = [];
     const seenUrls = new Set();
+    const catalogHosts = new Set(catalog.sites.map((site) => { try { return new URL(site.url).hostname; } catch { return ''; } }));
+    // OpenVibe-only targets: an openvibe.* registrable domain (subdomains included, lookalikes like
+    // openvibe.live.attacker.example or evilopenvibe.example excluded) or a catalogued site host,
+    // which is where the approved custom domains (openre.stream, open.shoes, …) live.
+    const openVibeHost = (host) => {
+        const labels = String(host).toLowerCase().split('.');
+        return labels[labels.length - 2] === 'openvibe' || catalogHosts.has(host);
+    };
     for (const term of Array.isArray(glossary) ? glossary : []) {
         if (glossaryLinks.length >= GLOSSARY_MAX) break;
-        if (!term || !term.label || !term.url) continue;
+        const label = term && term.label != null ? String(term.label).replace(/\s+/g, ' ').trim() : '';
+        if (!label || !term.url) continue;
         let u;
         try { u = new URL(term.url); } catch { continue; }
-        if (u.protocol !== 'https:' || seenUrls.has(u.href)) continue;
+        if (u.protocol !== 'https:' || !openVibeHost(u.hostname) || seenUrls.has(u.href)) continue;
         seenUrls.add(u.href);
-        glossaryLinks.push({ title: String(term.label), url: u.href, note: term.summary ? String(term.summary) : undefined });
+        glossaryLinks.push({ title: label, url: u.href, note: term.summary ? String(term.summary) : undefined });
     }
     const llmsTxt = seo.llmsTxt({ name, summary: description || name, sections: [
         { title: 'Main pages', links: [{ title: 'Home', url: base + '/' }, ...pages.map((page) => ({ title: page.title || page.name, url: absolute(page.url || page.href, base) }))] },

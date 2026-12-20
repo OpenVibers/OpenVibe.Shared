@@ -40,6 +40,58 @@ const flooded = crawlable.render({
     glossary: Array.from({ length: 600 }, (_, i) => ({ label: `Term ${i}`, url: `https://openvibe.network/t/${i}` })),
 });
 assert.strictEqual((flooded.llmsTxt.match(/^- \[Term \d+\]/gm) || []).length, 500, 'glossary section is capped at 500 terms');
+// The emitted glossary must parse back to exactly the intended terms: read each "- [text](dest)" line
+// the way a Markdown reader would (backslash escapes in text and bare destinations, <angle>
+// destinations), instead of matching literal emitted bytes — a label carrying ] or a URL carrying )
+// broke the link before, a blank label emitted an empty link, and an unrelated HTTPS destination
+// survived the registry into the file.
+function parseMdLinks(lines) {
+    const out = [];
+    for (const line of lines) {
+        if (!line.startsWith('- [')) continue;
+        let i = 3;
+        let text = '';
+        while (i < line.length && line[i] !== ']') { if (line[i] === '\\' && i + 1 < line.length) text += line[++i]; else text += line[i]; i++; }
+        if (line[i] !== ']' || line[i + 1] !== '(') { out.push({ text: null, dest: null, line }); continue; }
+        i += 2;
+        let dest = '';
+        if (line[i] === '<') { i++; while (i < line.length && line[i] !== '>') dest += line[i++]; i++; }
+        else { while (i < line.length && line[i] !== ')') { if (line[i] === '\\' && i + 1 < line.length) dest += line[++i]; else dest += line[i]; i++; } }
+        out.push({ text, dest });
+    }
+    return out;
+}
+function glossaryLines(txt) {
+    const lines = txt.split('\n');
+    const start = lines.findIndex((l) => l === '## Glossary');
+    if (start < 0) return [];
+    const out = [];
+    for (const line of lines.slice(start + 1)) {
+        if (line.startsWith('## ')) break;
+        if (line.startsWith('- ')) out.push(line);
+    }
+    return out;
+}
+const tricky = crawlable.render({
+    name: 'OpenVibe.Test', service: 'live', url: 'https://openvibe.test/',
+    glossary: [
+        { label: 'Bracket ] term', url: 'https://openvibe.network/t/bracket' },
+        { label: 'Paren (URL)', url: 'https://openvibe.network/t/a_(b)' },
+        { label: '   ', url: 'https://openvibe.network/t/blank' },
+        { label: 'Unrelated', url: 'https://totally-unrelated.example/x' },
+        { label: 'Lookalike suffix', url: 'https://openvibe.live.attacker.example/x' },
+        { label: 'Lookalike prefix', url: 'https://evilopenvibe.example/x' },
+        { label: 'Custom domain', url: 'https://openre.stream/guide' },
+        { label: 'Subdomain', url: 'https://search.openvibe.network/q' },
+    ],
+});
+assert.deepEqual(parseMdLinks(glossaryLines(tricky.llmsTxt)).map((l) => [l.text, l.dest]), [
+    ['Bracket ] term', 'https://openvibe.network/t/bracket'],
+    ['Paren (URL)', 'https://openvibe.network/t/a_(b)'],
+    ['Custom domain', 'https://openre.stream/guide'],
+    ['Subdomain', 'https://search.openvibe.network/q'],
+], 'the emitted glossary parses back to exactly the intended OpenVibe terms, nothing else');
+assert.doesNotMatch(tricky.llmsTxt, /attacker\.example|evilopenvibe|totally-unrelated|t\/blank/, 'blank labels, unrelated and lookalike destinations stay out');
 assert.ok(page.catalog === undefined, 'render output contains only page artifacts');
 assert.throws(() => crawlable.render({}), /requires name and url/);
 console.log('crawlable: all checks passed');
