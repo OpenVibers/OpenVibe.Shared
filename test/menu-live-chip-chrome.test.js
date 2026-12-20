@@ -66,13 +66,15 @@ const server = http.createServer((req, res) => {
             chip = await p.evaluate(`(() => { const c = document.querySelector('.ovs.is-open .ovs-live.is-count'); if (!c) return null;
                 const r = c.getBoundingClientRect();
                 return { text: c.textContent.replace(/\\s+/g, ' ').trim(), title: c.querySelector('.ovs-livename')?.textContent || '',
-                    meta: c.querySelector('small')?.textContent.trim() || '', eye: !!c.querySelector('small [data-icon="fa-eye"]'),
+                    meta: c.querySelector('small')?.textContent.trim() || '', eye: !!c.querySelector('small [data-icon="watch"]'),
+                    painted: (() => { const s = c.querySelector('small svg'); return !!s && !s.outerHTML.includes('M3.5 4.4L12'); })(),
+                    svg: (c.querySelector('small svg')?.outerHTML || '').slice(0, 140),
                     w: r.width, h: r.height, right: r.right, vw: innerWidth }; })()`);
             assert.ok(chip, 'the live count chip shows in the opened Feed');
         });
         assert.deepStrictEqual(
-            { title: chip.title, meta: chip.meta, eye: chip.eye, oldWords: /streams live now|watching/.test(chip.text), fits: chip.right <= chip.vw + 1, pillOk: chip.h <= 40 },
-            { title: '2 Live', meta: '8', eye: true, oldWords: false, fits: true, pillOk: true },
+            { title: chip.title, meta: chip.meta, eye: chip.eye, painted: chip.painted, oldWords: /streams live now|watching/.test(chip.text), fits: chip.right <= chip.vw + 1, pillOk: chip.h <= 40 },
+            { title: '2 Live', meta: '8', eye: true, painted: true, oldWords: false, fits: true, pillOk: true },
             `short chip with eye + count: ${JSON.stringify(chip)}`);
         assert.deepStrictEqual(errors, []);
         console.log('menu-live-chip-chrome: "2 Live" + eye icon + watching count, in one 36px pill at phone width');

@@ -48,7 +48,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': '231d7c4b94bb' };
+    const CSS_REV = { 'search.css': '83388fb0dcaa' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -850,7 +850,7 @@
                     if (k === 0) { const dot = document.createElement('span'); dot.className = 'ovs-livedot'; a.appendChild(dot); }
                     const t = document.createElement('span'); t.className = 'ovs-livename'; t.textContent = it.title; a.appendChild(t);
                     if (it.meta) { const m = document.createElement('small');
-                        if (it.watching) { const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', 'fa-eye'); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none'); g.setAttribute('aria-hidden', 'true'); m.appendChild(g); }
+                        if (it.watching) { const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', 'watch'); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none'); g.setAttribute('aria-hidden', 'true'); m.appendChild(g); }
                         m.appendChild(document.createTextNode(it.meta)); a.appendChild(m);
                         if (it.watching) a.setAttribute('aria-label', `${it.title}, ${it.watching} watching`); }
                     box.appendChild(a); return;
