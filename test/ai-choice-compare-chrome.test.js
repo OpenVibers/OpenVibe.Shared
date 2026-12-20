@@ -27,6 +27,11 @@ const MODES = {
     options: { openvibe: CHOICES.options.openvibe.slice(1) },
 };
 const PIN = { model: 'qwen/qwen3-max', source: 'openvibe' };
+const LEGACY_AUTO = { model: 'openvibe', source: 'openvibe' };
+const ECONOMY = { model: 'openvibe/economy', source: 'openvibe' };
+const ALIASES = { ...CHOICES, options: { ...CHOICES.options, openvibe: [...CHOICES.options.openvibe,
+    opt(LEGACY_AUTO.model, 'Legacy Auto', 0, null), opt(ECONOMY.model, 'Economy', 0, null),
+    opt(MODES.recommended_pick.model, 'Cheapest', 0, null)] } };
 const CHAT_SAVED = '/api/vibe/choices';
 const BLOG_SAVED = '/api/ai/choices';
 const remote = new Map();
@@ -65,18 +70,23 @@ const server = http.createServer((req, res) => {
         reads.set(task, (reads.get(task) || 0) + 1);
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'private, no-store' });
         const current = remote.get(task) || CHOICES.choice;
-        const send = () => res.end(JSON.stringify(u.pathname === CHAT_SAVED ? { ...CHOICES, choice: current } : { ...MODES, picked: current }));
+        // Chat's proxy masks a saved source to OpenVibe and uses Auto for a pick missing from the catalogue.
+        const chatChoice = CHOICES.options.openvibe.some((row) => row.model === current.model)
+            ? { model: current.model, source: 'openvibe' } : CHOICES.choice;
+        const send = () => res.end(JSON.stringify(u.pathname === CHAT_SAVED ? { ...CHOICES, choice: chatChoice } : { ...MODES, picked: current }));
         if (heldRead?.task === task && !heldRead.finish) { heldRead.finish = send; return; }
         return send();
     }
-    if (u.pathname === '/choices' || u.pathname === '/modes') {
+    if (['/choices', '/modes', '/aliases'].includes(u.pathname)) {
         res.writeHead(200, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify(u.pathname === '/modes' ? MODES : CHOICES));
+        return res.end(JSON.stringify(u.pathname === '/modes' ? MODES : u.pathname === '/aliases' ? ALIASES : CHOICES));
     }
     res.writeHead(200, { 'content-type': 'text/html' });
     if (u.pathname === '/auto' || u.pathname === '/pin') return res.end(page(['openvibe'], '/modes', u.pathname === '/pin' ? PIN : null));
     if (u.pathname === '/saved') return res.end(page(['openvibe'], task === 'chat.reply' ? CHAT_SAVED : BLOG_SAVED,
-        u.searchParams.has('preset') ? PIN : null, { task, compare: task === 'chat.reply' ? 3 : 1, theme: u.searchParams.get('theme') }));
+        u.searchParams.get('preset') === 'auto' ? CHOICES.choice : u.searchParams.has('preset') ? PIN : null,
+        { task, compare: task === 'chat.reply' ? 3 : 1, theme: u.searchParams.get('theme') }));
+    if (u.pathname === '/prefill-aliases') return res.end(page(['openvibe'], '/aliases', [LEGACY_AUTO, ECONOMY, PIN, MODES.choice], { theme: u.searchParams.get('theme') }));
     if (u.pathname === '/prefill-compare') return res.end(page(['openvibe'], '/modes', [CHOICES.choice, PIN, MODES.recommended_pick, MODES.choice]));
     if (u.pathname === '/prefill-cheapest') return res.end(page(['openvibe'], '/modes', [MODES.recommended_pick]));
     res.end(page(u.pathname === '/all' ? null : ['openvibe']));
@@ -244,12 +254,65 @@ const server = http.createServer((req, res) => {
                         assert.deepEqual(saved.shift(), { path: `${CHAT_SAVED}/${task}`, body: choice }, at);
                     }
                 }
-                remote.set('chat.reply', PIN);
-                await tab.goto(`${base}/saved?task=chat.reply&theme=${theme}&preset=1`, { maxMs: 5000 });
+                const task = 'chat.reply', primary = '.ov-ai-sheet footer .ovk-btn--primary';
+                const modelPick = (name) => tab.evaluate(`[...document.querySelectorAll('.ov-ai-option')].find(b => b.querySelector('strong').firstChild.textContent.trim() === ${JSON.stringify(name)}).click()`);
+                const saveDefault = () => tab.evaluate(`document.querySelector('${primary}').click()`);
+                const disabled = () => tab.evaluate(`document.querySelector('${primary}').disabled`);
+                const status = () => tab.evaluate(`document.querySelector('.ov-ai-status').textContent`);
+                const compareSwitch = () => tab.evaluate(`document.querySelector('.ov-ai-switch').click()`);
+                for (const [which, preset, initial, next] of [
+                    ['masked own-key source', '1', { model: PIN.model, source: 'keys' }, null],
+                    ['masked key-only fallback to Auto', 'auto', { model: 'key/uncatalogued', source: 'keys' }, null],
+                    ['account changes after modal opens', '1', PIN, MODES.choice],
+                ]) {
+                    remote.set(task, initial);
+                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}&preset=${preset}`, { maxMs: 5000 });
+                    await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
+                    await until(tab, `!!document.querySelector('.ov-ai-find')`);
+                    if (next) remote.set(task, next);
+                    const at = `${width}px ${themeMode} ${which}`;
+                    assert.deepEqual(await tab.evaluate(`JSON.parse(document.querySelector('[data-ai-value]').value)`), preset === 'auto' ? CHOICES.choice : PIN, at);
+                    assert.equal(await tab.evaluate('window.events.length'), 0, 'opening does not edit room settings');
+                    await saveDefault();
+                    assert.equal(await disabled(), true, at);
+                    assert.equal(await status(), 'Choose a model to change the saved default.');
+                    assert.equal(saved.length, 0, at);
+                    assert.deepEqual(remote.get(task), next || initial, at);
+                    await compareSwitch(); await compareSwitch(); await saveDefault();
+                    assert.equal(await disabled(), true, 'toggling Compare is not an explicit account choice');
+                    assert.equal(saved.length, 0, at);
+                    const explicit = preset === 'auto' ? CHOICES.choice : PIN;
+                    await modelPick(preset === 'auto' ? 'Auto' : 'Qwen3 Max');
+                    assert.equal(await disabled(), false, 'deliberately reselecting the room pick unlocks it');
+                    await saveDefault();
+                    await until(tab, `document.querySelector('.ov-ai-status').textContent === 'Saved for this task.'`);
+                    assert.deepEqual(saved.shift(), { path: `${CHAT_SAVED}/${task}`, body: explicit }, at);
+                    assert.equal(await disabled(), true, 'a room default promotion consumes the explicit pick');
+                }
+
+                await tab.goto(`${base}/prefill-aliases?theme=${theme}`, { maxMs: 5000 });
                 await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
                 await until(tab, `!!document.querySelector('.ov-ai-find')`);
-                assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').disabled`), false, 'an equal request is not stale');
-                assert.equal(await tab.evaluate('window.events.length'), 0);
+                const choices = () => tab.evaluate(`JSON.parse(document.querySelector('[data-ai-value]').value)`);
+                assert.deepEqual(await choices(), [PIN, MODES.choice], 'old Auto and Economy do not count as Compare lanes');
+                assert.equal(await tab.evaluate('window.events.length'), 0, 'passive normalization must not rewrite the saved room');
+                assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-count').textContent`), '2 of 3 chosen · answers side by side');
+                assert.equal(await tab.evaluate(`document.querySelectorAll('.ov-ai-option').length`), 4, 'all routing modes are hidden in Compare');
+                await modelPick('DeepSeek V4.1 Flash');
+                assert.deepEqual(await tab.evaluate(`window.events.at(-1).choices.map(c => c.model)`),
+                    [PIN.model, MODES.choice.model, 'deepseek/deepseek-v4-flash'], 'three actual lanes in selection order');
+                await compareSwitch();
+                for (const [alias, visible] of [[LEGACY_AUTO, 'Legacy Auto'], [ECONOMY, 'Economy'], [MODES.recommended_pick, 'Cheapest']]) {
+                    await modelPick(visible);
+                    assert.deepEqual(await choices(), alias, 'single routing mode remains deliberate and unchanged');
+                    assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-option[aria-pressed=true] .ov-ai-pill').textContent`),
+                        'Price varies', 'routing has no concrete catalogue price');
+                    await compareSwitch();
+                    assert.deepEqual(await choices(), []);
+                    assert.deepEqual(await tab.evaluate(`window.events.at(-1).choices`), []);
+                    await compareSwitch();
+                    assert.deepEqual(await choices(), alias, 'canceling an empty Compare restores the chosen mode');
+                }
             }
             await tab.close();
         }
@@ -308,7 +371,8 @@ const server = http.createServer((req, res) => {
             assert.equal(await race.evaluate('window.events.length'), 0, 'mount/open is not a user choice');
         }
         console.log('ai-choice-compare-chrome: both Blog tasks and Chat reread saved defaults without overwriting them; 390/1280 light and dark');
-        console.log('ai-choice-compare-chrome: unopened/held mount reads protect newer defaults without changing room pins; explicit picks still save');
+        console.log('ai-choice-compare-chrome: source-masked, fallback and post-open account defaults are never promoted from an untouched room pin; explicit picks still save');
+        console.log('ai-choice-compare-chrome: legacy Auto and Economy stay single routes without adding Compare lanes');
         console.log('ai-choice-compare-chrome: sources limited, search keeps the cursor, compare picks up to 3 and refuses a fourth, the chip says 3 models, off returns to one with the save button');
     } finally {
         heldRead?.finish?.();

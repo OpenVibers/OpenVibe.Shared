@@ -17,6 +17,10 @@
     const MAKERS = [[/anthropic|claude/i, 'Anthropic'], [/gpt|openai/i, 'OpenAI'], [/gemini|google/i, 'Google'], [/deepseek/i, 'DeepSeek'], [/qwen/i, 'Qwen'],
         [/llama|meta/i, 'Meta'], [/mistral/i, 'Mistral'], [/minimax/i, 'MiniMax'], [/kimi|moonshot/i, 'Kimi'], [/glm|zai/i, 'GLM']];
     const makerOf = (model) => (MAKERS.find(([re]) => re.test(String(model || ''))) || [null, 'Other'])[1];
+    // The picker has used both names for each routing mode. They aren't comparable model lanes.
+    const routingModes = new Map([['openvibe/auto', 'Auto'], ['openvibe', 'Auto'],
+        ['openvibe/cheapest', 'Cheapest'], ['openvibe/economy', 'Economy']]);
+    const mode = (c) => c?.source === 'openvibe' ? routingModes.get(String(c.model).toLowerCase()) : undefined;
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     // 4.452.0: small line icons for the order tabs and Manage (theme colour through currentColor).
     const ICON = { recommended: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z', fastest: 'M13 2 4 14h7l-1 8 9-12h-7z',
@@ -36,13 +40,13 @@
             try { parsed = value.value ? JSON.parse(value.value) : null; } catch { parsed = null; }
             const same = (a, b) => a && b && a.model === b.model && a.source === b.source && a.machine === b.machine;
             const slim = (row) => ({ model: row.model, source: row.source, ...(row.machine ? { machine: row.machine } : {}) });
-            const mode = (c) => c && c.source === 'openvibe' && (c.model === 'openvibe/auto' ? 'Auto' : c.model === 'openvibe/cheapest' ? 'Cheapest' : null);
             let picked = Array.isArray(parsed) ? parsed.filter((c) => c && !mode(c)).slice(0, max) : [];
             let selected = Array.isArray(parsed) ? (picked[0] || parsed[0] || null) : parsed;
             let compare = max > 1 && picked.length > 1;
             // Normalize the control's initial value without dispatching a user edit on mount.
             if (Array.isArray(parsed)) value.value = JSON.stringify(compare ? picked : selected);
-            let localChoice = !!selected, editId = 0, savedEditId = 0, loadId = 0;
+            const prefilled = !!selected;
+            let localChoice = prefilled, editId = 0, singleEditId = 0, savedEditId = 0, loadId = 0;
             let savedDefault = null, saveRequest = null, saveFeedback = null;
             let updateSave = () => {};
             let data = null, dialog = null, oldOverflow = '', order = 'recommended', query = '';
@@ -77,7 +81,10 @@
                     if (i >= 0) { if (picked.length > 1) picked.splice(i, 1); }
                     else if (picked.length < max) picked.push(slim(row));
                     selected = picked[0] || null;
-                } else selected = slim(row);
+                } else {
+                    selected = slim(row);
+                    singleEditId = editId;
+                }
                 paintChip();
                 emit();
             }
@@ -178,14 +185,17 @@
                 const save = el('button', 'ovk-btn ovk-btn--primary', `Use this for every ${host.dataset.taskLabel || 'task'}`), manage = el('a', 'ov-ai-manage'), status = el('p', 'ov-ai-status');
                 status.setAttribute('role', 'status'); save.type = 'button'; manage.href = 'https://openvibe.exchange/console';
                 updateSave = () => {
-                    // A room pin is not a default edit. Compare with the freshly loaded default even on the
-                    // first open, whether or not the background mount read finished. Only a new pick can replace it.
-                    const stale = localChoice && editId === savedEditId && !same(selected, savedDefault);
+                    // A per-room choice is not approval to overwrite an account default, even if the last
+                    // account read looked identical (a proxy can hide its source, or it could have changed).
+                    const stale = prefilled ? singleEditId !== editId || editId === savedEditId
+                        : localChoice && editId === savedEditId && !same(selected, savedDefault);
                     save.disabled = !selected || !!saveRequest || stale;
-                    status.classList.toggle('is-error', !saveRequest && !stale && !!saveFeedback?.error);
-                    status.textContent = saveRequest ? 'Saving…' : stale ? 'Choose a model to change the saved default.'
-                        : saveFeedback?.error || (saveFeedback ? (same(selected, saveFeedback.choice) ? 'Saved for this task.'
-                            : 'Saved the previous choice. Save again to use this one.') : '');
+                    const feedback = stale && !prefilled ? null : saveFeedback;
+                    status.classList.toggle('is-error', !saveRequest && !!feedback?.error);
+                    status.textContent = saveRequest ? 'Saving…' : feedback?.error
+                        || (feedback ? (same(selected, feedback.choice) ? 'Saved for this task.'
+                            : 'Saved the previous choice. Save again to use this one.')
+                            : stale ? 'Choose a model to change the saved default.' : '');
                 };
                 updateSave();
                 manage.target = '_blank'; manage.rel = 'noopener'; manage.setAttribute('aria-label', 'Manage your models on Exchange'); manage.title = 'Manage on Exchange'; manage.append(icon('manage'));
