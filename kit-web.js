@@ -13,6 +13,8 @@
  *   tabs           a sideways-scrolling tab strip keeps the open tab in view, and fades the edge that hides more
  *                  ([data-ovk-strip] on any other sideways strip: the same fade)
  *   rails          .ovk-rail: ‹ › scroll a page of cards on devices with a pointer, hidden at either end
+ *   scrollbars     [data-ov-scroll] lists and .ov-scroll-x/.ovk-rail strips: ov-scroll.js loads itself beside
+ *                  this file (once) and attaches; without it the native bars stay
  *   share          [data-ovk-share]: the network's Share sheet (ov-share.js, beside this file); without it, the system
  *                  share sheet, else the link copied (the menu item says "Link copied")
  *   sidebars       kit.sidebar on a phone: [data-ovk-sidebar-open] opens the drawer; the scrim, its close button, Escape
@@ -35,6 +37,9 @@
     if (root.OpenVibeKitWeb) return;
     // ov-share.js beside this file (its query, so a release's copy goes with this one's), for [data-ovk-share].
     const SHARE_SRC = (() => { try { const me = document.currentScript; return me && me.src ? me.src.replace(/kit-web\.js(\?[^#]*)?.*$/, 'ov-share.js$1') : ''; } catch (_) { return ''; } })();
+    // ov-scroll.js beside this file, the same way: the kit loads it itself when a page has a scroller (below).
+    const SCROLL_SRC = SHARE_SRC ? SHARE_SRC.replace('ov-share.js', 'ov-scroll.js') : '/shared/ov-scroll.js';
+    let scrollLoadTried = false;
     const CHECK = '<svg class="ovk-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
     /**
@@ -134,6 +139,22 @@
         const all = (sel) => Array.prototype.slice.call(scope.querySelectorAll ? scope.querySelectorAll(sel) : []);
         if (scope.querySelector && scope.querySelector('dialog.ovk-sheet, details.ovk-more') && !root.OVSurfaces && !document.getElementById('ov-surfaces-loader')) {
             const sc = document.createElement('script'); sc.id = 'ov-surfaces-loader'; sc.src = SHARE_SRC ? SHARE_SRC.replace('ov-share.js', 'surfaces.js') : '/shared/surfaces.js'; sc.async = true; document.head.appendChild(sc);
+        }
+        // Scrollbars by default (the owner's chat-overhaul ask, 12-16, §4: "Applied by default through
+        // kit.css/kit-web.js so every site gets it with the next pin round"): a page with the kit gets
+        // ov-scroll's overlay bars and strip nav without its own script tag. Loaded once, beside this file;
+        // a failed load leaves the native bars. ov-scroll attaches `[data-ov-scroll]` itself and watches
+        // for later markup; the scan here also takes the strip classes on this enhance pass.
+        if (scope.querySelector) {
+            try {
+                if (root.OpenVibeScroll) root.OpenVibeScroll.scan(scope, { strips: true });
+                else if (!scrollLoadTried && scope.querySelector('[data-ov-scroll], .ov-scroll-x, .ov-rail, .ovk-tabs')) {
+                    scrollLoadTried = true;
+                    const sc = document.createElement('script'); sc.id = 'ov-scroll-loader'; sc.src = SCROLL_SRC; sc.async = true;
+                    sc.onload = () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(document, { strips: true }); };
+                    document.head.appendChild(sc);
+                }
+            } catch { /* scrollers stay native */ }
         }
         // Marks an element as wired. The mark has its own name (…Wired): `data-ovk-copy="#id"` is dataset.ovkCopy, so a mark
         // under that same name was already set by the markup, and copy, sheets, confirms and titled shares never wired.
