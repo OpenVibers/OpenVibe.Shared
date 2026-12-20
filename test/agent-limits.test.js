@@ -27,11 +27,23 @@ async function testMountedLayer() {
         return { html: '<html><head><title>' + part + '</title></head><body><main><h1>' + part + '</h1><p>Fixture page.' + filter + '</p></main></body></html>' };
     };
     router.use(limits);
+    // Ordinary resources resembling a Markdown request still have their own representation.
+    router.all('/feed.xml', (_req, res) => res.type('application/rss+xml').send('<rss><channel><title>Fixture live feed</title></channel></rss>'));
+    router.get('/unmarked.md', (_req, res) => res.type('text/markdown').send('# Independently authored Markdown'));
+    router.get('/timeline-xml', (_req, res) => res.type('application/atom+xml').send('<feed><title>Standalone feed</title></feed>'));
+    router.get('/.well-known/mcp.md', (_req, res) => res.type('text/markdown').send('# MCP discovery'));
     // Like an app registering its own API before the agent layer.
     router.all(['/api/doc.md', '/api', '/auth/help.md', '/assets/help.md'], (_req, res) => res.json({ fixture: 'ordinary route' }));
     agentLayer.mount(router, { descriptor: { name: 'Fixture site', home: 'https://fixture.example', forAgents: false }, render, auto: false });
     router.all('/ordinary', (_req, res) => res.type('html').send('<main>HTML when no twin is published</main>'));
     router.all('/.well-known/search', (req, res) => res.json({ method: req.method }));
+    const api = express.Router();
+    const apiLimits = createAgentLimits({ anonymousBytes: 1, maxParams: 1, routes: ['/api/agent'] });
+    api.use(apiLimits);
+    api.all('/doc.md', (_req, res) => res.type('text/markdown').send('# API documentation, not a public page twin'));
+    api.all('/.well-known/mcp.md', (_req, res) => res.type('text/markdown').send('# Internal API documentation'));
+    api.get('/agent/status', (_req, res) => res.type('text/plain').send('declared'));
+    app.use('/api', api);
     app.use('/first', router);
     app.use('/second', router);
     app.use(router);
@@ -47,6 +59,17 @@ async function testMountedLayer() {
         return { headers: res.headers, body };
     };
     try {
+        for (let i = 0; i < 2; i++) {
+            await status('/api/doc.md?format=markdown&a=1&b=2', 200, { headers: markdown });
+            await status('/api/doc.md', 200, { method: 'POST', headers: markdown });
+            await status('/api/.well-known/mcp.md', 200, { method: 'POST', headers: markdown });
+        }
+        assert.equal(apiLimits.buckets.size, 0, 'an ordinary Markdown response under the actual /api mount is not a bucket');
+        await status('/api/agent/status', 200, { method: 'HEAD' });
+        await status('/api/agent/status', 200);
+        await status('/api/agent/status', 429);
+        const firstDiscovery = await status('/.well-known/mcp.md', 200);
+        assert.match(firstDiscovery.body, /MCP discovery/);
         for (const prefix of ['', '/first', '/second']) {
             const offered = await status(prefix + '/alpha?format=markdown&topic=local', 200);
             assert.match(offered.headers.get('content-type'), /^text\/markdown\b/);
@@ -76,27 +99,46 @@ async function testMountedLayer() {
                 await status(prefix + path, 200, { method: 'POST', headers: markdown });
             }
 
-            const mcp = await status(prefix + '/.well-known/mcp', 200);
-            assert.ok(Array.isArray(JSON.parse(mcp.body).servers));
+            for (let i = 0; i < 2; i++) {
+                await status(prefix + '/feed.xml', 200, { headers: markdown });
+                await status(prefix + '/feed.xml?format=markdown&a=1&b=2&c=3&d=4', 200, { headers: markdown });
+                await status(prefix + '/unmarked.md', 200);
+                await status(prefix + '/timeline-xml', 200, { headers: markdown });
+            }
+            const absentNames = new Set(['/feed.xml', '/unmarked', '/timeline-xml', '/ordinary'].map(path => 'twin:' + prefix + path));
+            for (const key of limits.buckets.keys()) assert.ok(!absentNames.has(JSON.parse(key)[0]), 'responses with no actual twin leave no budget state');
+            if (prefix) {
+                const mcp = await status(prefix + '/.well-known/mcp', 200);
+                assert.ok(Array.isArray(JSON.parse(mcp.body).servers));
+            } else {
+                // The published Markdown was served first and shares this JSON alias budget.
+                await status('/.well-known/mcp', 429);
+            }
             await status(prefix + '/.well-known/mcp.json', 429);
+            await status(prefix + '/.well-known/mcp.md', 429);
+            await status(prefix + '/.well-known/MCP.MD/', 429);
             const manifest = await status(prefix + '/.well-known/agent.json', 200);
             assert.equal(JSON.parse(manifest.body).name, 'Fixture site');
-            for (const path of ['/alpha.md', '/alpha?format=markdown', '/.well-known/mcp.json', '/.well-known/agent.json']) {
+            for (const path of ['/alpha.md', '/alpha?format=markdown', '/.well-known/mcp.json', '/.well-known/mcp.md', '/.well-known/agent.json']) {
                 const wrong = await status(prefix + path, 405, { method: 'POST' });
                 assert.equal(wrong.headers.get('allow'), 'GET, HEAD');
             }
+            await status(prefix + '/.well-known/search', 200, { method: 'HEAD' });
             const search = await status(prefix + '/.well-known/search', 200, { method: 'QUERY' });
             assert.equal(JSON.parse(search.body).method, 'QUERY');
-            const wrongSearch = await status(prefix + '/.well-known/search', 405, { method: 'DELETE' });
-            assert.equal(wrongSearch.headers.get('allow'), 'GET, HEAD, POST, QUERY');
+            await status(prefix + '/.well-known/search', 429);
+            for (const method of ['POST', 'DELETE']) {
+                const wrongSearch = await status(prefix + '/.well-known/search', 405, { method });
+                assert.equal(wrongSearch.headers.get('allow'), 'GET, HEAD, QUERY');
+            }
         }
     } finally { await new Promise((resolve) => server.close(resolve)); }
 }
 
 function testHardBucketCap() {
     let now = 10_000;
-    const limit = createAgentLimits({ windowMs: 20, anonymousBytes: 1000, now: () => now });
-    const path = '/cap.md';
+    const limit = createAgentLimits({ windowMs: 20, anonymousBytes: 1000, routes: ['/cap'], now: () => now });
+    const path = '/cap';
     const drive = (subject, next) => {
         const callbacks = [];
         const res = {
@@ -108,7 +150,7 @@ function testHardBucketCap() {
         assert.ok(limit.buckets.size <= 8192, 'all insertions respect the hard cap immediately');
         return callbacks;
     };
-    const key = (subject) => JSON.stringify(['twin:/cap', 'subject:' + subject]);
+    const key = (subject) => JSON.stringify(['/cap', 'subject:' + subject]);
     const pending = drive('fixture-stream', (res) => res.write(new Uint8Array(7)));
     for (let i = 1; i < 8192; i++) drive('fixture-reader-' + i, () => {});
     assert.equal(limit.buckets.size, 8192, 'the exact cap is usable');
@@ -141,12 +183,13 @@ function testHardBucketCap() {
     app.use((req, res, next) => { if (req.headers['x-subject']) req.viewer = { subject: req.headers['x-subject'] }; next(); });
     app.use(limits);
     const body100 = 'x'.repeat(100);
+    const asTwin = (res) => res.type('text/markdown').set('X-Markdown-Tokens', '25');
     app.get('/.well-known/agent.json', (req, res) => res.type('application/json').send(JSON.stringify({ name: 'fixture', pad: body100 })));
     app.delete('/.well-known/security.txt', (req, res) => res.type('text/plain').send('sibling surface, not locked'));
-    app.get('/guide', (req, res) => res.type('text/plain').send(body100));
-    app.get('/guide.md', (req, res) => res.type('text/markdown').send(body100));
-    app.head('/guide.md', (req, res) => { res.setHeader('Content-Length', '10000'); res.type('text/markdown').send(body100); });
-    app.get('/typed', (req, res) => { res.type('text/markdown').end(new Uint8Array(100)); });
+    app.get('/guide', (req, res) => asTwin(res).send(body100));
+    app.get('/guide.md', (req, res) => asTwin(res).send(body100));
+    app.head('/guide.md', (req, res) => { res.setHeader('Content-Length', '10000'); asTwin(res).send(body100); });
+    app.get('/typed', (req, res) => { asTwin(res).end(new Uint8Array(100)); });
     app.all('/.well-known/search', (req, res) => res.type('text/markdown').send(body100));
     app.get('/.well-known/mcp.json', (req, res) => res.type('application/json').send(JSON.stringify({ name: 'fixture-mcp' })));
     app.get('/guide-204.md', (req, res) => { res.status(204).end(body100); });
@@ -156,7 +199,7 @@ function testHardBucketCap() {
     const mounted = express.Router();
     mounted.use(createAgentLimits({ windowMs: 60_000, anonymousBytes: 250, signedInBytes: 1000, maxParams: 4, routes: ['/mounted/declared'], now: () => now }));
     mounted.get('/declared', (req, res) => res.type('text/plain').send(body100));
-    mounted.get('/guide.md', (req, res) => res.type('text/markdown').send(body100));
+    mounted.get('/guide.md', (req, res) => asTwin(res).send(body100));
     app.use('/mounted', mounted);
     app.get('/api/agents', (req, res) => res.type('text/plain').send(body100));
     app.post('/api/doc', (req, res) => res.type('text/plain').send('posted'));
@@ -274,7 +317,7 @@ function testHardBucketCap() {
         // A key extractor that returns nothing falls back (viewer, then IP) instead of a shared signed bucket.
         {
             const keyed = createAgentLimits({ windowMs: 60_000, anonymousBytes: 250, signedInBytes: 1000, now: () => now, key: (req) => req.headers['x-key'] || undefined });
-            const fakeRes = () => ({ statusCode: 200, setHeader() {}, write(c, ...r) { const cb = r.find((f) => typeof f === 'function'); if (cb) cb(); return true; }, end(c, ...r) { const cb = r.find((f) => typeof f === 'function'); if (cb) cb(); } });
+            const fakeRes = () => ({ statusCode: 200, setHeader() {}, getHeader(name) { return name === 'Content-Type' ? 'text/markdown' : '25'; }, write(c, ...r) { const cb = r.find((f) => typeof f === 'function'); if (cb) cb(); return true; }, end(c, ...r) { const cb = r.find((f) => typeof f === 'function'); if (cb) cb(); } });
             const driveKeyed = (extra) => {
                 const res = fakeRes();
                 keyed({ method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip: '198.51.100.7', query: {}, ...extra }, res, () => res.end(body100));
@@ -302,8 +345,15 @@ function testHardBucketCap() {
 
         // Expired bucket records are swept as state grows (unit drive, no HTTP): 1100 stale IPs,
         // one window passes, the next request sweeps them instead of growing without bound.
-        const fakeRes = () => ({ setHeader() {}, end() {}, write() { return true; } });
-        const drive = (ip) => limits({ method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip, query: {} }, fakeRes(), () => {});
+        const drive = (ip) => {
+            const res = {
+                statusCode: 200, setHeader() {},
+                getHeader(name) { return name === 'Content-Type' ? 'text/markdown' : '1'; },
+                write() { return true; },
+                end(_body, callback) { if (callback) callback(); },
+            };
+            limits({ method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip, query: {} }, res, () => res.end('fixture'));
+        };
         for (let i = 0; i < 1100; i++) drive(`198.51.100.${i % 250}.${i}`);
         assert.ok(limits.buckets.size > 1024, `state grew past the sweep threshold (${limits.buckets.size})`);
         now += 61_000;

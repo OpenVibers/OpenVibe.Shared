@@ -3,7 +3,7 @@
 //
 // Waste control without blocking bots: on the agent surfaces only — the well-known files, Markdown
 // twins (named `.md`, `?format=markdown`, or Accept-negotiated the way the host's own mount
-// negotiates), the search endpoint (GET/HEAD/POST and the QUERY method search uses), and any extra
+// negotiates), the search endpoint (GET/HEAD/QUERY), and any extra
 // surfaces the host declares via `routes` (matched on a path boundary at the mount point, so a
 // declared '/api/agent' locks its subtree inside a sub-router but never the sibling '/api/agents') —
 // a wrong method or a bloated parameter list is refused before it costs anything, and response
@@ -23,6 +23,9 @@
 const { READ_METHODS, mayHaveTwin, requestUrl, mcpPath, twinRequest } = require('./agent-routing');
 
 const MAX_BUCKETS = 8192;
+const SEARCH_METHODS = [...READ_METHODS, 'QUERY'];
+// A file/address with its own machine representation does not render a page twin.
+const MACHINE_FILE = /\.(?:xml|rss|atom|json|jsonl|ndjson|txt|csv|tsv|opml|ico|webmanifest)\/?$/i;
 const AGENT_PATHS = new Set([
     '/.well-known/agent.json',
     '/.well-known/api-catalog',
@@ -65,14 +68,22 @@ function createAgentLimits({
         const local = requestUrl(req);
         const scope = req.baseUrl || '';
         const full = new URL(rawUrl, 'https://agent.invalid').pathname;
-        if (local.pathname === '/.well-known/search') return { id: scope + local.pathname, search: true };
-        if (mcpPath(local.pathname)) return { id: scope + '/.well-known/mcp.json', readOnly: true };
-        if (AGENT_PATHS.has(local.pathname)) return { id: scope + local.pathname, readOnly: true };
+        if (mayHaveTwin(scope)) {
+            if (local.pathname === '/.well-known/search') return { id: scope + local.pathname, search: true };
+            // Network's published Markdown companion is an alias, not a page twin.
+            // Keep agent-layer's mcpPath() limited to its own JSON responses.
+            if (mcpPath(local.pathname) || /^\/\.well-known\/mcp\.md\/?$/i.test(local.pathname)) {
+                return { id: scope + '/.well-known/mcp.json', readOnly: true };
+            }
+            if (AGENT_PATHS.has(local.pathname)) return { id: scope + local.pathname, readOnly: true };
+        }
         for (const base of declared) {
             if (full === base || full.startsWith(base + '/')) return { id: base };
         }
         const twin = twinRequest(req, local);
-        if (!twin.isTwin || !mayHaveTwin(twin.path)) return null;
+        // Express strips mount prefixes from req.url. A /doc.md under /api
+        // must not become a public twin just because that prefix was stripped.
+        if (!twin.isTwin || !mayHaveTwin(full) || !mayHaveTwin(twin.path) || MACHINE_FILE.test(twin.path)) return null;
         // Named, query and Accept variants of the same page share their budget. Other
         // parameters stay intact for the handler but do not open a new budget.
         const page = twin.path.replace(/\/+$/, '') || '/';
@@ -102,8 +113,8 @@ function createAgentLimits({
         const rawUrl = String(req.originalUrl || req.url || '/');
         const surface = surfaceFor(req, rawUrl);
         if (!surface) return next();
-        const allowed = surface.readOnly ? READ_METHODS.filter((m) => methods.includes(m))
-            : surface.search && !methods.includes('QUERY') ? [...methods, 'QUERY'] : methods;
+        const allowed = surface.search ? SEARCH_METHODS.filter((m) => m === 'QUERY' || methods.includes(m))
+            : surface.readOnly ? READ_METHODS.filter((m) => methods.includes(m)) : methods;
         if (!allowed.includes(req.method)) {
             res.setHeader('Allow', allowed.join(', '));
             return refuse(res, 405, 'method_not_allowed', 'method ' + req.method + ' is not accepted here');
@@ -117,10 +128,14 @@ function createAgentLimits({
         const t = now();
         const { id, signedIn } = bucketOf(req);
         const bucketId = JSON.stringify([surface.id, id]);
-        const bucket = currentBucket(bucketId);
+        // A possible twin is not an accounting bucket until its response proves
+        // it really rendered one. Unrelated negotiated responses cannot occupy
+        // the bucket map or evict a page that has actually spent bytes.
+        const prior = surface.twin ? buckets.get(bucketId) : currentBucket(bucketId);
+        const bucket = prior && t - prior.start < windowMs ? prior : null;
         const budget = signedIn ? signedInBytes : anonymousBytes;
-        if (bucket.bytes >= budget) {
-            const retryAfter = Math.max(1, Math.ceil((bucket.start + windowMs - t) / 1000));
+        if ((bucket?.bytes ?? 0) >= budget) {
+            const retryAfter = Math.max(1, Math.ceil(((bucket?.start ?? t) + windowMs - t) / 1000));
             res.setHeader('Retry-After', String(retryAfter));
             return refuse(res, 429, 'rate_limited', 'rate limited: budget exhausted', { retryAfter });
         }
@@ -137,8 +152,12 @@ function createAgentLimits({
             // its window rolled stops charging the retired one.
             if (req.method === 'HEAD' || res.statusCode === 204 || res.statusCode === 304) return;
             const bytes = sizeOf(chunk, encoding);
-            // An Accept preference can fall through to a normal HTML page when no twin exists.
-            if (surface.twin && /^text\/html\b/i.test(String(res.getHeader?.('Content-Type') || ''))) return;
+            // A preference or .md filename alone is not a rendered twin: the
+            // handler can return HTML, feed bytes, authored Markdown or an error.
+            // Other agent routes are explicitly classified and need no marker.
+            if (surface.twin && (res.statusCode < 200 || res.statusCode >= 300
+                || !/^text\/markdown(?:\s*;|\s*$)/i.test(String(res.getHeader?.('Content-Type') || ''))
+                || !/^\d+$/.test(String(res.getHeader?.('X-Markdown-Tokens') ?? '')))) return;
             if (bytes) currentBucket(bucketId).bytes += bytes;
         };
         const write = res.write.bind(res);
