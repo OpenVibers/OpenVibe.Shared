@@ -38,8 +38,36 @@
     // ov-share.js beside this file (its query, so a release's copy goes with this one's), for [data-ovk-share].
     const SHARE_SRC = (() => { try { const me = document.currentScript; return me && me.src ? me.src.replace(/kit-web\.js(\?[^#]*)?.*$/, 'ov-share.js$1') : ''; } catch (_) { return ''; } })();
     // ov-scroll.js beside this file, the same way: the kit loads it itself when a page has a scroller (below).
-    const SCROLL_SRC = SHARE_SRC ? SHARE_SRC.replace('ov-share.js', 'ov-scroll.js') : '/shared/ov-scroll.js';
+    // Without this file's ?v= (review #918 (1)): the scroll asset carries its own revision (navbar.js's
+    // SIBLING_REV, used by its loader); stamping kit-web's revision on it lied to caches. A site's pinned
+    // /shared/ copy is already the right version by construction.
+    const SCROLL_SRC = SHARE_SRC ? SHARE_SRC.replace(/ov-share\.js(\?.*)?$/, 'ov-scroll.js') : '/shared/ov-scroll.js';
     let scrollLoadTried = false;
+    // The one ov-scroll loader (review #918 (1)): navbar.js and a page's own script tag load it too, so an
+    // already-pending loader (its element, or any ov-scroll script tag) or the finished global means the
+    // single load is spoken for — ov-scroll scans the document itself when it arrives. Pages whose only
+    // scrollers opted out ([data-ov-scroll="off"]) never fetch it (review #918 (3)).
+    function loadScroll(scope) {
+        try {
+            const s = scope || document;
+            if (root.OpenVibeScroll) { root.OpenVibeScroll.scan(s, { strips: true }); return; }
+            if (scrollLoadTried) return;
+            const wanted = '[data-ov-scroll]:not([data-ov-scroll="off"]), .ov-scroll-x, .ov-rail, .ovk-tabs';
+            const has = (s !== document && s.matches && s.matches(wanted)) || (s.querySelector && s.querySelector(wanted));
+            if (!has) return;
+            scrollLoadTried = true;
+            const pending = document.getElementById('ov-scroll-loader') || document.querySelector('script[src*="ov-scroll.js"]');
+            if (pending) {
+                // The one load is already in flight (navbar's or a page's own tag): when it lands, scan
+                // strips from here too — ov-scroll's own arrival scan only takes [data-ov-scroll] (review #918 (1)).
+                pending.addEventListener('load', () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(s, { strips: true }); });
+                return;
+            }
+            const sc = document.createElement('script'); sc.id = 'ov-scroll-loader'; sc.src = SCROLL_SRC; sc.async = true;
+            sc.onload = () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(document, { strips: true }); };
+            document.head.appendChild(sc);
+        } catch { /* scrollers stay native */ }
+    }
     const CHECK = '<svg class="ovk-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
     /**
@@ -114,6 +142,7 @@
         nav.lead({ icon: 'sidebar', label: btn.getAttribute('aria-label') || 'Menu', sidebar: btn.getAttribute('aria-controls') || '', phoneOnly: true });
         leadOn = true;
         document.documentElement.classList.add('ovk-nav-lead');
+        loadScroll(document);   // the lead may be this page's first scroller, drawn after enhance ran (review #918 (2))
     }
 
     // A row's "12 min ago" stays true while the page is open, and on a page a cache kept (kit.when's last-day words).
@@ -141,21 +170,10 @@
             const sc = document.createElement('script'); sc.id = 'ov-surfaces-loader'; sc.src = SHARE_SRC ? SHARE_SRC.replace('ov-share.js', 'surfaces.js') : '/shared/surfaces.js'; sc.async = true; document.head.appendChild(sc);
         }
         // Scrollbars by default (the owner's chat-overhaul ask, 12-16, §4: "Applied by default through
-        // kit.css/kit-web.js so every site gets it with the next pin round"): a page with the kit gets
-        // ov-scroll's overlay bars and strip nav without its own script tag. Loaded once, beside this file;
-        // a failed load leaves the native bars. ov-scroll attaches `[data-ov-scroll]` itself and watches
-        // for later markup; the scan here also takes the strip classes on this enhance pass.
-        if (scope.querySelector) {
-            try {
-                if (root.OpenVibeScroll) root.OpenVibeScroll.scan(scope, { strips: true });
-                else if (!scrollLoadTried && scope.querySelector('[data-ov-scroll], .ov-scroll-x, .ov-rail, .ovk-tabs')) {
-                    scrollLoadTried = true;
-                    const sc = document.createElement('script'); sc.id = 'ov-scroll-loader'; sc.src = SCROLL_SRC; sc.async = true;
-                    sc.onload = () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(document, { strips: true }); };
-                    document.head.appendChild(sc);
-                }
-            } catch { /* scrollers stay native */ }
-        }
+        // kit.css/kit-web.js so every site gets it with the next pin round"): loadScroll() fetches
+        // ov-scroll once (or scans with it) when this pass sees a scroller; a failed load leaves the
+        // native bars.
+        loadScroll(scope);
         // Marks an element as wired. The mark has its own name (…Wired): `data-ovk-copy="#id"` is dataset.ovkCopy, so a mark
         // under that same name was already set by the markup, and copy, sheets, confirms and titled shares never wired.
         const once = (el, key) => { const k = `${key}Wired`; if (el.dataset[k]) return false; el.dataset[k] = '1'; return true; };
