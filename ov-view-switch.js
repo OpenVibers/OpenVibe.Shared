@@ -25,7 +25,7 @@
     'use strict';
     if (root.OpenVibeViewSwitch) return;
     const doc = root.document;
-    const CSS_REV = { 'ov-view-switch.css': 'd748aeb4be6d' };
+    const CSS_REV = { 'ov-view-switch.css': '8f7f7d09fcde' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
 
     function cssLink(id, file, rev, d) {
@@ -96,29 +96,38 @@
             const labelOf = (v) => labels[v] || (v.charAt(0).toUpperCase() + v.slice(1));
 
             // Adopt buttons the page already rendered; otherwise build the group ourselves.
-            // Snapshot each adopted button first, so detach can put it back exactly as found
-            // (parent, order, role, tabindex — round 2).
-            let buttons = [...el.querySelectorAll('[data-ov-view-value]')];
+            // Only buttons for configured views are adopted — an authored button for a view this
+            // switch does not offer stays exactly where the page put it (round 3). Snapshot each
+            // adopted button (and the group, and el's data-view) first, so detach can put
+            // everything back exactly as found (parent, order, role, tabindex, class — round 2/3).
+            let buttons = [...el.querySelectorAll('[data-ov-view-value]')]
+                .filter((b) => views.includes(b.getAttribute('data-ov-view-value')));
             const adoptedSnap = buttons.map((b) => ({
-                b, parent: b.parentNode, next: b.nextSibling,
+                b, parent: b.parentNode, next: b.nextSibling, cls: b.className,
                 role: b.getAttribute('role'), tab: b.getAttribute('tabindex'), checked: b.getAttribute('aria-checked'),
             }));
+            const elViewSnap = el.getAttribute('data-view');
             let group = buttons.length ? buttons[0].closest('[data-ov-vs-group]') : el.querySelector('[data-ov-vs-group]');
             let madeGroup = false;
             const adopted = buttons.length > 0;
             if (!group) {
                 group = doc.createElement('span');
-                group.className = 'ov-vs-group';
-                group.setAttribute('role', 'radiogroup');
-                group.setAttribute('aria-label', opts.label || el.getAttribute('data-ov-view-label') || 'View');
                 group.setAttribute('data-ov-vs-group', '');
                 el.insertBefore(group, el.firstChild);
                 madeGroup = true;
             }
-            if (adopted) for (const b of buttons) group.appendChild(b);   // gather loose buttons into the group
+            const groupSnap = madeGroup ? null : {
+                role: group.getAttribute('role'), aria: group.getAttribute('aria-label'), cls: group.className,
+            };
+            const groupLabel = opts.label || el.getAttribute('data-ov-view-label') || 'View';
             if (!group.hasAttribute('role')) group.setAttribute('role', 'radiogroup');
-            if (!group.hasAttribute('aria-label')) group.setAttribute('aria-label', opts.label || el.getAttribute('data-ov-view-label') || 'View');
-            for (const b of buttons) if (!b.hasAttribute('role')) b.setAttribute('role', 'radio');
+            if (!group.hasAttribute('aria-label')) group.setAttribute('aria-label', groupLabel);
+            group.classList.add('ov-vs-group');   // an authored group may carry only the attribute
+            if (adopted) for (const b of buttons) group.appendChild(b);   // gather loose buttons into the group
+            for (const b of buttons) {
+                if (!b.hasAttribute('role')) b.setAttribute('role', 'radio');
+                b.classList.add('ov-vs-btn');
+            }
             const generated = [];
             if (!buttons.length) {
                 for (const v of views) {
@@ -186,6 +195,27 @@
                 select(target.getAttribute('data-ov-view-value'), true);
             }, { signal: ac.signal });
 
+            // A choice disabled after attach must not strand the group: selection, the tab stop
+            // and focus move to an allowed usable choice (round 3). Re-enabling changes nothing —
+            // the selection stays where it landed; no event fires for availability moves.
+            let groupFocus = null;
+            group.addEventListener('focusin', (e) => { if (buttons.includes(e.target)) groupFocus = e.target; }, { signal: ac.signal });
+            const onDisabledChange = () => {
+                if (gone) return;
+                const cur = value ? btnOf(value) : null;
+                if (cur && cur.disabled) {
+                    const first = enabledBtns()[0];
+                    value = first ? first.getAttribute('data-ov-view-value') : null;
+                    render();
+                    if (groupFocus && groupFocus.disabled) {
+                        const f = (value && btnOf(value)) || enabledBtns()[0];
+                        if (f) f.focus();
+                    }
+                } else render();
+            };
+            const disObs = typeof MutationObserver === 'function' ? new MutationObserver(onDisabledChange) : null;
+            if (disObs) for (const b of buttons) disObs.observe(b, { attributes: true, attributeFilter: ['disabled'] });
+
             render();
             const handle = {
                 el, place,
@@ -195,19 +225,28 @@
                     if (gone) return;
                     gone = true;
                     ac.abort();
+                    if (disObs) disObs.disconnect();
                     handles.delete(el);
                     for (const b of generated) b.remove();
                     // Adopted buttons go home exactly as found: original parent, original order,
-                    // original role/tabindex/aria-checked (removed again where there was none).
-                    for (const s of adoptedSnap) {
+                    // original role/tabindex/aria-checked/class (removed again where there was
+                    // none). Reverse order, so an adjacent button's original next-sibling is
+                    // already home when its turn comes (round 3).
+                    for (const s of [...adoptedSnap].reverse()) {
                         const restore = (name, v) => { if (v == null) s.b.removeAttribute(name); else s.b.setAttribute(name, v); };
                         restore('role', s.role); restore('tabindex', s.tab); restore('aria-checked', s.checked);
+                        if (s.cls) s.b.className = s.cls; else s.b.removeAttribute('class');
                         const parent = s.parent && (s.parent === el || el.contains(s.parent)) ? s.parent : el;
                         if (s.next && s.next.parentNode === parent) parent.insertBefore(s.b, s.next);
                         else parent.appendChild(s.b);
                     }
-                    if (madeGroup && group.parentNode) group.remove();
-                    delete el.dataset.view;
+                    if (madeGroup) { if (group.parentNode) group.remove(); }
+                    else if (groupSnap) {
+                        const restore = (name, v) => { if (v == null) group.removeAttribute(name); else group.setAttribute(name, v); };
+                        restore('role', groupSnap.role); restore('aria-label', groupSnap.aria);
+                        if (groupSnap.cls) group.className = groupSnap.cls; else group.removeAttribute('class');
+                    }
+                    if (elViewSnap == null) delete el.dataset.view; else el.dataset.view = elViewSnap;
                 },
             };
             handles.set(el, handle);

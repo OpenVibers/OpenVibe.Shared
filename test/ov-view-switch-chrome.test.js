@@ -35,6 +35,16 @@ const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content
 </div>
 <div id="sw-f" data-ov-view-switch data-ov-place="broken:1"></div>
 <div id="sw-g"></div>
+<div id="sw-h" data-ov-view-switch data-ov-place="h:1" data-ov-views="channel,go">
+  <div data-ov-vs-group role="radiogroup" aria-label="Authored"><button type="button" data-ov-view-value="channel">Channel</button><button type="button" data-ov-view-value="go">Go</button></div>
+</div>
+<div id="sw-i" data-ov-view-switch data-ov-place="i:1" data-ov-views="channel,forum,feed">
+  <div id="i-group" data-ov-vs-group><button type="button" data-ov-view-value="channel">Channel</button><button type="button" class="keep" tabindex="0" data-ov-view-value="forum">Forum</button><button type="button" data-ov-view-value="feed">Feed</button></div>
+</div>
+<div id="sw-j" data-ov-view-switch data-ov-place="j:1" data-ov-views="channel,feed">
+  <button type="button" data-ov-view-value="channel">Channel</button><button type="button" id="j-extra" data-ov-view-value="forum">Forum</button><button type="button" data-ov-view-value="feed">Feed</button>
+</div>
+<div id="sw-k"></div>
 <script>
 localStorage.setItem('ov-view:media:forum:42', 'feed');
 localStorage.setItem('ov-view:dis:1', 'channel');
@@ -191,6 +201,59 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
             return { ok: true, left: document.querySelectorAll('#sw-g [data-ov-view-value]').length };
         } catch (err) { return { ok: false, err: String(err) }; } })()`);
         assert.deepStrictEqual(nested, { ok: true, left: 0 }, `nested + repeated detach is safe (${JSON.stringify(nested)})`);
+
+        // Round 3: an authored group without our class is still styled (44px both dimensions on
+        // coarse, short labels included), and checked text keeps ≥4.5:1 under raw Vibe tokens
+        // (no --on-accent / --accent-strong derived yet).
+        const hSizes = await p.evaluate(`[...document.querySelectorAll('#sw-h [data-ov-view-value]')].map((b) => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height }; })`);
+        for (const s of hSizes) assert.ok(s.w >= 44 && s.h >= 44, `authored-group control is 44px both ways (${JSON.stringify(s)})`);
+        const vibeRatio = await p.evaluate(`(() => { const host = document.getElementById('sw-h');
+            host.style.setProperty('--accent', '#3b82f6'); host.style.setProperty('--accent-dark', '#1d4ed8');
+            host.style.removeProperty('--on-accent'); host.style.removeProperty('--accent-strong'); host.style.removeProperty('--on-accent-strong');
+            const b = host.querySelector('[aria-checked="true"]'); const cs = getComputedStyle(b);
+            const lum = (c) => { const m = c.match(/[\\d.]+/g).slice(0, 3).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
+            const L1 = lum(cs.color), L2 = lum(cs.backgroundColor);
+            return (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05); })()`);
+        assert.ok(vibeRatio >= 4.5, `checked text contrast under raw Vibe tokens (${vibeRatio.toFixed(2)}:1)`);
+
+        // Round 3: detach restores the authored group and buttons exactly — group ARIA/class,
+        // adjacent order, pre-existing class and tabindex.
+        await p.evaluate(`OpenVibeViewSwitch.attach(document.getElementById('sw-i')).detach()`);
+        const iBack = await p.evaluate(`(() => { const g = document.getElementById('i-group');
+            return { role: g.getAttribute('role'), aria: g.getAttribute('aria-label'), cls: g.className,
+                kids: [...g.children].map((c) => c.getAttribute('data-ov-view-value')),
+                forum: (() => { const b = g.querySelector('[data-ov-view-value="forum"]'); return { cls: b.className, tab: b.getAttribute('tabindex'), role: b.getAttribute('role'), checked: b.getAttribute('aria-checked') }; })() }; })()`);
+        assert.strictEqual(iBack.role, null, 'group role removed again');
+        assert.strictEqual(iBack.aria, null, 'group aria-label removed again');
+        assert.strictEqual(iBack.cls, '', 'group class restored');
+        assert.deepStrictEqual(iBack.kids, ['channel', 'forum', 'feed'], 'adjacent authored buttons keep their order');
+        assert.deepStrictEqual(iBack.forum, { cls: 'keep', tab: '0', role: null, checked: null }, 'button class/tabindex restored, injected attrs removed');
+
+        // Round 3: authored buttons outside the configured views are not adopted as radios.
+        const jExtra = await p.evaluate(`(() => { const b = document.getElementById('j-extra');
+            return { role: b.getAttribute('role'), checked: b.getAttribute('aria-checked'), inGroup: !!b.closest('[data-ov-vs-group]') }; })()`);
+        assert.deepStrictEqual(jExtra, { role: null, checked: null, inGroup: false }, `unlisted authored button untouched (${JSON.stringify(jExtra)})`);
+
+        // Round 3: disabling the selected choice after attach moves selection, tab stop and focus
+        // to an allowed usable choice; re-enabling does not steal selection back.
+        await p.evaluate(`window.__handleK = OpenVibeViewSwitch.attach(document.getElementById('sw-k'), { place: 'k:1', views: ['channel', 'forum', 'feed'] });
+            document.querySelector('#sw-k [data-ov-view-value="forum"]').focus();
+            window.__handleK.select('forum');
+            document.querySelector('#sw-k [data-ov-view-value="forum"]').focus();`);
+        await pause(150);
+        await p.evaluate(`document.querySelector('#sw-k [data-ov-view-value="forum"]').disabled = true`);
+        await pause(300);
+        const k = await p.evaluate(`(() => { const el = document.getElementById('sw-k');
+            const btns = [...el.querySelectorAll('[data-ov-view-value]')];
+            return { checked: btns.find((b) => b.getAttribute('aria-checked') === 'true')?.getAttribute('data-ov-view-value') ?? null,
+                tabs: btns.map((b) => b.tabIndex), focused: document.activeElement?.getAttribute?.('data-ov-view-value') || null, view: el.dataset.view || null }; })()`);
+        assert.strictEqual(k.checked, 'channel', `selection moves off the disabled choice (${k.checked})`);
+        assert.deepStrictEqual(k.tabs, [0, -1, -1], 'the usable choice holds the tab stop');
+        assert.strictEqual(k.focused, 'channel', 'focus follows to the usable choice');
+        await p.evaluate(`document.querySelector('#sw-k [data-ov-view-value="forum"]').disabled = false`);
+        await pause(200);
+        const k2 = await p.evaluate(`document.querySelector('#sw-k [data-ov-view-value]') && document.getElementById('sw-k').dataset.view`);
+        assert.strictEqual(k2, 'channel', 're-enabling does not steal the selection back');
 
         assert.deepStrictEqual(errors, [], `no page errors (${errors.join('; ')})`);
         console.log('ov-view-switch-chrome: remembered-per-place choices, adoption without duplication, keyboard radiogroup, detach/reattach, late attach: passed');
