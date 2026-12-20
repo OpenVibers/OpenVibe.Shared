@@ -658,6 +658,8 @@ a.ovf-tile:active{transform:scale(.96)}
 .ovf-pulse a:hover{color:var(--accent,#60a5fa)}
 .ovf-pulse .ovf-sep{color:var(--text-muted,#8b93ad)}
 .ovf-pulse-live{display:inline-flex;align-items:center;gap:7px;color:var(--text-primary,#f1f4fb)!important}
+.ovf-pulse-watch{display:inline-flex;align-items:center;gap:5px}
+.ovf-pulse-watch svg{flex:none;vertical-align:middle}
 .ovf-dot{width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 0 rgba(239,68,68,.6);animation:ovfLive 1.8s ease-out infinite}
 @keyframes ovfLive{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}70%{box-shadow:0 0 0 7px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
 .ovf-pulse-quiet{font-weight:500!important;color:var(--text-secondary,#b6bdd2)!important}
@@ -813,14 +815,16 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
     let _pulseObserver = null;
     let _pulseTimer = null;
     const fmtN = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
+    // The watching eye (L8 polish): the chip says "2 Live" then this icon + the count, no words.
+    const EYE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
     function pulseHTML(p) {
         const bits = [];
         if (p.live_now != null) {
             bits.push(p.live_now > 0
-                ? `<a class="ovf-pulse-live" href="https://openvibe.live/"><span class="ovf-dot" aria-hidden="true"></span>${fmtN(p.live_now)} live now</a>`
+                ? `<a class="ovf-pulse-live" href="https://openvibe.live/"><span class="ovf-dot" aria-hidden="true"></span>${fmtN(p.live_now)} Live</a>`
                 : '<a class="ovf-pulse-quiet" href="https://openvibe.live/">Nobody live right now · go live</a>');
         }
-        if (p.watching > 0) bits.push(`<span>${fmtN(p.watching)} watching</span>`);
+        if (p.watching > 0) bits.push(`<span class="ovf-pulse-watch" title="${fmtN(p.watching)} watching">${EYE_SVG}${fmtN(p.watching)}</span>`);
         if (p.sites > 0) bits.push(`<a href="${NETWORK_URL}/sites">${fmtN(p.sites)} sites, one account</a>`);
         if (p.views_7d > 0) bits.push(`<a href="${STATS_URL}">${fmtN(p.views_7d)} page views this week</a>`);
         return bits.join('<span class="ovf-sep" aria-hidden="true">·</span>');
