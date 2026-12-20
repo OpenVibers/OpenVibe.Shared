@@ -43,8 +43,12 @@
     // The banner's hue: from the name, so a person's card always wears the same colour.
     const hueOf = (name) => { let h = 0; for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
     const compact = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n);
+    let windowLoad = null;
     function needWindow() {
-        return new Promise((ok) => {
+        // 4.476.0 (review of #904: two quick cold opens made two windows): one load, shared by every open waiting on it.
+        if (root.OVWindow) return Promise.resolve(root.OVWindow);
+        if (windowLoad) return windowLoad;
+        return (windowLoad = new Promise((ok) => {
             if (root.OVWindow) return ok(root.OVWindow);
             const m = /^(https?:\/\/[^?#]*\/)ov-user(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
             if (!m || typeof document === 'undefined') return ok(null);
@@ -52,7 +56,7 @@
             sc.src = m[1] + 'ov-window.js' + (USER_REV['ov-window.js'] ? '?v=' + USER_REV['ov-window.js'] : '');
             sc.onload = () => ok(root.OVWindow || null); sc.onerror = () => ok(null);
             document.head.appendChild(sc);
-        });
+        }).then((W) => { if (!W) windowLoad = null; return W; }));   // a failed load is tried again next time
     }
     const mounts = new WeakMap();
     // 4.476.0 (the owner, 12-19, on Chat's clipped name pop: "the same universal shared menu across all sites … lets you DM
@@ -72,7 +76,15 @@
     }
     function siteItems(section, person) {
         const doc = section.ownerDocument;
-        const here = [...ITEMS.values()].filter((it) => { try { return !it.when || it.when({ ...person }) !== false; } catch { return false; } });
+        // A site item never repeats an action Network already put on the card (review of #904: Chat's own Message and
+        // Add friend showed twice): the same id or the same words is the same action.
+        const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const taken = new Set(['profile', 'channel', 'send message', 'view profile']);
+        for (const x of Array.isArray(person.actions) ? person.actions : []) { if (x && x.id) taken.add(norm(x.id)); if (x && x.label) taken.add(norm(x.label)); }
+        const here = [...ITEMS.values()].filter((it) => {
+            if (taken.has(norm(it.id)) || taken.has(norm(it.label))) return false;
+            try { return !it.when || it.when({ ...person }) !== false; } catch { return false; }
+        });
         if (!here.length) return;
         const row = element(doc, 'div', undefined, 'ovu-here'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'On this site');
         for (const it of here) {
@@ -359,7 +371,7 @@
     // 4.476.0: open the card from code (user-card.js's bridge, a site's own name menu): beside an element, or at a point
     // (a right-click), in the one window (a panel beside it on a computer, a sheet on a phone: never cut off by a frame or
     // a scrolling box). Resolves to a close function, or null when the window could not load (the caller falls back).
-    let shown = null;
+    let shown = null, opening = 0;
     function show(username, at, options = {}) {
         const name = usernameOf(username);
         if (!name || typeof document === 'undefined') return Promise.resolve(null);
@@ -371,8 +383,11 @@
             pin.style.cssText = `position:fixed;left:${Math.round(at.x)}px;top:${Math.round(at.y)}px;width:1px;height:1px;pointer-events:none`;
             doc.body.appendChild(pin); from = pin;
         }
+        const ticket = ++opening;
         return needWindow().then((W) => {
             if (!W) { if (pin) pin.remove(); return null; }
+            // a newer open came while the window loaded: this one opens nothing (and is not a failure to fall back from)
+            if (ticket !== opening) { if (pin) pin.remove(); return () => {}; }
             const host = element(doc, 'div');
             let win = null, done = false, mounted = null;
             const cleanup = () => {

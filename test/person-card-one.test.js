@@ -40,6 +40,13 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.strictEqual(done, 1, 'choosing an item closes the card');
     const where = host.querySelector('.ovu-where');
     assert.ok(where && where.textContent === 'in <b>Maticus</b>\'s room' && !where.querySelector('b'), 'where is text, never markup');
+    // An item that repeats an action Network put on the card is left out (review of #904: Chat's Message showed twice).
+    const offDup = OVUser.register({ id: 'chat-dm', label: 'Message', onSelect() {} });
+    const offDup2 = OVUser.register({ id: 'add-friend', label: 'Befriend', onSelect() {} });
+    const withActions = OVUser.card(host, { username: 'Example', fetchImpl: async () => ({ ok: true, json: async () => ({ ...person, actions: [{ id: 'message', label: 'Message', href: 'https://openvibe.chat/messages/new?to=example' }, { id: 'add-friend', label: 'Add friend', method: 'PUT', path: '/api/v1/me/friends/' + person.subject }] }) }) });
+    await withActions.ready;
+    assert.deepStrictEqual([...host.querySelectorAll('.ovu-here button')].map((b) => b.textContent), ['Mention'], 'the same words or the same id as a card action is the same action');
+    withActions.destroy(); offDup(); offDup2();
     off(); offHidden();
     await mounted.refresh();
     assert.strictEqual(host.querySelector('.ovu-here'), null, 'an unregistered item is gone');
@@ -60,6 +67,13 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.strictEqual(opened.pop().from, name, 'beside the element that was pressed');
     close2();
     assert.strictEqual(await OVUser.show('../bad', name), null, 'a bad name opens nothing');
+    // Two opens at once: the newest wins, one window (review of #904: a cold double open made two).
+    const before = opened.length;
+    const [c1, c2] = await Promise.all([OVUser.show('Example', name, { fetchImpl }), OVUser.show('Example', name, { fetchImpl })]);
+    assert.strictEqual(opened.length - before, 1, 'one window for two overlapping opens');
+    assert.strictEqual(typeof c1, 'function', 'the superseded open is not a failure (no fallback card)');
+    c2();
+    opened.length = before;
 
     // The old API opens the one card.
     const shows = [];
@@ -75,6 +89,11 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.strictEqual(s.n, 'Example');
     assert.deepStrictEqual(s.a, { x: 10, y: 20 });
     assert.strictEqual(s.o.token, 'tok', 'the viewer\'s token, so Network says what they may do');
+    // The subject the site rendered on the name binds the card (review of #904).
+    const marked = document.createElement('b'); marked.setAttribute('data-ov-subject', 'usr_01JAB2C3D4E5F6G7H8J9K0MNRS'); document.body.appendChild(marked);
+    await OpenVibeUserCard.show('Example', marked);
+    s = shows.shift();
+    assert.strictEqual(s.o.subject_id, 'usr_01JAB2C3D4E5F6G7H8J9K0MNRS', 'the rendered subject, not the handle alone');
     await OpenVibeUserCard.show(42, name, { where: 'on Twitch' });
     s = shows.shift();
     assert.strictEqual(s.n, 'ById', 'a Network id becomes the name through the card read');

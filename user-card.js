@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': 'fc4c39aacebd' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '9186e59c17cd' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -103,6 +103,11 @@
     }
     async function openOne(userId, at, ticket, where) {
         const person = await personFor(userId).catch(() => null);
+        // Review of #904: the subject a site rendered on the name (data-ov-subject) binds the card to that person, so a
+        // handle that changed owner never opens someone else's card.
+        const rendered = at && at.nodeType === 1 && typeof at.getAttribute === 'function'
+            ? (at.getAttribute('data-ov-subject') || (at.closest && at.closest('[data-ov-subject]') ? at.closest('[data-ov-subject]').getAttribute('data-ov-subject') : null)) : null;
+        if (person && rendered && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(rendered)) person.subject_id = rendered;
         if (!person || ticket !== _generation) return false;
         const U = await needOVUser();
         if (!U || ticket !== _generation) return false;
