@@ -29,9 +29,9 @@ OpenVibeComposer.mod({ id: 'pop-test', commands: [
 window.box = OpenVibeComposer.mount(document.getElementById('a'), {
     preset: 'post', id: 'p1', user: { username: 'Alex' },
     placeholder: "What's new, Alex? Share a photo from today with everyone",
-    onSubmit: async () => true,
-    mentions: { search: (q) => q === 'alpha' ? [{ label: 'First Person', handle: 'alpha' }] :
-        new Promise((resolve) => { window.releaseMention = () => resolve([{ label: 'Late Person', handle: q }]); }) },
+    onSubmit: async () => { window.popSubmits = (window.popSubmits || 0) + 1; return true; },
+    mentions: { search: (q) => q === 'alpha' && !window.deferAlpha ? [{ label: 'First Person', handle: 'alpha' }] :
+        new Promise((resolve) => { window.releaseMention = (handle = q) => resolve([{ label: 'Late Person', handle }]); }) },
 });
 window.box.form.setAttribute('data-ovt-commands', JSON.stringify([
     { name: 'dupe', hint: 'First command', insert: 'first insert' },
@@ -69,7 +69,7 @@ const server = http.createServer((req, res) => {
     if (/^\/[a-z0-9-]+\.(?:js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
 });
-const KEY = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
+const KEY = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -237,7 +237,61 @@ const KEY = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
         assert.ok(await until(`document.querySelector('#feed [data-ovt-send]').getAttribute('aria-label') === 'Post'`));
         assert.equal(await p.evaluate(`!!document.querySelector('#feed [data-ovt-send] svg')`), true);
 
-        console.log('composer-pop-chrome: one diffed list while typing, Escape/choose, selection kept, floating 44px row, Post icon, fitted placeholder');
+        // While the new query is debouncing or waiting for its answer, every selection path must leave the word alone.
+        // Make room above the composer for the actual tap, rather than tapping outside the viewport.
+        await p.evaluate(`document.querySelector('#a').style.marginTop = '120px'`);
+        const firstMention = `document.querySelector('#a .ovc-pop:not([hidden]) .ovc-pop-i b')?.textContent === 'First Person'`;
+        const submitsBefore = await p.evaluate('window.popSubmits || 0');
+        for (const sameQuery of [false, true]) {
+            for (const action of ['Enter', 'Tab', 'Tap']) {
+                await enterText('@alpha');
+                assert.ok(await until(firstMention));
+                const q = sameQuery ? '@alpha' : '@bravo';
+                await p.evaluate(`(() => {
+                    window.deferAlpha = ${sameQuery};
+                    window.releaseMention = null;
+                    const t = window.box.text;
+                    t.value = ${JSON.stringify(q)}; t.setSelectionRange(t.value.length, t.value.length);
+                    t.dispatchEvent(new Event('input', { bubbles: true }));
+                    const action = ${JSON.stringify(action)};
+                    if (action === 'Tap') document.querySelector('#a .ovc-pop-i').click();
+                    else t.dispatchEvent(new KeyboardEvent('keydown', { key: action, bubbles: true, cancelable: true }));
+                })()`);
+                assert.equal(await p.evaluate('window.box.text.value'), q, action + ' ignores previous results during debounce');
+                assert.ok(await until(`typeof window.releaseMention === 'function'`), 'the debounce still runs');
+                assert.equal(await p.evaluate(`document.querySelector('#a .ovc-pop-i').getAttribute('aria-disabled')`), 'true');
+                assert.equal(await p.evaluate(`window.box.text.hasAttribute('aria-activedescendant')`), false);
+                await press('ArrowDown');
+                if (action === 'Tap') {
+                    const point = await p.evaluate(`(() => { const r = document.querySelector('#a .ovc-pop-i').getBoundingClientRect();
+                        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+                    assert.ok(point.y > 0 && point.y < 900, 'the tap hits an on-screen option');
+                    await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+                    await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                } else await press(action);
+                assert.equal(await p.evaluate('window.box.text.value'), q, action + ' ignores previous results while waiting');
+                assert.equal(await p.evaluate(`window.box.text.hasAttribute('aria-activedescendant')`), false);
+                if (action === 'Tab') {
+                    assert.equal(await p.evaluate('document.activeElement === window.box.text'), false, 'Tab still moves focus');
+                    await p.evaluate(`window.releaseMention('late-blurred'); window.releaseMention = null`);
+                    await enterText(q);
+                    assert.ok(await until(`typeof window.releaseMention === 'function'`));
+                }
+                await p.evaluate(`window.releaseMention('latest'); window.deferAlpha = false`);
+                assert.ok(await until(`document.querySelector('#a .ovc-pop-i b')?.textContent === 'Late Person'`));
+                await press('Enter');
+                assert.equal(await p.evaluate('window.box.text.value'), '@latest ', 'the current result becomes selectable');
+            }
+        }
+        await enterText('@alpha');
+        assert.ok(await until(firstMention));
+        await p.evaluate(`window.box.text.setSelectionRange(0, window.box.text.value.length)`);
+        await press('Enter');
+        assert.equal(await p.evaluate('window.box.text.value'), '@alpha', 'a selected range is not an active mention');
+        await press('Escape');
+        assert.equal(await p.evaluate('window.popSubmits || 0'), submitsBefore, 'pending Enter never submits the draft');
+
+        console.log('composer-pop-chrome: one diffed list, stale query and selected-range rejection, Escape/choose, floating 44px row, Post icon, fitted placeholder');
     } finally {
         await browser.close().catch(() => {});
         server.closeAllConnections();

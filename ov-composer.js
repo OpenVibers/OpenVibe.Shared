@@ -694,7 +694,7 @@
         pop.hidden = true;
         form.appendChild(pop);
         text.setAttribute('aria-controls', pop.id);
-        let items = [], at = 0, trig = null, seq = 0, lookT = 0, pending = false, composing = false;
+        let items = [], at = 0, trig = null, seq = 0, lookT = 0, pending = false, composing = false, selectable = false;
         function siteCommands() {
             let list = [];
             try { list = JSON.parse(form.getAttribute('data-ovt-commands') || '[]'); } catch { /* none */ }
@@ -735,10 +735,17 @@
         }
         function cancelLook() {
             clearTimeout(lookT); lookT = 0; seq++; pending = false;
+            // Keep the last layout while searching, without exposing a stale choice to pointer or keyboard.
+            if (!selectable) return;
+            selectable = false;
+            pop.setAttribute('aria-busy', 'true');
+            text.removeAttribute('aria-activedescendant');
+            for (const row of popRows) row.btn.setAttribute('aria-disabled', 'true');
         }
         function closePop() {
             cancelLook();
             items = []; trig = null; lastTrig = ''; lastAt = -1;
+            pop.removeAttribute('aria-busy');
             text.removeAttribute('aria-activedescendant'); text.setAttribute('aria-expanded', 'false');
             if (pop.hidden || pop.classList.contains('is-out')) return;
             pop.inert = true;
@@ -798,7 +805,12 @@
             for (const r of popRows) if (!next.includes(r)) r.btn.remove();
             popRows = next;
             pop.inert = false;
-            popRows.forEach((r, i) => r.btn.setAttribute('aria-selected', i === at ? 'true' : 'false'));
+            selectable = true;
+            pop.removeAttribute('aria-busy');
+            popRows.forEach((r, i) => {
+                r.btn.removeAttribute('aria-disabled');
+                r.btn.setAttribute('aria-selected', i === at ? 'true' : 'false');
+            });
             if (wasHidden) { pop.hidden = false; pop.classList.remove('is-out'); pop.classList.add('is-in'); }
             else if (pop.classList.contains('is-out')) pop.classList.remove('is-out');
             text.setAttribute('aria-expanded', 'true');
@@ -814,11 +826,12 @@
             if (!w || composing || document.activeElement !== text) { closePop(); return; }
             const key = `${w.kind}:${w.from}`;
             const fresh = pop.hidden || !items.length || key !== lastTrig;
-            lastTrig = key; trig = w; const mineSeq = ++seq;
+            lastTrig = key; const mineSeq = ++seq;
             if (w.kind === 'slash') {
                 const q = w.q.toLowerCase();
                 items = keyItems(commands().filter((c) => c && typeof c.name === 'string'), (c) => ['slash', c.name, c.hint, c.insert, !!c.mine])
                     .filter((c) => !q || c.name.toLowerCase().startsWith(q) || String(c.hint || '').toLowerCase().includes(q)).slice(0, 12);
+                trig = w;
                 if (fresh) at = 0;
                 paintPop(); return;
             }
@@ -830,13 +843,17 @@
             const now = caretWord();
             if (composing || document.activeElement !== text || !now || now.kind !== w.kind || now.from !== w.from || now.q !== w.q) { closePop(); return; }
             items = keyItems(lists.flat().filter((x) => x && x.label).slice(0, 8), (m) => ['at', m.handle, m.label, m.insert]);
+            trig = w;
             if (fresh) at = 0;
             paintPop();
         }
-        function choose(i) {
-            const it = items[i]; if (!it || !trig) return;
+        function choicesMatchCaret() {
+            if (!selectable || !trig || composing || document.activeElement !== text || text.selectionStart !== text.selectionEnd) return false;
             const w = caretWord();
-            if (!w || w.kind !== trig.kind || w.from !== trig.from) { closePop(); return; }
+            return !!w && w.kind === trig.kind && w.from === trig.from && w.q === trig.q;
+        }
+        function choose(i) {
+            const it = items[i]; if (!it || !choicesMatchCaret()) return;
             const end = text.selectionStart;
             const from = trig.from, kind = trig.kind;
             close();
@@ -862,10 +879,21 @@
             if (e.target !== text || e.isComposing || composing) return;
             if (e.key === 'Escape' && (items.length || pending || lookT)) { e.preventDefault(); e.stopPropagation(); close(); return; }
             // Enter right after the last letter: the slash list is read now, so "/settings" + Enter picks it.
-            if (e.key === 'Enter' && lookT) { clearTimeout(lookT); lookT = 0; const w = caretWord(); if (w && w.kind === 'slash') look(); }
+            if (e.key === 'Enter' && lookT && caretWord()?.kind === 'slash') { clearTimeout(lookT); lookT = 0; look(); }
             if (!pop.hidden && items.length) {
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); at = (at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; paintPop(); return; }
-                if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); choose(at); return; }
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault(); e.stopPropagation();
+                    if (choicesMatchCaret()) {
+                        at = (at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+                        paintPop();
+                    }
+                    return;
+                }
+                if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                    // Enter cannot submit a draft while its mention is pending; Tab can still leave the field.
+                    if (e.key === 'Tab' && !choicesMatchCaret()) return;
+                    e.preventDefault(); e.stopPropagation(); choose(at); return;
+                }
             }
             const mod = mac ? e.metaKey : e.ctrlKey;
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
