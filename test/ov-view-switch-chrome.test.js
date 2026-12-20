@@ -329,6 +329,56 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         await pause(200);
         assert.deepStrictEqual(await p.evaluate(`[document.getElementById('sw-l').dataset.view, document.activeElement.getAttribute('data-ov-view-value')]`), ['feed', 'feed'], 'arrow navigation still works for a radio moved outside its authored group');
 
+        // Round on #943 (round 3): a focused radio moved into a disabled fieldset AFTER
+        // unrelated DOM work still hands off; a voluntary blur (clicking blank space) followed
+        // by a later disable must not steal focus back.
+        await p.evaluate(`(() => {
+            const wrap = document.createElement('div'); wrap.id = 'sw-z';
+            wrap.innerHTML = '<div data-ov-vs-group><button type="button" data-ov-view-value="channel" id="z-channel">Channel</button><fieldset id="z-fs"><button type="button" data-ov-view-value="forum" id="z-forum">Forum</button></fieldset><button type="button" data-ov-view-value="feed" id="z-feed">Feed</button></div>';
+            wrap.setAttribute('data-ov-view-switch', ''); wrap.setAttribute('data-ov-place', 'z:1'); wrap.setAttribute('data-ov-views', 'channel,forum,feed');
+            document.body.appendChild(wrap);
+        })()`);
+        await pause(300);
+        await p.evaluate(`document.getElementById('z-channel').focus()`);
+        await p.evaluate(`(() => { for (let i = 0; i < 3; i++) { const d = document.createElement('div'); d.textContent = 'unrelated ' + i; document.body.appendChild(d); } })()`);
+        await pause(300);
+        await p.evaluate(`(() => { const fs = document.createElement('fieldset'); fs.id = 'z-box'; fs.disabled = true; document.body.appendChild(fs);
+            fs.appendChild(document.getElementById('z-channel')); })()`);
+        await h.eventually(async () => assert.deepStrictEqual(
+            await p.evaluate(`[document.activeElement && document.activeElement.getAttribute('data-ov-view-value'), document.getElementById('sw-z').dataset.view]`), ['forum', 'forum'],
+            'delayed move after unrelated DOM work still hands focus and selection off'));
+        await p.evaluate(`document.getElementById('z-forum').blur()`);
+        await pause(150);
+        await p.evaluate(`document.getElementById('z-fs').disabled = true`);
+        await pause(300);
+        assert.deepStrictEqual(await p.evaluate(`[document.activeElement === document.body, document.getElementById('sw-z').dataset.view]`), [true, 'feed'],
+            'voluntary blur then a later disable moves selection but never steals focus back');
+        await p.evaluate(`document.getElementById('z-fs').disabled = false`);
+        await pause(200);
+
+        // Explicit mounts: disabled changes before insertion, and inside a shadow root, resync.
+        await p.evaluate(`(() => {
+            const host = document.createElement('div'); host.id = 'z-shadow-host';
+            const sh = host.attachShadow({ mode: 'open' });
+            sh.innerHTML = '<div id="z-sh-sw" data-ov-view-switch data-ov-place="zsh:1" data-ov-views="channel,forum"><button type="button" data-ov-view-value="channel" id="zsh-channel">Channel</button><button type="button" data-ov-view-value="forum" id="zsh-forum">Forum</button></div><fieldset id="zsh-fs"></fieldset>';
+            window.__zsh = { host, sh, sw: sh.getElementById('z-sh-sw') };
+            OpenVibeViewSwitch.attach(window.__zsh.sw);
+            sh.getElementById('zsh-channel').disabled = true; // before insertion
+        })()`);
+        await pause(200);
+        await p.evaluate(`document.body.appendChild(window.__zsh.host)`);
+        await pause(300);
+        const zshState = () => p.evaluate(`(() => { const sw = window.__zsh.sw;
+            const btns = [...sw.querySelectorAll('[data-ov-view-value]')];
+            return { checked: btns.find((b) => b.getAttribute('aria-checked') === 'true')?.getAttribute('data-ov-view-value') ?? null, view: sw.dataset.view || null }; })()`);
+        assert.deepStrictEqual(await zshState(), { checked: 'forum', view: 'forum' }, 'shadow mount: pre-insertion disable is reflected on insertion');
+        await p.evaluate(`(() => { const fs = window.__zsh.sh.getElementById('zsh-fs'); fs.appendChild(window.__zsh.sw); fs.disabled = true; })()`);
+        await pause(300);
+        assert.deepStrictEqual(await zshState(), { checked: null, view: null }, 'shadow mount: enclosing fieldset toggle inside the shadow root resyncs');
+        await p.evaluate(`window.__zsh.sh.getElementById('zsh-fs').disabled = false`);
+        await pause(300);
+        assert.deepStrictEqual(await zshState(), { checked: 'forum', view: 'forum' }, 'shadow mount: re-enable restores');
+
 
         // Round 4: actual nested markup; theme fill and inherited ink do not always form a pair.
         // Re-run the same ownership, keyboard and focus cases with both palettes and widths.

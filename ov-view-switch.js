@@ -90,12 +90,34 @@
     // observer over the whole document catches all of those; each switch's resync is a cheap
     // recompute over its few buttons and renders only attributes nobody observes, so there
     // is no feedback loop — and no per-switch sets retaining former parents after GC.
-    const resyncers = new Set();
-    let resyncObs = null;
-    function ensureResyncObs() {
-        if (resyncObs || !doc || typeof MutationObserver !== 'function') return;
-        resyncObs = new MutationObserver(() => { for (const fn of [...resyncers]) fn(); });
-        resyncObs.observe(doc, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
+    // Registration is weak (round on #943): entries hold a WeakRef to the switch element and
+    // its state lives in a WeakMap, so a mount the caller releases — inserted or not — is
+    // collectable instead of rooted by the observer registry forever. Observers are per root
+    // (document, a shadow root, or the element's own detached tree), so explicit mounts
+    // inside shadow roots and mutations before insertion are observed too.
+    const resyncers = new Set(); // { ref: WeakRef(el) | null, node: el | null }
+    const resyncStates = new WeakMap(); // el -> { run, detach, wasInRoot }
+    const resyncObsByRoot = new WeakMap(); // root node -> MutationObserver
+    function runResyncs(records) {
+        for (const entry of [...resyncers]) {
+            const node = entry.ref ? entry.ref.deref() : entry.node;
+            if (!node) { resyncers.delete(entry); continue; }
+            const st = resyncStates.get(node);
+            if (!st) { resyncers.delete(entry); continue; }
+            ensureResyncObsFor(node);
+            if (st.wasInRoot && !node.isConnected) { st.detach(); continue; }
+            st.wasInRoot = node.isConnected;
+            st.run(records);
+        }
+    }
+    function ensureResyncObsFor(node) {
+        if (!doc || typeof MutationObserver !== 'function') return;
+        let rootNode = null;
+        try { rootNode = node.getRootNode(); } catch { return; }
+        if (!rootNode || resyncObsByRoot.has(rootNode)) return;
+        const obs = new MutationObserver(runResyncs);
+        obs.observe(rootNode, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
+        resyncObsByRoot.set(rootNode, obs);
     }
     // One document listener records focus changes without retaining any switch or DOM node.
     let focusSerial = 0;
@@ -220,38 +242,48 @@
                 select(viewOf(target), true);
             }, { signal: ac.signal });
 
-            // Native disable may blur the active button before the mutation callback.
-            // Only that blur (or a still-focused disabled button) owns a focus handoff.
-            // Track the last focused radio too: a move into a disabled fieldset can blur
-            // before the button yet reports disabled (round on #943).
-            let disabledFocus = null;
-            let disabledFocusAt = 0;
-            let lastFocused = null;
-            let lastFocusedAt = -1;
+            // Focus handoff (round on #943): only an involuntary blur owns one — the button
+            // was already disabled, or detached mid-move, when focus left it. A voluntary
+            // blur (clicking blank space, enabled and connected) never steals focus back on
+            // a later disable, and unrelated resyncs between focus and the disabling move
+            // must not clear the memory — so pendingFocus survives resyncs until it is acted
+            // on, proved innocent (button enabled again), or superseded by another focusin.
+            let pendingFocus = null; // { btn, at } involuntary blur, received through el
+            let lastFocused = null; // { btn, at } from focusin — survives a move-out blur, whose focusout never bubbles through el (the button is already detached)
             el.addEventListener('focusin', (e) => {
-                if (managed.has(e.target)) { lastFocused = e.target; lastFocusedAt = focusSerial; }
+                if (managed.has(e.target)) { pendingFocus = null; lastFocused = { btn: e.target, at: focusSerial }; }
             }, { signal: ac.signal });
             el.addEventListener('focusout', (e) => {
-                if (managed.has(e.target)) {
-                    disabledFocus = !e.relatedTarget && disabled(e.target) ? e.target : null;
-                    disabledFocusAt = focusSerial;
+                if (!managed.has(e.target)) return;
+                if (!e.relatedTarget && (disabled(e.target) || !e.target.isConnected)) {
+                    pendingFocus = { btn: e.target, at: focusSerial };
+                } else if (!e.relatedTarget) {
+                    pendingFocus = null;
                 }
             }, { signal: ac.signal });
-            const onDisabledChange = () => {
+            // A move-out blur can fire while the button still looks enabled and connected
+            // (before detachment), indistinguishable from clicking blank space at blur time.
+            // The mutation batch discriminates instead: only a batch that moved the button
+            // (or an ancestor) into its disabled state owns a handoff from lastFocused; a
+            // plain later disable after a voluntary blur does not (round on #943).
+            const movedInBatch = (btn, recs) => Array.isArray(recs) && recs.some((r) =>
+                r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].some((n) => n === btn || (n.nodeType === 1 && n.contains && n.contains(btn))));
+            const onDisabledChange = (recs) => {
                 if (gone) return;
                 const active = doc.activeElement;
-                const handOff = managed.has(active) ? disabled(active) :
-                    (!active || active === doc.body || active === doc.documentElement) &&
-                    ((disabledFocusAt === focusSerial && disabledFocus && disabled(disabledFocus)) ||
-                        (lastFocusedAt === focusSerial && lastFocused && disabled(lastFocused)));
-                disabledFocus = null;
-                lastFocused = null;
+                const lost = (m) => m && m.at === focusSerial && disabled(m.btn);
+                let handOff = managed.has(active) ? disabled(active) : false;
+                if (!handOff && (!active || active === doc.body || active === doc.documentElement) &&
+                    (lost(pendingFocus) || (lost(lastFocused) && movedInBatch(lastFocused.btn, recs)))) handOff = true;
                 if (value == null || !btnOf(value)) value = firstValue();
                 render();
                 if (handOff && value != null) btnOf(value)?.focus();
+                if (pendingFocus && !disabled(pendingFocus.btn)) pendingFocus = null;
             };
-            resyncers.add(onDisabledChange);
-            ensureResyncObs();
+            const resyncEntry = { ref: typeof WeakRef === 'function' ? new WeakRef(el) : null, node: typeof WeakRef === 'function' ? null : el };
+            resyncers.add(resyncEntry);
+            resyncStates.set(el, { run: onDisabledChange, detach: () => handle.detach(), wasInRoot: el.isConnected });
+            ensureResyncObsFor(el);
 
             render();
             const handle = {
@@ -262,7 +294,8 @@
                     if (gone) return;
                     gone = true;
                     ac.abort();
-                    resyncers.delete(onDisabledChange);
+                    resyncers.delete(resyncEntry);
+                    resyncStates.delete(el);
                     handles.delete(el);
                     for (const b of generated) b.remove();
                     // The nodes and their positions are the author's. Restore only our attributes.
