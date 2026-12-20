@@ -20,11 +20,12 @@
 // its window rolls charges the CURRENT window, not the retired one. State is per-process memory
 // (a waste brake, not a quota ledger): expired buckets sweep on a throttle as the map grows and a
 // hard cap evicts oldest-first, so live state stays bounded.
+const { READ_METHODS, mayHaveTwin, requestUrl, mcpPath, twinRequest } = require('./agent-routing');
+
+const MAX_BUCKETS = 8192;
 const AGENT_PATHS = new Set([
     '/.well-known/agent.json',
     '/.well-known/api-catalog',
-    '/.well-known/mcp.json',
-    '/.well-known/mcp',
     '/.well-known/agent-card.json',
 ]);
 
@@ -60,66 +61,52 @@ function createAgentLimits({
         if (subject) return { id: `subject:${subject}`, signedIn: true };
         return { id: `ip:${req.ip || (req.socket && req.socket.remoteAddress) || 'unknown'}`, signedIn: false };
     };
-    // Whether this request negotiated Markdown the same way the agent layer's mount does
-    // (req.accepts by preference order when Express provides it; a q-value parse otherwise, so
-    // `text/markdown;q=0` or a higher-q text/html both correctly read as NOT negotiated).
-    const negotiatedMarkdown = (req) => {
-        if (typeof req.accepts === 'function') {
-            try { return req.accepts(['text/markdown', 'text/html']) === 'text/markdown'; } catch { return false; }
-        }
-        const accept = String((req.headers && req.headers.accept) || '');
-        if (!accept) return false;
-        const qOf = (type) => {
-            let star = null;
-            for (const part of accept.split(',')) {
-                const [media, ...params] = part.trim().split(';').map((s) => s.trim());
-                const qm = params.map((p) => /^q=([0-9.]+)$/.exec(p)).find(Boolean);
-                const q = qm ? Number(qm[1]) : 1;
-                if (media === type) return q;
-                if (media === '*/*') star = q;
-            }
-            return star || 0;
-        };
-        const md = qOf('text/markdown');
-        return md > 0 && md > qOf('text/html');
-    };
-    // Which canonical agent surface this request belongs to, or null. Built-ins always apply;
-    // host-declared routes match the full (mount-resolved) path on a boundary. Twins group by
-    // their page surface however reached; negotiation/query twins never apply under /api/.
-    const routeKeyFor = (req, path) => {
-        if (path === '/.well-known/search') return 'search';
-        if (AGENT_PATHS.has(path)) return path;
+    const surfaceFor = (req, rawUrl) => {
+        const local = requestUrl(req);
+        const scope = req.baseUrl || '';
+        const full = new URL(rawUrl, 'https://agent.invalid').pathname;
+        if (local.pathname === '/.well-known/search') return { id: scope + local.pathname, search: true };
+        if (mcpPath(local.pathname)) return { id: scope + '/.well-known/mcp.json', readOnly: true };
+        if (AGENT_PATHS.has(local.pathname)) return { id: scope + local.pathname, readOnly: true };
         for (const base of declared) {
-            if (path === base || path.startsWith(base + '/')) return base;
+            if (full === base || full.startsWith(base + '/')) return { id: base };
         }
-        if (path.endsWith('.md')) return 'twin';
-        if (path.startsWith('/api/')) return null;
-        if (req.query && req.query.format === 'markdown') return 'twin';
-        if ((req.method === 'GET' || req.method === 'HEAD') && negotiatedMarkdown(req)) return 'twin';
-        return null;
+        const twin = twinRequest(req, local);
+        if (!twin.isTwin || !mayHaveTwin(twin.path)) return null;
+        // Named, query and Accept variants of the same page share their budget. Other
+        // parameters stay intact for the handler but do not open a new budget.
+        const page = twin.path.replace(/\/+$/, '') || '/';
+        return { id: 'twin:' + scope + page, readOnly: true, twin: true };
     };
     const sweep = (t) => {
-        // Throttled: at most one full scan per second, and only once state has grown past 1024.
-        // A hard cap then evicts oldest-inserted buckets, so live state is bounded even inside a
-        // window flooded with fresh identities.
+        // Throttle full sweeps, not the hard cap enforced on insertion.
         if (buckets.size <= 1024 || t - lastSweep < 1000) return;
         lastSweep = t;
         for (const [id, b] of buckets) if (t - b.start >= windowMs) buckets.delete(id);
-        while (buckets.size > 8192) buckets.delete(buckets.keys().next().value);
+    };
+    const currentBucket = (id) => {
+        const at = now();
+        sweep(at);
+        let b = buckets.get(id);
+        if (!b || at - b.start >= windowMs) {
+            if (!b && buckets.size >= MAX_BUCKETS) buckets.delete(buckets.keys().next().value);
+            b = { start: at, bytes: 0 };
+            buckets.set(id, b);
+        }
+        return b;
     };
     function agentLimits(req, res, next) {
         // CORS preflight is never locked out: it carries no body and costs nothing.
         if (req.method === 'OPTIONS') return next();
-        // Full path from originalUrl: correct even mounted inside a sub-router at a prefix.
-        const rawUrl = String(req.originalUrl || req.url || '');
-        let path = rawUrl.split('?')[0];
-        try { path = decodeURIComponent(path); } catch { /* keep the raw path */ }
-        const routeKey = routeKeyFor(req, path);
-        if (!routeKey) return next();
-        const allowed = methods.includes(req.method) || (routeKey === 'search' && req.method === 'QUERY');
-        if (!allowed) {
-            res.setHeader('Allow', [...methods, ...(routeKey === 'search' && !methods.includes('QUERY') ? ['QUERY'] : [])].join(', '));
-            return refuse(res, 405, 'method_not_allowed', `method ${req.method} is not accepted here`);
+        // Declared paths use originalUrl; built-in agent routes use the mount-relative URL.
+        const rawUrl = String(req.originalUrl || req.url || '/');
+        const surface = surfaceFor(req, rawUrl);
+        if (!surface) return next();
+        const allowed = surface.readOnly ? READ_METHODS.filter((m) => methods.includes(m))
+            : surface.search && !methods.includes('QUERY') ? [...methods, 'QUERY'] : methods;
+        if (!allowed.includes(req.method)) {
+            res.setHeader('Allow', allowed.join(', '));
+            return refuse(res, 405, 'method_not_allowed', 'method ' + req.method + ' is not accepted here');
         }
         // Occurrences, not distinct names — counted over the whole query string after the FIRST
         // literal '?', so parameters following a '?' inside a value still count.
@@ -128,16 +115,9 @@ function createAgentLimits({
         const params = rawQuery ? rawQuery.split('&').filter(Boolean).length : 0;
         if (params > maxParams) return refuse(res, 400, 'bad_request', 'too many query parameters');
         const t = now();
-        sweep(t);
         const { id, signedIn } = bucketOf(req);
-        const bucketId = `${routeKey}|${id}`;
-        const currentBucket = () => {
-            const at = now();
-            let b = buckets.get(bucketId);
-            if (!b || at - b.start >= windowMs) { b = { start: at, bytes: 0 }; buckets.set(bucketId, b); }
-            return b;
-        };
-        const bucket = currentBucket();
+        const bucketId = JSON.stringify([surface.id, id]);
+        const bucket = currentBucket(bucketId);
         const budget = signedIn ? signedInBytes : anonymousBytes;
         if (bucket.bytes >= budget) {
             const retryAfter = Math.max(1, Math.ceil((bucket.start + windowMs - t) / 1000));
@@ -157,7 +137,9 @@ function createAgentLimits({
             // its window rolled stops charging the retired one.
             if (req.method === 'HEAD' || res.statusCode === 204 || res.statusCode === 304) return;
             const bytes = sizeOf(chunk, encoding);
-            if (bytes) currentBucket().bytes += bytes;
+            // An Accept preference can fall through to a normal HTML page when no twin exists.
+            if (surface.twin && /^text\/html\b/i.test(String(res.getHeader?.('Content-Type') || ''))) return;
+            if (bytes) currentBucket(bucketId).bytes += bytes;
         };
         const write = res.write.bind(res);
         const end = res.end.bind(res);

@@ -14,6 +14,117 @@
 const assert = require('node:assert/strict');
 const express = require('express');
 const { createAgentLimits } = require('../agent-limits');
+const agentLayer = require('../agent-layer');
+
+async function testMountedLayer() {
+    const limits = createAgentLimits({ anonymousBytes: 1, maxParams: 5 });
+    const app = express();
+    const router = express.Router();
+    const render = (path, { query }) => {
+        if (!['/', '/alpha', '/beta'].includes(path)) return null;
+        const part = path === '/' ? 'Index' : path === '/alpha' ? 'Alpha' : 'Beta';
+        const filter = query.get('topic') === 'local' ? ' Local topic.' : '';
+        return { html: '<html><head><title>' + part + '</title></head><body><main><h1>' + part + '</h1><p>Fixture page.' + filter + '</p></main></body></html>' };
+    };
+    router.use(limits);
+    // Like an app registering its own API before the agent layer.
+    router.all(['/api/doc.md', '/api', '/auth/help.md', '/assets/help.md'], (_req, res) => res.json({ fixture: 'ordinary route' }));
+    agentLayer.mount(router, { descriptor: { name: 'Fixture site', home: 'https://fixture.example', forAgents: false }, render, auto: false });
+    router.all('/ordinary', (_req, res) => res.type('html').send('<main>HTML when no twin is published</main>'));
+    router.all('/.well-known/search', (req, res) => res.json({ method: req.method }));
+    app.use('/first', router);
+    app.use('/second', router);
+    app.use(router);
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    const root = 'http://127.0.0.1:' + server.address().port;
+    const get = (path, init) => fetch(root + path, init);
+    const markdown = { Accept: 'text/markdown' };
+    const status = async (path, expected, init) => {
+        const res = await get(path, init);
+        const body = await res.text();
+        assert.equal(res.status, expected, path + ' unexpectedly answered ' + res.status);
+        return { headers: res.headers, body };
+    };
+    try {
+        for (const prefix of ['', '/first', '/second']) {
+            const offered = await status(prefix + '/alpha?format=markdown&topic=local', 200);
+            assert.match(offered.headers.get('content-type'), /^text\/markdown\b/);
+            assert.match(offered.body, /# Alpha/);
+            assert.match(offered.body, /Local topic/);
+            await status(prefix + '/alpha.md', 429);
+            await status(prefix + '/alpha?topic=another', 429, { headers: markdown });
+            const beta = await status(prefix + '/beta.md', 200);
+            assert.match(beta.body, /# Beta/);
+            assert.doesNotMatch(beta.body, /Local topic/);
+            await status(prefix + '/beta?format=markdown', 429);
+            const index = await status(prefix + '/index.md', 200);
+            assert.match(index.body, /# Index/);
+            await status(prefix + '/?format=markdown', 429);
+            for (const accept of ['*/*', 'text/*', 'text/html', 'text/markdown;q=0, */*', 'text/html;q=0.9, text/markdown;q=0.5']) {
+                const html = await status(prefix + '/alpha', 200, { headers: { Accept: accept } });
+                assert.match(html.headers.get('content-type'), /^text\/html\b/, accept);
+            }
+            const negotiation = await status(prefix + '/alpha', 429, { headers: { Accept: 'text/html;q=0.3, text/markdown;q=0.9' } });
+            assert.ok(Number(negotiation.headers.get('retry-after')) > 0);
+            for (let i = 0; i < 2; i++) {
+                const fallback = await status(prefix + '/ordinary', 200, { headers: markdown });
+                assert.match(fallback.headers.get('content-type'), /^text\/html\b/);
+            }
+            for (const path of ['/api/doc.md', '/api', '/auth/help.md', '/assets/help.md']) {
+                await status(prefix + path + '?format=markdown', 200, { headers: markdown });
+                await status(prefix + path, 200, { method: 'POST', headers: markdown });
+            }
+
+            const mcp = await status(prefix + '/.well-known/mcp', 200);
+            assert.ok(Array.isArray(JSON.parse(mcp.body).servers));
+            await status(prefix + '/.well-known/mcp.json', 429);
+            const manifest = await status(prefix + '/.well-known/agent.json', 200);
+            assert.equal(JSON.parse(manifest.body).name, 'Fixture site');
+            for (const path of ['/alpha.md', '/alpha?format=markdown', '/.well-known/mcp.json', '/.well-known/agent.json']) {
+                const wrong = await status(prefix + path, 405, { method: 'POST' });
+                assert.equal(wrong.headers.get('allow'), 'GET, HEAD');
+            }
+            const search = await status(prefix + '/.well-known/search', 200, { method: 'QUERY' });
+            assert.equal(JSON.parse(search.body).method, 'QUERY');
+            const wrongSearch = await status(prefix + '/.well-known/search', 405, { method: 'DELETE' });
+            assert.equal(wrongSearch.headers.get('allow'), 'GET, HEAD, POST, QUERY');
+        }
+    } finally { await new Promise((resolve) => server.close(resolve)); }
+}
+
+function testHardBucketCap() {
+    let now = 10_000;
+    const limit = createAgentLimits({ windowMs: 20, anonymousBytes: 1000, now: () => now });
+    const path = '/cap.md';
+    const drive = (subject, next) => {
+        const callbacks = [];
+        const res = {
+            statusCode: 200, setHeader() {},
+            write(_chunk, ...rest) { callbacks.push(rest.find((f) => typeof f === 'function')); return true; },
+            end(_chunk, ...rest) { callbacks.push(rest.find((f) => typeof f === 'function')); },
+        };
+        limit({ method: 'GET', path, url: path, headers: {}, viewer: { subject } }, res, () => next(res));
+        assert.ok(limit.buckets.size <= 8192, 'all insertions respect the hard cap immediately');
+        return callbacks;
+    };
+    const key = (subject) => JSON.stringify(['twin:/cap', 'subject:' + subject]);
+    const pending = drive('fixture-stream', (res) => res.write(new Uint8Array(7)));
+    for (let i = 1; i < 8192; i++) drive('fixture-reader-' + i, () => {});
+    assert.equal(limit.buckets.size, 8192, 'the exact cap is usable');
+    drive('fixture-latest', () => {});
+    assert.equal(limit.buckets.size, 8192, 'one more new entry stays at the cap in the same clock tick');
+    assert.equal(limit.buckets.has(key('fixture-stream')), false, 'normal oldest-first eviction');
+    now += 21; // a new quota window, still within the sweep throttle
+    pending[0]();
+    assert.equal(limit.buckets.size, 8192, 'a deferred accepted write also stays at the cap');
+    assert.deepEqual(limit.buckets.get(key('fixture-stream')), { start: now, bytes: 7 }, 'only accepted bytes charge the current window');
+    const denied = drive('fixture-failed', (res) => res.end('Unaccepted body'));
+    denied[0](new Error('fixture transport did not accept the body'));
+    assert.equal(limit.buckets.get(key('fixture-failed')).bytes, 0);
+    assert.equal(limit.buckets.size, 8192);
+}
+
 
 (async () => {
     let now = 1_000_000;
@@ -179,7 +290,7 @@ const { createAgentLimits } = require('../agent-limits');
             keyed(req, res, () => {});
             now += 61_000;
             res.write(body100);
-            const charged = keyed.buckets.get('twin|ip:198.51.100.8');
+            const charged = keyed.buckets.get(JSON.stringify(['twin:/guide', 'ip:198.51.100.8']));
             assert.equal(charged.start, now, 'a write after the window rolled charges the current bucket');
             assert.equal(charged.bytes, 100);
             now -= 61_000;
@@ -198,6 +309,9 @@ const { createAgentLimits } = require('../agent-limits');
         now += 61_000;
         drive('203.0.113.99');
         assert.ok(limits.buckets.size < 100, `expired buckets swept on the next request (size ${limits.buckets.size})`);
+
+        await testMountedLayer();
+        testHardBucketCap();
 
         console.log('agent-limits: surface scope, verified identity, per-surface budgets, occurrence params, typed/HEAD accounting and expiry sweep passed');
     } finally { await new Promise((resolve) => server.close(resolve)); }

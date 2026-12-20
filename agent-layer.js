@@ -3,6 +3,7 @@
 const { parseHTML } = require('linkedom');
 const http = require('node:http');
 const crypto = require('node:crypto');
+const { isRead, mayHaveTwin, requestUrl, mcpPath, twinRequest } = require('./agent-routing');
 const esc = s => String(s).replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
 const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '\\$1');
 // Markdown v2 (plan-agent-web item 02): the content signal every twin declares — header, frontmatter and
@@ -104,8 +105,6 @@ function markdownTwin({ html, title, canonical, updated = null, agents = null })
     return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${SIGNAL}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
 }
 
-// Paths that never have a twin, whatever they answer: sign-in, machine and private surfaces.
-const NO_TWIN = /^\/(?:api|auth|oauth|internal|admin|metrics|release-metrics|realtime|ws|mcp|_openvibe|\.well-known|shared|assets|static)(?:\/|$|\.)/i;
 // Where a page sends someone it wants to know first. It has no public page, so no twin: a crawler was sent on to /auth/login.md (4.370.1).
 const SIGN_IN = /^\/(?:login|log-in|signin|sign-in|signup|sign-up|register)(?:\/|$)/i;
 // Our own sites: every public page there has a twin too.
@@ -127,7 +126,7 @@ const AUTO_WAIT_MS = 12000;
  */
 function publicPage(req, path) {
     const port = req.socket && req.socket.localPort;
-    if (!port || NO_TWIN.test(path) || req.headers['x-ov-twin']) return Promise.resolve(null);
+    if (!port || !mayHaveTwin(path) || req.headers['x-ov-twin']) return Promise.resolve(null);
     return new Promise((resolve) => {
         const from = String(req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip'] || (req.socket && req.socket.remoteAddress) || '');
         const ask = http.request({
@@ -227,9 +226,9 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         return tagged(req, res, 'md', body);
     };
     app.use((req, res, next) => {
-        if (!['GET', 'HEAD'].includes(req.method)) return next();
-        const url = new URL(req.url, 'https://agent.invalid');
-        if (url.pathname === '/.well-known/mcp.json' || url.pathname === '/.well-known/mcp') {
+        if (!isRead(req.method)) return next();
+        const url = requestUrl(req);
+        if (mcpPath(url.pathname)) {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=3600');
             res.setHeader('Access-Control-Allow-Origin', '*');
@@ -240,13 +239,9 @@ function mount(app, { descriptor = {}, render, auto = true }) {
             res.setHeader('Cache-Control', 'public, max-age=3600');
             return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(manifest));
         }
-        const named = url.pathname.endsWith('.md') || url.searchParams.get('format') === 'markdown';
-        const isTwin = named || Boolean(req.headers.accept && req.accepts(['html', 'text/markdown']) === 'text/markdown');
-        let path = url.pathname;
-        if (path === '/index.md') path = '/';
-        else if (path.endsWith('.md')) path = path.slice(0, -3);
+        const { named, isTwin, path } = twinRequest(req, url);
         url.searchParams.delete('format');
-        if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || NO_TWIN.test(path))) return next();
+        if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || !mayHaveTwin(path))) return next();
         const notFound = (status = 404) => {
             res.statusCode = status;
             res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -255,13 +250,15 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         // No twin: a plain 404 for a .md address, the page itself for a reader who only prefers Markdown. Without `render` the site answers:
         // on a code host README.md is a page of its own.
         const none = (status) => (named && render ? notFound(status) : next());
+        // Preserve the named-twin 404 and the negotiated HTML fallback on excluded routes.
+        if (isTwin && !mayHaveTwin(path)) return none();
         Promise.resolve().then(() => (render ? render(path, { query: url.searchParams }) : null)).then(async page => {
             if (!render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {
                 if (!isTwin) return next();
                 let own = null;
-                if (auto && !NO_TWIN.test(path)) {
+                if (auto && mayHaveTwin(path)) {
                     if (!(await turn())) {
                         if (!named) return next();
                         res.statusCode = 503;
@@ -278,7 +275,7 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                     const to = new URL(own.location, canonical);
                     const here = to.origin === new URL(canonical).origin;
                     const ours = here || (to.protocol === 'https:' && OURS.test(to.hostname));
-                    if (ours && (NO_TWIN.test(to.pathname) || SIGN_IN.test(to.pathname))) return none();
+                    if (ours && (!mayHaveTwin(to.pathname) || SIGN_IN.test(to.pathname))) return none();
                     // A moved page moves its twin, to another of our sites as well; an address that is a file already stays as it is.
                     const twin = /\.[a-z0-9]{2,5}$/i.test(to.pathname) ? to.pathname + to.search : twinUrl(to.pathname + to.search);
                     res.statusCode = own.status;
@@ -299,8 +296,5 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         }).catch(next);
     });
 }
-
-/** May this path have a Markdown twin at all? One list for the layer and for llms.txt (seo.js), which must not name one that is never made. */
-const mayHaveTwin = (path) => !NO_TWIN.test(path);
 
 module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL };
