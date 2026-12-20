@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // ov-gate.js (4.418.0; the owner 12-12: 18+ shown everywhere, blurred until a one-time confirmation that saves to the
 // account and the device; modular for other gates), in a real headless Chrome against a fake Network:
 //   1. an 18+ label (ov-labels) becomes the 18+ gate: blurred, loaded through the navbar's sibling address;
@@ -28,6 +29,7 @@ function page({ signed }) {
 <script>${session}</script><script src="/ov-labels.js"></script>`;
 }
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const json = (status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (u.pathname === '/ov-labels.js' || u.pathname === '/ov-gate.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, u.pathname.slice(1)))); }

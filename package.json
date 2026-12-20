@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.458.0",
+  "version": "4.475.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -8,6 +8,7 @@
     "ov-icon-audit": "./scripts/icon-audit.js"
   },
   "exports": {
+    "./seo-actions": "./seo-actions.js",
     ".": "./index.js",
     "./offer-card": "./offer-card.js",
     "./ov-arrange": "./ov-arrange.js",
@@ -48,6 +49,7 @@
     "./items": "./items.js",
     "./profile-panel": "./profile-panel.js",
     "./legal": "./legal.js",
+    "./link-names": "./link-names.js",
     "./express-async": "./express-async.js",
     "./glyphs": "./glyphs.js",
     "./brands": "./brands.js",
@@ -100,6 +102,7 @@
     "./ov-forms": "./ov-forms.js",
     "./ov-qr": "./ov-qr.js",
     "./ov-share": "./ov-share.js",
+    "./ov-terms": "./ov-terms-server.js",
     "./ov-scroll": "./ov-scroll.js",
     "./ov-chat-embed": "./ov-chat-embed.js",
     "./ov-compat": "./ov-compat.js",
@@ -111,6 +114,8 @@
     "./ov-locker-core": "./ov-locker-core.js",
     "./ov-emotes": "./ov-emotes.js",
     "./ov-views": "./ov-views.js",
+    "./player-prefs": "./player-prefs.js",
+    "./ov-captions": "./ov-captions.js",
     "./ov-feed": "./ov-feed.js",
     "./ov-labels": "./ov-labels.js",
     "./ov-related": "./ov-related.js",
@@ -128,6 +133,7 @@
     "./release-update": "./release-update.js",
     "./release-watch": "./release-watch.js",
     "./seo": "./seo.js",
+    "./seo-types": "./seo-types.js",
     "./minify": "./minify.js",
     "./serve": "./serve.js",
     "./shell": "./shell.js",
@@ -135,6 +141,7 @@
     "./devblog": "./devblog.js",
     "./devblog.css": "./devblog.css",
     "./ov-feed.css": "./ov-feed.css",
+    "./ov-picker.css": "./ov-picker.css",
     "./showcase-stage": "./showcase-stage.js",
     "./ai-marks": "./ai-marks.js",
     "./ai-marks-data": "./ai-marks-data.js",
@@ -151,7 +158,10 @@
     "./shipped": "./shipped.js",
     "./sso-client": "./sso-client.js",
     "./test-runner": "./test-runner.js",
+    "./test-cache": "./test-cache.js",
+    "./test-trace": "./test-trace.js",
     "./theme-loader": "./theme-loader.js",
+    "./theme-try": "./theme-try.js",
     "./theme-sync": "./theme-sync.js",
     "./tooltip": "./tooltip.js",
     "./player": "./player.js",
@@ -161,6 +171,7 @@
     "./crawlable": "./crawlable.js",
     "./ui": "./ui.js",
     "./url-resolver": "./url-resolver.js",
+    "./usernames": "./usernames.js",
     "./ov-user": "./ov-user.js",
     "./user-card": "./user-card.js",
     "./web-runtime": "./web-runtime.js",
@@ -170,8 +181,11 @@
     "./rooms": "./rooms.js",
     "./motion": "./motion.js",
     "./agent-layer": "./agent-layer.js",
+    "./agent-hospitality": "./agent-hospitality.js",
     "./thread": "./thread.js",
     "./messages": "./messages.js",
+    "./chat-ai-mark": "./chat-ai-mark.js",
+    "./chat-ai-mark-client": "./chat-ai-mark-client.js",
     "./ov-thread": "./ov-thread.js",
     "./ov-window": "./ov-window.js",
     "./agent-sheet": "./agent-sheet.js",
@@ -179,6 +193,9 @@
     "./ov-combo": "./ov-combo.js",
     "./ov-searchbox": "./ov-searchbox.js",
     "./ov-composer": "./ov-composer.js",
+    "./ov-color-picker": "./ov-color-picker.js",
+    "./ov-timeline": "./ov-timeline.js",
+    "./ov-stream-player": "./ov-stream-player.js",
     "./ov-picker": "./ov-picker.js",
     "./ov-session": "./ov-session.js",
     "./ov-guest-ask": "./ov-guest-ask.js",
@@ -215,7 +232,7 @@
     "docs/vibes-pay.md"
   ],
   "scripts": {
-    "test": "node test/run.js",
+    "test": "node test/run.js && node scripts/navbar-gap-report.js",
     "audit:page-end": "node scripts/audit-page-end.js",
     "create-site": "node scripts/create-site.js",
     "size": "node scripts/size-report.js",
@@ -245,6 +262,7 @@
   "license": "MIT",
   "dependencies": {
     "clean-css": "^5.3.3",
+    "htmlparser2": "10.1.0",
     "jsonwebtoken": "^9.0.0",
     "linkedom": "^0.18.13",
     "terser": "^5.51.2"
@@ -252,8 +270,8 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "express": "^4.22.3",
-    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.467.0.tar.gz",
-    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.214.0.tar.gz"
+    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.477.0.tar.gz",
+    "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.226.0.tar.gz"
   },
   "pinBump": {
     "openvibe-sdk": [

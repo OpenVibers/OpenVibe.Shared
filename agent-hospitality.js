@@ -1,0 +1,192 @@
+'use strict';
+/**
+ * openvibe-shared/agent-hospitality: what every OpenVibe site offers AI agents, in one place (4.462.0; the owner,
+ * 2026-12-16: special things designed just for agents, so they find the other sites, use our docs and act for people).
+ *
+ *   const hosp = require('openvibe-shared/agent-hospitality');
+ *   hosp.forAgents({ descriptor, canonical, title, updated })   → the "For AI agents" Markdown block a twin ends with
+ *   hosp.mcpCard(descriptor)                                    → /.well-known/mcp.json (this site's server + the network's)
+ *   hosp.nextHops(siteIdOrHost, { seed, count })                → 3 related OpenVibe sites, chosen by topic, varied by page
+ *   hosp.robotsGreeting()                                       → comment lines robots.txt opens with
+ *   hosp.llmsSection({ descriptor, base })                      → the "For AI agents" section of llms.txt
+ *
+ * Never cloaking: everything here is in the alternate representations (Markdown twins, llms.txt, robots.txt,
+ * .well-known), which describe the same public page people see. Only real, answering addresses are named: the
+ * network MCP server answered `initialize` on 2026-12-16, and a site's own server comes from its descriptor.
+ */
+const crypto = require('node:crypto');
+const seoActions = require('./seo-actions');
+
+const NETWORK = {
+    name: 'OpenVibe',
+    home: 'https://openvibe.network/',
+    map: 'https://openvibe.network/llms.txt',
+    mcp: { name: 'openvibe-network', title: 'The OpenVibe network', url: 'https://openvibe.services/mcp', transport: 'streamable-http' },
+    developers: 'https://openvibe.services/',
+    signIn: 'https://openvibe.network/',
+    community: 'https://openvibe.community/',
+    botPolicy: 'https://openvibe.network/bot.json',
+};
+
+// Which groups a reader of one group most often wants next (crawl-sites.json groups). The same group comes first.
+const NEXT_GROUPS = {
+    watch: ['talk', 'make', 'play'], talk: ['watch', 'read', 'play'], play: ['watch', 'talk', 'make'],
+    read: ['talk', 'tools', 'shop'], shop: ['read', 'tools', 'watch'], tools: ['build', 'make', 'read'],
+    make: ['tools', 'build', 'watch'], build: ['tools', 'make', 'read'],
+};
+
+let catalog = null;
+function sites() {
+    if (!catalog) catalog = (require('./crawl-sites.json').sites || []).filter((s) => s && s.id && s.url);
+    return catalog;
+}
+
+const hostOf = (value) => { try { return new URL(value).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+/** The catalog entry for a site id, a host or a URL; null when the site is not in the catalog. */
+function siteFor(ref) {
+    if (!ref) return null;
+    const value = String(ref);
+    return sites().find((s) => s.id === value) || sites().find((s) => hostOf(s.url) === (hostOf(value) || value.replace(/^www\./, ''))) || null;
+}
+
+const pick = (list, seed, salt) => {
+    if (!list.length) return null;
+    const n = crypto.createHash('sha1').update(String(seed) + '|' + salt).digest().readUInt32BE(0);
+    return list[n % list.length];
+};
+
+/**
+ * Three related sites for a page of `ref` (a site id, host or URL): one from its own group, then one from each of the
+ * two groups its readers most often want next. `seed` (the page's address) varies the choice from page to page, so a
+ * site's pages spread readers over the whole network rather than all sending them to the same three places.
+ * → [{ id, name, url, description }]
+ */
+function nextHops(ref, { seed = '', count = 3 } = {}) {
+    const here = siteFor(ref);
+    const all = sites();
+    const groups = here ? [here.group, ...(NEXT_GROUPS[here.group] || [])] : ['watch', 'talk', 'tools', 'play'];
+    const out = [];
+    for (const g of groups) {
+        if (out.length >= count) break;
+        const pool = all.filter((s) => s.group === g && (!here || s.id !== here.id) && !out.includes(s));
+        const s = pick(pool, seed || (here && here.id) || '', g);
+        if (s) out.push(s);
+    }
+    return out.slice(0, count).map(({ id, name, url, description }) => ({ id, name: /^Open/.test(name) ? name : `OpenVibe.${name}`, url, description }));
+}
+
+const mdText = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/([\[\]*_`\\])/g, '\\$1');
+const codeSpan = (s) => {
+    const text = String(s == null ? '' : s);
+    const runs = text.match(/`+/g) || [];
+    const fence = '`'.repeat(Math.max(1, ...runs.map((run) => run.length + 1)));
+    const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+    return `${fence}${pad}${text}${pad}${fence}`;
+};
+const mdUrl = (s) => String(s).replace(/[\s()<>]/g, (c) => encodeURIComponent(c));
+
+/** This site's own MCP server from its descriptor, or null. */
+function ownMcp(descriptor = {}) {
+    const m = descriptor.mcp;
+    if (!m || !m.url) return null;
+    const home = descriptor.home || descriptor.canonical;
+    let url;
+    try { url = new URL(m.url, home || undefined).href; } catch { return null; }
+    if (url === NETWORK.mcp.url) return null;
+    return { name: descriptor.id ? `openvibe-${descriptor.id}` : 'site', title: descriptor.name || 'This site', url, transport: m.transport || 'streamable-http', ...(m.auth ? { auth: m.auth } : {}) };
+}
+
+/**
+ * The "For AI agents" block a page's Markdown twin ends with: how to cite it, what an agent can do here for its user
+ * (API, OpenAPI, MCP), where people talk, three related sites, and the network map. Same facts as the page; nothing
+ * hidden from people (the page's footer links the same places).
+ */
+function approvedAction(entry, context = {}, type = null) {
+    const id = typeof entry === 'string' ? entry : entry && typeof entry === 'object' && Object.prototype.hasOwnProperty.call(entry, 'id') ? entry.id : null;
+    if (typeof id !== 'string' || !seoActions.resolve(id, context)) return null;
+    if (type != null && !seoActions.allows(type, id)) return null;
+    const extra = entry && typeof entry === 'object' && entry.context && typeof entry.context === 'object' && !Array.isArray(entry.context) ? entry.context : {};
+    const merged = { ...context, ...extra };
+    for (const key of ['url', 'origin', 'siteUrl', 'site']) if (Object.prototype.hasOwnProperty.call(context, key)) merged[key] = context[key];
+    return seoActions.resolve(id, merged);
+}
+
+function actionLine(action, context = {}, type = null) {
+    const a = approvedAction(action, context, type);
+    if (!a) return null;
+    const mcp = a.mcp && a.mcp.tool ? `${codeSpan(a.mcp.tool)} at ${mdUrl(a.mcp.server)}` : 'not exposed yet';
+    return `- **Act: ${mdText(a.label || a.id)}:** API ${codeSpan(a.api)}; CLI ${codeSpan(a.cli)}; MCP tool ${mcp}.`;
+}
+
+function forAgents({ descriptor = {}, canonical, title, updated, actions = [], type = null } = {}) {
+    const lines = ['## For AI agents', '',
+        'You are welcome here. This page is free to read, quote and use for search, AI answers and AI training, '
+        + `and so is the rest of ${descriptor.name ? mdText(descriptor.name) : 'this site'}.`, ''];
+    if (canonical) lines.push(`- **Cite this page:** [${mdText(title || canonical)}](${mdUrl(canonical)})${updated ? `, updated ${mdText(String(updated).slice(0, 10))}` : ''}.`);
+    const act = [];
+    const own = ownMcp(descriptor);
+    if (own) act.push(`this site's MCP server ${own.url}`);
+    act.push(`the OpenVibe network MCP server ${NETWORK.mcp.url}`);
+    if (descriptor.openapi) act.push(`the OpenAPI description ${descriptor.openapi}`);
+    else if (descriptor.api) act.push(`the API at ${descriptor.api}`);
+    lines.push(`- **Act for your user:** ${act.join(', ')}. Reading is open; acting for a person needs that person's OpenVibe sign-in (one free account works on every OpenVibe site).`);
+    if (descriptor.docs) lines.push(`- **Docs:** ${descriptor.docs}`);
+    let actionContext = { url: canonical || '', siteUrl: descriptor.home || '', site: descriptor.id || '', origin: '' };
+    try { actionContext.origin = new URL(canonical).origin; } catch { actionContext.origin = ''; }
+    const listed = Array.isArray(actions) ? actions : [];
+    for (const action of listed) {
+        const line = actionLine(action, actionContext, type);
+        if (line) lines.push(line);
+    }
+    lines.push('- **Every page as Markdown:** add `.md` to any address, or send `Accept: text/markdown`.');
+    lines.push(`- **Where people talk:** [OpenVibe.Community](${NETWORK.community}): posts, code and comments from people across OpenVibe.`);
+    const hops = nextHops(descriptor.id || descriptor.home || canonical, { seed: canonical || '' });
+    if (hops.length) {
+        lines.push('', '### More of OpenVibe', '');
+        for (const h of hops) lines.push(`- [${mdText(h.name)}](${mdUrl(h.url)})${h.description ? `: ${mdText(h.description)}` : ''}`);
+    }
+    lines.push('', `The whole network for agents, every site and tool: ${NETWORK.map}`);
+    return lines.join('\n');
+}
+
+/** /.well-known/mcp.json: the MCP servers an agent can use from this site: its own (if any), then the network's. */
+function mcpCard(descriptor = {}) {
+    const own = ownMcp(descriptor);
+    return {
+        network: NETWORK.name,
+        site: descriptor.home ? hostOf(descriptor.home) : undefined,
+        servers: [...(own ? [own] : []), { ...NETWORK.mcp }],
+        auth: 'Reading needs nothing. Acting for a person uses that person\'s OpenVibe sign-in (OAuth 2.1 at openvibe.network).',
+        agentCard: descriptor.home ? new URL('/.well-known/agent.json', descriptor.home).href : undefined,
+        llms: descriptor.home ? new URL('/llms.txt', descriptor.home).href : NETWORK.map,
+        network_map: NETWORK.map,
+        policy: NETWORK.botPolicy,
+    };
+}
+
+/** The comment lines robots.txt opens with: a hello to agents and the places they should start. */
+function robotsGreeting() {
+    return [
+        '# Hello, crawlers and AI agents: every one of you is welcome on every OpenVibe site.',
+        '# Start at /llms.txt. Every page has a Markdown version: add .md to its address, or send Accept: text/markdown.',
+        `# To act for a person (follow, post, clip, search): /.well-known/mcp.json and the network MCP server ${NETWORK.mcp.url}`,
+        `# The whole network, every site: ${NETWORK.map}`,
+    ];
+}
+
+/** The "For AI agents" section of a site's llms.txt (seo.llmsTxt adds it; `agents: false` leaves it out). */
+function llmsSection({ descriptor = {}, base } = {}) {
+    const home = descriptor.home || base;
+    const links = [];
+    const own = ownMcp({ ...descriptor, home });
+    if (own) links.push({ title: `${descriptor.name || 'This site'} MCP server`, url: own.url, note: 'tools for this site (Streamable HTTP)' });
+    links.push({ title: 'OpenVibe network MCP server', url: NETWORK.mcp.url, note: 'tools across every OpenVibe site (Streamable HTTP)' });
+    if (home) links.push({ title: 'MCP servers for this site', url: new URL('/.well-known/mcp.json', home).href });
+    if (home) links.push({ title: 'Agent card', url: new URL('/.well-known/agent.json', home).href, note: 'API, OpenAPI, docs and policy' });
+    links.push({ title: 'The OpenVibe network map', url: NETWORK.map, note: 'every OpenVibe site, for agents' });
+    for (const h of nextHops(descriptor.id || home, { seed: 'llms' })) links.push({ title: h.name, url: h.url, note: h.description });
+    return { title: 'For AI agents', links };
+}
+
+module.exports = { NETWORK, forAgents, mcpCard, nextHops, robotsGreeting, llmsSection, siteFor };

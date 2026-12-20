@@ -1,0 +1,17 @@
+/* A readable, nonshrinking disclosure even with optional chat badges switched off. */
+.chat-ai-badge {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    padding: 0.1em 0.38em;
+    margin-inline-end: 0.3em;
+    border: 1px solid var(--border-color, #5f7491);
+    border-radius: 0.4em;
+    background: var(--bg-secondary, #27364b);
+    color: var(--text-primary, #f0f6ff);
+    font-size: max(10px, 0.8em);
+    font-weight: 700;
+    line-height: 1.1;
+    vertical-align: baseline;
+    white-space: nowrap;
+}

@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.458.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.475.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -189,6 +189,15 @@ The command writes `dist/img/manifest.json`, mapping paths such as `hero.jpg` to
 `hero.<hash>.jpg` (and preserving subdirectories). `cache-policy.isHashed()` recognises these
 names as immutable. Shared does not transcode images: generate AVIF and WebP variants in the
 site build before using `widths`, or pass existing variants through `sources`.
+
+### Local Chrome test cleanup
+
+`browser-harness.launch()` owns only the browser it starts. Keep `await browser.close()` in a
+`finally` block for normal cleanup. A separate local keeper also stops that browser and its
+helpers, and removes its temporary profile, if the test process exits or is killed by a
+runner timeout. An existing browser attached through `browserURL` is never stopped by the
+harness. Use `tmpDir` to choose the parent of the disposable profile; profile and debugger
+flags for a locally launched browser are managed by the harness.
 
 ### Performance budgets (`perf-budget.js`)
 
@@ -1174,6 +1183,14 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**Chat's AI viewer disclosure.** The server subpath `openvibe-shared/chat-ai-mark` and the paired
+browser asset `/shared/chat-ai-mark-client.js` (`window.ovChatAiMark`) use the same implementation.
+Load `/shared/chat-ai-mark.css` beside the browser script. Pass a Chat-authorized message to
+`html(message)` for a visible, accessible AI label, or use `isMessage(message)` for data-only code.
+Neither uses the sender's name or words. `classifyGlobalRoomOrigin` and `canGroupRoomMessages`
+use the verified room fields only; `collapsedRoomPreview` skips AI text. These are presentation
+helpers, not permission checks. Consumers still enforce their own visibility before passing rows.
+
 **Web runtime: a site's feature loader (1.23.0).** `web-runtime.js` (`OVWebRuntime`) is OpenVibe.Live's route loader, made shareable (roadmap WS-P task 6). A site describes its features once and loads each when it is needed:
 
 ```js
@@ -1226,7 +1243,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - `jsonwebtoken` (the only runtime dependency, for `auth-client`)
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.467.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.477.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1245,6 +1262,11 @@ budgets, releases and the mixed-version matrix, built-in icons, generated blocks
 Node code, every export resolving, analytics privacy. The charter's two acceptance points hold: Live,
 Community, Media, Tools and Sites consume pinned versions with no manual copies, and
 `openvibe.network/shared/*` keeps serving version-pinned files.
+
+Chrome tests run one at a time, after the other tests finish. On a CI runner with measured CPU and
+memory headroom, set `OV_SERIAL_PARALLEL=2` or `3` for that job to overlap Chrome tests. Unset it or
+set `OV_SERIAL_PARALLEL=1` to restore serial execution. The runner caps positive integer overrides at
+eight; invalid values leave it at one. It does not pick slots from host CPUs or enable this in CI.
 
 ## Security
 
@@ -1273,6 +1295,17 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.467.0
-- openvibe-sdk: v0.214.0
+- openvibe-contracts: v0.477.0
+- openvibe-sdk: v0.226.0
 <!-- versions:end -->
+
+### Optional test-result reuse
+
+Set `OV_TEST_CACHE_DIR` to reuse clean passes from the same checkout and
+effective environment for supported, observed local reads. Tests with
+unsupported inputs (including subprocesses, workers, async filesystem I/O,
+complex directory queries, or custom Node startup preloads) run normally.
+`OV_TEST_CACHE=off` disables reuse; `OV_TEST_CACHE=record` runs everything and
+does not seed a differently configured run. Keep required main checks full.
+Live's PGlite preload is not supported for reuse; the install/dependency cache
+is separate and unchanged.

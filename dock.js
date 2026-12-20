@@ -15,6 +15,56 @@
  */
 (function (root) {
     'use strict';
+    // BEGIN username helpers (scripts/build-usernames.js)
+    function ovAccountLabel(p) {
+        const u = p?.username, d = p?.display_name;
+        if (typeof u !== 'string') return '';
+        return typeof d === 'string' && /^[A-Za-z0-9_]+$/.test(d) && /^[A-Za-z0-9_]+$/.test(u) &&
+            d.toLowerCase() === u.toLowerCase() ? d : u;
+    }
+    function ovMentionText(node, raw, refs) {
+        const doc = node.ownerDocument || document;
+        if (!Array.isArray(refs) || !refs.length || !raw.includes('@')) {
+            node.appendChild(doc.createTextNode(raw));
+            return;
+        }
+        const map = new Map();
+        for (const r of refs) {
+            if (typeof r?.username !== 'string' || !/^[a-z0-9_]{3,24}$/.test(r.username)) continue;
+            const id = r.subject_id;
+            const valid = typeof id === 'string' && /^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(id);
+            map.set(r.username, valid && (!map.has(r.username) || map.get(r.username) === id) ? id : null);
+        }
+        let at = 0;
+        for (const m of raw.matchAll(/(?:^|[\s(\[{"'“])@([a-zA-Z0-9_]{3,24})(?=$|[\s!?,:;)\]}"'”]|\.(?:\s|$))/g)) {
+            const id = map.get(m[1].toLowerCase());
+            if (!id) continue;
+            const end = m.index + m[0].length, start = end - m[1].length - 1;
+            node.appendChild(doc.createTextNode(raw.slice(at, start)));
+            const a = doc.createElement('a');
+            a.href = 'https://openvibe.network/u/' + id;
+            a.textContent = raw.slice(start, end);
+            node.appendChild(a);
+            at = end;
+        }
+        node.appendChild(doc.createTextNode(raw.slice(at)));
+    }
+    // END username helpers
+
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (typeof document === 'undefined' || root.OpenVibeDock) return;
 
     const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
@@ -94,7 +144,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '0f08ffef9e14', 'ov-tabs.js': '0e8a449da361', 'dock-vibe.js': 'aa1750542055', 'dock-code.js': 'd76a7edd02c4', 'dock-mount.js': 'fb07dccadb8c', 'dock-runs.js': 'b2b62ef6a125', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '4b98cbf639ce', 'dock-timeline.js': 'c0e39a41c483', 'dock-actor.js': '61417043cab0', 'dock-agent.js': '1b90d8b71401', 'dock-timer.js': 'f662843a28ca', 'dock-share.js': 'e83b2e27b3ef', 'dock-card.js': '2643c20b0016', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '07479f3f8de7' };
+    const DOCK_REV = { 'ov-chat-cards.js': '2c29cbdd785b', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'c8126925b187', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'b79b3feb2784', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': '2a16899a3169', 'dock-agent.js': 'ee91a81166e7', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '5559062fcb6a', 'dock.css': '7df3cc10c4d5' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -108,398 +158,7 @@
     // Chat's event cards (ov-chat-cards.js), loaded with Global; a pane's own load() shadows the name inside it.
     const loadCards = () => load('ov-chat-cards.js', () => !!root.OVChatCards);
 
-    function styles() {
-        if (document.getElementById('ovdk-styles')) return;
-        const st = document.createElement('style');
-        st.id = 'ovdk-styles';
-        st.textContent = `
-            /* The bar's menu button carries the status: navbar.js paints .ovnav-st, which shows only once this file has loaded. */
-            .ovnav-st { position: absolute; top: -4px; right: -6px; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 10px; height: 18px; padding: 0 6px;
-                box-sizing: border-box; border-radius: 999px; font: normal 750 10.5px/1 var(--font-sans, inherit); font-variant-numeric: tabular-nums; letter-spacing: .01em; white-space: nowrap;
-                --st: var(--accent-strong, var(--accent, #3b82f6)); color: var(--on-accent-strong, var(--on-accent, #fff)); background: var(--st); box-shadow: 0 0 0 2px var(--bg-primary, #0b0f19); pointer-events: none; }
-            [data-ov-status="running"] > .ovnav-st { width: 10px; min-width: 10px; height: 10px; padding: 0; top: 1px; right: 1px; }
-            /* 4.295.0: waiting carries its number (the owner: "What is this yellow dot trying to indicate?"). */
-            [data-ov-status="waiting"] > .ovnav-st { min-width: 18px; height: 18px; padding: 0 5px; top: -5px; right: -5px; color: #2b1a00; }
-            .ovnav-callout { position: fixed; z-index: 2147483000; max-width: min(280px, calc(100vw - 16px)); padding: 9px 13px; border: 0; border-radius: 14px; cursor: pointer;
-                font: 650 13.5px/1.3 var(--font-sans, system-ui, sans-serif); color: #2b1a00; background: var(--warning, #f5a524); box-shadow: 0 12px 28px -12px rgba(0, 0, 0, .6);
-                animation: ovnav-callout-in .32s cubic-bezier(.3, 1.4, .4, 1) both; transition: opacity .25s, transform .25s; }
-            .ovnav-callout::before { content: ""; position: absolute; top: -6px; right: 18px; width: 12px; height: 12px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
-            .ovnav-callout.is-going { opacity: 0; transform: translateY(calc(-4px * var(--ov-move, 1))); }
-            @keyframes ovnav-callout-in { from { opacity: 0; transform: translateY(calc(-6px * var(--ov-move, 1))) scale(.96); } }
-            html[data-ov-motion=off] .ovnav-callout { animation: none; transition: none; }
-            [data-ov-status^="timer"] > .ovnav-st { top: auto; bottom: -8px; right: 50%; transform: translateX(50%); height: 15px; padding: 0 5px; font-size: 9.5px; }
-            [data-ov-status="waiting"] > .ovnav-st { --st: var(--warning, #f5a524); }
-            [data-ov-status="timer-done"] > .ovnav-st { --st: var(--success, #22c55e); color: #052e14; }
-            [data-ov-status="running"] > .ovnav-st { animation: ovnav-st-breathe 1.8s ease-in-out infinite; }
-            [data-ov-status="waiting"] > .ovnav-st { animation: ovnav-st-breathe 1.2s ease-in-out infinite; }
-            @keyframes ovnav-st-breathe { 50% { box-shadow: 0 0 0 2px var(--bg-primary, #0b0f19), 0 0 0 6px color-mix(in srgb, var(--st) 30%, transparent); } }
-            html[data-ov-motion=calm] [data-ov-status] > .ovnav-st { animation-duration: 3.2s; }
-            html[data-ov-motion=off] .ovnav-st { animation: none; }
-            /* 4.220.0: the panels live in the menu only (the floating card, its pill and tab bar are gone). */
-            .ovdk { position: relative; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; width: 100%; height: 100%; min-height: 0;
-                color: var(--text-primary, #ececf1); font-family: inherit; container-type: inline-size; }
-            .ovdk svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-            /* The menu button's drawing (navbar.js) has its own fills: the line style above is not its. */
-            .ovdk svg.ovmb { fill: currentColor; stroke: none; stroke-width: 0; }
- { transform: translateX(16px); }
-            .ovdk-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-            .ovdk-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-            .ovdk-panel[hidden] { display: none; }
-            .ovdk-chatapp { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
-            .ovdk-chatapp iframe { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: transparent; }
-            .ovdk-chatapp > .ovdk-wait { position: absolute; inset: 0; pointer-events: none; transition: opacity var(--ov-dur-2, .2s) ease; }
-            .ovdk-chatapp.is-ready > .ovdk-wait { opacity: 0; }
-            /* 4.332.0 (the owner's phone, 11-20, "never fixed"): hidden means hidden for everything in the Dock. Global's
-               "1 new message · Mark read" pill sets display: flex, which beat the hidden attribute, so reading to the end
-               and Mark read emptied the count while the pill stayed on screen. */
-            .ovdk [hidden], .ovdk-gl-jump[hidden] { display: none !important; }
-            .ovdk-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-            .ovdk-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border, rgba(255,255,255,.08)); font-size: 12.5px; }
-            .ovdk-foot a, .ovdk-foot button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; color: var(--accent-light, var(--accent, #60a5fa)); }
-            .ovdk-foot button { color: var(--text-secondary, #b6b6c0); }
-            .ovdk-foot button:hover { color: var(--text-primary, #ececf1); }
-            .ovdk-foot svg { width: 15px; height: 15px; }
-            .ovdk-wait { display: flex; justify-content: center; padding: 36px; }
-            .ovdk-wait span { position: relative; display: inline-block; width: 6px; height: 6px; margin: 0 10px; border: 0; border-radius: 50%; background: var(--accent, #3b82f6); animation: ovdk-hop 1s ease-in-out .15s infinite; }
-            .ovdk-wait span::before, .ovdk-wait span::after { content: ''; position: absolute; top: 0; width: 6px; height: 6px; border-radius: 50%; background: inherit; animation: ovdk-hop 1s ease-in-out infinite; }
-            .ovdk-wait span::before { left: -10px; } .ovdk-wait span::after { left: 10px; animation-delay: .3s; }
-            @keyframes ovdk-hop { 0%, 80%, 100% { transform: translateY(0); opacity: .45; } 40% { transform: translateY(-4px); opacity: 1; } }
-            .ovdk-none { padding: 40px 24px; text-align: center; color: var(--text-muted, #8b8b96); font-size: 13.5px; line-height: 1.45; }
-            .ovdk-muted { color: var(--text-muted, #8b8b96); }
-            .ovdk-i { display: inline-grid; place-items: center; }
-            .ovdk-i svg { width: 18px; height: 18px; }
-            .ovdk-bar { flex: none; display: flex; justify-content: flex-end; gap: 4px; padding: 4px 8px 0; }
-            .ovdk-ib { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; color: var(--text-secondary, #b6b6c0); cursor: pointer; text-decoration: none; }
-            .ovdk-ib svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
-            .ovdk-ib:hover, .ovdk-ib:focus-visible { background: var(--hover-bg, rgba(127,127,127,.12)); color: var(--text-primary, #ececf1); }
-            .ovdk-thread-h .ovdk-ib { margin-left: auto; }
-            .ovdk-chats { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
-            .ovdk-rail { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 10px 10px 8px; scrollbar-width: none; border-bottom: 1px solid var(--border, rgba(148,163,184,.14)); }
-            .ovdk-rail::-webkit-scrollbar { display: none; }
-            .ovdk-rail-i { all: unset; flex: none; display: grid; justify-items: center; gap: 4px; width: 54px; cursor: pointer; text-decoration: none; }
-            .ovdk-rail-t { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--ov-app-corner, 22.5%); color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e6edf3) 7%, transparent); transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), background-color .2s; }
-            .ovdk-rail-t svg { width: 22px; height: 22px; }
-            .ovdk-rail-t.is-server { color: #fff; background: hsl(var(--rh, 215) 55% 42%); overflow: visible; }
-            .ovdk-rail-t.is-server img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-            .ovdk-rail-t.is-server b { font-size: 17px; font-weight: 800; }
-            .ovdk-rail-i:hover .ovdk-rail-t, .ovdk-rail-i:focus-visible .ovdk-rail-t { transform: translateY(-2px); background-color: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }
-            .ovdk-rail-i:hover .ovdk-rail-t.is-server, .ovdk-rail-i:focus-visible .ovdk-rail-t.is-server { background-color: hsl(var(--rh, 215) 60% 48%); }
-            .ovdk-rail-n { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--text-secondary, #a8b3c4); }
-            .ovdk-rail-div { flex: none; align-self: center; width: 1px; height: 32px; margin: 0 2px 16px; background: var(--border, rgba(148,163,184,.2)); }
-            .ovdk-rail-dot { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; display: grid; place-items: center; font: 700 10.5px/1 Inter, sans-serif; font-style: normal; color: #fff; background: #ef4444; box-shadow: 0 0 0 2px var(--bg-elevated, #1d1f27); }
-            html[data-ov-motion="off"] .ovdk-rail-t { transition: none; }
-            .ovdk-friends { display: grid; gap: 8px; padding: 8px 10px 4px; border-bottom: 1px solid var(--border, rgba(148,163,184,.14)); }
-            .ovdk-sec { margin: 0 2px; font-size: 12px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted, #8b8b96); }
-            .ovdk-friends-row { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 4px 2px 6px; scrollbar-width: none; }
-            .ovdk-friends-row::-webkit-scrollbar { display: none; }
-            .ovdk-friend { all: unset; flex: none; display: grid; justify-items: center; gap: 4px; width: 58px; cursor: pointer; }
-            .ovdk-friend .ovdk-av { width: 46px; height: 46px; transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s ease; }
-            .ovdk-friend:hover .ovdk-av, .ovdk-friend:focus-visible .ovdk-av { transform: translateY(-2px); box-shadow: 0 0 0 2px var(--accent, #3b82f6); }
-            .ovdk-friend .ovdk-av.is-online { box-shadow: 0 0 0 2px var(--bg-elevated, #1d1f27), 0 0 0 4px #22c55e; }
-            .ovdk-friend-n { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--text-secondary, #a8b3c4); }
-            .ovdk-request { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 4px; }
-            .ovdk-request .ovdk-av { width: 32px; height: 32px; font-size: 12px; }
-            .ovdk-request-t { font-size: 13px; line-height: 1.35; }
-            .ovdk-request-ok, .ovdk-addfriend-go { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; background: var(--accent, #3b82f6); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; transition: filter .15s ease, transform .12s ease; }
-            .ovdk-request-ok:hover, .ovdk-addfriend-go:hover { filter: brightness(1.08); }
-            .ovdk-request-ok:active, .ovdk-addfriend-go:active { transform: scale(.96); }
-            .ovdk-request-ok:disabled, .ovdk-addfriend-go:disabled { opacity: .55; cursor: default; }
-            .ovdk-addfriend { display: flex; gap: 8px; align-items: center; }
-            .ovdk-addfriend .ovdk-addfriend-go { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: calc(var(--ov-radius-2, 14px) + 2px); }
-            .ovdk-addfriend .ovdk-addfriend-go svg { width: 20px; height: 20px; }
-            /* 4.288.0 (the owner, 11-16: "extra rounded … doesn't match all the other sites"): the menu box's shape, not a pill. */
-            .ovdk-addfriend input { flex: 1; min-width: 0; box-sizing: border-box; height: 44px; padding: 0 14px; border-radius: calc(var(--ov-radius-2, 14px) + 2px); border: 1px solid var(--border, rgba(148,163,184,.2)); background: var(--bg-primary, #0b1220); color: var(--text-primary, #ececf1); font: inherit; font-size: 14px; }
-            .ovdk-addfriend input:focus { outline: none; border-color: var(--accent, #3b82f6); }
-            .ovdk-addfriend-note { margin: 0 4px; font-size: 12.5px; color: var(--text-secondary, #a8b3c4); }
-            /* 4.263.0, the Chat tab's segments (Messages · Friends · Global · Servers): a quiet track, the chosen one lifted,
-               a red count for what waits; each pane rises in. Calm moves less, Off does not move. */
-            .ovdk-segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 10px 6px; padding: 4px; border-radius: 16px; background: color-mix(in srgb, var(--text-primary, #ececf1) 6%, transparent); }
-            .ovdk-seg { all: unset; box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 50px; border-radius: 12px; font-size: 12px; font-weight: 650; color: var(--text-secondary, #a8b3c4); cursor: pointer; transition: background-color .18s ease, color .18s ease, box-shadow .18s ease; }
-            .ovdk-seg .ovdk-i svg { width: 19px; height: 19px; }
-            .ovdk-seg-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .ovdk-seg[aria-selected="true"] { color: var(--text-primary, #ececf1); background: var(--bg-elevated, #1d1f27); box-shadow: 0 0 0 1px var(--border, rgba(148,163,184,.18)), 0 6px 16px -10px rgba(0,0,0,.6); }
-            .ovdk-seg[aria-selected="true"] .ovdk-i { color: var(--accent-light, var(--accent, #60a5fa)); }
-            .ovdk-seg:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }
-            .ovdk-seg:active { transform: scale(.96); }
-            .ovdk-seg-n.is-quiet { background: color-mix(in srgb, var(--accent, #3b82f6) 30%, var(--bg-elevated, #1f2937)); color: color-mix(in srgb, var(--accent, #3b82f6) 30%, #fff); }
-            .ovdk-seg-n { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--danger, #ef4444); color: #fff; font-size: 12px; font-weight: 800; line-height: 17px; text-align: center; }
-            .ovdk-pane { display: grid; align-content: start; gap: 2px; padding: 4px 6px 10px; animation: ovdk-pane-in .22s cubic-bezier(.2,.8,.2,1) both; }
-            @keyframes ovdk-pane-in { from { opacity: 0; transform: translateY(calc(6px * var(--ov-move, 1))); } }
-            .ovdk-pane .ovdk-sec { padding: 12px 8px 4px; }
-            .ovdk-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-            .ovdk-rows > li { animation: ovdk-pane-in .24s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 22ms); }
-            .ovdk-row { box-sizing: border-box; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 7px 10px; border: 0; border-radius: 14px; background: transparent; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background-color .15s ease; }
-            li.ovdk-row { cursor: default; }
-            @media (hover: hover) { button.ovdk-row:hover, a.ovdk-row:hover { background: color-mix(in srgb, var(--text-primary, #ececf1) 6%, transparent); } }
-            button.ovdk-row:active, a.ovdk-row:active { transform: scale(.985); }
-            .ovdk-row:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }
-            .ovdk-row .ovdk-av { width: 44px; height: 44px; }
-            .ovdk-row .ovdk-av.is-online { box-shadow: 0 0 0 2px var(--bg-elevated, #1d1f27), 0 0 0 4px #22c55e; }
-            .ovdk-row-b { display: grid; min-width: 0; gap: 1px; }
-            .ovdk-row-b b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
-            .ovdk-suggest[hidden] { display: none; }
-            .ovdk-row-n { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 1.25; }
-            .ovdk-row-n > b { min-width: 0; }
-            .ovdk-row-n > .ov-hat, .ovdk-row-n > img { flex: none; margin: 0; }
-            .ovdk-av.is-initial { background: linear-gradient(140deg, hsl(var(--ovdk-hue, 220) 55% 42%), hsl(calc(var(--ovdk-hue, 220) + 40) 60% 30%)); color: #fff; font-weight: 800; }
-            .ovdk-add-q { min-height: 36px; padding: 0 14px 0 11px; border: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); color: color-mix(in srgb, var(--accent, #3b82f6) 35%, var(--text-primary, #ececf1)); font: inherit; font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: background .2s, transform .15s; }
-            .ovdk-add-q:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 26%, transparent); }
-            .ovdk-add-q:active { transform: scale(.95); }
-            .ovdk-add-q svg { width: 18px; height: 18px; }
-            .ovdk-row-p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-secondary, #a8b3c4); }
-            /* 4.288.0 (the owner, 11-16: "all the UI in this menu could be improved"): a row's action read as a faint 13 px mark;
-               it is a soft 36 px chip now, tinted on hover, so a friend's row says what a press does. */
-            .ovdk-row-go { color: var(--text-muted, #8b8b96); } .ovdk-row-go svg { width: 18px; height: 18px; }
-            .ovdk-row .ovdk-row-go { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); transition: background .15s ease, color .15s ease; }
-            .ovdk-row .ovdk-row-go svg { width: 20px; height: 20px; }
-            .ovdk-row:hover .ovdk-row-go, .ovdk-row:focus-visible .ovdk-row-go { color: var(--accent-light, #60a5fa); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); }
-            .ovdk-row-acts { display: flex; gap: 6px; }
-            .ovdk-request-no { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 650; color: var(--text-secondary, #a8b3c4); cursor: pointer; background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); }
-            .ovdk-request-no:hover { color: var(--text-primary, #ececf1); }
-            .ovdk-fr-add { display: grid; gap: 6px; padding: 6px 6px 2px; }
-            .ovdk-none-go { all: unset; cursor: pointer; justify-self: center; margin-top: 10px; min-height: 40px; padding: 0 16px; border-radius: 999px; font-weight: 700; color: #fff; background: var(--accent, #3b82f6); }
-            .ovdk-gl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-            .ovdk-gl-row { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 6px 8px; border-radius: 12px; }
-            .ovdk-gl-row .ovdk-av { width: 32px; height: 32px; }
-            /* 4.312.0: a name or a face that opens its person's sheet. */
-            .ovdk-person { cursor: pointer; border-radius: 8px; }
-            .ovdk-person:hover { text-decoration: underline; text-underline-offset: 3px; }
-            .ovdk-person:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
-            .ovdk-av.ovdk-person:hover { text-decoration: none; filter: brightness(1.12); }
-            .ovdk-gl-b { display: grid; min-width: 0; gap: 1px; }
-            .ovdk-gl-h { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-            .ovdk-gl-h b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
-            .ovdk-gl-h time { flex: none; font-size: 12px; color: var(--text-muted, #8b8b96); }
-            .ovdk-gl-t { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; color: var(--text-primary, #ececf1); }
-            .ovdk-gl-open, .ovdk-sv-act { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; margin: 8px 4px 0; border-radius: 14px; font-weight: 700; text-decoration: none; color: var(--accent-light, var(--accent, #60a5fa)); background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); transition: background-color .15s ease; }
-            .ovdk-gl-open:hover, .ovdk-sv-act:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }
-            .ovdk-gl-open .ovdk-i svg, .ovdk-sv-act .ovdk-i svg { width: 18px; height: 18px; }
-            .ovdk-sv-more { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-            .ovdk-sv-more .ovdk-sv-act { margin: 8px 0 0; }
-            /* 4.275.0: Friends offer names as you type; Global is the room itself; Servers start and join right here. */
-            .ovdk-addfriend-go { width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
-            .ovdk-addfriend-go .ovdk-i svg, .ovdk-ask .ovdk-i svg { width: 20px; height: 20px; }
-            .ovdk-ask { gap: 6px; display: inline-flex; align-items: center; }
-            .ovdk-suggest { list-style: none; margin: 0; padding: 4px; display: grid; gap: 2px; border-radius: 14px; background: var(--bg-elevated, var(--bg-secondary, #1d1f27)); box-shadow: 0 10px 30px rgba(0,0,0,.35); animation: ovdk-pop .16s cubic-bezier(.2,.8,.2,1) both; }
-            .ovdk-sug { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
-            .ovdk-sug .ovdk-av { width: 34px; height: 34px; font-size: 13px; }
-            .ovdk-sug:hover, .ovdk-sug[aria-selected="true"] { background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); }
-            @keyframes ovdk-pop { from { opacity: 0; transform: translateY(calc(-4px * var(--ov-move, 1))); } to { opacity: 1; transform: none; } }
-            .ovdk-none-soft { display: grid; justify-items: center; gap: 6px; padding: 28px 24px; }
-            .ovdk-none-soft .ovdk-i svg { width: 28px; height: 28px; opacity: .7; }
-            .ovdk-gl { display: flex; flex-direction: column; min-height: 100%; }
-            .ovdk-gl-top { display: flex; align-items: center; gap: 8px; padding: 8px 10px; color: var(--text-secondary, #a8b3c4); font-size: 13px; font-weight: 650; }
-            .ovdk-gl-top .ovdk-i svg { width: 18px; height: 18px; }
-            .ovdk-gl-title { flex: 1; min-width: 0; }
-            .ovdk-gl-full { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--text-muted, #8b8b96); }
-            .ovdk-gl-full:hover { color: var(--text-primary, #ececf1); background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); }
-            .ovdk-gl .ovdk-gl-list { flex: 1; align-content: end; }
-            .ovdk-gl-list > li { animation: ovdk-pop .2s ease both; }
-            .ovdk-gl-quiet { margin: 24px 0; text-align: center; color: var(--text-muted, #8b8b96); font-size: 13.5px; }
-            .ovdk-gl-say, .ovdk-sv-new { position: sticky; bottom: 0; display: flex; align-items: center; gap: 6px; margin: 8px 4px 4px; padding: 4px 4px 4px 14px; border: 1px solid var(--border, rgba(148,163,184,.2)); border-radius: 999px; background: var(--bg-input, var(--bg-primary, #0f1522)); transition: border-color .15s ease; }
-            .ovdk-sv-new { position: static; padding-left: 10px; color: var(--text-muted, #8b8b96); }
-            .ovdk-gl-say:focus-within, .ovdk-sv-new:focus-within { border-color: var(--accent, #3b82f6); }
-            .ovdk-gl-say input, .ovdk-sv-new input { flex: 1; min-width: 0; height: 38px; padding: 0; border: 0; outline: none; background: none; color: var(--text-primary, #ececf1); font: inherit; font-size: 15px; box-shadow: none; }
-            .ovdk-gl-send, .ovdk-sv-make { all: unset; flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: #fff; background: var(--accent, #3b82f6); cursor: pointer; }
-            .ovdk-gl-send:disabled, .ovdk-sv-make:disabled { opacity: .55; cursor: default; }
-            .ovdk-gl-send:active, .ovdk-sv-make:active { transform: scale(.94); }
-            .ovdk-gl-send:focus-visible, .ovdk-sv-make:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #3b82f6)); outline-offset: 2px; }
-            .ovdk-gl-send .ovdk-i svg, .ovdk-sv-make .ovdk-i svg { width: 18px; height: 18px; }
-            .ovdk-gl-note { margin: 0 14px 6px; font-size: 12.5px; color: var(--text-secondary, #a8b3c4); }
-            /* 4.293.0, Global opens where you stopped (the owner, 11-17): the New messages line, new lines lit until they
-               have been on screen (then they fade to read), the pill to what waits below, older lines as you scroll up. */
-            .ovdk-gl-new { display: flex; align-items: center; gap: 10px; max-height: 40px; margin: 10px 6px 6px; color: var(--accent-light, var(--accent, #3b82f6));
-                font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; overflow: hidden; }
-            .ovdk-gl-new::before, .ovdk-gl-new::after { content: ""; flex: 1; height: 2px; border-radius: 2px; transform-origin: right;
-                background: linear-gradient(90deg, transparent, var(--accent, #3b82f6)); animation: ovdk-new-line .55s cubic-bezier(.2, .8, .2, 1) both; }
-            .ovdk-gl-new::after { transform-origin: left; background: linear-gradient(90deg, var(--accent, #3b82f6), transparent); }
-            .ovdk-gl-new-l { flex: none; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent);
-                box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 38%, transparent); animation: ovdk-new-l .42s .1s cubic-bezier(.3, 1.4, .4, 1) both; }
-            .ovdk-gl-new.is-done { animation: ovdk-new-done .34s ease forwards; }
-            @keyframes ovdk-new-line { from { transform: scaleX(0); opacity: 0; } }
-            @keyframes ovdk-new-l { from { opacity: 0; transform: translateY(calc(4px * var(--ov-move, 1))) scale(.9); } }
-            @keyframes ovdk-new-done { to { opacity: 0; max-height: 0; margin-top: 0; margin-bottom: 0; } }
-            .ovdk-gl-list > .is-unread { box-shadow: inset 3px 0 0 var(--accent, #3b82f6); }
-            .ovdk-gl-list > .ovdk-gl-row.is-unread { background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); }
-            .ovdk-gl-list > .is-read { transition: background-color 1.1s ease, box-shadow 1.1s ease; }
-            .ovdk-gl-older { display: grid; place-items: center; min-height: 2px; }
-            .ovdk-gl-older.is-busy { min-height: 36px; }
-            .ovdk-gl-older.is-busy::after { content: ""; width: 18px; height: 18px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent, #3b82f6) 25%, transparent);
-                border-top-color: var(--accent, #3b82f6); animation: ovdk-older-spin .8s linear infinite; }
-            @keyframes ovdk-older-spin { to { transform: rotate(360deg); } }
-            .ovdk-gl-jump { position: sticky; bottom: 64px; z-index: 3; height: 0; display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
-            /* 4.312.0 (the owner's phone, 11-18: the down-and-check pill sat on the last card, "improve"): a slim bar the width of the
-               list, its words said ("3 new messages", "Mark read"), glass over what scrolls under it. */
-            .ovdk-gl-jump .ovdk-gl-jump-c { width: calc(100% - 16px); justify-content: space-between; border-radius: 14px; color: var(--text-primary, #e8ecf3);
-                background: color-mix(in srgb, var(--bg-secondary, #111827) 78%, var(--accent, #3b82f6) 22%); border: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 45%, transparent);
-                -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); box-shadow: 0 14px 30px -16px rgba(0, 0, 0, .6); }
-            .ovdk-gl-jump .ovdk-gl-jump-go { flex: 1; min-width: 0; }
-            .ovdk-gl-jump .ovdk-gl-jump-go .ovdk-i { color: var(--accent, #3b82f6); }
-            .ovdk-gl-jump .ovdk-gl-jump-read { border-left: 1px solid color-mix(in srgb, var(--accent, #3b82f6) 35%, transparent); color: var(--text-secondary, #a8b3c4); }
-            .ovdk-gl-jump .ovdk-gl-jump-n:empty::before { content: "New messages"; }
-            .ovdk-gl-jump button:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); }
-            .ovdk-gl-jump-c { pointer-events: auto; display: inline-flex; align-items: stretch; margin-bottom: 8px; border-radius: 999px; overflow: hidden; color: #fff;
-                background: var(--accent, #3b82f6); box-shadow: 0 12px 26px -12px color-mix(in srgb, var(--accent, #3b82f6) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, .22);
-                animation: ovdk-jump-in .34s cubic-bezier(.3, 1.4, .4, 1) both; }
-            .ovdk-gl-jump button { all: unset; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; font-size: 13.5px; font-weight: 750; cursor: pointer; }
-            .ovdk-gl-jump .ovdk-gl-jump-read { padding: 0 13px; border-left: 1px solid rgba(255, 255, 255, .28); }
-            .ovdk-gl-jump button:hover { background: rgba(255, 255, 255, .12); }
-            .ovdk-gl-jump button:active { background: rgba(0, 0, 0, .12); }
-            .ovdk-gl-jump button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
-            .ovdk-gl-jump .ovdk-i svg { width: 16px; height: 16px; }
-            .ovdk-gl-jump-go .ovdk-i { animation: ovdk-jump-nudge 1.8s ease-in-out infinite; }
-            .ovdk-gl-jump-n.is-tick, .ovdk-seg-n.is-tick { animation: ovdk-tick .32s cubic-bezier(.3, 1.6, .4, 1); }
-            .ovdk-seg-n.is-gone { animation: ovdk-gone .2s ease forwards; }
-            @keyframes ovdk-jump-in { from { opacity: 0; transform: translateY(calc(14px * var(--ov-move, 1))) scale(.9); } }
-            @keyframes ovdk-jump-nudge { 0%, 70%, 100% { transform: none; } 35% { transform: translateY(calc(2px * var(--ov-move, 1))); } }
-            @keyframes ovdk-tick { from { transform: scale(.7); } }
-            @keyframes ovdk-gone { to { opacity: 0; transform: scale(.5); } }
-            html[data-ov-motion="off"] .ovdk-gl-new::before, html[data-ov-motion="off"] .ovdk-gl-new::after, html[data-ov-motion="off"] .ovdk-gl-new-l,
-            html[data-ov-motion="off"] .ovdk-gl-jump-c, html[data-ov-motion="off"] .ovdk-gl-jump-go .ovdk-i, html[data-ov-motion="off"] .is-tick { animation: none; }
-            html[data-ov-motion="off"] .ovdk-gl-list > .is-read { transition: none; }
-            .ovdk-sv-find .ovdk-row-b { color: inherit; text-decoration: none; }
-            .ovdk-sv-filter { box-sizing: border-box; width: calc(100% - 8px); height: 40px; margin: 2px 4px 6px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border, rgba(148,163,184,.2)); background: var(--bg-input, var(--bg-primary, #0f1522)); color: var(--text-primary, #ececf1); font: inherit; font-size: 15px; -webkit-appearance: none; appearance: none; }
-            .ovdk-sv-filter:focus { outline: none; border-color: var(--accent, #3b82f6); }
-            .ovdk-gl-more { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin: 6px 4px 0; color: var(--text-muted, #8b8b96); font-size: 13px; font-weight: 650; text-decoration: none; }
-            .ovdk-gl-more:hover { color: var(--text-primary, #ececf1); }
-            /* The Servers foot (4.284.0): pinned to the pane's bottom over a fade; New server floats in its corner. */
-            .ovdk-sv-foot { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 14px 4px calc(6px + env(safe-area-inset-bottom, 0px));
-                background: linear-gradient(to top, var(--bg-secondary, #141a24) 62%, transparent); }
-            .ovdk-sv-foot .ovdk-gl-more { flex: 1; min-width: 0; margin: 0; justify-content: flex-start; padding: 0 14px; border-radius: 999px;
-                background: color-mix(in srgb, var(--text-primary, #ececf1) 6%, transparent); }
-            .ovdk-sv-foot .ovdk-gl-more span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .ovdk-fab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 48px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; cursor: pointer;
-                font: inherit; font-size: 14px; font-weight: 750; color: #fff; background: var(--accent, #3b82f6);
-                box-shadow: 0 12px 26px -12px color-mix(in srgb, var(--accent, #3b82f6) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, .22);
-                animation: ovdk-fab-in .34s cubic-bezier(.3, 1.4, .4, 1) both; }
-            .ovdk-fab .ovdk-i svg { width: 20px; height: 20px; transition: transform .25s cubic-bezier(.3, 1.4, .4, 1); }
-            .ovdk-fab[aria-expanded="true"] .ovdk-i svg { transform: rotate(45deg); }
-            .ovdk-fab:active { transform: scale(.95); }
-            @keyframes ovdk-fab-in { from { opacity: 0; transform: scale(.6) translateY(calc(10px * var(--ov-move, 1))); } }
-            .ovdk-sv-new.is-float { margin: 6px 4px 0; }
-            /* 4.312.0 (the owner's phone, 11-18: the name box and New server both showing, "dupe"; the foot under a short list,
-               "float down … fixed"): the box shows only once New server is pressed, and the foot sits at the pane's bottom. */
-            .ovdk-sv-new[hidden], .ovdk-sv-new.is-float[hidden] { display: none !important; }
-            .ovdk-pane.ovdk-sv { display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; }
-            .ovdk-pane.ovdk-sv > .ovdk-sv-foot { margin-top: auto; }
-            .ovdk-sv-new.is-float { order: 0; margin: 10px 4px 0; }
-            .ovdk-pane.ovdk-sv > .ovdk-sv-new.is-float:not([hidden]) { margin-top: auto; }
-            .ovdk-pane.ovdk-sv > .ovdk-sv-new.is-float:not([hidden]) ~ .ovdk-sv-foot { margin-top: 0; }
-            .ovdk-sv-new.is-rising { animation: ovdk-rise .26s cubic-bezier(.2, .8, .2, 1) both; }
-            @keyframes ovdk-rise { from { opacity: 0; transform: translateY(calc(12px * var(--ov-move, 1))); } }
-            html[data-ov-motion=off] .ovdk-fab, html[data-ov-motion=off] .ovdk-sv-new.is-rising { animation: none; }
-            .ovdk-gl-more .ovdk-i svg { width: 15px; height: 15px; }
-            html[data-ov-motion="off"] .ovdk-suggest, html[data-ov-motion="off"] .ovdk-gl-list > li { animation: none; }
-            html[data-ov-motion="off"] .ovdk-pane, html[data-ov-motion="off"] .ovdk-rows > li, html[data-ov-motion="off"] .ovdk-seg { animation: none; transition: none; }
-            .ovdk-chat { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 10px; border: 0; border-radius: 14px;
-                background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-            .ovdk-chat:hover { background: color-mix(in srgb, var(--text-primary, #ececf1) 5%, transparent); }
-            .ovdk-chat:focus-visible { outline: 2px solid var(--accent-light, var(--accent, #3b82f6)); outline-offset: -2px; }
-            .ovdk-av { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; font-weight: 800; font-size: 15px;
-                color: var(--accent-light, var(--accent, #60a5fa)); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); }
-            .ovdk-av img { width: 100%; height: 100%; object-fit: cover; }
-            .ovdk-av-vibe { color: #fff; background: radial-gradient(120% 120% at 30% 20%, color-mix(in srgb, var(--accent, #3b82f6) 70%, #a78bfa), var(--accent-strong, var(--accent, #2563eb))); }
-            .ovdk-av-vibe svg { width: 22px; height: 22px; }
-            .ovdk-av-group { display: flex; align-items: center; overflow: visible; background: transparent; }
-            .ovdk-av-group .ovdk-av { width: 27px; height: 27px; margin-left: -12px; border: 2px solid var(--bg-elevated, var(--bg-secondary, #1d1f27)); font-size: 11px; }
-            .ovdk-av-group .ovdk-av:first-child { margin-left: 0; }
-            .ovdk-chat-b { display: grid; gap: 1px; min-width: 0; }
-            .ovdk-chat-b b { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .ovdk-chat-p { font-size: 12.5px; color: var(--text-secondary, #b6b6c0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .is-unread .ovdk-chat-b b, .is-unread .ovdk-chat-p { color: var(--text-primary, #ececf1); font-weight: 750; }
-            .ovdk-chat-m { display: grid; justify-items: end; gap: 4px; font-size: 12px; color: var(--text-muted, #8b8b96); font-variant-numeric: tabular-nums; }
-            .ovdk-unread { min-width: 20px; padding: 1px 6px; box-sizing: border-box; border-radius: 999px; text-align: center; font-size: 11px; font-weight: 800;
-                color: var(--on-accent-strong, var(--on-accent, #fff)); background: var(--accent-strong, var(--accent, #3472d8)); }
-            .ovdk-thread-h { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 10px 6px 6px; border-bottom: 1px solid var(--border, rgba(255,255,255,.08)); }
-            .ovdk-thread-h b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
-            .ovdk-back { width: 40px; height: 40px; flex: none; border: 0; border-radius: 12px; background: transparent; color: var(--text-secondary, #b6b6c0); cursor: pointer; display: grid; place-items: center; }
-            .ovdk-back:hover { background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); color: var(--text-primary, #ececf1); }
-            .ovdk-back.is-pill { width: auto; display: inline-flex; align-items: center; gap: 2px; padding: 0 14px 0 6px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 750;
-                color: var(--accent-light, var(--accent, #93c5fd)); background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 28%, transparent); }
-            .ovdk-back.is-pill:hover { color: var(--text-primary, #ececf1); background: color-mix(in srgb, var(--accent, #3b82f6) 26%, transparent); }
-            .ovdk-back.is-pill svg { width: 22px; height: 22px; }
-            .ovdk-back.is-pill:active { transform: scale(.95); }
-            .ovdk-msgs { list-style: none; margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 3px; }
-            .ovdk-msg { display: grid; justify-items: start; max-width: 84%; margin-top: 8px; }
-            .ovdk-msg.is-cont { margin-top: 2px; }
-            .ovdk-who-row { display: inline-flex; align-items: baseline; gap: 8px; margin: 0 4px 3px; min-width: 0; max-width: 100%; }
-            .ovdk-who-row .ovdk-who { margin: 0; }
-            .ovdk-time { font-size: 12px; font-weight: 600; color: var(--text-muted, #93a0b4); font-variant-numeric: tabular-nums; white-space: nowrap; }
-            .ovdk-day { list-style: none; display: flex; align-items: center; gap: 10px; margin: 14px 4px 6px; font-size: 12px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted, #93a0b4); }
-            .ovdk-day::before, .ovdk-day::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--text-primary, #e6edf7) 10%, transparent); }
-            .ovdk-msg.is-mine { align-self: flex-end; justify-items: end; }
-            .ovdk-who { margin: 0 0 3px 10px; font-size: 12px; font-weight: 700; color: var(--text-muted, #8b8b96); }
-            .ovdk-text { padding: 8px 12px; border-radius: 16px; font-size: 14px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere;
-                background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); }
-            .ovdk-msg.is-mine .ovdk-text { color: var(--on-accent-strong, var(--on-accent, #fff)); background: var(--accent-strong, var(--accent, #3472d8)); }
-            /* 12-12 (the owner's phone on a DM in the menu: "font improve, colorize, revamp"): white on a bright accent (Actor's teal) was
-               1.9:1. With no strong accent from the theme, your bubbles are the accent with its lightness capped (OKLCH, hue and
-               chroma kept): white reads at 4.5:1 or more on every built-in theme's accent (test menu-colour-readable). */
-            .ovdk-msg.is-mine .ovdk-text { background: var(--accent-strong, linear-gradient(160deg, color-mix(in oklab, var(--accent, #3472d8) 50%, #031018), color-mix(in oklab, var(--accent, #3472d8) 42%, #031018))); letter-spacing: .005em; }
-            @supports (color: oklch(from red l c h)) { .ovdk-msg.is-mine .ovdk-text { background: var(--accent-strong, linear-gradient(160deg, oklch(from var(--accent, #3472d8) min(l, 0.51) c h), oklch(from var(--accent, #3472d8) min(l, 0.45) c h))); } }
-            .ovdk-links { display: grid; gap: 4px; width: min(100%, 340px); min-width: 0; }
-            .ovdk-send { flex: none; display: flex; align-items: flex-end; gap: 8px; margin: 8px 10px 10px; padding: 4px 4px 4px 12px; border-radius: 16px;
-                border: 1px solid var(--border-light, var(--border, rgba(255,255,255,.14))); background: var(--bg-primary, #12141b); }
-            .ovdk-send:focus-within { border-color: var(--accent, #3b82f6); }
-            .ovdk-send textarea { flex: 1; min-width: 0; box-sizing: border-box; min-height: 36px; max-height: 140px; padding: 8px 0; resize: none; border: 0; outline: none; background: transparent; color: var(--text-primary, #ececf1); font: inherit; font-size: 14px; line-height: 1.4; }
-            .ovdk-attach { width: 40px; height: 40px; flex: none; border: 0; border-radius: 12px; background: transparent; color: var(--text-secondary, #a8b3c4); cursor: pointer; display: grid; place-items: center; margin-left: -8px; }
-            .ovdk-attach:hover { color: var(--text-primary, #e6edf7); background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); }
-            .ovdk-attach svg { width: 20px; height: 20px; }
-            .ovdk-pending { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 10px; }
-            .ovdk-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; padding: 0 4px 0 10px; border-radius: 10px; overflow: hidden; background: var(--bg-card, rgba(255,255,255,.05)); border: 1px solid var(--border, rgba(255,255,255,.1)); font-size: 13px; }
-            .ovdk-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
-            .ovdk-chip > i { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accent, #3b82f6); transition: width .2s; }
-            .ovdk-chip:not(.is-up) > i { display: none; } .ovdk-chip.is-bad { border-color: var(--danger, #ef4444); }
-            .ovdk-chip > button { width: 28px; height: 28px; border: 0; background: transparent; color: inherit; cursor: pointer; display: grid; place-items: center; }
-            .ovdk-chip > button svg { width: 14px; height: 14px; }
-            .ovdk-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; max-width: 100%; }
-            .ovdk-pic img { display: block; max-width: min(240px, 100%); height: auto; max-height: 240px; border-radius: 12px; object-fit: cover; }
-            .ovdk-vid { display: block; width: min(280px, 100%); max-height: 220px; border-radius: 12px; background: #000; }
-            .ovdk-aud { width: min(280px, 100%); }
-            .ovdk-fileref { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 0 10px; border-radius: 10px; background: var(--bg-card, rgba(255,255,255,.05)); color: inherit; text-decoration: none; font-size: 13px; }
-            .ovdk-fileref .ovdk-fileref-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ovdk-fileref small { color: var(--text-muted, #93a0b4); }
-            .ovdk-fileref svg { width: 16px; height: 16px; flex: none; }
-            .ovdk-go { width: 44px; height: 44px; flex: none; border: 0; border-radius: 12px; cursor: pointer; display: grid; place-items: center;
-                color: var(--on-accent-strong, var(--on-accent, #fff)); background: var(--accent-strong, var(--accent, #3472d8)); }
-            .ovdk-go:disabled { opacity: .55; cursor: default; }
-            /* 4.220.0: a message's actions at its corner (openvibe.design rule 138; the owner, 11-12, on chat's Edit: "hidden
-               until you tap"): on hover or focus on a computer, a tap on a phone; never under the words. "edited" is one
-               quiet word in the bubble. Editing happens in the box, under a slim bar that says so. */
-            .ovdk-msg.has-acts { position: relative; }
-            /* Beside the bubble, on its empty side (a bubble is at most 84% wide), so the cluster never covers anyone's words. */
-            .ovdk-acts { position: absolute; top: 50%; transform: translateY(-50%); right: calc(100% + 6px); z-index: 2; display: none; align-items: center; gap: 2px; padding: 2px; border-radius: 10px;
-                border: 1px solid var(--border, rgba(255,255,255,.12)); background: var(--bg-secondary, #1b1d26); box-shadow: 0 6px 18px rgba(0,0,0,.28); }
-            .ovdk-msg:not(.is-mine) > .ovdk-acts { right: auto; left: calc(100% + 6px); }
-            .ovdk-msg.has-acts:hover > .ovdk-acts, .ovdk-msg.has-acts:focus-within > .ovdk-acts, .ovdk-msg.is-acting > .ovdk-acts { display: inline-flex; }
-            .ovdk-act { width: 30px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary, #b6b6c0); cursor: pointer; }
-            .ovdk-act:hover, .ovdk-act:focus-visible { color: var(--text-primary, #ececf1); background: color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); outline: none; }
-            .ovdk-act .ovdk-i svg { width: 16px; height: 16px; }
-            @media (hover: none) {
-                .ovdk-msg.has-acts:hover:not(.is-acting):not(:focus-within) > .ovdk-acts { display: none; }
-                .ovdk-act { width: 44px; height: 40px; border-radius: 9px; }
-                .ovdk-act .ovdk-i svg { width: 18px; height: 18px; }
-            }
-            .ovdk-msg.is-acting .ovdk-text, .ovdk-msg.is-editing .ovdk-text { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); }
-            .ovdk-edited { margin-left: 6px; font-size: .74em; color: var(--text-muted, #8b8b96); white-space: nowrap; }
-            .ovdk-msg.is-mine .ovdk-edited { color: inherit; opacity: .72; }
-            .ovdk-edit-bar { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 10px -2px; padding: 2px 2px 2px 12px; min-height: 36px; border-radius: 12px;
-                font-size: 12.5px; font-weight: 650; color: var(--accent-light, var(--accent, #60a5fa)); background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); }
-            .ovdk-edit-bar[hidden] { display: none; }
-            .ovdk-edit-bar span:not(.ovdk-i) { flex: 1; min-width: 0; }
-            .ovdk-edit-bar .ovdk-i svg { width: 15px; height: 15px; }
-            .ovdk-edit-bar button { width: 36px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--text-secondary, #b6b6c0); cursor: pointer; }
-            .ovdk-edit-bar button:hover { color: var(--text-primary, #ececf1); background: color-mix(in srgb, var(--text-primary, #ececf1) 8%, transparent); }
-            .ovdk-send.is-editing { border-color: var(--accent, #3b82f6); }
-            /* One send for every box in the Dock: round, as Vibe's. */
-            .ovdk-send { border-radius: 22px; padding: 4px 4px 4px 14px; }
-            .ovdk-send .ovdk-go { width: 40px; height: 40px; border-radius: 50%; }
-            .ovdk-err { margin: 0 14px; font-size: 12.5px; color: color-mix(in srgb, var(--live-red, #e5484d) 60%, var(--text-primary, #ececf1)); }
-            .ovdk-err[hidden] { display: none; }
-            .ovdk-none b { display: block; margin-bottom: 4px; font-size: 15px; color: var(--text-primary, #ececf1); }
-            @media (max-width: 640px) { .ovdk-foot a, .ovdk-foot button { min-height: 44px; } }
-        `;
-        document.head.appendChild(st);
-    }
+    function styles() { cssLink('ovdk-styles', 'dock.css', DOCK_REV['dock.css']); }
 
     /** The panels' body, once: the menu (search.js) places it with mountInto. */
     function build() {
@@ -815,11 +474,11 @@
     function avatar(p, group) {
         const a = h('span', 'ovdk-av');
         const url = p && /^https:\/\//.test(String(p.avatar_url || '')) ? p.avatar_url : '';
-        const first = () => String((p && (p.display_name || p.username)) || '?').trim().charAt(0).toUpperCase() || '?';
+        const first = () => String((p && (ovAccountLabel(p))) || '?').trim().charAt(0).toUpperCase() || '?';
         // A picture that does not load (a moved or deleted file) shows the initial, never an empty circle.
         if (url && !group) { const img = h('img'); img.src = url; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.onerror = () => { img.remove(); a.textContent = first(); a.classList.add('is-initial'); }; a.append(img); }
         else a.textContent = group ? '#' : first();
-        if (!url || group) { let hue = 0; for (const c of String((p && (p.username || p.display_name)) || '')) hue = (hue * 31 + c.charCodeAt(0)) % 360; a.classList.add('is-initial'); a.style.setProperty('--ovdk-hue', String(hue)); }
+        if (!url || group) { let hue = 0; for (const c of String((p && (p.username || '')) || '')) hue = (hue * 31 + c.charCodeAt(0)) % 360; a.classList.add('is-initial'); a.style.setProperty('--ovdk-hue', String(hue)); }
         return a;
     }
     function groupAvatar(c) {
@@ -829,8 +488,10 @@
         people.forEach((p) => stack.append(avatar(p, false)));
         return stack;
     }
-    const others = (c) => (c.participants || []).filter((p) => p.username !== me());
-    const titleOf = (c) => c.name || others(c).map((p) => p.display_name || p.username).join(', ') || 'Just you';
+    // Legacy spelling is presentation only. It must never choose a recipient or grant an edit.
+    const isMe = p => o.meSubject ? subjectOf(p) === o.meSubject : !subjectOf(p) && !!me() && p.username === me();
+    const others = c => (c.participants || []).filter(p => !isMe(p));
+    const titleOf = (c) => c.name || others(c).map((p) => ovAccountLabel(p)).join(', ') || 'Just you';
     // §Z.3: the conversation's title with each person's name in a span of its own, so every name wears its effect.
     const titleInto = (el, c) => {
         if (!c) { el.textContent = 'Conversation'; return el; }
@@ -840,7 +501,7 @@
         el.textContent = '';
         people.forEach((p, i) => {
             if (i) el.appendChild(document.createTextNode(', '));
-            const s = setSubject(h('span', ''), p); s.textContent = p.display_name || p.username || '';
+            const s = setSubject(h('span', ''), p); s.textContent = ovAccountLabel(p) || '';
             el.appendChild(s);
         });
         return el;
@@ -861,7 +522,7 @@
             const mark = await markJob;
             chats.globalMore = !!mark.more || !!(glob && glob.complete === false);
             chats.globalNew = mark.unread != null ? mark.unread
-                : glob && Array.isArray(glob.messages) ? glob.messages.filter((m) => m && !m.is_deleted && m.message && Number(m.id) > mark.id && !(me() && String(m.username || '') === me())).length : 0;
+                : glob && Array.isArray(glob.messages) ? glob.messages.filter((m) => m && !m.is_deleted && m.message && Number(m.id) > mark.id && !isMe(m)).length : 0;
             chats.servers = srv && Array.isArray(srv.mine) ? srv.mine.slice(0, 12) : [];
             chats.publicServers = srv && Array.isArray(srv.public) ? srv.public.slice(0, 30) : [];
             chats.people = people && Array.isArray(people.mutual) ? { friends: people.mutual, requests: people.requests || [], asked: people.asked || [], network: true } : people && Array.isArray(people.friends) ? people : null;
@@ -900,7 +561,7 @@
                     const li = h('li'), b = h('button', 'ovdk-chat');
                     b.type = 'button';
                     const unread = Number(c.unread_count) || 0;
-                    const mine = (c.participants || []).some((p) => p.id === c.last_sender_id && p.username === me());
+                    const mine = (c.participants || []).some((p) => p.id === c.last_sender_id && isMe(p));
                     const body = h('span', 'ovdk-chat-b');
                     body.append(titleEl(c), h('span', 'ovdk-chat-p', c.last_message ? `${mine ? 'You: ' : ''}${String(c.last_message).replace(/\s+/g, ' ').slice(0, 140)}` : 'No messages yet'));
                     const meta = h('span', 'ovdk-chat-m');
@@ -962,15 +623,18 @@
     }
     // ── 4.263.0: the Chat tab's Friends, Global and Servers (the owner, 11-15) ──
     const CHAT_SITE = 'https://openvibe.chat';
-    const personKey = (p) => String((p && (p.subject || p.username)) || '');
+    const personKey = p => subjectOf(p) || (p.id != null ? 'chat:' + p.id : '');
     /** Requests you ignored stay out of the list on this device (the Network keeps no request inbox to decline). */
-    function ignoredRequests() { try { return new Set(JSON.parse(localStorage.getItem('ovdk-fr-ignored') || '[]')); } catch { return new Set(); } }
-    function ignoreRequest(p) { try { const s0 = ignoredRequests(); s0.add(personKey(p)); localStorage.setItem('ovdk-fr-ignored', JSON.stringify([...s0].slice(-200))); } catch { /* private mode */ } }
+    function ignoredRequests() { if (!o.meSubject) return new Set(); try { return new Set(JSON.parse(localStorage.getItem('ovdk-fr-ignored:' + o.meSubject) || '[]')); } catch { return new Set(); } }
+    function ignoreRequest(p) { try { if (!o.meSubject || !personKey(p)) return; const s0 = ignoredRequests(); s0.add(personKey(p)); localStorage.setItem('ovdk-fr-ignored:' + o.meSubject, JSON.stringify([...s0].slice(-200))); } catch { /* private mode */ } }
     /** Your conversation with a friend, or a new one. */
     async function talkTo(p, people) {
-        const one = (chats.list || []).find((c) => !c.is_group && others(c).some((x) => (p.id != null && Number(x.id) === Number(p.id)) || (p.username && String(x.username || '').toLowerCase() === String(p.username).toLowerCase())));
+        const sub = subjectOf(p), local = !people.network && p.id != null;
+        if (!sub && !local) return;
+        const one = (chats.list || []).find(c => !c.is_group && others(c).some(x =>
+            sub ? subjectOf(x) === sub : Number(x.id) === Number(p.id)));
         if (one) { openChat(String(one.id), true); return; }
-        try { const out = await chatCall('/api/dm/conversations', { method: 'POST', body: JSON.stringify(p.id != null && !people.network ? { user_ids: [p.id] } : { usernames: [p.username] }) }); const id = out && (out.conversation ? out.conversation.id : out.id); if (id != null) openChat(String(id), true); }
+        try { const out = await chatCall('/api/dm/conversations', { method: 'POST', body: JSON.stringify(sub ? { subject_ids: [sub] } : { user_ids: [p.id] }) }); const id = out && (out.conversation ? out.conversation.id : out.id); if (id != null) openChat(String(id), true); }
         catch { /* the list stays */ }
     }
     /** Friends, Discord-style: add someone at the top, then the requests waiting for you (Accept or Ignore), the ones
@@ -987,9 +651,9 @@
         const sug = h('ul', 'ovdk-suggest'); sug.id = `ovdk-sug-${Math.random().toString(36).slice(2, 8)}`; sug.setAttribute('role', 'listbox'); sug.setAttribute('aria-label', 'People'); sug.hidden = true;
         input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-controls', sug.id); input.setAttribute('aria-expanded', 'false');
         const known = new Set([...(people.friends || []), ...(people.asked || [])].map((x) => String(x.username || '').toLowerCase()).filter(Boolean));
-        let sugTimer = 0, sugSeq = 0, active = -1;
+        let sugTimer = 0, sugSeq = 0, active = -1, picked = null;
         const closeSug = () => { sug.hidden = true; sug.textContent = ''; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
-        const pickSug = (u) => { input.value = u; closeSug(); if (typeof add.requestSubmit === 'function') add.requestSubmit(); else add.dispatchEvent(new Event('submit', { cancelable: true })); };
+        const pickSug = (u) => { picked = subjectOf(u); input.value = u.username; closeSug(); if (typeof add.requestSubmit === 'function') add.requestSubmit(); else add.dispatchEvent(new Event('submit', { cancelable: true })); };
         const mark = (i) => {
             const opts = [...sug.children]; if (!opts.length) return;
             active = (i + opts.length) % opts.length;
@@ -997,7 +661,7 @@
             input.setAttribute('aria-activedescendant', opts[active].id);
         };
         input.addEventListener('input', () => {
-            clearTimeout(sugTimer);
+            picked = null; sugSeq++; clearTimeout(sugTimer);
             const q = input.value.trim().replace(/^@/, '');
             if (q.length < 2) { closeSug(); return; }
             sugTimer = setTimeout(async () => {
@@ -1008,11 +672,11 @@
                 sug.textContent = ''; active = -1;
                 users.filter((u) => u && u.username && !known.has(String(u.username).toLowerCase())).slice(0, 6).forEach((u, k) => {
                     const li = h('li', 'ovdk-sug'); li.id = `${sug.id}-${k}`; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false');
-                    const body = h('span', 'ovdk-row-b'); body.append(named(String(u.display_name || u.username).slice(0, 60), u), h('span', 'ovdk-row-p', `@${u.username}`));
+                    const body = h('span', 'ovdk-row-b'); body.append(named(String(ovAccountLabel(u)).slice(0, 60), u), h('span', 'ovdk-row-p', `@${u.username}`));
                     const plus = icon(G.personAdd); plus.classList.add('ovdk-row-go');
                     li.append(avatar(u, false), body, plus);
                     li.addEventListener('pointerdown', (e) => e.preventDefault());   // the field keeps the focus
-                    li.addEventListener('click', () => pickSug(String(u.username)));
+                    li.addEventListener('click', () => pickSug(u));
                     sug.append(li);
                 });
                 sug.hidden = !sug.children.length; input.setAttribute('aria-expanded', String(!sug.hidden));
@@ -1028,14 +692,15 @@
         input.addEventListener('blur', () => setTimeout(closeSug, 150));
         add.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const u = input.value.trim().replace(/^@/, ''); if (!u) return;
+            const u = input.value.replace(/^@/, '');
+            if (go.disabled || !/^[A-Za-z0-9_]{3,24}$/.test(u)) return;
             go.disabled = true; note.hidden = false; note.textContent = 'Sending…';
             try {
                 let mutual = false;
-                if (people.network) { const out = await friendsCall(`/${encodeURIComponent(u)}`, { method: 'PUT', body: '{}' }); mutual = !!(out && out.friend && out.friend.state === 'friends'); }
+                if (people.network) { const out = await friendsCall(`/${encodeURIComponent(picked || u)}`, { method: 'PUT', body: '{}' }); mutual = !!(out && out.friend && out.friend.state === 'friends'); }
                 else { const out = await chatCall('/api/dm/contacts', { method: 'POST', body: JSON.stringify({ username: u }) }); mutual = !!(out && out.status === 'friend'); }
                 note.textContent = mutual ? `You and @${u} are friends.` : `Asked @${u} to be your friend.`; input.value = ''; closeSug();
-                known.add(u.toLowerCase());
+                known.add(u.toLowerCase()); picked = null;
             }
             catch (err) { note.textContent = (err && err.message) || 'That did not send.'; }
             finally { go.disabled = false; }
@@ -1043,7 +708,7 @@
         const addBox = h('div', 'ovdk-fr-add'); addBox.append(add, sug, note); box.append(addBox);
         const section = (title, list, row) => { if (!list.length) return; box.append(h('p', 'ovdk-sec', `${title} · ${list.length}`)); const ul = h('ul', 'ovdk-rows'); list.forEach((p, i) => { const li = row(p); li.style.setProperty('--i', String(Math.min(i, 12))); ul.append(li); }); box.append(ul); };
         const face = (p) => { const f = avatar(p, false); if (p.online) { f.classList.add('is-online'); f.title = p.site ? `Online on ${p.site}` : 'Online'; } return f; };
-        const nameOf = (p) => String(p.display_name || p.username || 'Someone').slice(0, 60);
+        const nameOf = (p) => String(ovAccountLabel(p) || 'Someone').slice(0, 60);
         const ign = ignoredRequests();
         section('Pending', (people.requests || []).filter((p) => !ign.has(personKey(p))), (p) => {
             const li = h('li', 'ovdk-row is-request');
@@ -1054,7 +719,8 @@
             ok.addEventListener('click', async () => {
                 ok.disabled = true; no.disabled = true;
                 try {
-                    if (people.network) await friendsCall(`/${encodeURIComponent(p.subject || p.username)}/accept`, { method: 'POST', body: '{}' });
+                    if (people.network && !subjectOf(p)) throw new Error('Reopen this request in Network.');
+                    if (people.network) await friendsCall(`/${subjectOf(p)}/accept`, { method: 'POST', body: '{}' });
                     else await chatCall('/api/dm/contacts', { method: 'POST', body: JSON.stringify({ username: p.username }) });
                     people.requests = (people.requests || []).filter((x) => personKey(x) !== personKey(p));
                     people.friends = [{ ...p, online: !!p.online }, ...(people.friends || [])];
@@ -1107,7 +773,8 @@
                     ask.addEventListener('click', async () => {
                         ask.disabled = true;
                         try {
-                            if (people.network) await friendsCall(`/${encodeURIComponent(p.username)}`, { method: 'PUT', body: '{}' });
+                            if (people.network && !subjectOf(p)) throw new Error('Reopen this request in Network.');
+                            if (people.network) await friendsCall(`/${subjectOf(p)}`, { method: 'PUT', body: '{}' });
                             else await chatCall('/api/dm/contacts', { method: 'POST', body: JSON.stringify({ username: p.username }) });
                             people.asked = [...(people.asked || []), p]; repaint();
                         } catch { ask.disabled = false; ask.lastChild.textContent = 'Try again'; }
@@ -1167,52 +834,75 @@
         const scrollTo = (topPx, smooth) => { const el = sc(); if (el) el.scrollTo({ top: topPx, behavior: smooth && !motionOff() ? 'smooth' : 'auto' }); };
         const toEnd = (smooth) => requestAnimationFrame(() => { const el = sc(); if (el) scrollTo(el.scrollHeight, smooth); });
         const shown = (m) => m && !m.is_deleted && m.message;
-        const mine = (m) => !!me() && String(m.username || '') === me();
+        const mine = isMe;
         const byId = (a, b2) => Number(a.id) - Number(b2.id) || String(a.timestamp || '').localeCompare(String(b2.timestamp || ''));
 
         /** 4.312.0 (the owner's phone, 11-18: "tap don't open user menu"): a press on a name or a face opens the person's
          *  sheet: their profile, a message, a mention in the box, their channel (Watch when they are live). */
         async function personSheet(who, anchor) {
+            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = sibling('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
+            // A rename rebind during the load wins (04:08): the sheet opens for whoever the
+            // anchor points at NOW, never the identity captured when the tap began.
+            if (anchor && anchor._ovdkWho && anchor._ovdkWho !== who) who = anchor._ovdkWho;
             const u = String((who && who.username) || '');
             if (!/^[A-Za-z0-9_.-]{1,40}$/.test(u)) return;
-            const name = String(who.display_name || u).slice(0, 40);
-            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = sibling('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
-            const profile = `https://openvibe.network/@${encodeURIComponent(u)}`;
+            const name = String(ovAccountLabel(who)).slice(0, 40);
+            const sub = subjectOf(who);
+            const profile = sub ? 'https://openvibe.network/u/' + sub : `https://openvibe.network/@${encodeURIComponent(u.toLowerCase())}`;
             if (!P) { window.open(profile, '_blank', 'noopener'); return; }
-            const self = !!me() && u === me();
+            const self = isMe(who);
             const rows = [
                 { id: 'profile', name: self ? 'Your profile' : 'Profile', line: `openvibe.network/@${u}`, svg: svg(G.people) },
-                ...(!self && me() ? [{ id: 'message', name: 'Message', line: `A conversation with ${name}`, svg: svg(G.chat) }] : []),
+                ...(!self && me() && sub ? [{ id: 'message', name: 'Message', line: `A conversation with ${name}`, svg: svg(G.chat) }] : []),
                 ...(!self ? [{ id: 'mention', name: 'Mention', line: `Put @${u} in your message`, svg: svg(G.pencil) }] : []),
                 who.live && who.url ? { id: 'watch', name: 'Watch', line: `${name} is live now`, svg: svg(G.vibe) } : { id: 'channel', name: 'Channel', line: `openvibe.live/${u}`, svg: svg(G.globe) },
             ];
-            P.open({ anchor, title: name, intro: `@${u}`, search: false, rows, onPick: (row) => {
+            const handle = P.open({ anchor, title: name, intro: `@${u}`, search: false, rows, onClose: () => { if (anchor && anchor._ovdkPicker === handle) anchor._ovdkPicker = null; }, onPick: (row) => {
                 if (row.id === 'profile') window.open(profile, '_blank', 'noopener');
-                else if (row.id === 'channel') window.open(`https://openvibe.live/${encodeURIComponent(u)}`, '_blank', 'noopener');
+                else if (row.id === 'channel') window.open('https://openvibe.live/' + (sub ? 'u/' + sub : encodeURIComponent(u)), '_blank', 'noopener');
                 else if (row.id === 'watch') window.open(who.url, '_blank', 'noopener');
-                else if (row.id === 'message') talkTo({ username: u }, { network: true });
+                else if (row.id === 'message') talkTo(who, { network: true });
                 else if (row.id === 'mention') { const at = `@${u} `; if (!field.value.includes(at)) field.value = `${at}${field.value}`; field.focus(); try { field.setSelectionRange(field.value.length, field.value.length); } catch { /* not a text field */ } }
             } });
+            if (anchor) anchor._ovdkPicker = handle;
         }
         /** A name or a face that opens its person's sheet, by press or by Enter. */
+        // Rebindable (03:48): a folded rename re-points the SAME nodes at the new identity;
+        // one listener reads whoever the node currently points at, so a tap can never open
+        // the first announcement's sheet from a card that now shows its successor.
         const asPerson = (node, who) => {
             if (!node || !who || !who.username) return node;
-            node.classList.add('ovdk-person'); node.setAttribute('role', 'button'); node.tabIndex = 0;
-            node.setAttribute('aria-label', `${who.display_name || who.username}: profile, message, mention`);
-            const go = (e) => { e.preventDefault(); e.stopPropagation(); personSheet(who, node); };
-            node.addEventListener('click', go);
-            node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+            // A picker already open on this node still shows the OLD identity (04:08):
+            // close it when a rename rebinds the node underneath it.
+            const prevWho = node._ovdkWho;
+            if (prevWho && node._ovdkPicker && (prevWho.username !== who.username || prevWho.subject !== who.subject || prevWho.url !== who.url || prevWho.name !== who.name)) {
+                try { node._ovdkPicker.close(); } catch { /* already gone */ }
+                node._ovdkPicker = null;
+            }
+            node._ovdkWho = who;
+            if (!node._ovdkPersonBound) {
+                node._ovdkPersonBound = true;
+                node.classList.add('ovdk-person'); node.setAttribute('role', 'button'); node.tabIndex = 0;
+                const go = (e) => { e.preventDefault(); e.stopPropagation(); personSheet(node._ovdkWho, node); };
+                node.addEventListener('click', go);
+                node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+            }
+            node.setAttribute('aria-label', `${ovAccountLabel(who)}: profile, message, mention`);
             return node;
         };
+        const liveWhoOf = (card) => ({ username: card.username, subject: card.subject, name: card.name, display_name: card.name, live: true, url: card.url });
         function rowOf(m) {
             // An event (someone went live, a Rundown episode, a run of deploys, a widget) is a card, as on Live (4.284.0,
             // ov-chat-cards.js; the owner: Global "is missing all the styles that exist when you're out").
             const C = root.OVChatCards; const card = C && C.of(m);
             if (card) return C.render(card);
             const li = h('li', 'ovdk-gl-row');
-            const who = { username: m.username, display_name: m.display_name, avatar_url: m.avatar_url };
-            const head = h('span', 'ovdk-gl-h'); head.append(asPerson(setSubject(h('b', '', String(m.display_name || m.username || 'Someone').slice(0, 40)), who), who), h('time', '', when(m.timestamp)));
-            const body = h('span', 'ovdk-gl-b'); body.append(head, h('span', 'ovdk-gl-t', String(m.message).replace(/\s+/g, ' ').slice(0, 500)));
+            const who = { username: m.username, display_name: ovAccountLabel(m), avatar_url: m.avatar_url, subject: subjectOf(m) };
+            const head = h('span', 'ovdk-gl-h'); head.append(asPerson(setSubject(h('b', '', String(ovAccountLabel(m) || 'Someone').slice(0, 40)), who), who), h('time', '', when(m.timestamp)));
+            const body = h('span', 'ovdk-gl-b'), line = h('span', 'ovdk-gl-t');
+            const raw = String(m.message).replace(/\s+/g, ' ');
+            ovMentionText(line, raw.slice(0, 500), raw.length <= 500 ? m.mentions : null);
+            body.append(head, line);
             li.append(asPerson(avatar(who, false), who), body);
             return li;
         }
@@ -1245,10 +935,13 @@
                 if (isNew && !divider && (initial || !keep)) { divider = newLine(); list.append(divider); }
                 const C = root.OVChatCards; const card = C && C.of(m);
                 let el;
-                if (card && C.fold(list.lastElementChild, card)) el = list.lastElementChild;
+                if (card && C.fold(list.lastElementChild, card)) {
+                    el = list.lastElementChild;
+                    if (card.kind === 'live') { const w = liveWhoOf(card); asPerson(el.querySelector('.ovcc-l b'), w); asPerson(el.querySelector('.ovcc-ic'), w); }
+                }
                 else {
                     el = card ? C.render(card) : rowOf(m); list.append(el);
-                    if (card && card.kind === 'live') { const w = { username: card.name, live: true, url: card.url }; asPerson(el.querySelector('.ovcc-l b'), w); asPerson(el.querySelector('.ovcc-ic'), w); }
+                    if (card && card.kind === 'live') { const w = liveWhoOf(card); asPerson(el.querySelector('.ovcc-l b'), w); asPerson(el.querySelector('.ovcc-ic'), w); }
                 }
                 el.dataset.id = String(m.id);
                 track(el, m);
@@ -1595,9 +1288,9 @@
         const old = chats.msgs.find((x) => Number(x.id) === Number(m && m.id));
         const li = old && list.querySelector(`[data-id="${Number(m.id)}"]`);
         if (!li || !m.edited_at || (old.edited_at && old.edited_at >= m.edited_at)) return;
-        Object.assign(old, { message: m.message, card: m.card, edited_at: m.edited_at });
+        Object.assign(old, { message: m.message, card: m.card, mentions: m.mentions, edited_at: m.edited_at });
         const words = li.querySelector('.ovdk-text');
-        words.textContent = String(m.message || ''); words.append(editedMark(m.edited_at));
+        words.textContent = ''; ovMentionText(words, String(m.message || ''), m.mentions); words.append(editedMark(m.edited_at));
         const card = li.querySelector('.ovdk-card'); if (card) card.remove();
         if (m.card) load('dock-card.js', () => !!root.OpenVibeDockCard).then((ok) => { if (ok && li.isConnected) { const c = root.OpenVibeDockCard(m.card, h); if (c) li.append(c); } });
     }
@@ -1615,7 +1308,8 @@
     }
     const sameDay = (a, b) => { const x = new Date(a), y = new Date(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); };
     /** One sender's run of messages: a new one starts with another sender, or after ten quiet minutes. */
-    const sameRun = (m, prev) => !!prev && prev.username === m.username && sentAt(m) - sentAt(prev) < 10 * 60000 && sameDay(sentAt(m), sentAt(prev));
+    const senderKey = m => subjectOf(m) || m.sender_id || m.user_id;
+    const sameRun = (m, prev) => !!prev && !!senderKey(m) && senderKey(m) === senderKey(prev) && sentAt(m) - sentAt(prev) < 10 * 60000 && sameDay(sentAt(m), sentAt(prev));
     const MEDIA = /^https:\/\/openvibe\.media\//;
     const size = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
     function filesOf(m) {
@@ -1644,7 +1338,7 @@
         return box;
     }
     function bubble(m, prev) {
-        const mine = m.username === me();
+        const mine = isMe(m);
         const cont = sameRun(m, prev);
         const li = h('li', `ovdk-msg${mine ? ' is-mine' : ''}${cont ? ' is-cont' : ''}`);
         if (!cont) {
@@ -1652,7 +1346,7 @@
             const head = h('span', 'ovdk-who-row');
             if (!mine) {
                 // §Z.3: the name wears its effect, hat and badge (the message's subject, when it carries one).
-                const who = setSubject(h('span', 'ovdk-who'), m); who.textContent = m.display_name || m.username || '';
+                const who = setSubject(h('span', 'ovdk-who'), m); who.textContent = ovAccountLabel(m) || '';
                 head.append(who);
             }
             const at = sentAt(m);
@@ -1660,14 +1354,14 @@
             if (head.childNodes.length) li.append(head);
         }
         li.dataset.id = String(m.id);
-        const words = h('span', 'ovdk-text', String(m.message || ''));
+        const words = h('span', 'ovdk-text'); ovMentionText(words, String(m.message || ''), m.mentions);
         if (m.edited_at) words.append(editedMark(m.edited_at));
         li.append(words);
         // 4.267.0 (plan §AD.8 step 5: DMs with files in the Chat tab): the files a message carries, drawn from
         // Chat's references (Media addresses only): a picture, a video or a sound that plays here, a file to open.
         const files = filesOf(m);
         if (files) { li.append(files); if (!String(m.message || '').trim()) words.hidden = true; }
-        if (mine && canWriteChat()) {
+        if (mine && o.meSubject && canWriteChat()) {
             const acts = h('span', 'ovdk-acts');
             const edit = h('button', 'ovdk-act ovdk-edit'); edit.type = 'button'; edit.setAttribute('aria-label', 'Edit message'); edit.setAttribute('data-ov-tip', 'Edit'); edit.append(icon(G.pencil));
             acts.append(edit); li.append(acts); li.classList.add('has-acts');

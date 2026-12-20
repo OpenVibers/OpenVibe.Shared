@@ -2,6 +2,21 @@
  * Network token through OpenVibeNavbar and may declare data-needs for filtering. */
 (function (root) {
   'use strict';
+  const CSS_REV = { 'machines.css': '12938b3810ca' };
+  // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+  const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+  function cssLink(id, file, rev, d) {
+      d = d || (typeof document !== 'undefined' ? document : null);
+      if (!d) return null;
+      const have = d.getElementById(id);
+      if (have) return have;
+      const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+      const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+      l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+      (d.head || d.documentElement).appendChild(l);
+      return l;
+  }
+
 
   function safe(value) { return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function canRun(machine) {
@@ -34,48 +49,7 @@
     const h = Math.round(m / 60); if (h < 24) return `${h} h ago`;
     const d = Math.round(h / 24); return d < 30 ? `${d} ${d === 1 ? 'day' : 'days'} ago` : new Date(t).toISOString().slice(0, 10);
   }
-  const CSS = `
-.ovmc { display: grid; gap: 8px; }
-.ovmc p { margin: 0; }
-.ovmc-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.ovmc-row { position: relative; margin: 0; padding: 0; border: 0; background: none; }
-.ovmc-row > label { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; box-sizing: border-box; padding: 8px 14px 8px 10px; border-radius: 16px; cursor: pointer; background: color-mix(in srgb, var(--text-primary, #e6edf7) 4.5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #e6edf7) 9%, transparent); transition: background-color .15s, box-shadow .2s, transform .12s; }
-.ovmc-row > label:hover { background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); }
-.ovmc-row > label:active { transform: scale(.985); }
-.ovmc-row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.ovmc-row:has(input:checked) > label { background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent); }
-.ovmc-row:has(input:focus-visible) > label { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
-.ovmc-ic { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: var(--accent-light, var(--accent, #60a5fa)); background: color-mix(in srgb, var(--accent, #3b82f6) 13%, transparent); }
-.ovmc-row.is-off .ovmc-ic { color: var(--text-muted, #93a0b4); background: color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); }
-.ovmc-row .ovk-row-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.ovmc-row .ovk-row-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ovmc-row strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
-.ovmc-row .ovk-row-sub { font-size: 12.5px; color: var(--text-secondary, #a8b3c4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovmc-state { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-muted, #93a0b4); }
-.ovmc-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .6; }
-.ovmc-state.is-on { color: var(--success-text, #34d399); }
-.ovmc-state.is-on::before { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); animation: ovmc-on 2.4s ease-in-out infinite; }
-@keyframes ovmc-on { 50% { box-shadow: 0 0 0 calc(3px + 3px * var(--ov-move, 1)) color-mix(in srgb, currentColor 6%, transparent); } }
-.ovmc-tick { flex: none; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text-primary, #e6edf7) 26%, transparent); transition: background-color .15s, box-shadow .15s; }
-.ovmc-row:has(input:checked) .ovmc-tick { background: var(--accent, #3b82f6); box-shadow: none; position: relative; }
-.ovmc-row:has(input:checked) .ovmc-tick::after { content: ""; position: absolute; left: 8px; top: 4.5px; width: 5px; height: 10px; border-right: 2.4px solid #fff; border-bottom: 2.4px solid #fff; transform: rotate(45deg); animation: ovmc-tick .25s cubic-bezier(.2, 1.6, .4, 1) both; }
-@keyframes ovmc-tick { from { transform: rotate(45deg) scale(0); } }
-.ovmc-note { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 10px; border-radius: 16px; font-size: 14px; color: var(--text-secondary, #a8b3c4); background: color-mix(in srgb, var(--text-primary, #e6edf7) 4.5%, transparent); }
-.ovmc-note .ovmc-ic { color: var(--text-muted, #93a0b4); background: color-mix(in srgb, var(--text-primary, #e6edf7) 7%, transparent); }
-.ovmc-wait { display: grid; gap: 6px; }
-.ovmc-wait span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.ovmc-wait i { display: block; height: 60px; border-radius: 16px; background: linear-gradient(100deg, color-mix(in srgb, var(--text-primary, #e6edf7) 5%, transparent) 40%, color-mix(in srgb, var(--text-primary, #e6edf7) 11%, transparent) 50%, color-mix(in srgb, var(--text-primary, #e6edf7) 5%, transparent) 60%) 0 0 / 220% 100%; animation: ovmc-wait 1.4s ease-in-out infinite; }
-.ovmc-wait i + i { opacity: .6; animation-delay: .15s; }
-@keyframes ovmc-wait { to { background-position: -120% 0; } }
-.ovmc-add a.ovk-btn { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 60px; box-sizing: border-box; padding: 8px 14px 8px 10px; border-radius: 16px; text-align: left; text-decoration: none; color: inherit; background: none; border: 1.5px dashed color-mix(in srgb, var(--accent, #3b82f6) 45%, transparent); transition: background-color .15s, border-color .15s, transform .12s; }
-.ovmc-add a.ovk-btn:hover { background: color-mix(in srgb, var(--accent, #3b82f6) 9%, transparent); border-color: var(--accent, #3b82f6); }
-.ovmc-add a.ovk-btn:active { transform: scale(.985); }
-.ovmc-add b { display: block; font-size: 15px; }
-.ovmc-add small { display: block; font-size: 12.5px; font-weight: 500; color: var(--text-secondary, #a8b3c4); }`;
-  function styles() {
-    if (!root.document || root.document.getElementById('ovmc-style')) return;
-    const st = root.document.createElement('style'); st.id = 'ovmc-style'; st.textContent = CSS; root.document.head.appendChild(st);
-  }
+  function styles() { cssLink('ovmc-style', 'machines.css', CSS_REV['machines.css'], root.document); }
   function mount(host, options) {
     styles();
     options = options || {};

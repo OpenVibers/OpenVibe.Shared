@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The navbar under openvibe-shared/boost in a real headless Chrome, measured the way ovhost browser-check measures a
 // site (the harness's probe installed, a forced GC, Performance.getMetrics): every boost page move re-renders the bar,
 // and nothing of the old bar may survive it. Before 2.13.4 the panels coordinator kept every old drawer (and with it
@@ -27,6 +28,7 @@ const page = (title, here) => `<!doctype html><html lang="en"><head><meta charse
 </body></html>`;
 const PAGES = { '/': page('Home', '/'), '/two': page('Two', '/two') };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (PAGES[u.pathname]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(PAGES[u.pathname]); }
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);

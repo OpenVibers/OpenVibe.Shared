@@ -7,6 +7,7 @@ const { window, document } = parseHTML('<!doctype html><html><head></head><body>
 globalThis.window = window; globalThis.document = document;
 globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });   // the load-time scan never reaches the network
 const shipped = require('../shipped');
+const shippedCss = require('fs').readFileSync(require('path').join(__dirname, '..', 'shipped.css'), 'utf8');
 
 const data = {
     entries: [
@@ -34,8 +35,8 @@ const data = {
     assert.ok(items[0].querySelector('time').textContent.endsWith('h ago'));
     assert.strictEqual(node.querySelector('.ov-shipped-notes').getAttribute('href'), data.latest_post.url);
     // 4.53.1: the patch-notes link under the list wraps on a narrow screen (a whole post title ran past 320 px).
-    assert.ok(require('fs').readFileSync(require.resolve('../shipped'), 'utf8').includes("'.ov-shipped-links .ov-shipped-notes{white-space:normal;min-width:0;overflow-wrap:anywhere}'"), 'the long notes link may wrap');
-    assert.ok(/`\.ov-shipped-n\{(?![^}]*opacity)[^}]*\}`/.test(require('fs').readFileSync(require.resolve('../shipped'), 'utf8')), 'a chip\'s count keeps the chip\'s full colour (axe color-contrast on /updates, 4.227.0)');
+    assert.ok(shippedCss.includes('.ov-shipped-links .ov-shipped-notes{white-space:normal;min-width:0;overflow-wrap:anywhere}'), 'the long notes link may wrap');
+    assert.ok(/\.ov-shipped-n\{(?![^}]*opacity)[^}]*\}/.test(shippedCss), 'a chip\'s count keeps the chip\'s full colour (axe color-contrast on /updates, 4.227.0)');
 
     const one = document.getElementById('n');
     shipped.render(one, data, { service: 'live', title: '' });
@@ -226,6 +227,6 @@ const data = {
     const list3 = document.createElement('section');
     shipped.render(list3, onlyBumps, { service: 'wiki', limit: 5 });
     assert.strictEqual(list3.querySelectorAll('li').length, 2, 'only pin bumps shipped: shown anyway, never an empty block');
-    assert.ok(require('fs').readFileSync(require('path').join(__dirname, '..', 'shipped.js'), 'utf8').includes('.ov-shipped-ic svg{width:20px;height:20px}'), 'a 20 px rocket in its 32 px tile (12-12)');
+    assert.ok(shippedCss.includes('.ov-shipped-ic svg{width:20px;height:20px}'), 'a 20 px rocket in its 32 px tile (12-12)');
 console.log('shipped: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

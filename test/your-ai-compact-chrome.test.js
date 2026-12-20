@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // Your AI keeps keys and the Balance in reach (4.299.0; the owner's phone, 11-17: nine coding agents pushed them below
 // the fold). With six coding agents the ready ones come first, three are shown and one dashed row says "3 more coding
 // agents", naming them; How it's paid starts on the first screen; a tap unfolds the rest in place.
@@ -32,6 +33,7 @@ window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: loca
 </script></body></html>`;
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
@@ -76,6 +78,9 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         await until(p, "!!document.querySelector('.ovse-ai-row .ovse-actor-who')");
         await p.evaluate("document.querySelector('.ovse-ai-row .ovse-actor-who').click()");
         const got = await until(p, `(() => { const s = document.querySelector('.ovse-sheet.is-in'); if (!s || !s.querySelector('.ovse-yai-r.is-unfold')) return null;
+            // The class starts the slide, so its presence does not mean viewport geometry is ready.
+            const style = getComputedStyle(s);
+            if (style.position !== 'fixed' || style.transform !== 'none' || style.opacity !== '1') return null;
             const shown = [...s.querySelectorAll('.ovse-yai-r')].filter((r) => !r.hidden).map((r) => [r.querySelector('.ovse-yai-t b').textContent, (r.querySelector('.ovse-yai-chip') || {}).textContent || '']);
             const paid = [...s.querySelectorAll('.ovse-yai-h')].find((x) => /paid/.test(x.textContent));
             return { shown, more: s.querySelector('.ovse-yai-r.is-unfold small').textContent, paidTop: Math.round(paid.getBoundingClientRect().top), h: innerHeight }; })()`);

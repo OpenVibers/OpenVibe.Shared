@@ -19,6 +19,21 @@
     else root.OVMetrics = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (doc) {
     'use strict';
+    const CSS_REV = { 'ov-metrics.css': '30da5d293118' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
 
     // ── The words ──
     const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -79,10 +94,7 @@
         '.ovm-cellbar{display:inline-block;width:48px;height:5px;margin-left:8px;border-radius:999px;background:var(--bg-tertiary,rgba(127,127,127,.15));vertical-align:middle;overflow:hidden}.ovm-cellbar>span{display:block;height:100%;background:var(--accent,#5b8cff)}',
         '@media (prefers-reduced-motion:no-preference){html:not([data-ov-motion=off]) .ovm-bar-t>span,html:not([data-ov-motion=off]) .ovm-cellbar>span{transition:width .35s ease}}',
     ].join('');
-    function style() {
-        if (doc.getElementById('ov-metrics-css')) return;
-        const s = doc.createElement('style'); s.id = 'ov-metrics-css'; s.textContent = CSS; (doc.head || doc.documentElement).appendChild(s);
-    }
+    function style() { cssLink('ov-metrics-css', 'ov-metrics.css', CSS_REV['ov-metrics.css'], doc); }
     function el(tag, cls, kids, attrs) {
         const n = doc.createElement(tag);
         if (cls) n.className = cls;

@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const cp = require('child_process');
-const { stalePins, staleSecurityPins, updateSecurityPins, updateVersionLines, pinUrl, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, SERVICE, shipOrder, shipCommand } = require('../scripts/pin-bump');
+const { stalePins, staleSecurityPins, updateSecurityPins, atOrAfter, updateVersionLines, pinUrl, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, SERVICE, shipOrder, shipCommand } = require('../scripts/pin-bump');
 
 const url = (repo, v) => `https://codeload.github.com/OpenVibers/${repo}/tar.gz/refs/tags/${v}`;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-bump-'));
@@ -38,9 +38,15 @@ assert.deepStrictEqual(stalePins(dir, 'openvibe-shared', 'v2.13.0'), [], 'a peer
 
 // The reusable security workflow is pinned by commit: a stale pin is found and moved, a current one is left alone,
 // and another Shared workflow's pin is not this bot's business.
-assert.deepStrictEqual(staleSecurityPins(dir, targetSecurity), [{ file: '.github/workflows/ci.yml', from: [oldSecurity] }]);
-assert.deepStrictEqual(staleSecurityPins(dir, oldSecurity), [], 'already at the target');
-assert.deepStrictEqual(updateSecurityPins(dir, targetSecurity), ['.github/workflows/ci.yml']);
+const behind = { compare: () => 'behind' };   // the pinned commit is older than the newest security.yml change
+assert.deepStrictEqual(staleSecurityPins(dir, targetSecurity, behind), [{ file: '.github/workflows/ci.yml', from: [oldSecurity] }]);
+assert.deepStrictEqual(staleSecurityPins(dir, oldSecurity, behind), [], 'already at the target');
+// 12-18: a pin at a later Shared commit has the same security.yml (the target is the newest commit that changed it), so
+// it is current, not moved back; without an answer from GitHub the pin counts as stale, as before.
+assert.deepStrictEqual(staleSecurityPins(dir, '1'.repeat(40), { compare: () => 'ahead' }), [], 'a later commit with the same file is current');
+assert.deepStrictEqual(staleSecurityPins(dir, '2'.repeat(40), { compare: () => { throw new Error('offline'); } }).length, 1, 'no answer: stale');
+assert.strictEqual(atOrAfter('3'.repeat(40), '3'.repeat(40), () => { throw new Error('never asked'); }), true, 'the same commit needs no question');
+assert.deepStrictEqual(updateSecurityPins(dir, targetSecurity, behind), ['.github/workflows/ci.yml']);
 const ci = fs.readFileSync(path.join(dir, '.github/workflows/ci.yml'), 'utf8');
 assert.ok(ci.includes(`security.yml@${targetSecurity}`), 'the security pin moved');
 assert.ok(ci.includes(`test.yml@${'a'.repeat(40)}`), 'the test workflow pin stays as it was');

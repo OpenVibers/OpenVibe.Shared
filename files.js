@@ -17,6 +17,7 @@ const BROWSER = Object.freeze([
     'navbar.js',            // shared top bar (eager on every site)
     'nav-icons.js',         // navbar glyphs beyond its own, fetched by navbar.js after first paint
     'theme-loader.js',      // applies the theme before first paint
+    'theme-try.js',        // the "Trying <theme>" bar (4.461.0), loaded by theme-loader.js only while a theme is being tried
     'footer.js',            // shared footer (also required on the server by frame.js)
     'shipped.js',           // "Recently shipped" from the network changelog (openvibe.blog)
     'notification-ui.js',   // bell + notification panel
@@ -39,6 +40,7 @@ const BROWSER = Object.freeze([
     'dock-timeline.js',     // the Dock's one timeline (A6); dock.js loads it with the Agent panel
     'account-switcher.js',
     'user-card.js',
+    'usernames.js',         // opt-in ASCII spelling and structured mention helpers
     'ov-user.js',           // public user-card read and opt-in mention/avatar hook; plain kit markup
     'ov-mark.js',           // the OV brand mark drop-in
     'ov-icon-picker.js',    // pick an icon from the glyphs: input[data-ov-icon-picker] (4.366.0; served from 4.366.1)
@@ -49,6 +51,8 @@ const BROWSER = Object.freeze([
     'ov-feed.js',           // one live feed (plan 5.1): kept rows, rows that slide in, merged repeats ×N, moving times (window.OVFeed)
     'ov-emotes.js',         // OpenVibe's emotes (plan 2.4): codes drawn as pictures in [data-ov-emotes], and the composer's OpenVibe row
     'ov-views.js',          // the two view counts (12-16): impressions, opens, previews, player heartbeats, counts and the real-numbers sheet; navbar.js loads it where a page has [data-ov-view]
+    'player-prefs.js',      // the one set of player choices (M25): captions, volume, speed, quality… local + account-synced (OVPlayerPrefs); players load it before their first frame
+    'ov-captions.js',       // captions drawn the same way in every player (M25): two-line rolling cards, speaker colours, sound descriptions, the CC language menu (OVCaptions)
     'ov-labels.js',         // content labels (L1): each viewer's show / blur / hide; navbar.js loads it when a page has [data-ov-labels]
     'ov-related.js',        // an item's relatives on the other OpenVibe sites (4.419.0, plan 10r c); navbar.js loads it when a page has [data-ov-related]
     'ov-forms.js',          // OpenVibe's own select (a menu on a computer, a sheet on a phone); navbar.js loads it when a page has a form control
@@ -64,9 +68,13 @@ const BROWSER = Object.freeze([
     'ov-upload.js',         // shared file picker, upload queue and ov-progress
     'ov-gate.js',           // one-time confirmations (18+, flashing lights, graphic, spoilers): covers and the prompt (4.418.0)
     'ov-transfer.js',       // one transfer engine: pieces, retries, resume, speed and time left (4.416.0)
+    'chat-ai-mark-client.js',  // the AI viewer line disclosure and room display rules (openvibe-shared/chat-ai-mark)
     'messages.js',          // Chat's two views: room lines and texting bubbles (openvibe-shared/messages)
     'ov-thread.js',         // one conversation UI (L55 C4): the drawer, search, composer, copy, streaming turns; markup from openvibe-shared/thread, drawn with thread.css
     'ov-composer.js',       // shared composer
+    'ov-color-picker.js',   // one colour picker for every site (S6; docs/forms.md)
+    'ov-timeline.js',     // the one seek control (4.463.0)
+    'ov-stream-player.js', // reusable playback selection and lifecycle (4.468.0); loaded by the calling player
     'ov-picker.js',         // 4.264.0: OpenVibePicker, the animated picker for every choice (the composer loads it)
     'ov-stage.js',          // 4.309.0: OpenVibeStage, our product-demo kit (scripted beats, a cursor, a phone scene, Calm/Off, Pause)
     'ov-speak.js',          // 4.308.0: OpenVibeSpeak, answers read aloud (this device's voices or OpenVibe's; ov-session loads it)
@@ -74,6 +82,8 @@ const BROWSER = Object.freeze([
     'ov-guest-ask.js',      // 4.330.0: OpenVibeGuestAsk, a signed-out visitor's question to Vibe (plan §V.1 guests)
     'ov-face.js',           // 4.318.0: OVFace, an agent's face on every surface (ov-run.js and ov-session.js draw with it)
     'ov-linkcard.js',
+    'link-names.js',        // a link that shows an address shows the site's name: GitHub, PayPal, OpenVibe.Video (navbar.js loads it)
+    'ov-terms.js',          // the network's term linker (plan-link-graph-1218): our terms link to our pages, server or browser
     'ov-embeds.js',         // 4.335.0: OVEmbeds, rich content in an agent's answer (link cards, charts, live HTML previews)       // 4.320.0: OVLinkCard, the card under a chat message that carries an address (Chat, Live, the menu)
     'ov-run.js',            // 4.224.0: the one run thread (OpenVibeRun), loaded beside the navbar
     'ov-harness.js',        // 4.257.0: the coding-harness layout over ov-run.js (projects, threads, changes): openvibe.codes
@@ -124,6 +134,7 @@ const BROWSER = Object.freeze([
 
 // Stylesheets sites serve at /shared/<file> beside the scripts.
 const STYLES = Object.freeze([
+    'navbar.css',          // navbar.js's look, linked beside the script so a strict style-src shows it (12-16)
     'showcase.css',         // openvibe-shared/showcase's sections + the ring icons (generated: scripts/build-styles.js)
     'ov-parts.css',         // a page's sections as tabs on a phone, alone (showcase.parts(); generated: scripts/build-styles.js; 4.228.0)
     'devblog.css',          // devblog.js's look, for a page that links it (generated: scripts/build-styles.js; 4.348.0)
@@ -134,12 +145,14 @@ const STYLES = Object.freeze([
     'quest.css',            // quest.js's card: the daily quest any site can show
     'kit.css',              // the OpenVibe Kit's look (kit.js / openvibe-shared/kit build the markup; docs/kit.md)
     'ov-forms.css',         // the look of ov-forms.js's select, the site-coloured checkboxes, switches and sliders, .ov-field (docs/forms.md)
+    'ov-color-picker.css',  // the colour picker's look (ov-color-picker.js)
     'ov-locker.css',        // ov-locker.js's look: the locked card, the locker sheets, the recovery kit (docs/locker.md)
     'ov-wallet.css',
     'ov-ai-choice.css',     // the model chip and its choice sheet (ov-ai-choice.js)
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
     'ov-share.css',         // ov-share.js's look: the sheet, the recipient's offer banner, the not-on-the-list gate (docs/share.md)
     'ov-upload.css',        // picker, queue and ov-progress states
+    'chat-ai-mark.css',   // shared, always-on AI viewer disclosure
     'messages.css',         // the room and bubble views' look
     'room.css',             // kit.card, kit.rail and a room's accent (4.29.1; load after kit.css where cards, rails or sc.room() are)
     'thread.css',           // the conversation UI's look (openvibe-shared/thread, ov-thread.js; plan L55 C4)
@@ -149,6 +162,85 @@ const STYLES = Object.freeze([
     'agent-session.css',    // agent-session.js's look (4.32.0; the script links it from beside itself unless the page does)
     'ov-glyphs-font.css',   // the glyphs as a font: <i class="ovi ovi-eye"> (4.62.0; built with the font, scripts/build-glyph-fonts.py)
     'ov-glyphs-fa.css',     // Font Awesome's class names on the glyph font, for a site that drops Font Awesome's own (4.62.0)
+    // The looks each script links from beside itself (12-16: no Shared script creates a <style> element, so a strict
+    // style-src shows every sheet; each is served here and links by its own sibling hash).
+    'account-switcher.css',
+    'action-center.css',
+    'agent-sheet.css',
+    'appbar.css',
+    'bottom.css',
+    'dock-actor.css',
+    'dock-agent.css',
+    'dock-card.css',
+    'dock-code.css',
+    'dock-mount.css',
+    'dock-runs.css',
+    'dock-share.css',
+    'dock-timeline.css',
+    'dock-timer.css',
+    'dock-vibe.css',
+    'dock.css',
+    'footer.css',
+    'island.css',
+    'loading.css',
+    'machines.css',
+    'mini.css',
+    'motion.css',
+    'nav-slots.css',
+    'notification-ui.css',
+    'ov-agent.css',
+    'ov-arrange.css',
+    'ov-canvas.css',
+    'ov-chat-cards.css',
+    'ov-chat-embed.css',
+    'ov-combo.css',
+    'ov-composer.css',
+    'ov-drop.css',
+    'ov-embeds.css',
+    'ov-emotes.css',
+    'ov-face.css',
+    'ov-float.css',
+    'ov-fx.css',
+    'ov-gate.css',
+    'ov-glyphs.css',
+    'ov-harness.css',
+    'ov-home.css',
+    'ov-captions.css',
+    'ov-timeline.css',
+    'ov-icon-picker.css',
+    'ov-icons.css',
+    'ov-labels.css',
+    'ov-look.css',
+    'ov-mark.css',
+    'ov-metrics.css',
+    'ov-picker.css',
+    'ov-related.css',
+    'ov-run.css',
+    'ov-save.css',
+    'ov-scroll.css',
+    'ov-searchbox.css',
+    'ov-session.css',
+    'ov-stage.css',
+    'ov-tabs.css',
+    'ov-tip.css',
+    'ov-trending.css',
+    'ov-user.css',
+    'ov-views.css',
+    'ov-window.css',
+    'overlay.css',
+    'presence.css',
+    'purse.css',
+    'route-transition.css',
+    'search.css',
+    'shipped.css',
+    'soft.css',
+    'surfaces.css',
+    'theme-loader.css',
+    'tooltip.css',
+    'ui.css',
+    'user-card.css',
+    'vibes-pay.css',
+    'web-runtime.css',
 ]);
 // Fonts sites serve at /shared/<file>: the brand face the names are set in (navbar.js declares it from beside itself),
 // and the glyph font.

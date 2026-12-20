@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // "A menu that brings them to set up their agents and their harnesses and their API keys, or to enable billing … buy
 // credits" (4.296.0; the owner's phone, 11-17). Over a local Frame at 390 px: Vibe's sessions carry "Your AI" under your
 // agents; it opens one sheet with Who works (your Actor, Codes, each coding agent ready or to set up), How it's paid
@@ -29,6 +30,7 @@ window.__s = OpenVibeSession.mount(document.getElementById('host'), { base: loca
 </script></body></html>`;
 const json = (res, s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     if (/^\/[a-z0-9-]+\.(js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
@@ -36,6 +38,11 @@ const server = http.createServer((req, res) => {
         agents: [{ id: 'auto', name: 'Auto', kind: 'auto' }, { id: 'actor', name: 'Actor', kind: 'actor' }, { id: 'codes', name: 'Codes', kind: 'codes' },
             { id: 'claude-code', name: 'Claude Code', kind: 'harness', line: 'Anthropic\'s coding agent', available: true }, { id: 'codex', name: 'Codex', kind: 'harness', line: 'OpenAI\'s coding agent', available: false }],
         places: [{ kind: 'auto', name: 'Auto' }, { kind: 'openvibe', name: 'OpenVibe' }, { kind: 'shared', name: 'A shared node' }, { kind: 'machine', id: 'mch_1', name: 'Studio PC', available: true }, { kind: 'machine', id: 'mch_2', name: 'Old laptop', available: false }],
+        // Frames deployed before this change use computer for pairing and machines for management.
+        setup: [
+            { id: 'computer', name: 'Pair a computer', line: 'Pair on this Frame', url: 'https://openvibe.link/add-computer?source=frame', back: true },
+            { id: 'machines', name: 'Manage your computers', line: 'Manage on this Frame', url: 'https://openvibe.link/machines?source=frame' },
+        ],
     });
     if (p === '/api/frame/choices') return json(res, 200, { groups: [] });
     if (p === '/api/frame/runs') return json(res, 200, { runs, partial: [] });
@@ -75,15 +82,25 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         const sh = await until(p, SHEET);
         assert.strictEqual(sh.title, 'Your AI');
         // 4.311.0 (the owner, 11-18: "confusing"): your agents apart from the coding agents; your keys beside the sign-ins.
-        assert.deepStrictEqual(sh.heads, ['Your agents', 'Coding agents', 'How it\'s paid', 'Where it runs', 'Keys and sign-ins']);
+        assert.deepStrictEqual(sh.heads, ['Your agents', 'Your harnesses', 'How it\'s paid', 'Where it runs', 'Keys and sign-ins']);
         assert.deepStrictEqual(sh.rows, [
             ['Juniper', ''], ['Codes', ''], ['Claude Code', 'Ready'], ['Codex', 'Set it up'],
             ['What you used', ''], ['Free AI', 'Daily'], ['Your Vibes', '$12.34'],
-            ['Studio PC', 'Online'], ['Old laptop', 'Offline'], ['A shared node', ''], ['Add another computer', ''], ['Shared nodes and your computers', ''],
-            ['Your own AI key', ''], ['Sign-ins for your agents', ''],
+            ['Studio PC', 'Online'], ['Old laptop', 'Offline'], ['A shared node', ''], ['Add another computer', ''], ['Your computers', ''],
+            ['Your own AI key', ''], ['Your Locker', ''],
         ]);
         assert.strictEqual(sh.balance, 'For the AI API, the Exchange and pro products', 'what Balance is for, as the Wallet says it');
         assert.ok(await p.evaluate('document.documentElement.scrollWidth <= 390'), 'nothing off the screen');
+
+        // The renamed rows still honor both legacy Frame destinations and return to the session when pairing.
+        const clickRow = (name) => p.evaluate(`[...document.querySelectorAll('.ovse-sheet.is-in .ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === ${JSON.stringify(name)}).click()`);
+        await clickRow('Your computers');
+        assert.strictEqual(await until(p, 'window.__opened && window.__opened[0]'), 'https://openvibe.link/machines?source=frame');
+        await clickRow('Add another computer');
+        const pairing = new URL(await until(p, 'window.__opened && window.__opened[1]'));
+        assert.strictEqual(pairing.origin + pairing.pathname, 'https://openvibe.link/add-computer');
+        assert.strictEqual(pairing.searchParams.get('source'), 'frame');
+        assert.strictEqual(pairing.searchParams.get('return_to'), base);
 
         // Top up opens the Wallet in place, with the Frame and the token.
         await p.evaluate("[...document.querySelector('.ovse-sheet.is-in').querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Your Vibes').click()");
@@ -94,7 +111,8 @@ const SHEET = `(() => { const s = document.querySelector('.ovse-sheet.is-in'); i
         await p.evaluate("document.querySelector('.ovse-ai-row .ovse-actor-who') ? null : document.querySelector('.ovse-menu').click()");
         await p.evaluate("(document.querySelector('.ovse-ai-row .ovse-actor-who') || {}).click && document.querySelector('.ovse-ai-row .ovse-actor-who').click()");
         await until(p, SHEET);
-        await p.evaluate("[...document.querySelector('.ovse-sheet.is-in').querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Codex').click()");
+        await p.evaluate('window.__opened = []');
+        await clickRow('Codex');
         assert.match(await until(p, 'window.__opened && window.__opened[window.__opened.length - 1]'), /^https:\/\/openvibe\.codes\/setup/);
         await p.evaluate("[...document.querySelector('.ovse-sheet.is-in').querySelectorAll('.ovse-yai-r')].find((r) => r.querySelector('.ovse-yai-t b').textContent === 'Claude Code').click()");
         await pause(900);

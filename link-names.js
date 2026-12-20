@@ -1,0 +1,166 @@
+/*!
+ * link-names.js (openvibe-shared): a link that shows an address shows the site's own name (the owner, 12-18: "capitalize
+ * and nicely format them based on how the branding of their website does it, eg GitHub instead of github or PayPal
+ * instead of paypal … Same with OpenVibe links like openvibe.video -> OpenVibe.Video … everywhere globally").
+ *
+ *   OVLinkNames.nameFor('github.com')            'GitHub'   (null for a site it does not know)
+ *   OVLinkNames.text('github.com/OpenVibers')    'GitHub.com/OpenVibers'; 'https://openvibe.video/x' → 'OpenVibe.Video/x'
+ *   OVLinkNames.html(html)                       every <a>…</a> whose text is a bare address, renamed (server pages)
+ *   OVLinkNames.mount(root)                      the same in the browser, now and for links added later (navbar.js)
+ *
+ * Only a link's text changes, and only when the text is an address: words people wrote stay as written, and the href is
+ * never touched. An address the table does not know stays as it is.
+ */
+(function (root, factory) {
+    if (typeof module === 'object' && module.exports) module.exports = factory();
+    else {
+        root.OVLinkNames = factory();
+        // In a page (navbar.js loads this on every site): rename now and as links arrive.
+        if (typeof document !== 'undefined') {
+            const go = () => root.OVLinkNames.mount(document);
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+        }
+    }
+}(typeof self !== 'undefined' ? self : this, function () {
+    'use strict';
+    // Outside sites, as their own branding writes them. A host matches itself and its subdomains.
+    const BRANDS = {
+        'github.com': 'GitHub', 'gitlab.com': 'GitLab', 'codeberg.org': 'Codeberg', 'paypal.com': 'PayPal', 'paypal.me': 'PayPal',
+        'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'twitch.tv': 'Twitch', 'kick.com': 'Kick', 'discord.com': 'Discord', 'discord.gg': 'Discord',
+        'x.com': 'X', 'twitter.com': 'Twitter', 'reddit.com': 'Reddit', 'tiktok.com': 'TikTok', 'instagram.com': 'Instagram', 'facebook.com': 'Facebook',
+        'linkedin.com': 'LinkedIn', 'bsky.app': 'Bluesky', 'mastodon.social': 'Mastodon', 'wikipedia.org': 'Wikipedia', 'wikidata.org': 'Wikidata',
+        'cloudflare.com': 'Cloudflare', 'tailscale.com': 'Tailscale', 'npmjs.com': 'npm', 'nodejs.org': 'Node.js', 'docker.com': 'Docker',
+        'openai.com': 'OpenAI', 'chatgpt.com': 'ChatGPT', 'anthropic.com': 'Anthropic', 'claude.ai': 'Claude', 'claude.com': 'Claude', 'grok.com': 'Grok',
+        'x.ai': 'xAI', 'deepseek.com': 'DeepSeek', 'mistral.ai': 'Mistral', 'huggingface.co': 'Hugging Face', 'ollama.com': 'Ollama', 'openrouter.ai': 'OpenRouter',
+        'google.com': 'Google', 'apple.com': 'Apple', 'microsoft.com': 'Microsoft', 'mozilla.org': 'Mozilla', 'developer.mozilla.org': 'MDN',
+        'w3.org': 'W3C', 'stackoverflow.com': 'Stack Overflow', 'stripe.com': 'Stripe', 'bitwarden.com': 'Bitwarden', 'ovhcloud.com': 'OVHcloud',
+        'coreweave.com': 'CoreWeave', 'vast.ai': 'Vast.ai', 'salad.com': 'Salad', 'foldingathome.org': 'Folding@home', 'boinc.berkeley.edu': 'BOINC',
+        'robotstreamer.com': 'RobotStreamer', 'steamcommunity.com': 'Steam', 'store.steampowered.com': 'Steam', 'spotify.com': 'Spotify',
+        'amazon.com': 'Amazon', 'ebay.com': 'eBay', 'etsy.com': 'Etsy', 'patreon.com': 'Patreon', 'ko-fi.com': 'Ko-fi', 'buymeacoffee.com': 'Buy Me a Coffee',
+    };
+    // Only registered first-party properties; an arbitrary openvibe.<tld> is not necessarily ours.
+    // Public roots from the service/site catalogs, plus the three OpenVibe.Network doors.
+    const OV_ROOTS = new Set(('actor blog bot cam casino chat codes community compare computer coupons deals design directory domains download ' +
+        'email events exchange expert finance food fun games help homes host link live locker markets media meme my network news party pics quest ' +
+        'rent report reviews run services space studio surf tips today tools tours trade video vip vision watch website wiki work zone').split(' '));
+    const OURS = { 'git.openvibe.codes': 'OpenVibe Git', 'connect.openvibe.link': 'OpenVibe Connect', 'openre.stream': 'OpenRe.Stream', 'open.shoes': 'Open.Shoes' };
+    const normalHost = (raw) => String(raw || '').toLowerCase().replace(/\.$/, '');
+    const has = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
+    const ADDRESS = /^(?:https?:\/\/)?((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})((?:[/?#][^\s<>"]*)?)$/i;
+
+    function ownedText(host) {
+        if (has(OURS, host)) return OURS[host];
+        const match = /^((?:[a-z0-9-]+\.)*)openvibe\.([a-z]+)$/.exec(host);
+        if (!match || !OV_ROOTS.has(match[2])) return null;
+        return match[1] + 'OpenVibe.' + match[2].charAt(0).toUpperCase() + match[2].slice(1);
+    }
+
+    function nameFor(rawHost) {
+        const host = normalHost(rawHost).replace(/^www\./, '');
+        const own = ownedText(host);
+        if (own) return own;
+        for (let h = host; h.includes('.'); h = h.slice(h.indexOf('.') + 1)) if (has(BRANDS, h)) return BRANDS[h];
+        return null;
+    }
+
+    /**
+     * An address as its site writes it. Non-aliased subdomains keep their full name (docs.github.com →
+     * docs.GitHub.com, api.openvibe.network → api.OpenVibe.Network). An external brand that is not the
+     * address's name (npm on npmjs.com) leaves the address alone.
+     */
+    function domainText(rawHost) {
+        let host = normalHost(rawHost);
+        // A lone www. on a known homepage is conventional; it is not a reason to lose a nested subdomain.
+        if (host.startsWith('www.')) {
+            const bare = host.slice(4);
+            if (has(OURS, bare) || has(BRANDS, bare) || (/^openvibe\.[a-z]+$/.test(bare) && OV_ROOTS.has(bare.slice(9)))) host = bare;
+        }
+        const own = ownedText(host);
+        if (own) return own;
+        for (let h = host; h.includes('.'); h = h.slice(h.indexOf('.') + 1)) {
+            if (!has(BRANDS, h)) continue;
+            const dot = h.indexOf('.');
+            const label = h.slice(0, dot), ending = h.slice(dot);
+            const cased = BRANDS[h].replace(/\.[a-z]+$/i, '').replace(/[^A-Za-z0-9-]/g, '');
+            if (cased.toLowerCase() !== label) return null;
+            return host.slice(0, host.length - h.length) + cased + ending;
+        }
+        return null;
+    }
+    /** Keep the URL suffix byte-for-byte; only a sole root slash may be hidden in the label. */
+    function text(raw) {
+        const s = String(raw == null ? '' : raw);
+        const t = s.trim();
+        const m = ADDRESS.exec(t);
+        if (!m) return s;
+        const name = domainText(m[1]);
+        if (!name) return s;
+        const suffix = m[2] === '/' ? '' : m[2];
+        return s.replace(t, () => name + suffix);
+    }
+
+    // Operates on server-rendered markup, not as a sanitizer. Match only complete, plain-text anchors,
+    // skipping comments, raw text and attributes so markup-like words outside an actual link stay alone.
+    const HTML_LINK = /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?(?:<\/\1\s*>|$)|(<a(?=[\t\n\f\r >])((?:[^"'<>]|"[^"]*"|'[^']*')*)>)([^<]+)(<\/a\s*>)|<\/?[a-z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi;
+    function hasHref(value) { return typeof value === 'string' && value.trim() !== ''; }
+
+    function eligibleAttrs(attrs) {
+        const tokens = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+)))?/g;
+        let href, hasAttr = false, m;
+        while ((m = tokens.exec(attrs))) {
+            const name = m[1].toLowerCase();
+            if (name === 'data-ov-keep-text') return false;
+            if (name === 'href' && !hasAttr) { href = m[2] ?? m[3] ?? m[4]; hasAttr = true; }
+        }
+        return hasHref(href);
+    }
+
+    function html(src) {
+        return String(src == null ? '' : src).replace(HTML_LINK, (all, _raw, open, attrs, inner, close) => {
+            if (!open || !eligibleAttrs(attrs)) return all;
+            // The replacement inserts a trusted brand label; the original suffix stays in its HTML encoding.
+            const named = text(inner);
+            return named === inner ? all : open + named + close;
+        });
+    }
+
+    const labels = new WeakMap();
+    const isAnchor = (n) => n && n.nodeType === 1 && n.localName === 'a';
+    function fix(a) {
+        if (!isAnchor(a) || !hasHref(a.getAttribute('href')) || a.hasAttribute('data-ov-keep-text') ||
+            Array.from(a.childNodes).some((n) => n.nodeType !== 3)) return;
+        const before = a.textContent;
+        if (labels.get(a) === before) return; // ignore our own observer notification
+        const after = text(before);
+        if (after !== before) { labels.set(a, after); a.textContent = after; }
+        else labels.delete(a); // same node can be recycled with new prose or a new address
+    }
+    function mount(rootEl) {
+        if (typeof document === 'undefined') return;
+        const scope = rootEl || document;
+        if (isAnchor(scope)) fix(scope);
+        if (scope.querySelectorAll) scope.querySelectorAll('a[href]').forEach(fix);
+        if (typeof MutationObserver === 'undefined' || mount.watching) return;
+        mount.watching = true;
+        new MutationObserver((list) => {
+            const changed = new Set();
+            for (const m of list) {
+                if (m.type === 'characterData') {
+                    if (isAnchor(m.target.parentElement)) changed.add(m.target.parentElement);
+                    continue;
+                }
+                if (isAnchor(m.target)) changed.add(m.target);
+                if (m.type !== 'childList') continue;
+                for (const n of m.addedNodes) {
+                    if (isAnchor(n)) changed.add(n);
+                    else if (n.nodeType === 1) n.querySelectorAll('a[href]').forEach((a) => changed.add(a));
+                }
+            }
+            for (const a of changed) if (a.isConnected) fix(a);
+        }).observe(document.documentElement, {
+            childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href', 'data-ov-keep-text'],
+        });
+    }
+
+    return { nameFor, domainText, text, html, mount, BRANDS, OURS };
+}));

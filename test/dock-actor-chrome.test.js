@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The Dock's Actor block (dock-actor.js, Actor v3 stage A3), in a real headless Chrome, against a local stand-in for
 // OpenVibe.Actor's /api/v1/me/actor:
 //   • a working Actor shows its name, its state, the step in plain words, what it looks at, the steps before it, Next,
@@ -43,6 +44,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>window.m = OpenVibeDockActor.mount(document.getElementById('box'), { token: async () => 'tok-1', base: location.origin, active: () => true });</script></body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page); }
     const file = req.url.split('?')[0];
     if (['/dock-actor.js', '/ov-window.js', '/agent-sheet.js'].includes(file)) { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, file.slice(1)))); }

@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // One ring per field, for every kind of field (4.274.0; design rule one-ring-per-field; the owner, 11-15: "make sure that
 // input double border shit is fixed for all element types"). A real Chrome draws a page as the sites do: the navbar, the
 // kit, a theme-less field of every type, the boilerplate rule 15 sites carried (an outline 2 px apart from the field), and
@@ -55,6 +56,7 @@ ${TYPES.slice(0, 6).map((t) => `<div class="pill bare"><input type="${t}" id="ba
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css))$/.exec(u.pathname);

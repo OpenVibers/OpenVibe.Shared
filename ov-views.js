@@ -8,6 +8,7 @@
  *
  *   OpenVibeViews.track(el, ref)             an impression: at least half on screen for 1 continuous second, once per element per page
  *   OpenVibeViews.open(ref)                  a page or room opened: at once (0 s), at 5 s and 60 s of visible time, and on pagehide
+ *   OpenVibeViews.chat(ref)                  a message posted in a chat room: the poster is a chatter, not a lurker
  *   OpenVibeViews.preview(ref, ofSeconds)    a hover or muted preview: { tick(seconds), stop() }; tick adds seconds, sent at 1 s, 10 s and stop
  *   OpenVibeViews.player(videoEl, ref)       a <video>: start on the first play or a replay, 15 s heartbeats of played time only, once more on pause, ended and pagehide
  *   OpenVibeViews.counts(refs, { real })     counts for up to 50 refs a call → { "service:kind:id": counts }
@@ -20,6 +21,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-views.css': 'ab9414ad473a' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OpenVibeViews) return;
     const doc = root.document;
     if (!doc) return;
@@ -111,19 +127,19 @@
         return headers;
     }
 
-    // ── batching: at most 20 a POST, flushed every 2 s and on pagehide, one POST in flight ─────────
+    // ── batching: at most 20 a POST, flushed every 2 s and on pagehide, one normal POST in flight ─────────
 
     const queue = [];
-    let inFlight = false;
+    let inFlight = 0;
     let flushTimer = 0;
 
-    function flush() {
+    function flush(leaving = false) {
         if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
-        if (inFlight || !queue.length || typeof root.fetch !== 'function') return;
+        if ((!leaving && inFlight) || !queue.length || typeof root.fetch !== 'function') return;
         const events = queue.splice(0, MAX_BATCH);
-        inFlight = true;
+        inFlight++;
         const done = () => {
-            inFlight = false;
+            inFlight--;
             if (queue.length) flush();
         };
         try {
@@ -146,12 +162,29 @@
             flushTimer = setTimeout(() => { flushTimer = 0; flush(); }, FLUSH_MS);
         }
     }
-    function flushOnHide() { if (queue.length) flush(); }
+    // Collect final open/player samples before dispatch. A page being discarded
+    // cannot wait for the timer or for the preceding POST to resolve.
+    const finalizers = new Set();
+    function flushOnHide(event) {
+        for (const finish of finalizers) finish(event);
+        if (typeof root.fetch === 'function') while (queue.length) flush(true);
+    }
     if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', flushOnHide);
 
     // ── impressions ────────────────────────────────────────────────────────────────────────────────
 
     const seen = new WeakSet();
+    // Track only cards currently above the threshold, including ones that
+    // intersected while hidden. Don't restart from the last known geometry.
+    const pending = new Set();
+    function resetDwell(event) {
+        for (const restart of pending) restart(event.type === 'pagehide');
+    }
+    if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', resetDwell);
+    if (typeof root.addEventListener === 'function') {
+        root.addEventListener('pagehide', resetDwell);
+        root.addEventListener('pageshow', (e) => { if (e.persisted) resetDwell(e); });
+    }
     function track(el, ref) {
         if (!el || el.nodeType !== 1 || seen.has(el)) return;
         const r = normRef(ref);
@@ -160,19 +193,33 @@
         if (typeof root.IntersectionObserver !== 'function') return;
         let timer = 0;
         let sent = false;
+        function restart(suspend) {
+            clearTimeout(timer);
+            timer = 0;
+            if (!suspend && !doc.hidden) {
+                pending.delete(restart);
+                io.disconnect();
+                io.takeRecords();
+                io.observe(el);
+            }
+        }
         const io = new root.IntersectionObserver((entries) => {
             if (sent) return;
             for (const en of entries) {
                 if (en.isIntersecting && en.intersectionRatio >= 0.5) {
-                    if (!timer) {
+                    pending.add(restart);
+                    if (!timer && !doc.hidden) {
                         timer = setTimeout(() => {
                             timer = 0;
+                            if (doc.hidden) return;
+                            pending.delete(restart);
                             sent = true;
                             io.disconnect();
                             send({ ref: r, how: 'impression', seconds: 1 });
                         }, 1000);
                     }
-                } else if (timer) {
+                } else {
+                    pending.delete(restart);
                     clearTimeout(timer);
                     timer = 0;
                 }
@@ -214,15 +261,29 @@
                 arm();
             }
         };
-        const onHide = () => {
+        const onHide = (event) => {
             if (timer) { clearTimeout(timer); timer = 0; }
+            if (mark) { acc += Date.now() - mark; mark = 0; }
+            send({ ref: r, how: 'open', seconds: Math.max(0, Math.floor(visible())) });
+            if (event && event.persisted) {
+                root.addEventListener('pageshow', onVis, { once: true });
+                return;
+            }
             if (typeof doc.removeEventListener === 'function') doc.removeEventListener('visibilitychange', onVis);
-            if (typeof root.removeEventListener === 'function') root.removeEventListener('pagehide', onHide);
-            send({ ref: r, how: 'open', seconds: Math.max(0, Math.round(visible())) });
+            finalizers.delete(onHide);
         };
         if (typeof doc.addEventListener === 'function') doc.addEventListener('visibilitychange', onVis);
-        if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
+        finalizers.add(onHide);
         arm();
+    }
+
+    // ── a message posted in a chat room: this visit's poster is a chatter, not a lurker (12-16, views in
+    // Chat). Seconds is a plain 1: Media counts no public view and no watch time for it, it only marks the
+    // actor as having posted in the room. Callers guard on OpenVibeViews.chat existing (older pins skip it).
+    function chat(ref) {
+        const r = normRef(ref);
+        if (!r) return;
+        send({ ref: r, how: 'chat', seconds: 1 });
     }
 
     // ── a hover or muted preview: cumulative seconds at 1 s, 10 s and stop ─────────────────────────
@@ -271,6 +332,7 @@
         let mark = 0;
         let beat = 0;
         let armed = false;
+        let frozen = false;
         let started = false;
         let everPlayed = false;
         let endedSeen = false;
@@ -283,7 +345,10 @@
             return ev;
         };
         const pauseClock = () => { if (mark) { base += nowMs() - mark; mark = 0; } };
-        const resumeClock = () => { if (armed && !mark) mark = nowMs(); };
+        const resumeClock = () => { if (armed && !frozen && !mark) mark = nowMs(); };
+        const startBeat = () => {
+            if (!beat && !frozen) beat = setInterval(() => { if (armed) send(makeEvent(false)); }, 15000);
+        };
         const stopBeat = () => { if (beat) { clearInterval(beat); beat = 0; } };
         // 12-16 review: start: true only for a real start or replay — the first play, a play after 'ended', or a play
         // with video.currentTime < 1 — never a resume after a pause. Played time counts only while frames play:
@@ -297,7 +362,7 @@
             endedSeen = false;
             wasPaused = false;
             send(makeEvent(realStart));
-            if (!beat) beat = setInterval(() => { if (armed) send(makeEvent(false)); }, 15000);
+            startBeat();
             if (video.paused === false && !video.seeking && video.readyState >= 3) resumeClock();
         };
         const onPlaying = () => { if (armed) resumeClock(); };
@@ -321,11 +386,31 @@
         const onSeeked = () => {
             if (armed && video.paused === false && !video.ended && !video.seeking && video.readyState >= 3) resumeClock();
         };
-        const onHide = () => {
+        const onRestore = () => {
+            frozen = false;
+            if (!armed) return;
+            if (video.paused || video.ended) {
+                armed = false;
+                wasPaused = !video.ended;
+                endedSeen = !!video.ended;
+                return;
+            }
+            // No new start or replay. A paused frame waiting for data or a seek
+            // re-arms its beat, but time resumes only when frames can advance.
+            startBeat();
+            onSeeked();
+        };
+        const onHide = (event) => {
             if (!started) return;
             pauseClock();
             stopBeat();
-            armed = false;
+            if (event && event.persisted) {
+                frozen = true;
+                root.addEventListener('pageshow', onRestore, { once: true });
+            } else {
+                armed = false;
+                finalizers.delete(onHide);
+            }
             send(makeEvent(false));
         };
         video.addEventListener('play', onPlay);
@@ -336,7 +421,7 @@
         video.addEventListener('seeked', onSeeked);
         video.addEventListener('pause', onStop);
         video.addEventListener('ended', onEnded);
-        if (typeof root.addEventListener === 'function') root.addEventListener('pagehide', onHide);
+        finalizers.add(onHide);
         if (video.paused === false && video.ended !== true) onPlay();
         return { stop: onStop };
     }
@@ -371,34 +456,7 @@
 
     // ── drawing: the eye, the compact number and the real-numbers sheet ────────────────────────────
 
-    const CSS = [
-        '.ov-view-count{display:inline-flex;align-items:center;gap:.35em;font:inherit;color:inherit;background:none;border:0;padding:0;line-height:1.2}',
-        '.ov-view-eye{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.85}',
-        '.ov-view-count[role=button]{cursor:pointer}',
-        '.ov-view-count[role=button]:hover .ov-view-num{color:var(--accent)}',
-        '.ov-view-count[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}',
-        '.ov-view-sheet{position:fixed;z-index:2147483000;box-sizing:border-box;min-width:220px;max-width:min(340px,calc(100vw - 16px));max-height:min(70vh,460px);overflow:auto;padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--bg-secondary);color:var(--text-primary);box-shadow:var(--shadow-lg);font:13px/1.45 system-ui,sans-serif;animation:ov-view-in .16s ease-out}',
-        '@keyframes ov-view-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}',
-        '.ov-view-sheet h2{margin:0 0 8px;font-size:.95rem;font-weight:700;color:var(--text-primary)}',
-        '.ov-view-row{display:flex;justify-content:space-between;gap:18px;padding:3px 0}',
-        '.ov-view-k{color:var(--text-secondary)}',
-        '.ov-view-v{color:var(--text-primary);font-variant-numeric:tabular-nums}',
-        '.ov-view-sites{margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}',
-        '.ov-view-sites h3{margin:0 0 4px;font-size:.8rem;font-weight:700;color:var(--text-secondary)}',
-        '.ov-view-site{display:flex;justify-content:space-between;gap:18px;padding:2px 0}',
-        '.ov-view-site .ov-view-v{color:var(--text-secondary)}',
-        'html[data-ov-motion=reduced] .ov-view-sheet{animation-duration:.08s}',
-        'html[data-ov-motion=off] .ov-view-sheet{animation:none;transition:none}',
-        'html[data-ov-motion=off] .ov-view-sheet{animation:none}',
-        '@media (forced-colors: active){.ov-view-sheet{border-color:CanvasText}}',
-    ].join('');
-    function styles() {
-        if (doc.getElementById('ov-views-css')) return;
-        const s = doc.createElement('style');
-        s.id = 'ov-views-css';
-        s.textContent = CSS;
-        (doc.head || doc.documentElement).appendChild(s);
-    }
+    function styles() { cssLink('ov-views-css', 'ov-views.css', CSS_REV['ov-views.css'], doc); }
 
     function trim1(x) {
         const s = (Math.round(x * 10) / 10).toFixed(1);
@@ -653,7 +711,7 @@
         }).observe(doc.body, { childList: true, subtree: true });
     }
 
-    root.OpenVibeViews = { track, open, preview, player, counts, countEl };
+    root.OpenVibeViews = { track, open, chat, preview, player, counts, countEl };
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', watch, { once: true });
     else watch();
 }(typeof window !== 'undefined' ? window : globalThis));

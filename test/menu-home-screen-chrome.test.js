@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's You and Feed tabs, redone (plan 2026-11-09, ov-home.js), in a real headless Chrome:
 //   You: the home grid of the most popular places until the person arranges it, the Tools and Build folders; a
 //   long-press starts Edit and the same press drags an app to a new place; in Edit the arrow keys move the focused
@@ -81,6 +82,7 @@ const page = (signed) => `<!doctype html><html lang="en"><head><meta charset="ut
 </body></html>`;
 
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
     if (m) {
@@ -296,7 +298,7 @@ const server = http.createServer((req, res) => {
         await eventually(async () => assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovh-mebox > .ovh-me > .ovh-ib')].map((b) => b.getAttribute('aria-label'))`), ['Display: theme, text size, motion', 'Your account'], 'one row: Display and your account'));
         await eventually(async () => assert.ok(await s.evaluate(`(() => { const r = document.querySelector('.ovh-mebox > .ovh-me').getBoundingClientRect(); return r.height <= 64 && r.right <= innerWidth; })()`), 'a slim row, inside the screen'));
         await s.evaluate(`document.querySelector('.ovh-acct').click(), true`);
-        await eventually(async () => assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovh-acct-menu:not([hidden]) .ovh-acct-i')].map((i) => i.textContent)`), ['Your profile', 'Saved', 'Account and settings', 'Add or switch account', 'Sign out'], 'the account menu (Saved since 4.380.0)'));
+        await eventually(async () => assert.deepStrictEqual(await s.evaluate(`[...document.querySelectorAll('.ovh-acct-menu:not([hidden]) .ovh-acct-i')].map((i) => i.textContent)`), ['Your profile', 'Saved', 'Account and settings', 'Add or switch account', 'Sign out of @ada'], 'the account menu (Saved since 4.380.0; whose account Sign out ends since 4.469.0)'));
         assert.ok(/[?&]add_account=1/.test(await s.evaluate(`[...document.querySelectorAll('.ovh-acct-menu a.ovh-acct-i')].find((a) => a.textContent === 'Add or switch account').getAttribute('href')`)), 'switch carries add_account');
         await s.evaluate(`document.querySelector('.ovh-acct').click(), true`);
         await eventually(async () => assert.ok(await s.evaluate(`document.querySelector('.ovh-acct-menu').hidden`), 'the button that opens it closes it'));

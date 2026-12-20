@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The messenger full-page (ov-run.js OpenVibeRun.page, 4.250.0; plan §AB.8/47): openvibe.chat/vibe, Codes' start page and
 // Actor's console draw it. In a real headless Chrome against a stand-in for the Frame's Run API:
 //   • a computer (1280 px): the conversations on the left and, beside them, a new conversation with your agent (its
@@ -22,6 +23,7 @@ const RUNS = [
 let made = false;
 const got = { uploads: [], starts: [] };
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/ov-run.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, 'ov-run.js'))); }
     if (u.pathname === '/') {

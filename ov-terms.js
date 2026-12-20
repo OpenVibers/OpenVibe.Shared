@@ -1,0 +1,333 @@
+/*!
+ * ov-terms.js (openvibe-shared): one linker for every OpenVibe site (plan-link-graph-1218, piece 1).
+ *
+ * The owner, 12-18: "links like this … Connect … actually link to the site that it's on, or Mac and Linux installer link
+ * to a relevant installer, or Tailscale Funnel or Cloudflare Tunnel would link to a wiki article on openvibe … all that
+ * stuff should be interconnected more … reusable and shared and universal."
+ *
+ * A term is a thing OpenVibe has a page for: a site, a feature, a docs page, a tool, or a concept with an
+ * OpenVibe.Wiki article. The registry lives on OpenVibe.Network (GET /api/v1/terms); this file only matches and links.
+ *
+ *   const m = OVTerms.compile(terms, { version })   once per registry version (pass the registry version to cache it)
+ *   OVTerms.linkHtml(html, { matcher: m, self, density, sectionTag })  → { html, mentions }
+ *   OVTerms.linkDom(fragment, { matcher: m, self, density, sectionTag })  → mentions (mutates existing DOM)
+ *   OVTerms.linkText(text, { matcher: m })      → [{ text } | { text, term }]   (chat lines: the caller escapes)
+ *   OVTerms.jsonLd(mentions)                    → [{ '@type': 'DefinedTerm', name, url, description?, sameAs? }]
+ *
+ *   term: { id, label, aliases?: [string], url, summary?, site?, kind?, sameAs?, bareStart?: bool }
+ *
+ * Rules (the plan's): only the first mention of a term in a section (sections start at <h2>); at most one link per
+ * `density` words (60); never inside a, code, pre, kbd, samp, headings, button, label, blockquote, q, figcaption, script,
+ * style, textarea or anything marked data-ov-noterms; never the page's own subject (`self`: term ids or URLs); a
+ * one-word alias matches only with its own capitals ("Connect", never "connect") and not as the first word of a sentence
+ * (so "Live streams …" is not OpenVibe.Live) unless the term says bareStart; longer aliases match any case; the longest
+ * match wins. The link carries the shared tooltip's data-ov-tip / data-ov-tip-sub (ov-tip.js), so hovering or pressing
+ * shows the term's one line with no extra script.
+ */
+(function (root, factory) {
+    if (typeof module === 'object' && module.exports) module.exports = factory;
+    else root.OVTerms = factory(null, root.document);
+}(typeof self !== 'undefined' ? self : this, function (createParser, browserDocument) {
+    'use strict';
+
+    const WORD = /[\p{L}\p{N}_]/u;
+    const SKIP = new Set(['a', 'code', 'pre', 'kbd', 'samp', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'button', 'label',
+        'blockquote', 'q', 'figcaption', 'script', 'style', 'textarea', 'select', 'option', 'svg', 'math', 'title']);
+    const OPAQUE = new Set(['script', 'style', 'textarea', 'select', 'option', 'svg', 'math', 'title', 'iframe',
+        'xmp', 'noembed', 'noframes', 'noscript', 'template', 'plaintext']);
+    // The server tokenizer does not model all of the browser's parsing modes for these
+    // legacy or document-level elements. Leave such fragments unchanged.
+    const AMBIGUOUS = new Set(['base', 'frameset', 'iframe', 'noembed', 'noframes', 'noscript', 'plaintext']);
+    const BLOCK = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'details', 'dialog', 'div', 'dl',
+        'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header',
+        'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul']);
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const RELATIVE_BASE = new URL('https://openvibe.invalid/');
+    function safeUrl(value) {
+        const raw = String(value || '');
+        if (/[\s"<>\\\x00-\u001f\u007f]/.test(raw)) return null;
+        const relative = /^\/(?!\/)/.test(raw);
+        if (!relative && !/^https:\/\//i.test(raw)) return null;
+        try {
+            const url = new URL(raw, RELATIVE_BASE);
+            return url.protocol === 'https:' && !url.username && !url.password &&
+                (!relative || url.origin === RELATIVE_BASE.origin) ? raw : null;
+        } catch { return null; }
+    }
+
+    /** Build the matcher: an Aho-Corasick automaton over the lowercased aliases. */
+    function compile(terms, { version = null } = {}) {
+        const byId = new Map();
+        const goto = [new Map()], fail = [0], out = [[]];
+        const add = (word, pat) => {
+            let s = 0;
+            for (const ch of word) {
+                let nx = goto[s].get(ch);
+                if (nx === undefined) { nx = goto.length; goto.push(new Map()); fail.push(0); out.push([]); goto[s].set(ch, nx); }
+                s = nx;
+            }
+            out[s].push(pat);
+        };
+        for (const t of terms || []) {
+            if (!t || !t.id || !safeUrl(t.url)) continue;
+            const names = [t.label, ...(Array.isArray(t.aliases) ? t.aliases : [])].map((x) => String(x || '').trim()).filter((x) => x.length >= 2);
+            if (!names.length) continue;
+            byId.set(String(t.id), { id: String(t.id), label: String(t.label || names[0]), url: safeUrl(t.url), summary: t.summary ? String(t.summary).slice(0, 200) : '',
+                site: t.site || null, kind: t.kind || null, sameAs: t.sameAs || null, bareStart: !!t.bareStart });
+            for (const name of new Set(names)) {
+                const oneWord = !/\s/.test(name);
+                add(name.toLowerCase(), { id: String(t.id), name, len: [...name].length, exact: oneWord });
+            }
+        }
+        // failure links, breadth first
+        const queue = [];
+        for (const [, s] of goto[0]) { fail[s] = 0; queue.push(s); }
+        while (queue.length) {
+            const r = queue.shift();
+            for (const [ch, s] of goto[r]) {
+                queue.push(s);
+                let f = fail[r];
+                while (f && !goto[f].has(ch)) f = fail[f];
+                const g = goto[f].get(ch);
+                fail[s] = g !== undefined && g !== s ? g : 0;
+                out[s] = out[s].concat(out[fail[s]]);
+            }
+        }
+        return { version, byId, goto, fail, out, size: byId.size };
+    }
+
+    /** Every acceptable match in a string, longest first where they overlap: [{ start, end, term }] (code-unit offsets). */
+    function find(text, matcher) {
+        if (!matcher || !matcher.size || !text) return [];
+        const chars = [...text];
+        const offs = [];   // char index → code-unit offset
+        let o = 0;
+        for (const c of chars) { offs.push(o); o += c.length; }
+        offs.push(o);
+        const lower = chars.map((c) => c.toLowerCase());
+        const hits = [];
+        let s = 0;
+        for (let i = 0; i < lower.length; i++) {
+            const ch = lower[i];
+            while (s && !matcher.goto[s].has(ch)) s = matcher.fail[s];
+            s = matcher.goto[s].get(ch) || 0;
+            for (const p of matcher.out[s]) {
+                const a = i - p.len + 1, b = i + 1;
+                if (a < 0) continue;
+                if (a > 0 && WORD.test(chars[a - 1])) continue;
+                if (b < chars.length && WORD.test(chars[b])) continue;
+                const got = chars.slice(a, b).join('');
+                if (p.exact && got !== p.name) continue;
+                const term = matcher.byId.get(p.id);
+                if (p.exact && !term.bareStart && sentenceStart(chars, a)) continue;
+                hits.push({ a, b, term, name: got });
+            }
+        }
+        hits.sort((x, y) => x.a - y.a || (y.b - y.a) - (x.b - x.a));
+        const picked = [];
+        let end = -1;
+        for (const h of hits) {
+            if (h.a < end) continue;
+            picked.push({ start: offs[h.a], end: offs[h.b], term: h.term, text: h.name });
+            end = h.b;
+        }
+        return picked;
+    }
+
+    function sentenceStart(chars, a) {
+        let i = a - 1;
+        while (i >= 0 && /\s/.test(chars[i])) i--;
+        if (i < 0) return true;
+        return /[.!?:\n“"(]/.test(chars[i]) && !/^\d$/.test(chars[i - 1] || '');
+    }
+
+    function isSelf(term, self) {
+        if (!self) return false;
+        const list = Array.isArray(self) ? self : [self];
+        return list.some((x) => x && (x === term.id || x === term.url || String(term.url).replace(/\/$/, '') === String(x).replace(/\/$/, '')));
+    }
+
+    const anchor = (term, text) => `<a class="ov-term" href="${esc(term.url)}" data-ov-term="${esc(term.id)}" data-ov-tip="${esc(term.label)}"${term.summary ? ` data-ov-tip-sub="${esc(term.summary)}"` : ''}>${text}</a>`;
+
+    /** Keep linguistic context across inline markup without moving or nesting existing elements. */
+    function collect(sectionTag) {
+        const runs = [], stack = [];
+        let section = 0, skip = 0, opaque = 0, run = null;
+        return {
+            runs,
+            enter(tag, optOut) {
+                const frame = { block: BLOCK.has(tag) || tag === sectionTag, skip: !!optOut || SKIP.has(tag), opaque: OPAQUE.has(tag) };
+                if (frame.block) run = null;
+                if (!skip && !opaque && !optOut && tag === sectionTag) section++;
+                if (frame.skip) skip++;
+                if (frame.opaque) opaque++;
+                stack.push(frame);
+            },
+            exit() {
+                const frame = stack.pop();
+                if (frame.skip) skip--;
+                if (frame.opaque) opaque--;
+                if (frame.block) run = null;
+            },
+            text(value, location) {
+                if (opaque || !value) return;
+                if (!run) { run = { section, size: 0, chunks: [] }; runs.push(run); }
+                run.chunks.push({ start: run.size, end: run.size + value.length, value, location, skip: skip > 0 });
+                run.size += value.length;
+            },
+        };
+    }
+
+    function selectLinks(runs, { matcher, self = null, density = 60, max = 40 }) {
+        const matches = [], mentioned = new Map();
+        let currentSection = null, linked = new Set();
+        let words = 0, lastLinkAt = -Infinity;
+        for (const run of runs) {
+            if (matches.length >= max) break;
+            if (run.section !== currentSection) {
+                currentSection = run.section;
+                linked = new Set();
+            }
+            const text = run.chunks.map((chunk) => chunk.value).join('');
+            const wordStarts = Array.from(text.matchAll(/\S+/g), (word) => word.index);
+            let i = 0, word = 0;
+            for (const h of find(text, matcher)) {
+                while (i < run.chunks.length && h.start >= run.chunks[i].end) i++;
+                const chunk = run.chunks[i];
+                if (!chunk || matches.length >= max) break;
+                if (chunk.skip || h.end > chunk.end || linked.has(h.term.id) || isSelf(h.term, self)) continue;
+                while (word < wordStarts.length && wordStarts[word] < h.start) word++;
+                if (words + word - lastLinkAt < density) continue;
+                matches.push({ location: chunk.location, start: h.start - chunk.start, end: h.end - chunk.start, term: h.term });
+                linked.add(h.term.id);
+                lastLinkAt = words + word;
+                if (!mentioned.has(h.term.id)) mentioned.set(h.term.id, h.term);
+            }
+            words += wordStarts.length;
+        }
+        return { matches, mentions: [...mentioned.values()] };
+    }
+
+    // Mask entire references in the source-offset lane: matching must not split one.
+    const ENTITY = /&(?:#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);?/g;
+
+    function linkSource(src, options) {
+        const reader = collect(options.sectionTag || 'h2');
+        let ambiguous = false;
+        const parser = createParser({
+            onopentag(tag, attrs) {
+                if (AMBIGUOUS.has(tag)) ambiguous = true;
+                reader.enter(tag, Object.prototype.hasOwnProperty.call(attrs, 'data-ov-noterms'));
+            },
+            onclosetag() { reader.exit(); },
+            ontext(raw) {
+                const start = parser.startIndex;
+                if (src.slice(start, parser.endIndex + 1) !== raw) return;
+                reader.text(raw.replace(ENTITY, (entity) => '\x00'.repeat(entity.length)), start);
+            },
+        });
+        parser.end(src);
+        if (ambiguous) return { html: src, mentions: [] };
+        const { matches, mentions } = selectLinks(reader.runs, options);
+        const pieces = [];
+        let cursor = 0;
+        for (const match of matches) {
+            const start = match.location + match.start;
+            const end = match.location + match.end;
+            pieces.push(src.slice(cursor, start), anchor(match.term, src.slice(start, end)));
+            cursor = end;
+        }
+        return { html: pieces.join('') + src.slice(cursor), mentions };
+    }
+
+    // Draw into a caller-owned element or fragment with DOM operations. No HTML string sink or policy.
+    function linkDom(fragment, options = {}) {
+        const doc = fragment && fragment.ownerDocument;
+        if (!doc || !options.matcher || !options.matcher.size) return [];
+        const reader = collect(options.sectionTag || 'h2');
+        const work = [{ node: fragment, close: false }];
+        while (work.length) {
+            const { node, close } = work.pop();
+            if (close) { reader.exit(); continue; }
+            if (node.nodeType === 3) { reader.text(node.data, node); continue; }
+            if (node.nodeType === 1) {
+                reader.enter(node.localName, node.hasAttribute('data-ov-noterms'));
+                work.push({ node, close: true });
+            }
+            for (let child = node.lastChild; child; child = child.previousSibling) work.push({ node: child, close: false });
+        }
+        const { matches, mentions } = selectLinks(reader.runs, options);
+        let i = 0;
+        while (i < matches.length) {
+            const node = matches[i].location;
+            const replacement = doc.createDocumentFragment();
+            let cursor = 0;
+            while (i < matches.length && matches[i].location === node) {
+                const { term, start, end } = matches[i++];
+                const a = doc.createElement('a');
+                a.className = 'ov-term';
+                a.setAttribute('href', term.url);
+                a.setAttribute('data-ov-term', term.id);
+                a.setAttribute('data-ov-tip', term.label);
+                if (term.summary) a.setAttribute('data-ov-tip-sub', term.summary);
+                a.textContent = node.data.slice(start, end);
+                replacement.append(doc.createTextNode(node.data.slice(cursor, start)), a);
+                cursor = end;
+            }
+            replacement.appendChild(doc.createTextNode(node.data.slice(cursor)));
+            node.replaceWith(replacement);
+        }
+        return mentions;
+    }
+
+    /**
+     * Link a previously sanitized HTML fragment. On the server the parser supplies source offsets, so existing
+     * markup and entities keep their original bytes. Browsers can pass a fragment directly to linkDom; linkHtml
+     * uses an inert template and honors Trusted Types enforcement without creating its own policy.
+     */
+    function linkHtml(html, options = {}) {
+        const src = String(html == null ? '' : html);
+        if (!options.matcher || !options.matcher.size || !src) return { html: src, mentions: [] };
+        if (createParser) return linkSource(src, options);
+        if (!browserDocument) return { html: src, mentions: [] };
+        const template = browserDocument.createElement('template');
+        try { template.innerHTML = html; }
+        catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            return { html: src, mentions: [] };
+        }
+        if (template.content.querySelector('base')) return { html: src, mentions: [] };
+        const mentions = linkDom(template.content, options);
+        return { html: mentions.length ? template.innerHTML : src, mentions };
+    }
+
+    /** Spans for a plain-text line (a chat message): each term at most once; the caller escapes and draws. */
+    function linkText(text, { matcher, self = null } = {}) {
+        const src = String(text || '');
+        const hits = find(src, matcher);
+        const parts = [];
+        const seen = new Set();
+        let last = 0;
+        for (const h of hits) {
+            if (seen.has(h.term.id) || isSelf(h.term, self)) continue;
+            if (h.start > last) parts.push({ text: src.slice(last, h.start) });
+            parts.push({ text: src.slice(h.start, h.end), term: h.term });
+            seen.add(h.term.id);
+            last = h.end;
+        }
+        if (last < src.length || !parts.length) parts.push({ text: src.slice(last) });
+        return parts;
+    }
+
+    /** schema.org for a page's `mentions`. */
+    function jsonLd(mentions) {
+        return (mentions || []).map((t) => {
+            const o = { '@type': 'DefinedTerm', name: t.label, url: t.url };
+            if (t.summary) o.description = t.summary;
+            if (t.sameAs) o.sameAs = t.sameAs;
+            return o;
+        });
+    }
+
+    return { compile, find, linkHtml, linkDom, linkText, jsonLd, SKIP };
+}));

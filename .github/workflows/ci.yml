@@ -4,6 +4,10 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+# 12-18 (speed audit): a newer push to the same pull request or branch cancels the run it replaces.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   # Cheap first job: a pin-only pull request (an openvibe-* pin bump with its version lines and
   # budget raises, nothing else) needs no Windows/macOS leg; Linux still runs the whole suite.
@@ -32,8 +36,36 @@ jobs:
         with:
           node-version: 22.22.1   # production runs Node 22
           cache: npm
+      - name: Chrome for Testing and ChromeDriver (pinned)
+        id: chrome
+        uses: browser-actions/setup-chrome@v2
+        with:
+          chrome-version: 159.0.8154.112
+          install-chromedriver: true
+      - name: verify Chrome and its driver
+        run: |
+          "${{ steps.chrome.outputs.chrome-path }}" --version
+          "${{ steps.chrome.outputs.chromedriver-path }}" --version
       - run: npm ci --no-audit --no-fund
+      - name: Playwright driver for the pinned Chrome (isolated; no project install)
+        run: |
+          dir="$RUNNER_TEMP/ov-playwright"
+          mkdir -p "$dir"
+          (cd "$dir" && npm init -y >/dev/null 2>&1 && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i --no-audit --no-fund playwright@1.62.1)
       - run: npm test
+        env:
+          OV_REQUIRE_CHROME: '1'
+          # 12-18 (speed audit): Chrome test files two at a time (the forge runs three); one at a time made this job
+          # ~20 min and the macOS leg ~29 min, the slowest check on every Shared PR.
+          OV_SERIAL_PARALLEL: '2'
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+          CHROMEDRIVER_BIN: ${{ steps.chrome.outputs.chromedriver-path }}
+          NODE_PATH: ${{ runner.temp }}/ov-playwright/node_modules
+          NAVBAR_GAP_MEASUREMENTS: ${{ runner.temp }}/navbar-gap.txt
+      - name: navbar gap measurements
+        run: cat "$NAVBAR_GAP_MEASUREMENTS"
+        env:
+          NAVBAR_GAP_MEASUREMENTS: ${{ runner.temp }}/navbar-gap.txt
       - name: icon audit (every icon name resolves)
         run: node scripts/icon-audit.js --root .
       - name: pin drift (openvibe-* library pins)
@@ -56,6 +88,10 @@ jobs:
   # multi-platform"): the whole suite on Windows and macOS too — except on a pin-only pull request,
   # where the Linux suite is enough. The legs still run and report success (their steps are skipped,
   # not the jobs), so the check names stay green and no merge guard hangs on a missing status.
+  # 12-18 (speed audit): macOS runs on main, not on pull requests. The org gets a handful of macOS machines at once and a
+  # leg takes ~30 min, so every Shared PR queued behind it (#870, #873, #875 waited out the 60-min merge window); a
+  # macOS-only break is rare and is caught on main and fixed forward. On a PR the macOS leg runs on Linux with its steps
+  # skipped and reports success under the same name, so no merge guard waits for a missing status. Windows (~3 min) stays.
   other-os:
     name: test (${{ matrix.os }})
     needs: [changes]
@@ -63,20 +99,24 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ (matrix.os == 'macos-latest' && github.event_name == 'pull_request') && 'ubuntu-latest' || matrix.os }}
+    env:
+      SKIP_LEG: ${{ needs.changes.outputs.pin_only == 'true' || (matrix.os == 'macos-latest' && github.event_name == 'pull_request') }}
     steps:
       - uses: actions/checkout@v4
-        if: ${{ needs.changes.outputs.pin_only != 'true' }}
+        if: ${{ env.SKIP_LEG != 'true' }}
       - uses: actions/setup-node@v4
-        if: ${{ needs.changes.outputs.pin_only != 'true' }}
+        if: ${{ env.SKIP_LEG != 'true' }}
         with:
           node-version: 22.22.1
       - run: npm ci --no-audit --no-fund
-        if: ${{ needs.changes.outputs.pin_only != 'true' }}
+        if: ${{ env.SKIP_LEG != 'true' }}
       - run: npm test
-        if: ${{ needs.changes.outputs.pin_only != 'true' }}
-      - run: echo "pin-only short path; the Linux suite ran, this leg is not needed."
-        if: ${{ needs.changes.outputs.pin_only == 'true' }}
+        if: ${{ env.SKIP_LEG != 'true' }}
+        env:
+          OV_SERIAL_PARALLEL: '2'
+      - run: echo "short path (a pin-only PR, or macOS on a PR); the Linux suite ran, this leg runs on main."
+        if: ${{ env.SKIP_LEG == 'true' }}
   # Secret scan (gitleaks) and dependency audit, the workflow every OpenVibers repo calls (Track Q).
   security:
     uses: ./.github/workflows/security.yml

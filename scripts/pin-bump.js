@@ -21,7 +21,7 @@
  *     --ship    after opening, wait for each new PR's checks and merge-and-deploy it (SERVICE below;
  *               Live and Media last, never --force), one at a time. Dry-run by default: without
  *               --apply it prints the ship plan instead of running it.
- *     --workdir where the shallow clones go (default a fresh directory under the OS temp dir, removed afterwards)
+ *     --workdir where to keep the shallow clones (default: a private scratch directory per clone, cleaned up as it finishes)
  *     --github  keep each pin's own host (default since 4.284.0: every pin moves to our own forge,
  *               git.openvibe.codes, the owner's "use our own Git … faster", 11-16; it served the same tag in 0.2 s against
  *               codeload's 0.47 s, cached immutable at the edge). The forge mirrors GitHub every few minutes, so a forge
@@ -59,14 +59,28 @@ function run(cmd, args, opts = {}) {
     return cp.execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
 }
 
+function repoName(name) {
+    if (typeof name !== 'string' || !name || name.length > 100 || name === '.' || name === '..' || /[^A-Za-z0-9_.-]/.test(name)) {
+        throw new Error(`invalid repository name ${JSON.stringify(name)}; use a bare ${ORG} repository name`);
+    }
+    return name;
+}
+
 function parseArgs(argv) {
     const out = { library: argv[0], tag: argv[1], repos: null, apply: false, ship: false, workdir: null, forge: true };
     for (let i = 2; i < argv.length; i++) {
         if (argv[i] === '--apply') out.apply = true;
         else if (argv[i] === '--ship') out.ship = true;
-        else if (argv[i] === '--repos') out.repos = String(argv[++i] || '').split(',').map((s) => s.trim()).filter(Boolean);
-        else if (argv[i] === '--workdir') out.workdir = argv[++i];
-        else if (argv[i] === '--github') out.forge = false;
+        else if (argv[i] === '--repos') {
+            const value = argv[++i];
+            if (!value || value.startsWith('--')) throw new Error('--repos requires a comma-separated list of repository names');
+            out.repos = value.split(',').map((s) => s.trim()).filter(Boolean).map(repoName);
+            if (!out.repos.length) throw new Error('--repos requires at least one repository name');
+        } else if (argv[i] === '--workdir') {
+            const value = argv[++i];
+            if (!value || value.startsWith('--')) throw new Error('--workdir requires a directory');
+            out.workdir = value;
+        } else if (argv[i] === '--github') out.forge = false;
         else throw new Error(`unknown argument ${argv[i]}`);
     }
     if (!LIBS[out.library]) throw new Error(`library must be one of ${Object.keys(LIBS).join(', ')}`);
@@ -110,30 +124,49 @@ function stalePins(dir, library, tag) {
 }
 
 /**
- * The newest OpenVibe.Shared main commit that changed .github/workflows. The reusable security workflow is pinned
- * by commit, not by release, so this is the commit every repository's security.yml@<sha> should name.
+ * The newest OpenVibe.Shared main commit that changed .github/workflows/security.yml, the one workflow the repositories
+ * pin (it checks out only the calling repository). It used to be the newest commit under .github/workflows, so every CI
+ * change to Shared's own workflows (Chrome lanes, macOS) opened a pin PR in every repository for a file that had not
+ * changed: the review closed them by the dozen (12-18).
  */
 function latestWorkflowSha() {
-    const sha = run('gh', ['api', `repos/${ORG}/${SHARED}/commits?path=.github/workflows&sha=main&per_page=1`, '--jq', '.[0].sha']);
+    const sha = run('gh', ['api', `repos/${ORG}/${SHARED}/commits?path=.github/workflows/security.yml&sha=main&per_page=1`, '--jq', '.[0].sha']);
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not resolve the newest ${SHARED} workflow commit (got "${sha}")`);
     return sha;
 }
 
-/** Tracked workflow files that pin the Shared security workflow at a commit other than `sha`, with the commits they name. */
-function staleSecurityPins(dir, sha) {
+/**
+ * Is `pinned` the same security.yml as `sha`? It is when it is `sha` or a later main commit (sha is the newest commit
+ * that changed the file). A repository pinned to such a commit is current: moving it back would change nothing it runs.
+ * Asked of GitHub once per commit; without an answer the pin counts as stale, as before.
+ */
+const sameWorkflow = new Map();
+function atOrAfter(sha, pinned, compare = (base, head) => run('gh', ['api', `repos/${ORG}/${SHARED}/compare/${base}...${head}`, '--jq', '.status'])) {
+    if (pinned === sha) return true;
+    const key = `${sha}..${pinned}`;
+    if (!sameWorkflow.has(key)) {
+        let status = '';
+        try { status = compare(sha, pinned); } catch { status = ''; }
+        sameWorkflow.set(key, status === 'ahead' || status === 'identical');
+    }
+    return sameWorkflow.get(key);
+}
+
+/** Tracked workflow files that pin the Shared security workflow at a commit whose security.yml differs from `sha`'s. */
+function staleSecurityPins(dir, sha, { compare } = {}) {
     const files = run('git', ['-C', dir, 'ls-files', '.github/workflows']).split('\n').filter(Boolean);
     const out = [];
     for (const f of files) {
         const found = [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(SECURITY_REF_RE)].map((m) => m[1]);
-        const stale = [...new Set(found)].filter((v) => v !== sha);
+        const stale = [...new Set(found)].filter((v) => !atOrAfter(sha, v, compare));
         if (stale.length) out.push({ file: f, from: stale });
     }
     return out;
 }
 
 /** Move every tracked pin of the Shared security workflow to `sha`; the rewritten files are returned so they join the commit. */
-function updateSecurityPins(dir, sha) {
-    return staleSecurityPins(dir, sha).map(({ file }) => {
+function updateSecurityPins(dir, sha, opts = {}) {
+    return staleSecurityPins(dir, sha, opts).map(({ file }) => {
         const p = path.join(dir, file);
         fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(SECURITY_REF_RE, securityRef(sha)));
         return file;
@@ -187,7 +220,7 @@ function updateVersionLines(dir, library, from = [], tag = null) {
 function repositories(only) {
     if (only && only.length) return only;
     const list = JSON.parse(run('gh', ['repo', 'list', ORG, '--limit', '200', '--json', 'name,isArchived,isFork']));
-    return list.filter((r) => !r.isArchived && !r.isFork).map((r) => r.name).sort();
+    return list.filter((r) => !r.isArchived && !r.isFork).map((r) => repoName(r.name)).sort();
 }
 
 // The size-budget test the bot measures after a bump: the first of these the repository has. All
@@ -445,7 +478,6 @@ function main() {
     const tags = run('git', ['ls-remote', '--tags', `https://github.com/${ORG}/${LIBS[library]}.git`]);
     if (!tags.split('\n').some((l) => l.endsWith(`refs/tags/${tag}`))) throw new Error(`${tag} is not published in ${ORG}/${LIBS[library]}`);
     if (opts.forge && !waitForForge(library, tag)) throw new Error(`${tag} is not on git.openvibe.codes yet (its mirror lags): run again, or pass --github`);
-    const work = opts.workdir || fs.mkdtempSync(path.join(os.tmpdir(), 'pin-bump-'));
     const branch = `pin-bump/${library}-${tag}`;
     let sharedSha = null;
     try {
@@ -460,8 +492,11 @@ function main() {
     const tools = path.join(os.homedir(), 'openvibe/work/tools');
     for (const repo of repositories(opts.repos)) {
         if (repo === LIBS[library]) continue;
-        const dir = path.join(work, repo);
+        let scratch;
         try {
+            // Only the default owns its scratch directory; no repository name becomes a deletion target.
+            if (!opts.workdir) scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-bump-'));
+            const dir = opts.workdir ? path.join(opts.workdir, repo) : path.join(scratch, 'repo');
             // gh clones with the same authentication it opens the PRs with, so private repositories work too.
             run('gh', ['repo', 'clone', `${ORG}/${repo}`, dir, '--', '-q', '--depth', '1']);
             const stale = stalePins(dir, library, tag);
@@ -537,9 +572,17 @@ function main() {
         } catch (err) {
             failed++;
             summary.push(`${repo}: FAILED ${String(err.stderr || err.message).split('\n').filter(Boolean).slice(-1)[0] || err.message}`);
+        } finally {
+            // Reclaim each clone before moving on, even if cloning failed. A cleanup error must not abort the round.
+            if (scratch) {
+                try { fs.rmSync(scratch, { recursive: true, force: true }); }
+                catch (err) {
+                    failed++;
+                    summary.push(`${repo}: CLONE CLEANUP FAILED (${scratch}): ${err.message}`);
+                }
+            }
         }
     }
-    if (!opts.workdir) fs.rmSync(work, { recursive: true, force: true });
     console.log(`pin-bump ${library} ${tag}${opts.apply ? '' : ' (dry run)'}`);
     for (const line of summary) console.log(`  ${line}`);
     if (opts.ship) {
@@ -575,4 +618,4 @@ if (require.main === module) {
     try { main(); } catch (err) { console.error(`pin-bump: ${err.message}`); process.exitCode = 1; }
 }
 
-module.exports = { lockFor, changedFiles, stalePins, staleSecurityPins, updateSecurityPins, updateVersionLines, pinUrl, forgeUrl, PIN_RE, movePin, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, regenerate, SERVICE, shipOrder, shipCommand };
+module.exports = { lockFor, changedFiles, stalePins, staleSecurityPins, updateSecurityPins, atOrAfter, updateVersionLines, pinUrl, forgeUrl, PIN_RE, movePin, parseArgs, parseOverBudget, nextHalf, raiseBudgetText, findBudgetFile, raiseBudgets, regenerate, SERVICE, shipOrder, shipCommand };

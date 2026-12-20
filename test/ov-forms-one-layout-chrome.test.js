@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // 4.443.0 (the owner, 12-15: "improve resource usage overall on any pages"): OVForms reads what every new select's
 // button copies first, then builds the buttons, so a batch costs one layout, not one per select. Live's phone channel
 // page held five hidden selects; each size read after the previous button went in forced a full layout of a
@@ -32,6 +33,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <div><select id="e" style="display:none"><option>Itself not shown</option></select></div>
 <script src="/surfaces.js"></script><script src="/ov-forms.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (['/ov-forms.js', '/ov-forms.css', '/surfaces.js'].includes(u.pathname)) {

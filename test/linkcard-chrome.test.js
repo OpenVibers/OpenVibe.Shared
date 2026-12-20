@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // OVLinkCard (4.320.0; plan §Y.1 A8: Live's stream chat and the menu's Chat drew no cards for the addresses Chat reads):
 // one card per address, the same everywhere. Only an https address opens, only an OpenVibe.Media picture loads, every
 // field stays text, a message keeps at most three cards, drawing again replaces them, the × calls back, nothing
@@ -28,6 +29,7 @@ const MENU = `<!doctype html><html lang="en" data-theme-mode="dark"><head><meta 
 <script src="/shared/messages.js?v=test"></script></body></html>`;
 let linkcardLoads = 0;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     if (u.pathname === '/menu') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(MENU); }

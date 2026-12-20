@@ -25,6 +25,21 @@
    when the browser kept no sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js. */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-chat-embed.css': '683a611972a7' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OpenVibeChatEmbed) return;
     const doc = root.document;
     // The theme's colours a page shares with Chat (OpenVibe.Chat reads the same names: chat.css :root).
@@ -32,18 +47,7 @@
         '--text-muted', '--border', '--border-color', '--accent', '--accent-light', '--accent-strong', '--accent-hover', '--on-accent',
         '--on-accent-strong', '--danger', '--danger-text', '--success', '--success-text', '--warning', '--warning-text'];
     const SHELLS = ['app', 'server', 'channel'];
-    const CSS = `
-.ov-chat-embed{position:relative;flex:1 1 auto;min-height:0;width:100%;height:100%;overflow:hidden;border:0;border-radius:0;background:none}
-.ov-chat-embed>iframe{display:block;width:100%;height:100%;border:0;background:transparent;opacity:0;transition:opacity .32s cubic-bezier(.2,1,.3,1)}
-.ov-chat-embed.is-ready>iframe{opacity:1}
-.ov-chat-embed-wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;margin:0;pointer-events:none;color:var(--text-muted,#94a3b8);font-size:.88rem;font-weight:600;transition:opacity .2s}
-.ov-chat-embed.is-ready>.ov-chat-embed-wait{opacity:0}
-html[data-ov-motion=off] .ov-chat-embed>iframe{transition:none}`;
-    function styles() {
-        if (!doc || doc.getElementById('ov-chat-embed-css')) return;
-        const s = doc.createElement('style'); s.id = 'ov-chat-embed-css'; s.textContent = CSS;
-        (doc.head || doc.documentElement).appendChild(s);
-    }
+    function styles() { cssLink('ov-chat-embed-css', 'ov-chat-embed.css', CSS_REV['ov-chat-embed.css'], doc); }
     /** This page's look, as Chat takes it ('ov-chat-theme'). */
     function look(o) {
         const out = { type: 'ov-chat-theme', vars: {}, scheme: 'dark', blend: o.blend !== false, shell: SHELLS.includes(o.shell) ? o.shell : 'app' };

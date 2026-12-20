@@ -1,0 +1,69 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { fork } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { start } = require('../browser-process');
+
+const { alive, waitUntil } = require('./fixtures/browser-process-checks');
+const fixture = path.join(__dirname, 'fixtures', 'owned-browser-process.js');
+
+if (process.argv[2] === '--owner') {
+    process.once('disconnect', () => process.exit(1));
+    (async () => {
+        const owned = await start(process.execPath, [fixture], process.argv[3]);
+        const child = await waitUntil(() => {
+            const marker = path.join(owned.profile, 'descendant');
+            if (!fs.existsSync(marker)) return null;
+            const id = Number(fs.readFileSync(marker, 'utf8'));
+            return Number.isSafeInteger(id) && id > 0 && alive(id) ? id : null;
+        }, 'stand-in descendant did not start', performance.now() + 4000);
+        process.once('message', async (kind) => {
+            if (kind === 'exit') process.exit(0);
+            if (kind === 'closed') { await Promise.all([owned.close(), owned.close()]); process.exit(0); }
+            if (kind === 'uncaught') setImmediate(() => { throw new Error('synthetic owner failure'); });
+        });
+        process.send({ pid: owned.pid, profile: owned.profile, child });
+    })().catch((error) => { console.error(error); process.exit(1); });
+} else {
+    test('a browser spawn failure also removes the owned profile', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-owned-unit-'));
+        try {
+            await assert.rejects(start(path.join(root, 'nonexistent-chrome'), [], root), /ENOENT/);
+            assert.deepEqual(fs.readdirSync(root), []);
+        } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    });
+
+    const kinds = ['closed', 'exit', 'uncaught', 'SIGTERM', 'SIGINT', 'SIGKILL'];
+    for (const kind of process.platform === 'win32' ? kinds.filter((k) => k !== 'SIGINT') : kinds) {
+        test(`keeper removes the owned process tree and profile after ${kind}`, { timeout: 9000 }, async () => {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-owned-unit-'));
+            const owner = fork(__filename, ['--owner', root], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+            const exited = once(owner, 'exit');
+            try {
+                const p = await Promise.race([
+                    once(owner, 'message').then(([value]) => value),
+                    exited.then(([code]) => { throw new Error(`owner left before readiness: ${code}`); }),
+                ]);
+                assert.ok(alive(p.pid) && alive(p.child) && fs.existsSync(p.profile), 'both owned processes and the profile existed');
+                const deadline = performance.now() + 5000;
+                if (kind.startsWith('SIG')) assert.ok(owner.kill(kind));
+                else owner.send(kind);
+                const [code, signal] = await exited;
+                if (kind === 'uncaught') assert.notEqual(code, 0, 'the keeper does not suppress the failing owner');
+                if (kind === 'closed' || kind === 'exit') assert.equal(code, 0);
+                if (process.platform !== 'win32' && kind.startsWith('SIG')) assert.equal(signal, kind);
+                await waitUntil(() => !alive(p.pid) && !alive(p.child) && !fs.existsSync(p.profile),
+                    'owned processes or profile survived after five seconds', deadline);
+            } finally {
+                if (owner.exitCode == null && owner.signalCode == null) owner.kill('SIGKILL');
+                await exited.catch(() => {});
+                fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 40 });
+            }
+        });
+    }
+}

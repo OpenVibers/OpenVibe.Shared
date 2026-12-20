@@ -1,0 +1,52 @@
+/* openvibe-shared/ov-icons.css — the look ov-icons.js uses, loaded beside it so a strict style-src shows it. */
+/* 4.47x (the owner, 12-18: "I hate how the icon square circle thing gets cut off and doesn't look cool and independent
+   enough"): a tile is the icon's own plate, so the sprite's disc and rim are off inside it (they were drawn 26% larger
+   than the tile and clipped at its edges), and the tile stands alone like an app icon: a deeper gradient, a gloss at the
+   top, a lit top edge and a soft shadow of its own colour. */
+.ov-appicon{--ova-h:215;--ova-size:56px;--ovi-plate:0;--ovi-rim:0;position:relative;display:inline-block;flex:none;width:var(--ova-size);height:var(--ova-size);border-radius:var(--ov-app-corner, 22.5%);overflow:hidden;vertical-align:middle;background:radial-gradient(120% 75% at 28% 0%,hsl(var(--ova-h) 95% 82% / .3),transparent 58%),linear-gradient(160deg,hsl(var(--ova-h) 72% 52% / .62),hsl(var(--ova-h) 70% 26% / .62));box-shadow:inset 0 1px 0 hsl(var(--ova-h) 95% 88% / .32),inset 0 0 0 1px hsl(var(--ova-h) 70% 66% / .26),0 6px 16px -6px hsl(var(--ova-h) 70% 12% / .65)}
+:root[data-theme-mode="light"] .ov-appicon{background:radial-gradient(120% 75% at 28% 0%,hsl(var(--ova-h) 100% 98% / .9),transparent 60%),linear-gradient(160deg,hsl(var(--ova-h) 85% 88%),hsl(var(--ova-h) 70% 74%));box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px hsl(var(--ova-h) 60% 60% / .3),0 6px 14px -6px hsl(var(--ova-h) 60% 30% / .4)}
+.ov-appicon>.ov-icon{position:absolute;inset:0;width:100%;height:100%;display:block;--ovi-glyph:hsl(var(--ova-h) 92% 84%);color:hsl(var(--ova-h) 92% 84%)}
+.ov-appicon>.ov-icon svg{position:absolute;left:-13%;top:-13%;width:126%;height:126%;margin:0;transform:none!important}
+.ov-appicon .ovi-ring,.ov-appicon .ovi-bg,.ov-appicon .ovi-comet,.ov-appicon .ovi-prog{display:none}
+:root[data-theme-mode="light"] .ov-appicon>.ov-icon{--ovi-glyph:hsl(var(--ova-h) 70% 30%);color:hsl(var(--ova-h) 70% 30%)}
+.ov-appicon[data-size="20"]{--ova-size:20px}
+.ov-appicon[data-size="26"]{--ova-size:26px}
+.ov-appicon[data-size="32"]{--ova-size:32px}
+.ov-appicon[data-size="44"]{--ova-size:44px}
+.ov-appicon[data-size="56"]{--ova-size:56px}
+.ov-appicon[data-size="64"]{--ova-size:64px}
+.ov-icon{--ovi-size:32px;display:inline-grid;place-items:center;width:var(--ovi-size);height:var(--ovi-size);flex:none;vertical-align:middle;line-height:0;color:var(--ovi-accent,var(--accent,#3b82f6));position:relative}
+.ov-icon svg{width:100%;height:100%;overflow:visible;display:block;transition:transform .25s cubic-bezier(.2,1.4,.3,1)}
+.ov-icon .ovi-bg{fill:currentColor;opacity:.1;transition:opacity .25s}
+.ov-icon .ovi-ring{fill:none;stroke:currentColor;stroke-width:2.4;opacity:.26}
+.ov-icon .ovi-comet{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-dasharray:26 99.66;display:none}
+.ov-icon .ovi-prog{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-dasharray:125.7;stroke-dashoffset:125.7;transition:stroke-dashoffset .35s cubic-bezier(.2,.8,.2,1),opacity .2s;opacity:0}
+.ov-icon .ovi-glyph{fill:none;stroke:var(--ovi-glyph,var(--text-primary,#e6edf7));stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:stroke .2s}
+.ov-icon .ovi-glyph--solid{fill:var(--ovi-glyph,var(--text-primary,#e6edf7));stroke:none;transition:fill .2s}
+.ov-icon .ovi-glyph circle[r=".6"],.ov-icon .ovi-glyph circle[r=".7"]{fill:currentColor;stroke:none}
+.ov-icon[style*="--ovi-size:2"] .ovi-glyph,.ov-icon[data-size^="2"] .ovi-glyph{stroke-width:2.3}
+.ov-icon[style*="--ovi-size:2"] .ovi-ring,.ov-icon[data-size^="2"] .ovi-ring{stroke-width:3;opacity:.34}
+@media (hover:hover){.ov-icon:hover svg,a:hover>.ov-icon svg,button:hover>.ov-icon svg{transform:scale(1.06)}.ov-icon:hover .ovi-bg,a:hover>.ov-icon .ovi-bg{opacity:.18}}
+.ov-icon[data-fx=none] .ovi-comet{display:none}
+.ov-icon[data-fx=pulse] .ovi-comet{display:none}
+.ov-icon[data-fx=pulse][data-state=busy] .ovi-bg{animation:oviPulse 2s ease-in-out infinite}
+.ov-icon[data-fx=draw] .ovi-glyph path{stroke-dasharray:80;animation:oviDraw 1.2s cubic-bezier(.2,.8,.2,1) both}
+.ov-icon[data-fx=bounce][data-state=busy] svg{animation:oviBounce 1.8s cubic-bezier(.3,1.4,.4,1) infinite}
+.ov-icon[data-progress] .ovi-prog{opacity:1}
+.ov-icon[data-progress] .ovi-comet{opacity:0}
+.ov-icon[data-state=busy] .ovi-comet{display:inline;animation:oviSpin 1.1s linear infinite;opacity:1;stroke-dasharray:40 85.66}
+.ov-icon[data-state=busy][data-fx=none] .ovi-comet,.ov-icon[data-state=busy][data-fx=pulse] .ovi-comet{display:none}
+.ov-icon[data-state=busy][data-progress] .ovi-comet{opacity:.35}
+.ov-icon[data-state=ok]{--ovi-accent:var(--success,#22c55e)}
+.ov-icon[data-state=error]{--ovi-accent:var(--danger,#ef4444)}
+.ov-icon[data-state=ok] .ovi-comet,.ov-icon[data-state=error] .ovi-comet{display:none}
+.ov-icon[data-state=ok] .ovi-ring,.ov-icon[data-state=error] .ovi-ring{opacity:.9}
+.ov-icon[data-state=ok] svg{animation:oviPop .5s cubic-bezier(.2,1.6,.3,1)}
+.ov-icon[data-state=error] svg{animation:oviShake .4s ease}
+@keyframes oviSpin{from{stroke-dashoffset:0}to{stroke-dashoffset:-125.66}}
+@keyframes oviPulse{0%,100%{opacity:.08}50%{opacity:.24}}
+@keyframes oviDraw{from{stroke-dashoffset:80}to{stroke-dashoffset:0}}
+@keyframes oviBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-6%)}}
+@keyframes oviPop{0%{transform:scale(.8)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes oviShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6%)}75%{transform:translateX(6%)}}
+html[data-ov-motion=off] .ov-icon .ovi-comet{display:none}

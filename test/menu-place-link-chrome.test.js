@@ -1,4 +1,5 @@
 'use strict';
+const serveCss = require('./helpers/serve-css');
 // The menu's link to the place's own site, on every tab (4.284.0; the owner, 11-16: "when you're on chat it doesn't have a
 // link to chat … the feed should bring you to the feed … one for the You … the link changes when you're going between
 // tabs"). 4.317.0 (the owner's phone, 11-18, the ↗ at the box's end: "move/combine into the left icon, hover changes it,
@@ -24,6 +25,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
   OpenVibeNavbar.init({ service: 'chat', user: null, links: [{ label: 'Rooms', href: '/' }], networkLinks: false, countViews: false, notifications: false });
 </script></body></html>`;
 const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
     const name = u.pathname.slice(1);

@@ -16,6 +16,21 @@
  */
 (function (root) {
     'use strict';
+    const CSS_REV = { 'ov-labels.css': '441426ce081d' };
+    // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
+    const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+    function cssLink(id, file, rev, d) {
+        d = d || (typeof document !== 'undefined' ? document : null);
+        if (!d) return null;
+        const have = d.getElementById(id);
+        if (have) return have;
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
+        const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+        l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
+        (d.head || d.documentElement).appendChild(l);
+        return l;
+    }
+
     if (root.OVLabels) return;
     const LABELS = ['nudity', 'language', 'graphic', '18+', 'flashing', 'spoilers'];
     const NAMES = { nudity: 'Nudity', language: 'Strong language', graphic: 'Graphic', '18+': '18+', flashing: 'Flashing lights', spoilers: 'Spoilers' };
@@ -27,26 +42,8 @@
     let meName = null;   // '@name', lower-cased: a page may name the poster by username
     let loading = null;
 
-    const CSS = `
-[data-ov-labels-state="hide"]{display:none!important}
-.ov-labels-cover{position:relative;overflow:hidden}
-.ov-labels-cover>:not(.ov-labels-gate){filter:blur(26px) saturate(.6);transform:scale(1.04)}
-.ov-labels-gate{all:unset;box-sizing:border-box;position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:6px;padding:12px;cursor:pointer;text-align:center;
-  font:600 .86rem/1.3 system-ui,sans-serif;color:#fff;background:color-mix(in srgb,#05070c 46%,transparent)}
-.ov-labels-gate b{font-weight:700;font-size:.78rem;letter-spacing:.02em;opacity:.86}
-.ov-labels-gate span{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28)}
-.ov-labels-gate:hover span,.ov-labels-gate:focus-visible span{background:rgba(255,255,255,.26)}
-.ov-labels-gate:focus-visible{outline:2px solid var(--accent,#60a5fa);outline-offset:-4px}
-html[data-ov-motion=off] .ov-labels-cover>:not(.ov-labels-gate){transform:none}
-.ov-gate-wait>*{filter:blur(24px) saturate(.65) brightness(.8)}`;
 
-    function injectCSS() {
-        if (document.getElementById('ov-labels-css')) return;
-        const st = document.createElement('style');
-        st.id = 'ov-labels-css';
-        st.textContent = CSS;
-        (document.head || document.documentElement).appendChild(st);
-    }
+    function injectCSS() { cssLink('ov-labels-css', 'ov-labels.css', CSS_REV['ov-labels.css']); }
 
     const parse = (el) => String(el.getAttribute('data-ov-labels') || '').split(',').map((s) => s.trim()).filter((l) => LABELS.includes(l));
 

@@ -141,3 +141,21 @@ exists: verify each in its service before advertising it. Bench's reported MCP e
 
 No browser files or browser allowlist entries are added. `npm run size` measures the
 existing browser assets; this module and parser run only on the server.
+
+## For AI agents (4.462.0)
+
+`openvibe-shared/agent-hospitality` adds what every site offers agents, through `mount` and `seo.js`:
+
+- **The twin's last block:** every Markdown twin ends with `## For AI agents`:
+  - a cite line;
+  - how to act for a person: the site's MCP server from `descriptor.mcp`, then the network MCP server
+    https://openvibe.services/mcp, then `openapi` or `api`;
+  - the `.md` convention and OpenVibe.Community;
+  - three related sites (`nextHops`), varied per page.
+
+  Set `forAgents: false` in the descriptor to leave it off.
+- **`/.well-known/mcp.json`** and `/.well-known/mcp`: `{ servers: [own?, network], auth, agentCard, llms, network_map }`.
+- **`seo.robotsTxt`** opens with greeting comments (`greet: false` to skip). **`seo.llmsTxt`** adds a "For AI agents"
+  section before Optional (`agents: false` to skip; pass the descriptor to name the site's own MCP server).
+
+Never cloaking: the block lives only in the alternate representations, and it describes the same public page.
