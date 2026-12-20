@@ -350,7 +350,7 @@ html.ovt-sheet-open, html.ovt-sheet-open body { overflow: hidden; }
 .ovcv-panel { display: none; min-width: 0; }
 .ovcv:has(.ovcv-radio[value="channel"]:checked) .ovcv-panel[data-ovcv-panel="channel"] { display: block; }
 .ovcv:has(.ovcv-radio[value="forum"]:checked) .ovcv-panel[data-ovcv-panel="forum"] { display: block; }
-.ovcv:has(.ovcv-radio[value="media"]:checked) .ovcv-panel[data-ovcv-panel="media"] { display: block; }
+.ovcv:has(.ovcv-radio[value="media-grid"]:checked) .ovcv-panel[data-ovcv-panel="media-grid"] { display: block; }
 .ovcv:has(.ovcv-radio[value="feed"]:checked) .ovcv-panel[data-ovcv-panel="feed"] { display: block; }
 .ovcv-empty { margin: 0; padding: 18px; border: 1px dashed var(--border, #1f2d47); border-radius: 12px; color: var(--text-muted, #7386a3); text-align: center; }
 .ovcv-author { font-weight: 800; color: var(--text-primary, #e6edf7); overflow-wrap: anywhere; }

@@ -27,10 +27,11 @@ const html = t.renderContentThread(thread, { view: 'forum' });
 assert.ok(html.startsWith('<div class="ovcv" data-ovcv data-ovcv-place="forum/space/topic" data-ovcv-current="forum">'), html.slice(0, 160));
 assert.ok(html.includes('<h2 class="ovcv-title">Thread &lt;title&gt;</h2>'), 'title escaped');
 assert.ok(html.includes('<legend class="ovcv-sr">View</legend>'), 'the switcher names itself');
-for (const view of ['channel', 'forum', 'media', 'feed']) {
+for (const view of ['channel', 'forum', 'media-grid', 'feed']) {
+    const label = view === 'media-grid' ? 'Media' : view[0].toUpperCase() + view.slice(1);
     assert.ok(html.includes(`class="ovcv-radio" type="radio" name="ovcv-forum-space-topic-view" id="ovcv-forum-space-topic-tab-${view}" value="${view}" data-ovcv-view="${view}"${view === 'forum' ? ' checked' : ''}>`), `radio ${view}`);
-    assert.ok(html.includes(`<label class="ovcv-tab" for="ovcv-forum-space-topic-tab-${view}">${view[0].toUpperCase()}${view.slice(1)}</label>`), `tab ${view}`);
-    assert.ok(html.includes(`<section class="ovcv-panel" id="ovcv-forum-space-topic-panel-${view}" data-ovcv-panel="${view}" aria-label="${view[0].toUpperCase()}${view.slice(1)} view">`), `panel ${view}`);
+    assert.ok(html.includes(`<label class="ovcv-tab" for="ovcv-forum-space-topic-tab-${view}">${label}</label>`), `tab ${view}`);
+    assert.ok(html.includes(`<section class="ovcv-panel" id="ovcv-forum-space-topic-panel-${view}" data-ovcv-panel="${view}" aria-label="${label} view">`), `panel ${view}`);
 }
 assert.strictEqual((html.match(/ checked>/g) || []).length, 1, 'only the initial view is selected');
 assert.strictEqual((html.match(/class="ovcv-panel"/g) || []).length, 4, 'all four skins are rendered from the same data');
@@ -38,7 +39,7 @@ assert.strictEqual((html.match(/class="ovcv-panel"/g) || []).length, 4, 'all fou
 // Every skin has its own structure over the same items and replies.
 assert.match(html, /data-ovcv-panel="channel"[^>]*><ol class="ovcv-channel"><li class="ovcv-msg" data-item="1">/);
 assert.match(html, /data-ovcv-panel="forum"[^>]*><ol class="ovcv-forum"><li class="ovcv-post" id="ovcv-forum-space-topic-post-1" data-item="1"><article class="ovcv-post-card"><header class="ovcv-post-head"><a class="ovcv-n" href="#ovcv-forum-space-topic-post-1">#1<\/a>/);
-assert.match(html, /data-ovcv-panel="media"[^>]*><div class="ovcv-media-grid"><article class="ovcv-media-card" data-item="1"><ul class="ovcv-media ovcv-media--grid"><li class="ovcv-media-item ovcv-media-image"><img src="https:\/\/openvibe\.media\/o\/med_ok\/pic\.png" alt="A safe &lt;pic&gt;" loading="lazy">/);
+assert.match(html, /data-ovcv-panel="media-grid"[^>]*><div class="ovcv-media-grid"><article class="ovcv-media-card" data-item="1"><ul class="ovcv-media ovcv-media--grid"><li class="ovcv-media-item ovcv-media-image"><img src="https:\/\/openvibe\.media\/o\/med_ok\/pic\.png" alt="A safe &lt;pic&gt;" loading="lazy">/);
 assert.match(html, /data-ovcv-panel="feed"[^>]*><div class="ovcv-feed"><article class="ovcv-feed-card" data-item="1"><div class="ovcv-item-head">/);
 assert.ok(html.includes('<a class="ovcv-file" href="/files/notes.pdf" target="_blank" rel="noopener">Notes</a>'), 'a file media becomes a safe link');
 assert.strictEqual((html.match(/class="ovcv-replies /g) || []).length, 4, 'replies appear in all four skins');
@@ -50,10 +51,13 @@ assert.ok(!html.includes('javascript:') && !html.includes('insecure.example'), '
 assert.ok(html.includes('4 replies') || html.includes('2 replies'), 'feed shows reply count');
 
 // Custom initial view, place and allowed views; empty threads still draw the switcher and an empty line.
-const custom = t.renderContentThread({ ...thread, view: 'media' }, { place: 'custom place', views: ['feed', 'media', 'bogus'], id: 'my thread!' });
-assert.ok(custom.includes('data-ovcv-place="custom place" data-ovcv-current="media"'));
-assert.ok(custom.includes('name="my-thread-view"') && custom.includes('id="my-thread-tab-media"'));
-assert.ok(custom.includes('data-ovcv-view="media" checked>'));
+const custom = t.renderContentThread({ ...thread, view: 'media-grid' }, { place: 'custom place', views: ['feed', 'media-grid', 'bogus'], id: 'my thread!' });
+assert.ok(custom.includes('data-ovcv-place="custom place" data-ovcv-current="media-grid"'));
+assert.ok(custom.includes('name="my-thread-view"') && custom.includes('id="my-thread-tab-media-grid"'));
+assert.ok(custom.includes('data-ovcv-view="media-grid" checked>'));
+const contractDefault = t.renderContentThread({ ...thread, views: ['feed', 'media-grid'], preferred_view: 'media-grid' }, { place: 'contract' });
+assert.ok(contractDefault.includes('data-ovcv-current="media-grid"') && contractDefault.includes('data-ovcv-view="media-grid" checked>'), 'contract preferred_view media-grid is honoured');
+assert.ok(!contractDefault.includes('data-ovcv-view="channel"'), 'contract views limits the offered skins');
 assert.ok(!custom.includes('data-ovcv-view="channel"') && !custom.includes('data-ovcv-view="bogus"'), 'only known allowed views are offered');
 const fallback = t.renderContentThread({ ...thread, view: 'nope' }, { views: ['feed', 'forum'] });
 assert.ok(fallback.includes('data-ovcv-current="forum"'), 'a disallowed initial view falls back to the first offered');
@@ -62,7 +66,7 @@ assert.ok(empty.includes('No messages yet.') && empty.includes('No posts yet.') 
 
 // The CSS drives the four skins from the radios without script, and styles every class the component emits.
 const css = fs.readFileSync(path.join(__dirname, '..', 'thread.css'), 'utf8');
-for (const view of ['channel', 'forum', 'media', 'feed']) {
+for (const view of ['channel', 'forum', 'media-grid', 'feed']) {
     assert.ok(css.includes(`.ovcv:has(.ovcv-radio[value="${view}"]:checked) .ovcv-panel[data-ovcv-panel="${view}"] { display: block; }`), `:has rule for ${view}`);
 }
 const emitted = [...new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)))].filter((c) => c.startsWith('ovcv-'));
@@ -73,7 +77,7 @@ assert.deepStrictEqual(unstyled, [], `classes without a CSS rule: ${unstyled.joi
 // ── The browser script: restore the remembered view per place, save a change, independent boxes ─────────────────
 const page = `<!doctype html><html><head><meta charset="utf-8"></head><body>${t.renderContentThread(thread, { place: 'forum/a' })}${t.renderContentThread({ ...thread, id: 'b' }, { place: 'chat/b' })}</body></html>`;
 const doc = parseHTML(page);
-const store = new Map([['ov.contentView:forum/a', 'media'], ['ov.contentView:chat/b', 'feed']]);
+const store = new Map([['ov.contentView:forum/a', 'media-grid'], ['ov.contentView:chat/b', 'feed']]);
 doc.window.localStorage = {
     getItem: (key) => store.has(key) ? store.get(key) : null,
     setItem: (key, value) => { store.set(key, String(value)); },
@@ -85,12 +89,12 @@ new Function('window', 'document', 'navigator', 'location', 'setTimeout', SRC)(d
 const boxes = doc.document.querySelectorAll('[data-ovcv]');
 assert.strictEqual(boxes.length, 2);
 const first = boxes[0], second = boxes[1];
-assert.strictEqual(first.getAttribute('data-ovcv-current'), 'media', 'the first place restores its remembered view');
-assert.strictEqual(first.querySelector('[data-ovcv-view="media"]').checked, true);
+assert.strictEqual(first.getAttribute('data-ovcv-current'), 'media-grid', 'the first place restores its remembered view');
+assert.strictEqual(first.querySelector('[data-ovcv-view="media-grid"]').checked, true);
 assert.ok(!first.querySelector('[data-ovcv-view="channel"]').checked);
 assert.strictEqual(second.getAttribute('data-ovcv-current'), 'feed', 'another place remembers its own view');
 assert.strictEqual(second.querySelector('[data-ovcv-view="feed"]').checked, true);
-assert.ok(!second.querySelector('[data-ovcv-view="media"]').checked);
+assert.ok(!second.querySelector('[data-ovcv-view="media-grid"]').checked);
 
 // A person picks Forum in the first place: the radio changes and the choice is saved only for that place.
 const pick = first.querySelector('[data-ovcv-view="forum"]');
@@ -101,7 +105,7 @@ assert.strictEqual(store.get('ov.contentView:forum/a'), 'forum');
 assert.strictEqual(store.get('ov.contentView:chat/b'), 'feed', 'the other place keeps its view');
 assert.ok(doc.window.OVThread.contentViews);
 assert.strictEqual(doc.window.OVThread.contentViews.STORAGE_PREFIX, 'ov.contentView:');
-assert.deepStrictEqual(doc.window.OVThread.contentViews.VIEWS, ['channel', 'forum', 'media', 'feed']);
+assert.deepStrictEqual(doc.window.OVThread.contentViews.VIEWS, ['channel', 'forum', 'media-grid', 'feed']);
 assert.strictEqual(doc.window.OVThread.contentViews.select(first, 'bogus'), false, 'an unknown view is refused');
 const narrow = parseHTML(`<!doctype html><body>${t.renderContentThread(thread, { place: 'narrow', views: ['feed'] })}</body>`);
 assert.strictEqual(doc.window.OVThread.contentViews.select(narrow.document.querySelector('[data-ovcv]'), 'channel'), false, 'a view with no radio in that box is refused');

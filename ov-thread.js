@@ -293,9 +293,11 @@
     // Content thread views (plan-connected-content-1219 pieces 3 and 5): the server renders one thread four ways
     // with a radio switcher that works without script (thread.css :has); here a choice is restored from, and saved
     // to, localStorage per place so a person keeps the view they like.
-    var CONTENT_VIEWS = ['channel', 'forum', 'media', 'feed'];
+    var CONTENT_VIEWS = ['channel', 'forum', 'media-grid', 'feed'];
     var CONTENT_VIEW_STORAGE = 'ov.contentView:';
+    function normalizeContentView(view) { return view === 'media' ? 'media-grid' : String(view == null ? '' : view); }
     function selectContentView(box, view, remember) {
+        view = normalizeContentView(view);
         if (!box || CONTENT_VIEWS.indexOf(view) < 0) return false;
         var radio = qa(box, '.ovcv-radio').filter(function (r) { return r.value === view; })[0];
         if (!radio) return false;
@@ -321,7 +323,7 @@
             if (!place) return;
             try {
                 var saved = root.localStorage.getItem(CONTENT_VIEW_STORAGE + place);
-                if (saved && CONTENT_VIEWS.indexOf(saved) >= 0) selectContentView(box, saved, false);
+                if (saved && CONTENT_VIEWS.indexOf(normalizeContentView(saved)) >= 0) selectContentView(box, saved, false);
             } catch (e) { /* storage may be disabled; the server's initial view stays */ }
         });
     }

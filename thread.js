@@ -516,8 +516,9 @@ ${body}</section>${pan ? `${pan}<div class="ovt-panel-scrim" data-ovt-panel-scri
 // A thread of posts is one object; the same data renders as a Discord-like channel, a forum topic, a media-first
 // grid with comments, or feed cards. The radio switcher works without script (CSS :has over the checked radio),
 // and ov-thread.js restores the view remembered per place in localStorage (key `ov.contentView:<place>`).
-const CONTENT_VIEWS = Object.freeze(['channel', 'forum', 'media', 'feed']);
-const CONTENT_VIEW_LABELS = Object.freeze({ channel: 'Channel', forum: 'Forum', media: 'Media', feed: 'Feed' });
+const CONTENT_VIEWS = Object.freeze(['channel', 'forum', 'media-grid', 'feed']);
+const CONTENT_VIEW_LABELS = Object.freeze({ channel: 'Channel', forum: 'Forum', 'media-grid': 'Media', feed: 'Feed' });
+function normalizeContentView(view) { return view === 'media' ? 'media-grid' : String(view == null ? '' : view); }
 
 function contentHref(value) {
     const u = String(value == null ? '' : value).trim();
@@ -595,7 +596,7 @@ function contentHeadHtml(item) {
 }
 function renderContentView(view, items, idBase) {
     if (!items.length) {
-        const empty = { channel: 'No messages yet.', forum: 'No posts yet.', media: 'Nothing shared yet.', feed: 'Nothing here yet.' }[view];
+        const empty = { channel: 'No messages yet.', forum: 'No posts yet.', 'media-grid': 'Nothing shared yet.', feed: 'Nothing here yet.' }[view];
         return `<p class="ovcv-empty">${empty}</p>`;
     }
     if (view === 'channel') {
@@ -611,7 +612,7 @@ function renderContentView(view, items, idBase) {
             + (it.text ? `<p class="ovcv-text">${esc(it.text)}</p>` : '') + contentMediaHtml(it.media, 'ovcv-media ovcv-media--forum')
             + contentRepliesHtml(it.replies, 'forum') + '</article></li>').join('')}</ol>`;
     }
-    if (view === 'media') {
+    if (view === 'media-grid') {
         return `<div class="ovcv-media-grid">${items.map((it) => `<article class="ovcv-media-card" data-item="${esc(it.key)}">`
             + (it.media.length ? contentMediaHtml(it.media, 'ovcv-media ovcv-media--grid') : '<p class="ovcv-media-text">Text post</p>')
             + contentHeadHtml(it) + (it.text ? `<p class="ovcv-text">${esc(it.text)}</p>` : '') + contentRepliesHtml(it.replies, 'media')
@@ -634,9 +635,11 @@ function renderContentThread(thread = {}, options = {}) {
     const data = thread && typeof thread === 'object' ? thread : {};
     const opts = options && typeof options === 'object' ? options : {};
     const items = contentItemsOf(data);
-    const asked = Array.isArray(opts.views) ? opts.views.filter((v) => CONTENT_VIEWS.includes(v)) : CONTENT_VIEWS;
+    const askedRaw = Array.isArray(opts.views) ? opts.views : Array.isArray(data.views) ? data.views : CONTENT_VIEWS;
+    const asked = askedRaw.map(normalizeContentView).filter((v) => CONTENT_VIEWS.includes(v));
     const views = asked.length ? CONTENT_VIEWS.filter((v) => asked.includes(v)) : CONTENT_VIEWS;
-    const wanted = opts.view || data.view || (data.view_hints && data.view_hints.default) || (data.viewHints && data.viewHints.default);
+    const wantedRaw = opts.view || opts.view_hint || data.view || data.view_hint || data.preferred_view || (data.view_hints && data.view_hints.default) || (data.viewHints && data.viewHints.default);
+    const wanted = normalizeContentView(wantedRaw);
     const initial = views.includes(wanted) ? wanted : views[0];
     const place = String(opts.place != null ? opts.place : data.place != null ? data.place : data.id != null ? data.id : 'thread').slice(0, 120) || 'thread';
     const idBase = String(opts.id || `ovcv-${place}`).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'ovcv-thread';
