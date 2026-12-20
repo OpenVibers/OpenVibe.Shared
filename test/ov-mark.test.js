@@ -348,7 +348,12 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         assert.match(m.querySelector('.o').getAttribute('style') || '', /stroke:url\(#[^)]+go\)/, 'the O is drawn with its gradient');
         assert.match(m.querySelector('.va').getAttribute('style') || '', /stroke:url\(#[^)]+gv\)/, 'and the V with its own');
         for (const g of svg.querySelectorAll('linearGradient')) if (!/gg$/.test(g.getAttribute('id'))) assert.strictEqual(g.getAttribute('gradientUnits'), 'userSpaceOnUse', 'in user space, so a straight "!" still paints');
-        assert.ok(svg.querySelector('mask .ma') && svg.querySelector('mask .mb') && m.querySelector('.gr'), 'the glint is masked by the mark\'s own shape (it rides the decor layer, outside the glyph svg)');
+        assert.ok(svg.querySelector('mask .ma') && svg.querySelector('mask .mb'), 'the glint is masked by the mark own shape');
+        const decor = m.querySelector('.ovm-decor');
+        assert.ok(decor && decor.nodeName.toLowerCase() === 'svg', 'decor rides its own svg layer, beside the glyph svg');
+        assert.strictEqual(decor.getAttribute('viewBox'), svg.getAttribute('viewBox'), 'the decor layer shares the glyph viewBox, so it paints in register');
+        assert.ok(decor.querySelector('.gr') && decor.querySelector('.rp'), 'the glint and ripples are in the decor layer');
+        assert.ok(!svg.querySelector('.gr') && !svg.querySelector('.rp') && !svg.querySelector('.nd'), 'no decor in the glyph svg: its geometry is the drawn mark only, centred in its box');
         assert.ok(!/\.ov-mark stop\{/.test(css), 'only the strokes\' stops take the colour: the glint stays white');
         assert.match(css, /@supports \(color:color-mix\(in srgb,red 50%,blue\)\)/, 'the light and deep tones only where color-mix exists; flat strokes elsewhere');
         assert.match(css, /\.ov-mark\[data-tone\] \.g1,\.ov-mark\[data-tone\] \.g2\{stop-color:var\(--ovm-o\)\}/, 'tones stay flat');

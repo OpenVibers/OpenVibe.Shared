@@ -186,7 +186,7 @@ html[data-ov-motion=off] .ovc-v2.ovt-composer:is([data-preset=chat], [data-prese
 .ovc-v2 .ovt-c-tools .ovt-btn:active { translate: 0 1px; box-shadow: inset 0 2px 5px rgba(0,0,0,.4); }
 html[data-theme-mode=light] .ovc-v2 .ovt-c-tools .ovt-btn { background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--text-primary, #0f172a) 6%, #fff)); box-shadow: inset 0 -1px 0 rgba(15,23,42,.08), 0 1px 2px rgba(15,23,42,.12), 0 4px 10px -6px rgba(15,23,42,.25); color: var(--accent, #2563eb); }
 /* Send: a button of its own, lit from above, a shine that crosses it on hover, a press you can feel, the arrow lifting. */
-.ovc-v2 .ovt-send { position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 20px;
+.ovc-v2 .ovt-send { position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px;
   color: var(--ovc-send-fg, #fff); letter-spacing: .01em;
   background: linear-gradient(160deg, color-mix(in srgb, var(--ovc-send-bg, var(--ovt-accent, var(--accent, #3b82f6))) 72%, #fff), var(--ovc-send-bg, var(--ovt-accent, var(--accent, #3b82f6))) 48%, color-mix(in srgb, var(--ovc-send-bg, var(--ovt-accent, var(--accent, #3b82f6))) 78%, #000));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -2px 0 rgba(0,0,0,.22), 0 10px 22px -10px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 85%, transparent);
@@ -198,8 +198,8 @@ html[data-theme-mode=light] .ovc-v2 .ovt-c-tools .ovt-btn { background: linear-g
 .ovc-v2 .ovt-send svg { transition: translate .2s cubic-bezier(.3,1.6,.4,1); }
 .ovc-v2 .ovt-send:not(:disabled):active { translate: 0 1px; scale: .97; transform: none; box-shadow: inset 0 2px 6px rgba(0,0,0,.3); }
 .ovc-v2 .ovt-send:disabled { opacity: .6; filter: grayscale(.7); box-shadow: none; cursor: default; }   /* 4.376.0 (UI note #271): the whole button quiets, its label keeping its contrast on its own fill (the old dimmed fill and darkened label vanished on a light accent); a site's --ovc-send-bg still applies */
-.ovc-v2 .ovt-send--round { width: 40px; min-width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; }
-.ovc-v2 .ovt-send--round svg { display: block; width: 18px; height: 18px; margin: 0; }
+.ovc-v2 .ovt-send--round { width: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; }
+.ovc-v2 .ovt-send--round svg { display: block; width: 26px; height: 26px; margin: 0; }
 /* 4.249.0: a site's own button padding (Chat's 0 16px) never pushes the arrow off centre; the round buttons are one size. */
 .ovt-composer.ovc-v2 button.ovt-send--round, .ovt-composer.ovc-v2 .ovt-c-tools > .ovt-btn { padding: 0; box-sizing: border-box; }
 .ovt-composer.ovc-v2 .ovt-c-tools { align-items: center; }
@@ -492,10 +492,10 @@ html[data-ov-motion=off] .ovc-more::after { animation: none; }
 /* 4.410.0 (the owner's phone, 12-12: "+ and emoji stick out too much … transparent by default … the nicer style when you
    hover or tap"): the tools rest flat and a size smaller, the accent glyph alone; hover, keyboard focus, a press or an open
    sheet raises them into the lit button above. Send keeps its own look. Touch keeps 44 px targets (below). */
-.ovc-v2 .ovt-c-tools > .ovt-btn { width: 36px; min-width: 36px; height: 36px; background: transparent; box-shadow: none;
+.ovc-v2 .ovt-c-tools > .ovt-btn { width: 44px; min-width: 44px; height: 44px; background: transparent; box-shadow: none;
   color: color-mix(in srgb, var(--accent-light, var(--ovt-accent, #60a5fa)) 82%, var(--text-secondary, #94a3b8));
   transition: background-color .18s ease, box-shadow .18s ease, translate .15s ease, color .15s ease; }
-.ovc-v2 .ovt-c-tools > .ovt-btn > svg, .ovc-v2 .ovt-c-tools > .ovt-btn > .ovt-ic, .ovc-v2 .ovt-c-tools > .ovt-btn svg { width: 19px; height: 19px; }
+.ovc-v2 .ovt-c-tools > .ovt-btn > svg, .ovc-v2 .ovt-c-tools > .ovt-btn > .ovt-ic, .ovc-v2 .ovt-c-tools > .ovt-btn svg { width: 26px; height: 26px; }
 .ovc-v2 .ovt-c-tools > .ovt-btn:hover, .ovc-v2 .ovt-c-tools > .ovt-btn:focus-visible, .ovc-v2 .ovt-c-tools > .ovt-btn:active, .ovc-v2 .ovt-c-tools > .ovt-btn[aria-expanded="true"] {
   color: var(--text-primary, #e6edf7);
   background: linear-gradient(180deg, color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent));
@@ -584,7 +584,7 @@ html[data-ov-motion=off] .ovt-composer textarea::placeholder { animation: none; 
 .ovt-composer.ovc-v2:focus-within { border-color: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 60%, var(--ovt-line, var(--border, rgba(148,163,184,.18)))); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 16%, transparent); }
 .ovc-v2 .ovt-send--round { background: linear-gradient(150deg, color-mix(in srgb, var(--accent, #3b82f6) 85%, #fff), var(--accent-strong, var(--accent, #2563eb))); color: var(--on-accent-strong, #fff);
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent, #3b82f6) 70%, transparent); transition: transform .2s cubic-bezier(.3, 1.4, .4, 1), opacity .2s, box-shadow .2s; }
-.ovc-v2 .ovt-send--round svg { width: 20px; height: 20px; stroke-width: 2.4; transition: transform .18s cubic-bezier(.3, 1.4, .4, 1); }
+.ovc-v2 .ovt-send--round svg { width: 26px; height: 26px; stroke-width: 2.4; transition: transform .18s cubic-bezier(.3, 1.4, .4, 1); }
 /* 4.236.0 (the owner, 11-13: "improve the send button … the icon's all screwed up"): with nothing to send it is a quiet
    outline round its arrow, not a grey disc; the moment there is, it fills with the accent on a spring, and the arrow
    lifts under a pointer and on a press. */

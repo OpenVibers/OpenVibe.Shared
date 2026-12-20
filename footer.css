@@ -52,7 +52,7 @@
 @media (pointer:coarse){.ovf .ovf-shipped.ov-shipped-latest{min-height:48px}}
 /* A phone (12-09, UI note #384): the change's title shows whole, on up to two lines, under "Shipped · 4h ago" (the
    shipped card's own phone layout, 4.410.0). */
-.ovf-legal-inline a,.ovf-compact-links a{color:var(--text-muted,#8b93ad);font-size:.78rem;text-decoration:none;transition:color .15s}
+.ovf-legal-inline a,.ovf-compact-links a{color:var(--text-muted,#8b93ad);font-size:.78rem;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;transition:color .15s}
 .ovf-legal-inline a:hover,.ovf-compact-links a:hover{color:var(--accent,#60a5fa)}
 .ovf-compact-meta{color:var(--text-muted,#8b93ad);font-size:.75rem}
 .ovf-expand{max-width:1240px;margin:8px auto 0}
