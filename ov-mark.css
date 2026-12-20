@@ -3,6 +3,9 @@
 .ov-mark{display:inline-grid;place-items:center;width:32px;height:32px;flex:none;vertical-align:middle;line-height:0;--ovm-o:#4f7cff;--ovm-v:#8b5cf6;--ovm-fill:1;transition:--ovm-fill .55s cubic-bezier(.3,.8,.2,1)}
 .ov-mark[data-wide]{height:auto;aspect-ratio:94/57}
 .ov-mark svg{width:100%;height:100%;overflow:visible}
+/* Decor (glint, ripples, snow, seasonals) rides its own layer with the same viewBox, so it never
+   pollutes the glyph svg's geometry — the drawn mark stays centred in its box. */
+.ov-mark .ovm-decor{position:absolute;inset:0;pointer-events:none}
 .ov-mark .m,.ov-mark .og,.ov-mark .vg{transform-box:view-box}
 .ov-mark .m{transform-origin:50px 50px}
 .ov-mark .o,.ov-mark .ot{fill:none;stroke:var(--ovm-o);transition:stroke .35s}

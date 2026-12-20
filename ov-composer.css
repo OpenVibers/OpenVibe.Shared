@@ -3,7 +3,7 @@
 .ovt-composer textarea { width: 100%; min-height: 48px; box-sizing: border-box; padding: 6px 2px; border: 0; outline: 0; resize: vertical; background: transparent; color: inherit; font: inherit; }
 .ovt-c-row { display: flex; align-items: center; gap: 8px; }
 .ovt-c-tools { flex: 1; display: flex; align-items: center; gap: 6px; }
-.ovt-send { min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--accent, #3b82f6); color: var(--on-accent, #fff); font: inherit; font-weight: 650; cursor: pointer; }
+.ovt-send { min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--accent, #3b82f6); color: var(--on-accent, #fff); font: inherit; font-weight: 650; cursor: pointer; }
 .ovt-send:disabled { opacity: .5; }
 .ovt-composer .ovc-file.ovc-image { height: auto; min-height: 100px; flex-wrap: wrap; overflow: visible; }
 .ovt-composer .ovc-image input { flex: 1 0 100%; min-width: 0; min-height: 36px; box-sizing: border-box; border: 1px solid var(--border, rgba(148,163,184,.18)); border-radius: 8px; background: var(--bg-primary, #0b1220); color: inherit; font: inherit; }
@@ -88,7 +88,7 @@ html[data-ov-motion=off] .ovc-file, html[data-ov-motion=off] .ovc-pop, html[data
    is the same composer everywhere. Where thread.css is loaded its rules are the same. */
 .ovc .ovt-btn { flex: none; display: grid; place-items: center; width: 40px; height: 40px; box-sizing: border-box; padding: 0; border-radius: 12px; border: 0; background: none; color: var(--text-secondary, #b4c0d4); cursor: pointer; text-decoration: none; }
 .ovc .ovt-btn:hover, .ovc .ovt-btn:focus-visible { background: var(--bg-hover, color-mix(in srgb, var(--text-primary, #fff) 6%, transparent)); color: var(--text-primary, #e6edf7); }
-.ovc .ovt-btn .ovt-ic, .ovc .ovt-btn svg { width: 22px; height: 22px; }
+.ovc .ovt-btn .ovt-ic, .ovc .ovt-btn svg { width: 30px; height: 30px; }
 .ovc .ovt-c-row { display: flex; align-items: center; gap: 6px; }
 .ovc .ovt-c-tools { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ovc .ovt-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -149,7 +149,7 @@ html[data-ov-motion=off] .ovc-v2.ovt-composer:is([data-preset=chat], [data-prese
 .ovc-v2 .ovt-btn { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; box-sizing: border-box; padding: 0; border-radius: 50%; border: 0; background: none; color: var(--ovt-accent, var(--accent-light, var(--accent, #60a5fa))); cursor: pointer; transition: background-color .15s, transform .12s; }
 .ovc-v2 .ovt-btn:hover, .ovc-v2 .ovt-btn:focus-visible { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 14%, transparent); }
 .ovc-v2 .ovt-btn:active { transform: scale(.92); }
-.ovc-v2 .ovt-btn svg { width: 21px; height: 21px; }
+.ovc-v2 .ovt-btn svg { width: 28px; height: 28px; }
 .ovc-v2 .ovt-btn input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .ovc-v2 .ovc-chips { display: flex; align-items: center; gap: 6px; flex: none; }
 .ovc-v2 .ovc-head .ovc-chips { margin-left: auto; }
@@ -166,11 +166,11 @@ html[data-ov-motion=off] .ovc-v2.ovt-composer:is([data-preset=chat], [data-prese
 .ovc-ring.is-near .ovc-ring-fg { stroke: #f59e0b; }
 .ovc-ring.is-over .ovc-ring-fg { stroke: var(--live-red, #ef4444); }
 .ovc-ring[hidden] { display: none; }
-.ovc-v2 .ovt-send { flex: none; min-height: 38px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--ovt-accent, var(--accent, #3b82f6)); color: var(--on-accent, #fff); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; transition: opacity .15s, transform .12s; }
+.ovc-v2 .ovt-send { flex: none; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--ovt-accent, var(--accent, #3b82f6)); color: var(--on-accent, #fff); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; transition: opacity .15s, transform .12s; }
 .ovc-v2 .ovt-send:not(:disabled):active { transform: scale(.96); }
 .ovc-v2 .ovt-send:disabled { opacity: .45; cursor: default; }
-.ovc-v2 .ovt-send--round { display: grid; place-items: center; width: 40px; min-width: 40px; height: 40px; padding: 0; border-radius: 50%; }
-.ovc-v2 .ovt-send--round svg { width: 19px; height: 19px; }
+.ovc-v2 .ovt-send--round { display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+.ovc-v2 .ovt-send--round svg { width: 26px; height: 26px; }
 /* ── 4.248.0, one button system for every box (the owner, 11-14: "How is the centering and offset of icons still such a
    problem?", "give them that more 3D look … the post button … completely customized … an animation"). Design rule
    (openvibe.design/rules): an icon button is a square box, display:grid and place-items:center, its glyph a block of
@@ -181,7 +181,7 @@ html[data-ov-motion=off] .ovc-v2.ovt-composer:is([data-preset=chat], [data-prese
   background: linear-gradient(180deg, color-mix(in srgb, var(--text-primary, #e6edf7) 12%, transparent), color-mix(in srgb, var(--text-primary, #e6edf7) 4%, transparent));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(0,0,0,.3), 0 4px 10px -5px rgba(0,0,0,.6);
   transition: translate .15s ease, box-shadow .15s ease, color .15s ease; }
-.ovc-v2 .ovt-c-tools .ovt-btn > svg, .ovc-v2 .ovt-c-tools .ovt-btn > .ovt-ic { display: block; width: 20px; height: 20px; margin: 0; flex: none; }
+.ovc-v2 .ovt-c-tools .ovt-btn > svg, .ovc-v2 .ovt-c-tools .ovt-btn > .ovt-ic { display: block; width: 28px; height: 28px; margin: 0; flex: none; }
 .ovc-v2 .ovt-c-tools .ovt-btn:hover { translate: 0 -1px; color: var(--text-primary, #e6edf7); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.3), 0 8px 16px -7px rgba(0,0,0,.65); }
 .ovc-v2 .ovt-c-tools .ovt-btn:active { translate: 0 1px; box-shadow: inset 0 2px 5px rgba(0,0,0,.4); }
 html[data-theme-mode=light] .ovc-v2 .ovt-c-tools .ovt-btn { background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--text-primary, #0f172a) 6%, #fff)); box-shadow: inset 0 -1px 0 rgba(15,23,42,.08), 0 1px 2px rgba(15,23,42,.12), 0 4px 10px -6px rgba(15,23,42,.25); color: var(--accent, #2563eb); }
@@ -488,7 +488,7 @@ html[data-ov-motion=off] .ovc-more::after { animation: none; }
 .ovc-v2 .ovt-c-tools > .ovt-btn { background: color-mix(in srgb, var(--text-primary, #e6edf7) 6%, transparent); }
 .ovc-v2 .ovt-c-tools > .ovt-btn:hover, .ovc-v2 .ovt-c-tools > .ovt-btn:focus-visible { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 16%, transparent); }
 .ovc-v2 .ovt-c-tools > .ovc-more[aria-expanded="true"], .ovc-v2 .ovt-c-tools > .ovt-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 22%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 45%, transparent); }
-.ovc-v2 .ovt-c-tools > .ovt-btn svg { width: 20px; height: 20px; }
+.ovc-v2 .ovt-c-tools > .ovt-btn svg { width: 30px; height: 30px; }
 /* 4.410.0 (the owner's phone, 12-12: "+ and emoji stick out too much … transparent by default … the nicer style when you
    hover or tap"): the tools rest flat and a size smaller, the accent glyph alone; hover, keyboard focus, a press or an open
    sheet raises them into the lit button above. Send keeps its own look. Touch keeps 44 px targets (below). */
