@@ -64,7 +64,7 @@ const server = http.createServer((req, res) => {
                 beforeList: !!(box && (box.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)),
                 href: a && a.getAttribute('href'),
                 text: box ? box.textContent.replace(/\\s+/g, ' ').trim() : '',
-                face: !!(box && box.querySelector('.ovfd-face svg')),
+                face: !!(box && box.querySelector('.ovfd-aiwork-face svg')),
                 brand: (box && box.querySelector('.ovfd-who small') || {}).textContent || '',
                 listCards: list.querySelectorAll(':scope > .ovfd-card, :scope > .ovfd-post').length,
                 glimpseHidden: document.querySelector('#gl .ovfd-aiwork') ? document.querySelector('#gl .ovfd-aiwork').hidden : true,
@@ -78,6 +78,7 @@ const server = http.createServer((req, res) => {
         assert.match(first.text, /AI at work/, 'it names the page');
         assert.match(first.text, /Open AI at work/, 'it says what pressing it does');
         assert.ok(first.face, 'it wears the spark face');
+        assert.match(first.text, /preview/i, 'it labels the page as a preview, not live counts');
         assert.match(first.brand, /OpenVibe Network|OpenVibeNetwork|network/, `it names its site (${first.brand})`);
         assert.ok(first.glimpseHidden, 'a glimpse never shows the highlight');
         assert.ok(first.offHidden, 'a feed can opt out');

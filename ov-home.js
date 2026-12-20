@@ -28,7 +28,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'ov-home.css': '29863a14d02b' };
+    const CSS_REV = { 'ov-home.css': '33f8c95ec757' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -3019,16 +3019,16 @@
         const a = h('a', 'ovfd-card');
         a.href = AI_WORK_URL;
         const head = h('span', 'ovfd-head');
-        const face = h('span', 'ovfd-face is-rundown');
+        const face = h('span', 'ovfd-aiwork-face');
         face.append(glyph('spark'));
         const who = h('span', 'ovfd-who');
         who.append(h('b', '', 'AI at work'));
         const meta = h('small', '');
-        joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'live from across OpenVibe']);
+        joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'preview']);
         who.append(meta);
         head.append(face, who);
-        a.append(head, h('span', 'ovfd-title', 'See what OpenVibe’s AI is doing right now'));
-        a.append(h('p', 'ovfd-text', 'Agents working, clips picked, summaries written and community machines lent — anonymous counts from every site, live.'));
+        a.append(head, h('span', 'ovfd-title', 'A preview of OpenVibe’s AI at work page'));
+        a.append(h('p', 'ovfd-text', 'Agents working, clips picked, summaries written and community machines lent — a preview of the AI at work page.'));
         a.append(h('span', 'ovfd-aiwork-more', 'Open AI at work'));
         box.append(a);
         return box;

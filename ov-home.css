@@ -984,12 +984,12 @@ html[data-ov-motion=off] .ovfd-post,html[data-ov-motion=off] .ovfd-post:hover{tr
 .ovfd-aiwork>.ovfd-card{display:grid;gap:7px;padding:12px 14px;border-radius:18px;border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 32%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent),color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent));color:var(--text-primary,#e6edf7);text-decoration:none;transition:border-color .18s,transform .18s,background .18s}
 .ovfd-aiwork>.ovfd-card:hover,.ovfd-aiwork>.ovfd-card:focus-visible{border-color:color-mix(in srgb,var(--accent,#3b82f6) 58%,transparent);transform:translateY(calc(-1px * var(--ov-move,1)))}
 .ovfd-aiwork>.ovfd-card:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
-.ovfd-aiwork .ovfd-face{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:color-mix(in srgb,var(--accent,#3b82f6) 24%,transparent);color:var(--accent-light,var(--accent,#60a5fa))}
-.ovfd-aiwork .ovfd-face svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ovfd-aiwork .ovfd-aiwork-face{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:color-mix(in srgb,var(--accent,#3b82f6) 24%,transparent);color:var(--accent-light,var(--accent,#60a5fa))}
+.ovfd-aiwork .ovfd-aiwork-face svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .ovfd-aiwork .ovfd-who b{font-size:15px}
 .ovfd-aiwork .ovfd-who small{display:block;font-size:12px;color:var(--text-secondary,#a8b3c4)}
 .ovfd-aiwork .ovfd-title{font-size:14.5px;font-weight:700}
 .ovfd-aiwork .ovfd-text{font-size:13px;line-height:1.45}
-.ovfd-aiwork-more{justify-self:start;font-size:13px;font-weight:750;color:var(--accent-light,var(--accent,#60a5fa))}
+.ovfd-aiwork-more{justify-self:start;font-size:13px;font-weight:750;color:var(--text-primary,#e6edf7);text-decoration:underline;text-underline-offset:2px}
 html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card{transition:none}
 html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card:hover{transform:none}
