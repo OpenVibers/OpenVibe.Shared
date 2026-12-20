@@ -41,19 +41,47 @@
         },
     ];
 
-    function createBridge(modelContext, { auth = null } = {}) {
+    function createBridge(modelContext, { auth = null, origin = null } = {}) {
         const supported = !!(modelContext && (typeof modelContext.provideContext === 'function' || typeof modelContext.registerTool === 'function'));
-        const registered = [];
+        // The bridge's canonical tool set, by name. provideContext replaces the whole context, so every
+        // publish re-provides the full set; registerTool adds one by one. Only tools the browser accepted
+        // are in here — tools() never lists a registration the browser rejected or replaced away.
+        const byName = new Map();
+        const hostOrigin = origin || (root && root.location && root.location.origin) || null;
 
-        function publish(tools) {
-            if (!supported || !tools.length) return false;
+        async function publish(newTools) {
+            if (!supported || !newTools.length) return false;
+            const merged = new Map(byName);
+            for (const tool of newTools) merged.set(tool.name, tool);
             if (typeof modelContext.provideContext === 'function') {
-                modelContext.provideContext({ tools });
-            } else {
-                for (const tool of tools) modelContext.registerTool(tool);
+                try {
+                    await modelContext.provideContext({ tools: [...merged.values()] });
+                } catch {
+                    return false;
+                }
+                byName.clear();
+                for (const [name, tool] of merged) byName.set(name, tool);
+                return true;
             }
-            registered.push(...tools.map((t) => t.name));
-            return true;
+            let allOk = true;
+            for (const tool of newTools) {
+                try {
+                    await modelContext.registerTool(tool);
+                    byName.set(tool.name, tool);
+                } catch {
+                    allOk = false;
+                }
+            }
+            return allOk;
+        }
+
+        /** The host boundary site.markdown promises: a relative URL, or an absolute one on this host. */
+        function onThisHost(raw) {
+            if (!raw || typeof raw !== 'string') return false;
+            const base = hostOrigin || 'http://bridge.invalid';
+            let url;
+            try { url = new URL(String(raw || ''), base); } catch { return false; }
+            return url.origin === new URL(base).origin;
         }
 
         function siteTools(site) {
@@ -62,7 +90,14 @@
                 tools.push({ ...SITE_TOOLS[0], execute: async (input) => site.search(String((input && input.query) || '')) });
             }
             if (site && typeof site.markdown === 'function') {
-                tools.push({ ...SITE_TOOLS[1], execute: async (input) => site.markdown(String((input && input.url) || '')) });
+                tools.push({
+                    ...SITE_TOOLS[1],
+                    execute: async (input) => {
+                        const url = String((input && input.url) || '');
+                        if (!onThisHost(url)) throw new Error('site.markdown only serves URLs on this host');
+                        return site.markdown(url);
+                    },
+                });
             }
             return tools;
         }
@@ -81,8 +116,12 @@
                     inputSchema: t.inputSchema || { type: 'object', properties: {} },
                     annotations: t.annotations || {},
                     execute: async (input) => {
-                        if (!readOnly && !(auth && auth())) {
-                            throw new Error('page-auth-required: write tools run only for a signed-in page');
+                        if (!readOnly) {
+                            // Approval is an explicit, resolved boolean true — a pending promise, a
+                            // truthy string or a throwing auth check is not the page signing in.
+                            let approved = false;
+                            try { approved = auth ? (await auth()) === true : false; } catch { approved = false; }
+                            if (!approved) throw new Error('page-auth-required: write tools run only for a signed-in page');
                         }
                         return t.execute(input || {});
                     },
@@ -100,12 +139,13 @@
             mountSiteTools,
             mountProxyTools,
             mount(opts) {
-                // One context, published once: provideContext replaces, so site + proxy tools go together.
+                // Site + proxy tools go out together; separate mountSiteTools/mountProxyTools calls
+                // merge into the same canonical set (publish re-provides the whole context).
                 if (!supported) return false;
                 const o = opts || {};
                 return publish([...siteTools(o), ...proxyToolsList(o.proxyTools)]);
             },
-            tools: () => [...registered],
+            tools: () => [...byName.keys()],
         };
     }
 
