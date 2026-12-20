@@ -34,7 +34,8 @@ const wall = [
 const scripts = new Set(['ov-home.js', 'theme-loader.js', 'ov-tip.js']);
 function page(theme) {
     return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <main><section id="feed"></section><section id="wall"></section><section id="history"></section><section id="rail"></section></main>
+        <button id="ordinary-tip" data-ov-tip="Ordinary action" data-ov-tip-sub="Not a timestamp">Ordinary action</button>
+        <main><section id="wall"></section><section id="feed"></section><section id="history"></section><section id="rail"></section></main>
         <script>
         window.fixtureNow = ${now}; Date.now = () => window.fixtureNow;
         navigator.sendBeacon = () => true;
@@ -88,7 +89,8 @@ const waitFor = async (p, expression) => {
         browser = await h.launch({ tmpDir: tmp, args: ['--disable-dev-shm-usage'] });
         for (const width of [390, 1280]) for (const theme of ['light', 'dark']) {
             const label = `${width}px ${theme}`;
-            const p = await h.openPage(browser, await browser.newContext(), { width, height: 980, block: ['https://*'] });
+            const context = await browser.newContext();
+            const p = await h.openPage(browser, context, { width, height: 980, block: ['https://*'] });
             try {
                 await p.send('Emulation.setTimezoneOverride', { timezoneId: 'America/Los_Angeles' });
                 await p.goto(`http://127.0.0.1:${server.address().port}/?theme=${theme}`, { quietMs: 120, maxMs: 7500 });
@@ -109,13 +111,20 @@ const waitFor = async (p, expression) => {
                         staleSearchHook: !!document.querySelector('#history [data-at], #rail [data-at]'),
                         deal: document.querySelector('.ovfd-k-deal .ovfd-who > b')?.textContent };
                 })()`);
+                // Open the real Shared overlay while the page is still on UTC. The ordinary hover/placement mechanics
+                // are covered separately by ov-tip-chrome (the Feed need not be scrolled to a precise y-coordinate).
+                await p.evaluate(`OVTip.show(document.querySelector('#wall [href="https://example.test/wall"] time'))`);
+                await waitFor(p, 'document.querySelector(".ovtip.is-on")?.firstChild?.textContent.includes("UTC")');
                 const after = await p.evaluate(`(() => {
+                    const active = document.querySelector('.ovtip.is-on');
                     OpenVibeThemeLoader.display.set({ tz: 'Asia/Tokyo', clock: '24' }, { local: true });
                     const targets = [...document.querySelectorAll('time.ovh-ago[datetime]')];
-                    const sameZone = targets.every(t => t.dataset.ovTip === OpenVibeThemeLoader.time.format(t.getAttribute('datetime'), 'full'));
                     const target = document.querySelector('#wall [href="https://example.test/wall"] time');
-                    target?.dispatchEvent(new PointerEvent('pointerover', { pointerType: 'mouse', bubbles: true }));
-                    return { sameZone, wallTip: target?.dataset.ovTip || '', count: targets.length };
+                    const bounds = active.getBoundingClientRect();
+                    return { fits: bounds.top >= 0 && bounds.bottom <= innerHeight + 1 && bounds.left >= 0 && bounds.right <= innerWidth + 1,
+                        sameZone: targets.every(t => t.dataset.ovTip === OpenVibeThemeLoader.time.format(t.getAttribute('datetime'), 'full')),
+                        wallTip: target.dataset.ovTip, currentTip: active.firstChild.textContent, stillOpen: active === document.querySelector('.ovtip.is-on'),
+                        sub: active.querySelector('.ovtip-sub')?.textContent, count: targets.length };
                 })()`);
                 assert.deepEqual(before.group, [[oldest, 'now'], [newest, 'now']], label + ' equal words are different instants');
                 assert.deepEqual(before.wallGroup, before.group, label + ' same bounds on the fallback wall');
@@ -135,16 +144,48 @@ const waitFor = async (p, expression) => {
                 assert.equal(before.deal, '34 new deals this hour', '#886 headline stays first');
                 assert.ok(after.sameZone && after.count >= 12, label + ' mounted tooltips refresh immediately');
                 assert.match(after.wallTip, /Dec(?:ember)? 19, 2026.*04:04.*GMT\+9/);
-                await waitFor(p, 'document.querySelector(".ovtip.is-on")?.textContent.includes("GMT+9")');
+                assert.equal(after.stillOpen, true, label + ' the already-open tooltip stays open');
+                assert.equal(after.fits, true, label + ' the updated tooltip remains visible inside the viewport');
+                assert.equal(after.currentTip, after.wallTip, label + ' the visible tooltip changes without reopening');
+                assert.equal(after.sub, 'design', label + ' tooltip context is preserved');
+                const fromStorage = await p.evaluate(`(() => {
+                    const active = document.querySelector('.ovtip.is-on');
+                    const oldValue = localStorage.getItem('ov_display');
+                    const newValue = JSON.stringify({ ...JSON.parse(oldValue), tz: 'UTC' });
+                    localStorage.setItem('ov_display', newValue);
+                    window.dispatchEvent(new StorageEvent('storage', { key: 'ov_display', oldValue, newValue, storageArea: localStorage }));
+                    return { stillOpen: active === document.querySelector('.ovtip.is-on'), text: active.firstChild.textContent };
+                })()`);
+                assert.equal(fromStorage.stillOpen, true);
+                assert.match(fromStorage.text, /19:04.*UTC/);
                 const labels = await p.evaluate(`(() => {
                     window.fixtureNow += 30000;
                     document.dispatchEvent(new Event('visibilitychange'));
                     return [...document.querySelectorAll('.ovfd-lives .ovfd-who time')].map(t => t.textContent);
                 })()`);
                 assert.deepEqual(labels, ['1 min ago', 'now'], label + ' the existing endpoints age separately');
+                // A settings change does not close or rerender the ordinary tooltip.
+                await p.evaluate("OVTip.show(document.querySelector('#ordinary-tip'))");
+                await waitFor(p, 'document.querySelector(".ovtip.is-on")?.firstChild?.textContent === "Ordinary action"');
+                const ordinary = await p.evaluate(`(() => {
+                    const active = document.querySelector('.ovtip.is-on'), first = active.firstChild, sub = active.lastChild;
+                    OpenVibeThemeLoader.display.set({ tz: 'Asia/Tokyo' }, { local: true });
+                    return active === document.querySelector('.ovtip.is-on') && first === active.firstChild && sub === active.lastChild;
+                })()`);
+                assert.equal(ordinary, true, label + ' an unrelated tooltip is left untouched');
+                await p.evaluate(`OVTip.show(document.querySelector('#wall [href="https://example.test/wall"] time'))`);
+                await waitFor(p, 'document.querySelector(".ovtip.is-on")?.firstChild?.textContent.includes("GMT+9")');
+                const unmounted = await p.evaluate(`(() => {
+                    const target = document.querySelector('#wall [href="https://example.test/wall"] time');
+                    const data = target.dataset.ovTip;
+                    target.remove();
+                    OpenVibeThemeLoader.display.set({ tz: 'UTC' }, { local: true });
+                    return { unchanged: data === target.dataset.ovTip, closed: !document.querySelector('.ovtip.is-on') };
+                })()`);
+                assert.deepEqual(unmounted, { unchanged: true, closed: true }, label + ' no stale overlay over an unmounted time');
                 assert.deepEqual(p.state.errors.filter(e => e.source === 'exception'), [], label + ' no browser exceptions');
                 console.log(`feed-time-chrome: ${label}, grouped instants, wall, activity, releases, history, UTC → Tokyo tooltip, no overflow`);
-            } finally { await p.close(); }
+            } finally { await p.close(); await context.dispose(); }
         }
     } finally {
         await browser?.close();

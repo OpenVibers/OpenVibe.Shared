@@ -1796,6 +1796,8 @@
             if (time.textContent !== label) time.textContent = label;
             if (tips) setTimeTip(time, ms);
         }
+        // Keep the one visible timestamp tooltip current; other tooltips are independent.
+        root.OVTip?.refresh?.('time.ovh-ago[datetime]');
         if (times.length) scheduleTimes();
     }
     function timeEl(iso, { relative = false, site, className } = {}) {
