@@ -9,7 +9,8 @@ const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '
 // robots.txt (seo.js) all say the same words — and the token estimate both carry, so they always agree.
 const SIGNAL = 'search=yes, ai-input=yes, ai-train=yes';
 const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
-const afterFrontmatter = (body) => String(body).replace(/^---\n[\s\S]*?\n---\n/, '');
+// The body both token counts measure: frontmatter plus the blank separator line after it excluded.
+const afterFrontmatter = (body) => String(body).replace(/^---\n[\s\S]*?\n---\n\n?/, '');
 
 function twinUrl(value) {
     const url = new URL(value, 'https://agent.invalid');
