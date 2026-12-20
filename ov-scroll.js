@@ -174,7 +174,14 @@
             let ro = null;
             if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(update); ro.observe(el); }
             let mo = null;
-            if (typeof MutationObserver === 'function') { mo = new MutationObserver(update); mo.observe(el, { childList: true }); }
+            if (typeof MutationObserver === 'function') {
+                mo = new MutationObserver(() => {
+                    if (rail && rail.parentNode !== el) el.insertBefore(rail, el.firstChild);
+                    if (endBtn && endBtn.parentNode !== el) el.appendChild(endBtn);
+                    update();
+                });
+                mo.observe(el, { childList: true });
+            }
             part.update();
             const handle = {
                 el, mode: opts.mode, update,
