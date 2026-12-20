@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.478.0 — 2026-12-20
+
+- ov-home: sticky feed bars stay above card LIVE badges (polish F2) (#924)
+- legal: link AI at work from How OpenVibe works (network only) (#909)
+
+## 4.477.0 — 2026-12-20
+
+- menu live chip: short Live count with eye glyph (polish L8) (#926)
+
 ## 4.476.0 — 2026-12-19
 
 - seo-types: page share text with the network agents front door (#896)
