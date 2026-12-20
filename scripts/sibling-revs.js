@@ -12,7 +12,7 @@ const ROOT = path.join(__dirname, '..');
 // 4.137.0: every file the navbar loads from beside itself, not ten of them. search.js, dock.js, presence.js and the rest
 // went out without ?v=, so a release reached phones up to a day late (max-age=300, stale-while-revalidate=86400): the
 // owner still saw the old menu hours after the new one shipped (11-07).
-const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
+const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
     'search.js', 'dock.js', 'presence.js', 'panels.js', 'surfaces.js', 'notification-ui.js', 'history.js', 'bottom.js', 'appbar.js', 'release-watch.js', 'ov-icons.js', 'sso-client.js', 'overlay.js', 'ov-home.js', 'nav-slots.js',
     // 4.173.0: the wallet sheet (4.170.0) went out without ?v=, so a fix to it reached phones up to a day late.
     'ov-wallet.js', 'ov-wallet.css',
@@ -99,6 +99,7 @@ const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'the
     'ov-metrics.js': { name: 'CSS_REV', files: ['ov-metrics.css'] },
     'ov-picker.js': { name: 'CSS_REV', files: ['ov-picker.css'] },
     'ov-related.js': { name: 'CSS_REV', files: ['ov-related.css'] },
+    'ov-termcard.js': { name: 'CSS_REV', files: ['ov-termcard.css'] },
     'ov-run.js': { name: 'CSS_REV', files: ['ov-run.css'] },
     'ov-save.js': { name: 'CSS_REV', files: ['ov-save.css'] },
     'ov-scroll.js': { name: 'CSS_REV', files: ['ov-scroll.css'] },
