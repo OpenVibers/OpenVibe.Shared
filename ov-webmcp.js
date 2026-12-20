@@ -41,27 +41,33 @@
         },
     ];
 
+    // Publication belongs to the browser context; auth, origin and callbacks belong to each mount.
+    const registries = new WeakMap();
     function createBridge(modelContext, { auth = null, origin = null } = {}) {
         const supported = !!(modelContext && (typeof modelContext.provideContext === 'function' || typeof modelContext.registerTool === 'function'));
         // The bridge's canonical tool set, by name. provideContext replaces the whole context, so every
         // publish re-provides the full set; registerTool adds one by one. Only tools the browser accepted
         // are in here — tools() never lists a registration the browser rejected or replaced away.
-        const byName = new Map();
+        let registry = supported && registries.get(modelContext);
+        if (!registry) {
+            registry = { byName: new Map(), controllers: new Map(), queue: Promise.resolve() };
+            if (supported) registries.set(modelContext, registry);
+        }
+        const { byName, controllers } = registry;
         const hostOrigin = origin || (root && root.location && root.location.origin) || null;
 
         // Publishes are serialized: overlapping mounts must land in call order, each re-providing the
         // canonical set as of its own turn — never two in flight racing to replace the context.
-        let publishChain = Promise.resolve();
         function publish(newTools) {
             if (!supported || !newTools.length) return Promise.resolve(false);
-            const run = publishChain.then(() => publishNow(newTools));
-            publishChain = run.then(() => {}, () => {});
+            const run = registry.queue.then(() => publishNow(newTools));
+            registry.queue = run.then(() => {}, () => {});
             return run;
         }
 
         async function publishNow(newTools) {
-            const merged = new Map(byName);
-            for (const tool of newTools) merged.set(tool.name, tool);
+            const updates = new Map(newTools.map(tool => [tool.name, tool])); // last definition wins
+            const merged = new Map([...byName, ...updates]);
             if (typeof modelContext.provideContext === 'function') {
                 try {
                     await modelContext.provideContext({ tools: [...merged.values()] });
@@ -73,16 +79,22 @@
                 return true;
             }
             let allOk = true;
-            for (const tool of newTools) {
+            for (const [name, tool] of updates) {
                 try {
-                    // A remount replaces the named handler: unregister the old registration first
-                    // where the additive API offers it, so the browser never keeps the stale tool.
-                    if (byName.has(tool.name) && typeof modelContext.unregisterTool === 'function') {
-                        await modelContext.unregisterTool(tool.name);
-                        byName.delete(tool.name);
+                    // Remove only registrations we own. Legacy browsers take a name; modern
+                    // Chrome binds removal to the registering caller's signal.
+                    const legacy = typeof modelContext.unregisterTool === 'function';
+                    if (byName.has(name) && (legacy || controllers.has(name))) {
+                        if (legacy) await modelContext.unregisterTool(name);
+                        else controllers.get(name).abort();
+                        byName.delete(name);
+                        controllers.delete(name);
                     }
-                    await modelContext.registerTool(tool);
-                    byName.set(tool.name, tool);
+                    const controller = !legacy && typeof AbortController === 'function' ? new AbortController() : null;
+                    if (controller) await modelContext.registerTool(tool, { signal: controller.signal });
+                    else await modelContext.registerTool(tool);
+                    if (controller) controllers.set(name, controller);
+                    byName.set(name, tool);
                 } catch {
                     allOk = false;
                 }

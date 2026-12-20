@@ -176,6 +176,71 @@ const { createBridge } = require('../ov-webmcp');
         assert.deepStrictEqual(b.tools(), ['swap'], 'the name is listed once');
     }
 
+    // Exercise the exported page entry point, not just repeated calls on a retained bridge.
+    // The fixture's browser registry is independent of tools(), so false success is observable.
+    const page = { document: {}, URL, AbortController };
+    require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../ov-webmcp'), 'utf8'), page);
+    const publicMount = page.OpenVibeWebMCP.mount;
+    const proxy = (name, value) => ({ name, execute: async () => value });
+    for (const mode of ['replace', 'unregister', 'signal']) {
+        const live = new Map();
+        let started, release;
+        const entered = new Promise(resolve => { started = resolve; });
+        const gate = new Promise(resolve => { release = resolve; });
+        let calls = 0;
+        const enter = async () => {
+            if (++calls === 1) { started(); await gate; }
+        };
+        const ctx = mode === 'replace' ? {
+            async provideContext({ tools }) {
+                await enter();
+                if (tools.some(t => t.name === 'bad')) throw Error('not accepted');
+                live.clear();
+                for (const t of tools) live.set(t.name, t);
+            },
+        } : {
+            async registerTool(t, options) {
+                await enter();
+                if (t.name === 'bad' || live.has(t.name)) throw Error('not accepted');
+                live.set(t.name, t);
+                if (mode === 'signal' && options?.signal)
+                    options.signal.addEventListener('abort', () => live.delete(t.name), { once: true });
+            },
+            ...(mode === 'unregister' && { unregisterTool(name) { live.delete(name); } }),
+        };
+        page.document.modelContext = ctx;
+        // Overlap and sequential callers must agree on one published pack set.
+        const a = publicMount({ search: () => 'found' });
+        await entered;
+        const b = publicMount({ auth: () => true, proxyTools: [proxy('swap', 'first')] });
+        await Promise.resolve();
+        assert.equal(calls, 1, mode + ': publication is serialized');
+        release();
+        assert.deepEqual(await Promise.all([a, b]), [true, true]);
+        assert.equal(await live.get('site.search').execute({}), 'found');
+        assert.equal(await live.get('swap').execute({}), 'first');
+
+        // Last name wins within a pack and across mounts; auth and origin belong to each mount.
+        assert.equal(await publicMount({ markdown: url => url, origin: 'https://site.example',
+            auth: () => false, proxyTools: [proxy('swap', 'second'), proxy('swap', 'last')] }), true);
+        await assert.rejects(live.get('swap').execute({}), /page-auth-required/);
+        assert.equal(await live.get('site.markdown').execute({ url: 'https://site.example/help' }), 'https://site.example/help');
+        await assert.rejects(live.get('site.markdown').execute({ url: 'https://other.example/help' }), /this host/);
+        assert.equal(await publicMount({ auth: () => true, proxyTools: [proxy('swap', 'third'), proxy('swap', 'fourth')] }), true);
+        assert.equal(await live.get('swap').execute({}), 'fourth');
+        assert.deepEqual([...live.keys()].sort(), ['site.markdown', 'site.search', 'swap']);
+
+        // A rejecting whole-set API keeps the last successful publication; additive APIs retain
+        // accepted siblings. A later good mount must start from what the browser actually kept.
+        assert.equal(await publicMount({ auth: () => true, proxyTools: [proxy('bad', 1), proxy('good', 2)] }), false);
+        assert.equal(live.has('bad'), false);
+        assert.equal(live.has('good'), mode !== 'replace');
+        assert.equal(await publicMount({ auth: () => true, proxyTools: [proxy('later', 3)] }), true);
+        assert.equal(await live.get('swap').execute({}), 'fourth');
+        assert.equal(await live.get('later').execute({}), 3);
+        assert.equal(live.has('good'), mode !== 'replace');
+    }
+
     console.log('ov-webmcp: unsupported browsers untouched, site reads register, writes need page auth (refused caller verified)');
     console.log('all passed');
 })().catch((err) => { console.error(err); process.exit(1); });
