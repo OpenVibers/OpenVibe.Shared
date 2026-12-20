@@ -21,36 +21,50 @@ const SCHEMA = 'https://schemas.agentskills.io/discovery/0.2.0/schema.json';
 // trailing or consecutive hyphens), at most 64 characters.
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-// Resolve relative references against the draft's discovery index path. Without a publisher URL
-// the placeholder is only for path resolution; its keys cannot alias an actual absolute URL.
+// Resolve relative references against the draft's discovery index path. The placeholder is only
+// for path resolution and is never treated as an actual publisher origin.
 const DEFAULT_INDEX_URL = 'https://agent-skills.invalid/.well-known/agent-skills/index.json';
+
+// The URL constructor accepts some malformed encodings which fail at the HTTP route.
+const BAD_ESCAPE = /%(?![\da-f]{2})/i;
+const PATH_ESCAPE = /%([\da-f]{2})/gi;
+const UNRESERVED = /^[\w.~-]$/;
 
 function absoluteHttpsUrl(value) {
     // Require explicit authority because the URL parser may promote a path segment to the hostname.
     // Userinfo is not fetchable and should not be published in an index.
-    if (typeof value !== 'string' || /[\s\\]/.test(value) || !/^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value)) return null;
+    if (typeof value !== 'string' || /[\s\\]/.test(value) || BAD_ESCAPE.test(value)
+        || !/^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value)) return null;
     try {
         const url = new URL(value);
+        decodeURIComponent(url.pathname); // Validate UTF-8, without decoding path delimiters.
         return url.hostname ? url : null;
     } catch {
         return null;
     }
 }
 
-/** Fetch key for relative, root-relative, or absolute HTTPS URLs; null for unpublishable URLs. */
-function skillUrlKey(value, indexUrl) {
-    if (!value || /[\s\\]/.test(value) || value.startsWith('//')) return null;
+/** Fetch identity for a relative, root-relative, or absolute HTTPS URL. */
+function skillUrl(value, indexUrl) {
+    if (!value || /[\s\\]/.test(value) || BAD_ESCAPE.test(value) || value.startsWith('//')) return null;
     const absolute = /^[a-z][a-z0-9+.-]*:/i.test(value);
     let resolved;
     try {
         resolved = absolute ? absoluteHttpsUrl(value) : new URL(value, indexUrl || DEFAULT_INDEX_URL);
+        if (!resolved) return null;
+        if (!absolute) decodeURIComponent(resolved.pathname);
     } catch {
         return null;
     }
-    if (!resolved) return null;
-    // A fragment never goes to the artifact server. Preserve the query, path case and non-default port.
+    // Canonicalize RFC 3986 unreserved path octets and hex case. Keep encoded delimiters,
+    // case-sensitive path letters, non-default ports and the exact query; fragments are not sent.
+    resolved.pathname = resolved.pathname.replace(PATH_ESCAPE, (encoded, digits) => {
+        const char = String.fromCharCode(parseInt(digits, 16));
+        return UNRESERVED.test(char) ? char : encoded.toUpperCase();
+    });
     resolved.hash = '';
-    return absolute || indexUrl ? resolved.href : `relative:${resolved.href}`;
+    const resource = resolved.href.slice(resolved.origin.length);
+    return { key: absolute || indexUrl ? resolved.href : 'relative:' + resource, resource, absolute };
 }
 
 function sha256Hex(bytes) {
@@ -64,8 +78,8 @@ function cleanSkill(skill, indexUrl) {
     const description = String(skill.description || '').trim();
     if (!description || description.length > 1024) throw new TypeError(`agent-skills: invalid description for ${name}`);
     const url = String(skill.url || '').trim();
-    const urlKey = skillUrlKey(url, indexUrl);
-    if (!urlKey) throw new TypeError(`agent-skills: invalid url for ${name}`);
+    const identity = skillUrl(url, indexUrl);
+    if (!identity) throw new TypeError(`agent-skills: invalid url for ${name}`);
     const type = skill.type === undefined ? 'skill-md' : String(skill.type);
     if (type !== 'skill-md' && type !== 'archive') throw new TypeError(`agent-skills: invalid type for ${name}`);
     const body = skill.body;
@@ -73,13 +87,13 @@ function cleanSkill(skill, indexUrl) {
         throw new TypeError(`agent-skills: skill ${name} needs its exact bytes (body) to hash`);
     }
     // The draft's required field is `digest`, tagged with its algorithm: sha256:<hex digest of the exact bytes>.
-    return { urlKey, entry: { name, type, description, url, digest: `sha256:${sha256Hex(body)}` } };
+    return { identity, entry: { name, type, description, url, digest: `sha256:${sha256Hex(body)}` } };
 }
 
 /**
  * The discovery index for a site's published skills, sorted by name.
- * Set indexUrl to the published HTTPS index location to detect aliases spanning a
- * relative and an absolute URL on the same site; the original URL strings are retained.
+ * Supply indexUrl to disambiguate a relative and absolute URL with the same resource path
+ * and different bytes. The original URL strings are retained.
  */
 function skillsIndex(skills, { indexUrl } = {}) {
     if (!Array.isArray(skills) || !skills.length) throw new TypeError('agent-skills: at least one skill is required');
@@ -88,14 +102,28 @@ function skillsIndex(skills, { indexUrl } = {}) {
     const clean = skills.map((skill) => cleanSkill(skill, base)).sort((a, b) => a.entry.name.localeCompare(b.entry.name));
     const seen = new Set();
     const byUrl = new Map();
-    for (const { entry: s, urlKey } of clean) {
+    for (const { entry: s, identity: { key } } of clean) {
         if (seen.has(s.name)) throw new TypeError(`agent-skills: duplicate skill ${s.name}`);
         seen.add(s.name);
         // One URL, one byte content: two names publishing different bytes for the same address would
         // make an index no single download can satisfy.
-        const prior = byUrl.get(urlKey);
+        const prior = byUrl.get(key);
         if (prior && prior.digest !== s.digest) throw new TypeError(`agent-skills: conflicting content for ${s.url} (${prior.name} and ${s.name})`);
-        byUrl.set(urlKey, s);
+        byUrl.set(key, s);
+    }
+    if (!base) {
+        // With no publisher origin, a relative resource can alias any absolute URL on that
+        // resource path. Permit mixed sources and same-byte aliases; require a base if content
+        // would depend on which origin serves the index.
+        const relative = new Map(clean.filter(({ identity }) => !identity.absolute)
+            .map(({ identity, entry }) => [identity.resource, entry]));
+        for (const { identity, entry } of clean) {
+            const prior = identity.absolute && relative.get(identity.resource);
+            if (prior && prior.digest !== entry.digest) {
+                throw new TypeError('agent-skills: conflicting content for ' + entry.url
+                    + ' (' + prior.name + ' and ' + entry.name + '); provide indexUrl to resolve relative URLs');
+            }
+        }
     }
     return { $schema: SCHEMA, skills: clean.map(({ entry }) => entry) };
 }

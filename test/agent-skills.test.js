@@ -93,6 +93,11 @@ assert.doesNotThrow(() => skillsIndex([
         { name: 'two', url: right, description: 'd', body: rightBody },
     ];
     const aliases = [
+        ['/example/%78.md', '/example/x.md'],
+        ['/example/%7e%2D%2e%5fA.md', '/example/~-._A.md'],
+        ['/caf%c3%a9.md', '/café.md'],
+        ['/dir%2fitem.md', '/dir%2Fitem.md'],
+        ['https://example.com/%53KILL.md', 'HTTPS://EXAMPLE.com:443/SKILL.md#read'],
         ['draft/../skill/SKILL.md#a', './skill/SKILL.md#b'],
         ['skill/SKILL.md', '/.well-known/agent-skills/skill/SKILL.md'],
         ['/draft/../shared.md?format=md#a', '/shared.md?format=md#b'],
@@ -112,7 +117,21 @@ assert.doesNotThrow(() => skillsIndex([
     );
     assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://example.com/x.md', 'first'), options));
     assert.throws(() => skillsIndex(pair('/x.md', '/y.md'), { indexUrl: 'https://:443/index.json' }), /invalid index url/);
-    assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://agent-skills.invalid/x.md')), 'the placeholder origin is internal only');
+    assert.throws(() => skillsIndex(pair('/x.md', 'https://example.com/%78.md'), options), /conflicting content/);
+    assert.throws(() => skillsIndex(pair('/x.md', 'https://example.com/%78.md')), /conflicting content.*provide indexUrl/);
+    assert.throws(() => skillsIndex(pair('https://example.com/x.md', './%78.md'), {
+        indexUrl: 'https://example.com/index.json',
+    }), /conflicting content/);
+    assert.throws(() => skillsIndex(pair('skill/SKILL.md', 'https://example.com/.well-known/agent-skills/skill/SKILL.md')),
+        /provide indexUrl/, 'default index directory detects an ambiguous relative alias');
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://example.com/%78.md', 'first')));
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://agent-skills.invalid/x.md'), options), 'the placeholder origin is internal only');
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://other.example/y.md')), 'mixed unambiguous paths need no base');
+    assert.doesNotThrow(() => skillsIndex(pair('/path%2Fx.md', '/path/x.md')), 'encoded delimiters remain distinct');
+    assert.doesNotThrow(() => skillsIndex(pair('/%2578.md', '/%78.md')), 'encoded percent is not decoded twice');
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md?a=%78', '/x.md?a=x')), 'the query stays opaque');
+    assert.doesNotThrow(() => skillsIndex(pair('/x.md?', '/x.md')), 'an explicitly empty query stays distinct');
+    assert.throws(() => skillsIndex(pair('/x.md', '/y.md'), { indexUrl: 'https://example.com/%xy/index.json' }), /invalid index url/);
     assert.doesNotThrow(() => skillsIndex(pair('/x.md', 'https://other.example/x.md'), options));
     assert.doesNotThrow(() => skillsIndex(pair('/x.md?a=1', '/x.md?a=2')));
     assert.doesNotThrow(() => skillsIndex(pair('/x.md', '/X.md')));
@@ -129,6 +148,11 @@ assert.doesNotThrow(() => skillsIndex([
         'https://[2001:db8::1/x.md',
         'https://@/x.md',
         'https://user:pass@example.com/x.md',
+        '/bad%zz/SKILL.md',
+        'short%2',
+        'https://example.com/suffix%',
+        '/bad%FF/SKILL.md',
+        '/artifact.md?edition=%z9',
         String.raw`/\\example.com/x.md`,
     ];
     const accepted = malformed.filter((url) => {
