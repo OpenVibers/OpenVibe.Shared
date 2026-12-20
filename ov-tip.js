@@ -12,6 +12,7 @@
  * text). Moving from one to the next within a moment shows the next at once. Calm fades; Off does not move.
  *
  *   OVTip.show(el)   OVTip.hide()
+ *   OVTip.refresh(selector) updates only an already-open matching tooltip, without another hover.
  */
 (function (root) {
     'use strict';
@@ -59,13 +60,26 @@
         style();
         if (!tip) { tip = document.createElement('div'); tip.className = 'ovtip'; tip.setAttribute('aria-hidden', 'true'); document.body.appendChild(tip); }
         tip.classList.remove('is-on');
-        tip.textContent = text;
-        const sub = el.getAttribute('data-ov-tip-sub');
-        if (sub) { const s = document.createElement('span'); s.className = 'ovtip-sub'; s.textContent = sub; tip.appendChild(s); }
+        content(text, el.getAttribute('data-ov-tip-sub'));
         on = el;
         place(el);
         // The next frame, so the card is seen to grow out of what it names.
         (root.requestAnimationFrame || setTimeout)(() => { if (on === el && tip) tip.classList.add('is-on'); });
+    }
+
+    function content(text, sub) {
+        tip.textContent = text;
+        if (sub) { const s = document.createElement('span'); s.className = 'ovtip-sub'; s.textContent = sub; tip.appendChild(s); }
+    }
+
+    function refresh(selector) {
+        if (!on || !tip || !on.matches(selector)) return;
+        const text = on.getAttribute('data-ov-tip');
+        if (!on.isConnected || !text || on.getAttribute('aria-expanded') === 'true') return hide();
+        const sub = on.getAttribute('data-ov-tip-sub') || '';
+        if (tip.firstChild?.nodeValue === text && (tip.querySelector('.ovtip-sub')?.textContent || '') === sub) return;
+        content(text, sub);
+        place(on);
     }
 
     function hide() {
@@ -91,7 +105,7 @@
     root.addEventListener('scroll', hide, { passive: true, capture: true });
     root.addEventListener('resize', hide, { passive: true });
 
-    root.OVTip = { show, hide };
+    root.OVTip = { show, hide, refresh };
     // Fetched by the first pointer over the bar: what that pointer is resting on gets its tooltip.
     try { const now = document.querySelector('[data-ov-tip]:hover'); if (now) timer = setTimeout(() => show(now), 240); } catch { /* an old engine without :hover here */ }
 }(typeof window !== 'undefined' ? window : globalThis));

@@ -28,7 +28,17 @@ const { linkHeaderTags } = require('./agent-layer');
 const seoActions = require('./seo-actions');
 
 const ORG_ID = 'https://openvibe.network/#org';
+const AGENTS_FRONT_DOOR = 'https://openvibe.network/agents';
 const OURS = /^https:\/\/([a-z0-9-]+\.)*(openvibe\.[a-z]+|openre\.stream|open\.shoes)(\/|$)/i;
+// Parse an absolute URL once: only a valid HTTPS OpenVibe-site canonical is accepted, normalized the way
+// the URL parser writes it (root query kept, default port dropped, spaces encoded).
+function canonicalHref(raw) {
+    if (!raw) return null;
+    let u;
+    try { u = new URL(String(raw)); } catch { return null; }
+    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    return OURS.test(u.href) ? u.href : null;
+}
 
 let catalog = null;
 const siteOf = (id) => {
@@ -158,7 +168,7 @@ function problems(p, type) {
         const internal = p.answer.match(INTERNAL);
         if (internal) out.push(`answer has an internal word: "${internal[0]}"`);
     }
-    if (!OURS.test(p.url || '')) out.push(`canonical ${p.url || '(none)'} is not an absolute https address on an OpenVibe site`);
+    if (!canonicalHref(p.url)) out.push(`canonical ${p.url || '(none)'} is not an absolute https address on an OpenVibe site`);
     for (const need of type.needs) if (get(p, need) == null || get(p, need) === '') out.push(`${p.type} needs ${need}`);
     for (const f of p.facts || []) if (!f || !f.at || !iso(f.at)) out.push(`fact "${f && f.label}" has no date`);
     return out;
@@ -174,6 +184,10 @@ function describe(input = {}) {
     let url = input.url;
     if (!url && siteUrl) url = new URL(input.path || '/', siteUrl + '/').href;
     const p = { ...input, media: input.media || {}, siteUrl, siteName, url, answer: input.answer ? String(input.answer).replace(/\s+/g, ' ').trim() : '' };
+    // Only a valid absolute HTTPS canonical on one of our sites is shareable — the same rule as the canonical check.
+    // Parse it once and use that normalized URL in both share fields, so copied links never carry raw spaces.
+    const shareUrl = canonicalHref(p.url);
+    const shareable = !!shareUrl;
     const jsonLd = type.ld(p).filter(Boolean);
     const facts = (p.facts || []).filter((f) => f && f.label != null && f.value != null);
     let origin = '';
@@ -191,12 +205,15 @@ function describe(input = {}) {
     const sitemap = url ? clean({ loc: url, lastmod,
         videos: type.video && p.image && (p.media.content || p.media.embed || url) ? [clean({ thumbnail_loc: p.image, title: p.title, description: p.answer,
             content_loc: p.media.content, player_loc: p.media.embed || url, duration: p.media.duration, publication_date: lastmod, uploader: p.author && p.author.name, live: p.type === 'live' ? true : undefined })] : undefined }) : null;
+    const shareText = shareable ? `${p.answer || p.title || shareUrl} ${shareUrl} · agents & developers: ${AGENTS_FRONT_DOOR}`.trim() : '';
     return {
         type: p.type, url, title: p.title, answer: p.answer, jsonLd, head,
         linkHeader: links ? links.header : '', linkTags: links ? links.head : '',
         sitemap, actions: resolvedActions.actions,
         feedItem: url ? clean({ title: p.title, link: url, description: p.answer, published: iso(p.published) || lastmod, updated: iso(p.updated), author: p.author && p.author.name }) : null,
         llms: url ? { title: p.title, url, note: p.answer } : null,
+        share: shareable ? { text: shareText, url: shareUrl, agents: AGENTS_FRONT_DOOR } : null,
+        shareText,
         facts: facts.map((f) => ({ label: String(f.label), value: f.value, at: iso(f.at) })),
         problems: [...problems(p, type), ...resolvedActions.problems],
     };

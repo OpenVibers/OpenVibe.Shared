@@ -26,6 +26,33 @@ assert.ok(xml.includes('<video:live>yes</video:live>') && xml.includes('<video:u
 assert.equal(live.feedItem.link, 'https://openvibe.live/@alex');
 assert.deepEqual(live.llms, { title: 'Alex is live: building a robot', url: 'https://openvibe.live/@alex', note: 'Alex is live now, building a small robot and taking questions in chat.' });
 assert.deepEqual(live.facts, [{ label: 'Watching now', value: 12, at: '2026-12-17T07:30:00.000Z' }]);
+assert.ok(live.share && live.share.url === live.url && live.share.agents === 'https://openvibe.network/agents');
+assert.ok(live.share.text.includes(live.answer) && live.share.text.includes(live.url) && live.share.text.includes('https://openvibe.network/agents'), 'share text carries the answer, canonical URL and the network front door');
+assert.equal(live.shareText, live.share.text);
+const untitled = describe({ type: 'item', site: 'live', path: '/x', answer: '', title: 'A page without an answer' });
+assert.ok(untitled.share && untitled.share.text.includes(untitled.title) && untitled.share.text.includes('https://openvibe.network/agents'), 'share text falls back to the title');
+
+// The canonical is parsed once and normalized in both share fields: root URLs with a query or explicit
+// default port are valid, spaces are encoded and copied links stay intact.
+const portRoot = describe({ type: 'item', site: 'live', url: 'https://openvibe.live:443', title: 'Root page', answer: 'One clear sentence explains this page to a reader.' });
+assert.ok(!portRoot.problems.some((p) => p.startsWith('canonical ')), 'explicit default port is a valid canonical');
+assert.equal(portRoot.share.url, 'https://openvibe.live/');
+assert.ok(portRoot.share.text.includes('https://openvibe.live/'));
+const queryRoot = describe({ type: 'item', site: 'live', url: 'https://openvibe.live?q=open vibe', title: 'Root query', answer: 'One clear sentence explains this page to a reader.' });
+assert.ok(!queryRoot.problems.some((p) => p.startsWith('canonical ')), 'root URL with a query is a valid canonical');
+assert.equal(queryRoot.share.url, 'https://openvibe.live/?q=open%20vibe', 'normalized URL');
+assert.ok(queryRoot.share.text.includes(queryRoot.share.url), 'both share fields carry the same normalized URL');
+assert.ok(!queryRoot.share.text.includes('open vibe'), 'no raw space in shared link');
+const spacedPath = describe({ type: 'item', site: 'live', url: 'https://openvibe.live/a b', title: 'Spaced path', answer: 'One clear sentence explains this page to a reader.' });
+assert.equal(spacedPath.share.url, 'https://openvibe.live/a%20b');
+assert.ok(spacedPath.share.text.includes('https://openvibe.live/a%20b'));
+
+// Share only a valid absolute HTTPS canonical on our sites: off-network, http and relative URLs stay out of share fields.
+for (const url of ['http://example.com/x', 'https://example.com/x', '/relative', '//example.com/x', '']) {
+    const d = describe({ type: 'item', site: 'live', url: url || '/relative', title: 'A page title', answer: 'One clear sentence explains this page to a reader.' });
+    assert.equal(d.share, null, `no share link for ${url || '(empty)'}`);
+    assert.equal(d.shareText, '', `no share text for ${url || '(empty)'}`);
+}
 
 // The rules: each type's needs, the answer's length and plainness, internal words, our own canonical, dated facts.
 const bad = describe({ type: 'live', url: 'http://example.com/x', title: 'X',
@@ -48,6 +75,7 @@ const failures = TYPES.map((type) => {
     if (d.problems.length) wrong.push(`problems ${JSON.stringify(d.problems)}`);
     if (!(d.jsonLd.length >= 1 && d.jsonLd.every((x) => x['@context'] === 'https://schema.org'))) wrong.push('no JSON-LD');
     if (!(d.head.includes('application/ld+json') && d.head.includes('rel="canonical"'))) wrong.push('head incomplete');
+    if (!(d.share && d.share.text.includes(d.url) && d.share.text.includes('https://openvibe.network/agents'))) wrong.push('share text incomplete');
     return wrong.length ? `${type}: ${wrong.join('; ')}` : null;
 }).filter(Boolean);
 assert.deepEqual(failures, [], 'every type renders cleanly');

@@ -28,7 +28,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'ov-home.css': 'aa0370187653' };
+    const CSS_REV = { 'ov-home.css': '47c7f2f240bf' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -68,10 +68,15 @@
     // picture drew a broken image of the page itself, 11-09).
     const safe = (u) => { if (u == null || String(u).trim() === '') return null; try { const x = new URL(String(u), location.href); return x.protocol === 'https:' || x.origin === location.origin ? x.href : null; } catch { return null; } };
     const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-    const ago = (iso) => {
-        // A time without a zone is UTC (see search.js utcOf).
-        const v = String(iso || ''); const t = Date.parse(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(v) ? `${v.replace(' ', 'T')}Z` : v); if (!t) return '';
-        const s = Math.max(1, Math.round((Date.now() - t) / 1000));
+    const timestamp = (iso) => {
+        if (typeof iso === 'number') return new Date(iso).getTime();
+        if (typeof iso !== 'string') return NaN;
+        // Older history and wall APIs send UTC without a zone (see search.js utcOf).
+        const v = String(iso || '').trim();
+        return Date.parse(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(v) ? `${v.replace(' ', 'T')}Z` : v);
+    };
+    const ago = (t, now) => {
+        const s = Math.max(1, Math.round((now - t) / 1000));
         if (s < 60) return 'now'; if (s < 3600) return `${Math.round(s / 60)} min ago`; if (s < 86400) return `${Math.round(s / 3600)} h ago`;
         const d = Math.round(s / 86400); return d === 1 ? 'yesterday' : `${d} days ago`;
     };
@@ -639,9 +644,8 @@
                 const top = h('span', 'ovh-htop');
                 const name = h('b', '', x.title); name.title = x.title;
                 const whenBox = h('small', 'ovh-when');
-                const when = h('span', ''); { const te = timeEl(x.at, ago); if (te) when.append(te); }
-                if (x.at) { when.dataset.at = x.at; when.dataset.pre = ''; }   // search.js keeps the times current
-                whenBox.append(when);
+                const time = timeEl(x.at, { relative: true, site: x.site });
+                if (time) whenBox.append(time);
                 top.append(name, whenBox);
                 const meta = h('small', 'ovh-hmeta');
                 if (live) meta.append(h('span', 'ovh-live', 'LIVE'));
@@ -739,9 +743,11 @@
                 const meta = h('small');
                 if (live) meta.append(h('span', 'ovh-live', 'LIVE'));
                 const pre = String(x.metaPre || '').replace(/^Live now(?: · )?/, '');
-                const when = h('span', '', [pre, ago(x.at)].filter(Boolean).join(' · ') || x.meta || '');
-                if (x.at) { when.dataset.at = x.at; when.dataset.pre = pre; }   // search.js keeps the times current
-                meta.append(when);
+                const time = timeEl(x.at, { relative: true, site: x.site });
+                const detail = h('span');
+                if (time) joinMeta(detail, [pre, time]);
+                else detail.textContent = pre || x.meta || '';
+                meta.append(detail);
                 c.append(ic, h('b', '', x.title), meta);
                 rail.append(c);
             });
@@ -1675,8 +1681,13 @@
             // nothing new").
             if (!items.length && !append) { el.hidden = true; more.hidden = true; return; }
             el.hidden = false;
-            // Went live, back to back: one row of names.
-            let lives = null;
+            // Went live, back to back: one row of names with the bounds of the run.
+            let lives = null, liveMeta, newest, oldest;
+            const finishLives = () => {
+                if (!lives) return;
+                joinMeta(liveMeta, timeRange(oldest, newest, { relative: true, site: 'OpenVibe.Live' }));
+                lives = null;
+            };
             items.forEach((x) => {
                 const m = LIVE_RE.exec(x.title.trim());
                 if (m) {
@@ -1684,22 +1695,29 @@
                         const row = h('div', 'ovh-entry');
                         const ic = h('span', 'ovh-ic'); ic.append(siteIcon('live', 26));
                         const txt = h('span', 'ovh-entry-txt'); txt.append(h('b', '', 'Went live recently'));
-                        lives = h('span', 'ovh-lives'); { const sm = h('small', ''); const te = timeEl(x.occurred_at || x.at, ago); if (te) sm.append(te); txt.append(lives, sm); }
+                        lives = h('span', 'ovh-lives'); liveMeta = h('small'); txt.append(lives, liveMeta);
+                        newest = oldest = undefined;
                         row.append(ic, txt); list.append(row);
                     }
-                    if (lives.childNodes.length < 8) { const a = h('a', '', m[1]); a.href = safe(x.url); a.title = m[2] || ''; lives.append(a); }
+                    if (lives.childNodes.length < 8) {
+                        const a = h('a', '', m[1]); a.href = safe(x.url); a.title = m[2] || ''; lives.append(a);
+                        const t = timestamp(x.occurred_at || x.at);
+                        if (Number.isFinite(t)) { newest ??= t; oldest = t; }
+                    }
                     return;
                 }
-                lives = null;
+                finishLives();
                 const a = h('a', 'ovh-entry'); a.href = safe(x.url);
                 const svc = String((x.ref && x.ref.service) || x.service || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30);
                 const ic = h('span', 'ovh-ic'); ic.append(siteIcon(svc || 'ov', 26));
                 const txt = h('span', 'ovh-entry-txt');
                 txt.append(h('b', '', x.title.slice(0, 220)));
-                const meta = [ago(x.occurred_at || x.at), x.via ? `via ${String(x.via).slice(0, 40)}` : '', x.origin === 'ai' ? 'made by AI' : ''].filter(Boolean).join(' · ');
-                if (meta) txt.append(h('small', '', meta));
+                const meta = h('small');
+                joinMeta(meta, [timeEl(x.occurred_at || x.at, { relative: true, site: svc }), x.via ? `via ${String(x.via).slice(0, 40)}` : '', x.origin === 'ai' ? 'made by AI' : '']);
+                if (meta.hasChildNodes()) txt.append(meta);
                 a.append(ic, txt); list.append(a);
             });
+            finishLives();
             next = j && j.next_cursor ? j.next_cursor : null;
             more.hidden = !next;
             if (typeof o.mountIcons === 'function') { try { o.mountIcons(el); } catch { /* */ } }
@@ -1753,41 +1771,62 @@
         const L = root.OpenVibeThemeLoader;
         if (L && L.time && typeof L.time.format === 'function') return L.time.format(v, kind);
         const d = new Date(typeof v === 'string' ? Date.parse(v) : v); if (!Number.isFinite(d.getTime())) return '';
-        return kind === 'time' ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        if (kind === 'time') return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        const options = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+        if (kind === 'full') Object.assign(options, { year: 'numeric', timeZoneName: 'short' });
+        return d.toLocaleString(undefined, options);
     };
-    const when = (iso) => {
-        const t = Date.parse(iso || ''); if (!t) return '';
-        // Today: how long ago; before that, the day and the time (it used to print a bare time, as if it were today's).
-        return Date.now() - t < 12 * 3600000 ? ago(iso) : tf(t, 'day');
+    const timeLabel = (ms, relative, now) => relative || now - ms < 12 * 3600000 ? ago(ms, now) : tf(ms, 'day');
+    const setTimeTip = (time, ms) => {
+        const tip = tf(ms, 'full');
+        if (time.getAttribute('data-ov-tip') !== tip) time.setAttribute('data-ov-tip', tip);
     };
-    // 4.47x (the owner, 12-19, circling "now" and "10 min ago": "Make timestamp update live and add nice tooltips"): a
-    // card's time is a <time> the page keeps true ("now" becomes "1 min ago" with the card still open) and its tooltip
-    // (ov-tip) is the whole moment in the reader's own zone. One ticker for the page, resting in a hidden tab.
-    const timeEl = (iso, fmt = when) => {
-        const words = fmt(iso); if (!words) return '';
-        const v = String(iso || ''); const ms = Date.parse(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(v) ? `${v.replace(' ', 'T')}Z` : v);
-        const t = h('time', 'ovh-ago', words);
-        if (Number.isFinite(ms)) {
-            t.dateTime = new Date(ms).toISOString();
-            t.setAttribute('data-ov-tip', new Date(ms).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }));
+    let timeTimer, watchingTimes = false;
+
+    // One aligned ticker for the page. It rests when the tab is hidden, and stops when the last time is removed.
+    function scheduleTimes() {
+        if (!document.hidden && timeTimer === undefined) {
+            timeTimer = setTimeout(refreshTimes, 30000 - Date.now() % 30000);
         }
-        if (fmt === ago) t.dataset.f = 'ago';
-        tickTimes();
-        return t;
-    };
-    let timesTicking = false;
-    function tickTimes() {
-        if (timesTicking || typeof document === 'undefined') return;
-        timesTicking = true;
-        const run = () => {
-            if (document.hidden) return;
-            document.querySelectorAll('time.ovh-ago[datetime]').forEach((t) => {
-                const w = (t.dataset.f === 'ago' ? ago : when)(t.dateTime);
-                if (w && t.textContent !== w) t.textContent = w;
-            });
-        };
-        setInterval(run, 30000);
-        document.addEventListener('visibilitychange', run);
+    }
+    function refreshTimes(tips = false) {
+        clearTimeout(timeTimer);
+        timeTimer = undefined;
+        if (document.hidden) return;
+        const times = document.querySelectorAll('time.ovh-ago[datetime]');
+        const now = Date.now();
+        for (const time of times) {
+            const ms = Date.parse(time.getAttribute('datetime'));
+            if (!Number.isFinite(ms)) continue;
+            const label = timeLabel(ms, time.hasAttribute('data-ov-ago-relative'), now);
+            if (time.textContent !== label) time.textContent = label;
+            if (tips) setTimeTip(time, ms);
+        }
+        // Keep the one visible timestamp tooltip current; other tooltips are independent.
+        root.OVTip?.refresh?.('time.ovh-ago[datetime]');
+        if (times.length) scheduleTimes();
+    }
+    function timeEl(iso, { relative = false, site, className } = {}) {
+        const ms = timestamp(iso);
+        if (!Number.isFinite(ms)) return null;
+        const time = h('time', className ? `ovh-ago ${className}` : 'ovh-ago', timeLabel(ms, relative, Date.now()));
+        time.setAttribute('datetime', new Date(ms).toISOString());
+        time.setAttribute('data-ov-tip-sub', site || 'posted');
+        if (relative) time.setAttribute('data-ov-ago-relative', '');
+        setTimeTip(time, ms);
+        if (!watchingTimes) {
+            watchingTimes = true;
+            document.addEventListener('visibilitychange', () => refreshTimes(true));
+            root.addEventListener?.('ov:display', () => refreshTimes(true));
+        }
+        scheduleTimes();
+        return time;
+    }
+    const cardTime = (c, className) => timeEl(c.at, { site: c.site_name || c.site, className });
+    // Two distinct instants can both say “now”; deduplicate by timestamp, never by their current words.
+    function timeRange(first, last, options) {
+        const a = timestamp(first), b = timestamp(last);
+        return [timeEl(a, options), a !== b ? timeEl(b, options) : null];
     }
     // When an event starts: the card's starts_at (the Network sends it), else Today's "Starts 2026-11-12 18:00 UTC" at the
     // head of its words. 4.341.0: an event with a description ("Starts … UTC · Bring snacks") kept the UTC line and lost its
@@ -1885,8 +1924,8 @@
         const words = h('span', 'ovfd-act-mt');
         joinMeta(words, [what, site ? brandOf(c) : '']);
         meta.append(words);
-        const t = when(c.at);
-        if (t) meta.append(h('span', 'ovfd-act-when', t));
+        const time = cardTime(c, 'ovfd-act-when');
+        if (time) meta.append(time);
         // A line's views too (4.259.0: every card in the feed says how many saw it), at the end of its meta line.
         const seenBy = countsRow(c.counts).querySelector('.ovfd-views, [aria-label$="watched"]');
         if (seenBy) { seenBy.classList.add('ovfd-act-views'); meta.append(seenBy); }
@@ -2158,7 +2197,10 @@
             if (av) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = av; img.onerror = () => { img.remove(); face.textContent = name.charAt(0).toUpperCase(); }; face.append(img); }
             else face.textContent = name.charAt(0).toUpperCase();
             const body = h('div', 'ovfd-cm-b');
-            const top = h('div', 'ovfd-cm-top'); { const sm = h('small', ''); const te = timeEl(m.created_at, ago); if (te) sm.append(te); top.append(h('b', '', name), sm); }
+            const top = h('div', 'ovfd-cm-top');
+            const meta = h('small'), time = timeEl(m.created_at, { relative: true });
+            if (time) meta.append(time);
+            top.append(h('b', '', name), meta);
             const text = h('p', 'ovfd-cm-t', m.deleted ? 'Deleted' : String(m.message || '').slice(0, 10000));
             if (m.deleted) text.classList.add('is-gone');
             const acts = h('div', 'ovfd-cm-acts');
@@ -2399,7 +2441,7 @@
         if (kind === 'update' && !(c.media && safe(c.media.thumb))) {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
-            const sm = h('small', ''); joinMeta(sm, [brandOf(c), timeEl(c.at, ago)]);
+            const sm = h('small', ''); joinMeta(sm, [brandOf(c), timeEl(c.at, { relative: true, site: c.site_name || c.site })]);
             const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), sm);
             a.append(ic, t); return withTalk(a, c, url, o, kind);
         }
@@ -2423,12 +2465,12 @@
             const about = (c.subject && typeof c.subject === 'object' && c.subject.name ? String(c.subject.name) : '') || (c.actor && c.actor.name && !/^system$/i.test(String(c.actor.name)) ? String(c.actor.name) : '')
                 || (/^Rundown:\s*([^:]{1,40}?)\s*(?:prep|:)/i.exec(String(c.title || '')) || [])[1] || '';
             who.append(h('b', '', 'The Rundown'));
-            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), about ? `about ${about}` : 'from today’s streams', timeEl(c.at)]);
+            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), about ? `about ${about}` : 'from today’s streams', cardTime(c)]);
             a.classList.add('ovfd-k-rundown');
         } else if (personOf(c)) {
             const p = personOf(c);
             who.append(nameOf(c, p, o));
-            joinMeta(meta, [brandOf(c), timeEl(c.at)]);
+            joinMeta(meta, [brandOf(c), cardTime(c)]);
         } else {
             // Nobody behind it (a site's own card, or a picture whose author the feed does not know yet): the site's name,
             // then what it is and when, never "Community · Community".
@@ -2449,7 +2491,7 @@
             else if (siteNamed) { const bt = brandOf(c, { mark: false }); bt.classList.add('ovfd-brand-title'); who.replaceChildren(bt); }
             // "3 people joined today" counts accounts: OpenVibe.Report keeps those numbers, so its chip says where they live.
             const brandC = kind === 'member' ? { ...c, site: 'report', url: 'https://openvibe.report/' } : c;
-            joinMeta(meta, [siteNamed && !lifted ? '' : brandOf(brandC, { mark: false }), what, timeEl(c.at)]);
+            joinMeta(meta, [siteNamed && !lifted ? '' : brandOf(brandC, { mark: false }), what, cardTime(c)]);
             // The site's live line ("79 new deals today") lands here once the feed has it (siteLines, plan §AB.46).
             if (SITE_ID.test(String(c.site || ''))) meta.setAttribute('data-ovfd-site', String(c.site));
         }
@@ -2696,7 +2738,7 @@
         const face = h('span', 'ovfd-face is-site'); face.append(appFace(first.site || 'ov'));
         const who = h('span', 'ovfd-who');
         who.append(h('b', '', `${items.length} updates`));
-        const meta = h('small', ''); joinMeta(meta, [brandOf(first, { mark: false }), timeEl(first.at)]);
+        const meta = h('small', ''); joinMeta(meta, [brandOf(first, { mark: false }), cardTime(first)]);
         who.append(meta); head.append(face, who); box.append(head);
         const ol = h('ol', 'ovfd-ups');
         items.forEach((x, i) => {
@@ -2710,11 +2752,11 @@
             // one under a day old with no views yet says New.
             const words = h('span', 'ovfd-up-w');
             words.append(h('span', 'ovfd-up-t', (m ? m[3] : t).slice(0, 160)));
-            const at = when(x.at);
-            if (at) words.append(h('small', 'ovfd-up-at', at));
+            const at = cardTime(x);
+            if (at) { const time = h('small', 'ovfd-up-at'); time.append(at); words.append(time); }
             a.append(words);
             const v = Number(x.counts && x.counts.views) || 0;
-            const young = Date.now() - Date.parse(String(x.at || '')) < 86400000;
+            const young = Date.now() - timestamp(x.at) < 86400000;
             const sv = h('span', `ovfd-up-n${!v && young ? ' is-new' : ''}`);
             if (!v && young) sv.textContent = 'New';
             else { sv.append(glyph('eye'), document.createTextNode(count(v))); sv.setAttribute('aria-label', `${num(v)} views`); }
@@ -2770,7 +2812,8 @@
             : names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more went live` : `${names.join(' and ')} went live`));
         // 4.456.0: the site's brand, not a tiny icon; when, from the first to the last of them.
         const meta = h('small');
-        joinMeta(meta, [brandOf({ url: 'https://openvibe.live/', site: 'live' }), ...[when(items[items.length - 1].at), items.length > 1 ? when(items[0].at) : ''].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i)]);
+        joinMeta(meta, [brandOf({ url: 'https://openvibe.live/', site: 'live' }),
+            ...timeRange(items[items.length - 1].at, items[0].at, { site: 'OpenVibe.Live' })]);
         who.append(meta);
         head.append(faces, who);
         const row = h('div', 'ovfd-lives-row');
@@ -2876,7 +2919,7 @@
         const head = h('span', 'ovfd-head');
         const face = h('span', 'ovfd-face is-site'); face.append(appFace(top.site || 'report'));
         const who = h('span', 'ovfd-who'); who.append(h('b', '', 'OpenVibe right now'));
-        const meta = h('small', ''); joinMeta(meta, [brandOf({ url: 'https://openvibe.report/', site: 'report' }, { mark: false }), when(top.at)]);
+        const meta = h('small', ''); joinMeta(meta, [brandOf({ url: 'https://openvibe.report/', site: 'report' }, { mark: false }), cardTime(top)]);
         who.append(meta); head.append(face, who); a.append(head);
         const grid = h('span', 'ovfd-pulse-grid');
         items.slice(0, 8).forEach((c, i) => {
@@ -2915,7 +2958,7 @@
         const said = String(top.title || '').replace(String((top.actor && top.actor.name) || ''), '').replace(/^\s*[:·-]?\s*/, '').trim();
         const who = h('span', 'ovfd-who');
         who.append(h('b', '', names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ')));
-        const meta = h('small'); joinMeta(meta, [brandOf(top), when(top.at)]);
+        const meta = h('small'); joinMeta(meta, [brandOf(top), cardTime(top)]);
         who.append(meta); head.append(faces, who);
         const what = h('a', 'ovfd-same-what'); what.href = safe(top.url) || '#';
         what.append(h('b', '', said.slice(0, 120) || String(top.title || '').slice(0, 120)));
