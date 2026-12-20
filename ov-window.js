@@ -216,11 +216,14 @@
         const first = o.focus ? body.querySelector(o.focus) : focusables(body)[0];
         (first || x).focus({ preventScroll: true });
         } catch (err) {
-            if (w) { try { w.close('error'); } catch { /* already gone */ } }
-            else {
-                el.remove(); scrim.remove();
-                if (!stack.some((s) => s.modal)) document.documentElement.classList.remove('ovw-locked');
+            // review 14 of #904: a teardown, not a Close: no onClose callback (the caller's own failure handling decides,
+            // following the link or falling back), no focus moves; just nothing of this window is left
+            if (w) {
+                if (w.float) { try { w.float.destroy(); } catch { /* */ } w.float = null; }
+                const i = stack.indexOf(w); if (i >= 0) stack.splice(i, 1);
             }
+            el.remove(); scrim.remove();
+            if (!stack.some((s) => s.modal)) document.documentElement.classList.remove('ovw-locked');
             throw err;
         }
         return w;

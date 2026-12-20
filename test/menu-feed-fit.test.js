@@ -34,14 +34,14 @@ assert.match(home, /const t = Math\.min\(Date\.parse\(String\(\(x && x\.at\) \|\
 {
     // The rule itself: tomorrow-ish and today give the same day start, so one line.
     const dayStart = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
-    const now = Date.now();
+    const now = new Date(2026, 11, 18, 12).getTime();
     const ahead = Math.min(now + 20 * 3600 * 1000, now);
     assert.strictEqual(dayStart(ahead), dayStart(now - 60 * 1000));
 }
 
 // The views stay whole: the words are one box that gives way; since 4.438.0 it wraps rather than cutting with "…" (the
 // owner: "avoid '...' truncation"), and the time stands apart from it ("put time separate").
-assert.match(home, /const words = h\('span', 'ovfd-act-mt'\);\n\s+joinMeta\(words, \[what, site \? brandOf\(c\) : ''\]\);\n\s+meta\.append\(words\);\n\s+const t = when\(c\.at\);\n\s+if \(t\) meta\.append\(h\('span', 'ovfd-act-when', t\)\);/);
+assert.match(home, /const words = h\('span', 'ovfd-act-mt'\);\n\s+joinMeta\(words, \[what, site \? brandOf\(c\) : ''\]\);\n\s+meta\.append\(words\);\n\s+const time = cardTime\(c, 'ovfd-act-when'\);\n\s+if \(time\) meta\.append\(time\);/);
 assert.match(homeCss, /\.ovfd-act-txt small \.ovfd-act-mt\{min-width:0;flex:1 1 auto;overflow-wrap:anywhere;line-height:1\.35\}/);
 assert.match(homeCss, /\.ovfd-act-txt small \.ovfd-act-when\{flex:none;white-space:nowrap;/);
 assert.match(homeCss, /\.ovfd-act-txt small \.ovfd-act-views\{flex:none;/, 'the views never shrink');
