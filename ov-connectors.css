@@ -1,0 +1,276 @@
+/*!
+ * ov-connectors.css (openvibe-shared, 12-20): the look of OVConnectors' cards (ov-connectors.js): a full-width card per
+ * linked account or outside place: its mark, its name, the account, what it is doing now; a switch and one ⋯ menu; the
+ * dashed "add one" tile. Tokens only, with fallbacks for both modes; a connector's colour (--ovcx-c) tints its card.
+ * Motion follows html[data-ov-motion] (Calm shortens distances through --ov-move, Off stops it).
+ */
+.ovcx-list { display: grid; gap: 10px; }
+.ovcx-empty { margin: 0 0 2px; color: var(--text-secondary); font-size: .86rem; line-height: 1.45; }
+.ovcx-card {
+    position: relative;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 12px 14px 14px;
+    border: 1px solid color-mix(in srgb, var(--ovcx-c, var(--accent)) 22%, var(--border));
+    border-radius: 16px;
+    background:
+        radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--ovcx-c, var(--accent)) 11%, transparent), transparent 55%),
+        var(--bg-tertiary);
+    transition: border-color var(--ov-dur-2, .18s), opacity var(--ov-dur-2, .18s), transform var(--ov-dur-2, .18s);
+    animation: ovcx-in .36s cubic-bezier(.2, .8, .2, 1) both;
+}
+.ovcx-card:nth-child(2) { animation-delay: .04s; }
+.ovcx-card:nth-child(3) { animation-delay: .08s; }
+.ovcx-card:nth-child(n+4) { animation-delay: .12s; }
+@keyframes ovcx-in { from { opacity: 0; transform: translateY(calc(8px * var(--ov-move, 1))); } }
+.ovcx-card.is-off { border-color: var(--border); }
+.ovcx-card.is-off .ovcx-mark, .ovcx-card.is-off .ovcx-body { opacity: .55; }
+.ovcx-card .ovcx-mark {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--ovcx-c, var(--accent)) 16%, var(--bg-secondary, var(--bg-card)));
+    /* a bright brand (Kick's green) on its pale tile in light mode: the logo leans toward the text colour */
+    color: color-mix(in srgb, var(--ovcx-c, var(--accent)) 82%, var(--text-primary));
+    font-size: 21px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ovcx-c, var(--accent)) 30%, transparent);
+}
+.ovcx-body { min-width: 0; display: grid; gap: 2px; }
+.ovcx-name {
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 1.25;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ovcx-acct {
+    font-size: 13px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ovcx-state {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 4px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+.ovcx-st { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.ovcx-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted, var(--text-secondary));
+    flex: none;
+}
+.ovcx-ready .ovcx-dot { background: var(--success, #22c55e); }
+.ovcx-live .ovcx-dot { background: var(--live-red, var(--danger, #ef4444)); animation: ovcx-pulse 1.6s ease-out infinite; }
+.ovcx-live .ovcx-state { color: var(--text-primary); font-weight: 600; }
+.ovcx-busy .ovcx-dot { background: var(--warning, #e0a800); animation: ovcx-pulse 1s ease-out infinite; }
+.ovcx-bad .ovcx-dot { background: var(--warning, #e0a800); }
+/* the warning hue moved toward the text colour: readable on a white card as on a dark one */
+.ovcx-bad .ovcx-state { color: var(--warning-text, color-mix(in srgb, var(--warning, #e0a800) 62%, var(--text-primary))); }
+@keyframes ovcx-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 0%, var(--live-red, #ef4444) 55%); }
+    100% { box-shadow: 0 0 0 7px transparent; }
+}
+.ovcx-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-secondary) 12%, transparent);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: capitalize;
+}
+.ovcx-chip i { font-size: 11px; }
+.ovcx-side { position: relative; display: flex; align-items: center; gap: 4px; }
+.ovcx-switch {
+    position: relative;
+    width: 46px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+.ovcx-switch span {
+    position: absolute;
+    inset: 10px 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-secondary) 28%, transparent);
+    transition: background var(--ov-dur-2, .18s);
+}
+.ovcx-switch span::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / .35);
+    transition: transform var(--ov-dur-2, .2s) cubic-bezier(.3, 1.4, .5, 1);
+}
+.ovcx-switch[aria-checked="true"] span { background: var(--ovcx-c, var(--accent)); }
+.ovcx-switch[aria-checked="true"] span::after { transform: translateX(22px); }
+.ovcx-switch:focus-visible span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ovcx-switch:disabled { cursor: progress; }
+.ovcx-more {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--text-secondary);
+    font-size: 17px;
+    cursor: pointer;
+    transition: background var(--ov-dur-1, .12s), color var(--ov-dur-1, .12s);
+}
+.ovcx-more:hover, .ovcx-more[aria-expanded="true"] { background: color-mix(in srgb, var(--text-secondary) 14%, transparent); color: var(--text-primary); }
+.ovcx-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 30;
+    display: grid;
+    min-width: 168px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--bg-card, var(--bg-secondary));
+    box-shadow: 0 14px 36px rgb(0 0 0 / .35);
+    transform-origin: top right;
+    animation: ovcx-menu-in .16s cubic-bezier(.2, .8, .2, 1);
+}
+.ovcx-menu[hidden] { display: none; }
+/* each card is its own layer (its entry animation): the one with an open menu goes on top of the cards after it */
+.ovcx-card:has(.ovcx-menu:not([hidden])) { z-index: 6; }
+@keyframes ovcx-menu-in { from { opacity: 0; transform: scale(.94) translateY(calc(-4px * var(--ov-move, 1))); } }
+.ovcx-menu button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+.ovcx-menu button i { width: 16px; color: var(--text-secondary); }
+.ovcx-menu button:hover, .ovcx-menu button:focus-visible { background: color-mix(in srgb, var(--text-secondary) 12%, transparent); outline: none; }
+.ovcx-menu button.is-danger, .ovcx-menu button.is-danger i { color: var(--danger-text, var(--danger, #ef4444)); }
+.ovcx-add {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 64px;
+    padding: 12px 14px;
+    border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, var(--border));
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--ov-dur-2, .18s), border-color var(--ov-dur-2, .18s), transform var(--ov-dur-2, .18s);
+}
+.ovcx-add:hover, .ovcx-add:focus-visible { background: color-mix(in srgb, var(--accent) 11%, transparent); border-color: var(--accent); outline: none; transform: translateY(calc(-1px * var(--ov-move, 1))); }
+.ovcx-add:active { transform: scale(.985); }
+.ovcx-add-marks { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ovcx-add .ovcx-add-marks .ovcx-mark {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--ovcx-c, var(--accent)) 16%, transparent);
+    color: color-mix(in srgb, var(--ovcx-c, var(--accent)) 82%, var(--text-primary));
+    font-size: 12px;
+}
+.ovcx-add-marks small { margin-left: 2px; }
+.ovcx-add-text { display: grid; gap: 5px; min-width: 0; }
+/* the icon shim draws glyphs as SVGs that fill their box: size the glyph, not the circle */
+.ovcx-add .ovcx-add-plus svg, .ovcx-add .ovcx-add-plus::before { width: 17px; height: 17px; font-size: 17px; }
+.ovcx-card .ovcx-mark svg { width: 22px; height: 22px; }
+.ovcx-add .ovcx-add-marks .ovcx-mark svg { width: 13px; height: 13px; }
+.ovcx-more svg { width: 17px; height: 17px; }
+.ovcx-chip svg { width: 11px; height: 11px; }
+.ovcx-menu button svg { width: 15px; height: 15px; }
+.ovcx-add-text b { font-size: 15px; }
+.ovcx-add-text small { color: var(--text-secondary); font-size: 12.5px; line-height: 1.35; }
+.ovcx-add .ovcx-add-plus {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-contrast, #fff);
+    font-size: 15px;
+}
+html[data-ov-motion="off"] .ovcx-card,
+html[data-ov-motion="off"] .ovcx-menu,
+html[data-ov-motion="off"] .ovcx-live .ovcx-dot,
+html[data-ov-motion="off"] .ovcx-busy .ovcx-dot { animation: none; }
+html[data-ov-motion="off"] .ovcx-switch span::after,
+html[data-ov-motion="off"] .ovcx-add { transition: none; }
+
+/* a problem and the way out, across the card's foot */
+.ovcx-note {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--text-secondary) 9%, transparent);
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.4;
+}
+.ovcx-note > span { flex: 1 1 200px; min-width: 0; }
+.ovcx-note.is-bad { background: color-mix(in srgb, var(--warning, #e0a800) 12%, transparent); color: var(--text-primary); }
+.ovcx-note-act {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-card, var(--bg-secondary));
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+}
+.ovcx-note-act:hover, .ovcx-note-act:focus-visible { border-color: var(--accent); outline: none; }
+.ovcx-initial { font-size: 18px; font-weight: 800; }
+.ovcx-add .ovcx-add-marks .ovcx-initial { font-size: 11px; }
+.ovcx-mark > i, .ovcx-more > i, .ovcx-chip > i, .ovcx-menu button > i, .ovcx-add-plus { display: inline-grid; place-items: center; }
+@media (max-width: 420px) {
+    .ovcx-card { gap: 10px; padding: 12px 8px 12px 12px; }
+}
