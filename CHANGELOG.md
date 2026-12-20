@@ -3,6 +3,7 @@
 ## 4.479.0 — 2026-12-20
 
 - ov-home feed: `kinds`, `sites` and `allLabel` scope the one feed to a site's own content (a site's Feed page; Network #1550 serves `kinds=`/`sites=`)
+- frame.serverNav: a dropdown's links (a link's `children`) are in the bar without JavaScript too
 
 ## 4.478.0 — 2026-12-20
 
