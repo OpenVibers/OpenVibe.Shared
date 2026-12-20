@@ -1538,7 +1538,9 @@
         wearNames(list);
         if (first && !chats.msgs.length) list.append(h('li', 'ovdk-none', 'No messages yet. Say hello.'));
         if (first || atEnd) scroll.scrollTop = scroll.scrollHeight;
-        if (got.length || first) chatCall(`/api/dm/conversations/${encodeURIComponent(id)}/read`, { method: 'POST', body: '{}' }).then(readUnread).catch(() => { /* */ });
+        // Acknowledge only what this pull rendered: a bare mark-all here cleared messages that arrived
+        // after the fetched page and were never rendered (Chat#984 review round 3).
+        if (got.length || first) chatCall(`/api/dm/conversations/${encodeURIComponent(id)}/read`, { method: 'POST', body: JSON.stringify({ message_ids: got.map((m) => Number(m.id)).filter((n) => Number.isSafeInteger(n) && n > 0) }) }).then(readUnread).catch(() => { /* */ });
         clearTimeout(chats.timer);
         if (panelActive('chats') && chats.open === id) chats.timer = setTimeout(() => pull(list, scroll), 5000);
     }
