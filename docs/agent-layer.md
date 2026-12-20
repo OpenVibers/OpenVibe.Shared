@@ -22,11 +22,22 @@ slashless path too, since `/guide/` advertises `/guide.md`.
 
 Mount `createAgentLimits()` from `openvibe-shared/agent-limits` after authentication and
 before `agent.mount()` and the agent routes to be limited. Discovery, search and routes
-explicitly configured in `routes` are gated on entry. The page-twin budget and method/parameter
-limits apply only after this layer confirms a rendered or automatic twin, regardless of whether
-the request used `.md`, `?format=markdown`, or `Accept`. If the site instead serves its own
-Markdown, an HTML fallback, an XML feed, or no page, its existing response is not limited as a
-twin. Add independently implemented agent endpoints to `routes` if they need a budget.
+explicitly configured in `routes` are gated on entry. For a page twin, optionally pass
+`classifyTwin(path, { query, requestedPath, named, method })` to `agent.mount()`.
+Return literal `true` only when this exact request is for an anonymous public twin,
+not an authored file, redirect, feed, HTML fallback, or ordinary write that shares
+its address. The hook may use local public eligibility metadata, but must not render,
+call the public HTTP handler, or fan out to other services. `query` omits `format`;
+`requestedPath` keeps the original mount-relative path (including any `.md` suffix).
+
+A positive decision checks the method, parameters and byte budget before a custom
+render or automatic loopback GET, for named, query and Accept forms. The successful
+twin's body is still the only thing charged; a later fallback is not. With no hook
+or when it returns anything other than literal `true`, existing behavior remains:
+check limits only once a twin is confirmed at response time. A suffix, route match,
+or watch ID's syntax is not confirmation. Dynamic hosts such as Video need a
+public eligibility lookup before adopting pre-render limits. Add independently
+implemented agent endpoints to `routes` if they need a budget.
 
 ## Descriptor and manifest
 

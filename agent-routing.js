@@ -5,7 +5,7 @@ const NO_TWIN = /^\/(?:api|auth|oauth|internal|admin|metrics|release-metrics|rea
 const READ_METHODS = ['GET', 'HEAD'];
 // In-process only: a request selector or a response header cannot confirm a twin.
 const TWIN_LIMIT = Symbol('OpenVibe agent twin limit');
-const allowTwin = (res, path) => !res[TWIN_LIMIT] || res[TWIN_LIMIT](path);
+const allowTwin = (res, path, preflight = false) => !res[TWIN_LIMIT] || res[TWIN_LIMIT](path, preflight);
 const isRead = (method) => READ_METHODS.includes(method);
 const mayHaveTwin = (path) => !NO_TWIN.test(path);
 const requestUrl = (req) => new URL(req.url || req.originalUrl || '/', 'https://agent.invalid');
@@ -39,12 +39,12 @@ function prefersMarkdown(req) {
 
 // req.url is relative to the Express mount. Keep the real renderer's path, and
 // group different selectors of that path without using request query in quotas.
-function twinRequest(req, url = requestUrl(req)) {
+function twinRequest(req, url = requestUrl(req), includeNonReadAccept = false) {
     const named = url.pathname.endsWith('.md') || url.searchParams.get('format') === 'markdown';
     let path = url.pathname;
     if (path === '/index.md') path = '/';
     else if (path.endsWith('.md')) path = path.slice(0, -3);
-    return { path, named, isTwin: named || (isRead(req.method) && prefersMarkdown(req)) };
+    return { path, named, isTwin: named || ((isRead(req.method) || includeNonReadAccept) && prefersMarkdown(req)) };
 }
 
 module.exports = { READ_METHODS, isRead, mayHaveTwin, requestUrl, mcpPath, twinRequest, TWIN_LIMIT, allowTwin };

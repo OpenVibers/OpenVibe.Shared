@@ -8,7 +8,8 @@
 // declared '/api/agent' locks its subtree inside a sub-router but never the sibling '/api/agents') —
 // a wrong method or a bloated parameter list is refused before the agent response is written.
 // Declared surfaces are gated immediately; a page twin is gated only when the agent layer
-// confirms it can serve that representation. Named, query and negotiated variants share
+// confirms it can serve that representation, before rendering where the host supplies its
+// side-effect-free classifier. Named, query and negotiated variants share
 // their canonical route's byte budget; distinct canonical routes get separate fixed windows.
 // Ordinary API routes are not this middleware's business: never locked, never metered, whatever
 // Accept or query they carry. A bucket is a verified identity (the host's `key(req)` when it
@@ -95,7 +96,7 @@ function createAgentLimits({
         }
         return b;
     };
-    function meter(req, res, rawUrl, surface) {
+    function meter(req, res, rawUrl, surface, preflight = false) {
         const allowed = surface.search ? SEARCH_METHODS.filter((m) => m === 'QUERY' || methods.includes(m))
             : surface.readOnly ? READ_METHODS.filter((m) => methods.includes(m)) : methods;
         if (!allowed.includes(req.method)) {
@@ -126,6 +127,9 @@ function createAgentLimits({
             refuse(res, 429, 'rate_limited', 'rate limited: budget exhausted', { retryAfter });
             return false;
         }
+        // Early admission is read-only; recheck to install the byte meter only when a
+        // real twin will be sent. A fallback never gets charged.
+        if (preflight) return true;
         const sizeOf = (chunk, encoding) => {
             if (chunk == null || typeof chunk === 'function') return 0;
             if (chunk instanceof Uint8Array) return chunk.byteLength;
@@ -169,15 +173,14 @@ function createAgentLimits({
             if (meter(req, res, rawUrl, explicit)) return next();
             return;
         }
-        // A selector is not proof of a twin. Let the real renderer commit to that
-        // representation; authored resources and fallbacks never call this gate.
-        // originalUrl preserves exclusions when Express has stripped a mount prefix.
-        if (mayHaveTwin(full) && twinRequest(req, local).isTwin) {
+        // A selector only offers the agent layer a gate. Only the host classifier or a
+        // confirmed twin can call it. Preserve exclusions across Express mount prefixes.
+        if (mayHaveTwin(full) && twinRequest(req, local, true).isTwin) {
             const before = res[TWIN_LIMIT];
-            res[TWIN_LIMIT] = (path) => {
-                if (before && !before(path)) return false;
+            res[TWIN_LIMIT] = (path, preflight) => {
+                if (before && !before(path, preflight)) return false;
                 const page = ((req.baseUrl || '') + path).replace(/\/+$/, '') || '/';
-                return meter(req, res, rawUrl, { id: 'twin:' + page, readOnly: true, twin: true });
+                return meter(req, res, rawUrl, { id: 'twin:' + page, readOnly: true, twin: true }, preflight);
             };
         }
         return next();

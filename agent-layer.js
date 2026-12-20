@@ -187,7 +187,7 @@ function answersItself(req, named) {
  * snapshot renderer as HTML and must never return personalised content. A path render does not know gets its twin from the page
  * itself (publicPage above); `auto: false` turns that off. Without `render`, what the site answers itself comes first (answersItself).
  */
-function mount(app, { descriptor = {}, render, auto = true }) {
+function mount(app, { descriptor = {}, render, auto = true, classifyTwin }) {
     const manifest = agentManifest(descriptor);
     // Every twin ends with what an agent can do here and where to go next (4.462.0); `forAgents: false` leaves it off.
     const agents = descriptor.forAgents === false ? null : { ...descriptor, home: manifest.home };
@@ -240,8 +240,9 @@ function mount(app, { descriptor = {}, render, auto = true }) {
             res.setHeader('Cache-Control', 'public, max-age=3600');
             return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(manifest));
         }
-        const { named, isTwin, path } = twinRequest(req, url);
-        if (!read && !named) return next();
+        const preflight = Boolean(res[TWIN_LIMIT]) && typeof classifyTwin === 'function';
+        const { named, isTwin, path } = twinRequest(req, url, preflight);
+        if (!read && !isTwin) return next();
         url.searchParams.delete('format');
         if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || !mayHaveTwin(path))) return next();
         const notFound = (status = 404) => {
@@ -254,7 +255,14 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         const none = (status) => (read && named && render ? notFound(status) : next());
         // Preserve the named-twin 404 and the negotiated HTML fallback on excluded routes.
         if (isTwin && !mayHaveTwin(path)) return none();
-        Promise.resolve().then(() => (render ? render(path, { query: url.searchParams }) : null)).then(async page => {
+        Promise.resolve().then(async () => {
+            // Only a positive public-route decision may reject before rendering.
+            // Unknowns keep existing authored-resource/HTML/redirect behavior.
+            if (isTwin && preflight && await classifyTwin(path, {
+                query: new URLSearchParams(url.searchParams), requestedPath: url.pathname, named, method: req.method,
+            }) === true && !allowTwin(res, path, true)) return;
+            if (!read && !named) return next();
+            const page = render ? await render(path, { query: url.searchParams }) : null;
             if (!render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {
