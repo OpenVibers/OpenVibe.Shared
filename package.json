@@ -18,6 +18,7 @@
     "./quest-guide": "./guide.js",
     "./account-switcher": "./account-switcher.js",
     "./analytics": "./analytics/index.js",
+    "./ai-activity": "./ai-activity.js",
     "./analytics/event": "./analytics/event.js",
     "./analytics/event.v1.json": "./docs/schemas/analytics-event.v1.json",
     "./analytics/privacy": "./analytics/privacy.js",
