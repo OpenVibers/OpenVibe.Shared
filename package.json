@@ -182,6 +182,7 @@
     "./rooms": "./rooms.js",
     "./motion": "./motion.js",
     "./agent-layer": "./agent-layer.js",
+    "./agent-limits": "./agent-limits.js",
     "./agent-hospitality": "./agent-hospitality.js",
     "./thread": "./thread.js",
     "./messages": "./messages.js",
