@@ -3,10 +3,15 @@
 /**
  * Chat list performance probe (plan-chat-overhaul §3: "virtualised list, batched DOM writes, no
  * layout thrash; measured (long tasks, FPS) before/after"). This is the measuring half: it
- * drives the shared card renderer (OVChatCards.of/render/fold — the path Chat's Global and
- * Live's stream chat append through) with a 500-message burst in headless Chrome, then scrolls
- * the list, recording frame times and long tasks throughout. The pure summarizer is exported
- * for tests; the CLI prints the numbers a before/after comparison needs.
+ * drives the shared card renderer (OVChatCards.of/render/fold — the path the Chat/Live lists
+ * render through) with a message burst in headless Chrome, then scrolls the list, reporting
+ * the burst and the scroll as separate phases. The burst is synchronous, so no animation
+ * frame can land inside it: burst start/end are recorded as frame markers, which puts the
+ * burst stall into the longest-frame math instead of omitting it. Messages, cards, folds
+ * and appends are counted separately (folds merge into the previous row, so appends are
+ * the DOM rows created). What this does not exercise: the Chat/Live lists' own append
+ * batching loops around the renderer — change those and probe them in their repos. The
+ * pure summarizer is exported for tests; the CLI prints the before/after numbers.
  *
  *   node scripts/chat-cards-perf.js [--json] [--count 500] [--width 1280]
  */
@@ -17,8 +22,12 @@ const http = require('http');
 
 const ROOT = path.join(__dirname, '..');
 
-/** Pure: frame timestamps (ms) + long-task durations (ms) + burst append time → the report. */
-function summarize({ frameTimes = [], longtasks = [], appendMs = 0 } = {}) {
+/**
+ * Pure: one phase's frame timestamps (ms) + long-task durations (ms) → phase stats.
+ * FPS counts intervals (frames − 1) over the span; the median of an even sample count is
+ * the mean of the two middle values.
+ */
+function summarize({ frameTimes = [], longtasks = [] } = {}) {
     const diffs = [];
     for (let i = 1; i < frameTimes.length; i++) {
         const d = frameTimes[i] - frameTimes[i - 1];
@@ -26,15 +35,15 @@ function summarize({ frameTimes = [], longtasks = [], appendMs = 0 } = {}) {
     }
     diffs.sort((a, b) => a - b);
     const spanSec = frameTimes.length > 1 ? (frameTimes[frameTimes.length - 1] - frameTimes[0]) / 1000 : 0;
-    const median = diffs.length ? diffs[Math.floor(diffs.length / 2)] : null;
+    const n = diffs.length;
+    const median = !n ? null : n % 2 ? diffs[(n - 1) / 2] : (diffs[n / 2 - 1] + diffs[n / 2]) / 2;
     return {
         frames: frameTimes.length,
-        fps: spanSec > 0 ? Math.round((frameTimes.length / spanSec) * 10) / 10 : 0,
+        fps: spanSec > 0 ? Math.round(((frameTimes.length - 1) / spanSec) * 10) / 10 : 0,
         frameMedianMs: median == null ? null : Math.round(median * 10) / 10,
-        longestFrameMs: diffs.length ? Math.round(diffs[diffs.length - 1] * 10) / 10 : null,
+        longestFrameMs: n ? Math.round(diffs[n - 1] * 10) / 10 : null,
         longTasks: longtasks.length,
         longestTaskMs: longtasks.length ? Math.round(Math.max(...longtasks) * 10) / 10 : 0,
-        appendMs: Math.round(appendMs),
     };
 }
 
@@ -45,12 +54,14 @@ const PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content
 window.__run = async (count) => {
     const C = window.OVChatCards, list = document.getElementById('list');
     const frames = [], tasks = [];
-    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) tasks.push(e.duration); }).observe({ entryTypes: ['longtask'] }); } catch {}
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) tasks.push({ start: e.startTime, duration: e.duration }); }).observe({ entryTypes: ['longtask'] }); } catch {}
     let raf = 0, stop = false;
     const tick = (t) => { frames.push(t); if (!stop) raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
+    // Burst markers: the burst below is synchronous, so no rAF can land inside it — without
+    // explicit markers the stall would be missing from the frame series entirely.
     const t0 = performance.now();
-    let cards = 0;
+    let cards = 0, folds = 0, appends = 0;
     for (let i = 0; i < count; i++) {
         const m = i % 5 === 4
             ? { id: i, message_type: 'system', message: '\\u{1F680} ' + (i % 7 + 1) + ' updates shipped: probe ' + i, timestamp: '2026-12-20T04:00:00Z' }
@@ -58,15 +69,17 @@ window.__run = async (count) => {
         const c = C.of(m);
         if (!c) continue;
         cards++;
-        if (!C.fold(list.lastElementChild, c)) list.append(C.render(c));
+        if (C.fold(list.lastElementChild, c)) folds++;
+        else { list.append(C.render(c)); appends++; }
     }
-    const appendMs = performance.now() - t0;
+    const burstEnd = performance.now();
+    const appendMs = burstEnd - t0;
     list.scrollTop = 0;
     await new Promise((r) => setTimeout(r, 700));
     list.scrollTop = list.scrollHeight;
     await new Promise((r) => setTimeout(r, 700));
     stop = true; cancelAnimationFrame(raf);
-    return { frames, longtasks: tasks, appendMs, cards };
+    return { burstFrames: [t0, burstEnd], scrollFrames: frames.filter((t) => t > burstEnd), tasks, appendMs, messages: count, cards, folds, appends, rows: list.children.length };
 };
 </script>`;
 
@@ -91,8 +104,22 @@ async function probe({ count = 500, width = 1280 } = {}) {
         await p.send('Page.bringToFront').catch(() => {});
         await p.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
         await p.send('Page.setWebLifecycleState', { state: 'active' }).catch(() => {});
+        // No external traffic: cards lazily load production avatars (openvibe.network) — block
+        // all https after the loopback page itself has loaded (the page is http).
+        await p.send('Network.setBlockedURLs', { urls: ['https://*'] }).catch(() => {});
         const raw = await p.evaluate(`window.__run(${Number(count) || 500})`);
-        return { ...summarize({ frameTimes: raw.frames, longtasks: raw.longtasks, appendMs: raw.appendMs }), cards: raw.cards, count: Number(count) || 500 };
+        const burstEndMs = raw.burstFrames[raw.burstFrames.length - 1];
+        const inBurst = (t) => t.start < burstEndMs;
+        const burst = summarize({ frameTimes: raw.burstFrames, longtasks: raw.tasks.filter(inBurst).map((t) => t.duration) });
+        const scroll = summarize({ frameTimes: raw.scrollFrames, longtasks: raw.tasks.filter((t) => !inBurst(t)).map((t) => t.duration) });
+        return {
+            messages: raw.messages, cards: raw.cards, folds: raw.folds, appends: raw.appends, rows: raw.rows,
+            appendMs: Math.round(raw.appendMs),
+            burst, scroll,
+            // Top-level mirrors the scroll phase (the steady-state list) for quick reads.
+            frames: scroll.frames, fps: scroll.fps, frameMedianMs: scroll.frameMedianMs, longestFrameMs: scroll.longestFrameMs,
+            longTasks: burst.longTasks + scroll.longTasks, longestTaskMs: Math.max(burst.longestTaskMs, scroll.longestTaskMs),
+        };
     } finally {
         await browser.close().catch(() => {});
         server.close();
@@ -106,7 +133,7 @@ if (require.main === module) {
     probe({ count: at('--count') || 500, width: at('--width') || 1280 })
         .then((r) => {
             if (args.includes('--json')) console.log(JSON.stringify(r, null, 1));
-            else console.log(`chat-cards perf: ${r.cards} cards appended in ${r.appendMs}ms; ${r.fps} fps (median frame ${r.frameMedianMs}ms, longest ${r.longestFrameMs}ms); ${r.longTasks} long tasks (longest ${r.longestTaskMs}ms) over ${r.frames} frames`);
+            else console.log(`chat-cards perf: ${r.messages} messages -> ${r.cards} cards (${r.folds} folds, ${r.appends} appends = ${r.rows} rows) in ${r.appendMs}ms; burst longest frame ${r.burst.longestFrameMs}ms, ${r.burst.longTasks} long tasks (longest ${r.burst.longestTaskMs}ms); scroll ${r.scroll.fps} fps (median ${r.scroll.frameMedianMs}ms, longest ${r.scroll.longestFrameMs}ms), ${r.scroll.longTasks} long tasks (longest ${r.scroll.longestTaskMs}ms)`);
         })
         .catch((e) => { console.error(e); process.exit(1); });
 } else {
