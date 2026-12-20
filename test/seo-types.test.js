@@ -85,4 +85,14 @@ assert.equal(describe({ ...base, type: 'article', news: true }).jsonLd[0]['@type
 // Reading ease: plain sentences score high, dense ones low.
 assert.ok(readingEase('Make a QR code for any link. It is free.') > 70);
 assert.ok(readingEase('Comprehensive multidimensional infrastructure leverages heterogeneous methodologies.') < 30);
+// Follow on a person's own page names them: the username derives from the /@handle path, while an
+// explicit actionContext username still wins and a non-person page keeps the {username} template.
+const followPage = describe({ ...base, type: 'live', path: '/@alex', media: { started: '2026-12-17T10:00:00Z' }, image: 'https://openvibe.live/t.jpg', actions: ['follow'] });
+assert.deepEqual(followPage.problems, []);
+assert.ok(followPage.actions[0].api.includes('/channel/alex/follow'), `follow names the person: ${followPage.actions[0].api}`);
+assert.ok(followPage.actions[0].cli.includes('npx openvibe follow alex'), `follow cli names the person: ${followPage.actions[0].cli}`);
+const followOverride = describe({ ...base, type: 'profile', path: '/@alex', author: { name: 'Alex' }, actions: ['follow'], actionContext: { username: 'bob' } });
+assert.ok(followOverride.actions[0].api.includes('/channel/bob/follow'), 'explicit actionContext username wins over the path');
+const watchPage = describe({ ...base, type: 'live', path: '/watch', media: { started: '2026-12-17T10:00:00Z' }, image: 'https://openvibe.live/t.jpg', actions: ['follow'] });
+assert.ok(watchPage.actions[0].api.includes('/channel/{username}/follow'), 'a non-person page keeps the fill-in template');
 console.log('seo-types: ok');
