@@ -100,6 +100,50 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     assert.strictEqual(opened.slice(b1).filter((o) => o && o.id === 'ov-user-card').length, 0, 'nothing opens after unbinding');
     opened.length = 0;
 
+    // Review 3 of #904: a known account recovers a stale handle (the name now someone else's).
+    const SUBJ = 'usr_01JAB2C3D4E5F6G7H8J9K0MNWX', OTHER = 'usr_01JAB2C3D4E5F6G7H8J9K0MNYZ';
+    const asked = [];
+    const staleFetch = async (url) => {
+        asked.push(url);
+        if (url.endsWith('/api/v1/people/OldName/card')) return { ok: true, json: async () => ({ username: 'OldName', subject: OTHER, profile_url: 'https://openvibe.network/@OldName', identity_version: 1 }) };
+        if (url.endsWith('/api/users/' + SUBJ + '/card')) return { ok: true, json: async () => ({ ok: true, user: { username: 'NewName', subject_id: SUBJ } }) };
+        if (url.endsWith('/api/v1/people/NewName/card')) return { ok: true, json: async () => ({ username: 'NewName', subject: SUBJ, profile_url: 'https://openvibe.network/@NewName', identity_version: 1 }) };
+        return { ok: false, json: async () => null };
+    };
+    const recovered = OVUser.card(host, { username: 'OldName', subject_id: SUBJ, fetchImpl: staleFetch });
+    await recovered.ready;
+    assert.ok(host.textContent.includes('@NewName') && !host.textContent.includes('@OldName'), 'the card follows the account, not the old handle');
+    recovered.destroy();
+
+    // show() reads the account rendered around the name, so a reused handle never opens its new holder.
+    const wrap = document.createElement('div'); wrap.setAttribute('data-ov-subject', SUBJ);
+    const inner = document.createElement('span'); inner.textContent = 'OldName'; wrap.appendChild(inner); document.body.appendChild(wrap);
+    asked.length = 0;
+    const cs = await OVUser.show('OldName', inner, { fetchImpl: staleFetch });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(asked.some((u) => u.endsWith('/api/users/' + SUBJ + '/card')), 'the rendered account was used to recover: ' + asked.join(', '));
+    cs();
+
+    // Items registered through the old API before this file count on a card opened directly.
+    globalThis.OpenVibeUserMenu = { items: () => [{ id: 'legacy-mention', label: 'Legacy mention', icon: 'at', onSelect() {} }] };
+    const direct = OVUser.card(host, { username: 'Example', fetchImpl });
+    await direct.ready;
+    assert.deepStrictEqual([...host.querySelectorAll('.ovu-here button')].map((b) => b.textContent), ['Legacy mention'], 'a legacy item shows on a directly opened card');
+    direct.destroy();
+    delete globalThis.OpenVibeUserMenu;
+
+    // One card at a time across bind() and show().
+    const scope2 = document.createElement('div');
+    const n2 = document.createElement('span'); n2.setAttribute('data-ov-user', 'Example'); scope2.appendChild(n2); document.body.appendChild(scope2);
+    const unbind2 = OVUser.bind(scope2, { fetchImpl });
+    opened.length = 0;
+    n2.dispatchEvent(new window.Event('click', { bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 20));
+    const c3 = await OVUser.show('Example', n2, { fetchImpl });
+    assert.ok(opened.includes('closed'), 'show() closed the delegated card first (one card at a time)');
+    c3(); unbind2();
+    opened.length = 0;
+
     // The old API opens the one card.
     const shows = [];
     globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };

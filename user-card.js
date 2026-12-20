@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '8268cd7577bc' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '77d8076107d1' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -347,6 +347,8 @@
                 const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); } _bridgedTo.delete(key);
             };
         },
+        /** The registered items (ov-user.js shows them on every card, however it opened). */
+        items() { return [..._menuItems.values()].map((it) => ({ id: it.id, label: it.label, icon: /^[a-z][a-z0-9-]{1,40}$/.test(it.icon || '') ? it.icon : (EMOJI_ICON[String(it.icon || '').replace(/\uFE0F/g, '')] || ''), onSelect: it.onSelect })); },
         unregister(id) {
             const key = String(id || '');
             const b = _bridged.get(key); if (b) { b(); _bridged.delete(key); } _bridgedTo.delete(key);

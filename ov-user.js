@@ -59,6 +59,8 @@
         }).then((W) => { if (!W) windowLoad = null; return W; }));   // a failed load is tried again next time
     }
     const mounts = new WeakMap();
+    // Review 3 of #904: the account a site rendered on (or around) a name, so every open path binds the card to it.
+    const renderedSubject = (el) => { if (!el || el.nodeType !== 1 || typeof el.getAttribute !== 'function') return null; const v = el.getAttribute('data-ov-subject') || (el.closest && el.closest('[data-ov-subject]') ? el.closest('[data-ov-subject]').getAttribute('data-ov-subject') : null); return v && SUBJECT_RE.test(v) ? v : null; };
     // 4.476.0 (the owner, 12-19, on Chat's clipped name pop: "the same universal shared menu across all sites … lets you DM
     // them, voice call … all the cool features interconnected"): a site adds its own actions to the one card (Chat:
     // Mention; a room's moderation for its moderators), shown under Network's as "On this site". OpenVibeUserMenu.register
@@ -88,7 +90,13 @@
             ['follow', 'unfollow', 'following'], ['mute', 'unmute'], ['block', 'unblock'], ['report', 'reported'],
             ['profile', 'view profile', 'open profile'], ['call', 'voice call', 'ring']];
         for (const fam of FAMILIES) if (fam.some((w) => taken.has(w))) for (const w of fam) taken.add(w);
-        const here = [...ITEMS.values()].filter((it) => {
+        // Review 3 of #904: items a page registered through the old API (OpenVibeUserMenu) before this file loaded count
+        // on every card, however it opened; this file's own registration wins for the same id.
+        const legacy = (() => { try { const M = root.OpenVibeUserMenu; return M && typeof M.items === 'function' ? M.items() : []; } catch { return []; } })();
+        const all = new Map();
+        for (const it of legacy) if (it && /^[a-zA-Z0-9_-]{1,48}$/.test(String(it.id || '')) && typeof it.label === 'string' && typeof it.onSelect === 'function') all.set(it.id, { id: it.id, label: it.label.slice(0, 80), icon: /^[a-z][a-z0-9-]{1,40}$/.test(it.icon || '') ? it.icon : '', onSelect: it.onSelect, when: null });
+        for (const it of ITEMS.values()) all.set(it.id, it);
+        const here = [...all.values()].filter((it) => {
             if (taken.has(norm(it.id)) || taken.has(norm(it.label))) return false;
             try { return !it.when || it.when({ ...person }) !== false; } catch { return false; }
         });
@@ -267,11 +275,23 @@
                         api.refresh();
                     } catch { if (button) { button.disabled = false; button.textContent = 'Try again'; } }
                 } : null;
-                api.ready = Promise.resolve().then(() => fetcher(url, { credentials: 'omit', cache: 'no-store',
-                    headers: Object.assign({ Accept: 'application/json' }, auth), signal: request.signal }))
-                    .then(async response => {
-                        if (!response.ok) throw new Error('Profile unavailable');
-                        let person = await response.json();
+                const read = (name) => fetcher(`${base}/api/v1/people/${encodeURIComponent(name)}/card`, { credentials: 'omit', cache: 'no-store',
+                    headers: Object.assign({ Accept: 'application/json' }, auth), signal: request.signal })
+                    .then(async (r) => (r && r.ok ? r.json().catch(() => null) : null));
+                // Review 3 of #904: with a known account, a stale handle (renamed, or the name now someone else's) recovers
+                // by the account: Network's card read by subject gives the current name, and the card reads that.
+                const currentName = (subject) => fetcher(`${base}/api/users/${subject}/card`, { credentials: 'omit', cache: 'no-store', headers: { Accept: 'application/json' }, signal: request.signal })
+                    .then(async (r) => { const d = r && r.ok ? await r.json().catch(() => null) : null; const u = d && d.user; return u && subjectOf(u) === subject ? usernameOf(u.username) : null; })
+                    .catch(() => null);
+                api.ready = Promise.resolve().then(async () => {
+                    let person = await read(username);
+                    if (expected && (!person || subjectOf(person) !== expected)) {
+                        const now = await currentName(expected);
+                        if (now && now.toLowerCase() !== String((person && person.username) || username).toLowerCase()) person = await read(now);
+                    }
+                    return person;
+                })
+                    .then(async person => {
                         if (!person || !usernameOf(person.username)) throw new Error('Profile unavailable');
                         if (disposed || ticket !== generation) return null;
                         const subject = subjectOf(person);
@@ -321,9 +341,12 @@
                     if (disposed || ticket !== opening) return;
                     if (!W) { openDialog(username, trigger); return; }
                     const host = element(doc, 'div');
-                    const mounted = card(host, { ...options, username, subject_id: trigger.getAttribute?.('data-ov-subject') ?? options.subject_id });
+                    const mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
                     let win = null;
-                    const cleanup = () => { mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; };
+                    const cleanup = () => { mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; if (shown === cleanup) shown = null; };
+                    // review 3 of #904: one card at a time across bind() and show()
+                    if (shown && shown !== cleanup) shown();
+                    shown = cleanup;
                     close = cleanup;
                     win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; mounted.destroy(); if (close === cleanup) close = null; } });
                 });
@@ -338,7 +361,7 @@
             const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet'); dismiss.type = 'button';
             const host = element(doc, 'div');
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
-            const mounted = card(host, { ...options, username, subject_id: trigger.getAttribute?.('data-ov-subject') ?? options.subject_id });
+            const mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
             const cleanup = () => {
                 mounted.destroy(); dialog.remove(); trigger.focus?.();
                 if (close === cleanup) close = null;
@@ -408,7 +431,7 @@
                 if (win) { const w = win; win = null; w.close(); }
                 if (shown === cleanup) shown = null;
             };
-            mounted = card(host, { ...options, username: name, onDone: cleanup });
+            mounted = card(host, { ...options, username: name, subject_id: options.subject_id ?? renderedSubject(at), onDone: cleanup });
             shown = cleanup;
             win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${name}`, body: host, from, onClose: () => { win = null; cleanup(); } });
             return cleanup;
