@@ -850,9 +850,9 @@
                     if (k === 0) { const dot = document.createElement('span'); dot.className = 'ovs-livedot'; a.appendChild(dot); }
                     const t = document.createElement('span'); t.className = 'ovs-livename'; t.textContent = it.title; a.appendChild(t);
                     if (it.meta) { const m = document.createElement('small');
-                        if (it.watching) { const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', 'watch'); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none'); g.setAttribute('aria-hidden', 'true'); m.appendChild(g); }
+                        if (it.watching != null) { const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', 'watch'); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none'); g.setAttribute('aria-hidden', 'true'); m.appendChild(g); }
                         m.appendChild(document.createTextNode(it.meta)); a.appendChild(m);
-                        if (it.watching) a.setAttribute('aria-label', `${it.title}, ${it.watching} watching`); }
+                        if (it.watching != null) a.setAttribute('aria-label', `${it.title}, ${it.watching} watching`); }
                     box.appendChild(a); return;
                 }
                 const a = option('a', 'ovs-tile', it);
@@ -1093,13 +1093,16 @@
             } else if (local) pushFeeds(local);
         } catch { /* the device copy stands */ }
     }
-    /** Network's live line (GET /api/frame/pulse, kept 30 s): how many are live now, and who when the Frame sends it. */
+    /** Network's live line (GET /api/frame/pulse, kept 30 s): how many are live now, and who when the Frame sends it.
+     *  A failed or empty refresh forgets the count (dot, 12-20): an expired count must never keep advertising
+     *  as live, so pulseData and the kept copy are both cleared instead of standing until the next success. */
     function loadPulse() {
         try { const c = JSON.parse(sessionStorage.getItem('ov_pulse') || 'null'); if (c && Date.now() - c.at < 30000) { pulseData = c.data; return Promise.resolve(c.data); } } catch { /* */ }
+        const clearPulse = () => { pulseData = null; try { sessionStorage.removeItem('ov_pulse'); } catch { /* */ } return null; };
         return fetch('https://openvibe.network/api/frame/pulse', { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-            if (d) { pulseData = d; try { sessionStorage.setItem('ov_pulse', JSON.stringify({ at: Date.now(), data: d })); } catch { /* */ } }
-            return d;
-        }).catch(() => null);
+            if (d) { pulseData = d; try { sessionStorage.setItem('ov_pulse', JSON.stringify({ at: Date.now(), data: d })); } catch { /* */ } return d; }
+            return clearPulse();
+        }).catch(() => clearPulse());
     }
     /** What shipped lately, every site (Network's GET /api/v1/changelog, the feed OpenVibe.Blog keeps; kept 5 minutes):
      *  the newest real change per site, library bumps left out (the same rule as shipped.js). */
@@ -2194,7 +2197,8 @@
         const liveNow = p && Number(p.live_now) > 0 ? Number(p.live_now) : 0;
         if (!liveNow) return null;
         const chans = Array.isArray(p.live) ? p.live.slice(0, 8).map((c) => ({ title: String(c.name || ''), meta: c.viewers ? `${c.viewers} watching` : 'Live', url: safeUrl(c.url), site: 'live', kind: 'live' })).filter((x) => x.url && x.title) : [];
-        return { title: '', as: 'livebar', section: 'live', items: [{ title: `${liveNow} Live`, meta: p.watching ? String(p.watching) : 'Watch on Live', watching: p.watching ? Number(p.watching) : 0, url: 'https://openvibe.live/', site: 'live', kind: 'live' }, ...chans] };
+        const knownWatching = p.watching != null && Number.isFinite(Number(p.watching)) ? Number(p.watching) : null;
+        return { title: '', as: 'livebar', section: 'live', items: [{ title: `${liveNow} Live`, meta: knownWatching != null ? String(knownWatching) : 'Watch on Live', watching: knownWatching, url: 'https://openvibe.live/', site: 'live', kind: 'live' }, ...chans] };
     }
 
     /**
@@ -3078,7 +3082,7 @@
         mine = null;
         loadHistory().then((h) => { if (h && el.classList.contains('is-open')) { mine = h; paintGhost(); historyArrived(); } });
         if (!catalog) loadCatalog().then((c) => { if (c) { catalog = c; if (el.classList.contains('is-open')) render(input.value); } });
-        loadPulse().then((d) => { if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
+        loadPulse().then(() => { if (el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
         loadChanges().then((d) => { if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
         if (opts.door) showDoor(opts.door);
         const jump = opts.tab === 'tools' || opts.tab === 'sites' ? opts.tab : '';

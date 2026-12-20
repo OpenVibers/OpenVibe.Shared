@@ -28,9 +28,16 @@ const page = () => {
 };
 const fixture = `
 const localFetch = window.fetch.bind(window);
+window.__pulseFail = false;
 window.fetch = (u,o) => {
     const url = String(u);
-    if (url.includes('/api/frame/pulse')) return Promise.resolve(new Response(JSON.stringify({live_now: 2, watching: 8, live: []}),{status:200,headers:{'content-type':'application/json'}}));
+    if (url.includes('/api/frame/pulse')) {
+        if (window.__pulseFail) return Promise.reject(new TypeError('network down'));
+        const wp = new URLSearchParams(location.search).get('watching');
+        const body = { live_now: 2, live: [] };
+        if (wp === null) body.watching = 8; else if (wp !== 'absent') body.watching = Number(wp);
+        return Promise.resolve(new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json'}}));
+    }
     if (new URL(url,location.href).origin === location.origin) return localFetch(u,o);
     return Promise.resolve(new Response(JSON.stringify({}),{status:404,headers:{'content-type':'application/json'}}));
 };
@@ -78,5 +85,38 @@ const server = http.createServer((req, res) => {
             `short chip with eye + count: ${JSON.stringify(chip)}`);
         assert.deepStrictEqual(errors, []);
         console.log('menu-live-chip-chrome: "2 Live" + eye icon + watching count, in one 36px pill at phone width');
+
+        // Follow-up (dot, 12-20): known zero is not unknown, and a failed refresh clears a stale count.
+        const openChip = async (suffix) => {
+            await p.goto(`http://127.0.0.1:${server.address().port}/home${suffix}`, { maxMs: 8000 });
+            await p.evaluate(`sessionStorage.removeItem('ov_pulse')`);
+            const b = await p.evaluate(`(() => { const r = document.getElementById('open-feed').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b.x, y: b.y, button: 'left', clickCount: 1 });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b.x, y: b.y, button: 'left', clickCount: 1 });
+            let got = null;
+            await h.eventually(async () => {
+                got = await p.evaluate(`(() => { const c = document.querySelector('.ovs.is-open .ovs-live.is-count'); if (!c) return null;
+                    return { title: c.querySelector('.ovs-livename')?.textContent || '', meta: c.querySelector('small')?.textContent.trim() || '',
+                        eye: !!c.querySelector('small [data-icon="watch"]') }; })()`);
+                assert.ok(got, 'chip shows');
+            });
+            return got;
+        };
+        assert.deepStrictEqual(await openChip('?watching=0'), { title: '2 Live', meta: '0', eye: true }, 'known zero watchers: eye + 0, not the words');
+        assert.deepStrictEqual(await openChip('?watching=absent'), { title: '2 Live', meta: 'Watch on Live', eye: false }, 'unknown watchers: the words, no count');
+        // Stale: a good pulse shows the chip; the cache is dropped and the next refresh fails - the chip must clear, not advertise the expired count.
+        const shown = await openChip('');
+        assert.strictEqual(shown.meta, '8');
+        await p.evaluate(`window.__pulseFail = true; sessionStorage.removeItem('ov_pulse')`);
+        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        const b2 = await p.evaluate(`(() => { const r = document.getElementById('open-feed').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b2.x, y: b2.y, button: 'left', clickCount: 1 });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b2.x, y: b2.y, button: 'left', clickCount: 1 });
+        await h.eventually(async () => {
+            const state = await p.evaluate(`({ open: !!document.querySelector('.ovs.is-open'), chip: !!document.querySelector('.ovs.is-open .ovs-live.is-count') })`);
+            assert.deepStrictEqual(state, { open: true, chip: false }, 'failed refresh clears the stale count while the menu stays open');
+        });
+        console.log('menu-live-chip-chrome follow-up: zero is not unknown; failed refresh clears the chip');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
