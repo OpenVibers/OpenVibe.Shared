@@ -48,7 +48,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': '231d7c4b94bb' };
+    const CSS_REV = { 'search.css': '83388fb0dcaa' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -845,11 +845,14 @@
                     box.appendChild(a); return;
                 }
                 if (as === 'livebar') {
-                    // The first is the count ("3 streams live now"), then the live channels when Network names them.
+                    // The first is the count ("3 Live", then an eye glyph and who is watching), then the live channels when Network names them.
                     const a = option('a', k === 0 ? 'ovs-live is-count' : 'ovs-live', it);
                     if (k === 0) { const dot = document.createElement('span'); dot.className = 'ovs-livedot'; a.appendChild(dot); }
                     const t = document.createElement('span'); t.className = 'ovs-livename'; t.textContent = it.title; a.appendChild(t);
-                    if (it.meta) { const m = document.createElement('small'); m.textContent = it.meta; a.appendChild(m); }
+                    if (it.meta) { const m = document.createElement('small');
+                        if (it.watching) { const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', 'watch'); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none'); g.setAttribute('aria-hidden', 'true'); m.appendChild(g); }
+                        m.appendChild(document.createTextNode(it.meta)); a.appendChild(m);
+                        if (it.watching) a.setAttribute('aria-label', `${it.title}, ${it.watching} watching`); }
                     box.appendChild(a); return;
                 }
                 const a = option('a', 'ovs-tile', it);
@@ -2191,7 +2194,7 @@
         const liveNow = p && Number(p.live_now) > 0 ? Number(p.live_now) : 0;
         if (!liveNow) return null;
         const chans = Array.isArray(p.live) ? p.live.slice(0, 8).map((c) => ({ title: String(c.name || ''), meta: c.viewers ? `${c.viewers} watching` : 'Live', url: safeUrl(c.url), site: 'live', kind: 'live' })).filter((x) => x.url && x.title) : [];
-        return { title: '', as: 'livebar', section: 'live', items: [{ title: liveNow === 1 ? '1 stream live now' : `${liveNow} streams live now`, meta: p.watching ? `${p.watching} watching` : 'Watch on Live', url: 'https://openvibe.live/', site: 'live', kind: 'live' }, ...chans] };
+        return { title: '', as: 'livebar', section: 'live', items: [{ title: `${liveNow} Live`, meta: p.watching ? String(p.watching) : 'Watch on Live', watching: p.watching ? Number(p.watching) : 0, url: 'https://openvibe.live/', site: 'live', kind: 'live' }, ...chans] };
     }
 
     /**
