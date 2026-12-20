@@ -22,7 +22,9 @@
    origin only and only to that frame (Chat keeps it as a Partitioned cookie) when each Chat page says hello, renewed every
    half hour; this page's look (its theme's colours, light or dark, blend, shell) before the token and again when the
    theme changes; the frame shown once Chat's own page (not its sign-in step) is up; onFallback after 12 s of silence or
-   when the browser kept no sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js. */
+   when the browser kept no sign-in; Chat's sidebar button in this page's shared navbar lead slot when the page has one
+   (Chat sends ov-chat-sidebar { available, label, open }; a click replies ov-chat-sidebar-toggle). Chat's side:
+   OpenVibe.Chat public/web/embed-app.js. */
 (function (root) {
     'use strict';
     const CSS_REV = { 'ov-chat-embed.css': '683a611972a7' };
@@ -80,11 +82,32 @@
         wait.append(mark, words);
         wrap.append(frame, wait);
         box.appendChild(wrap);
-        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0 };
+        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0, sidebar: null, lead: null, leadTimer: 0 };
         const tokenNow = async () => { try { return typeof o.token === 'function' ? ((await o.token()) || null) : null; } catch { return null; } };
         const post = (msg, target) => { const w = target || frame.contentWindow; if (w) { try { w.postMessage(msg, origin); } catch { /* the frame went away */ } } };
         const sendLook = (target) => post(look(o), target);
         const sendToken = async (target) => { const t = await tokenNow(); st.sent = !!t; post({ type: 'ov-chat-token', token: t }, target); };
+        // 12-20: Chat's own sidebar button (the panel icon left of Global chat) is this page's shared navbar leading
+        // button when the host has one. Chat announces the current page's sidebar; the slot asks the frame to toggle.
+        const clearLead = () => {
+            clearTimeout(st.leadTimer); st.leadTimer = 0;
+            if (st.lead) { try { st.lead.remove(); } catch { /* the bar is gone */ } st.lead = null; }
+            st.sidebar = null;
+        };
+        const paintLead = (n) => {
+            if (!st.sidebar || st.failed) return;
+            if (st.lead) { st.lead.set({ label: st.sidebar.label, expanded: !!st.sidebar.open }); return; }
+            const nav = root.OpenVibeNavbar;
+            if (!nav || typeof nav.lead !== 'function' || (nav.getElement && !nav.getElement())) {
+                clearTimeout(st.leadTimer);
+                if ((n || 0) < 40) st.leadTimer = setTimeout(() => paintLead((n || 0) + 1), 125);
+                return;
+            }
+            st.lead = nav.lead({
+                icon: 'sidebar', label: st.sidebar.label, controls: 'oc-global-nav', expanded: !!st.sidebar.open,
+                onClick: () => post({ type: 'ov-chat-sidebar-toggle' }),
+            });
+        };
         const fallback = (why) => {
             if (st.failed) return;
             st.failed = true;
@@ -94,12 +117,22 @@
         const onMessage = (e) => {
             if (st.failed || e.origin !== origin || e.source !== frame.contentWindow || !e.data || typeof e.data !== 'object') return;
             if (e.data.type === 'ov-chat-hello') {
+                clearLead();
                 clearTimeout(st.timer);
                 sendLook(e.source);
                 sendToken(e.source);
                 if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && !wrap.classList.contains('is-ready')) {
                     wrap.classList.add('is-ready');
                     if (typeof o.onReady === 'function') { try { o.onReady(); } catch { /* */ } }
+                }
+            } else if (e.data.type === 'ov-chat-sidebar') {
+                if (e.data.available === false) clearLead();
+                else if (e.data.available === true) {
+                    const label = typeof e.data.label === 'string' && e.data.label.trim() ? e.data.label.trim().slice(0, 80) : 'Chat navigation';
+                    const open = e.data.open === true;
+                    st.sidebar = { label, open };
+                    if (st.lead) st.lead.set({ label, expanded: open });
+                    else paintLead(0);
                 }
             } else if (e.data.type === 'ov-chat-signin') {
                 if (typeof o.onSignin === 'function') { try { o.onSignin(); } catch { /* */ } }
@@ -117,11 +150,12 @@
         }
         const api = {
             frame, wrap,
-            open(path) { wrap.classList.remove('is-ready'); frame.src = src(path); },
+            open(path) { clearLead(); wrap.classList.remove('is-ready'); frame.src = src(path); },
             sendToken: () => sendToken(),
             sendLook: () => sendLook(),
             destroy() {
                 clearTimeout(st.timer); clearInterval(st.refresh); clearTimeout(st.soon);
+                clearLead();
                 if (st.mo) st.mo.disconnect();
                 root.removeEventListener('message', onMessage);
                 wrap.remove();
