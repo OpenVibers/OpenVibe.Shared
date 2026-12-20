@@ -161,7 +161,7 @@
         }).observe(document.body, { childList: true, subtree: true });
     }
 
-    root.OVEmotes = { list, sets, render };
+    root.OVEmotes = { list, sets, setsBase, mine, render };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch, { once: true });
     else watch();
 }(typeof window !== 'undefined' ? window : globalThis));

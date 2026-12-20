@@ -103,7 +103,9 @@ const GLOBAL = { emotes: [
     document.querySelector('article').appendChild(mineReply);
     await new Promise((r) => setTimeout(r, 400));
     assert.deepStrictEqual(imgs('i'), [], 'mine codes stay text in pages (picker-only, never drawn for readers)');
-    assert.ok(/SET_NAMES = \{ mine: 'My emotes', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' \}/.test(composer) && /E\.sets \? E\.sets\(\)/.test(composer), 'the emoji panel offers each set under its name, My emotes first');
+    assert.ok(/SET_NAMES = \{ mine: 'My emotes', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' \}/.test(composer) && /E\.setsBase && E\.mine/.test(composer) && /panel\._ovRefreshEmotes/.test(composer), 'the emoji panel offers each set under its name, My emotes first, refreshed per open');
+    assert.strictEqual(typeof window.OVEmotes.setsBase, 'function', 'the base sets read is exported so a stalled mine read cannot hide the public sets');
+    assert.strictEqual(typeof window.OVEmotes.mine, 'function', 'the mine read is exported for its independent rendering');
 
     console.log('emotes everywhere: codes drawn in marked words, served by every site, offered by the composer');
     process.exit(0);
