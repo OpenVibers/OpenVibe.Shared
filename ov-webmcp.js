@@ -1,0 +1,127 @@
+'use strict';
+/**
+ * WebMCP bridge (plan-agent-web-1220 item 09): estate tools for an in-browser agent, registered only
+ * where the browser offers WebMCP (`document.modelContext` / `navigator.modelContext`). Without it
+ * the bridge is a no-op and the page is identical — the human stays in control (item 09 test).
+ *
+ *   OpenVibeWebMCP.mount({
+ *     search: (query) => fetch('/.well-known/search?q=' + encodeURIComponent(query)).then(r => r.json()),
+ *     markdown: () => fetch('/some/page.md').then(r => r.text()),
+ *     // dynamic MCP proxy tools, listed from the origin's MCP server:
+ *     proxyTools: [{ name: 'create_post', description: '…', inputSchema, annotations: { readOnlyHint: false },
+ *                    execute: (args) => fetch('/mcp', { method: 'POST', body: … }) }],
+ *     auth: () => pageIsSignedIn(),   // write tools run only when the page itself is authenticated
+ *   });
+ *
+ * Site tools are reads the site already serves publicly. Proxy tools honour their MCP annotations:
+ * a tool that is not read-only is refused unless the page's own auth says the visitor is signed in —
+ * WebMCP adds no privilege the page did not already have.
+ */
+(function (root) {
+    const SITE_TOOLS = [
+        {
+            name: 'site.search',
+            description: 'Search this site through its public search endpoint.',
+            inputSchema: {
+                type: 'object',
+                properties: { query: { type: 'string', description: 'What to search for' } },
+                required: ['query'],
+            },
+            annotations: { readOnlyHint: true },
+        },
+        {
+            name: 'site.markdown',
+            description: 'Fetch the Markdown twin of a page on this site.',
+            inputSchema: {
+                type: 'object',
+                properties: { url: { type: 'string', description: 'Site-relative or absolute URL on this host' } },
+                required: ['url'],
+            },
+            annotations: { readOnlyHint: true },
+        },
+    ];
+
+    function createBridge(modelContext, { auth = null } = {}) {
+        const supported = !!(modelContext && (typeof modelContext.provideContext === 'function' || typeof modelContext.registerTool === 'function'));
+        const registered = [];
+
+        function publish(tools) {
+            if (!supported || !tools.length) return false;
+            if (typeof modelContext.provideContext === 'function') {
+                modelContext.provideContext({ tools });
+            } else {
+                for (const tool of tools) modelContext.registerTool(tool);
+            }
+            registered.push(...tools.map((t) => t.name));
+            return true;
+        }
+
+        function siteTools(site) {
+            const tools = [];
+            if (site && typeof site.search === 'function') {
+                tools.push({ ...SITE_TOOLS[0], execute: async (input) => site.search(String((input && input.query) || '')) });
+            }
+            if (site && typeof site.markdown === 'function') {
+                tools.push({ ...SITE_TOOLS[1], execute: async (input) => site.markdown(String((input && input.url) || '')) });
+            }
+            return tools;
+        }
+
+        function mountSiteTools(site) {
+            if (!supported) return false;
+            return publish(siteTools(site));
+        }
+
+        function proxyToolsList(proxyTools) {
+            return (proxyTools || []).filter((t) => t && typeof t.name === 'string' && typeof t.execute === 'function').map((t) => {
+                const readOnly = !!(t.annotations && t.annotations.readOnlyHint);
+                return {
+                    name: t.name,
+                    description: String(t.description || ''),
+                    inputSchema: t.inputSchema || { type: 'object', properties: {} },
+                    annotations: t.annotations || {},
+                    execute: async (input) => {
+                        if (!readOnly && !(auth && auth())) {
+                            throw new Error('page-auth-required: write tools run only for a signed-in page');
+                        }
+                        return t.execute(input || {});
+                    },
+                };
+            });
+        }
+
+        function mountProxyTools(proxyTools) {
+            if (!supported) return false;
+            return publish(proxyToolsList(proxyTools));
+        }
+
+        return {
+            supported,
+            mountSiteTools,
+            mountProxyTools,
+            mount(opts) {
+                // One context, published once: provideContext replaces, so site + proxy tools go together.
+                if (!supported) return false;
+                const o = opts || {};
+                return publish([...siteTools(o), ...proxyToolsList(o.proxyTools)]);
+            },
+            tools: () => [...registered],
+        };
+    }
+
+    function detectContext() {
+        if (typeof document !== 'undefined' && document.modelContext) return document.modelContext;
+        if (typeof navigator !== 'undefined' && navigator.modelContext) return navigator.modelContext;
+        if (root && root.modelContext) return root.modelContext;
+        return null;
+    }
+
+    const api = {
+        createBridge,
+        detectContext,
+        mount(opts) { return createBridge(detectContext(), opts || {}).mount(opts || {}); },
+        version: 1,
+    };
+    root.OpenVibeWebMCP = api;
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
