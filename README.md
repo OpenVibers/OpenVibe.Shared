@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.470.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.475.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -189,6 +189,15 @@ The command writes `dist/img/manifest.json`, mapping paths such as `hero.jpg` to
 `hero.<hash>.jpg` (and preserving subdirectories). `cache-policy.isHashed()` recognises these
 names as immutable. Shared does not transcode images: generate AVIF and WebP variants in the
 site build before using `widths`, or pass existing variants through `sources`.
+
+### Local Chrome test cleanup
+
+`browser-harness.launch()` owns only the browser it starts. Keep `await browser.close()` in a
+`finally` block for normal cleanup. A separate local keeper also stops that browser and its
+helpers, and removes its temporary profile, if the test process exits or is killed by a
+runner timeout. An existing browser attached through `browserURL` is never stopped by the
+harness. Use `tmpDir` to choose the parent of the disposable profile; profile and debugger
+flags for a locally launched browser are managed by the harness.
 
 ### Performance budgets (`perf-budget.js`)
 
@@ -1173,6 +1182,14 @@ tag's tree either way.
   its own directory, a versioned navbar always gets the icons of its own release.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
+
+**Chat's AI viewer disclosure.** The server subpath `openvibe-shared/chat-ai-mark` and the paired
+browser asset `/shared/chat-ai-mark-client.js` (`window.ovChatAiMark`) use the same implementation.
+Load `/shared/chat-ai-mark.css` beside the browser script. Pass a Chat-authorized message to
+`html(message)` for a visible, accessible AI label, or use `isMessage(message)` for data-only code.
+Neither uses the sender's name or words. `classifyGlobalRoomOrigin` and `canGroupRoomMessages`
+use the verified room fields only; `collapsedRoomPreview` skips AI text. These are presentation
+helpers, not permission checks. Consumers still enforce their own visibility before passing rows.
 
 **Web runtime: a site's feature loader (1.23.0).** `web-runtime.js` (`OVWebRuntime`) is OpenVibe.Live's route loader, made shareable (roadmap WS-P task 6). A site describes its features once and loads each when it is needed:
 

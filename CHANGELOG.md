@@ -1,5 +1,31 @@
 # Changelog
 
+## 4.475.0 — 2026-12-19
+
+- Reap test Chrome when its harness exits unexpectedly (#899)
+
+## 4.474.0 — 2026-12-19
+
+- Share the chat AI disclosure and room presentation rules (#897)
+- Keep Feed Close visible while search is tucked (#900)
+
+## 4.473.0 — 2026-12-19
+
+- Measure the compact Your AI sheet after its entrance (#892)
+- Show current-day pace on shared charts (#894)
+- ov-timeline: stepKinds — prev/next moment can walk only highlights (plan-dvr §5) (#895)
+
+## 4.472.0 — 2026-12-19
+
+- Use shared glass on folds, menus and text controls (#891)
+- Headings keep room for their icon; site tiles are named like apps (#887)
+- Separate blog stories from code updates on the Network homepage (#890)
+- Feed cards: one header order, live times with tooltips, member cards from Report (#886)
+
+## 4.471.0 — 2026-12-19
+
+- App icons stand alone: no clipped disc in the tile, gloss and shadow (#885)
+
 ## 4.470.0 — 2026-12-18
 
 - seo: JSON Feed 1.1 in feedXml and feedLinkTags (#861)

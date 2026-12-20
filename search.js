@@ -48,7 +48,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': '9308ccf54bb4' };
+    const CSS_REV = { 'search.css': '231d7c4b94bb' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -359,7 +359,7 @@
     // button's own place, on top, and it turns into the menu's close (4.150.0, the owner: "it renders on top … turns into
     // the close button when it's open … a cool effect as it goes in and out").
     const orbSvg = () => (root.OpenVibeOrb ? root.OpenVibeOrb.svg(24) : '');
-    let orbEl = null, closing = 0;
+    let orbEl = null, closeEl = null, closing = 0;
     const phoneSheet = () => { try { return !!(el && el.classList.contains('ovs-anchored') && root.matchMedia('(max-width: 640px)').matches); } catch { return false; } };
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
     const calm = () => document.documentElement.getAttribute('data-ov-motion') === 'off';
@@ -402,7 +402,8 @@
         rtabsEl = el.querySelector('.ovs-rtabs');
         rtabsEl.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-rtab]'); if (b) { showResults(rq, b.getAttribute('data-rtab')); input.focus(); } });
         el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
-        el.querySelector('.ovs-x').addEventListener('click', close);
+        closeEl = el.querySelector('.ovs-x');
+        closeEl.addEventListener('click', close);
         wireTop();
         // 4.223.1: the panel never scrolls as a whole (only its list does); an engine that still scrolls it on a focus
         // is put back at once, so the search field and the tabs stay in place.
@@ -1969,6 +1970,17 @@
        you click that, it should open the thing at the top … a little animation … more space"); in Vibe, whose own
        composer is the box ("hide it when other inputs exist"). Typing or results keep it out. */
     let barOpen = false;
+    function setBarTucked(tucked) {
+        el.classList.toggle('ovs-bar-tucked', tucked);
+        const bar = el.querySelector('.ovs-bar');
+        const host = tucked ? bar.parentNode : bar;
+        if (closeEl.parentNode === host) return;
+        // Only the search box tucks. Its Close button gets a place at the doors' edge
+        // while it does, and goes back in the field when search reopens.
+        const hadFocus = document.activeElement === closeEl;
+        host.insertBefore(closeEl, tucked ? bar : null);
+        if (hadFocus) closeEl.focus({ preventScroll: true });
+    }
     function syncBarTuck() {
         if (!el) return;
         if (tab !== 'feed') barOpen = false;
@@ -1976,12 +1988,12 @@
         const feedTucked = !door && tab === 'feed' && !barOpen && !inUse;
         // 4.405.0: in Chat too, which is OpenVibe.Chat's own app with its own search (the owner, 12-11: "Delete the search at
         // the top when you're in this chat tab").
-        el.classList.toggle('ovs-bar-tucked', feedTucked || door === 'vibe' || door === 'chats');
+        setBarTucked(feedTucked || door === 'vibe' || door === 'chats');
     }
     function revealBar() {
         barOpen = true;
         if (!el) return;
-        el.classList.remove('ovs-bar-tucked');
+        setBarTucked(false);
         const bar = el.querySelector('.ovs-bar');
         if (bar) { bar.classList.remove('is-revealed'); void bar.offsetWidth; bar.classList.add('is-revealed'); }
         try { input.focus(); } catch { /* */ }
@@ -2941,7 +2953,9 @@
         // button-sized opener is copied.
         const fr = flyFrom ? flyFrom.getBoundingClientRect() : null;
         flyIdle = fr && fr.width && Math.max(fr.width, fr.height) <= 160 ? faceOf(flyFrom) : null;
-        lastFocus = document.activeElement;
+        // Some touch browsers do not focus a button when it is tapped. Keep the
+        // actual opener, rather than whatever happened to have focus beforehand.
+        lastFocus = ctx.from && ctx.from.isConnected && ctx.from.tabIndex >= 0 ? ctx.from : document.activeElement;
         // The tab the person last chose wins; else the one the opener asked for (old names kept: "sites" is this site's
         // tab, whose second half is every site; "tools" is You); else this site.
         // "sites" is a request for the list of every site (the legacy drawer's All sites): it opens this site's tab.
@@ -3045,9 +3059,15 @@
         // drops over the page until the person goes to the box.
         // Read after this turn: the shortcut's own keydown listener may run before the one that notes the key.
         // A phone keeps its 11-08 rule whatever opened it: the orb, never the keyboard, unless there is something to type.
-        setTimeout(() => { const li = root.__ovLastInput; const byKeys = li && li.at ? li.by === 'key' : lastKeyAt > lastPointerAt; if (opts.q || opts.search || (byKeys && !phoneSheet())) { openFocus = true; try { input.focus(); } finally { openFocus = false; } return; }
-            // To look at: the close orb where it shows (a phone), else the panel itself, so Esc and Tab work from inside.
-            if (orbEl && orbEl.isConnected && orbEl.getClientRects().length) { orbEl.focus({ preventScroll: true }); return; }
+        setTimeout(() => {
+            if (!el.classList.contains('is-open') || closing) return;
+            const li = root.__ovLastInput;
+            const byKeys = li && li.at ? li.by === 'key' : lastKeyAt > lastPointerAt;
+            const tucked = el.classList.contains('ovs-bar-tucked');
+            if (opts.q || opts.search || (byKeys && !phoneSheet() && !tucked)) { openFocus = true; try { input.focus(); } finally { openFocus = false; } return; }
+            // When looking at a tucked Feed, focus the same Close a person can see and tap.
+            const dismiss = phoneSheet() ? orbEl : tucked ? closeEl : null;
+            if (dismiss && dismiss.isConnected && dismiss.getClientRects().length) { dismiss.focus({ preventScroll: true }); return; }
             const panel = el.querySelector('.ovs-panel');
             if (panel) { if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1'); panel.focus({ preventScroll: true }); }
         }, 0);

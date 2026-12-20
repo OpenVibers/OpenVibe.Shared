@@ -1,9 +1,9 @@
 /* openvibe-shared/ov-drop.css — the look ov-drop.js uses, loaded beside it so a strict style-src shows it. */
 .ovdrop { position: fixed; z-index: 10030; left: 0; top: 0; box-sizing: border-box; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); max-height: min(70vh, 460px); overflow: auto; overscroll-behavior: contain; padding: 6px; border-radius: 16px;
-  background: color-mix(in srgb, var(--bg-elevated, var(--bg-secondary, #111826)) 94%, transparent); border: 1px solid var(--border, rgba(255,255,255,.12)); box-shadow: 0 18px 44px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.2); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  background: var(--ov-glass-surface, var(--bg-secondary, #111826)) var(--ov-glass-sheen, none); border: 1px solid var(--ov-glass-line, var(--border, rgba(255,255,255,.12))); box-shadow: var(--ov-glass-overlay-shadow, 0 18px 44px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.2)); -webkit-backdrop-filter: var(--ov-glass-backdrop, none); backdrop-filter: var(--ov-glass-backdrop, none);
   color: var(--text-primary, #e6edf7); font: 600 14.5px/1.25 var(--font, system-ui, -apple-system, 'Segoe UI', sans-serif); transform-origin: var(--ovdrop-x, 24px) var(--ovdrop-y, 0); opacity: 0; transform: translateY(calc(var(--ovdrop-from, -6px) * var(--ov-move, 1))) scale(.94); transition: opacity .14s ease-out, transform .16s ease-in; pointer-events: none; }
 .ovdrop.is-open { opacity: 1; transform: none; pointer-events: auto; transition: opacity .16s ease-out, transform .26s cubic-bezier(.2, 1.25, .3, 1); }
-.ovdrop-label { margin: 0; padding: 7px 10px 6px; font-size: 12px; font-weight: 700; color: var(--text-muted, #93a0b4); }
+.ovdrop-label { margin: 0; padding: 7px 10px 6px; font-size: 12px; font-weight: 700; color: var(--ov-glass-soft-text, var(--text-muted, #93a0b4)); }
 .ovdrop-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 44px; padding: 0 12px 0 10px; border-radius: 11px; cursor: pointer; color: inherit; opacity: 0; transform: translateY(calc(-5px * var(--ov-move, 1))); transition: background-color .12s, opacity .2s ease-out, transform .28s cubic-bezier(.2, 1.2, .3, 1); transition-delay: 0s, calc(var(--i, 0) * 22ms + 30ms), calc(var(--i, 0) * 22ms + 30ms); }
 .ovdrop.is-open .ovdrop-item { opacity: 1; transform: none; }
 .ovdrop-item:hover, .ovdrop-item:focus-visible { background: color-mix(in srgb, var(--text-primary, #e6edf7) 8%, transparent); }
@@ -13,7 +13,7 @@
 .ovdrop-ic svg { width: 18px; height: 18px; display: block; }
 .ovdrop-t { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .ovdrop-t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ovdrop-t small { font-size: 12px; font-weight: 500; color: var(--text-secondary, #a8b3c4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovdrop-t small { font-size: 12px; font-weight: 500; color: var(--ov-glass-soft-text, var(--text-secondary, #a8b3c4)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ovdrop-item[aria-current] { background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent); }
 .ovdrop-item[aria-current] .ovdrop-ic { color: var(--accent-light, var(--accent, #60a5fa)); }
 .ovdrop-item[aria-current]::after { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-light, var(--accent, #60a5fa)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 22%, transparent); }

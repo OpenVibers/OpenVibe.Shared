@@ -33,7 +33,7 @@
     }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
-    const CSS_REV = { 'shipped.css': 'f2249dea6986' };
+    const CSS_REV = { 'shipped.css': '6dda4d3c8c3b' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -153,10 +153,14 @@
         if (kind) url.searchParams.set('kind', String(kind));
         url.searchParams.set('limit', String(clamp(limit, 1, 100, 5)));
         if (before) url.searchParams.set('before', String(before));
-        const key = url.toString();
+        return readFeed(url.toString());
+    }
+    function readFeed(key, timeoutMs) {
         const hit = _feeds.get(key);
         if (hit && Date.now() - hit.at < 30000) return hit.promise;
-        const promise = fetch(key, { headers: { Accept: 'application/json' }, credentials: 'omit' })
+        const init = { headers: { Accept: 'application/json' }, credentials: 'omit' };
+        if (timeoutMs && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(timeoutMs);
+        const promise = Promise.resolve().then(() => fetch(key, init))
             .then((r) => (r.ok ? r.json() : null)).catch(() => null);
         _feeds.set(key, { at: Date.now(), promise });
         return promise;
@@ -296,6 +300,155 @@
         a.appendChild(text);
         return a;
     }
+
+    // The Network home already mounts this exact widget. Keep the other sites' compact lists and /updates unchanged.
+    function isSplitHome(node, o) {
+        return !o.service && node.id === 'ov-shipped' && o.more === '/updates'
+            && node.parentElement && node.parentElement.classList.contains('shipped-strip');
+    }
+    const splitMounts = new WeakMap();
+    let splitCounter = 0;
+    const BLOG_API = 'https://openvibe.blog/api/v1/blogs/openvibe/posts?limit=2';
+    const BLOG_ARCHIVE = 'https://openvibe.blog/#posts';
+
+    function httpsOn(value, hosts) {
+        if (typeof value !== 'string' || !value) return null;
+        try {
+            const u = new URL(value);
+            return u.protocol === 'https:' && !u.username && !u.password && !u.port && hosts.includes(u.hostname) ? u : null;
+        } catch { return null; }
+    }
+    function blogPost(post) {
+        const u = post && httpsOn(post.url, ['openvibe.blog']);
+        const title = post && typeof post.title === 'string' ? post.title.trim() : '';
+        if (!u || !/^\/@openvibe\/[^/]+\/?$/.test(u.pathname) || !title) return null;
+        return { title, url: u.href, summary: typeof post.summary === 'string' ? post.summary.trim() : '', date: post.published_at };
+    }
+    function blogCard(post, next) {
+        const a = el('a', { class: 'ov-shipped-blog-card' + (next ? ' ov-shipped-blog-next' : ''), href: post.url });
+        const meta = el('span', { class: 'ov-shipped-blog-meta' });
+        meta.appendChild(el('span', { class: 'ov-shipped-site' }, next ? 'Up next' : 'OpenVibe.Blog'));
+        if (post.date && Number.isFinite(Date.parse(post.date))) meta.appendChild(timeEl(post.date));
+        a.append(meta, el('strong', { class: 'ov-shipped-blog-title' }, post.title));
+        if (post.summary) a.appendChild(el('span', { class: 'ov-shipped-blog-summary' }, post.summary));
+        return a;
+    }
+    function drawSplitBlog(box, data) {
+        const source = data && Array.isArray(data.posts) ? data.posts : null;
+        const total = source && Number.isSafeInteger(data.total) && data.total >= source.length ? data.total : null;
+        const posts = (source || []).map(blogPost).filter(Boolean).slice(0, 2);
+        box.textContent = '';
+        if (posts.length) {
+            box.appendChild(blogCard(posts[0], false));
+            if (posts[1] && posts[1].url !== posts[0].url) box.appendChild(blogCard(posts[1], true));
+        } else {
+            box.appendChild(el('p', { class: 'ov-shipped-split-note' },
+                total === 0 ? 'No posts have been published yet.' : 'The latest posts are unavailable right now.'));
+        }
+        const caption = total === null ? 'Visit OpenVibe.Blog' : 'See all ' + total.toLocaleString() + ' ' + (total === 1 ? 'post' : 'posts');
+        box.appendChild(el('a', { class: 'ov-shipped-split-more', href: BLOG_ARCHIVE }, caption));
+    }
+    function splitSite(id) {
+        // These used the same Video site in the registry before and after its repository rename.
+        return id === 'media-hub' ? 'video' : id;
+    }
+    function splitCodeRow(e, areaNames) {
+        const service = splitSite(e.service);
+        const kind = KINDS[e.kind] || (e.kind === 'internal' ? 'Internal' : null);
+        const title = words(e) || 'Code update';
+        const item = el('li', { class: 'ov-shipped-code-row', 'data-service': service });
+        const stamp = el('div', { class: 'ov-shipped-code-stamp' });
+        stamp.appendChild(el('span', { class: 'ov-shipped-site' }, siteName(service)));
+        if (kind) stamp.appendChild(el('span', { class: 'ov-shipped-kind is-' + e.kind }, kind));
+        if (e.deployed_at && Number.isFinite(Date.parse(e.deployed_at))) stamp.appendChild(timeEl(e.deployed_at));
+
+        const details = el('div', { class: 'ov-shipped-code-details' });
+        const tags = Array.isArray(e.areas) ? [...new Set(e.areas.filter((a) => typeof a === 'string' && a))].slice(0, 4) : [];
+        if (tags.length) {
+            const chips = el('span', { class: 'ov-shipped-areas' });
+            for (const id of tags) chips.appendChild(el('span', {}, areaNames.get(id) || siteName(id)));
+            details.appendChild(chips);
+        }
+        const sourceHosts = ['github.com', 'git.openvibe.codes'];
+        const pr = httpsOn(e.pr_url, sourceHosts), commit = httpsOn(e.url, sourceHosts);
+        if (pr || commit) {
+            const n = Number(e.pr);
+            const short = /^[0-9a-f]{7,12}$/i.test(String(e.short || '')) ? e.short : '';
+            const label = pr ? (Number.isSafeInteger(n) && n > 0 ? 'PR #' + n : 'Pull request') : (short ? 'Commit ' + short : 'Commit');
+            const href = (pr || commit).href;
+            details.appendChild(el('a', { class: 'ov-shipped-code-link', href, 'aria-label': label + ': ' + title }, label));
+        }
+        item.append(stamp, el('strong', { class: 'ov-shipped-code-title' }, title));
+        if (details.childNodes.length) item.appendChild(details);
+        return item;
+    }
+    function drawSplitCode(box, data, o) {
+        box.textContent = '';
+        const all = data && Array.isArray(data.entries) ? data.entries : null;
+        const entries = forVisitors(all && all.filter((e) => e && typeof e.service === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(e.service)),
+            clamp(o.limit, 1, 20, 5));
+        if (!entries.length) {
+            box.appendChild(el('p', { class: 'ov-shipped-split-note' }, all ? 'No code updates yet.' : 'Code updates are unavailable right now.'));
+        } else {
+            const values = data.vocabulary && Array.isArray(data.vocabulary.areas) ? data.vocabulary.areas : [];
+            const areaNames = new Map(values.filter((v) => v && typeof v.id === 'string' && typeof v.label === 'string').map((v) => [v.id, v.label]));
+            const rows = entries.map((e) => splitCodeRow(e, areaNames));
+            const listId = 'ov-shipped-code-list-' + ++splitCounter;
+            const list = el('ul', { id: listId, class: 'ov-shipped-code-list' });
+            list.append(...rows);
+            const bar = el('div', { class: 'ov-shipped-bar ov-shipped-site-filters', role: 'group', 'aria-label': 'Filter code updates by site' });
+            const status = el('p', { class: 'ov-shipped-split-status', role: 'status' });
+            const sites = [...new Set(entries.map((e) => splitSite(e.service)))];
+            const buttons = new Map();
+            for (const service of ['', ...sites]) {
+                const b = el('button', { type: 'button', class: 'ov-shipped-chip', 'aria-controls': listId, 'aria-pressed': String(!service) },
+                    service ? siteName(service) : 'All');
+                b.addEventListener('click', () => {
+                    for (const [id, chip] of buttons) chip.setAttribute('aria-pressed', String(id === service));
+                    let shown = 0;
+                    for (const row of rows) { row.hidden = Boolean(service && row.getAttribute('data-service') !== service); if (!row.hidden) shown++; }
+                    status.textContent = shown + (shown === 1 ? ' update' : ' updates') + (service ? ' for ' + siteName(service) : ' across all sites');
+                });
+                buttons.set(service, b);
+                bar.appendChild(b);
+            }
+            box.append(bar, status, list);
+        }
+        const more = localHref(o.more);
+        if (more) box.appendChild(el('a', { class: 'ov-shipped-split-more', href: more }, 'All code updates'));
+    }
+    function splitMount(node, o) {
+        const existing = splitMounts.get(node);
+        if (existing && Date.now() - existing.at < 30000) return existing.promise;
+        const grid = el('div', { class: 'ov-shipped-split-grid' });
+        const section = (className, title, waiting) => {
+            const block = el('section', { class: 'ov-shipped-split-panel ' + className, 'aria-label': title });
+            const box = el('div');
+            box.appendChild(el('p', { class: 'ov-shipped-split-note' }, waiting));
+            block.append(el('h3', {}, title), box);
+            grid.appendChild(block);
+            return box;
+        };
+        const blog = section('ov-shipped-blog', 'From the blog', 'Loading posts…');
+        const code = section('ov-shipped-code', 'Code updates', 'Loading updates…');
+        keepFocusPlace(() => {
+            node.textContent = '';
+            node.classList.add('ov-shipped', 'ov-shipped-split');
+            node.append(el('h2', { class: 'ov-shipped-split-title' }, o.title || 'Recently shipped across OpenVibe'), grid);
+            node.hidden = false;
+        });
+        const [entries, posts] = [
+            feed({ limit: Math.min(50, clamp(o.limit, 1, 20, 5) * 3), api: o.api })
+                .then((data) => keepFocusPlace(() => drawSplitCode(code, data, o))),
+            readFeed(BLOG_API, 4500)
+                .then((data) => keepFocusPlace(() => drawSplitBlog(blog, data))),
+        ];
+        const promise = Promise.all([entries, posts]).then(() => { tick(); return node; });
+        splitMounts.set(node, { at: Date.now(), promise });
+        return promise;
+    }
+
+
     /** Render a changelog answer into `node` (exported for tests). */
     function render(node, data, opts) {
         const o = opts || {};
@@ -339,6 +492,7 @@
         if (!node) return null;
         o.service = resolveService(o.service);
         style();
+        if (isSplitHome(node, o)) return splitMount(node, o);
         return render(node, await feed({ service: o.service, limit: Math.min(50, clamp(o.limit, 1, 20, 5) * 3), api: o.api }), o);
     }
 

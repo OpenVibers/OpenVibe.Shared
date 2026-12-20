@@ -51,7 +51,7 @@
  * Chrome: CHROME_BIN or the usual paths; `--no-sandbox` unless chrome.sandbox is true.
  */
 const { RINGS } = require('./field-rings');
-const { spawn } = require('child_process');
+const ownedChrome = require('./browser-process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -91,6 +91,15 @@ const JSONLD_SKIP_TYPES = new Set(['BreadcrumbList', 'ListItem', 'SearchAction',
 const USER_AGENT_SUFFIX = ' OpenVibe-BrowserCheck/1';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function chromeHandshake(conn, owned) {
+    if (!owned) return await conn.opened; // attaching does not impose the local startup budget
+    let timer;
+    try {
+        await Promise.race([conn.opened, new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Chrome debugger did not open')), 10_000);
+        })]);
+    } finally { clearTimeout(timer); }
+}
 
 // ─── Chrome and the DevTools protocol ────────────────────────────────────────────────────────────
 
@@ -148,67 +157,60 @@ function connect(wsUrl, onClose) {
  * its temporary profile is removed.
  */
 async function launch({ bin, browserURL, tmpDir, args = [], sandbox = false, headless = true, _again = false } = {}) {
-    let proc = null, profile = null, wsUrl;
-    if (browserURL) {
-        const v = await (await fetch(`${browserURL.replace(/\/$/, '')}/json/version`)).json();
-        wsUrl = v.webSocketDebuggerUrl;
-    } else {
-        const exe = findChrome(bin);
-        if (!exe) throw new Error('Chrome not found (set CHROME_BIN)');
-        profile = fs.mkdtempSync(path.join(tmpDir || os.tmpdir(), 'ov-harness-'));
-        proc = spawn(exe, [
-            ...(headless ? ['--headless=new'] : []), '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-            ...(sandbox ? [] : ['--no-sandbox']), '--no-first-run', '--no-default-browser-check', '--disable-extensions',
-            '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-default-apps',
-            // Every page draws and runs timers as if in front: on macOS a new page counted as an occluded window, painted
-            // nothing, and the Core Web Vitals test saw no paint and no shift (2026-10-27, the first macOS CI run).
-            '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-            // No back/forward cache: kept pages would count in the navigation check's heap, node and document samples.
-            '--mute-audio', '--disk-cache-size=16777216', '--window-size=1280,900', '--disable-features=BackForwardCache', ...args, 'about:blank',
-        ], { stdio: 'ignore', detached: true }); // its own process group: close() stops Chrome and its helpers together
-        const portFile = path.join(profile, 'DevToolsActivePort');
-        // Up to 45 s: several Chromes starting at once on a two-core CI runner took longer than 20 s (2026-10-25).
-        for (let i = 0; i < 450 && !wsUrl; i++) {
-            if (proc.exitCode != null) break;
-            try {
-                const [port, p] = fs.readFileSync(portFile, 'utf8').split('\n');
-                if (port && p) wsUrl = `ws://127.0.0.1:${port.trim()}${p.trim()}`;
-            } catch { /* not yet */ }
-            if (!wsUrl) await sleep(100);
+    let owned, conn, version, wsUrl;
+    try {
+        if (browserURL) {
+            const v = await (await fetch(`${browserURL.replace(/\/$/, '')}/json/version`)).json();
+            wsUrl = v.webSocketDebuggerUrl;
+        } else {
+            const exe = findChrome(bin);
+            if (!exe) throw new Error('Chrome not found (set CHROME_BIN)');
+            if (args.some((arg) => /^--(?:user-data-dir|remote-debugging-(?:port|pipe))(?:=|$)/.test(arg))) {
+                throw new Error('Chrome profile and debugger options are managed by browser-harness; use browserURL to attach');
+            }
+            owned = await ownedChrome.start(exe, [
+                ...(headless ? ['--headless=new'] : []),
+                ...(sandbox ? [] : ['--no-sandbox']), '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+                '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-default-apps',
+                // Do not create an out-of-group crash handler from the disposable browser.
+                '--disable-breakpad', '--disable-crash-reporter',
+                // Every page draws and runs timers as if in front (including macOS CI).
+                '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+                // No back/forward cache: kept pages would count in navigation checks' heap and DOM samples.
+                '--mute-audio', '--disk-cache-size=16777216', '--window-size=1280,900', '--disable-features=BackForwardCache', ...args,
+            ], tmpDir);
+            const portFile = path.join(owned.profile, 'DevToolsActivePort');
+            // Up to 45 s: simultaneous starts on a small CI runner can take >20 s.
+            for (let i = 0; i < 450 && !wsUrl && !owned.exited; i++) {
+                try {
+                    const [port, p] = fs.readFileSync(portFile, 'utf8').split('\n');
+                    if (port && p) wsUrl = `ws://127.0.0.1:${port.trim()}${p.trim()}`;
+                } catch { /* not yet */ }
+                if (!wsUrl) await sleep(100);
+            }
+            if (!wsUrl) {
+                await owned.close();
+                owned = null;
+                // Preserve one warm retry after the previous browser and profile are gone.
+                if (!_again) return launch({ bin, browserURL, tmpDir, args, sandbox, headless, _again: true });
+                throw new Error('Chrome did not start');
+            }
         }
-        if (!wsUrl) {
-            proc.kill('SIGKILL'); fs.rmSync(profile, { recursive: true, force: true });
-            // Once more before giving up: on a loaded runner the first Chrome of a batch can take longer than the
-            // wait, and the second, with the binary warm, comes up in a second or two (macOS CI, 2026-11-10).
-            if (!_again) return launch({ bin, browserURL, tmpDir, args, sandbox, headless, _again: true });
-            throw new Error('Chrome did not start');
-        }
+        conn = connect(wsUrl);
+        await chromeHandshake(conn, owned);
+        version = await conn.send('Browser.getVersion', {}, undefined, owned ? 10_000 : 60_000);
+    } catch (error) {
+        conn?.close();
+        if (owned) await owned.close();
+        throw error;
     }
-    const conn = connect(wsUrl);
-    await conn.opened;
-    const version = await conn.send('Browser.getVersion');
-    // Only the Chrome this launch started: its process group (the browser and its renderer/GPU helpers, which
-    // otherwise outlive a killed browser for a moment and keep writing to the profile).
-    const killChrome = () => { if (!proc) return; try { process.kill(-proc.pid, 'SIGKILL'); } catch { try { proc.kill('SIGKILL'); } catch { /* gone */ } } };
-    const removeProfile = () => { if (profile) { try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* retried by close() */ } } };
-    // A leftover profile per run fills a small disk: if this process ends first, Chrome and the profile go too.
-    const onExit = () => { killChrome(); removeProfile(); };
-    if (proc) process.once('exit', onExit);
-    /** Closes the connection, stops only the Chrome this launch started, and resolves once its profile is gone. */
-    const close = () => new Promise((resolve) => {
+    let closing;
+    const close = () => closing ||= (async () => {
         conn.close();
-        if (!proc) { resolve(); return; }
-        const done = async () => {
-            for (let i = 0; i < 30 && profile && fs.existsSync(profile); i++) { removeProfile(); if (fs.existsSync(profile)) await sleep(100); }
-            process.removeListener('exit', onExit);
-            resolve();
-        };
-        if (proc.exitCode != null || proc.signalCode != null) { killChrome(); done(); return; }
-        proc.once('exit', () => { killChrome(); done(); });
-        killChrome();
-    });
+        if (owned) await owned.close();
+    })();
     return {
-        version: version.product, userAgent: version.userAgent, pid: proc ? proc.pid : null,
+        version: version.product, userAgent: version.userAgent, pid: owned?.pid ?? null,
         send: conn.send, on: conn.on, off: conn.off, get closed() { return conn.closed; }, close,
         newContext: async () => {
             const { browserContextId } = await conn.send('Target.createBrowserContext', { disposeOnDetach: false });

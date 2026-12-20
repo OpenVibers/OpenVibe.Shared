@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.470.0",
+  "version": "4.475.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -184,6 +184,8 @@
     "./agent-hospitality": "./agent-hospitality.js",
     "./thread": "./thread.js",
     "./messages": "./messages.js",
+    "./chat-ai-mark": "./chat-ai-mark.js",
+    "./chat-ai-mark-client": "./chat-ai-mark-client.js",
     "./ov-thread": "./ov-thread.js",
     "./ov-window": "./ov-window.js",
     "./agent-sheet": "./agent-sheet.js",
