@@ -5,6 +5,11 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const esc = s => String(s).replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
 const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '\\$1');
+// Markdown v2 (plan-agent-web item 02): the content signal every twin declares — header, frontmatter and
+// robots.txt (seo.js) all say the same words — and the token estimate both carry, so they always agree.
+const SIGNAL = 'search=yes, ai-input=yes, ai-train=yes';
+const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
+const afterFrontmatter = (body) => String(body).replace(/^---\n[\s\S]*?\n---\n/, '');
 
 function twinUrl(value) {
     const url = new URL(value, 'https://agent.invalid');
@@ -94,7 +99,8 @@ function markdownTwin({ html, title, canonical, updated = null, agents = null })
     const destination = value => String(value).replace(/[\s()<>]/g, c => encodeURIComponent(c).replace(/\(/g, '%28').replace(/\)/g, '%29'));
     const content = walk(document.querySelector('main') || document.body).replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
     const forAgents = agents ? '\n\n' + require('./agent-hospitality').forAgents({ descriptor: agents, canonical, title, updated }) + '\n' : '';
-    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\n---\n\n# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
+    const rest = `# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
+    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${SIGNAL}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
 }
 
 // Paths that never have a twin, whatever they answer: sign-in, machine and private surfaces.
@@ -215,8 +221,8 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         res.setHeader('Vary', [...new Set(String(res.getHeader('Vary') || '').split(/,\s*/).concat('Accept').filter(Boolean))].join(', '));
         // One address with two answers is kept out of shared caches: Cloudflare does not key on Accept.
         res.setHeader('Cache-Control', negotiated ? 'private, max-age=300' : 'public, max-age=300');
-        res.setHeader('X-Markdown-Tokens', String(Math.ceil(body.length / 4)));
-        res.setHeader('Content-Signal', 'search=yes, ai-input=yes, ai-train=yes');
+        res.setHeader('X-Markdown-Tokens', String(estimateTokens(afterFrontmatter(body))));
+        res.setHeader('Content-Signal', SIGNAL);
         return tagged(req, res, 'md', body);
     };
     app.use((req, res, next) => {
@@ -296,4 +302,4 @@ function mount(app, { descriptor = {}, render, auto = true }) {
 /** May this path have a Markdown twin at all? One list for the layer and for llms.txt (seo.js), which must not name one that is never made. */
 const mayHaveTwin = (path) => !NO_TWIN.test(path);
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, linkHeaderTags, twinUrl, mayHaveTwin };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL };
