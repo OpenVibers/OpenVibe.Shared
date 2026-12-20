@@ -35,6 +35,10 @@ const GLOBAL = { emotes: [
 <p id="f">outside ovVibe</p>
 </body></html>`);
     window.MutationObserver = MutationObserver;
+    // Real sessionStorage for the cache assertions (linkedom's is absent; a stub that can also throw
+    // would let the storage test swallow its own assertion — it must be able to fail).
+    const store = new Map();
+    window.sessionStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     // 4.455.0: the 7TV, BTTV and FFZ sets come too, each read once; OpenVibe's own code wins a clash.
     const SETS = {
         '7tv': { emotes: [{ code: 'KEKW', url: 'https://cdn.7tv.app/emote/k/2x.webp' }, { code: 'ovVibe', url: 'https://cdn.7tv.app/emote/clash/2x.webp' }] },
@@ -91,14 +95,21 @@ const GLOBAL = { emotes: [
     assert.deepStrictEqual(all.bttv.map((e) => e.code), [':tf:'], 'no markup as a code');
     assert.deepStrictEqual(all.mine.map((e) => e.code), ['myPog', 'ovVibe'], 'the viewer\'s own emotes, signed in; malformed codes dropped');
     assert.strictEqual(all.mine[0].url, 'https://openvibe.chat/api/emotes/mine/myPog.png', 'Chat\'s address for a mine picture');
-    try {
-        const cached = JSON.parse(window.sessionStorage.getItem('ov_emotes_sets_v1') || 'null');
-        if (cached) assert.ok(!('mine' in (cached.sets || {})), 'mine is never written to sessionStorage (account leak)');
-    } catch { /* no storage in this harness: the fresh-fetch assertions below still pin the behaviour */ }
+    const cached = JSON.parse(window.sessionStorage.getItem('ov_emotes_sets_v1') || 'null');
+    assert.ok(cached && cached.sets && !('mine' in cached.sets), 'mine is never written to sessionStorage (account leak)');
     mineSignedIn = false;
     const anon = await window.OVEmotes.sets();
     assert.deepStrictEqual(anon.mine, [], 'signed out: no mine set, no throw');
     assert.strictEqual(asked['https://openvibe.chat/api/emotes/mine'], 2, 'mine is fetched fresh per sets() call, never cached');
+    // Reopen at the read layer (the panel's per-open UI refresh is composer-emotes-mine-chrome): the base
+    // sets return from the session cache without refetching, while mine is fetched fresh every time.
+    const baseAgain = await window.OVEmotes.setsBase();
+    assert.deepStrictEqual(baseAgain.openvibe.map((e) => e.code), ['ovVibe', 'ovHi'], 'base sets on reopen');
+    assert.strictEqual(asked['https://openvibe.chat/api/emotes/global'], 1, 'base sets are not refetched on reopen');
+    mineSignedIn = true;
+    const mineAgain = await window.OVEmotes.mine();
+    assert.deepStrictEqual(mineAgain.map((e) => e.code), ['myPog', 'ovVibe'], 'mine on reopen, signed in again');
+    assert.strictEqual(asked['https://openvibe.chat/api/emotes/mine'], 3, 'mine is fetched fresh on reopen too, never cached');
     const mineReply = document.createElement('p'); mineReply.id = 'i'; mineReply.textContent = 'myPog says hi';
     document.querySelector('article').appendChild(mineReply);
     await new Promise((r) => setTimeout(r, 400));
