@@ -76,6 +76,7 @@
             return b;
         };
         const prev = mk('prev'), next = mk('next');
+        const positioned = getComputedStyle(el).position !== 'static';
         el.insertBefore(prev, el.firstChild);
         el.appendChild(next);
         // The buttons float over the ends: each takes back its own width and the row's gap, so no item moves.
@@ -83,12 +84,17 @@
         if (/flex|grid/.test(getComputedStyle(el).display)) {
             if (gap) { prev.style.marginRight = `${-(34 + gap)}px`; next.style.marginLeft = `${-(34 + gap)}px`; }
         } else {
-            // A plain block scroller (review #918 (2)): in-flow buttons would grow it. Float them over
-            // the ends instead, taking no layout space.
-            if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-            prev.style.position = 'absolute'; next.style.position = 'absolute';
-            prev.style.top = '50%'; next.style.top = '50%';
-            prev.style.marginTop = '-17px'; next.style.marginTop = '-17px';
+            // A plain block scroller (review #918 (2), r3): the buttons stay in flow but take back their
+            // own 34px (their CSS size), so the scroller grows by nothing — and they are sticky on both
+            // axes, so each rides the scroll position instead of scrolling away with the content
+            // (absolute buttons vanished mid-scroll).
+            prev.style.position = 'sticky'; next.style.position = 'sticky';
+            prev.style.left = '0'; next.style.right = '0';
+            prev.style.top = '0'; next.style.bottom = '0';
+            // next is a block box on its own line, at that line's left: margin-left:auto puts it at the
+            // content's far end, where sticky right:0 can pin it (margin-left:-34px left it stranded).
+            prev.style.marginRight = '-34px'; next.style.marginLeft = 'auto';
+            prev.style.marginBottom = '-34px'; next.style.marginTop = '-34px';
         }
         let wasStart = null, wasEnd = null;
         const update = () => {
@@ -102,13 +108,14 @@
             if (atEnd && wasEnd === false && max > 2) emit(el, 'ovscroll:end');
             wasStart = atStart; wasEnd = atEnd;
         };
-        return { update, parts: [prev, next] };
+        return { update, parts: [prev, next], positioned };
     }
 
     // ── overlay: a thin thumb over a list's edge ──────────────────────────────────
     function overlay(el, opts) {
         el.classList.add('ovs-overlay');
-        if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+        const positioned = getComputedStyle(el).position !== 'static';
+        if (!positioned) el.style.position = 'relative';
         const rail = doc.createElement('div'); rail.className = 'ovs-rail'; rail.setAttribute('aria-hidden', 'true');
         const track = doc.createElement('div'); track.className = 'ovs-track';
         const thumb = doc.createElement('div'); thumb.className = 'ovs-thumb';
@@ -169,7 +176,7 @@
             el.scrollBy({ top: (e.clientY < r.top ? -1 : 1) * el.clientHeight * 0.9, behavior: motionOff() ? 'auto' : 'smooth' });
         });
         el.addEventListener('scroll', moving, { passive: true });
-        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { el.removeEventListener('scroll', moving); clearTimeout(idle); } };
+        return { update: place, parts: [rail, endBtn].filter(Boolean), positioned, stop() { el.removeEventListener('scroll', moving); clearTimeout(idle); } };
     }
 
     function attach(el, options) {
@@ -199,6 +206,7 @@
                     if (typeof part.stop === 'function') part.stop();
                     detached.add(el);
                     part.parts.forEach((p) => p && p.remove());
+                    if (!part.positioned) el.style.position = '';
                     el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
                     handles.delete(el);
                 },

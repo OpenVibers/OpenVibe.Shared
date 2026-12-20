@@ -105,6 +105,7 @@ const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'the
     'ov-run.js': { name: 'CSS_REV', files: ['ov-run.css'] },
     'ov-save.js': { name: 'CSS_REV', files: ['ov-save.css'] },
     'ov-scroll.js': { name: 'CSS_REV', files: ['ov-scroll.css'] },
+    'kit-web.js': { name: 'KITWEB_REV', files: ['ov-scroll.js'] },
     'ov-session.js': { name: 'CSS_REV', files: ['ov-session.css'] },
     'ov-stage.js': { name: 'CSS_REV', files: ['ov-stage.css'] },
     'ov-tabs.js': { name: 'CSS_REV', files: ['ov-tabs.css'] },

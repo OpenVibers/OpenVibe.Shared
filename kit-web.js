@@ -38,33 +38,56 @@
     // ov-share.js beside this file (its query, so a release's copy goes with this one's), for [data-ovk-share].
     const SHARE_SRC = (() => { try { const me = document.currentScript; return me && me.src ? me.src.replace(/kit-web\.js(\?[^#]*)?.*$/, 'ov-share.js$1') : ''; } catch (_) { return ''; } })();
     // ov-scroll.js beside this file, the same way: the kit loads it itself when a page has a scroller (below).
-    // Without this file's ?v= (review #918 (1)): the scroll asset carries its own revision (navbar.js's
-    // SIBLING_REV, used by its loader); stamping kit-web's revision on it lied to caches. A site's pinned
-    // /shared/ copy is already the right version by construction.
-    const SCROLL_SRC = SHARE_SRC ? SHARE_SRC.replace(/ov-share\.js(\?.*)?$/, 'ov-scroll.js') : '/shared/ov-scroll.js';
+    // The scroll asset's own revision (review #918 (1), r3): kit-injected copies carry ov-scroll.js's
+    // content hash (KITWEB_REV, kept current by scripts/sibling-revs.js), never kit-web's — stamping
+    // this file's revision on it lied to caches. A site's pinned /shared/ copy ignores the query.
+    const KITWEB_REV = { 'ov-scroll.js': '591864a7da7d' };
+    const SCROLL_SRC = (SHARE_SRC ? SHARE_SRC.replace(/ov-share\.js(\?.*)?$/, 'ov-scroll.js') : '/shared/ov-scroll.js') + '?v=' + KITWEB_REV['ov-scroll.js'];
     let scrollLoadTried = false;
-    // The one ov-scroll loader (review #918 (1)): navbar.js and a page's own script tag load it too, so an
-    // already-pending loader (its element, or any ov-scroll script tag) or the finished global means the
-    // single load is spoken for — ov-scroll scans the document itself when it arrives. Pages whose only
-    // scrollers opted out ([data-ov-scroll="off"]) never fetch it (review #918 (3)).
+    let scrollWatch = null;
+    // A classed strip that opted out ([data-ov-scroll="off"]) must not trigger the load either (review #918 r3).
+    const WANTED_SCROLL = '[data-ov-scroll]:not([data-ov-scroll="off"]), .ov-scroll-x:not([data-ov-scroll="off"]), .ov-rail:not([data-ov-scroll="off"]), .ovk-tabs:not([data-ov-scroll="off"])';
+    // The scope a late scan must use (review #918 r3): a captured enhance() root an SPA swap detached is
+    // dead — scanning it enhances nothing on screen. Fall back to the live document.
+    function activeScope(s) {
+        try { return !s || s === document || document.contains(s) ? (s || document) : document; } catch (_) { return document; }
+    }
+    function hasWanted(s) {
+        try { return !!((s !== document && s.matches && s.matches(WANTED_SCROLL)) || (s.querySelector && s.querySelector(WANTED_SCROLL))); } catch (_) { return false; }
+    }
+    // No scroller at enhance time (an empty startup page, rails generated later): watch for one arriving
+    // instead of never loading (review #918 r3). Stops the moment the one load is spoken for.
+    function watchForScroll(scope) {
+        try {
+            if (scrollWatch || scrollLoadTried || root.OpenVibeScroll || typeof MutationObserver === 'undefined') return;
+            const s = activeScope(scope);
+            scrollWatch = new MutationObserver(() => {
+                const a = activeScope(scope);
+                if (!hasWanted(a)) return;
+                if (scrollWatch) { scrollWatch.disconnect(); scrollWatch = null; }
+                loadScroll(a);
+            });
+            scrollWatch.observe(s === document ? document.documentElement : s, { childList: true, subtree: true });
+        } catch { /* late strips stay native */ }
+    }
     function loadScroll(scope) {
         try {
-            const s = scope || document;
+            const s = activeScope(scope || document);
             if (root.OpenVibeScroll) { root.OpenVibeScroll.scan(s, { strips: true }); return; }
             if (scrollLoadTried) return;
-            const wanted = '[data-ov-scroll]:not([data-ov-scroll="off"]), .ov-scroll-x, .ov-rail, .ovk-tabs';
-            const has = (s !== document && s.matches && s.matches(wanted)) || (s.querySelector && s.querySelector(wanted));
-            if (!has) return;
+            if (!hasWanted(s)) { watchForScroll(s); return; }
+            if (scrollWatch) { scrollWatch.disconnect(); scrollWatch = null; }
             scrollLoadTried = true;
             const pending = document.getElementById('ov-scroll-loader') || document.querySelector('script[src*="ov-scroll.js"]');
             if (pending) {
                 // The one load is already in flight (navbar's or a page's own tag): when it lands, scan
-                // strips from here too — ov-scroll's own arrival scan only takes [data-ov-scroll] (review #918 (1)).
-                pending.addEventListener('load', () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(s, { strips: true }); });
+                // strips from here too — ov-scroll's own arrival scan only takes [data-ov-scroll] — from
+                // the scope that is alive then, not the one captured now (review #918 (1), r3).
+                pending.addEventListener('load', () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(activeScope(s), { strips: true }); });
                 return;
             }
             const sc = document.createElement('script'); sc.id = 'ov-scroll-loader'; sc.src = SCROLL_SRC; sc.async = true;
-            sc.onload = () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(document, { strips: true }); };
+            sc.onload = () => { if (root.OpenVibeScroll) root.OpenVibeScroll.scan(activeScope(s), { strips: true }); };
             document.head.appendChild(sc);
         } catch { /* scrollers stay native */ }
     }

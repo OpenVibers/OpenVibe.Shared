@@ -4,12 +4,16 @@
  *  (1) one loader — a pending navbar/manual ov-scroll script is never duplicated by kit-web, and the
  *      scroll asset is requested without kit-web's revision stamped on it;
  *  (2) Live's non-scrolling rail wrapper (overflow visible) gains no in-flow buttons and never grows,
- *      and a plain block scroller's buttons float instead of taking layout space;
+ *      and a plain block scroller's buttons are sticky and take back their own size (no growth);
  *  (3) scan() enhances the scope element itself (direct root), and an opt-out-only page never fetches
  *      ov-scroll at all;
  *  (4) the invisible Jump-to-end button is visibility:hidden and unfocusable, and a pointer press on a
  *      strip arrow never focuses the aria-hidden button;
  *  (5) sibling revisions ride along in navbar.js (asserted structurally, not here).
+ * Round 3 adds: a classed opt-out never fetches; a strip generated after enhance still loads (the
+ * watcher); a slow pending load scans the live document after an SPA swap detached the captured
+ * scope; block buttons stay visible mid-scroll; detach restores the inline position; the pointer
+ * press is proven non-vacuous (coarse-pointer override, and the press must page the strip).
  * Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
  */
 const assert = require('assert');
@@ -50,11 +54,28 @@ const POINTER = `<!doctype html><html lang="en" data-ov-motion="off"><head>${HEA
 <div class="row ov-scroll-x" id="s">${CHIP.repeat(6)}</div>
 <script src="/kit-web.js"></script></body></html>`;
 
-const PAGES = { '/pending': PENDING, '/optout': OPTOUT, '/direct': DIRECT, '/wrapper': WRAPPER, '/block': BLOCK, '/endbtn': ENDBTN, '/pointer': POINTER };
+const OPTOUTCLASSED = `<!doctype html><html lang="en"><head>${HEAD}</head><body>
+<div class="ov-scroll-x" data-ov-scroll="off" id="s" style="display:flex;gap:8px;overflow-x:auto;width:300px">${CHIP.repeat(6)}</div>
+<script src="/kit-web.js"></script></body></html>`;
+const LATE = `<!doctype html><html lang="en"><head>${HEAD}</head><body>
+<script src="/kit-web.js"></script></body></html>`;
+const PENDINGLATE = `<!doctype html><html lang="en" data-ov-motion="off"><head>${HEAD}<style>.row{display:flex;gap:8px;overflow-x:auto;width:300px}</style></head><body>
+<div id="wrap"><div class="row ov-scroll-x" id="s">${CHIP.repeat(6)}</div></div>
+<script>var sc=document.createElement('script');sc.id='ov-scroll-loader';sc.src='/slow-ov-scroll.js';sc.async=true;document.head.appendChild(sc);</script>
+<script src="/kit-web.js"></script>
+<script>OpenVibeKitWeb.enhance(document.getElementById('wrap'));</script>
+<script>setTimeout(() => { document.getElementById('wrap').outerHTML = '<div class="row ov-scroll-x" id="s2">${CHIP.repeat(6)}</div>'; }, 800);</script>
+</body></html>`;
+// 390px touch emulation reports (pointer: coarse), which hides the arrows (ovs-touch): override the
+// query before navigation so a press is a real press, not a tap on empty box (review #918 r3).
+const FINE_POINTER_STUB = '(() => { const o = window.matchMedia.bind(window); window.matchMedia = (q) => { if (q.includes("coarse") || q.includes("hover: none")) return { matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }; const m = o(q); return { matches: m.matches, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }; }; })();';
+
+const PAGES = { '/pending': PENDING, '/optout': OPTOUT, '/direct': DIRECT, '/wrapper': WRAPPER, '/block': BLOCK, '/endbtn': ENDBTN, '/pointer': POINTER, '/optoutclassed': OPTOUTCLASSED, '/late': LATE, '/pendinglate': PENDINGLATE };
 let scrollHits = 0;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (PAGES[u.pathname]) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGES[u.pathname]); }
+    if (u.pathname === '/slow-ov-scroll.js') { scrollHits++; return setTimeout(() => { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(fs.readFileSync(path.join(ROOT, 'ov-scroll.js'))); }, 5000); }
     if (u.pathname === '/ov-scroll.js') scrollHits++;
     const file = { '/kit.css': 'text/css', '/kit-web.js': 'text/javascript', '/ov-scroll.js': 'text/javascript', '/ov-scroll.css': 'text/css' }[u.pathname];
     if (file) { res.writeHead(200, { 'content-type': file }); return res.end(fs.readFileSync(path.join(ROOT, u.pathname.slice(1)))); }
@@ -114,15 +135,22 @@ const until = async (p, expr, ms = 6000) => { const end = Date.now() + ms; while
             assert.ok(Math.abs(state.h - before) < 1, `wrapper grew ${before} -> ${state.h} in flow`);
             await p.close();
         }
-        // (2) Plain block scroller: buttons float (absolute), height unchanged.
+        // (2) Plain block scroller: sticky buttons, height unchanged, still visible mid-scroll (r3).
         {
             const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 500 });
+            await p.send('Page.addScriptToEvaluateOnNewDocument', { source: FINE_POINTER_STUB });
             await p.goto(`${base}/block`);
             await until(p, `document.querySelector('#b .ovs-btn')`);
             const state = await p.evaluate(`(() => { const b = document.getElementById('b'); const btn = b.querySelector('.ovs-next');
                 return { h: b.getBoundingClientRect().height, pos: getComputedStyle(btn).position }; })()`);
-            assert.strictEqual(state.pos, 'absolute', JSON.stringify(state));
+            assert.strictEqual(state.pos, 'sticky', JSON.stringify(state));
             assert.ok(state.h <= 60, `block strip grew to ${state.h}px`);
+            await p.evaluate(`document.getElementById('b').scrollLeft = 120`);
+            await pause(250);
+            const vis = await p.evaluate(`(() => { const b = document.getElementById('b'); const br = b.getBoundingClientRect();
+                const nr = b.querySelector('.ovs-next').getBoundingClientRect(); const pr = b.querySelector('.ovs-prev').getBoundingClientRect();
+                return { nextIn: nr.width > 0 && nr.left >= br.left - 1 && nr.right <= br.right + 1, prevIn: pr.width > 0 && pr.left >= br.left - 1 && pr.right <= br.right + 1 }; })()`);
+            assert.ok(vis.nextIn && vis.prevIn, `block buttons scrolled away mid-scroll: ${JSON.stringify(vis)}`);
             await p.close();
         }
         // (4) Jump-to-end: invisible and unfocusable at the top; visible once away from the end.
@@ -144,20 +172,75 @@ const until = async (p, expr, ms = 6000) => { const end = Date.now() + ms; while
             assert.strictEqual(shown, 'visible');
             await p.close();
         }
-        // (4) A real pointer press on a strip arrow never focuses the aria-hidden button.
+        // (4) A real pointer press on a strip arrow never focuses the aria-hidden button — proven
+        // non-vacuous: coarse-pointer override before navigation, a visible box, and the press pages.
         {
             const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 500 });
+            await p.send('Page.addScriptToEvaluateOnNewDocument', { source: FINE_POINTER_STUB });
             await p.goto(`${base}/pointer`);
             await until(p, `document.getElementById('s').classList.contains('ovs-can-next')`);
+            const pre = await p.evaluate(`(() => { const b = document.querySelector('#s .ovs-next'); const r = b.getBoundingClientRect();
+                return { display: getComputedStyle(b).display, w: r.width }; })()`);
+            assert.notStrictEqual(pre.display, 'none', `arrow hidden under the press (vacuous test): ${JSON.stringify(pre)}`);
+            assert.ok(pre.w > 0, 'arrow has no box to press');
             const box = await p.evaluate(`(() => { const r = document.querySelector('#s .ovs-next').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
             await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
             await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 });
             const focused = await p.evaluate(`document.activeElement && document.activeElement.className`);
             await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 });
             assert.ok(!String(focused).includes('ovs-btn'), `pointer press focused the arrow button (${focused})`);
+            await pause(300);
+            const moved = await p.evaluate(`document.getElementById('s').scrollLeft`);
+            assert.ok(moved > 0, `the press never reached the arrow (scrollLeft ${moved})`);
             await p.close();
         }
-        console.log('kit-scroll-loader-chrome: one loader, no wrapper growth, direct-root scan, opt-out no-fetch, unfocusable end button, pointer-safe arrows');
+        // (r3) A classed strip that opted out never triggers the fetch.
+        {
+            scrollHits = 0;
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 500 });
+            await p.goto(`${base}/optoutclassed`);
+            await pause(700);
+            assert.strictEqual(scrollHits, 0, 'a classed opt-out must not fetch ov-scroll');
+            const enhanced = await p.evaluate(`document.querySelectorAll('.ovs-strip').length`);
+            assert.strictEqual(enhanced, 0);
+            await p.close();
+        }
+        // (r3) No scroller at enhance time: a strip generated later still loads and enhances (the watcher).
+        {
+            scrollHits = 0;
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 500 });
+            await p.goto(`${base}/late`);
+            await pause(400);
+            assert.strictEqual(scrollHits, 0, 'nothing to load yet');
+            await p.evaluate(`(() => { const d = document.createElement('div'); d.className = 'ov-scroll-x'; d.id = 'late-strip';
+                d.style.cssText = 'display:flex;gap:8px;overflow-x:auto;width:300px'; d.innerHTML = ${JSON.stringify(CHIP.repeat(6))}; document.body.appendChild(d); })()`);
+            await until(p, `document.getElementById('late-strip') && document.getElementById('late-strip').classList.contains('ovs-strip')`);
+            assert.ok(scrollHits >= 1, 'the late strip fetched ov-scroll');
+            await p.close();
+        }
+        // (r3) A slow pending load lands after an SPA swap detached the captured enhance root: the
+        // scan must use the live document, so the fresh strip (not the detached one) enhances.
+        {
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 500 });
+            await p.goto(`${base}/pendinglate`);
+            await until(p, `document.getElementById('s2') && document.getElementById('s2').classList.contains('ovs-strip')`, 12000);
+            const state = await p.evaluate(`({ canNext: document.getElementById('s2').classList.contains('ovs-can-next'), loaders: document.querySelectorAll('script[src*="ov-scroll.js"]').length })`);
+            assert.strictEqual(state.canNext, true, 'the replacement strip enhanced from the slow single load');
+            assert.strictEqual(state.loaders, 1, 'still one load');
+            await p.close();
+        }
+        // (r3) Detach restores the inline position overlay attach set.
+        {
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 500 });
+            await p.goto(`${base}/endbtn`);
+            await until(p, `document.querySelector('#e .ovs-end')`);
+            const pos = await p.evaluate(`(() => { const e = document.getElementById('e'); const before = e.style.position;
+                OpenVibeScroll.detach(e); return { before, after: e.style.position }; })()`);
+            assert.strictEqual(pos.before, 'relative', JSON.stringify(pos));
+            assert.strictEqual(pos.after, '', 'detach must clear the inline position it set');
+            await p.close();
+        }
+        console.log('kit-scroll-loader-chrome: one loader (incl. slow pending after swap), no wrapper growth, direct-root scan, classed/data opt-out no-fetch, late strip watched, sticky block buttons visible mid-scroll, detach restores position, unfocusable end button, pointer-safe (non-vacuous) arrows');
     } finally {
         await browser.close().catch(() => {});
         server.close();
