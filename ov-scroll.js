@@ -110,7 +110,7 @@
             endBtn = doc.createElement('button');
             endBtn.type = 'button'; endBtn.className = 'ovs-end';
             endBtn.innerHTML = `${ICON.end}<span>Jump to the end</span>`;
-            endBtn.addEventListener('click', () => { el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' }); try { endBtn.blur(); } catch { /* */ } });
+            endBtn.addEventListener('click', () => { el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' }); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); try { el.focus({ preventScroll: true }); } catch { /* */ } });
             el.appendChild(endBtn);
         }
         let idle = 0, thumbH = 0, wasStart = null, wasEnd = null;
@@ -156,7 +156,16 @@
             el.scrollBy({ top: (e.clientY < r.top ? -1 : 1) * el.clientHeight * 0.9, behavior: motionOff() ? 'auto' : 'smooth' });
         });
         el.addEventListener('scroll', moving, { passive: true });
-        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { el.removeEventListener('scroll', moving); clearTimeout(idle); } };
+        let mo = null;
+        if (typeof MutationObserver === 'function') {
+            mo = new MutationObserver(() => {
+                if (rail && rail.parentNode !== el) el.insertBefore(rail, el.firstChild);
+                if (endBtn && endBtn.parentNode !== el) el.appendChild(endBtn);
+                place();
+            });
+            mo.observe(el, { childList: true });
+        }
+        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { el.removeEventListener('scroll', moving); clearTimeout(idle); if (mo) mo.disconnect(); } };
     }
 
     function attach(el, options) {
@@ -174,14 +183,6 @@
             let ro = null;
             if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(update); ro.observe(el); }
             let mo = null;
-            if (typeof MutationObserver === 'function') {
-                mo = new MutationObserver(() => {
-                    if (rail && rail.parentNode !== el) el.insertBefore(rail, el.firstChild);
-                    if (endBtn && endBtn.parentNode !== el) el.appendChild(endBtn);
-                    update();
-                });
-                mo.observe(el, { childList: true });
-            }
             part.update();
             const handle = {
                 el, mode: opts.mode, update,
