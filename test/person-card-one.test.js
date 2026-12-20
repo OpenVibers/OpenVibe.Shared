@@ -186,6 +186,17 @@ const fetchImpl = async () => ({ ok: true, json: async () => person });
     unbind6();
     opened.length = 0;
 
+    // Review 7 of #904: a window that throws while opening leaks neither the slot nor the point's pin.
+    const realWin = globalThis.OVWindow;
+    globalThis.OVWindow = { open() { throw new Error('no window'); } };
+    const pins = () => [...document.body.querySelectorAll('span[aria-hidden="true"]')].filter((x) => x.style && x.style.position === 'fixed').length;
+    const pinsBefore = pins();
+    const thrown = await OVUser.show('Example', { x: 3, y: 4 }, { fetchImpl });
+    assert.strictEqual(thrown, null, 'a failed build is a failure the caller can fall back from');
+    assert.strictEqual(globalThis.OVUserCardSlot, null, 'the slot was given back');
+    assert.strictEqual(pins(), pinsBefore, 'the pin was removed');
+    globalThis.OVWindow = realWin;
+
     // The old API opens the one card.
     const shows = [];
     globalThis.OVUser = { show: async (n, a, o) => { shows.push({ n, a, o }); return () => shows.push('closed'); }, register: (it) => { shows.push(['register', it.id, it.icon]); return () => shows.push(['unregister', it.id]); } };

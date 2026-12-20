@@ -17,7 +17,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '50dbb7b22846' };
+    const CSS_REV = { 'user-card.css': '718b49ae74f9', 'ov-user.js': '36472622095a' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -345,11 +345,11 @@
 
         close() {
             _generation++;
-            takeOpen();   // review 6 of #904: anything still on its way opens nothing
             if (_bridgeClose) { const c = _bridgeClose; _bridgeClose = null; c(); }
             closeCard();
             const slot = root.OVUserCardSlot;   // whatever path holds the one card slot (review 5 of #904)
             if (slot) { root.OVUserCardSlot = null; try { slot.close(); } catch { /* already gone */ } }
+            takeOpen();   // reviews 6-7 of #904: after closing, so nothing still on its way, nor set off by focus restoration, opens
         },
         clearCache() { _generation++; _cache.clear(); },
 

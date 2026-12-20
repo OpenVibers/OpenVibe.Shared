@@ -384,12 +384,14 @@
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
             const mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
             let gone = false;
+            // review 7 of #904: give the slot back first and restore focus last, so whatever focus sets off is newer
             const cleanup = () => {
                 if (gone) return;
                 gone = true;
-                mounted.destroy(); dialog.remove(); trigger.focus?.();
-                if (close === cleanup) close = null;
                 giveSlot(cleanup);
+                if (close === cleanup) close = null;
+                mounted.destroy(); dialog.remove();
+                trigger.focus?.();
             };
             // review 5 of #904: the fallback dialog holds the one slot too, so the next open of any kind closes it
             if (!takeSlot(seq, cleanup)) { gone = true; mounted.destroy(); dialog.remove(); return false; }
@@ -398,7 +400,8 @@
             dialog.addEventListener('cancel', cleanup);
             dialog.addEventListener('close', cleanup);
             dialog.addEventListener('click', event => { if (event.target === dialog) cleanup(); });
-            dialog.showModal();
+            // review 7 of #904: a dialog that cannot open leaves nothing behind, and the click goes where its link goes
+            try { dialog.showModal(); } catch { cleanup(); follow(trigger); return true; }
             return true;
         }
         function handle(event) {
@@ -460,17 +463,21 @@
                 giveSlot(cleanup);
             };
             if (!takeSlot(ticket, cleanup)) { done = true; if (pin) pin.remove(); return () => {}; }
-            mounted = card(host, { ...options, username: name, subject_id: options.subject_id ?? renderedSubject(at), onDone: cleanup });
-            win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${name}`, body: host, from, onClose: () => { win = null; cleanup(); } });
+            // review 7 of #904: a card or window that throws while building releases the slot and the pin
+            try {
+                mounted = card(host, { ...options, username: name, subject_id: options.subject_id ?? renderedSubject(at), onDone: cleanup });
+                win = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${name}`, body: host, from, onClose: () => { win = null; cleanup(); } });
+            } catch { cleanup(); return null; }
             return cleanup;
         });
     }
     // Review 6 of #904: closing cancels opens still on their way (lookups, the window script, focus restoration): it takes a
     // new open number, so they resolve to nothing, and closes whatever holds the slot.
     function close() {
-        nextOpen();
         const slot = root.OVUserCardSlot;
         if (slot) { root.OVUserCardSlot = null; try { slot.close(); } catch { /* already gone */ } }
+        // review 7 of #904: the number is taken after the holder closed, so an open set off by its focus restoration is stale too
+        nextOpen();
     }
     return { card, bind, show, register, close };
 });
