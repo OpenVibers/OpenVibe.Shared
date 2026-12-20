@@ -70,7 +70,7 @@
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '20db1c2c4934', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'b1540f8f7d11', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '57c87620992f' };
+    const COMPOSER_REV = { 'ov-window.js': '20db1c2c4934', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'b1540f8f7d11', 'ov-emotes.js': 'afc1389f464f', 'ov-composer.css': '57c87620992f' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
@@ -1172,7 +1172,7 @@
                     return b;
                 };
                 // 4.455.0: OpenVibe's own, then 7TV, BTTV and FFZ, each under its name (the same emotes on every site).
-                const SET_NAMES = { '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
+                const SET_NAMES = { mine: 'My emotes', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' };
                 needEmotes().then((E) => (E && E.sets ? E.sets() : (E ? E.list().then((l) => ({ openvibe: l })) : { openvibe: [] }))).then((all) => {
                     ((all && all.openvibe) || []).forEach((e) => own.appendChild(emoteBtn(e)));
                     if (!own.childElementCount) own.remove();

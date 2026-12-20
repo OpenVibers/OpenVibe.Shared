@@ -5,7 +5,7 @@
  * stands as a whole word, as in chat ("ovVibe"), is drawn as its picture. Links, code, inputs and editable text are
  * left as they are, and nothing changes for a code the set does not have. The navbar loads this file the first time
  * such an element appears (navbar.js, like ov-labels.js); the composer's Emoji panel loads it for its OpenVibe row.
- *   window.OVEmotes: { list() → Promise<[{ code, url, title, animated }]>, sets() → Promise<{ openvibe, '7tv', bttv, ffz }>,
+ *   window.OVEmotes: { list() → Promise<[{ code, url, title, animated }]>, sets() → Promise<{ openvibe, mine, '7tv', bttv, ffz }> (mine is the signed-in viewer's own emotes, picker-only, never cached),
  *                      render(root) }
  * The list is read once a tab and kept for an hour (sessionStorage), without credentials.
  * 4.455.0 (the owner, 12-16: "all the same emotes shared across all sites"): the 7TV, BTTV and FFZ sets Chat caches
@@ -31,6 +31,7 @@
 
     if (root.OVEmotes) return;
     const API = 'https://openvibe.chat/api/emotes/global';
+    const MINE_API = 'https://openvibe.chat/api/emotes/mine';
     const SET_API = (name) => `https://openvibe.chat/api/emotes/${name}`;
     const SETS = ['7tv', 'bttv', 'ffz'];
     const SET_KEY = 'ov_emotes_sets_v1';
@@ -71,8 +72,18 @@
         return listing;
     }
 
+    // The viewer's own uploaded emotes (Chat's /api/emotes/mine, signed in only): picker-only, fetched fresh
+    // on every sets() call and NEVER written to sessionStorage — a cached copy would outlive the account in a
+    // shared-browser tab. Anonymous, cross-site without CORS, or any failure answers [] (fail-soft).
+    function mine() {
+        return fetch(MINE_API, { credentials: 'include', headers: { Accept: 'application/json' } })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => clean(d && d.emotes))
+            .catch(() => []);
+    }
+
     // The other sets, each under its name (the emoji panel's sections); kept an hour like the list.
-    function sets() {
+    function setsBase() {
         if (setting) return setting;
         let have = null;
         try { const c = JSON.parse(root.sessionStorage.getItem(SET_KEY) || 'null'); if (c && c.sets && Date.now() - c.at < KEEP_MS) have = c.sets; } catch { /* read them again */ }
@@ -83,6 +94,10 @@
             return out;
         })).then((others) => list().then((own) => Object.assign({ openvibe: own }, others)));
         return setting;
+    }
+
+    function sets() {
+        return Promise.all([setsBase(), mine()]).then(([base, own]) => Object.assign({}, base, { mine: own }));
     }
 
     function styles() { cssLink('ovem-css', 'ov-emotes.css', CSS_REV['ov-emotes.css']); }
@@ -114,7 +129,7 @@
     }
     async function render(scope) {
         if (!scope || !scope.nodeType) return;
-        const all = await sets().catch(() => null);
+        const all = await setsBase().catch(() => null);
         const emotes = all ? ['openvibe'].concat(SETS).reduce((a, n) => a.concat(all[n] || []), []) : await list();
         if (!emotes.length) return;
         styles();

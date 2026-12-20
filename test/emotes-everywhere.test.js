@@ -42,8 +42,18 @@ const GLOBAL = { emotes: [
         ffz: { emotes: [] },
     };
     const asked = {};
+    let mineSignedIn = true;
     const fetchStub = async (url, init) => {
         asked[url] = (asked[url] || 0) + 1;
+        if (url === 'https://openvibe.chat/api/emotes/mine') {
+            assert.strictEqual(init.credentials, 'include', 'mine is read signed-in, with credentials');
+            if (!mineSignedIn) return { ok: false, status: 401, json: async () => ({ error: 'Sign in' }) };
+            return { ok: true, json: async () => ({ emotes: [
+                { id: 7, code: 'myPog', url: '/api/emotes/mine/myPog.png', animated: false },
+                { id: 8, code: 'ovVibe', url: 'https://cdn.example/clash.png' },
+                { id: 9, code: 'has space', url: '/x.png' },
+            ] }) };
+        }
         assert.strictEqual(init.credentials, 'omit', 'no credentials');
         if (url === 'https://openvibe.chat/api/emotes/global') return { ok: true, json: async () => GLOBAL };
         const set = /\/api\/emotes\/(7tv|bttv|ffz)$/.exec(url);
@@ -77,9 +87,23 @@ const GLOBAL = { emotes: [
     assert.deepStrictEqual(imgs('h'), [':tf:', 'KEKW'], 'the other sets\' codes are drawn, punctuation and all');
     assert.strictEqual(document.querySelector('#b img').getAttribute('src'), 'https://openvibe.chat/api/emotes/ov/ovVibe.svg?v=1', "OpenVibe's own wins a clash");
     const all = await window.OVEmotes.sets();
-    assert.deepStrictEqual(Object.keys(all).sort(), ['7tv', 'bttv', 'ffz', 'openvibe']);
+    assert.deepStrictEqual(Object.keys(all).sort(), ['7tv', 'bttv', 'ffz', 'mine', 'openvibe']);
     assert.deepStrictEqual(all.bttv.map((e) => e.code), [':tf:'], 'no markup as a code');
-    assert.ok(/SET_NAMES = \{ '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' \}/.test(composer) && /E\.sets \? E\.sets\(\)/.test(composer), 'the emoji panel offers each set under its name');
+    assert.deepStrictEqual(all.mine.map((e) => e.code), ['myPog', 'ovVibe'], 'the viewer\'s own emotes, signed in; malformed codes dropped');
+    assert.strictEqual(all.mine[0].url, 'https://openvibe.chat/api/emotes/mine/myPog.png', 'Chat\'s address for a mine picture');
+    try {
+        const cached = JSON.parse(window.sessionStorage.getItem('ov_emotes_sets_v1') || 'null');
+        if (cached) assert.ok(!('mine' in (cached.sets || {})), 'mine is never written to sessionStorage (account leak)');
+    } catch { /* no storage in this harness: the fresh-fetch assertions below still pin the behaviour */ }
+    mineSignedIn = false;
+    const anon = await window.OVEmotes.sets();
+    assert.deepStrictEqual(anon.mine, [], 'signed out: no mine set, no throw');
+    assert.strictEqual(asked['https://openvibe.chat/api/emotes/mine'], 2, 'mine is fetched fresh per sets() call, never cached');
+    const mineReply = document.createElement('p'); mineReply.id = 'i'; mineReply.textContent = 'myPog says hi';
+    document.querySelector('article').appendChild(mineReply);
+    await new Promise((r) => setTimeout(r, 400));
+    assert.deepStrictEqual(imgs('i'), [], 'mine codes stay text in pages (picker-only, never drawn for readers)');
+    assert.ok(/SET_NAMES = \{ mine: 'My emotes', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' \}/.test(composer) && /E\.sets \? E\.sets\(\)/.test(composer), 'the emoji panel offers each set under its name, My emotes first');
 
     console.log('emotes everywhere: codes drawn in marked words, served by every site, offered by the composer');
     process.exit(0);
