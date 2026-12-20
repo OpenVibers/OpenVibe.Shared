@@ -135,7 +135,10 @@ const TYPES = {
     },
     question: {
         og: 'website', needs: ['qa'],
-        ld: (p) => [seo.jsonLd.faq(p.qa)],
+        // faq() takes {q, a} pairs; a page may write {question, answer} or [question, answer] instead.
+        ld: (p) => [seo.jsonLd.faq((p.qa || []).map((item) => (Array.isArray(item)
+            ? { q: item[0], a: item[1] }
+            : { q: item && (item.q ?? item.question), a: item && (item.a ?? item.answer) })))],
     },
 };
 
@@ -170,6 +173,14 @@ function problems(p, type) {
     }
     if (!canonicalHref(p.url)) out.push(`canonical ${p.url || '(none)'} is not an absolute https address on an OpenVibe site`);
     for (const need of type.needs) if (get(p, need) == null || get(p, need) === '') out.push(`${p.type} needs ${need}`);
+    if (p.type === 'question') {
+        if (!Array.isArray(p.qa) || !p.qa.length) out.push('question needs at least one question and answer');
+        else p.qa.forEach((item, i) => {
+            const q = Array.isArray(item) ? item[0] : item && (item.q ?? item.question);
+            const a = Array.isArray(item) ? item[1] : item && (item.a ?? item.answer);
+            if (!q || !a) out.push(`question ${i + 1} needs both a question and an answer`);
+        });
+    }
     for (const f of p.facts || []) if (!f || !f.at || !iso(f.at)) out.push(`fact "${f && f.label}" has no date`);
     return out;
 }
