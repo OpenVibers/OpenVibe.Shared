@@ -907,11 +907,10 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
                 const what = live
                     ? `on ${p.site || 'Live'}${p.viewers > 0 ? ` · ${fmtN(p.viewers)} watching` : ''}`
                     : whatOf(p.doing, p.site);
-                const href = live && p.liveUrl ? esc(p.liveUrl) : `${NETWORK_URL}/@${encodeURIComponent(p.username)}`;
                 const aria = `${p.name}${live ? `, streaming ${what}` : what ? `, ${what}` : ''}`;
                 const badge = live ? '<em class="ovf-who-live">Streaming</em>' : '';
                 const meta = what ? `<small class="ovf-who-what">${esc(what)}</small>` : '';
-                return `<li${live ? ' class="is-live"' : ''}><a href="${href}" aria-label="${esc(aria)}" title="${esc(aria)}">${face(p, 26)}<span${subjectAttr(p)}>${esc(p.name)}</span>${badge}${meta}</a></li>`;
+                return `<li${live ? ' class="is-live"' : ''}><a href="${live && p.liveUrl ? esc(p.liveUrl) : `${NETWORK_URL}/@${encodeURIComponent(p.username)}`}" aria-label="${esc(aria)}" title="${esc(aria)}">${face(p, 26)}<span${subjectAttr(p)}>${esc(p.name)}</span>${badge}${meta}</a></li>`;
             }).join('');
             // Today so far: the day's people and its peak, the peak's time in the reader's clock (theme-loader time).
             const t = o.today;
