@@ -49,8 +49,17 @@
         const byName = new Map();
         const hostOrigin = origin || (root && root.location && root.location.origin) || null;
 
-        async function publish(newTools) {
-            if (!supported || !newTools.length) return false;
+        // Publishes are serialized: overlapping mounts must land in call order, each re-providing the
+        // canonical set as of its own turn — never two in flight racing to replace the context.
+        let publishChain = Promise.resolve();
+        function publish(newTools) {
+            if (!supported || !newTools.length) return Promise.resolve(false);
+            const run = publishChain.then(() => publishNow(newTools));
+            publishChain = run.then(() => {}, () => {});
+            return run;
+        }
+
+        async function publishNow(newTools) {
             const merged = new Map(byName);
             for (const tool of newTools) merged.set(tool.name, tool);
             if (typeof modelContext.provideContext === 'function') {
@@ -66,6 +75,12 @@
             let allOk = true;
             for (const tool of newTools) {
                 try {
+                    // A remount replaces the named handler: unregister the old registration first
+                    // where the additive API offers it, so the browser never keeps the stale tool.
+                    if (byName.has(tool.name) && typeof modelContext.unregisterTool === 'function') {
+                        await modelContext.unregisterTool(tool.name);
+                        byName.delete(tool.name);
+                    }
                     await modelContext.registerTool(tool);
                     byName.set(tool.name, tool);
                 } catch {
@@ -109,7 +124,7 @@
 
         function proxyToolsList(proxyTools) {
             return (proxyTools || []).filter((t) => t && typeof t.name === 'string' && typeof t.execute === 'function').map((t) => {
-                const readOnly = !!(t.annotations && t.annotations.readOnlyHint);
+                const readOnly = !!(t.annotations && t.annotations.readOnlyHint === true);
                 return {
                     name: t.name,
                     description: String(t.description || ''),

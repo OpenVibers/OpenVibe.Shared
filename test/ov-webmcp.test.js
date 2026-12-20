@@ -126,6 +126,56 @@ const { createBridge } = require('../ov-webmcp');
         await assert.rejects(() => md.execute({ url: '' }), /only serves URLs on this host/, 'an empty URL refuses');
     }
 
+    // readOnlyHint must be literal true: a truthy string still goes through the write gate.
+    {
+        let providedTools = null;
+        const b = createBridge({ provideContext: (c) => { providedTools = c.tools; } }, { auth: () => false });
+        assert.strictEqual(await b.mountProxyTools([
+            { name: 'loose', annotations: { readOnlyHint: 'yes' }, execute: async () => ({ ran: true }) },
+        ]), true);
+        await assert.rejects(() => providedTools[0].execute({}), /page-auth-required/, 'a truthy readOnlyHint does not skip the gate');
+    }
+
+    // Overlapping mounts serialize: both packs survive, in call order, whatever the browser's timing.
+    {
+        const providedSets = [];
+        let releaseFirst = null;
+        let first = true;
+        const ctx = {
+            provideContext: (c) => {
+                providedSets.push(c.tools.map((t) => t.name));
+                if (first) { first = false; return new Promise((resolve) => { releaseFirst = resolve; }); }
+                return Promise.resolve();
+            },
+        };
+        const b = createBridge(ctx);
+        const p1 = b.mountSiteTools({ search: async () => [] });
+        const p2 = b.mountProxyTools([{ name: 'extra', annotations: { readOnlyHint: true }, execute: async () => 1 }]);
+        await new Promise((ok) => setTimeout(ok, 20));
+        assert.strictEqual(providedSets.length, 1, 'the second publish waits for the first');
+        releaseFirst();
+        assert.deepStrictEqual(await Promise.all([p1, p2]), [true, true], 'both overlapping mounts succeed');
+        assert.deepStrictEqual(providedSets[1].sort(), ['extra', 'site.search'], 'the second publish carries both packs');
+        assert.deepStrictEqual(b.tools().sort(), ['extra', 'site.search'], 'no pack was dropped by the overlap');
+    }
+
+    // Additive API remount: the named handler is replaced (unregister first), never left stale.
+    {
+        const live = new Map();
+        const ctx = {
+            registerTool: async (tool) => {
+                if (live.has(tool.name)) throw new Error('duplicate tool name');
+                live.set(tool.name, tool);
+            },
+            unregisterTool: async (name) => { live.delete(name); },
+        };
+        const b = createBridge(ctx);
+        assert.strictEqual(await b.mountProxyTools([{ name: 'swap', annotations: { readOnlyHint: true }, execute: async () => 'old' }]), true);
+        assert.strictEqual(await b.mountProxyTools([{ name: 'swap', annotations: { readOnlyHint: true }, execute: async () => 'new' }]), true, 'a remount through the additive API succeeds by replacing');
+        assert.strictEqual(await live.get('swap').execute({}), 'new', 'the new handler is the active one');
+        assert.deepStrictEqual(b.tools(), ['swap'], 'the name is listed once');
+    }
+
     console.log('ov-webmcp: unsupported browsers untouched, site reads register, writes need page auth (refused caller verified)');
     console.log('all passed');
 })().catch((err) => { console.error(err); process.exit(1); });
