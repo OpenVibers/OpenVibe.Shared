@@ -36,7 +36,17 @@ const { createAgentLimits } = require('../agent-limits');
     app.get('/guide.md', (req, res) => res.type('text/markdown').send(body100));
     app.head('/guide.md', (req, res) => { res.setHeader('Content-Length', '10000'); res.type('text/markdown').send(body100); });
     app.get('/typed', (req, res) => { res.type('text/markdown').end(new Uint8Array(100)); });
+    app.all('/.well-known/search', (req, res) => res.type('text/markdown').send(body100));
+    app.get('/.well-known/mcp.json', (req, res) => res.type('application/json').send(JSON.stringify({ name: 'fixture-mcp' })));
+    app.get('/guide-204.md', (req, res) => { res.status(204).end(body100); });
+    app.get('/failtype.md', (req, res) => { try { res.write({}); } catch { /* the write itself failed: nothing accepted */ } res.end(); });
     app.get('/api/agent/search', (req, res) => res.type('text/markdown').send(body100));
+    app.get('/api/agent/other', (req, res) => res.type('text/plain').send(body100));
+    const mounted = express.Router();
+    mounted.use(createAgentLimits({ windowMs: 60_000, anonymousBytes: 250, signedInBytes: 1000, maxParams: 4, routes: ['/mounted/declared'], now: () => now }));
+    mounted.get('/declared', (req, res) => res.type('text/plain').send(body100));
+    mounted.get('/guide.md', (req, res) => res.type('text/markdown').send(body100));
+    app.use('/mounted', mounted);
     app.get('/api/agents', (req, res) => res.type('text/plain').send(body100));
     app.post('/api/doc', (req, res) => res.type('text/plain').send('posted'));
     app.put('/api/doc', (req, res) => res.type('text/plain').send('put'));
@@ -106,6 +116,74 @@ const { createAgentLimits } = require('../agent-limits');
         assert.equal((await fetch(base + '/guide.md', { headers: ipAuth })).status, 200);
         assert.equal((await fetch(base + '/guide.md', { headers: ipAuth })).status, 200);
         assert.equal((await fetch(base + '/guide.md', { headers: ipAuth })).status, 429, 'a bare Authorization header gets only the anonymous IP budget');
+
+        // Search's QUERY method is supported there (and only there, by surface).
+        assert.equal((await fetch(base + '/.well-known/search', { method: 'QUERY' })).status, 200, 'QUERY is accepted on the search surface');
+
+        // Ordinary APIs stay unmetered whatever they ask for: negotiation/query twins never apply under /api/.
+        const ipApi = { 'x-forwarded-for': '203.0.113.30' };
+        for (let i = 0; i < 4; i++) assert.equal((await fetch(base + '/api/doc', { method: 'POST', headers: { ...ipApi, Accept: 'text/markdown' } })).status, 200, 'a Markdown-Accept API write is not twin-metered');
+        for (let i = 0; i < 3; i++) assert.equal((await fetch(base + '/api/doc?format=markdown', { headers: ipApi })).status, 200, 'a format=markdown API read is not twin-metered');
+
+        // Negotiation agrees with the mount: q=0 and html-preferred are NOT Markdown twins.
+        const ipNeg = { 'x-forwarded-for': '203.0.113.31' };
+        for (let i = 0; i < 4; i++) assert.equal((await fetch(base + '/guide', { headers: { ...ipNeg, Accept: 'text/markdown;q=0, */*' } })).status, 200, 'q=0 markdown is not negotiated');
+        for (let i = 0; i < 4; i++) assert.equal((await fetch(base + '/guide', { headers: { ...ipNeg, Accept: 'text/html;q=0.9, text/markdown;q=0.5' } })).status, 200, 'html-preferred negotiation is not a twin');
+        for (let i = 0; i < 3; i++) assert.equal((await fetch(base + '/guide', { headers: { ...ipNeg, Accept: 'text/markdown' } })).status, 200, 'true negotiation spends the twin bucket');
+        assert.equal((await fetch(base + '/guide', { headers: { ...ipNeg, Accept: 'text/markdown' } })).status, 429);
+
+        // Canonical well-known routes are isolated from each other.
+        const ipWell = { 'x-forwarded-for': '203.0.113.32' };
+        assert.equal((await fetch(base + '/.well-known/agent.json', { headers: ipWell })).status, 200);
+        assert.equal((await fetch(base + '/.well-known/agent.json', { headers: ipWell })).status, 200);
+        assert.equal((await fetch(base + '/.well-known/agent.json', { headers: ipWell })).status, 429, 'agent.json bucket spent (~260 of 250)');
+        assert.equal((await fetch(base + '/.well-known/mcp.json', { headers: ipWell })).status, 200, 'mcp.json has its own bucket');
+
+        // Aliases of a declared surface share its canonical bucket.
+        const ipAlias = { 'x-forwarded-for': '203.0.113.33' };
+        for (let i = 0; i < 3; i++) assert.equal((await fetch(base + '/api/agent/search', { headers: ipAlias })).status, 200);
+        assert.equal((await fetch(base + '/api/agent/other', { headers: ipAlias })).status, 429, 'a sibling under the declared surface shares its bucket');
+
+        // Parameters after a literal '?' inside a value still count as occurrences.
+        assert.equal((await fetch(base + '/.well-known/agent.json?q=a?b&c=d&e=f&g=h&i=j')).status, 400, 'params after a literal ? in a value count');
+
+        // Mounted limits see the full path: declared routes match inside a sub-router.
+        assert.equal((await fetch(base + '/mounted/declared', { method: 'DELETE' })).status, 405, 'a declared route mounted under /mounted is locked');
+        const ipMounted = { 'x-forwarded-for': '203.0.113.34' };
+        for (let i = 0; i < 3; i++) assert.equal((await fetch(base + '/mounted/guide.md', { headers: ipMounted })).status, 200);
+        assert.equal((await fetch(base + '/mounted/guide.md', { headers: ipMounted })).status, 429, 'mounted twins are metered by full path');
+
+        // Bodyless and failed writes charge nothing (204s and a throwing write leave the budget intact).
+        const ipBodyless = { 'x-forwarded-for': '203.0.113.35' };
+        for (let i = 0; i < 3; i++) assert.equal((await fetch(base + '/guide-204.md', { headers: ipBodyless })).status, 204);
+        assert.equal((await fetch(base + '/failtype.md', { headers: ipBodyless })).status, 200);
+        for (let i = 0; i < 3; i++) assert.equal((await fetch(base + '/guide.md', { headers: ipBodyless })).status, 200, `budget intact after bodyless/failed writes (${i + 1})`);
+        assert.equal((await fetch(base + '/guide.md', { headers: ipBodyless })).status, 429);
+
+        // A key extractor that returns nothing falls back (viewer, then IP) instead of a shared signed bucket.
+        {
+            const keyed = createAgentLimits({ windowMs: 60_000, anonymousBytes: 250, signedInBytes: 1000, now: () => now, key: (req) => req.headers['x-key'] || undefined });
+            const fakeRes = () => ({ statusCode: 200, setHeader() {}, write(c, ...r) { const cb = r.find((f) => typeof f === 'function'); if (cb) cb(); return true; }, end(c, ...r) { const cb = r.find((f) => typeof f === 'function'); if (cb) cb(); } });
+            const driveKeyed = (extra) => {
+                const res = fakeRes();
+                keyed({ method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip: '198.51.100.7', query: {}, ...extra }, res, () => res.end(body100));
+                return res.statusCode;
+            };
+            assert.equal(driveKeyed({}), 200); assert.equal(driveKeyed({}), 200); assert.equal(driveKeyed({}), 200);
+            assert.equal(driveKeyed({}), 429, 'no key + no viewer = anonymous IP budget');
+            assert.equal(driveKeyed({ viewer: { subject: 'usr_via_viewer' } }), 200, 'viewer identity still verified when key() says nothing');
+            assert.equal(driveKeyed({ headers: { 'x-key': 'agent-1' } }), 200, 'key identity signed in');
+            // In-flight charging follows the current window, not the retired bucket object.
+            const res = fakeRes();
+            const req = { method: 'GET', path: '/guide.md', url: '/guide.md', headers: {}, ip: '198.51.100.8', query: {} };
+            keyed(req, res, () => {});
+            now += 61_000;
+            res.write(body100);
+            const charged = keyed.buckets.get('twin|ip:198.51.100.8');
+            assert.equal(charged.start, now, 'a write after the window rolled charges the current bucket');
+            assert.equal(charged.bytes, 100);
+            now -= 61_000;
+        }
 
         // The window resets: after it passes, the anonymous bucket serves again.
         now += 61_000;
