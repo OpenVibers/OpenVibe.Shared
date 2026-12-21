@@ -82,8 +82,79 @@
 
     const handles = new WeakMap();
     const MOUNTED = 'data-ov-vs-mounted';
-    // One document listener records focus changes without retaining any switch or DOM node.
-    let focusSerial = 0;
+    // Root observers see fieldset toggles and moves, including a change of first legend. A
+    // detached tree can be inserted into an unobserved parent without notifying its old
+    // observer, so detached mounts and radios get a shared weak discovery pass.
+    const resyncers = new Set();
+    const resyncStates = new WeakMap();
+    const resyncObsByRoot = new WeakMap();
+    const weak = (node) => typeof WeakRef === 'function' ? new WeakRef(node) : { deref: () => node };
+    let discoveryTimer = 0, discoveryDelay = 32;
+    function runResyncs(records, discover = false) {
+        let detached = false, changed = false;
+        for (const entry of resyncers) {
+            const node = entry.deref();
+            const st = node && resyncStates.get(node);
+            if (!st) { resyncers.delete(entry); continue; }
+            if (st.wasInRoot && !node.isConnected) { st.detach(); continue; }
+            let settled = st.wasInRoot !== node.isConnected;
+            st.wasInRoot = node.isConnected;
+            // A radio and its switch can have different (even closed) trees after a move.
+            // Re-register the new root of every owned node, not just the mount's root.
+            for (const member of [node, ...st.buttons()]) {
+                const tree = member.getRootNode();
+                const prev = st.members.get(member);
+                if (!prev || prev.tree.deref() !== tree || prev.connected !== member.isConnected) {
+                    st.members.set(member, { tree: weak(tree), connected: member.isConnected });
+                    watchRoot(tree);
+                    settled = true;
+                }
+                detached ||= !member.isConnected;
+            }
+            changed ||= settled;
+            if (!discover || settled) st.run(records);
+        }
+        // A still-referenced detached radio can later be inserted in a new closed root.
+        // Keep discovery shared and back off while waiting; weak entries can be collected.
+        if (!detached || changed) discoveryDelay = 32;
+        if (detached && !discoveryTimer) {
+            discoveryTimer = setTimeout(() => { discoveryTimer = 0; runResyncs([], true); }, discoveryDelay);
+            if (discover) discoveryDelay = Math.min(2 * discoveryDelay, 256);
+        } else if (!detached && discoveryTimer) {
+            clearTimeout(discoveryTimer); discoveryTimer = 0;
+        }
+    }
+
+    // Focus is retargeted at shadow boundaries (and sometimes never reaches the document).
+    // Count each focus or pointer event once, keeping no strong reference to its target.
+    const recordedInput = new WeakSet();
+    let focusSerial = 0, pointerSerial = 0, pointerTarget = null, pressEvent = null, pressTimer = 0;
+    function recordFocus(e) {
+        if (!recordedInput.has(e) && e.target !== doc.body && e.target !== doc.documentElement) focusSerial++;
+        recordedInput.add(e);
+    }
+    function recordPointer(e) {
+        if (!recordedInput.has(e)) {
+            pointerSerial++;
+            recordedInput.add(e);
+            pressEvent = weak(e);
+            // An outside press matters only during its own turn. If focus never left the
+            // radio, a later disabling move must not inherit the historical press.
+            clearTimeout(pressTimer);
+            pressTimer = setTimeout(() => { pressEvent = pointerTarget = null; }, 0);
+        }
+        pointerTarget = weak(e.composedPath()[0] || e.target);
+    }
+    function watchRoot(tree) {
+        if (!tree || typeof MutationObserver !== 'function' || resyncObsByRoot.has(tree)) return;
+        const obs = new MutationObserver((records) => runResyncs(records));
+        obs.observe(tree, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
+        tree.addEventListener('focusin', recordFocus, true);
+        tree.addEventListener('pointerdown', recordPointer, true);
+        // A mouse/touch compatibility press can itself prevent the browser's focus change.
+        tree.addEventListener('mousedown', recordPointer, true);
+        resyncObsByRoot.set(tree, obs);
+    }
     function attach(el, opts) {
         opts = opts || {};
         if (!el || el.nodeType !== 1) return null;
@@ -110,7 +181,7 @@
             let buttons = [...el.querySelectorAll('button[data-ov-view-value]')]
                 .filter((b) => owns(b) && views.includes(viewOf(b)));
             const adoptedSnap = buttons.map((b) => ({
-                b, cls: b.getAttribute('class'),
+                node: weak(b), cls: b.getAttribute('class'),
                 role: b.getAttribute('role'), tab: b.getAttribute('tabindex'), checked: b.getAttribute('aria-checked'),
             }));
             const elViewSnap = el.getAttribute('data-view');
@@ -139,11 +210,11 @@
                     b.setAttribute('data-ov-view-value', v);
                     b.textContent = labelOf(v);
                     group.appendChild(b);
-                    generated.push(b);
+                    generated.push(weak(b));
                 }
-                buttons = generated;
+                buttons = generated.map((entry) => entry.deref());
             }
-            const managed = new Set(buttons);
+            const managed = new WeakSet(buttons);
             group.classList.add('ov-vs-group');
             // A dedicated group gets the pill layout. In mixed markup, don't restyle its other children.
             if ([...group.children].every((child) => managed.has(child))) group.classList.add('ov-vs-pill');
@@ -151,8 +222,13 @@
                 if (!b.hasAttribute('role')) b.setAttribute('role', 'radio');
                 b.classList.add('ov-vs-btn');
             }
-            const btnOf = (v) => buttons.find((b) => viewOf(b) === String(v) && !disabled(b)) || null;
-            const enabledBtns = () => buttons.filter((b) => !disabled(b));
+            const buttonRefs = buttons.map(weak);
+            const ownedButtons = () => buttonRefs.map((entry) => entry.deref()).filter(Boolean);
+            buttons = null; // A removed option is not kept alive just for possible reinsertion.
+            const available = (b) => b.isConnected || (!el.isConnected && b.getRootNode() === el.getRootNode());
+            const unusable = (b) => !available(b) || disabled(b);
+            const btnOf = (v) => ownedButtons().find((b) => viewOf(b) === String(v) && !unusable(b)) || null;
+            const enabledBtns = () => ownedButtons().filter((b) => !unusable(b));
             const firstValue = () => { const first = enabledBtns()[0]; return first ? viewOf(first) : null; };
             // Restore in order — remembered, option, authored — then the first usable choice.
             let value = null;
@@ -167,11 +243,16 @@
             let gone = false;
             function render() {
                 const selected = value == null ? null : btnOf(value);
-                for (const b of buttons) {
-                    b.setAttribute('aria-checked', String(b === selected));
-                    b.tabIndex = b === selected ? 0 : -1;
+                for (const b of ownedButtons()) {
+                    const checked = String(b === selected), tab = b === selected ? 0 : -1;
+                    if (b.getAttribute('aria-checked') !== checked) b.setAttribute('aria-checked', checked);
+                    if (b.getAttribute('tabindex') !== String(tab)) b.tabIndex = tab;
                 }
-                if (value != null) el.dataset.view = value; else delete el.dataset.view;
+                if (value != null) {
+                    if (el.dataset.view !== value) el.dataset.view = value;
+                } else if (el.dataset.view !== undefined) {
+                    delete el.dataset.view;
+                }
             }
             function select(v, focus) {
                 if (gone) return false;
@@ -185,12 +266,9 @@
                 if (typeof opts.onChange === 'function') opts.onChange(value, place);
                 return true;
             }
-            for (const b of buttons) {
-                b.addEventListener('click', () => { if (!disabled(b)) select(viewOf(b), false); }, { signal: ac.signal });
-            }
-            group.addEventListener('keydown', (e) => {
-                const from = e.target.closest && e.target.closest('button');
-                if (e.defaultPrevented || !managed.has(from) || disabled(from)) return;
+            function onKey(e) {
+                const from = e.currentTarget;
+                if (e.defaultPrevented || unusable(from)) return;
                 const enabled = enabledBtns();
                 const cur = enabled.indexOf(from);
                 let target = null;
@@ -201,40 +279,105 @@
                 else return;
                 e.preventDefault();
                 select(viewOf(target), true);
-            }, { signal: ac.signal });
+            }
 
-            // Native disable may blur the active button before the mutation callback.
-            // Only that blur (or a still-focused disabled button) owns a focus handoff.
-            let disabledFocus = null;
-            let disabledFocusAt = 0;
-            group.addEventListener('focusout', (e) => {
-                if (managed.has(e.target)) {
-                    disabledFocus = !e.relatedTarget && disabled(e.target) ? e.target : null;
-                    disabledFocusAt = focusSerial;
-                }
-            }, { signal: ac.signal });
-            const onDisabledChange = () => {
-                if (gone) return;
-                const active = doc.activeElement;
-                const handOff = managed.has(active) ? disabled(active) :
-                    (!active || active === doc.body || active === doc.documentElement) &&
-                    disabledFocusAt === focusSerial && disabledFocus && disabled(disabledFocus);
-                disabledFocus = null;
-                if (value == null || !btnOf(value)) value = firstValue();
-                render();
-                if (handOff && value != null) btnOf(value)?.focus();
-            };
-            const disObs = typeof MutationObserver === 'function' ? new MutationObserver(onDisabledChange) : null;
-            if (disObs) {
-                const fieldsets = new Set();
-                for (const b of buttons) {
-                    disObs.observe(b, { attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
-                    for (let parent = b.parentElement; parent; parent = parent.parentElement) {
-                        if (parent.tagName === 'FIELDSET') fieldsets.add(parent);
+            // A blank-space click really gives up focus, unlike the blur emitted while a
+            // focused button is moving. A blur record is useful only in that mutation turn.
+            let lastFocused = null, pendingFocus = null, blurTimer = 0, handoffTimer = 0;
+            const activeIn = (b) => b.getRootNode().activeElement === b;
+            const focusMark = (btn) => ({ btn, at: focusSerial, press: pointerSerial });
+            const outsidePress = (m) => m.press !== pointerSerial && !m.btn.contains(pointerTarget?.deref())
+                ? pressEvent?.deref() : null;
+            const cancelHandoff = () => { clearTimeout(handoffTimer); handoffTimer = 0; };
+            const blurOverrides = new WeakMap();
+            const focusedOnAttach = ownedButtons().find(activeIn);
+            if (focusedOnAttach) lastFocused = focusMark(focusedOnAttach);
+            for (const b of ownedButtons()) {
+                // The browser's pre-removal focusout is indistinguishable from a direct
+                // blur followed by removal in the same task. Record an explicit .blur()
+                // on this radio only; never replace a native prototype or another control.
+                let explicitBlur = false;
+                const original = Object.getOwnPropertyDescriptor(b, 'blur');
+                if (!original || (original.configurable && 'value' in original)) {
+                    const blur = b.blur;
+                    function markedBlur(...args) {
+                        if (this !== b) return Reflect.apply(blur, this, args);
+                        const previous = explicitBlur;
+                        explicitBlur = true;
+                        try { return Reflect.apply(blur, this, args); }
+                        finally { explicitBlur = previous; }
+                    }
+                    if (typeof blur === 'function' && (original || Object.isExtensible(b))) {
+                        Object.defineProperty(b, 'blur', original ? { ...original, value: markedBlur } :
+                            { value: markedBlur, configurable: true, writable: true });
+                        blurOverrides.set(b, { original, markedBlur });
                     }
                 }
-                for (const fieldset of fieldsets) disObs.observe(fieldset, { attributes: true, attributeFilter: ['disabled'] });
+                // A managed radio can move out of the switch or across a shadow boundary.
+                b.addEventListener('keydown', onKey, { signal: ac.signal });
+                b.addEventListener('click', () => { if (!unusable(b)) select(viewOf(b), false); }, { signal: ac.signal });
+                b.addEventListener('focusin', () => {
+                    cancelHandoff();
+                    pendingFocus = null;
+                    lastFocused = focusMark(b);
+                }, { signal: ac.signal });
+                // Use the actual radio, not its former group: these events can be
+                // dispatched during removal, before the new ancestry is in place.
+                b.addEventListener('focusout', (e) => {
+                    const m = lastFocused?.btn === b ? lastFocused : null;
+                    lastFocused = null;
+                    if (explicitBlur || e.relatedTarget) cancelHandoff();
+                    pendingFocus = m && !explicitBlur && !e.relatedTarget
+                        ? { ...m, outside: outsidePress(m), involuntary: unusable(b) } : null;
+                    clearTimeout(blurTimer);
+                    if (pendingFocus) blurTimer = setTimeout(() => { pendingFocus = null; }, 0);
+                }, { signal: ac.signal });
             }
+            const movedInBatch = (btn, recs) => Array.isArray(recs) && recs.some((r) =>
+                r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].some((n) => n === btn || n.contains?.(btn)));
+            const neutralFocus = (b) => {
+                const active = doc.activeElement;
+                const tree = b.getRootNode();
+                // In a shadow tree the host can still be active after its focused radio
+                // lost focus; an actual focused control within that tree is not neutral.
+                return !active || active === doc.body || active === doc.documentElement
+                    || (tree.host === active && !tree.activeElement);
+            };
+            const lostFocus = (m, recs) => m && m.at === focusSerial && unusable(m.btn) && neutralFocus(m.btn)
+                && (m.involuntary || movedInBatch(m.btn, recs));
+            const onDisabledChange = (recs) => {
+                if (gone) return;
+                const focused = ownedButtons().find((b) => activeIn(b) && unusable(b));
+                const m = focused ? (lastFocused?.btn === focused ? lastFocused : focusMark(focused))
+                    : [pendingFocus, lastFocused].find((mark) => lostFocus(mark, recs));
+                if (value == null || !btnOf(value)) value = firstValue();
+                render();
+                if (!m) return;
+                const press = m.outside || outsidePress(m);
+                const handOff = () => {
+                    handoffTimer = 0;
+                    if (gone || (press && !press.defaultPrevented) || m.at !== focusSerial || !unusable(m.btn)
+                        || (!activeIn(m.btn) && !neutralFocus(m.btn))) return;
+                    pendingFocus = lastFocused = null;
+                    if (value != null) btnOf(value)?.focus();
+                };
+                cancelHandoff();
+                // Native event dispatch can run mutation callbacks between listeners. Keep
+                // the original press until its final cancellation is known; fix Tab now.
+                if (press?.eventPhase) handoffTimer = setTimeout(handOff, 0);
+                else handOff();
+            };
+            const resyncEntry = weak(el);
+            resyncers.add(resyncEntry);
+            const members = new WeakMap();
+            for (const member of [el, ...ownedButtons()]) {
+                const tree = member.getRootNode();
+                members.set(member, { tree: weak(tree), connected: member.isConnected });
+                watchRoot(tree);
+            }
+            resyncStates.set(el, { run: onDisabledChange, detach: () => handle.detach(), wasInRoot: el.isConnected,
+                buttons: ownedButtons, members });
+            if (!el.isConnected) queueMicrotask(() => runResyncs([], true));
 
             render();
             const handle = {
@@ -245,15 +388,27 @@
                     if (gone) return;
                     gone = true;
                     ac.abort();
-                    if (disObs) disObs.disconnect();
+                    clearTimeout(blurTimer);
+                    cancelHandoff();
+                    resyncers.delete(resyncEntry);
+                    resyncStates.delete(el);
                     handles.delete(el);
-                    for (const b of generated) b.remove();
+                    for (const b of ownedButtons()) {
+                        const saved = blurOverrides.get(b);
+                        const current = saved && Object.getOwnPropertyDescriptor(b, 'blur');
+                        if (!current?.configurable || current.value !== saved.markedBlur) continue;
+                        if (saved.original) Object.defineProperty(b, 'blur', saved.original);
+                        else delete b.blur;
+                    }
+                    for (const entry of generated) entry.deref()?.remove();
                     // The nodes and their positions are the author's. Restore only our attributes.
                     for (const s of adoptedSnap) {
-                        restore(s.b, 'role', s.role);
-                        restore(s.b, 'tabindex', s.tab);
-                        restore(s.b, 'aria-checked', s.checked);
-                        restore(s.b, 'class', s.cls);
+                        const b = s.node.deref();
+                        if (!b) continue;
+                        restore(b, 'role', s.role);
+                        restore(b, 'tabindex', s.tab);
+                        restore(b, 'aria-checked', s.checked);
+                        restore(b, 'class', s.cls);
                     }
                     if (madeGroup) group.remove();
                     else {
@@ -285,11 +440,9 @@
     root.OpenVibeViewSwitch = { attach, scan, remembered, views: DEFAULT_VIEWS.slice() };
 
     if (doc) {
+        watchRoot(doc); // Document mutations include attaching/removing a shadow host.
         const mountedSelector = '[' + MOUNTED + ']';
         const inPage = (el) => el.isConnected && el.ownerDocument === doc;
-        doc.addEventListener('focusin', (e) => {
-            if (e.target !== doc.body && e.target !== doc.documentElement) focusSerial++;
-        }, true);
         const boot = () => {
             scan(doc);
             if (typeof MutationObserver !== 'undefined') {

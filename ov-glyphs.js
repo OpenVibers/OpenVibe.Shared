@@ -72,7 +72,7 @@
     const SRC = (document.currentScript && document.currentScript.src) || '';
     let brandState = 0;   // 0 idle, 1 loading, 2 ready, 3 unavailable
     const waiting = new Set();
-    const BRANDS_REV = '3548611c3e72';
+    const BRANDS_REV = '72c097eaed7e';
     // A logo far below the fold (a footer's social links) waits until it comes near the screen (4.138.0): most visits
     // never get there, and brands.js is 26 KB. One that is in view, or hidden in a closed fold that opens, loads then.
     let brandSeen = null;
@@ -114,7 +114,7 @@
         const title = el.getAttribute('title');
         if (title && !el.hasAttribute('aria-label')) { el.setAttribute('role', 'img'); el.setAttribute('aria-label', title); }
         else if (!el.hasAttribute('aria-label') && !title) el.setAttribute('aria-hidden', 'true');
-        el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' + b.path + '"/></svg>';
+        el.innerHTML = '<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="' + b.path + '"/></svg>';
     }
     // OpenVibe's own markup (4.231.0): data-ov-brand names a logo by its slug, data-ov-icon a glyph by its name.
     function drawNative(el, name) {
@@ -133,7 +133,7 @@
         let n = parsed.get(key);
         if (!n) {
             const tpl = document.createElement('template');
-            tpl.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"' + (S[g] ? ' class="has-s"' : '') + (t ? ' style="transform:' + t + '"' : '') + '>' + (g === 'busy' ? BUSY : G[g] + (S[g] ? '<g class="ovg-s">' + S[g] + '</g>' : '')) + '</svg>';
+            tpl.innerHTML = '<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"' + (S[g] ? ' class="has-s"' : '') + (t ? ' style="transform:' + t + '"' : '') + '>' + (g === 'busy' ? BUSY : G[g] + (S[g] ? '<g class="ovg-s">' + S[g] + '</g>' : '')) + '</svg>';
             n = tpl.content.firstChild;
             if (parsed.size < 800) parsed.set(key, n);
         }
