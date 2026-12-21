@@ -243,6 +243,21 @@ check('JS errors and unhandled rejections: sanitized, deduped and capped per rou
     s2.win.emit('error', null);
     s2.win.emit('unhandledrejection', {});
     assert.doesNotThrow(() => s2.timers.fire());
+
+    // URLs, credentials and sensitive query values embedded in error text never reach the transport.
+    const s3 = setup();
+    s3.collector.start();
+    s3.win.emit('error', { message: 'Fetch failed for https://user:pass@openvibe.chat/api/x?token=secret123 and /rel?a=1&api_key=topsecret#frag', filename: '/app.js', lineno: 1, colno: 1 });
+    s3.win.emit('unhandledrejection', { reason: new Error('rejected https://openvibe.network/api/v1/x?access_token=abc and token=plainsecret') });
+    s3.win.emit('error', { message: 'plain token=anothersecret failed', filename: '/a.js', lineno: 2, colno: 1 });
+    s3.timers.fire();
+    const safeErrs = s3.allEvents().filter((e) => e.event === 'error.js');
+    assert.strictEqual(safeErrs.length, 3);
+    assert.strictEqual(safeErrs[0].props.message, 'Fetch failed for /api/x and /rel');
+    assert.strictEqual(safeErrs[1].props.message, 'rejected /api/v1/x and token=[redacted]');
+    assert.strictEqual(safeErrs[2].props.message, 'plain token=[redacted] failed');
+    const wire = JSON.stringify(s3.calls);
+    for (const bad of ['secret123', 'topsecret', 'plainsecret', 'anothersecret', 'user:pass', '?token', 'a=1', '#frag']) assert.ok(!wire.includes(bad), `leaked ${bad}`);
 });
 
 check('cross-site clicks: another OpenVibe host flushes immediately without the query; own-site and web links are ignored', () => {

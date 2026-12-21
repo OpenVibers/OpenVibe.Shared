@@ -42,6 +42,17 @@
     const cleanText = (value, max) => (value == null ? '' : String(value))
         .replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
+    /** Error text can embed URLs, query strings or token=value pairs; keep only paths and redact sensitive values. */
+    function redactText(value) {
+        let s = value == null ? '' : String(value);
+        s = s.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (raw) => {
+            try { return sanitizePath(new URL(raw).pathname); } catch { return '[url]'; }
+        });
+        s = s.replace(/(^|[\s"'(])(\/[^\s"'<>?#]*)[?#][^\s"'<>]*/g, '$1$2');
+        s = s.replace(/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|apikey|authorization|session|signature|sig))\s*=\s*[^\s&"'<>]+/gi, '$1=[redacted]');
+        return s;
+    }
+
     /** A pathname only: no query, no fragment, no whitespace/control characters; always root-relative. */
     function sanitizePath(value) {
         let s = String(value == null ? '' : value);
@@ -364,7 +375,7 @@
         function onError(event) {
             if (!enabled || !started) return;
             const raw = event && (event.message || (event.error && event.error.message)) || '';
-            const message = cleanText(raw, 200);
+            const message = cleanText(redactText(raw), 200);
             if (!message) return;
             let source = '';
             if (event && event.filename) {
@@ -388,7 +399,7 @@
             let raw;
             if (reason && typeof reason === 'object') raw = reason.message || reason.name || '';
             else raw = reason == null ? '' : String(reason);
-            const message = cleanText(raw, 200) || 'unhandledrejection';
+            const message = cleanText(redactText(raw), 200) || 'unhandledrejection';
             recordError({ kind: 'unhandledrejection', message });
         }
 
