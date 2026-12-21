@@ -18,10 +18,12 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script src="/shared/navbar.js" defer></script></head><body>
 <main id="main" style="padding:140px 30px;font:20px/1.6 system-ui">
   <p><a id="t1" class="ov-term" href="https://openvibe.live/docs/whip" data-ov-term="whip" data-ov-tip="WHIP ingest" data-ov-tip-sub="Publish a stream to OpenVibe.Live with WHIP">WHIP</a></p>
+  <p style="display:none"><a id="hidden-next" href="/hidden">Hidden next</a></p>
   <p><a id="t2" class="ov-term" href="#landed" data-ov-term="link-app" data-ov-tip="OpenVibe Link">the Link app</a></p>
   <p><a id="plain" href="/plain">Plain link</a></p>
 </main>
 <p style="position:fixed;left:24px;bottom:4px;margin:0;font:16px/1.4 system-ui"><a id="t3" class="ov-term" href="https://openvibe.wiki/glossary/tailscale-funnel" data-ov-term="tailscale-funnel" data-ov-tip="Tailscale Funnel" data-ov-tip-sub="Reach a local service from the public internet without opening a port on your router, using a managed TLS endpoint">Tailscale Funnel</a></p>
+<p style="margin:20px"><a id="after" href="/after">After the term</a></p>
 <script>document.addEventListener('DOMContentLoaded', function () {
   try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
   OpenVibeNavbar.init({ service: 'live', user: null, links: [{ label: 'Home', href: '/' }], countViews: false, notifications: false, wallet: false, messages: false });
@@ -58,8 +60,6 @@ const server = http.createServer((req, res) => {
     };
     try {
         const p = await h.openPage(browser, await browser.newContext(), { width: 900, height: 700 });
-        const errors = [];
-        p.on && p.on('pageerror', (e) => errors.push(String(e && e.message || e)));
         await p.goto(`${base}/`, { maxMs: 15000 });
         assert.ok(await until(p, `!!window.OVTermcard && document.getElementById('t1').getAttribute('data-ov-tip') === null`), 'the navbar loaded the term card and took over the term link');
         const ready = await p.evaluate(`({
@@ -107,6 +107,26 @@ const server = http.createServer((req, res) => {
         await move(p, 20, 650);
         assert.ok(await until(p, `!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').hidden`), 'leaving hides the card');
 
+        // Hover B queues a timer, then focusing A within 160 ms makes keyboard focus own the card; the queued hover
+        // must not retarget it away from A, and Tab from A still enters the card.
+        await p.evaluate(`(() => {
+            const b = document.getElementById('t2'); const r = b.getBoundingClientRect();
+            b.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+            document.getElementById('t1').focus();
+            return true;
+        })()`);
+        assert.ok(await until(p, `!!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').getAttribute('aria-label') === 'About WHIP ingest'`), 'focus takes ownership from a queued hover');
+        await wait(260);
+        assert.strictEqual(await p.evaluate(`document.querySelector('.ovtc').getAttribute('aria-label')`), 'About WHIP ingest', 'the earlier hover timer does not retarget the focused term');
+        assert.strictEqual(await p.evaluate(`document.getElementById('t2').getAttribute('aria-expanded')`), 'false');
+        assert.strictEqual(await p.evaluate(`document.getElementById('t1').getAttribute('aria-expanded')`), 'true');
+        await key(p, 'Tab', 'Tab', 9);
+        assert.ok(await until(p, `document.activeElement && document.activeElement.classList.contains('ovtc-more')`), 'Tab still reaches Read more after the cancelled hover');
+        await key(p, 'Escape', 'Escape', 27);
+        assert.ok(await until(p, `!document.querySelector('.ovtc.is-on') && document.activeElement && document.activeElement.id === 't1'`), 'Escape closes the card and returns to its term');
+        await p.evaluate(`document.activeElement.blur(), true`);
+        await until(p, `!document.querySelector('.ovtc.is-on')`);
+
         // Keyboard focus stays tied to its term: Tab and Shift+Tab move through Read more and Ask, Shift+Tab from
         // Read more returns to the link (not another term), hovering another term does not retarget the card, Escape
         // still returns focus to the original trigger, and Tab after Ask continues to the next page link.
@@ -146,7 +166,8 @@ const server = http.createServer((req, res) => {
         await key(p, 'Tab', 'Tab', 9);
         await until(p, `document.activeElement && document.activeElement.classList.contains('ovtc-ask')`);
         await key(p, 'Tab', 'Tab', 9);
-        assert.ok(await until(p, `document.activeElement && document.activeElement.id === 't2'`), 'Tab after Ask continues to the next link in the page');
+        assert.ok(await until(p, `document.activeElement && document.activeElement.id === 't2'`), 'Tab after Ask skips the hidden link and reaches the next visible link in the page');
+        assert.ok(!(await p.evaluate(`document.activeElement && document.activeElement.id === 'hidden-next'`)), 'the hidden link never takes focus');
         await key(p, 'Escape', 'Escape', 27);
         assert.ok(await until(p, `!document.querySelector('.ovtc.is-on')`), 'Escape hides the next term card');
         await p.evaluate(`document.activeElement.blur(), true`);
@@ -186,14 +207,21 @@ const server = http.createServer((req, res) => {
         assert.ok(await p.evaluate(`!!document.querySelector('.ovtc.is-on')`), 'and the card stays open');
 
         // A cold stylesheet load: the card near the bottom is placed only after its styles apply, so its actions
-        // remain inside the viewport instead of falling below the bottom edge.
-        cssDelayMs = 500;
+        // remain inside the viewport instead of falling below the bottom edge. While the card is still hidden waiting
+        // for its stylesheet, native Tab stays available instead of focusing an invisible action.
+        cssDelayMs = 800;
         const cold = await h.openPage(browser, await browser.newContext(), { width: 390, height: 600 });
         await cold.goto(`${base}/`, { maxMs: 15000 });
         assert.ok(await until(cold, `!!window.OVTermcard && !!document.getElementById('t3')`), 'the cold page loads the term card');
         await cold.evaluate(`document.getElementById('t3').focus(), true`);
         assert.ok(await until(cold, `!!document.querySelector('.ovtc.is-on')`), 'the cold card opens');
-        assert.ok(await until(cold, `!!document.getElementById('ov-termcard-css') && document.getElementById('ov-termcard-css').sheet !== null && document.querySelector('.ovtc').style.visibility === ''`), 'the card is positioned after its cold stylesheet applies');
+        assert.strictEqual(await cold.evaluate(`document.querySelector('.ovtc').style.visibility`), 'hidden', 'the cold card waits hidden for its stylesheet');
+        await key(cold, 'Tab', 'Tab', 9);
+        assert.ok(await until(cold, `document.activeElement && document.activeElement.id === 'after'`), 'native Tab moves on while the cold card cannot receive focus');
+        assert.ok(!(await cold.evaluate(`document.activeElement && document.activeElement.classList.contains('ovtc-more')`)), 'Tab does not focus an invisible card action');
+        await until(cold, `!!document.getElementById('ov-termcard-css') && document.getElementById('ov-termcard-css').sheet !== null`);
+        await cold.evaluate(`document.getElementById('t3').focus(), true`);
+        assert.ok(await until(cold, `!!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').style.visibility === ''`), 'the card is positioned after its cold stylesheet applies');
         const coldBox = await cold.evaluate(`(() => {
             const box = document.querySelector('.ovtc');
             const r = box.getBoundingClientRect();
@@ -204,8 +232,9 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(coldBox.onScreen, true, 'the cold card stays inside the viewport');
         assert.ok(coldBox.links.every(Boolean), 'its actions are not below the viewport');
         cssDelayMs = 0;
+        assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception'), [], 'the main page has no browser exceptions');
+        assert.deepStrictEqual(cold.state.errors.filter((e) => e.source === 'exception'), [], 'the cold page has no browser exceptions');
         await cold.close && await cold.close().catch(() => {});
-        assert.deepStrictEqual(errors, [], 'no page errors');
         console.log('termcard-chrome: lazy navbar load, hover and focus card with site/actions, tied keyboard focus, Escape/Tab, tap/long-press cancel and cold styles');
     } finally {
         cssDelayMs = 0;

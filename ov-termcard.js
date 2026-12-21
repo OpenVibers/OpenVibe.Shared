@@ -218,6 +218,18 @@
         return n;
     }
 
+    /** An element that can really receive keyboard focus here: rendered (not inside a display:none/visibility:hidden ancestor). */
+    function focusable(el) {
+        if (!el || el.hidden || el.disabled || (typeof el.tabIndex === 'number' && el.tabIndex < 0)) return false;
+        if (el.closest && el.closest('[hidden], [inert]')) return false;
+        try {
+            const cs = root.getComputedStyle ? root.getComputedStyle(el) : null;
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse')) return false;
+            if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
+        } catch { /* no style engine */ }
+        return true;
+    }
+
     function bindDoc() {
         if (!doc || !doc.addEventListener || doc.__ovTermcardBound) return;
         doc.__ovTermcardBound = true;
@@ -232,19 +244,17 @@
         const nextPageFocus = (owner, backward) => {
             if (!owner || !doc.querySelectorAll) return null;
             const list = Array.from(doc.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')).filter((el) => {
-                if (!el || el === owner || el === state.anchor || inCard(el) || el.disabled || el.tabIndex < 0) return false;
-                if (el.hidden || (el.closest && el.closest('[hidden], [inert]'))) return false;
-                try {
-                    const cs = root.getComputedStyle ? root.getComputedStyle(el) : null;
-                    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
-                } catch { /* no style engine */ }
-                return true;
+                if (!el || el === owner || el === state.anchor || inCard(el)) return false;
+                return focusable(el);
             });
             if (typeof owner.compareDocumentPosition !== 'function') return null;
             const after = list.filter((el) => owner.compareDocumentPosition(el) & 4);
             const before = list.filter((el) => owner.compareDocumentPosition(el) & 2);
             return backward ? before[before.length - 1] || null : after[0] || null;
         };
+        const cardActionsReady = () => !!(state.open && state.card && state.parts
+            && !state.card.hidden && state.card.style.visibility !== 'hidden'
+            && focusable(state.parts.more) && focusable(state.parts.ask));
         const scheduleShow = (anchor) => {
             clearHide();
             clearTimeout(state.showTimer);
@@ -254,6 +264,7 @@
             state.showTimer = setTimeout(() => {
                 state.showTimer = 0;
                 if (!anchor.isConnected) return;
+                if (state.open && focusOwned() && state.anchor !== anchor) return;
                 show(anchor);
             }, 160);
         };
@@ -297,6 +308,7 @@
             const anchor = anchorFrom(e.target);
             if (anchor) {
                 if (state.skipFocus === anchor) { state.skipFocus = null; return; }
+                clearTimeout(state.showTimer); state.showTimer = 0;
                 enhance(anchor); show(anchor); return;
             }
             if (inCard(e.target)) { clearHide(); return; }
@@ -323,10 +335,11 @@
             }
             const active = doc.activeElement;
             const parts = state.parts;
-            if (e.key === 'Tab' && state.card && parts) {
+            if (e.key === 'Tab' && state.card && parts && (active === parts.more || active === parts.ask || cardActionsReady())) {
                 const owner = state.anchor;
                 if (!e.shiftKey && active === owner) {
-                    e.preventDefault(); parts.more.focus(); return;
+                    if (cardActionsReady()) { e.preventDefault(); parts.more.focus(); }
+                    return;
                 }
                 if (!e.shiftKey && active === parts.more) {
                     e.preventDefault(); parts.ask.focus(); return;
