@@ -193,7 +193,14 @@ async function checkFallback(browser, base, hold, mode, { id, variables }) {
             const nav = document.querySelector('[data-ov-server-nav]');
             return nav.scrollWidth > nav.clientWidth;
         })()`), label + ': Chat links overflow the phone bar');
-        await page.evaluate(`document.querySelector('[data-ov-server-nav] a').focus()`);
+        await page.evaluate(`(() => {
+            const nav = document.querySelector('[data-ov-server-nav]');
+            const brand = nav.querySelector('a');
+            const messages = nav.querySelector('[href="/messages"]');
+            // Match the partial clipping even when the runner has different fonts.
+            brand.style.marginInlineEnd = (nav.getBoundingClientRect().right + 15 - messages.getBoundingClientRect().right) + 'px';
+            brand.focus();
+        })()`);
         for (const { href } of chatLinks) {
             const key = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
             await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
@@ -203,14 +210,20 @@ async function checkFallback(browser, base, hold, mode, { id, variables }) {
                 const focused = document.activeElement;
                 const area = nav.getBoundingClientRect();
                 const rect = focused.getBoundingClientRect();
+                const colors = getComputedStyle(focused);
+                const clear = 'rgba(0, 0, 0, 0)';
+                const background = [colors, getComputedStyle(nav), getComputedStyle(document.body)]
+                    .map((style) => style.backgroundColor).find((color) => color !== clear);
                 return { href: focused.getAttribute('href'), width: rect.width, height: rect.height,
                     labelOverflow: focused.scrollWidth - focused.clientWidth,
-                    visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left) };
+                    visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left),
+                    color: colors.color, background };
             })()`);
             assert.equal(link.href, href, label + ': Tab reaches ' + href);
             assert.equal(link.labelOverflow, 0, label + ': ' + href + ' shows its complete label');
             assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
                 label + ': focused ' + href + ' is fully visible ' + JSON.stringify(link));
+            assert.ok(contrast(link.color, link.background) >= 4.5, label + ': focused ' + href + ' is readable ' + JSON.stringify(link));
         }
         await page.evaluate(`(() => {
             document.activeElement.blur();
