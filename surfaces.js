@@ -23,7 +23,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'surfaces.css': '3a5e2e21310c' };
+    const CSS_REV = { 'surfaces.css': '7b46ba0fe0f3' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -97,7 +97,7 @@
     function sheet({ el, opener, header, body, close, deferRelease = false }) {
         if (!el) return null;
         let active = false, start = null;
-        const isDialog = typeof HTMLDialogElement !== 'undefined' && el instanceof HTMLDialogElement;
+        const nativeDialog = typeof HTMLDialogElement !== 'undefined' && el instanceof HTMLDialogElement;
         const scroll = body || el;
         const oldOverscroll = scroll.style.overscrollBehavior;
         scroll.style.overscrollBehavior = 'contain';
@@ -107,7 +107,7 @@
         const release = () => {
             if (!active) return;
             active = false; sheets.delete(api); el.style.translate = '';
-            if (!isDialog) topLayer(el, false);
+            if (!nativeDialog) topLayer(el, false);
             unlock();
             if (opener && opener.isConnected) try { opener.focus({ preventScroll: true }); } catch (_) { /* */ }
         };
@@ -126,7 +126,7 @@
         };
         if (head) { head.addEventListener('pointerdown', onDown); head.addEventListener('pointermove', onMove); head.addEventListener('pointerup', onUp); head.addEventListener('pointercancel', onUp); }
         if (el instanceof HTMLDialogElement) el.addEventListener('close', release);
-        const api = { el, open() { if (active) return; active = true; sheets.add(api); lock(); if (!isDialog) { el.setAttribute('data-ov-sheet-top', ''); topLayer(el, true); } }, close: release, dismiss,
+        const api = { el, open() { if (active) return; active = true; sheets.add(api); lock(); if (!nativeDialog) { el.setAttribute('data-ov-sheet-top', ''); topLayer(el, true); } }, close: release, dismiss,
             destroy() { release(); scroll.style.overscrollBehavior = oldOverscroll; if (head) { head.style.touchAction = oldTouch; head.removeEventListener('pointerdown', onDown); head.removeEventListener('pointermove', onMove); head.removeEventListener('pointerup', onUp); head.removeEventListener('pointercancel', onUp); } if (el instanceof HTMLDialogElement) el.removeEventListener('close', release); } };
         return api;
     }

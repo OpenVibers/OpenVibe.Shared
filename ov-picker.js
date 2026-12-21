@@ -19,7 +19,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-picker.css': '91cc1d4e8986' };
+    const CSS_REV = { 'ov-picker.css': '9cc9f668b336' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
