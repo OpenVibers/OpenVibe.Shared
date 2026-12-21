@@ -35,7 +35,12 @@ async function testMountedLayer() {
     router.get('/.well-known/mcp.md', (_req, res) => res.type('text/markdown').send('# MCP discovery'));
     // Like an app registering its own API before the agent layer.
     router.all(['/api/doc.md', '/api', '/auth/help.md', '/assets/help.md'], (_req, res) => res.json({ fixture: 'ordinary route' }));
-    agentLayer.mount(router, { descriptor: { name: 'Fixture site', home: 'https://fixture.example', forAgents: false }, render, auto: false });
+    agentLayer.mount(router, {
+        descriptor: { name: 'Fixture site', home: 'https://fixture.example', forAgents: false },
+        render, auto: false,
+        // Only this fixture's POST is known to address a twin rather than a native route.
+        classifyTwin: (path, { method }) => path === '/alpha' && method === 'POST' ? true : null,
+    });
     router.all('/ordinary', (_req, res) => res.type('html').send('<main>HTML when no twin is published</main>'));
     router.all('/.well-known/search', (req, res) => res.json({ method: req.method }));
     const api = express.Router();
@@ -198,11 +203,11 @@ async function testAutomaticTwinSelection() {
                 assert.ok(Number(response.headers.get('retry-after')) > 0);
                 const tooMany = await fetch(root + path + suffix + '?' + prefix + 'a=1&b=2&c=3&d=4', { headers });
                 assert.equal(tooMany.status, 400, label + ' still enforces the real twin parameter limit');
-                if (label !== 'Accept') {
-                    const wrong = await fetch(root + path + suffix + (prefix ? '?' + prefix.slice(0, -1) : ''), { method: 'POST' });
-                    assert.equal(wrong.status, 405, label + ' still rejects a wrong method on a confirmed twin');
-                    assert.equal(wrong.headers.get('allow'), 'GET, HEAD');
-                }
+                const write = await fetch(root + path + suffix + (prefix ? '?' + prefix.slice(0, -1) : ''), { method: 'POST', headers });
+                assert.equal(write.status, label === 'named' ? 404 : 200,
+                    label + ' without a classifier reaches its native route even after a successful twin read');
+                assert.equal(write.headers.get('allow'), null);
+                assert.match(await write.text(), label === 'named' ? /Native 404/ : /Public fixture/);
             }
         }
         assert.deepEqual(failures, [], 'the native route must retain its status, media type, cache policy and body');

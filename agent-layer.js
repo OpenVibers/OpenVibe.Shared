@@ -242,7 +242,7 @@ function mount(app, { descriptor = {}, render, auto = true, classifyTwin }) {
         }
         const preflight = Boolean(res[TWIN_LIMIT]) && typeof classifyTwin === 'function';
         const { named, isTwin, path } = twinRequest(req, url, preflight);
-        if (!read && !isTwin) return next();
+        if (!read && (!isTwin || !preflight)) return next();
         url.searchParams.delete('format');
         if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || !mayHaveTwin(path))) return next();
         const notFound = (status = 404) => {
@@ -259,15 +259,21 @@ function mount(app, { descriptor = {}, render, auto = true, classifyTwin }) {
         Promise.resolve().then(async () => {
             if (closed()) return;
             if (isTwin && preflight) {
-                const decision = await classifyTwin(path, {
-                    query: new URLSearchParams(url.searchParams), requestedPath: url.pathname, named, method: req.method,
-                });
+                let decision;
+                try {
+                    decision = await classifyTwin(path, {
+                        query: new URLSearchParams(url.searchParams), requestedPath: url.pathname, named, method: req.method,
+                    });
+                } catch (error) {
+                    if (read) throw error;
+                    // An unavailable classifier cannot decide the fate of a native write.
+                }
                 if (closed()) return;
-                // Respect an explicit native route; only a confirmed twin may be denied before rendering.
                 if (decision === false) return next();
                 if (decision === true && !allowTwin(res, path, true)) return;
             }
-            if (!read && !named) return next();
+            // Rendering is for reads only. A Markdown selector is not authority to replace a native write.
+            if (!read) return next();
             const page = render ? await render(path, { query: url.searchParams }) : null;
             if (!render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
@@ -276,7 +282,7 @@ function mount(app, { descriptor = {}, render, auto = true, classifyTwin }) {
                 let own = null;
                 if (auto && mayHaveTwin(path)) {
                     if (!(await turn())) {
-                        if (!read || !named) return next();
+                        if (!named) return next();
                         res.statusCode = 503;
                         res.setHeader('Retry-After', '30');
                         res.setHeader('Cache-Control', 'no-store');
@@ -286,7 +292,7 @@ function mount(app, { descriptor = {}, render, auto = true, classifyTwin }) {
                     try { own = await publicPage(req, path + url.search); } finally { done(); }
                 }
                 // A named twin that is not there is a plain 404; a page asked for by Accept alone stays the page.
-                if (!own || (!read && !own.html)) return none();
+                if (!own) return none();
                 if (own.location) {
                     const to = new URL(own.location, canonical);
                     const here = to.origin === new URL(canonical).origin;

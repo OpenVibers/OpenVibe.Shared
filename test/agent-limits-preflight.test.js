@@ -11,8 +11,8 @@ async function serve(app, check) {
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     try {
-        await check(async (path, status, method = 'GET', headers = {}) => {
-            const response = await fetch('http://127.0.0.1:' + server.address().port + path, { method, headers });
+        await check(async (path, status, method = 'GET', headers = {}, payload) => {
+            const response = await fetch('http://127.0.0.1:' + server.address().port + path, { method, headers, body: payload });
             const body = await response.text();
             assert.equal(response.status, status, method + ' ' + path + ': ' + body);
             return { body, headers: response.headers };
@@ -168,6 +168,86 @@ async function beforeRender(mode) {
     });
 }
 
+async function writeMatrix() {
+    const failures = [];
+    const authored = 'ordinary authored Markdown';
+    for (const mode of ['auto', 'custom']) {
+        for (const classification of ['absent', null, false, true, 'failed']) {
+            const app = express();
+            const limit = createAgentLimits({ anonymousBytes: 1, maxParams: 1 });
+            let renders = 0, probes = 0, writes = 0;
+            app.use((req, _res, next) => {
+                if (req.headers['x-ov-twin']) probes++;
+                next();
+            });
+            app.use(limit);
+            app.use(express.text());
+            mount(app, {
+                descriptor,
+                ...(classification === 'absent' ? {} : {
+                    async classifyTwin(_path, { query }) {
+                        if (query.has('seed')) return true;
+                        if (classification === 'failed') throw new Error('fixture eligibility lookup unavailable');
+                        return classification;
+                    },
+                }),
+                ...(mode === 'custom' ? {
+                    auto: false,
+                    render(path) {
+                        if (path !== '/authoring') return null;
+                        renders++;
+                        return { html };
+                    },
+                } : {}),
+            });
+            app.get('/authoring', (_req, res) => {
+                renders++;
+                res.set('Cache-Control', 'public').type('html').send(html);
+            });
+            app.post(['/authoring.md', '/authoring'], (req, res) => {
+                writes++;
+                res.status(201).json({ path: req.path, format: req.query.format || null, accept: req.headers.accept, body: req.body });
+            });
+            app.use((_error, _req, res, _next) => res.status(500).send('fixture classifier error'));
+            const selectors = [
+                ['/authoring.md?x=1&y=2', {}, '/authoring.md', null],
+                ['/authoring?format=markdown&x=1&y=2', {}, '/authoring', 'markdown'],
+                ['/authoring?x=1&y=2', { Accept: 'text/markdown' }, '/authoring', null],
+            ];
+            await serve(app, async request => {
+                for (const spent of [false, true]) {
+                    if (spent) await request('/authoring.md?seed=1', 200);
+                    const charged = [...limit.buckets].map(([key, value]) => [key, value.bytes]);
+                    assert.equal(charged.length, Number(spent));
+                    for (const [url, headers, path, format] of selectors) {
+                        const description = mode + ' ' + classification + ' ' + (spent ? 'exhausted' : 'fresh') + ' ' + url;
+                        const before = { renders, probes, writes };
+                        try {
+                            const confirmed = classification === true;
+                            const reply = await request(url, confirmed ? 405 : 201, 'POST', { 'Content-Type': 'text/plain', ...headers }, authored);
+                            assert.equal(reply.headers.get('allow'), confirmed ? 'GET, HEAD' : null);
+                            if (!confirmed) {
+                                const body = JSON.parse(reply.body);
+                                assert.equal(body.path, path);
+                                assert.equal(body.format, format);
+                                assert.equal(body.body, authored);
+                                if (headers.Accept) assert.equal(body.accept, headers.Accept);
+                            }
+                            assert.equal(writes - before.writes, confirmed ? 0 : 1);
+                        } catch (error) { failures.push(description + ': ' + error.message); }
+                        for (const [activity, count] of [['rendered', renders - before.renders], ['probed', probes - before.probes]]) {
+                            if (count) failures.push(description + ': ' + activity + ' ' + count + ' times');
+                        }
+                        assert.deepEqual([...limit.buckets].map(([key, value]) => [key, value.bytes]), charged,
+                            description + ': no twin charge for a write');
+                    }
+                }
+            });
+        }
+    }
+    assert.equal(failures.length, 0, failures.join('\n'));
+}
+
 async function recheck() {
     const app = express();
     const limit = createAgentLimits({ anonymousBytes: 1 });
@@ -228,6 +308,7 @@ async function disconnect(mode) {
         else native++;
         res.set('Cache-Control', 'public').type('html').send(html);
     });
+    app.post(['/cancel', '/cancel.md'], (_req, res) => { native++; res.status(201).end(); });
     app.use((_error, _req, res, _next) => { errors++; res.status(500).end(); });
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
@@ -245,25 +326,28 @@ async function disconnect(mode) {
             const before = { rendering, loopback, native, errors };
             const selectors = [['/cancel.md', {}], ['/cancel?format=markdown', {}], ['/cancel', { Accept: 'text/markdown' }]];
             for (const [path, headers] of selectors) {
-                for (const decision of [true, false, null, new Error('synthetic classifier failure')]) {
-                    let entered, closed, resolve, reject;
-                    const inClassifier = new Promise(r => { entered = r; });
-                    const serverClosed = new Promise(r => { closed = r; });
-                    const classification = new Promise((yes, no) => { resolve = yes; reject = no; });
-                    current = { entered, closed, classification };
-                    const req = http.get(open + path, {
-                        headers: { ...headers, 'x-fixture-disconnect': 'yes' }, agent: false,
-                    });
-                    req.on('error', () => {}); // The test deliberately closes the ordinary client socket.
-                    await inClassifier;
-                    req.destroy();
-                    await serverClosed;
-                    if (decision instanceof Error) reject(decision); else resolve(decision);
-                    await new Promise(r => setImmediate(r));
-                    assert.deepEqual({ rendering, loopback, native, errors }, before,
-                        mode + ' ' + path + ' closed client: no rendering, probing, native fallback or error handler');
-                    assert.deepEqual([...limit.buckets].map(([key, value]) => [key, value.bytes]), buckets,
-                        'closed client does not allocate or charge a bucket');
+                for (const method of ['GET', 'POST']) {
+                    for (const decision of [true, false, null, new Error('synthetic classifier failure')]) {
+                        let entered, closed, resolve, reject;
+                        const inClassifier = new Promise(r => { entered = r; });
+                        const serverClosed = new Promise(r => { closed = r; });
+                        const classification = new Promise((yes, no) => { resolve = yes; reject = no; });
+                        current = { entered, closed, classification };
+                        const req = http.request(open + path, {
+                            method, headers: { ...headers, 'x-fixture-disconnect': 'yes' }, agent: false,
+                        });
+                        req.on('error', () => {}); // The test deliberately closes the ordinary client socket.
+                        req.end();
+                        await inClassifier;
+                        req.destroy();
+                        await serverClosed;
+                        if (decision instanceof Error) reject(decision); else resolve(decision);
+                        await new Promise(r => setImmediate(r));
+                        assert.deepEqual({ rendering, loopback, native, errors }, before,
+                            mode + ' ' + method + ' ' + path + ' closed client: no rendering, probing, native fallback or error handler');
+                        assert.deepEqual([...limit.buckets].map(([key, value]) => [key, value.bytes]), buckets,
+                            'closed client does not allocate or charge a bucket');
+                    }
                 }
             }
         }
@@ -272,7 +356,9 @@ async function disconnect(mode) {
 
 (async () => {
     const only = process.argv[2];
+    if (only === 'writes') { await writeMatrix(); return; }
     if (only !== 'disconnect') {
+        await writeMatrix();
         await beforeRender('custom');
         await beforeRender('auto');
         await recheck();

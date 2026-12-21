@@ -35,11 +35,13 @@ render or automatic loopback GET, for named, query and Accept forms. The success
 twin's body is still the only thing charged; a later fallback is not. Return literal
 `false` to pass the original request directly to the site's routes, with no twin
 rendering or twin accounting. A disconnected client does not resume routing after
-classification. With no hook or an inconclusive result (for example, `null`),
-check limits only once a twin is confirmed at response time. A suffix, route match,
-or watch ID's syntax is not confirmation. Dynamic hosts such as Video need a
-public eligibility lookup before adopting pre-render limits. Add independently
-implemented agent endpoints to `routes` if they need a budget.
+classification. With no hook or an inconclusive result (for example, `null`), a read
+checks limits only once a twin is confirmed at response time. A write without a
+literal `true` decision passes to the site's routes unchanged, even if the classifier
+fails. The agent layer never renders or makes a loopback GET for a write. A suffix,
+route match, or watch ID's syntax is not confirmation. Keep the Video limiter off
+until the renderer has a public eligibility classifier. Add independently implemented
+agent endpoints to `routes` if they need a budget.
 
 ## Descriptor and manifest
 
