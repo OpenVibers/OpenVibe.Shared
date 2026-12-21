@@ -19,6 +19,8 @@
 .openvibe-navbar .ovnav-slot b.is-new { animation: ovnav-badge-pop .42s cubic-bezier(.2, 1.4, .4, 1) both; }
 @keyframes ovnav-badge-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.18); } 100% { transform: none; } }
 html[data-ov-motion="off"] .openvibe-navbar .ovnav-slot, html[data-ov-motion="off"] .openvibe-navbar .ovnav-slot * { transition: none !important; animation: none !important; }
-@media (max-width: 400px) { .openvibe-navbar .ovnav-slot { width: 32px; height: 32px; } }
+@media (max-width: 400px) { .openvibe-navbar .ovnav-slot:not(.ovnav-lead) { width: 32px; height: 32px; } }
+/* 12-20: Chat's sidebar opener (and every page-leading navbar slot) is a primary 44x44 control at every width. */
+.openvibe-navbar .ovnav-lead { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 /* 347: the site's own buttons match the menu button on the right: its size, its corner, its stroke. */
 @media (min-width: 761px) { .openvibe-navbar .ovnav-slot.ovnav-phone-only { display: none; } }

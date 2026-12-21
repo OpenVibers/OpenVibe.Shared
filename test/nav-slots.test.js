@@ -34,11 +34,16 @@ assert.equal(styles.length, 1, 'the slot styles go in once');
 const css = fs.readFileSync(path.join(__dirname, '..', 'nav-slots.css'), 'utf8');
 const slot = css.match(/\.openvibe-navbar \.ovnav-slot \{ all: unset;[^}]*\}/)[0];
 for (const prop of ['width', 'height', 'border-radius']) {
-    assert.equal(px(slot, prop), px(orb[0], prop), `the lead button's ${prop} is the menu button's`);
+    assert.equal(px(slot, prop), px(orb[0], prop), `the base slot's ${prop} is the menu button's`);
 }
+const leadRule = css.match(/\.openvibe-navbar \.ovnav-lead \{ width: (\d+)px; min-width: (\d+)px; height: (\d+)px; min-height: (\d+)px; \}/);
+assert.ok(leadRule, 'the navbar lead button has its own 44px tap target');
+assert.ok(leadRule.slice(1).every((v) => Number(v) >= 44), 'every lead button box dimension is at least 44px');
+assert.doesNotMatch(css, /@media \(max-width: 400px\) \{ \.openvibe-navbar \.ovnav-slot \{ width: 32px; height: 32px; \} \}/, 'the 400px phone rule no longer shrinks the lead button');
+assert.match(css, /@media \(max-width: 400px\) \{ \.openvibe-navbar \.ovnav-slot:not\(\.ovnav-lead\) \{ width: 32px; height: 32px; \} \}/, 'phone action slots stay compact, the lead stays 44px');
 assert.match(css, /\.ovnav-slot svg \{ width: 21px; height: 21px; \}/, 'the icon fills the button the way the menu glyph does');
 assert.equal(inserted.length, 1);
 assert.equal(inserted[0][0], 'afterbegin', 'the lead button comes first, before the brand button');
 assert.match(inserted[0][1], /<button type="button" class="ovnav-slot ovnav-lead" id="ovnav-lead" aria-label="Sidebar"/);
 assert.match(inserted[0][1], /stroke-width="2"/, 'the same stroke as the bar\'s other glyphs');
-console.log('nav-slots: the lead button matches the menu button (size, corner, stroke) and comes first');
+console.log('nav-slots: the base slot matches the menu button, the lead is a 44px target, and comes first');
