@@ -17,6 +17,8 @@
     "./quest": "./quest.js",
     "./quest-guide": "./guide.js",
     "./account-switcher": "./account-switcher.js",
+    "./agent-skills": "./agent-skills.js",
+    "./bot-auth": "./bot-auth.js",
     "./analytics": "./analytics/index.js",
     "./analytics/event": "./analytics/event.js",
     "./analytics/event.v1.json": "./docs/schemas/analytics-event.v1.json",
@@ -98,6 +100,7 @@
     "./ov-icons": "./ov-icons.js",
     "./ov-home": "./ov-home.js",
     "./ov-glyphs": "./ov-glyphs.js",
+    "./ov-webmcp": "./ov-webmcp.js",
     "./ov-icon-picker": "./ov-icon-picker.js",
     "./ov-forms": "./ov-forms.js",
     "./ov-qr": "./ov-qr.js",
@@ -182,6 +185,7 @@
     "./rooms": "./rooms.js",
     "./motion": "./motion.js",
     "./agent-layer": "./agent-layer.js",
+    "./agent-limits": "./agent-limits.js",
     "./agent-hospitality": "./agent-hospitality.js",
     "./thread": "./thread.js",
     "./messages": "./messages.js",
@@ -266,12 +270,13 @@
     "htmlparser2": "10.1.0",
     "jsonwebtoken": "^9.0.0",
     "linkedom": "^0.18.13",
+    "structured-headers": "2.1.1",
     "terser": "^5.51.2"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "express": "^4.22.3",
-    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.478.0.tar.gz",
+    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.482.0.tar.gz",
     "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.226.0.tar.gz"
   },
   "pinBump": {
