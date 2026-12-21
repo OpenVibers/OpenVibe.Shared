@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.482.0 — 2026-12-21
+
+- OVFloat.ui: one look for every floating player (#966)
+
+## 4.481.0 — 2026-12-21
+
+- Dock poll acks only the messages it rendered (#951)
+
+## 4.480.0 — 2026-12-21
+
+- Player: hidden or still-fading controls take no seek; the tap that shows them starts no double tap (#963)
+
 ## 4.479.0 — 2026-12-21
 
 - test-runner: each child stream decodes its own bytes, so a character split across chunks stays whole in a failed file's output (Inventory #483)

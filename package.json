@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.479.0",
+  "version": "4.482.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -195,6 +195,8 @@
     "./ov-window": "./ov-window.js",
     "./agent-sheet": "./agent-sheet.js",
     "./ov-float": "./ov-float.js",
+    "./ov-float-ui": "./ov-float-ui.js",
+    "./ov-float-ui.css": "./ov-float-ui.css",
     "./ov-combo": "./ov-combo.js",
     "./ov-searchbox": "./ov-searchbox.js",
     "./ov-composer": "./ov-composer.js",
