@@ -5,8 +5,12 @@
 // player.js and player.css:
 //   - a tap on the hidden scrubber seeks nothing (it shows the controls); a second tap while they fade in seeks nothing;
 //   - once they are shown, a tap on the scrubber seeks;
-//   - two quick taps on the side of a hidden player do not skip 10 s (the first only shows the controls);
+//   - a rejected press blocks only itself: the next tap once they are shown seeks, and Enter on Play always works;
+//   - a Play press that starts while they fade in does nothing on release, however long it is held;
+//   - quick taps on the side of a hidden player (the reveal and any while it fades in) do not skip 10 s;
 //   - with the controls shown, a double tap on the side still skips 10 s.
+// (12-21, the review of #963: a rejected press blocked every press for 600 ms, a held one acted on a late release, and a
+// second fading tap armed a skip on the third.)
 // Skipped without Chrome or Playwright.
 const assert = require('assert');
 const fs = require('fs');
@@ -52,6 +56,7 @@ const server = http.createServer((req, res) => {
         await pg.waitForSelector('.ov-player .ov-player-bar');
         const idle = () => pg.evaluate(() => document.querySelector('.ov-player').classList.contains('is-idle'));
         const seeks = () => pg.evaluate(() => window.seeks.length);
+        const paused = () => pg.evaluate(() => document.querySelector('video').paused);
         await pg.evaluate(() => document.querySelector('video').play());
         await wait(3200);
         assert.strictEqual(await idle(), true, 'playing and untouched: the controls hide');
@@ -67,22 +72,51 @@ const server = http.createServer((req, res) => {
         await pg.touchscreen.tap(sx, sy);
         await wait(80);
         assert.strictEqual(await seeks(), before, 'a second tap while they fade in seeks nothing');
-        await wait(700);
+        // the rejected press blocks only itself: once the bar is shown (350 ms), the next tap seeks at once
+        await wait(400);
         await pg.touchscreen.tap(sx, sy);
         await wait(80);
-        assert.ok(await seeks() > before, 'shown: a tap on the scrubber seeks');
+        assert.ok(await seeks() > before, 'shown: the next tap on the scrubber seeks (a rejected press blocks only itself)');
 
-        // the picture's side, hidden: two quick taps do not skip; shown, a double tap does
+        // the keyboard is never a fading press: Enter on Play right after a rejected tap still pauses
+        const playBox = await pg.locator('.ov-player-play').boundingBox();
+        const px = playBox.x + playBox.width / 2, py = playBox.y + playBox.height / 2;
         await wait(3200);
         assert.strictEqual(await idle(), true, 'hidden again');
         const box = await pg.locator('video').boundingBox();
+        const cx = box.x + box.width / 2, cy = box.y + box.height / 3;
+        await pg.touchscreen.tap(cx, cy);
+        await pg.touchscreen.tap(px, py);
+        await pg.focus('.ov-player-play');
+        await pg.keyboard.press('Enter');
+        await wait(80);
+        assert.strictEqual(await paused(), true, 'Enter on Play works right after a rejected tap');
+        await pg.evaluate(() => { document.activeElement.blur(); return document.querySelector('video').play(); });   // the keyboard in the bar keeps it shown
+
+        // a Play press that starts while the controls fade in and is held does nothing on release, however late
+        await wait(3200);
+        assert.strictEqual(await idle(), true, 'hidden again');
+        const cdp = await ctx.newCDPSession(pg);
+        await pg.touchscreen.tap(cx, cy);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: px, y: py }] });
+        await wait(800);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await wait(120);
+        assert.strictEqual(await paused(), false, 'a held press that began while fading does not pause on release');
+
+        // the picture's side, hidden: three quick taps (reveal, fading, fading) do not skip; shown, a pair does
+        await wait(3200);
+        assert.strictEqual(await idle(), true, 'hidden again');
         const rx = box.x + box.width * 0.85, ry = box.y + box.height / 2;
         const n0 = await seeks();
         await pg.touchscreen.tap(rx, ry);
-        await wait(120);
+        await wait(110);
+        await pg.touchscreen.tap(rx, ry);
+        await wait(110);
         await pg.touchscreen.tap(rx, ry);
         await wait(120);
-        assert.strictEqual(await seeks(), n0, 'two quick taps on a hidden player do not skip 10 s');
+        assert.strictEqual(await seeks(), n0, 'three quick taps while the controls appear do not skip 10 s');
+        await wait(400);
         await pg.touchscreen.tap(rx, ry);
         await wait(120);
         await pg.touchscreen.tap(rx, ry);
@@ -93,4 +127,4 @@ const server = http.createServer((req, res) => {
         await browser.close();
         server.close();
     }
-})().catch((e) => { console.error(e && e.message ? e.message : e); process.exit(1); });
+})().catch((e) => { console.error(e && e.stack ? e.stack.split("\n").slice(0, 3).join(" | ") : e); process.exit(1); });

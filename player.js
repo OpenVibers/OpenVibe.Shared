@@ -930,15 +930,32 @@
             return Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))) * duration();
         };
         let dragging = false;
-        // a press on the bar while it is hidden or still fading in only shows it: no seek, no button, no drag
+        // A press on the bar while it is hidden or still fading in only shows it: that one press does nothing, from its
+        // pointerdown through its release or cancel and the click it makes, however long it is held (the bar captures it).
+        // Any other press works as soon as the bar is shown, and the keyboard always does (a click with detail 0).
         const settling = () => root.classList.contains('is-idle') || performance.now() - shownAt < 350;
-        let dropUntil = 0;
-        const dropEarly = (e) => {
-            if (e.type === 'pointerdown' && settling()) { dropUntil = performance.now() + 600; wake(); }
-            if (performance.now() < dropUntil) { e.preventDefault(); e.stopImmediatePropagation(); }
+        let heldPointer = null, dropClickUntil = 0;
+        const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+        bar.addEventListener('pointerdown', (e) => {
+            if (!settling()) return;
+            heldPointer = e.pointerId;
+            if (bar.setPointerCapture && e.pointerId != null) { try { bar.setPointerCapture(e.pointerId); } catch { /* */ } }
+            wake();
+            stop(e);
+        }, true);
+        const release = (e) => {
+            if (heldPointer === null || e.pointerId !== heldPointer) return;
+            heldPointer = null;
+            if (e.type === 'pointerup') dropClickUntil = performance.now() + 400;
+            stop(e);
         };
-        bar.addEventListener('pointerdown', dropEarly, true);
-        bar.addEventListener('click', dropEarly, true);
+        bar.addEventListener('pointerup', release, true);
+        bar.addEventListener('pointercancel', release, true);
+        bar.addEventListener('click', (e) => {
+            if (e.detail === 0 || performance.now() >= dropClickUntil) return;
+            dropClickUntil = 0;
+            stop(e);
+        }, true);
         scrub.addEventListener('pointerdown', (e) => {
             if (!duration()) return;
             dragging = true;
@@ -972,8 +989,9 @@
                 return;
             }
             if (video.muted && pageMuted && !video.paused) { lastTap = 0; api.unmute(); wake(); return; }
-            // the tap that shows the hidden controls starts no double tap (two quick taps to see them jumped 10 s)
-            if (root.classList.contains('is-idle')) { lastTap = 0; wake(); return; }
+            // the tap that shows the hidden controls, and any tap while they fade in, starts no double tap (two or three quick
+            // taps to see them jumped 10 s); only a pair on fully shown controls skips
+            if (settling()) { lastTap = 0; wake(); return; }
             lastTap = now;
             if (!video.paused) setIdle(true);
         });
