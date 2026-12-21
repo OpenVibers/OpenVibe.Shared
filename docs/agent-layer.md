@@ -32,8 +32,10 @@ call the public HTTP handler, or fan out to other services. `query` omits `forma
 
 A positive decision checks the method, parameters and byte budget before a custom
 render or automatic loopback GET, for named, query and Accept forms. The successful
-twin's body is still the only thing charged; a later fallback is not. With no hook
-or when it returns anything other than literal `true`, existing behavior remains:
+twin's body is still the only thing charged; a later fallback is not. Return literal
+`false` to pass the original request directly to the site's routes, with no twin
+rendering or twin accounting. A disconnected client does not resume routing after
+classification. With no hook or an inconclusive result (for example, `null`),
 check limits only once a twin is confirmed at response time. A suffix, route match,
 or watch ID's syntax is not confirmation. Dynamic hosts such as Video need a
 public eligibility lookup before adopting pre-render limits. Add independently

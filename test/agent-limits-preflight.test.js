@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
+const http = require('node:http');
 const express = require('express');
 const { createAgentLimits } = require('../agent-limits');
 const { mount } = require('../agent-layer');
@@ -25,9 +26,12 @@ async function beforeRender(mode) {
     const prefix = mode === 'custom' ? '/fixture' : '';
     const limit = createAgentLimits({ anonymousBytes: 1, maxParams: 3 });
     let work = 0;
+    let nativeWrites = 0;
+    let loopback = 0;
     let classifyCalls = 0;
     const seen = new Set();
     router.use((req, _res, next) => {
+        if (req.headers['x-ov-twin']) loopback++;
         if (req.headers['x-fixture-subject'] === 'yes') req.viewer = { subject: 'fixture-subject' };
         next();
     });
@@ -42,6 +46,7 @@ async function beforeRender(mode) {
         classifyTwin(path, { query, requestedPath, named, method }) {
             classifyCalls++;
             assert.ok(!query.has('format'));
+            if (query.get('view') === 'ordinary' || requestedPath === '/editor.md' || path === '/ordinary-feed') return false;
             if (path === '/form') return method === 'GET' || method === 'HEAD';
             if (path !== '/public' || query.get('view') === 'native') return null;
             seen.add([requestedPath, named].join(':'));
@@ -58,6 +63,14 @@ async function beforeRender(mode) {
         } : {}),
     });
     if (mode === 'auto') native();
+    // Mount these after the agent layer so coming through this stack is observable.
+    router.get('/editor.md', (_req, res) => res.type('text/markdown').send('# Native document'));
+    router.get('/ordinary-feed', (_req, res) => res.type('application/atom+xml').send('<feed>Native content</feed>'));
+    router.post(['/public', '/public.md'], (req, res) => {
+        assert.equal(req.query.view, 'ordinary');
+        nativeWrites++;
+        res.status(201).json({ path: req.path, format: req.query.format || null });
+    });
     router.post('/form', (_req, res) => res.type('html').send('<main>Form answer</main>'));
     router.get('/form', (_req, res) => res.set('Cache-Control', 'public').type('html').send(html));
     router.options('/public', (_req, res) => res.status(204).end());
@@ -74,6 +87,33 @@ async function beforeRender(mode) {
     const bucket = (id) => JSON.stringify(['twin:' + prefix + '/public', id]);
     await serve(app, async request => {
         const call = (path, ...args) => request(prefix + path, ...args);
+        const checkNative = async () => {
+            const before = { work, loopback, nativeWrites, buckets: [...limit.buckets].map(([key, value]) => [key, value.bytes]) };
+            const writes = [
+                ['/public.md?view=ordinary&a=1&b=2&c=3', {}, '/public.md', null],
+                ['/public?format=markdown&view=ordinary&a=1&b=2&c=3', {}, '/public', 'markdown'],
+                ['/public?view=ordinary&a=1&b=2&c=3', { Accept: 'text/markdown' }, '/public', null],
+            ];
+            for (const [url, headers, path, format] of writes) {
+                const answer = await call(url, 201, 'POST', headers);
+                assert.deepEqual(JSON.parse(answer.body), { path, format }, 'preserve the native method, path and query');
+                assert.equal(answer.headers.get('allow'), null);
+            }
+            const doc = await call('/editor.md?a=1&b=2&c=3&d=4', 200);
+            assert.equal(doc.body, '# Native document');
+            for (const [url, headers] of [
+                ['/ordinary-feed?format=markdown&a=1&b=2&c=3&d=4', {}],
+                ['/ordinary-feed?a=1&b=2&c=3&d=4', { Accept: 'text/markdown' }],
+            ]) {
+                const feed = await call(url, 200, 'GET', headers);
+                assert.match(feed.headers.get('content-type'), /^application\/atom\+xml/);
+            }
+            assert.equal(nativeWrites - before.nativeWrites, 3);
+            assert.equal(work, before.work, 'explicit false does not run custom or automatic page rendering');
+            assert.equal(loopback, before.loopback, 'explicit false does not probe a native route by HTTP');
+            assert.deepEqual([...limit.buckets].map(([key, value]) => [key, value.bytes]), before.buckets);
+        };
+        await checkNative();
         const rounds = async (spent) => {
             for (const [path, headers] of selectors) {
                 const before = work;
@@ -108,6 +148,7 @@ async function beforeRender(mode) {
         const bytes = Buffer.byteLength(served.body);
         assert.equal(limit.buckets.get(bucket('ip:127.0.0.1'))?.bytes, bytes);
         await rounds(true);
+        await checkNative();
         assert.deepEqual([...seen].sort(), ['/public.md:true', '/public:false', '/public:true']);
         const calls = classifyCalls;
         await call('/public?format=markdown', 204, 'OPTIONS', { Accept:'text/markdown' });
@@ -156,9 +197,89 @@ async function recheck() {
     });
 }
 
+async function disconnect(mode) {
+    const app = express();
+    const limit = createAgentLimits({ anonymousBytes: 1 });
+    let rendering = 0, loopback = 0, native = 0, errors = 0, current;
+    app.use((req, res, next) => {
+        if (req.headers['x-ov-twin']) loopback++;
+        if (current && req.headers['x-fixture-disconnect'] === 'yes') res.once('close', current.closed);
+        next();
+    });
+    app.use(limit);
+    mount(app, {
+        descriptor,
+        classifyTwin(path) {
+            if (path !== '/cancel') return null;
+            current.entered();
+            return current.classification;
+        },
+        ...(mode === 'custom' ? {
+            auto: false,
+            render(path) {
+                if (path !== '/cancel') return null;
+                rendering++;
+                return { html };
+            },
+        } : {}),
+    });
+    app.get('/cancel', (req, res) => {
+        if (req.headers['x-ov-twin']) rendering++;
+        else native++;
+        res.set('Cache-Control', 'public').type('html').send(html);
+    });
+    app.use((_error, _req, res, _next) => { errors++; res.status(500).end(); });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    try {
+        const open = 'http://127.0.0.1:' + server.address().port;
+        for (const spent of [false, true]) {
+            if (spent) {
+                current = { entered() {}, classification: true };
+                const seed = await fetch(open + '/cancel.md');
+                assert.equal(seed.status, 200);
+                assert.ok(await seed.text());
+                assert.equal(limit.buckets.size, 1);
+            }
+            const buckets = [...limit.buckets].map(([key, value]) => [key, value.bytes]);
+            const before = { rendering, loopback, native, errors };
+            const selectors = [['/cancel.md', {}], ['/cancel?format=markdown', {}], ['/cancel', { Accept: 'text/markdown' }]];
+            for (const [path, headers] of selectors) {
+                for (const decision of [true, false, null, new Error('synthetic classifier failure')]) {
+                    let entered, closed, resolve, reject;
+                    const inClassifier = new Promise(r => { entered = r; });
+                    const serverClosed = new Promise(r => { closed = r; });
+                    const classification = new Promise((yes, no) => { resolve = yes; reject = no; });
+                    current = { entered, closed, classification };
+                    const req = http.get(open + path, {
+                        headers: { ...headers, 'x-fixture-disconnect': 'yes' }, agent: false,
+                    });
+                    req.on('error', () => {}); // The test deliberately closes the ordinary client socket.
+                    await inClassifier;
+                    req.destroy();
+                    await serverClosed;
+                    if (decision instanceof Error) reject(decision); else resolve(decision);
+                    await new Promise(r => setImmediate(r));
+                    assert.deepEqual({ rendering, loopback, native, errors }, before,
+                        mode + ' ' + path + ' closed client: no rendering, probing, native fallback or error handler');
+                    assert.deepEqual([...limit.buckets].map(([key, value]) => [key, value.bytes]), buckets,
+                        'closed client does not allocate or charge a bucket');
+                }
+            }
+        }
+    } finally { await new Promise(resolve => server.close(resolve)); }
+}
+
 (async () => {
-    await beforeRender('custom');
-    await beforeRender('auto');
-    await recheck();
-    console.log('agent-limits preflight: custom and automatic selectors, zero-work refusals, native fallbacks and send-time recheck passed');
+    const only = process.argv[2];
+    if (only !== 'disconnect') {
+        await beforeRender('custom');
+        await beforeRender('auto');
+        await recheck();
+    }
+    if (only !== 'native') {
+        await disconnect('custom');
+        await disconnect('auto');
+    }
+    console.log('agent-limits preflight: named/query/Accept, custom and automatic rendering, native reads and writes, send-time recheck and disconnected classifiers passed');
 })().catch(err => { console.error(err); process.exitCode = 1; });

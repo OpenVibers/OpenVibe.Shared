@@ -255,12 +255,18 @@ function mount(app, { descriptor = {}, render, auto = true, classifyTwin }) {
         const none = (status) => (read && named && render ? notFound(status) : next());
         // Preserve the named-twin 404 and the negotiated HTML fallback on excluded routes.
         if (isTwin && !mayHaveTwin(path)) return none();
+        const closed = () => res.destroyed || res.writableEnded;
         Promise.resolve().then(async () => {
-            // Only a positive public-route decision may reject before rendering.
-            // Unknowns keep existing authored-resource/HTML/redirect behavior.
-            if (isTwin && preflight && await classifyTwin(path, {
-                query: new URLSearchParams(url.searchParams), requestedPath: url.pathname, named, method: req.method,
-            }) === true && !allowTwin(res, path, true)) return;
+            if (closed()) return;
+            if (isTwin && preflight) {
+                const decision = await classifyTwin(path, {
+                    query: new URLSearchParams(url.searchParams), requestedPath: url.pathname, named, method: req.method,
+                });
+                if (closed()) return;
+                // Respect an explicit native route; only a confirmed twin may be denied before rendering.
+                if (decision === false) return next();
+                if (decision === true && !allowTwin(res, path, true)) return;
+            }
             if (!read && !named) return next();
             const page = render ? await render(path, { query: url.searchParams }) : null;
             if (!render && await answersItself(req, named)) return next();
@@ -305,7 +311,7 @@ function mount(app, { descriptor = {}, render, auto = true, classifyTwin }) {
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
             const body = page.html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
             return tagged(req, res, 'html', body);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
-        }).catch(next);
+        }).catch(error => { if (!closed()) next(error); });
     });
 }
 
