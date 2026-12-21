@@ -14,11 +14,12 @@
             .ovda-line .dot.live { background: var(--live-red, #e5484d); animation: ovda-pulse 1.6s ease-in-out infinite; }
             .ovda-line .dot.off { background: var(--text-muted, #8b8b96); }
             .ovda-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted, #8b8b96); }
-            .ovda-acts { display: flex; gap: 6px; margin-left: auto; }
+            .ovda-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+            .ovda-wipe-status { min-width: 0; overflow-wrap: anywhere; }
             .ovda-acts button, .ovda-acts a { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12));
                 background: transparent; color: var(--text-secondary, #b6b6c0); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; }
             .ovda-acts button:hover, .ovda-acts a:hover { color: var(--text-primary, #ececf1); background: color-mix(in srgb, var(--text-primary, #ececf1) 7%, transparent); }
-            .ovda-acts button:disabled { opacity: .5; cursor: default; }
+            .ovda-acts button:disabled, .ovda-acts button[aria-disabled="true"] { opacity: .5; cursor: default; }
             .ovda-acts svg { width: 14px; height: 14px; }
             .ovda-acts button[data-act="end"] { color: color-mix(in srgb, var(--live-red, #e5484d) 65%, var(--text-primary, #ececf1)); }
             /* A session that ended is two lines of words with its one way out beside them, not a button on a row of its own. */
@@ -26,6 +27,6 @@
             .ovda.is-ended .ovda-line, .ovda.is-ended .ovda-meta { grid-column: 1; }
             .ovda.is-ended .ovda-acts { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
             .ovda.is-ended .ovda-acts:empty { display: none; }
-            @media (pointer: coarse) { .ovda-acts button, .ovda-acts a { min-height: 44px; min-width: 44px; justify-content: center; } }
+            @media (pointer: coarse), (max-width: 600px) { .ovda-acts button, .ovda-acts a { min-height: 44px; min-width: 44px; justify-content: center; } }
             .ovda svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
             @keyframes ovda-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
