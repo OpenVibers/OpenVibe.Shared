@@ -34,15 +34,28 @@
 
     if (!root || !root.document || root.OVDrop) return;
     const doc = root.document;
-    function style() { cssLink('ovdrop-style', 'ov-drop.css', CSS_REV['ov-drop.css'], doc); }
+    function style() { return cssLink('ovdrop-style', 'ov-drop.css', CSS_REV['ov-drop.css'], doc); }
     const safeHref = (u) => { const s = String(u || ''); return /^(https?:\/\/|\/(?!\/)|#|\?|mailto:)/i.test(s) ? s : ''; };
     let cur = null;   // { el, anchor, opts, off: [fns] }
+    const TOP_LAYER = typeof root.HTMLElement === 'function' && typeof root.HTMLElement.prototype.showPopover === 'function';
+    function topLayer(node, open) {
+        if (!TOP_LAYER || !node) return;
+        if (open) {
+            if (!node.hasAttribute('popover')) node.setAttribute('popover', 'manual');
+            try { if (!node.matches(':popover-open')) node.showPopover(); } catch { node.removeAttribute('popover'); }
+        } else if (node.hasAttribute('popover')) {
+            try { if (node.matches(':popover-open')) node.hidePopover(); } catch { /* closed */ }
+            node.removeAttribute('popover');
+        }
+    }
 
     /** Where the list sits: under the anchor, or above it when there is more room there; never off the screen. */
     function place() {
         if (!cur) return;
         const { el, anchor, opts } = cur;
-        const a = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, vw = root.innerWidth, vh = root.innerHeight, gap = 8;
+        const vw = root.innerWidth, vh = root.innerHeight, gap = 8;
+        const minW = Number.parseFloat(root.getComputedStyle(el).minWidth) || 200;
+        const a = anchor.getBoundingClientRect(), w = Math.max(el.offsetWidth, Math.min(minW, vw - 16)), h = el.offsetHeight;
         if (!a.width && !a.height) return close();
         let left = opts.align === 'end' ? a.right - w : a.left - 6;
         left = Math.max(8, Math.min(vw - w - 8, left));
@@ -57,6 +70,7 @@
         if (!cur) return;
         const { el, anchor, opts, off } = cur; cur = null;
         off.forEach((fn) => { try { fn(); } catch { /* already gone */ } });
+        topLayer(el, false);
         el.classList.remove('is-open');
         if (anchor.setAttribute && anchor.hasAttribute('aria-expanded')) anchor.setAttribute('aria-expanded', 'false');
         setTimeout(() => el.remove(), 180);
@@ -66,7 +80,7 @@
     function open(anchor, items, opts) {
         if (!anchor || !anchor.getBoundingClientRect) return null;
         if (cur && cur.anchor === anchor) { close(); return null; }
-        close(); style();
+        close(); const css = style();
         opts = opts || {};
         const list = (typeof items === 'function' ? items() : items) || [];
         const el = doc.createElement('div'); el.className = 'ovdrop'; el.setAttribute('role', 'menu');
@@ -87,6 +101,7 @@
             el.appendChild(row);
         }
         doc.body.appendChild(el);
+        topLayer(el, true);
         const rows = () => Array.from(el.querySelectorAll('.ovdrop-item'));
         const onKey = (e) => {
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(true); }
@@ -111,6 +126,11 @@
         if (anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
         place();
         void el.offsetWidth; el.classList.add('is-open');
+        // The first open links the stylesheet asynchronously: measure again once it lands (and next frame) so the menu
+        // sits wholly on the screen with its real width and height.
+        const remeasure = () => { if (cur && cur.el === el) place(); };
+        if (css && !css.sheet && typeof css.addEventListener === 'function') css.addEventListener('load', remeasure, { once: true });
+        if (root.requestAnimationFrame) root.requestAnimationFrame(remeasure);
         // The keyboard lands on the current row (or the first); a touch or a click leaves the focus where it was.
         if (opts.focus !== false && anchor.matches && anchor.matches(':focus-visible')) { const r = rows(); (r.find((x) => x.hasAttribute('aria-current')) || r[0] || el).focus({ preventScroll: true }); }
         return { el, close: () => close() };

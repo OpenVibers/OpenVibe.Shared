@@ -82,9 +82,22 @@
         root.scrollTo(0, s.y);
     }
 
+    const TOP_LAYER = typeof root.HTMLElement === 'function' && typeof root.HTMLElement.prototype.showPopover === 'function';
+    /** Put a sheet in the browser's top layer when it is not already a modal dialog (showModal does that itself). */
+    function topLayer(el, open) {
+        if (!TOP_LAYER || !el) return;
+        if (open) {
+            if (!el.hasAttribute('popover')) el.setAttribute('popover', 'manual');
+            try { if (!el.matches(':popover-open')) el.showPopover(); } catch { el.removeAttribute('popover'); }
+        } else if (el.hasAttribute('popover')) {
+            try { if (el.matches(':popover-open')) el.hidePopover(); } catch { /* closed */ }
+            el.removeAttribute('popover');
+        }
+    }
     function sheet({ el, opener, header, body, close, deferRelease = false }) {
         if (!el) return null;
         let active = false, start = null;
+        const isDialog = typeof HTMLDialogElement !== 'undefined' && el instanceof HTMLDialogElement;
         const scroll = body || el;
         const oldOverscroll = scroll.style.overscrollBehavior;
         scroll.style.overscrollBehavior = 'contain';
@@ -94,6 +107,7 @@
         const release = () => {
             if (!active) return;
             active = false; sheets.delete(api); el.style.translate = '';
+            if (!isDialog) topLayer(el, false);
             unlock();
             if (opener && opener.isConnected) try { opener.focus({ preventScroll: true }); } catch (_) { /* */ }
         };
@@ -112,7 +126,7 @@
         };
         if (head) { head.addEventListener('pointerdown', onDown); head.addEventListener('pointermove', onMove); head.addEventListener('pointerup', onUp); head.addEventListener('pointercancel', onUp); }
         if (el instanceof HTMLDialogElement) el.addEventListener('close', release);
-        const api = { el, open() { if (active) return; active = true; sheets.add(api); lock(); }, close: release, dismiss,
+        const api = { el, open() { if (active) return; active = true; sheets.add(api); lock(); if (!isDialog) { el.setAttribute('data-ov-sheet-top', ''); topLayer(el, true); } }, close: release, dismiss,
             destroy() { release(); scroll.style.overscrollBehavior = oldOverscroll; if (head) { head.style.touchAction = oldTouch; head.removeEventListener('pointerdown', onDown); head.removeEventListener('pointermove', onMove); head.removeEventListener('pointerup', onUp); head.removeEventListener('pointercancel', onUp); } if (el instanceof HTMLDialogElement) el.removeEventListener('close', release); } };
         return api;
     }
@@ -278,6 +292,6 @@
         : Array.prototype.some.call(r.addedNodes, isDialog) || Array.prototype.some.call(r.removedNodes, isDialog)));
     new MutationObserver((records) => { if (touchesDialog(records)) syncDialogs(); }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     syncDialogs();
-    root.OVSurfaces = { sheet, popover, anchor, closePopover() { if (pop) pop.close(); }, _test: { placeBox } };
+    root.OVSurfaces = { sheet, popover, anchor, topLayer, closePopover() { if (pop) pop.close(); }, _test: { placeBox } };
     if (typeof module !== 'undefined' && module.exports) module.exports = root.OVSurfaces;
 })(typeof window !== 'undefined' ? window : globalThis);

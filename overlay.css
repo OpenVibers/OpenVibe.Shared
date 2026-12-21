@@ -49,6 +49,8 @@ html[data-ov-motion="off"] .ovo-unmute.is-new{animation:none}
 .ovo-card[data-corner="tr"] .ovo-grip{left:0;bottom:0;transform:rotate(90deg);cursor:nesw-resize}
 .ovo-card[data-corner="tl"] .ovo-grip{right:0;bottom:0}
 @media (hover:none){.ovo-grip{display:none}}
+.ovo-side[popover] { margin: 0; padding: 0; border: 0; color: inherit; }
+.ovo-side[popover]::backdrop { background: transparent; }
 .ovo-side{position:fixed;z-index:9979;display:flex;flex-direction:column;overflow:hidden;border-radius:16px;background:var(--bg-card,#101624);
   box-shadow:0 20px 48px -14px rgba(0,0,0,.65),0 0 0 1px var(--border,rgba(255,255,255,.12));opacity:0;transform:translateY(10px) scale(.98);transform-origin:var(--ovo-origin,100% 100%);
   transition:opacity .22s,transform .3s cubic-bezier(.2,.8,.2,1)}

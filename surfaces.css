@@ -8,3 +8,7 @@
 @keyframes ovAnchorIn { from { opacity: 0; transform: scale(.96); } }
 @keyframes ovAnchorSheet { from { transform: translateY(100%); } }
 html[data-ov-motion="off"] [data-ov-anchored] { animation: none !important; }
+
+/* A sheet in the top layer (surfaces.js sheet/topLayer): keep the browser's popover box out of its own look. */
+[data-ov-sheet-top][popover] { margin: 0; border: 0; color: inherit; }
+[data-ov-sheet-top][popover]::backdrop { background: transparent; }

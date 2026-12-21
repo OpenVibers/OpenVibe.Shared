@@ -46,6 +46,17 @@
 
     if (!root || !root.document || root.OVGate) return;
     const doc = root.document;
+    const TOP_LAYER = typeof root.HTMLElement === 'function' && typeof root.HTMLElement.prototype.showPopover === 'function';
+    function topLayer(node, open) {
+        if (!TOP_LAYER || !node) return;
+        if (open) {
+            if (!node.hasAttribute('popover')) node.setAttribute('popover', 'manual');
+            try { if (!node.matches(':popover-open')) node.showPopover(); } catch { node.removeAttribute('popover'); }
+        } else if (node.hasAttribute('popover')) {
+            try { if (node.matches(':popover-open')) node.hidePopover(); } catch { /* closed */ }
+            node.removeAttribute('popover');
+        }
+    }
     const STORE = 'ov_gates_v1';
     const ACCOUNT = 'ov_gates_account';
     const ACCOUNT_MS = 5 * 60 * 1000;
@@ -304,6 +315,7 @@
         no.textContent = spec.no;
         layer.querySelector('.ov-gate-foot').textContent = where;
         doc.body.appendChild(layer);
+        topLayer(layer, true);
         place(layer, pop, opts.anchor, phone);
         const onResize = () => place(layer, pop, opts.anchor, phone);
         root.addEventListener('resize', onResize);
@@ -317,6 +329,7 @@
             root.removeEventListener('scroll', onResize, { capture: true });
             doc.removeEventListener('keydown', onKey, true);
             const close = () => {
+                topLayer(layer, false);
                 layer.classList.remove('is-open');
                 layer.classList.add('is-closing');
                 setTimeout(() => layer.remove(), motionOff() ? 0 : 260);
