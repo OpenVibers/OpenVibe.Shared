@@ -826,7 +826,11 @@
             if (!cues) return;
             for (let i = 0; i < cues.length; i++) { try { cues[i].snapToLines = true; cues[i].line = up ? -4 : 'auto'; } catch { /* a cue that will not move */ } }
         }
+        // The owner, 12-21: "too easy to accidentally seek … when the controls aren't visible … make it wait": the bar takes
+        // presses only once it has finished fading in (shownAt + 350 ms); before that a press only keeps it shown.
+        let shownAt = 0;
         function setIdle(on) {
+            if (!on && root.classList.contains('is-idle')) shownAt = performance.now();
             root.classList.toggle('is-idle', on);
             liftCaptions(!on);
         }
@@ -926,6 +930,15 @@
             return Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))) * duration();
         };
         let dragging = false;
+        // a press on the bar while it is hidden or still fading in only shows it: no seek, no button, no drag
+        const settling = () => root.classList.contains('is-idle') || performance.now() - shownAt < 350;
+        let dropUntil = 0;
+        const dropEarly = (e) => {
+            if (e.type === 'pointerdown' && settling()) { dropUntil = performance.now() + 600; wake(); }
+            if (performance.now() < dropUntil) { e.preventDefault(); e.stopImmediatePropagation(); }
+        };
+        bar.addEventListener('pointerdown', dropEarly, true);
+        bar.addEventListener('click', dropEarly, true);
         scrub.addEventListener('pointerdown', (e) => {
             if (!duration()) return;
             dragging = true;
@@ -958,9 +971,11 @@
                 lastTap = 0;
                 return;
             }
+            if (video.muted && pageMuted && !video.paused) { lastTap = 0; api.unmute(); wake(); return; }
+            // the tap that shows the hidden controls starts no double tap (two quick taps to see them jumped 10 s)
+            if (root.classList.contains('is-idle')) { lastTap = 0; wake(); return; }
             lastTap = now;
-            if (video.muted && pageMuted && !video.paused) { api.unmute(); wake(); return; }
-            if (root.classList.contains('is-idle')) wake(); else if (!video.paused) setIdle(true);
+            if (!video.paused) setIdle(true);
         });
         video.addEventListener('dblclick', () => api.toggleFullscreen());
 
