@@ -62,10 +62,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
             // why it opened (Live's Donate with no Vibes): plain text at the top, the dialog's description, Close uncovered
             await p.evaluate(`OpenVibeNavbar.openWallet({ note: 'Donating needs Vibes: you have <b>0.00</b>.' })`);
             await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-reason')`), 'the reason shows'));
-            const why = await p.evaluate(`(() => { const n = document.querySelector('.ov-wallet-reason'), d = document.querySelector('.ov-wallet'), x = document.querySelector('.ov-wallet-close');
+            // the window slides in from below on a phone: measure once its Close is on screen
+            await eventually(async () => assert.ok(await p.evaluate(`(() => { const x = document.querySelector('.ov-wallet-close, .ovw-x'); if (!x) return true; const r = x.getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0; })()`), 'the wallet has settled on screen'));
+            const why = await p.evaluate(`(() => { const n = document.querySelector('.ov-wallet-reason'), d = n.closest('dialog, [role="dialog"]'), x = document.querySelector('.ov-wallet-close, .ovw-x');
                 const r = x ? x.getBoundingClientRect() : null; const at = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
-                return { text: n.textContent, html: n.innerHTML.includes('<b>'), described: d.getAttribute('aria-describedby') === n.id, close: !x || at === x || x.contains(at) }; })()`);
-            assert.deepStrictEqual(why, { text: 'Donating needs Vibes: you have <b>0.00</b>.', html: false, described: true, close: true }, 'the note is plain text, read with the wallet, and Close stays clear');
+                return { text: n.textContent, html: n.innerHTML.includes('<b>'), described: !!d && d.getAttribute('aria-describedby') === n.id, focused: !!d && d.contains(document.activeElement), close: !x || at === x || x.contains(at) }; })()`);
+            // (the review of Live #1674: the note described an inner div, not the dialog that holds focus)
+            assert.deepStrictEqual(why, { text: 'Donating needs Vibes: you have <b>0.00</b>.', html: false, described: true, focused: true, close: true }, 'the note is plain text, the focused dialog\'s description, and Close stays clear');
             await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(50);
             await eventually(async () => assert.strictEqual(await p.evaluate(`!!document.querySelector('.ov-wallet')`), false, 'Escape still closes it'));
             await p.evaluate(`OpenVibeNavbar.openWallet()`); await wait(150);

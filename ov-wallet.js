@@ -103,7 +103,7 @@
 
     // 4.202.0 (asks 304 and 318): the wallet sits in the one window (ov-window.js, loaded from beside this file): the
     // same motion, keys, phone sheet and window style as every other window; its own <dialog> where that is missing.
-    const WALLET_REV = { 'ov-window.js': '20db1c2c4934' };
+    const WALLET_REV = { 'ov-window.js': '9818342d1117' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function needWindow() {
         return new Promise((ok) => {
@@ -140,7 +140,7 @@
         status.setAttribute('role', 'status'); body.append(status); dialog.append(header, body); if (W) exit.remove();   // the window's own × closes it
         // 12-21 (the review of Live #1674: Donate with no Vibes opened the Wallet, and the reason stayed behind it): why the
         // wallet was opened, when a caller says so. Plain text at the top of the body, read with the dialog's name (its
-        // description), never over the header or Close.
+        // description: on the <dialog>, or on the shared window's dialog, the one that has focus), never over Close.
         const why = typeof options.note === 'string' ? options.note.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
         const reason = why ? el('p', 'ov-wallet-reason', why) : null;   // kept first through every render below
         if (reason) {
@@ -505,7 +505,7 @@
         if (!W) dialog.addEventListener('cancel', (e) => { e.preventDefault(); session.close(); });
         if (!W) dialog.addEventListener('click', (e) => { if (e.target !== dialog) return; const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) session.close(); });
         document.addEventListener('openvibe-auth-changed', session.close);
-        if (W) win = W.open({ id: 'ov-wallet', title: 'Wallet', bare: true, body: dialog, kind: 'dialog', size: 'lg', width: 860, from: previousFocus, onClose: () => { win = null; session.close(); } });
+        if (W) win = W.open({ id: 'ov-wallet', title: 'Wallet', bare: true, body: dialog, kind: 'dialog', size: 'lg', width: 860, from: previousFocus, describedBy: reason ? reason.id : '', onClose: () => { win = null; session.close(); } });
         else { document.body.append(dialog); dialog.showModal(); exit.focus(); }
         if (ownLock) document.documentElement.style.overflow = 'hidden';
         // There at once: what this tab last showed, or room held for it. Then everything is asked side by side (the
