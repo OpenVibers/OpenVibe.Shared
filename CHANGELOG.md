@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.483.0 — 2026-12-21
+
+- Compact million-scale chat counts on feed replay cards (#974)
+
 ## 4.482.0 — 2026-12-21
 
 - OVFloat.ui: one look for every floating player (#966)
