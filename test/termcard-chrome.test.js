@@ -116,10 +116,15 @@ const server = http.createServer((req, res) => {
             return true;
         })()`);
         assert.ok(await until(p, `!!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').getAttribute('aria-label') === 'About WHIP ingest'`), 'focus takes ownership from a queued hover');
-        await wait(260);
-        assert.strictEqual(await p.evaluate(`document.querySelector('.ovtc').getAttribute('aria-label')`), 'About WHIP ingest', 'the earlier hover timer does not retarget the focused term');
-        assert.strictEqual(await p.evaluate(`document.getElementById('t2').getAttribute('aria-expanded')`), 'false');
-        assert.strictEqual(await p.evaluate(`document.getElementById('t1').getAttribute('aria-expanded')`), 'true');
+        // Let the cancelled 160 ms hover timer's window pass inside the page and report the settled state in one read.
+        const afterHover = await p.evaluate(`new Promise((resolve) => setTimeout(() => resolve({
+            label: document.querySelector('.ovtc').getAttribute('aria-label'),
+            t2: document.getElementById('t2').getAttribute('aria-expanded'),
+            t1: document.getElementById('t1').getAttribute('aria-expanded'),
+        }), 260))`);
+        assert.strictEqual(afterHover.label, 'About WHIP ingest', 'the earlier hover timer does not retarget the focused term');
+        assert.strictEqual(afterHover.t2, 'false');
+        assert.strictEqual(afterHover.t1, 'true');
         await key(p, 'Tab', 'Tab', 9);
         assert.ok(await until(p, `document.activeElement && document.activeElement.classList.contains('ovtc-more')`), 'Tab still reaches Read more after the cancelled hover');
         await key(p, 'Escape', 'Escape', 27);
