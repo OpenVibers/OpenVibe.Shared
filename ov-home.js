@@ -1730,20 +1730,33 @@
     const KINDS = [['', 'For you'], ['following', 'Following'], ['live', 'Live'], ['video', 'Videos'], ['clip', 'Clips'], ['pic', 'Pics'], ['post', 'Posts'], ['rundown', 'Rundown'], ['meme', 'Memes'], ['game', 'Games'], ['chat', 'Chat'], ['event', 'Events'], ['work', 'Jobs'], ['deal', 'Deals'], ['report', 'Stats'], ['wiki', 'Wiki'], ['quest', 'Quests'], ['update', 'Updates']];
     // 4.241.0: each kind's glyph on its chip.
     const KIND_GL = { '': 'spark', following: 'people', live: 'live', video: 'video', clip: 'scissors', pic: 'image', post: 'pencil', rundown: 'page', meme: 'smile', game: 'game', chat: 'chat', event: 'calendar', work: 'briefcase', deal: 'tag', report: 'chart', wiki: 'book', quest: 'trophy', update: 'bell' };
-    // 4.479.0 (the owner, 12-20, on OpenVibe.Video: a 'Feed' page that reuses this feed "filtered to only openvibe.video
+    // 4.480.0 (the owner, 12-20, on OpenVibe.Video: a 'Feed' page that reuses this feed "filtered to only openvibe.video
     // related … across different sites with different types of content from deals to video"): o.kinds keeps the feed to
     // those kinds (its first chip asks for all of them, the other chips are those kinds), o.sites to those sites, and
     // o.allLabel names the first chip (Network's GET /api/v1/feed?kinds=&sites=, Network #1550).
     const FEED_KIND_RE = /^[a-z]{2,20}$/, FEED_SITE_RE = /^[a-z0-9][a-z0-9:-]{0,39}$/;
+    // 12-21 (the review of #936): a filter that was given but names nothing valid (an empty list, only bad values, not a
+    // list) closes the feed: nothing is asked and nothing shows, never the wider feed, whatever the other filter says.
+    // Network answers the same (server/feed/api.js). `scoped`: any scope at all, so no path may widen it.
     function feedScope(o) {
-        const pick = (v, re) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && re.test(x)).slice(0, 8);
-        return { kinds: pick(o && o.kinds, FEED_KIND_RE), sites: pick(o && o.sites, FEED_SITE_RE) };
+        const given = (v) => v !== undefined && v !== null;
+        const pick = (v, re) => [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && re.test(x)))].slice(0, 8);
+        const kinds = pick(o && o.kinds, FEED_KIND_RE), sites = pick(o && o.sites, FEED_SITE_RE);
+        const closed = (given(o && o.kinds) && !kinds.length) || (given(o && o.sites) && !sites.length);
+        return { kinds, sites, closed, scoped: closed || kinds.length > 0 || sites.length > 0 };
     }
+    // A card inside the scope (Network's card: kind and site). The answer is checked as well as asked for, so a Network
+    // without these filters, a search, or any fallback cannot widen a site's own feed.
+    const inScope = (sc, x) => !!x && (!sc.kinds.length || sc.kinds.includes(String(x.kind || '')))
+        && (!sc.sites.length || sc.sites.includes(String(x.site || '')));
+    const SCOPE_KINDS = { stream: 'Streams', news: 'News', poll: 'Polls', paste: 'Pastes', member: 'People' };
     function feedChips(o, signed) {
         const sc = feedScope(o);
-        const all = typeof (o && o.allLabel) === 'string' && o.allLabel.trim() ? o.allLabel.trim().slice(0, 24) : 'All';
-        return KINDS.filter(([k]) => (k !== 'following' || signed) && (!sc.kinds.length || k === '' || k === 'following' || sc.kinds.includes(k)))
-            .map(([k, label]) => [k, k === '' && sc.kinds.length ? all : label]);
+        const given = typeof (o && o.allLabel) === 'string' && o.allLabel.trim() ? o.allLabel.trim().slice(0, 24) : '';
+        // a scoped kind with no chip of its own (stream: "Streams") gets one, after the known ones, in the scope's order
+        const extra = sc.kinds.filter((k) => !KINDS.some(([x]) => x === k)).map((k) => [k, SCOPE_KINDS[k] || k[0].toUpperCase() + k.slice(1)]);
+        return [...KINDS, ...extra].filter(([k]) => (k !== 'following' || signed) && (!sc.kinds.length || k === '' || k === 'following' || sc.kinds.includes(k)))
+            .map(([k, label]) => [k, k === '' && sc.scoped ? (given || (sc.kinds.length ? 'All' : label)) : label]);
     }
     function feedUrl(o, kind, cursor) {
         const p = new URLSearchParams({ limit: '12' });
@@ -1755,8 +1768,11 @@
         return `${o.frameBase || FRAME}/feed?${p}`;
     }
     function loadFeed(o, kind, cursor) {
-        return fetch(feedUrl(o, kind, cursor), { credentials: 'omit', headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
-            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? j : null)).catch(() => null);
+        const ac = typeof AbortController === 'function' ? new AbortController() : null;
+        const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;   // 12-21: a request that never answers is a failure, with Retry
+        return fetch(feedUrl(o, kind, cursor), { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
+            .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? j : null)).catch(() => null)
+            .finally(() => clearTimeout(t));
     }
     // A preview is a video that starts by itself: Calm and Off both leave it to a tap (as does a data saver).
     const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'); return m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || !!(navigator.connection && navigator.connection.saveData); } catch { return false; } };
@@ -3067,6 +3083,7 @@
         let query = '', searchSeq = 0;
         const loaded = [];
         const feedBase = `${o.frameBase || FRAME}/feed`;
+        const scope = feedScope(o);
         const headers = () => Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
         const fallbackExamples = ["Who's live", 'New photos', 'Clips from today', 'Videos this week'];
         const showExamples = (values) => {
@@ -3116,11 +3133,19 @@
             resultHead.append(h('span', '', 'Searching…'));
             let found = null;
             try {
-                const r = await fetch(`${feedBase}/search?q=${encodeURIComponent(query)}`, { credentials: 'omit', headers: headers() });
-                if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items; }
+                const qs = new URLSearchParams({ q: query });
+                if (scope.kinds.length) qs.set('kinds', scope.kinds.join(','));
+                if (scope.sites.length) qs.set('sites', scope.sites.join(','));
+                const ac = typeof AbortController === 'function' ? new AbortController() : null;
+                const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;
+                try {
+                    const r = await fetch(`${feedBase}/search?${qs}`, { credentials: 'omit', headers: headers(), signal: ac ? ac.signal : undefined });
+                    if (r.ok) { const j = await r.json(); if (Array.isArray(j.items)) found = j.items; }
+                } finally { clearTimeout(t); }
             } catch { /* the loaded cards remain searchable */ }
             if (current !== searchSeq) return;
             if (!found) found = loaded.filter((x) => matches(x, query));
+            if (scope.scoped) found = found.filter((x) => inScope(scope, x));   // a search never widens a site's own feed
             resultHead.textContent = '';
             resultHead.append(h('span', '', `${found.length} result${found.length === 1 ? '' : 's'}`));
             const clear = h('button', 'ovk-btn ovk-btn--quiet', '×'); clear.type = 'button'; clear.setAttribute('aria-label', 'Clear feed search');
@@ -3142,14 +3167,19 @@
             busy = true; const my = ++seq;
             if (glimpse) glimpsePages++;
             if (first) { list.textContent = ''; shownIds.clear(); lastDay = ''; skeletons(); } else skeletons();
-            const j = await loadFeed(o, kind, cursor);
+            const j = scope.closed ? { items: [], next_cursor: null } : await loadFeed(o, kind, cursor);
             if (my !== seq) return;
             clearSkels();
+            if (j && scope.scoped) j.items = j.items.filter((x) => inScope(scope, x) && (!kind || kind === 'following' || String(x.kind || '') === kind));   // and a tab is its kind
             if (!j) {
                 busy = false;
-                if (first && !kind && glimpse) { el.textContent = ''; if (o.feedMissing) o.feedMissing(); return; }   // a glimpse just goes
-                if (first && !kind) { el.textContent = ''; if (o.feedMissing) o.feedMissing(); timeline(el, o); return; }   // the API is not there: the wall stands
-                done = true; sentinel.textContent = ''; sentinel.append(h('p', 'ovh-note', 'That did not load. Pull the menu again to retry.')); return;
+                // 12-21 (the review of #936): a site's own feed never falls back to the wider wall or a host's fallback
+                if (!scope.scoped && first && !kind && glimpse) { el.textContent = ''; if (o.feedMissing) o.feedMissing(); return; }   // a glimpse just goes
+                if (!scope.scoped && first && !kind) { el.textContent = ''; if (o.feedMissing) o.feedMissing(); timeline(el, o); return; }   // the API is not there: the wall stands
+                done = true; sentinel.textContent = '';
+                const again = h('button', 'ovk-btn ovk-btn--quiet', 'Retry'); again.type = 'button';
+                again.addEventListener('click', () => { done = false; sentinel.textContent = ''; more(first); });
+                sentinel.append(h('p', 'ovh-note', 'That did not load.'), again); return;
             }
             if (first && o.feedLive) o.feedLive();
             if (!kind) { if (first) loaded.length = 0; loaded.push(...j.items); }

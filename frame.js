@@ -35,7 +35,7 @@ function noscriptNav({ name, home = '/', links = [] } = {}) {
 // mount makes the page useful to crawlers before any JavaScript runs.
 function serverNav({ name, service, home = '/', links } = {}) {
     const source = Array.isArray(links) ? links : navbarModule._defaults.linksFor(service);
-    // 4.479.0: a dropdown's places are links too (OpenVibe.Video's Studio holds Record, Your videos and Playlists): the bar
+    // 4.480.0: a dropdown's places are links too (OpenVibe.Video's Studio holds Record, Your videos and Playlists): the bar
     // without JavaScript lists every one, once.
     const flat = source.flatMap(l => (l && Array.isArray(l.children) ? [l, ...l.children] : [l]));
     const items = flat.filter((l, i) => l && (l.href || l.url) && (l.label || l.name)
