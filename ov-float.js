@@ -160,7 +160,10 @@
         const h = Array.isArray(hist) && hist.length ? hist : [{ x: 0, y: 0, t: 0 }];
         const a = h[0], z = h[h.length - 1];
         const dt = Math.max(16, (z.t || 0) - (a.t || 0));
-        const vx = ((z.x || 0) - (a.x || 0)) / dt, vy = ((z.y || 0) - (a.y || 0)) / dt;
+        // 12-21: a finger that came to rest before it lifted is no throw. The history only grows on a move, so without
+        // this its last moves still read as a flick (a slow drag that paused, then let go, flew on and tucked).
+        const still = o.now != null && o.now - (z.t || 0) > (o.stillMs == null ? 60 : o.stillMs);
+        const vx = still ? 0 : ((z.x || 0) - (a.x || 0)) / dt, vy = still ? 0 : ((z.y || 0) - (a.y || 0)) / dt;
         const fast = Math.hypot(vx, vy) > (o.fastAt == null ? 0.6 : o.fastAt);
         return { vx, vy, fast, left: from.left + (fast ? vx * PROJECT_MS : 0), top: from.top + (fast ? vy * PROJECT_MS : 0) };
     }
@@ -686,7 +689,7 @@
             }
             el.classList.remove('is-dragging', 'is-lifted');
             // Where it was let go, and where a flick carries it (the last 90 ms, 120 ms on).
-            const fl = flick(d.hist, { left: d.r.left + d.dx, top: d.r.top + d.dy });
+            const fl = flick(d.hist, { left: d.r.left + d.dx, top: d.r.top + d.dy }, { now: performance.now() });
             const from = { left: d.r.left + d.dx, top: d.r.top + d.dy, width: d.r.width, height: d.r.height };
             const vp = viewport(inst);
             const vhei = vp.height;

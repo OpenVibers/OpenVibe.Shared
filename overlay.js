@@ -15,10 +15,12 @@
  *   window.OVOverlayHere = (card) => boolean: a page that already shows what a carried card would (Live's channel page
  *     for its own embed) answers true, and that card is not opened on arrival.
  *
- * Handling (one gesture set for every card): drag anywhere and it settles in the nearest corner, a flick carries it;
- * more than half off the side, or a sideways throw past the edge, closes it; the grip on its inner corner (mouse),
- * two fingers or a double tap resize it; a tap shows its controls (a mouse hover always does). It sits between the
- * navbar and the phone's app bar, never under either. Corner and size are kept per card kind on this device.
+ * Handling (4.479.0, the owner, 12-21: "Why so different"): every floating player moves and looks the same. OVFloat
+ * (ov-float.js) moves the card: drag it anywhere and it snaps to an edge near it, a flick carries it, the grip (bottom
+ * right), two fingers or a double tap size it, the arrow keys move it; more than a third off a side, or thrown at it,
+ * closes it. OVFloatUI (ov-float-ui.js) draws its controls: title, the LIVE or OFFLINE chip, close, sound, chat, open.
+ * It sits between the navbar and the phone's app bar, never under either; its place and size are kept per kind of card
+ * on this device. Both files load from beside this one when the page has not loaded them.
  *
  * Across sites: while a portable card is open (or declared), a same-tab click on a link to another OpenVibe site adds
  * `#ovo=<data>` to it; the next site's navbar sees it, loads this file and opens the same cards (the hash never
@@ -27,7 +29,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'overlay.css': '31a03ba6cb53' };
+    const CSS_REV = { 'overlay.css': '45a42b7f0ada' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -87,145 +89,119 @@
     }
 
     const ICON = {
-        chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-        open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-        sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
         muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M17 9.5l5 5M22 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
         close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
-        grip: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M8 13l5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     };
 
     function styles() { cssLink('ov-overlay-style', 'overlay.css', CSS_REV['overlay.css']); }
 
-    // ── Where a card may sit: between the navbar and the phone's app bar ──
-    function bounds() {
+    // ── The shell (12-21, the owner: "Why so different"): OVFloat moves every card the way it moves Live's PiP (drag, a
+    // flick, two fingers, its grip, a double tap, the arrow keys, a place kept per kind of card) and OVFloatUI draws the
+    // one look of every floating player. A card floats over the page (fixed, a child of <body> that is never moved: a
+    // moved <iframe> reloads, and the stream would start again on every drag), and after each drop it comes back
+    // between the navbar and the phone's app bar, never under either. A card thrown off a side closes (the owner, 11-08:
+    // "like YouTube on Android"). Both files load from beside this one when the page has not.
+    const BASE_URL = (() => { const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF); return at ? at[1] : '/shared/'; })();
+    function need(name, file) {
+        if (root[name]) return Promise.resolve(root[name]);
+        let sc = document.getElementById(`ovo-need-${file}`);
+        if (sc && sc.dataset.done) return Promise.resolve(root[name] || null);
+        if (!sc) {
+            sc = document.createElement('script'); sc.id = `ovo-need-${file}`; sc.src = BASE_URL + file; sc.async = false;
+            const done = () => { sc.dataset.done = '1'; };
+            sc.addEventListener('load', done, { once: true }); sc.addEventListener('error', done, { once: true });
+            document.head.appendChild(sc);
+        }
+        return new Promise((ok) => {
+            sc.addEventListener('load', () => ok(root[name] || null), { once: true });
+            sc.addEventListener('error', () => ok(null), { once: true });
+        });
+    }
+    // Where a card may sit: between the navbar and the phone's app bar (the window's client box, no scrollbar).
+    function area() {
+        const de = document.documentElement, w = de.clientWidth || root.innerWidth, h = de.clientHeight || root.innerHeight;
         const nav = document.querySelector('.openvibe-navbar');
         const nr = nav ? nav.getBoundingClientRect() : null;
-        const top = Math.max(8, nr && nr.bottom > 0 ? nr.bottom + 8 : 64);
         const bar = document.querySelector('.ovnav-appbar');
-        const barH = bar ? bar.getBoundingClientRect().height : 0;
-        const m = phone() ? 10 : 16;
-        return { left: m, right: root.innerWidth - m, top, bottom: root.innerHeight - barH - m };
+        const br = bar ? bar.getBoundingClientRect() : null;
+        const top = nr && nr.bottom > 0 ? Math.round(nr.bottom) : 0;
+        const bottom = br && br.height && br.top < h ? Math.round(br.top) : h;
+        return { left: 0, right: w, width: w, top, bottom, height: Math.max(0, bottom - top), vh: h };
     }
-    const heightOf = (c, w) => Math.round(w / c.aspect);
-    function clampW(w) {
-        const min = phone() ? 160 : 220, max = Math.min(phone() ? root.innerWidth - 20 : 640, root.innerWidth * (phone() ? 0.94 : 0.6));
-        return Math.round(Math.max(min, Math.min(max, w)));
+    // After a drop, a resize or a scroll: back between the bars (its own layout top, never a landing's transform).
+    function keepClear(c) {
+        if (!c.float || c.el.classList.contains('is-lifted')) return;
+        const a = area(), m = 8, top = parseFloat(getComputedStyle(c.el).top) || 0, h = c.el.offsetHeight;
+        const want = Math.min(Math.max(top, a.top + m), Math.max(a.top + m, a.bottom - m - h));
+        if (Math.abs(want - top) >= 1 && a.vh) c.float.set({ y: want / a.vh }, { save: true });
     }
-    function cornerXY(c, corner, w) {
-        const b = bounds(), h = heightOf(c, w);
-        return { x: corner[1] === 'l' ? b.left : b.right - w, y: corner[0] === 't' ? b.top : Math.max(b.top, b.bottom - h) };
-    }
-    function place(c, x, y, w, settle) {
-        c.x = x; c.y = y; c.w = w;
-        c.el.classList.toggle('is-settling', !!settle && !reduced());
-        c.el.style.setProperty('--ovo-w', `${w}px`);
-        c.el.style.setProperty('--ovo-x', `${Math.round(x)}px`);
-        c.el.style.setProperty('--ovo-y', `${Math.round(y)}px`);
-        placeSide(c);
-    }
-    function settle(c, corner, w) {
+    // Where a new card starts when nothing is kept for its kind: a free corner (the bottom right first), 360 px on a
+    // desktop and 240 px on a phone, as OVFloat's fractions of the area.
+    function startAt(c, want) {
+        const used = new Set([...cards.values()].filter((o) => o !== c && o.corner).map((o) => o.corner));
+        const corner = used.has(want) ? (['br', 'bl', 'tr', 'tl'].find((k) => !used.has(k)) || want) : want;
+        const a = area(), m = phone() ? 10 : 16;
+        const px = Math.min(phone() ? Math.min(240, a.width * 0.56) : 360, a.width - 2 * m);
+        const h = px / c.aspect;
         c.corner = corner;
-        c.el.setAttribute('data-corner', corner);
-        const p = cornerXY(c, corner, w);
-        place(c, p.x, p.y, w, true);
-        try { localStorage.setItem(`${KEY}:${c.kindKey}`, JSON.stringify({ corner, w })); } catch { /* private mode */ }
-        c.el.classList.toggle('is-narrow', w < 200);   // the muted chip keeps only its icon on a small card
+        const y = corner[0] === 't' ? a.top + 8 : Math.max(a.top + 8, a.bottom - m - h);
+        return { w: px / a.width, x: corner[1] === 'l' ? m / a.width : (a.width - px - m) / a.width, y: y / a.vh, mode: 'float' };
     }
-    function nearest(c, x, y, w) {
-        const b = bounds(), h = heightOf(c, w);
-        return `${y + h / 2 < (b.top + b.bottom) / 2 ? 't' : 'b'}${x + w / 2 < (b.left + b.right) / 2 ? 'l' : 'r'}`;
-    }
-    function freeCorner(want, self) {
-        const used = new Set([...cards.values()].filter((c) => c !== self).map((c) => c.corner));
-        if (!used.has(want)) return want;
-        return ['br', 'bl', 'tr', 'tl'].find((k) => !used.has(k)) || want;
-    }
-    function showUi(c) {
-        c.el.classList.add('is-ui');
-        clearTimeout(c.idle);
-        c.idle = setTimeout(() => { if (!c.el.matches(':focus-within')) c.el.classList.remove('is-ui'); }, 3200);
-    }
-
-    // ── One gesture set: drag (a flick carries it, off the side closes it), pinch and the grip resize, double tap ──
-    function wire(c) {
-        const box = c.el, pts = new Map(), vel = [];
-        const capture = (id) => { try { box.setPointerCapture(id); } catch { /* a pointer the browser no longer tracks */ } };
-        let drag = null, pinch = null, grip = null, lastTap = 0;
-        box.addEventListener('pointerdown', (e) => {
-            if (e.target.closest('.ovo-b')) return;
-            if (e.target.closest('.ovo-grip')) { grip = { x: e.clientX, w: c.w }; capture(e.pointerId); e.preventDefault(); return; }
-            pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            capture(e.pointerId);
-            if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, w: c.w }; drag = null; return; }
-            drag = { sx: e.clientX, sy: e.clientY, x: c.x, y: c.y, moved: false };
-            vel.length = 0;
-        });
-        box.addEventListener('pointermove', (e) => {
-            if (grip) { const w = clampW(grip.w + (e.clientX - grip.x) * (c.corner[1] === 'r' ? -1 : 1)); const p = cornerXY(c, c.corner, w); place(c, p.x, p.y, w, false); return; }
-            if (!pts.has(e.pointerId)) return;
-            pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            if (pinch && pts.size === 2) {
-                const [a, b] = [...pts.values()];
-                const w = clampW(pinch.w * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
-                const cx = c.x + c.w / 2, cy = c.y + heightOf(c, c.w) / 2;
-                place(c, cx - w / 2, cy - heightOf(c, w) / 2, w, false);
-                return;
+    function mount(c) {
+        Promise.all([need('OVFloat', 'ov-float.js'), need('OVFloatUI', 'ov-float-ui.js')]).then(([F, UI]) => {
+            if (!cards.has(c.id) || c.float) return;
+            if (UI) {
+                c.ui = UI(c.el, {
+                    title: c.d.title || 'OpenVibe', state: stateOf(c),
+                    sound: c.embed ? { muted: c.muted !== false, onToggle: () => sound(c) } : null,
+                    chat: c.d.side ? { pressed: !!c.side, onToggle: () => toggleSide(c) } : null,
+                    open: c.d.href ? { href: c.d.href } : null,
+                    close: { onClose: () => close(c.id) },
+                });
             }
-            if (!drag) return;
-            const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-            if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-            if (!drag.moved) { drag.moved = true; box.classList.add('is-dragging'); }
-            vel.push({ x: e.clientX, y: e.clientY, t: performance.now() }); if (vel.length > 6) vel.shift();
-            place(c, drag.x + dx, drag.y + dy, c.w, false);
-            const b = bounds();
-            box.classList.toggle('is-leaving', c.x + c.w < b.left + c.w * 0.45 || c.x > b.right - c.w * 0.55);
+            if (!F || !F.attach) return;
+            const slot = [...cards.values()].filter((o) => o !== c && o.kindKey === c.kindKey).length;
+            c.float = F.attach(c.el, {
+                key: `ovo:${c.kindKey}${slot ? `:${slot}` : ''}`, aspect: c.aspect, viewport: 'client',
+                defaults: startAt(c, c.want || 'br'),
+                onChange: (pl) => {
+                    if (!pl || c.leaving) return;
+                    if (pl.tuck) { throwOff(c); return; }
+                    if (c.lifted) c.lifted = null;   // moved by hand while the phone's chat sheet was open: that is its place now
+                    keepClear(c);
+                    placeSide(c);
+                },
+            });
+            keepClear(c);
+            placeSide(c);
         });
-        const end = (e) => {
-            if (grip) { grip = null; settle(c, c.corner, c.w); return; }
-            pts.delete(e.pointerId);
-            if (pinch) { if (pts.size < 2) { pinch = null; settle(c, nearest(c, c.x, c.y, c.w), c.w); } return; }
-            if (!drag) return;
-            const d = drag; drag = null;
-            box.classList.remove('is-dragging');
-            if (!d.moved) {
-                const now = performance.now();
-                if (now - lastTap < 300) { lastTap = 0; const big = c.w < clampW(phone() ? root.innerWidth : 520) * 0.8; settle(c, c.corner, clampW(big ? (phone() ? root.innerWidth - 20 : 520) : (phone() ? 200 : 320))); return; }
-                lastTap = now;
-                if (box.classList.contains('is-ui') && !fine()) { box.classList.remove('is-ui'); clearTimeout(c.idle); } else showUi(c);
-                return;
-            }
-            let vx = 0, vy = 0;
-            if (vel.length > 1) { const a = vel[0], z = vel[vel.length - 1]; const dt = Math.max(1, z.t - a.t); vx = (z.x - a.x) / dt; vy = (z.y - a.y) / dt; }
-            const b = bounds(), tdx = c.x - d.x, tdy = c.y - d.y;
-            const sideways = Math.abs(vx) > 1.2 && Math.abs(vx) > Math.abs(vy) * 1.5 && Math.abs(tdx) > Math.abs(tdy) * 2;
-            const off = c.x + c.w < b.left + c.w * 0.45 || c.x > b.right - c.w * 0.55
-                || (sideways && vx > 0 && c.x + c.w > b.right + c.w * 0.15) || (sideways && vx < 0 && c.x < b.left - c.w * 0.15);
-            if (off) { flyOff(c, vx >= 0 || c.x > b.right - c.w ? 1 : -1); return; }
-            box.classList.remove('is-leaving');
-            settle(c, nearest(c, c.x + vx * 180, c.y + vy * 180, c.w), c.w);
-        };
-        box.addEventListener('pointerup', end);
-        box.addEventListener('pointercancel', end);
-        box.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(c.id); });
     }
-    function flyOff(c, dir) {
-        c.el.classList.remove('is-dragging');
-        if (reduced()) { close(c.id); return; }
-        c.el.classList.add('is-settling', 'is-leaving');
-        c.el.style.setProperty('--ovo-x', `${dir > 0 ? root.innerWidth + 20 : -c.w - 20}px`);
-        setTimeout(() => close(c.id), 300);
+    const stateOf = (c) => (c.embed ? (c.d.live ? 'live' : 'offline') : (c.d.live ? 'live' : ''));
+    function sound(c) {
+        const f = c.el.querySelector('.ovo-frame');
+        try { f.contentWindow.postMessage({ type: 'ov-embed', cmd: c.muted === false ? 'mute' : 'unmute' }, new URL(f.src).origin); } catch { /* */ }
+    }
+    // Thrown off a side: OVFloat tucked it; this card fades and closes instead, once OVFloat has finished its drop (a
+    // card taken off in the middle of it was put back in the page), and its kept place forgets the tuck.
+    function throwOff(c) {
+        if (c.leaving) return;
+        c.leaving = true;
+        c.el.classList.add('is-leaving');
+        setTimeout(() => {
+            try { c.float.set({ tuck: null }, { save: true, settle: true }); } catch { /* */ }
+            close(c.id);
+        }, reduced() ? 0 : 200);
     }
 
     // ── The side frame (a chat beside the picture; a sheet above the app bar on a phone) ──
     function toggleSide(c, force) {
         const open = force != null ? force : !c.side;
-        const btn = c.el.querySelector('[data-ovo="side"]');
         if (!open) {
             const s = c.side; c.side = null;
             if (c.sideSurface) { c.sideSurface.destroy(); c.sideSurface = null; }
-            if (btn) btn.setAttribute('aria-pressed', 'false');
-            if (s) { s.classList.remove('is-open'); setTimeout(() => s.remove(), reduced() ? 0 : 260); if (cards.has(c.id)) settle(c, c.corner, c.w); }
+            if (s) { s.classList.remove('is-open'); setTimeout(() => s.remove(), reduced() ? 0 : 260); }
+            if (c.ui) c.ui.update({ chatPressed: false });
+            if (c.lifted && c.float && cards.has(c.id)) { const g = c.lifted; c.lifted = null; c.float.set(g); }
             return;
         }
         if (c.side || !c.d.side) return;
@@ -234,38 +210,45 @@
         s.setAttribute('aria-label', c.d.side.title || `${c.d.title} chat`);
         const h = document.createElement('div'); h.className = 'ovo-side-h';
         const t = document.createElement('span'); t.textContent = c.d.side.title || `${c.d.title} · chat`;
-        const x = button('Close', ICON.close, () => toggleSide(c, false));
+        const x = button('Close the chat', ICON.close, () => toggleSide(c, false));
         h.append(t, x);
         const f = frame(c.d.side.src, c.d.side.title || 'Chat');
         f.style.pointerEvents = 'auto';
         s.append(h, f);
         document.body.appendChild(s);
         c.side = s;
-        if (btn) btn.setAttribute('aria-pressed', 'true');
+        if (c.ui) c.ui.update({ chatPressed: true });
         placeSide(c);
-        if (phone()) { const r = s.getBoundingClientRect(), b = bounds(); place(c, c.corner[1] === 'l' ? b.left : b.right - c.w, Math.max(b.top, r.top - heightOf(c, c.w) - 8), c.w, true); }
+        if (phone() && c.float) {   // above the sheet, where it can still be seen; put back when the sheet closes
+            // the sheet's own place, not its rect (it is still sliding in)
+            const a = area(), h = c.el.offsetHeight, top = root.innerHeight - (parseFloat(s.style.bottom) || 0) - (parseFloat(s.style.height) || 0);
+            c.lifted = c.float.geom();
+            c.float.set({ y: Math.max(a.top + 8, top - 8 - h) / (a.vh || 1) });
+        }
         requestAnimationFrame(() => requestAnimationFrame(() => s.classList.add('is-open')));
     }
     function placeSide(c) {
         const s = c.side; if (!s) return;
         if (phone() && root.OVSurfaces && !c.sideSurface) {
-            c.sideSurface = root.OVSurfaces.sheet({ el: s, opener: c.el.querySelector('[data-ovo="side"]'),
+            c.sideSurface = root.OVSurfaces.sheet({ el: s, opener: c.el.querySelector('[data-ovfu="chat"]'),
                 header: s.querySelector('.ovo-side-h'), body: s.querySelector('iframe'), close: () => toggleSide(c, false) });
             c.sideSurface.open();
         } else if (!phone() && c.sideSurface) { c.sideSurface.destroy(); c.sideSurface = null; }
-        const b = bounds(), h = heightOf(c, c.w);
+        const a = area(), r = c.el.getBoundingClientRect(), m = phone() ? 10 : 16;
+        const b = { left: a.left + m, right: a.right - m, top: a.top + 8, bottom: a.bottom - m };
         if (phone()) {
-            const sh = Math.round(Math.min(root.innerHeight * 0.55, b.bottom - b.top - h - 12));
+            const sh = Math.round(Math.min(root.innerHeight * 0.55, b.bottom - b.top - Math.min(r.height, 200) - 12));
             Object.assign(s.style, { left: '8px', right: '8px', width: 'auto', top: 'auto', bottom: `${root.innerHeight - b.bottom}px`, height: `${sh}px` });
             s.style.setProperty('--ovo-origin', '50% 100%');
             return;
         }
-        const w = Math.max(320, c.w), sh = Math.min(460, b.bottom - b.top - 10);
-        const left = Math.min(Math.max(b.left, c.corner[1] === 'r' ? c.x + c.w - w : c.x), b.right - w);
-        const above = c.corner[0] === 'b';
-        const top = above ? Math.max(b.top, c.y - sh - 10) : Math.min(c.y + h + 10, b.bottom - sh);
+        // beside the card's own place: above it when it sits low, below when high; on the side it leans to
+        const right = r.left + r.width / 2 > (a.left + a.right) / 2, above = r.top + r.height / 2 > (a.top + a.bottom) / 2;
+        const w = Math.max(320, r.width), sh = Math.min(460, b.bottom - b.top - 10);
+        const left = Math.min(Math.max(b.left, right ? r.right - w : r.left), b.right - w);
+        const top = above ? Math.max(b.top, r.top - sh - 10) : Math.min(r.bottom + 10, b.bottom - sh);
         Object.assign(s.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${sh}px`, right: 'auto', bottom: 'auto' });
-        s.style.setProperty('--ovo-origin', `${c.corner[1] === 'r' ? '100%' : '0%'} ${above ? '100%' : '0%'}`);
+        s.style.setProperty('--ovo-origin', `${right ? '100%' : '0%'} ${above ? '100%' : '0%'}`);
     }
 
     function button(label, icon, fn, cls) {
@@ -303,82 +286,56 @@
         const d = portableOf(desc);
         if (!d) return null;
         d.portable = desc.portable !== false;
-        if (cards.has(d.id)) { const c = cards.get(d.id); showUi(c); return handle(c); }
+        if (cards.has(d.id)) { const c = cards.get(d.id); if (c.ui) c.ui.show(); return handle(c); }
         if (cards.size >= MAX_CARDS) close(cards.keys().next().value);
         styles();
         wireClicks();
         const el = document.createElement('div');
-        el.className = 'ovo-card is-entering';
+        el.className = 'ovo-card is-new';
         el.id = `ovo-${d.id}`;
         el.setAttribute('role', 'region');
-        el.setAttribute('aria-label', `${d.title || 'OpenVibe'}${d.live ? ', live' : ''}, floating`);
-        const c = { id: d.id, d, el, x: 0, y: 0, w: 0, corner: 'br', side: null, idle: 0, aspect: d.aspect || 16 / 9, kindKey: new URL(d.src).hostname.split('.').slice(-2).join('.') };
+        el.tabIndex = 0;   // the arrow keys move it, + and − size it (OVFloat), Escape closes it
+        const embed = /^\/embed\//.test(new URL(d.src).pathname);
+        const c = { id: d.id, d, el, embed, side: null, corner: null, want: /^[tb][lr]$/.test(desc.corner || '') ? desc.corner : 'br', aspect: d.aspect || 16 / 9, kindKey: new URL(d.src).hostname.split('.').slice(-2).join('.') };
         el.style.setProperty('--ovo-ar', String(c.aspect));
-        const ui = document.createElement('div'); ui.className = 'ovo-ui';
-        const top = document.createElement('div'); top.className = 'ovo-top';
-        // The LIVE text and the resting dot are always there and follow the embed's state (setLive), both ways.
-        { const l = document.createElement('span'); l.className = 'ovo-live'; l.textContent = 'LIVE'; top.appendChild(l); }
+        // The resting LIVE dot follows the embed's state (setLive), both ways; the chip says LIVE while the controls show.
         const dot = Object.assign(document.createElement('span'), { className: 'ovo-dot' });
         dot.setAttribute('aria-hidden', 'true');
-        const name = document.createElement('span'); name.className = 'ovo-name'; name.textContent = d.title || '';
-        top.append(name, button('Close', ICON.close, () => close(c.id), 'ovo-x'));
-        const row = document.createElement('div'); row.className = 'ovo-row';
-        // A player that speaks the embed messages (Live's /embed/<name>): its sound, and its state back (title, live, muted).
-        const embed = /^\/embed\//.test(new URL(d.src).pathname);
         if (embed) {
-            const snd = button('Turn the sound on', ICON.muted, () => {
-                const f = el.querySelector('.ovo-frame');
-                try { f.contentWindow.postMessage({ type: 'ov-embed', cmd: c.muted === false ? 'mute' : 'unmute' }, new URL(f.src).origin); } catch { /* */ }
-                showUi(c);
-            });
-            snd.setAttribute('data-ovo', 'sound');
-            row.appendChild(snd);
             // Muted (the browser would not carry the sound over): the chip that turns it on, at rest as well.
             const chip = document.createElement('button');
             chip.type = 'button'; chip.className = 'ovo-unmute is-new';
             chip.innerHTML = `${ICON.muted}<span>Tap for sound</span>`;
             chip.setAttribute('aria-label', 'Turn the sound on');
-            chip.addEventListener('click', (e) => { e.stopPropagation(); chip.classList.remove('is-new'); snd.click(); });
+            chip.addEventListener('click', (e) => { e.stopPropagation(); chip.classList.remove('is-new'); sound(c); });
             chip.addEventListener('pointerdown', (e) => e.stopPropagation());
             c.unmute = chip;
         }
-        if (d.side) { const s = button('Chat', ICON.chat, () => { toggleSide(c); showUi(c); }); s.setAttribute('data-ovo', 'side'); s.setAttribute('aria-pressed', 'false'); row.appendChild(s); }
-        if (d.href) row.appendChild(button('Open the full page', ICON.open, () => { root.location.href = d.href; }));
-        ui.append(top, row);
-        const grip = document.createElement('span'); grip.className = 'ovo-grip'; grip.innerHTML = ICON.grip; grip.setAttribute('aria-hidden', 'true');
         const mediaFrame = frame(d.src, d.title);
         if (d.sound && embed) mediaFrame.addEventListener('load', () => {
             try { mediaFrame.contentWindow.postMessage({ type: 'ov-embed', cmd: 'unmute' }, new URL(mediaFrame.src).origin); } catch { /* browser may require a new tap */ }
         });
-        el.append(mediaFrame, dot, ui, ...(c.unmute ? [c.unmute] : []), grip);
+        el.append(mediaFrame, dot, ...(c.unmute ? [c.unmute] : []));
+        el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target === el) close(c.id); });
+        el.addEventListener('animationend', () => el.classList.remove('is-new'), { once: true });
+        cards.set(c.id, c);
         setLive(c, d.live);
         document.body.appendChild(el);
-        cards.set(c.id, c);
-        let pref = null; try { pref = JSON.parse(localStorage.getItem(`${KEY}:${c.kindKey}`) || 'null'); } catch { /* */ }
-        const corner = freeCorner(desc.corner || (pref && /^[tb][lr]$/.test(pref.corner) ? pref.corner : 'br'), c);
-        const w = clampW(desc.w || (pref && pref.w) || (phone() ? Math.min(240, root.innerWidth * 0.56) : 360));
-        const p = cornerXY(c, corner, w);
-        c.corner = corner; el.setAttribute('data-corner', corner);
-        place(c, p.x, p.y, w, false);
-        void el.offsetWidth;                      // the entering style is drawn once; dropping it now plays the entrance
-        el.classList.add('is-settling');
-        el.classList.remove('is-entering');
-        wire(c);
-        if (!fine()) showUi(c);
+        mount(c);
         remember();
         changed('open', d);
         return handle(c);
     }
     function handle(c) {
-        return { id: c.id, close: () => close(c.id), el: c.el, update: (u) => { if (u && u.title != null) { c.d.title = clean(u.title, 80); const n = c.el.querySelector('.ovo-name'); if (n) n.textContent = c.d.title; setLive(c, c.d.live); remember(); } } };
+        return { id: c.id, close: () => close(c.id), el: c.el, update: (u) => { if (u && u.title != null) { c.d.title = clean(u.title, 80); if (c.ui) c.ui.update({ title: c.d.title || 'OpenVibe' }); setLive(c, c.d.live); remember(); } } };
     }
     // 12-21 (the review of #965: the LIVE text went away offline but the red dot stayed, the card still announced "live" and
     // carried live:true to the next site, and a card opened offline never showed LIVE when the channel went live): the text,
     // the resting dot, the card's accessible name and what travels (list, current, the hand-off) all follow one state.
     function setLive(c, on) {
         c.d.live = !!on;
-        const l = c.el.querySelector('.ovo-live'); if (l) l.hidden = !on;
         const dot = c.el.querySelector('.ovo-dot'); if (dot) dot.hidden = !on;
+        if (c.ui) c.ui.update({ state: stateOf(c) });
         c.el.classList.toggle('is-live', !!on);
         c.el.setAttribute('aria-label', `${c.d.title || 'OpenVibe'}${on ? ', live' : ''}, floating`);
     }
@@ -386,7 +343,8 @@
         const c = cards.get(id); if (!c) return;
         toggleSide(c, false);
         cards.delete(id);
-        clearTimeout(c.idle);
+        try { if (c.ui) c.ui.destroy(); } catch { /* */ }
+        try { if (c.float) c.float.destroy(); } catch { /* */ }
         try { c.el.remove(); } catch { /* */ }
         remember();
         changed('close');
@@ -494,8 +452,7 @@
             c.muted = !!m.muted;
             c.d.sound = !c.muted;
             c.d.playing = !!m.playing;
-            const b = c.el.querySelector('[data-ovo="sound"]');
-            if (b) { b.innerHTML = c.muted ? ICON.muted : ICON.sound; b.setAttribute('aria-label', c.muted ? 'Turn the sound on' : 'Mute'); b.title = b.getAttribute('aria-label'); }
+            if (c.ui) c.ui.update({ muted: c.muted });
             c.el.classList.toggle('is-muted', c.muted && !!m.playing);
             c.el.classList.toggle('is-narrow', c.el.getBoundingClientRect().width < 200);
             if (typeof m.title === 'string' && m.title && !c.d.title) handle(c).update({ title: m.title });
@@ -504,7 +461,13 @@
             changed('state', { ...c.d });
         }
     });
-    root.addEventListener('resize', () => { for (const c of cards.values()) settle(c, c.corner, clampW(c.w)); });
+    let measuring = 0;
+    const remeasure = () => {
+        if (measuring || !cards.size) return;
+        measuring = requestAnimationFrame(() => { measuring = 0; for (const c of cards.values()) { keepClear(c); placeSide(c); } });
+    };
+    root.addEventListener('resize', remeasure);
+    root.addEventListener('scroll', remeasure, { passive: true });
     root.OVOverlay = { open, close, list, current, declare, handoffUrl, restore, safeSrc, _travelling: travelling };
     // After the page's own start-up (its scripts may set OVOverlayHere on DOMContentLoaded).
     const later = () => setTimeout(restore, 0);

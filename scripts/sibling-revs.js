@@ -16,6 +16,8 @@ const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', '
     'search.js', 'dock.js', 'presence.js', 'panels.js', 'surfaces.js', 'notification-ui.js', 'history.js', 'bottom.js', 'appbar.js', 'release-watch.js', 'ov-icons.js', 'sso-client.js', 'overlay.js', 'ov-home.js', 'nav-slots.js',
     // 4.173.0: the wallet sheet (4.170.0) went out without ?v=, so a fix to it reached phones up to a day late.
     'ov-wallet.js', 'ov-wallet.css',
+    // 4.479.0: the floating card's look (overlay.js loads it beside ov-float.js).
+    'ov-float-ui.js', 'ov-float-ui.css',
     // 4.189.0: the balances pill's icons and effects.
     'purse.js',
     // 4.260.0: the Vibe door's Codes view (the coding-harness layout) loads from the menu.

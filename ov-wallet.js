@@ -103,7 +103,7 @@
 
     // 4.202.0 (asks 304 and 318): the wallet sits in the one window (ov-window.js, loaded from beside this file): the
     // same motion, keys, phone sheet and window style as every other window; its own <dialog> where that is missing.
-    const WALLET_REV = { 'ov-window.js': '20db1c2c4934' };
+    const WALLET_REV = { 'ov-window.js': '91019318222e' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function needWindow() {
         return new Promise((ok) => {

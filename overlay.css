@@ -1,66 +1,48 @@
-/* openvibe-shared/overlay.css — the look overlay.js uses, loaded beside it so a strict style-src shows it. */
-.ovo-card{position:fixed;left:0;top:0;z-index:9980;width:var(--ovo-w,320px);aspect-ratio:var(--ovo-ar,16/9);border-radius:14px;overflow:hidden;background:#000;
-  transform:translate3d(var(--ovo-x,0px),var(--ovo-y,0px),0);box-shadow:0 18px 44px -12px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.1);
-  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:grab;will-change:transform}
-.ovo-card.is-settling{transition:transform .34s cubic-bezier(.2,.8,.2,1),width .34s cubic-bezier(.2,.8,.2,1),opacity .25s}
-.ovo-card.is-dragging{cursor:grabbing;box-shadow:0 26px 60px -14px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.16)}
-.ovo-card.is-leaving{opacity:.35}
-.ovo-card.is-entering{opacity:0;transform:translate3d(var(--ovo-x,0px),calc(var(--ovo-y,0px) + 16px),0) scale(.96)}
+/* openvibe-shared/overlay.css — the look overlay.js uses, loaded beside it so a strict style-src shows it.
+   4.479.0 (the owner, 12-21: "Why so different"): OVFloat (ov-float.css) moves and sizes the card and OVFloatUI
+   (ov-float-ui.css) draws its controls, as on every floating player; this is the card itself, its resting LIVE dot,
+   the Tap-for-sound chip and the side chat. */
+.ovo-card{aspect-ratio:var(--ovo-ar,16/9);border-radius:14px;overflow:hidden;background:#000;cursor:grab;
+  box-shadow:0 18px 44px -12px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.1)}
+/* above the page and its bars, as before (ov-float.css's own 900/905 are for a PiP inside a page) */
+.ovo-card.ov-float.is-floating{z-index:9980}
+.ovo-card.ov-float.is-lifted{z-index:9981;box-shadow:0 26px 60px -14px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.16)}
+.ovo-card:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ovo-card.is-new{animation:ovo-in .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes ovo-in{from{opacity:0;scale:.94}}
+html[data-ov-motion="off"] .ovo-card.is-new{animation:none}
+.ovo-card.is-leaving{opacity:0;transition:opacity .2s}
 .ovo-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;pointer-events:none}
 .ovo-card.is-live-input .ovo-frame{pointer-events:auto}
-.ovo-ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;opacity:0;transition:opacity .2s;background:linear-gradient(rgba(0,0,0,.62),rgba(0,0,0,0) 42%,rgba(0,0,0,0) 58%,rgba(0,0,0,.55))}
-.ovo-card.is-ui .ovo-ui{opacity:1}
-@media (hover:hover) and (pointer:fine){.ovo-card:hover .ovo-ui{opacity:1}}
-.ovo-top,.ovo-row{display:flex;align-items:center;gap:6px;padding:7px 8px}
-.ovo-live{flex:none;display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:999px;background:#e5484d;color:#fff;font:800 10px/1.6 system-ui,sans-serif;letter-spacing:.06em}
-.ovo-live::before{content:'';width:6px;height:6px;border-radius:50%;background:#fff}
-/* 12-21 (the owner's screenshot: "LIVE" over "Alex is offline"): the embed says live=false, the card sets hidden, and
-   display:inline-flex above kept the badge on screen. hidden wins now. */
-.ovo-live[hidden],.ovo-dot[hidden]{display:none}
-/* At rest (controls hidden) a live card keeps a small red dot in its corner, so it reads as live without a tap (4.213.0). */
+/* At rest (controls hidden) a live card keeps a small red dot in its corner, so it reads as live without a tap (4.213.0);
+   while the controls show, their LIVE chip says it. hidden wins (12-21: an offline card kept the dot). */
 .ovo-dot{position:absolute;left:9px;top:9px;width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 1px 4px rgba(0,0,0,.5);pointer-events:none;transition:opacity .2s}
-.ovo-card.is-ui .ovo-dot{opacity:0}
-@media (hover:hover) and (pointer:fine){.ovo-card:hover .ovo-dot{opacity:0}}
-/* Playing without sound (a browser blocked carried sound): one clear chip says so and takes the tap, at rest too. */
-.ovo-unmute{position:absolute;left:8px;bottom:8px;z-index:1;display:none;align-items:center;gap:6px;height:30px;padding:0 11px 0 8px;border:0;border-radius:999px;background:rgba(10,12,18,.72);color:#fff;font:700 12px/1 system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 0 0 1px rgba(255,255,255,.18)}
+.ovo-dot[hidden]{display:none}
+.ovo-card:has(.ovfu.is-shown) .ovo-dot{opacity:0}
+/* Playing without sound (a browser blocked carried sound): one clear chip says so and takes the tap, at rest; while the
+   controls show, their sound button does it. */
+.ovo-unmute{position:absolute;left:8px;bottom:8px;z-index:1;display:none;align-items:center;gap:6px;min-height:44px;padding:0 13px 0 10px;border:0;border-radius:999px;background:rgba(10,12,18,.78);color:#fff;font:700 12px/1 system-ui,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 0 0 1px rgba(255,255,255,.18)}
 .ovo-unmute svg{width:16px;height:16px;flex:none}
 .ovo-card.is-muted .ovo-unmute{display:inline-flex}
+.ovo-card:has(.ovfu.is-shown) .ovo-unmute{display:none}
 .ovo-card.is-muted .ovo-unmute.is-new{animation:ovo-call 1.6s cubic-bezier(.2,.8,.2,1) .4s 2}
 @keyframes ovo-call{0%{box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 0 0 rgba(255,255,255,.45)}70%{box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 0 calc(10px * var(--ov-move, 1)) rgba(255,255,255,0)}100%{box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 0 0 rgba(255,255,255,0)}}
 html[data-ov-motion="off"] .ovo-unmute.is-new{animation:none}
-.ovo-unmute:hover{background:rgba(10,12,18,.86)}
+.ovo-unmute:hover{background:rgba(10,12,18,.9)}
 .ovo-unmute:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.ovo-card.is-muted .ovo-row [data-ovo="sound"]{display:none}
 .ovo-card.is-narrow .ovo-unmute span{display:none}
-.ovo-card.is-narrow .ovo-unmute{padding:0 7px}
-.ovo-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff;font:700 12.5px/1.3 system-ui,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.5)}
-.ovo-row{justify-content:flex-end}
-.ovo-b{flex:none;display:inline-grid;place-items:center;width:34px;height:34px;border:0;border-radius:999px;background:rgba(20,22,30,.55);color:#fff;cursor:pointer;
-  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background-color .15s,transform .15s}
+.ovo-card.is-narrow .ovo-unmute{min-width:44px;padding:0;justify-content:center}
+/* the side chat's own header button (its close) */
+.ovo-b{flex:none;display:inline-grid;place-items:center;width:44px;height:44px;border:0;border-radius:999px;background:transparent;color:inherit;cursor:pointer;transition:background-color .15s}
 .ovo-b svg{width:18px;height:18px}
-.ovo-b:hover{background:rgba(255,255,255,.24)}
-.ovo-b:active{transform:scale(.9)}
-.ovo-b:focus-visible{outline:2px solid #fff;outline-offset:1px}
-.ovo-b[aria-pressed="true"]{background:#fff;color:#0b0f19}
-.ovo-x{width:28px;height:28px}
-.ovo-x svg{width:15px;height:15px}
-.ovo-grip{position:absolute;width:26px;height:26px;display:grid;place-items:center;color:rgba(255,255,255,.85);cursor:nwse-resize;opacity:0;transition:opacity .2s}
-.ovo-grip svg{width:14px;height:14px}
-.ovo-card:hover .ovo-grip{opacity:1}
-.ovo-card[data-corner="br"] .ovo-grip{left:0;top:0;transform:rotate(180deg)}
-.ovo-card[data-corner="bl"] .ovo-grip{right:0;top:0;transform:rotate(270deg);cursor:nesw-resize}
-.ovo-card[data-corner="tr"] .ovo-grip{left:0;bottom:0;transform:rotate(90deg);cursor:nesw-resize}
-.ovo-card[data-corner="tl"] .ovo-grip{right:0;bottom:0}
-@media (hover:none){.ovo-grip{display:none}}
+.ovo-b:hover{background:rgba(127,127,127,.18)}
+.ovo-b:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .ovo-side[popover] { margin: 0; padding: 0; border: 0; color: inherit; }
 .ovo-side[popover]::backdrop { background: transparent; }
 .ovo-side{position:fixed;z-index:9979;display:flex;flex-direction:column;overflow:hidden;border-radius:16px;background:var(--bg-card,#101624);
   box-shadow:0 20px 48px -14px rgba(0,0,0,.65),0 0 0 1px var(--border,rgba(255,255,255,.12));opacity:0;transform:translateY(10px) scale(.98);transform-origin:var(--ovo-origin,100% 100%);
   transition:opacity .22s,transform .3s cubic-bezier(.2,.8,.2,1)}
 .ovo-side.is-open{opacity:1;transform:none}
-.ovo-side-h{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.1));color:var(--text-primary,#e6edf7);font:700 13px/1.3 system-ui,sans-serif}
+.ovo-side-h{display:flex;align-items:center;gap:8px;padding:2px 2px 2px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.1));color:var(--text-primary,#e6edf7);font:700 13px/1.3 system-ui,sans-serif}
 .ovo-side-h span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ovo-side-h .ovo-b{background:transparent;color:inherit;width:30px;height:30px}
-.ovo-side-h .ovo-b:hover{background:rgba(127,127,127,.18)}
 .ovo-side iframe{flex:1;width:100%;border:0;background:transparent}
-html[data-ov-motion=off] .ovo-card.is-entering{transform:translate3d(var(--ovo-x,0px),var(--ovo-y,0px),0)}

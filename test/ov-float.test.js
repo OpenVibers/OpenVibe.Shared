@@ -79,7 +79,13 @@ check('a flick projects the last 90 ms 120 ms on; a slow drop stays put', () => 
     assert.ok(!slow.fast, 'too slow to carry');
     near(slow.left, 100, 'stays where it was let go');
     near(slow.top, 100, 'stays where it was let go');
+});check('a finger that came to rest before it lifted is no throw (12-21)', () => {
+    const hist = [{ x: 100, y: 100, t: 0 }, { x: 160, y: 70, t: 50 }];
+    assert.equal(flick(hist, { left: 100, top: 100 }, { now: 60 }).fast, true, 'let go while moving: a flick');
+    const rested = flick(hist, { left: 100, top: 100 }, { now: 200 });
+    assert.deepEqual([rested.fast, rested.vx, rested.vy, rested.left, rested.top], [false, 0, 0, 100, 100], 'still for 150 ms, then let go: it stays where it was');
 });
+
 
 check('thrown past a side, or flicked at it, it tucks into that side', () => {
     const rect = frame(1280, 720);
