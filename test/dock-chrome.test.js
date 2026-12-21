@@ -206,7 +206,14 @@ const server = http.createServer((req, res) => {
             ] });
         }
         const dm = /^\/api\/dm\/conversations\/(\d+)\/(messages|read)$/.exec(u.pathname);
-        if (dm && dm[2] === 'read') { reads.push(dm[1]); const fail = !!(scenario.readFail > 0); if (fail) scenario.readFail--; try { readAcks.push({ conv: dm[1], ok: !fail, body: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') }); } catch { readAcks.push({ conv: dm[1], ok: !fail, body: null }); } return fail ? json(503, { error: 'unavailable' }) : json(200, { ok: true }); }
+        if (dm && dm[2] === 'read') {
+            reads.push(dm[1]);
+            const fail = !!(scenario.readFail > 0);
+            if (fail) scenario.readFail--;
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+            readAcks.push({ conv: dm[1], ok: !fail, body });
+            return fail ? json(503, { error: 'unavailable' }) : json(200, { ok: true, accepted: (body.message_ids || []).slice(0, 500) });
+        }
         const dmEdit = /^\/api\/dm\/conversations\/(\d+)\/messages\/(\d+)$/.exec(u.pathname);
         if (dmEdit && req.method === 'PATCH') { const text = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}').message; return json(200, { message: { id: Number(dmEdit[2]), message: text, card: null, edited_at: new Date().toISOString() } }); }
         if (dm && req.method === 'POST') { const b = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); said.push(b.message); saidFiles.push(b.attachments || []); return json(201, { message: { id: 900 + said.length } }); }
