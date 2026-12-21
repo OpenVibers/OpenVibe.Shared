@@ -21,10 +21,10 @@ const ack = () => f(202);
 const card = (url = '/mcp') => f(200, JSON.stringify({ servers: [{ url }] }), 'application/json');
 const success = {
     '/robots.txt': ['User-agent: *\nAllow: /', 'text/plain'],
-    '/sitemap.xml': ['<urlset/>', 'application/xml'],
+    '/sitemap.xml': ['<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>', 'application/xml'],
     '/llms.txt': ['# Public docs\n\n- [Home](/)', 'text/plain'],
     '/llms.txt/': ['# Public docs\n\n- [Home](/)', 'text/plain'],
-    '/.well-known/agent.json': ['{"name":"Public"}', 'application/json'],
+    '/.well-known/agent.json': ['{"name":"Public","home":"https://site.example/","docs":"/developers"}', 'application/json'],
 };
 
 function fixture(overrides = {}) {
@@ -47,7 +47,7 @@ function fixture(overrides = {}) {
         if (u.pathname === PROBE_PATH) return f(404);
         if (u.pathname === '/.well-known/mcp.json') return card();
         if (u.pathname === '/') return opts.headers.accept === 'text/markdown'
-            ? f(200, '# Public home', 'text/markdown; charset=UTF-8') : f(200, html(), 'text/html');
+            ? f(200, '# Public home\n\nWelcome.', 'text/markdown; charset=UTF-8') : f(200, html(), 'text/html');
         if (success[u.pathname]) return f(200, ...success[u.pathname]);
         return f(404);
     };

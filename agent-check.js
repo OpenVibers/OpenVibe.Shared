@@ -17,6 +17,11 @@
  * with the reason in `detail`, never a crash — the matrix reports hosts as they are.
  */
 
+// The same HTML parser the Shared Markdown producer uses; shell text (nav, scripts, dialogs)
+// is not proof that an unauthenticated visitor saw the actual public page.
+const { parseHTML } = require('linkedom');
+const { SaxesParser } = require('saxes');
+
 const FILES = [
     { item: 'robots', path: '/robots.txt' },
     { item: 'sitemap', path: '/sitemap.xml' },
@@ -85,7 +90,7 @@ function sseParser(wantId) {
             if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
             else if (line === 'data') data.push('');
             else if (line === '' && data.length) {
-                const event = matchingReply(data.join('\n'), wantId);
+                const event = matchingReply(data.join('\n'), wantId, true);
                 data = [];
                 if (event) return event;
             }
@@ -129,10 +134,15 @@ async function readBody(res, signal, wantSseId) {
     }
 }
 
-function matchingReply(text, id) {
+function matchingReply(text, id, batches = false) {
     try {
         const data = JSON.parse(text);
-        return object(data) && data.id === id ? data : null;
+        const messages = batches && Array.isArray(data) ? data : [data];
+        // A server request can reuse our numeric id; it is not the answer. This read-only
+        // check does not issue any additional requests because of messages in the stream.
+        return messages.find((message) => object(message) && message.jsonrpc === '2.0'
+            && message.id === id && !Object.hasOwn(message, 'method')
+            && (Object.hasOwn(message, 'result') !== Object.hasOwn(message, 'error'))) || null;
     } catch { return null; }
 }
 
@@ -155,24 +165,138 @@ function validTool(tool) {
             && tool.inputSchema.required.every(nonempty)));
 }
 
-function cleanMarkup(text) {
-    return text.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
-        .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const AUTH_PAGE = /^(?:(?:please )?(?:sign[ -]?in|log[ -]?in)(?=$|\s+to\b|\s*[.|·—–:])|authentication required\b|access denied\b)/i;
+const STATUS_PAGE = /^(?:(?:(?:this|the|our) (?:site|service|page) is |we(?: are|'re|’re) )?(?:(?:under|scheduled|site)\s+)?maintenance\b|(?:we(?:'|’)ll be |be )right back\b|(?:(?:(?:this|the|our) )?(?:service|site|page)(?: is)? )?(?:temporarily )?unavailable\b|(?:page )?not found\b)/i;
+const temporary = (text) => AUTH_PAGE.test(text) || STATUS_PAGE.test(text);
+const NOINDEX = /(?:^|[\s,;:])(?:noindex|none)(?=$|[\s,;])/i;
+const textOf = (value) => String(value || '').replace(/\s+/g, ' ').trim();
+const relIsCanonical = (value) => String(value || '').toLowerCase().split(/\s+/).includes('canonical');
+const isRoot = (value, origin) => publicUrl(value, origin)?.href === origin + '/';
+
+function headerCanonicals(res) {
+    return Array.from(headerOf(res, 'link').matchAll(/<([^>]*)>((?:;[^,<]*)*)/g))
+        .filter(([, , params]) => {
+            const rel = /(?:^|;)\s*rel\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(params);
+            return relIsCanonical(rel?.[1] ?? rel?.[2]);
+        }).map(([, href]) => href);
 }
 
 function homeEvidence(res, text, origin) {
     if (res.status !== 200 || !['text/html', 'application/xhtml+xml'].includes(mediaType(res))) return null;
-    const title = cleanMarkup(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(text)?.[1] || '');
-    const heading = cleanMarkup(/<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i.exec(text)?.[1] || '');
-    const body = cleanMarkup(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i.exec(text)?.[1] || '');
-    if (!title || !body) return null;
-    const canonical = (text.match(/<link\b[^>]*>/gi) || []).find((tag) => /(?:^|\s)rel\s*=\s*(?:"canonical"|'canonical'|canonical(?=[\s>]))/i.test(tag));
-    if (canonical) {
-        const m = /(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(canonical);
-        if (publicUrl(m?.[1] ?? m?.[2] ?? m?.[3], origin)?.href !== origin + '/') return null;
-    }
-    return { title, heading, body, canonical: !!canonical };
+    try {
+        const { document } = parseHTML(text);
+        const canonicals = [...headerCanonicals(res), ...Array.from(document.head.querySelectorAll('link[rel]'))
+            .filter((link) => relIsCanonical(link.getAttribute('rel'))).map((link) => link.getAttribute('href'))];
+        if (!canonicals.length || !canonicals.every((url) => isRoot(url, origin))) return null;
+        const robots = [headerOf(res, 'x-robots-tag'), ...Array.from(document.head.querySelectorAll('meta[name]'))
+            .filter((meta) => /^(robots|googlebot|bingbot)$/i.test(meta.getAttribute('name'))).map((meta) => meta.getAttribute('content'))];
+        if (robots.some((v) => NOINDEX.test(v))) return null;
+        for (const node of document.body.querySelectorAll('nav,footer,script,style,template,dialog,[hidden],[aria-hidden="true"]')) node.remove();
+        const main = document.body.querySelector('main,[role="main"]') || document.body;
+        const title = textOf(document.title);
+        const heading = textOf(main.querySelector('h1')?.textContent);
+        const body = textOf(main.textContent);
+        if (!title || !body || temporary(title) || temporary(heading)
+            || temporary(textOf(main.querySelector('p')?.textContent))) return null;
+        return { title, heading, body };
+    } catch { return null; }
 }
+
+function markdownDocument(text) {
+    if (!nonempty(text)) return null;
+    let body = text.trim(), metadata = '';
+    const front = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n/.exec(body);
+    if (front) { metadata = front[1]; body = body.slice(front[0].length).trimStart(); }
+    const heading = /^ {0,3}#(?!#)[ \t]+(\S[^\r\n]*)/.exec(body);
+    if (!heading) return null;
+    const title = heading[1].replace(/[ \t]+#+[ \t]*$/, '').trim();
+    if (!title || temporary(title)) return null;
+    const content = body.slice(heading[0].length).trim();
+    const intro = content.split(/\r?\n/, 1)[0].replace(/^>\s*/, '');
+    if (temporary(intro)) return null;
+    return { title, metadata, content };
+}
+
+function llmsEvidence(body) {
+    const doc = markdownDocument(body);
+    if (!doc) return false;
+    // The published map contains a site description or a real list of resources, not just a heading.
+    return /^ {0,3}>[ \t]*\S/m.test(doc.content) ||
+        /^ {0,3}[-*+][ \t]+\[[^\]\r\n]+\]\([^)\s][^)\r\n]*\)/m.test(doc.content);
+}
+
+function markdownEvidence(found, home, origin) {
+    if (!home || found.error || found.res.status !== 200 || mediaType(found.res) !== 'text/markdown') return false;
+    const doc = markdownDocument(found.text);
+    if (!doc?.content) return false;
+    const canonicals = headerCanonicals(found.res);
+    for (const match of doc.metadata.matchAll(/^canonical:[ \t]*(.*?)\r?$/gmi)) {
+        const value = match[1];
+        if (value.startsWith('"')) {
+            try { canonicals.push(JSON.parse(value)); } catch { return false; }
+        } else canonicals.push(value.replace(/^'([^']*)'$/, '$1'));
+    }
+    if (!canonicals.every((url) => isRoot(url, origin))) return false;
+    const normal = (value) => textOf(value.replace(/\\([!-/:-@[-\x60{-~])/g, '$1')).normalize('NFKC').toLowerCase();
+    const titles = [home.title, home.heading, ...home.title.split(/\s+[|·—–]\s+/)].map(normal);
+    return titles.includes(normal(doc.title));
+}
+
+const SITEMAP_NS = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+
+function sitemapEvidence(text) {
+    let depth = 0, entry, inLocation = false, locations = 0, location = '';
+    const parser = new SaxesParser({ xmlns: true });
+    const invalid = () => { throw new Error('not a complete sitemap'); };
+    parser.on('doctype', invalid); // Sitemap protocol needs no DTD; do not interpret custom definitions.
+    parser.on('opentag', (tag) => {
+        ++depth;
+        if (depth === 1) {
+            entry = tag.local === 'urlset' ? 'url' : tag.local === 'sitemapindex' ? 'sitemap' : null;
+            if (!entry || tag.uri !== SITEMAP_NS) invalid();
+        } else if (depth === 2) {
+            if (tag.local !== entry || tag.uri !== SITEMAP_NS) invalid();
+            locations = 0;
+        } else if (depth === 3 && tag.local === 'loc' && tag.uri === SITEMAP_NS) {
+            if (++locations !== 1) invalid();
+            inLocation = true;
+            location = '';
+        } else if (inLocation) invalid();
+    });
+    const readText = (chars) => {
+        if (inLocation) location += chars;
+        else if (depth < 3 && chars.trim()) invalid();
+    };
+    parser.on('text', readText);
+    parser.on('cdata', readText);
+    parser.on('closetag', () => {
+        if (inLocation) {
+            const url = location.trim();
+            if (!/^https?:\/\//i.test(url) || (!publicUrl(url) && !publicUrl(url, undefined, 'http:'))) invalid();
+            inLocation = false;
+        }
+        if (depth === 2 && locations !== 1) invalid();
+        --depth;
+    });
+    try { parser.write(text).close(); return !!entry; } catch { return false; }
+}
+
+function agentEvidence(res, body, origin) {
+    const mime = mediaType(res);
+    if (mime !== 'application/json' && !mime.endsWith('+json')) return false;
+    try {
+        const data = JSON.parse(body);
+        if (!object(data) || !nonempty(data.name)) return false;
+        const hasHome = Object.hasOwn(data, 'home');
+        if (hasHome && !isRoot(data.home, origin)) return false;
+        // Some first-party cards omit home, but still name an on-site entry point.
+        return [data.api, data.openapi, data.docs, data.llms, data.sitemap, data.mcp?.url].some((value) => {
+            const url = publicUrl(value, origin);
+            return !!url && (hasHome || url.origin === origin);
+        });
+    } catch { return false; }
+}
+
 
 async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins = [], timeoutMs = 8000 } = {}) {
     if (typeof fetchImpl !== 'function') throw new TypeError('agent-check: an explicit fetch implementation is required');
@@ -235,9 +359,9 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
             return { ok: false, detail: 'answers 200 without the file itself' };
         }
         const valid = item === 'robots' ? /(^|\n)\s*(user-agent|allow|disallow|sitemap|host|crawl-delay)\s*:/i.test(body)
-            : item === 'llms' ? /(^|\n)\s{0,3}#{1,6}\s/.test(body) || /\[[^\]]*\]\([^)]*\)/.test(body)
-            : item === 'sitemap' ? /<(urlset|sitemapindex)(?=[\s>/])/.test(body)
-            : (() => { try { const data = JSON.parse(body); return object(data) && Object.keys(data).length > 0; } catch { return false; } })();
+            : item === 'llms' ? llmsEvidence(body)
+            : item === 'sitemap' ? sitemapEvidence(body)
+            : agentEvidence(res, body, own);
         return valid ? { ok: true, detail: 'answers 200 with the file itself' } : { ok: false, detail: 'answers 200 with unexpected content' };
     };
     let llms;
@@ -248,9 +372,11 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
         rows.push(row(f.item, ev.ok, f.path + ' ' + ev.detail));
     }
 
+    const html = { accept: 'text/html' };
+    const home = await get('/', html);
+    const homePage = !home.error && homeEvidence(home.res, home.text, own);
     const md = await get('/', { accept: 'text/markdown' });
-    const mdOk = !md.error && md.res.status === 200 && mediaType(md.res) === 'text/markdown'
-        && nonempty(md.text) && !/^<!doctype|^<html[\s>]/i.test(md.text.trim());
+    const mdOk = markdownEvidence(md, homePage, own);
     rows.push(row('markdown', mdOk, mdOk ? 'home negotiates a non-empty Markdown twin' :
         'expected a non-empty Markdown twin from the canonical home' + (md.error ? ': ' + md.error.message : ' (HTTP ' + md.res.status + ')')));
 
@@ -259,9 +385,6 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
     rows.push(row('not-found', notFound, notFound ? 'unknown path answers 404' :
         'unknown path did not answer 404' + (probe.error ? ': ' + probe.error.message : ' (HTTP ' + probe.res.status + ')')));
 
-    const html = { accept: 'text/html' };
-    const home = await get('/', html);
-    const homePage = !home.error && homeEvidence(home.res, home.text, own);
     const http = new URL('http://' + host + '/');
     const upgrade = await request(http, { httpUpgrade: true });
     const redirectsTo = (found, canonical) => !found.error && REDIRECT.has(found.res.status)
@@ -278,8 +401,7 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
     const utm = await get('/?utm_source=agent-check', html);
     const utmPage = !utm.error && homeEvidence(utm.res, utm.text, own);
     const utmOk = !!homePage && (redirectsTo(utm, base.href) || (utmPage && utmPage.title === homePage.title
-        && (utmPage.body === homePage.body || (utmPage.canonical && homePage.canonical && homePage.heading
-            && utmPage.heading === homePage.heading))));
+        && (utmPage.body === homePage.body || (homePage.heading && utmPage.heading === homePage.heading))));
     rows.push(row('utm', utmOk, utmOk ? 'tracking parameters represent the canonical home' :
         'tracking parameters do not represent the verified canonical home'));
 

@@ -8,7 +8,12 @@
  */
 const assert = require('node:assert/strict');
 const { checkHost, PROBE_PATH } = require('../agent-check');
-const home = '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>';
+const home = u => '<html><head><title>Home</title><link rel="canonical" href="' + u.origin +
+    '/"></head><body><main><h1>Home</h1><p>Welcome to the public home.</p></main></body></html>';
+const sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>';
+const manifest = '{"name":"Example","docs":"/developers"}';
+const llms = '# Example\n\n> Public documentation for this site.';
+const markdown = '# Home\n\nWelcome to the public home.';
 const init = (name) => ({ protocolVersion: '2025-03-26', serverInfo: { name, version: '1' }, capabilities: { tools: {} } });
 const tool = { name: 'search', inputSchema: { type: 'object' } };
 
@@ -39,14 +44,14 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
         if (path === '/' ) {
             const accept = String((opts.headers && opts.headers.accept) || '');
             return accept.includes('text/markdown') && !bare
-                ? res(200, { type: 'text/markdown; charset=utf-8', body: '# Home' })
-                : res(200, { type: 'text/html', body: home });
+                ? res(200, { type: 'text/markdown; charset=utf-8', body: markdown })
+                : res(200, { type: 'text/html', body: home(u) });
         }
         if (path === '/robots.txt') return bare ? res(404) : res(200, { body: 'User-agent: *\nAllow: /' });
-        if (path === '/sitemap.xml') return bare ? res(404) : res(200, { type: 'application/xml', body: '<urlset/>' });
-        if (path === '/llms.txt') return bare ? res(404) : res(200, { body: '# Example' });
-        if (path === '/llms.txt/') return bare ? res(404) : res(200, { body: '# Example' });
-        if (path === '/.well-known/agent.json') return bare ? res(404) : res(200, { type: 'application/json', body: '{"name":"Example"}' });
+        if (path === '/sitemap.xml') return bare ? res(404) : res(200, { type: 'application/xml', body: sitemap });
+        if (path === '/llms.txt') return bare ? res(404) : res(200, { body: llms });
+        if (path === '/llms.txt/') return bare ? res(404) : res(200, { body: llms });
+        if (path === '/.well-known/agent.json') return bare ? res(404) : res(200, { type: 'application/json', body: manifest });
         if (path === '/.well-known/mcp.json') {
             if (bare || !mcp) return res(404);
             return res(200, { type: 'application/json', body: JSON.stringify({ servers: [{ name: 'fixture-mcp', url: 'https://good.example/mcp' }] }) });
@@ -130,14 +135,14 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
             if (u.pathname === '/') {
                 const accept = String((opts.headers && opts.headers.accept) || '');
                 return accept.includes('text/markdown')
-                    ? res(200, { type: 'text/markdown', body: '# Home' })
-                    : res(200, { type: 'text/html', body: home });
+                    ? res(200, { type: 'text/markdown', body: markdown })
+                    : res(200, { type: 'text/html', body: home(u) });
             }
             if (u.pathname === '/robots.txt') return res(200, { body: 'User-agent: *' });
-            if (u.pathname === '/sitemap.xml') return res(200, { type: 'application/xml', body: '<urlset/>' });
-            if (u.pathname === '/llms.txt') return res(200, { body: '# Example' });
+            if (u.pathname === '/sitemap.xml') return res(200, { type: 'application/xml', body: sitemap });
+            if (u.pathname === '/llms.txt') return res(200, { body: llms });
             if (u.pathname === '/llms.txt/') return res(301, { headers: { location: '/llms.txt' } });
-            if (u.pathname === '/.well-known/agent.json') return res(200, { type: 'application/json', body: '{"name":"Example"}' });
+            if (u.pathname === '/.well-known/agent.json') return res(200, { type: 'application/json', body: manifest });
             return res(404);
         };
         const r = await checkHost('sess.example', { fetch: sessionFetch, approvedOrigins: ['https://mcp.example'] });
@@ -241,13 +246,13 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
             if (u.pathname === PROBE_PATH) return res(404);
             if (u.pathname === '/') {
                 const accept = String((opts.headers && opts.headers.accept) || '');
-                return accept.includes('text/markdown') ? res(200, { type: 'text/markdown', body: '# Home' }) : res(200, { type: 'text/html', body: home });
+                return accept.includes('text/markdown') ? res(200, { type: 'text/markdown', body: markdown }) : res(200, { type: 'text/html', body: home(u) });
             }
             if (u.pathname === '/robots.txt') return res(200, { body: 'User-agent: *' });
-            if (u.pathname === '/sitemap.xml') return res(200, { type: 'application/xml', body: '<urlset/>' });
-            if (u.pathname === '/llms.txt') return res(200, { body: '# Example' });
-            if (u.pathname === '/llms.txt/') return res(200, { body: '# Example' });
-            if (u.pathname === '/.well-known/agent.json') return res(200, { type: 'application/json', body: '{"name":"Example"}' });
+            if (u.pathname === '/sitemap.xml') return res(200, { type: 'application/xml', body: sitemap });
+            if (u.pathname === '/llms.txt') return res(200, { body: llms });
+            if (u.pathname === '/llms.txt/') return res(200, { body: llms });
+            if (u.pathname === '/.well-known/agent.json') return res(200, { type: 'application/json', body: manifest });
             return res(404);
         };
         const withPost = (handler) => async (url, opts = {}) => {
