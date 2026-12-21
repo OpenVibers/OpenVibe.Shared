@@ -45,6 +45,10 @@ const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content
   <button type="button" data-ov-view-value="channel">Channel</button><button type="button" id="j-extra" data-ov-view-value="forum">Forum</button><button type="button" data-ov-view-value="feed">Feed</button>
 </div>
 <div id="sw-k"></div>
+<div id="sw-l" data-ov-view-switch data-ov-place="l:1" data-ov-views="channel,forum,feed">
+  <fieldset id="l-on"><div data-ov-vs-group role="radiogroup" aria-label="L"><button type="button" data-ov-view-value="channel">Channel</button><button type="button" data-ov-view-value="forum">Forum</button><button type="button" data-ov-view-value="feed">Feed</button></div></fieldset>
+  <fieldset id="l-off" disabled></fieldset>
+</div>
 <script>
 localStorage.setItem('ov-view:media:forum:42', 'feed');
 localStorage.setItem('ov-view:dis:1', 'channel');
@@ -69,6 +73,148 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         checked: btns.find((b) => b.getAttribute('aria-checked') === 'true')?.getAttribute('data-ov-view-value') ?? null,
         view: el.dataset.view || null, groupRole: el.querySelector('[role="radiogroup"]')?.getAttribute('role') || null,
         focused: document.activeElement?.getAttribute?.('data-ov-view-value') || null }; })()`;
+
+// Independent moves need not share the mount's document/shadow tree. Use real focus events,
+// a real pointer click and untracked destinations; keep one failed check from hiding the rest.
+async function crossRootMatrix(p, width, label) {
+    const failures = [];
+    for (const mode of ['document', 'open', 'closed']) {
+        const eq = (actual, expected, detail) => {
+            try { assert.deepStrictEqual(actual, expected, label + ' ' + mode + ': ' + detail); }
+            catch (err) { failures.push(err.message); }
+        };
+        await p.evaluate(`(() => {
+            const shell = document.createElement('div'); document.body.append(shell);
+            const destHost = document.createElement('div'); document.body.append(destHost);
+            const laterHost = document.createElement('div'); document.body.append(laterHost);
+            const initial = ${JSON.stringify(mode)} === 'document' ? shell : shell.attachShadow({ mode: ${JSON.stringify(mode)} });
+            const dest = destHost.attachShadow({ mode: ${JSON.stringify(mode)} === 'open' ? 'closed' : 'open' });
+            const later = laterHost.attachShadow({ mode: 'closed' });
+            initial.innerHTML = '<div id=mount><button type=button id=a data-ov-view-value=channel>Channel</button><button type=button id=b data-ov-view-value=forum>Forum</button></div><fieldset id=disabled disabled></fieldset><button id=outside>Outside</button><div id=blank style="position:fixed;right:0;bottom:0;width:50px;height:40px;z-index:9999"></div>';
+            dest.innerHTML = '<fieldset id=field></fieldset><div id=other-mount></div><button id=next>Next</button>';
+            const q = (root, id) => root.querySelector('#' + id);
+            const mount = q(initial, 'mount'), a = q(initial, 'a'), b = q(initial, 'b');
+            const field = q(dest, 'field'), disabled = q(initial, 'disabled');
+            const outside = q(initial, 'outside'), blank = q(initial, 'blank'), next = q(dest, 'next');
+            const savedBlur = { value: function () { return HTMLElement.prototype.blur.call(this); }, configurable: true, writable: false, enumerable: true };
+            Object.defineProperty(a, 'blur', savedBlur);
+            const handle = OpenVibeViewSwitch.attach(mount, { views: ['channel', 'forum'] });
+            window.__cross = { shell, destHost, laterHost, later, initial, dest, mount, a, b, field, disabled,
+                outside, blank, next, savedBlur, handle,
+                reset() { initial.append(mount); mount.prepend(a); a.disabled = field.disabled = false;
+                    a.removeAttribute('aria-disabled'); handle.select('channel'); a.focus(); },
+                snap() { const focus = [a, b, outside, next].find(n => n.getRootNode().activeElement === n);
+                    return [handle.value, focus?.id || null, a.tabIndex, b.tabIndex, a.getAttribute('aria-checked')]; }
+            };
+            __cross.reset();
+        })()`);
+        const run = (body) => p.evaluate(`(() => { const x = __cross; ${body} })()`);
+        const snap = () => p.evaluate('new Promise(done => setTimeout(() => done(__cross.snap()), 0))');
+
+        await run('x.a.blur(); x.disabled.append(x.a);');
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'explicit blur plus same-task disabling move does not refocus');
+        await run('x.reset(); x.a.blur(); x.a.disabled = true;');
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'explicit blur plus same-task direct disable does not refocus');
+        await run('x.reset(); x.a.blur();');
+        await run('x.a.disabled = true;');
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'explicit blur plus later direct disable does not refocus');
+        await run('x.reset(); x.a.blur();');
+        await run('x.disabled.append(x.a);');
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'explicit blur plus later disabling move does not refocus');
+        await run('x.reset(); x.outside.focus(); x.disabled.append(x.a);');
+        eq(await snap(), ['forum', 'outside', -1, 0, 'false'], 'focus on an authored sibling survives a disabling move');
+        await run('x.reset(); x.next.focus(); x.disabled.append(x.a);');
+        eq(await snap(), ['forum', 'next', -1, 0, 'false'], 'focus in the other root survives a disabling move');
+        await run("x.reset(); x.blank.addEventListener('click', () => x.disabled.append(x.a), { once: true });");
+        const point = { x: width - 20, y: 780, button: 'left', clickCount: 1 };
+        await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'a real blank click with a disabling click handler does not refocus');
+        await run("x.reset(); x.shell.append(document.createElement('i')); x.disabled.append(x.a);");
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'a genuine same-task disabling move still hands off focus');
+
+        const pressBlank = async () => {
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
+        };
+        const focusOnFallback = ['forum', 'b', -1, 0, 'false'];
+        const focusGivenUp = ['forum', null, -1, 0, 'false'];
+        for (const press of ['pointerdown', 'mousedown']) {
+            const listen = (body) => `x.blank.addEventListener('${press}', (e) => { ${body} }, { once: true });`;
+            const cancel = listen('e.preventDefault();');
+            for (const [mutation, disable] of [['move', 'x.disabled.append(x.a);'], ['direct', 'x.a.disabled = true;']]) {
+                for (const [order, listeners, expected] of [
+                    ['early cancel', cancel + listen(disable), focusOnFallback],
+                    ['late cancel', listen(disable) + cancel, focusOnFallback],
+                    ['not cancelled', listen(disable), focusGivenUp],
+                ]) {
+                    // Two separate listeners are essential: Chromium can deliver both focusout
+                    // and mutation callbacks before the later listener cancels a native press.
+                    await run('x.reset(); ' + listeners);
+                    await pressBlank();
+                    eq(await snap(), expected, `same-turn ${mutation}, ${press}, ${order}`);
+                }
+
+                for (const cancelled of [true, false]) {
+                    await run('x.reset(); ' + (cancelled ? cancel : ''));
+                    await pressBlank();
+                    eq(await snap(), ['channel', cancelled ? 'a' : null, 0, -1, 'true'],
+                        `before later ${mutation}, ${press}, ${cancelled ? 'cancelled' : 'not cancelled'}`);
+                    await run(disable);
+                    eq(await snap(), cancelled ? focusOnFallback : focusGivenUp,
+                        `later ${mutation}, ${press}, ${cancelled ? 'cancelled' : 'not cancelled'}`);
+                }
+            }
+
+            await run('x.reset(); ' + listen('x.a.blur(); x.disabled.append(x.a);') + cancel);
+            await pressBlank();
+            eq(await snap(), focusGivenUp, `intentional blur before move still wins after late ${press} cancel`);
+
+            await run('x.reset(); ' + listen('x.disabled.append(x.a);') + listen('e.preventDefault(); x.outside.focus();'));
+            await pressBlank();
+            eq(await snap(), ['forum', 'outside', -1, 0, 'false'], `late ${press} cancel must not steal newer outside focus`);
+        }
+
+        await run(`x.reset(); x.writes = x.redraws = 0;
+            x.observer = new MutationObserver((records) => {
+                x.writes += records.length;
+                // A reactive page may respond to a view mutation with another DOM update.
+                if (++x.redraws <= 6) x.initial.append(document.createElement('i'));
+            });
+            x.observer.observe(x.mount, { attributes: true, subtree: true,
+                attributeFilter: ['data-view', 'aria-checked', 'tabindex'] });
+            x.initial.append(document.createElement('i'));`);
+        await snap();
+        eq(await run('x.observer.disconnect(); return [x.writes, x.redraws];'), [0, 0],
+            'unrelated DOM updates do not rewrite switch state or cause redraws');
+
+        await run("x.reset(); x.field.append(x.a); x.a.focus(); x.a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, composed: true, cancelable: true }));");
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'an independently moved radio keeps arrow navigation');
+        await run('x.handle.select(\'channel\'); x.a.focus(); x.a.disabled = true;');
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'a direct disable in the second root repairs checked, Tab and focus');
+        await run('x.a.disabled = false; x.handle.select(\'channel\'); x.a.focus(); x.field.disabled = true;');
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'an ancestor toggle in the second root repairs checked, Tab and focus');
+        await run('x.field.disabled = false; x.handle.select(\'channel\'); x.a.focus(); x.a.remove();');
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'removing the selected radio leaves a usable Tab stop');
+        await run('x.a.tabIndex = 2; x.later.append(x.a);');
+        try {
+            await h.eventually(async () => assert.strictEqual(await run("return x.a.tabIndex;"), -1), { timeout: 1200 });
+        } catch (err) { failures.push(label + ' ' + mode + ': delayed insertion preserves ownership: ' + err.message); }
+        await run("x.handle.select('channel'); x.a.focus(); x.a.setAttribute('aria-disabled', 'true');");
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'a delayed insertion into an unseen closed root observes later changes');
+        await run("x.a.removeAttribute('aria-disabled'); x.dest.querySelector('#other-mount').append(x.mount); x.a.focus(); x.a.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, composed: true, cancelable: true }));");
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'whole-switch move keeps navigation from the separately owned radio');
+        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        eq(await snap(), ['forum', 'next', -1, 0, 'false'], 'native Tab continues from the moved mount');
+        eq(await run(`x.handle.detach(); const d = Object.getOwnPropertyDescriptor(x.a, 'blur');
+            const restored = [d.value === x.savedBlur.value, d.configurable, d.writable, d.enumerable,
+                x.a.hasAttribute('role'), x.a.hasAttribute('tabindex'), Object.hasOwn(x.b, 'blur')];
+            x.shell.remove(); x.destHost.remove(); x.laterHost.remove(); delete window.__cross;
+            return restored;`), [true, true, false, true, false, false, false], 'detach restores the authored method and radio attributes');
+    }
+    return failures;
+}
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -257,11 +403,130 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         const k2 = await p.evaluate(`document.querySelector('#sw-k [data-ov-view-value]') && document.getElementById('sw-k').dataset.view`);
         assert.strictEqual(k2, 'channel', 're-enabling does not steal the selection back');
 
+        // Dot follow-up on #937: moving an existing switch between fieldsets refreshes its
+        // disabled state — selection and tab stop leave a now-disabled choice, and the new
+        // fieldset's own disabled toggle is watched from then on.
+        const lState = () => p.evaluate(`(() => { const el = document.getElementById('sw-l');
+            const btns = [...el.querySelectorAll('[data-ov-view-value]')];
+            return { checked: btns.find((b) => b.getAttribute('aria-checked') === 'true')?.getAttribute('data-ov-view-value') ?? null,
+                tabs: btns.map((b) => b.tabIndex), view: el.dataset.view || null }; })()`);
+        assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'starts usable in the enabled fieldset');
+        await p.evaluate(`document.getElementById('l-off').appendChild(document.querySelector('#l-on [data-ov-vs-group]'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: null }, 'moved into a disabled fieldset: nothing checked, no tab stop');
+        await p.evaluate(`document.getElementById('l-on').appendChild(document.querySelector('#l-off [data-ov-vs-group]'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'moved back: first usable choice restored with its tab stop');
+        await p.evaluate(`document.getElementById('l-on').disabled = true`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: null }, 'the destination fieldset\u2019s own toggle refreshes the switch');
+        await p.evaluate(`document.getElementById('l-on').disabled = false`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'and re-enabling it restores the first usable choice');
+
+        // Round on #943: enclosing moves (the switch's own parent never changes), first-legend
+        // reordering, a focused radio moved into a disabled fieldset, and arrows after a radio
+        // leaves its authored group.
+        await p.evaluate(`document.getElementById('l-off').appendChild(document.getElementById('l-on'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: null }, 'enclosing move into a disabled fieldset refreshes: nothing checked, no tab stop');
+        await p.evaluate(`document.getElementById('sw-l').appendChild(document.getElementById('l-on'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'enclosing move back restores the first usable choice');
+
+        await p.evaluate(`(() => {
+            const wrap = document.createElement('div'); wrap.id = 'sw-lg';
+            wrap.innerHTML = '<fieldset id="lg-fs" disabled><legend id="lg-a"><button type="button" data-ov-view-value="forum" id="lg-forum">Forum</button></legend><legend id="lg-b">B</legend><div><button type="button" data-ov-view-value="channel" id="lg-channel">Channel</button></div></fieldset>';
+            wrap.setAttribute('data-ov-view-switch', ''); wrap.setAttribute('data-ov-place', 'lg:1'); wrap.setAttribute('data-ov-views', 'channel,forum');
+            document.body.appendChild(wrap);
+        })()`);
+        await pause(300);
+        const lgState = () => p.evaluate(`(() => { const el = document.getElementById('sw-lg');
+            const btns = [...el.querySelectorAll('[data-ov-view-value]')];
+            return { checked: btns.find((b) => b.getAttribute('aria-checked') === 'true')?.getAttribute('data-ov-view-value') ?? null,
+                tabs: btns.map((b) => b.tabIndex), view: el.dataset.view || null,
+                forumNativeDisabled: document.getElementById('lg-forum').matches(':disabled') }; })()`);
+        assert.deepStrictEqual(await lgState(), { checked: 'forum', tabs: [0, -1], view: 'forum', forumNativeDisabled: false }, 'first-legend radio is exempt from its fieldset and usable');
+        await p.evaluate(`document.getElementById('lg-fs').appendChild(document.getElementById('lg-a'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lgState(), { checked: null, tabs: [-1, -1], view: null, forumNativeDisabled: true }, 'legend reordered behind another legend: the radio becomes disabled and refreshes out');
+        await p.evaluate(`document.getElementById('lg-fs').insertBefore(document.getElementById('lg-a'), document.getElementById('lg-b'))`);
+        await pause(300);
+        assert.deepStrictEqual(await lgState(), { checked: 'forum', tabs: [0, -1], view: 'forum', forumNativeDisabled: false }, 'legend restored first: the radio is usable again');
+
+        await p.evaluate(`document.querySelector('#sw-l [data-ov-view-value="channel"]').focus()`);
+        await p.evaluate(`(() => { const fs = document.createElement('fieldset'); fs.id = 'l-box'; fs.disabled = true; document.body.appendChild(fs);
+            fs.appendChild(document.querySelector('#sw-l [data-ov-view-value="channel"]')); })()`);
+        await h.eventually(async () => assert.deepStrictEqual(
+            await p.evaluate(`[document.activeElement && document.activeElement.getAttribute('data-ov-view-value'), document.getElementById('sw-l').dataset.view]`), ['forum', 'forum'],
+            'focused radio moved into a disabled fieldset hands focus and selection to the first usable choice'));
+        await p.evaluate(`document.querySelector('#sw-l [data-ov-vs-group]').appendChild(document.querySelector('#l-box [data-ov-view-value="channel"]'))`);
+        await pause(300);
+        assert.strictEqual((await lState()).checked, 'forum', 'moving it back enabled does not steal the selection back');
+
+        await p.evaluate(`(() => { const el = document.getElementById('sw-l');
+            el.appendChild(el.querySelector('[data-ov-view-value="feed"]'));
+            el.querySelector('[data-ov-view-value="forum"]').focus(); })()`);
+        await p.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
+        await pause(200);
+        assert.deepStrictEqual(await p.evaluate(`[document.getElementById('sw-l').dataset.view, document.activeElement.getAttribute('data-ov-view-value')]`), ['feed', 'feed'], 'arrow navigation still works for a radio moved outside its authored group');
+
+        // Round on #943 (round 3): a focused radio moved into a disabled fieldset AFTER
+        // unrelated DOM work still hands off; a voluntary blur (clicking blank space) followed
+        // by a later disable must not steal focus back.
+        await p.evaluate(`(() => {
+            const wrap = document.createElement('div'); wrap.id = 'sw-z';
+            wrap.innerHTML = '<div data-ov-vs-group><button type="button" data-ov-view-value="channel" id="z-channel">Channel</button><fieldset id="z-fs"><button type="button" data-ov-view-value="forum" id="z-forum">Forum</button></fieldset><button type="button" data-ov-view-value="feed" id="z-feed">Feed</button></div>';
+            wrap.setAttribute('data-ov-view-switch', ''); wrap.setAttribute('data-ov-place', 'z:1'); wrap.setAttribute('data-ov-views', 'channel,forum,feed');
+            document.body.appendChild(wrap);
+        })()`);
+        await pause(300);
+        await p.evaluate(`document.getElementById('z-channel').focus()`);
+        await p.evaluate(`(() => { for (let i = 0; i < 3; i++) { const d = document.createElement('div'); d.textContent = 'unrelated ' + i; document.body.appendChild(d); } })()`);
+        await pause(300);
+        await p.evaluate(`(() => { const fs = document.createElement('fieldset'); fs.id = 'z-box'; fs.disabled = true; document.body.appendChild(fs);
+            fs.appendChild(document.getElementById('z-channel')); })()`);
+        await h.eventually(async () => assert.deepStrictEqual(
+            await p.evaluate(`[document.activeElement && document.activeElement.getAttribute('data-ov-view-value'), document.getElementById('sw-z').dataset.view]`), ['forum', 'forum'],
+            'delayed move after unrelated DOM work still hands focus and selection off'));
+        await p.evaluate(`document.getElementById('z-forum').blur()`);
+        await pause(150);
+        await p.evaluate(`document.getElementById('z-fs').disabled = true`);
+        await pause(300);
+        assert.deepStrictEqual(await p.evaluate(`[document.activeElement === document.body, document.getElementById('sw-z').dataset.view]`), [true, 'feed'],
+            'voluntary blur then a later disable moves selection but never steals focus back');
+        await p.evaluate(`document.getElementById('z-fs').disabled = false`);
+        await pause(200);
+
+        // Explicit mounts: disabled changes before insertion, and inside a shadow root, resync.
+        await p.evaluate(`(() => {
+            const host = document.createElement('div'); host.id = 'z-shadow-host';
+            const sh = host.attachShadow({ mode: 'open' });
+            sh.innerHTML = '<div id="z-sh-sw" data-ov-view-switch data-ov-place="zsh:1" data-ov-views="channel,forum"><button type="button" data-ov-view-value="channel" id="zsh-channel">Channel</button><button type="button" data-ov-view-value="forum" id="zsh-forum">Forum</button></div><fieldset id="zsh-fs"></fieldset>';
+            window.__zsh = { host, sh, sw: sh.getElementById('z-sh-sw') };
+            OpenVibeViewSwitch.attach(window.__zsh.sw);
+            sh.getElementById('zsh-channel').disabled = true; // before insertion
+        })()`);
+        await pause(200);
+        await p.evaluate(`document.body.appendChild(window.__zsh.host)`);
+        await pause(300);
+        const zshState = () => p.evaluate(`(() => { const sw = window.__zsh.sw;
+            const btns = [...sw.querySelectorAll('[data-ov-view-value]')];
+            return { checked: btns.find((b) => b.getAttribute('aria-checked') === 'true')?.getAttribute('data-ov-view-value') ?? null, view: sw.dataset.view || null }; })()`);
+        assert.deepStrictEqual(await zshState(), { checked: 'forum', view: 'forum' }, 'shadow mount: pre-insertion disable is reflected on insertion');
+        await p.evaluate(`(() => { const fs = window.__zsh.sh.getElementById('zsh-fs'); fs.appendChild(window.__zsh.sw); fs.disabled = true; })()`);
+        await pause(300);
+        assert.deepStrictEqual(await zshState(), { checked: null, view: null }, 'shadow mount: enclosing fieldset toggle inside the shadow root resyncs');
+        await p.evaluate(`window.__zsh.sh.getElementById('zsh-fs').disabled = false`);
+        await pause(300);
+        assert.deepStrictEqual(await zshState(), { checked: 'forum', view: 'forum' }, 'shadow mount: re-enable restores');
+
 
         // Round 4: actual nested markup; theme fill and inherited ink do not always form a pair.
         // Re-run the same ownership, keyboard and focus cases with both palettes and widths.
         const { BUILTIN_THEMES } = require('../builtin-themes');
         await p.evaluate("document.documentElement.dataset.ovMotion = 'off'");
+        const rootFailures = [];
         for (const width of [390, 1280]) for (const theme of ['paper', 'vibe']) {
             await p.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
             const vars = { ...BUILTIN_THEMES.find((t) => t.id === theme).variables };
@@ -351,9 +616,101 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
                     x.outerHTML === window.__matrix.oldOther[0], document.querySelector('#sw-owned').hasAttribute('data-view')];
                 document.querySelector('#sw-matrix').remove(); return result;
             })()`), [null, null, 'sw-field', true, false]);
-            console.log(`ov-view-switch: ${label}, contrast ${first.contrast.toFixed(2)}:1 (${first.paint.join(' / ')}), native ownership and keyboard/focus matrix passed`);
+
+            // An actual blank click relinquishes focus before the formerly focused option moves.
+            // Keep the expected focus contract in both document and shadow roots.
+            await p.evaluate("(() => { const box = document.createElement('div'); box.id = 'vs-roots';"
+                + "box.innerHTML = '<div id=vs-doc><button type=button data-ov-view-value=channel>Channel</button><button type=button data-ov-view-value=forum>Forum</button></div><fieldset id=vs-disabled disabled></fieldset><div id=vs-host></div><div id=vs-blank style=\"position:fixed;right:0;bottom:0;width:50px;height:40px;z-index:9999\"></div>';"
+                + "document.body.append(box); const docMount = box.querySelector('#vs-doc');"
+                + "const sh = box.querySelector('#vs-host').attachShadow({mode:" + JSON.stringify(theme === 'paper' ? 'open' : 'closed') + "});"
+                + "sh.innerHTML = '<fieldset id=destination disabled></fieldset><button id=other type=button>Other</button>';"
+                + "window.__roots = {box, sh, docMount, docHandle:OpenVibeViewSwitch.attach(docMount, {views:['channel','forum']}),"
+                + "state(el,handle){ const buttons = [...el.querySelectorAll('[data-ov-view-value]')];"
+                + "return [handle.value,buttons.map(b=>b.tabIndex),buttons.map(b=>b.getAttribute('aria-checked'))]; }};"
+                + "docMount.firstElementChild.focus(); })()");
+            const point = { x: width - 20, y: 780, button: 'left', clickCount: 1 };
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
+            assert.strictEqual(await p.evaluate('document.activeElement === document.body'), true, label + ': a blank click moves focus away');
+            await p.evaluate("document.querySelector('#vs-disabled').append(__roots.docMount.firstElementChild)");
+            await h.eventually(async () => assert.deepStrictEqual(
+                await p.evaluate('[document.activeElement === document.body, __roots.docHandle.value]'), [true, 'forum'],
+                label + ': a later disabling move must not reclaim a blank click'));
+
+            // A detached mount can acquire a parent/root that neither it nor the document
+            // could observe at attach. No unrelated mutation is used to wake these moves.
+            await p.evaluate("(() => { const el = document.createElement('div');"
+                + "el.innerHTML = '<fieldset id=inside><button id=ra type=button data-ov-view-value=channel>Channel</button></fieldset><button id=rb type=button data-ov-view-value=forum>Forum</button>';"
+                + "__roots.el = el; __roots.handle = OpenVibeViewSwitch.attach(el, {views:['channel','forum']});"
+                + "const outer = document.createElement('fieldset'); outer.disabled = true;"
+                + "__roots.outer = outer; __roots.a = el.querySelector('#ra'); __roots.b = el.querySelector('#rb'); })()");
+            await p.evaluate('__roots.outer.append(__roots.el)');
+            const rootState = () => p.evaluate('__roots.state(__roots.el,__roots.handle)');
+            await h.eventually(async () => assert.deepStrictEqual(await rootState(), [null, [-1, -1], ['false', 'false']],
+                label + ': a new private detached fieldset settles disabled without unrelated DOM work'));
+            await p.evaluate('__roots.outer.disabled=false');
+            await h.eventually(async () => assert.deepStrictEqual(await rootState(), ['channel', [0, -1], ['true', 'false']],
+                label + ': observe the new detached ancestor after a move'));
+
+            await p.evaluate("(() => { const q = __roots; window.__oldRoot = new WeakRef(q.outer);"
+                + "q.sh.getElementById('destination').append(q.el); delete q.outer; })()");
+            await h.eventually(async () => assert.deepStrictEqual(await rootState(), [null, [-1, -1], ['false', 'false']],
+                label + ': moving into a connected, previously unobserved shadow settles disabled'));
+            await p.evaluate("__roots.sh.getElementById('destination').disabled=false");
+            await h.eventually(async () => assert.deepStrictEqual(await rootState(), ['channel', [0, -1], ['true', 'false']],
+                label + ': connected shadow destination toggle restores one tab stop'));
+            await p.evaluate('__roots.a.focus(); __roots.a.disabled = true');
+            const shadowState = () => p.evaluate("[__roots.handle.value,__roots.sh.activeElement?.id || null]");
+            await h.eventually(async () => assert.deepStrictEqual(await shadowState(), ['forum', 'rb'],
+                label + ': direct native disable of focused shadow radio hands off'));
+            await p.evaluate("__roots.a.disabled=false; __roots.handle.select('channel'); __roots.a.focus();"
+                + "document.querySelector('#vs-roots').append(document.createElement('i'))");
+            await p.evaluate("__roots.el.querySelector('#inside').disabled=true");
+            await h.eventually(async () => assert.deepStrictEqual(await shadowState(), ['forum', 'rb'],
+                label + ': disabling a focused radio via its shadow fieldset after unrelated DOM work hands off'));
+            await p.evaluate("__roots.el.querySelector('#inside').disabled=false; __roots.handle.select('channel'); __roots.a.focus();"
+                + "__roots.sh.getElementById('other').focus(); __roots.a.setAttribute('aria-disabled','true')");
+            await h.eventually(async () => assert.deepStrictEqual(await shadowState(), ['forum', 'other'],
+                label + ': another shadow control keeps its focus'));
+            await p.evaluate("__roots.a.removeAttribute('aria-disabled'); __roots.a.focus(); __roots.a.blur()");
+            await p.evaluate("__roots.el.querySelector('#inside').disabled=true");
+            await h.eventually(async () => assert.deepStrictEqual(await shadowState(), ['forum', null],
+                label + ': a voluntary shadow blur is not reclaimed'));
+
+            // The old root must not be held and a never-inserted handle can die too.
+            await p.evaluate("(() => { const spare = document.createElement('div');"
+                + "const spareHandle = OpenVibeViewSwitch.attach(spare, {views:['channel','forum']});"
+                + "window.__releasedMount = [new WeakRef(spare), new WeakRef(spareHandle)]; })()");
+            await h.eventually(async () => {
+                await p.send('HeapProfiler.collectGarbage');
+                assert.deepStrictEqual(await p.evaluate('[!!__oldRoot.deref(),...__releasedMount.map(ref=>!!ref.deref())]'),
+                    [false, false, false], label + ': former detached root and never-inserted mount are collectible');
+            });
+            await p.evaluate("__roots.sh.getElementById('destination').remove()");
+            await h.eventually(async () => assert.deepStrictEqual(await p.evaluate(
+                "[__roots.handle.select('forum'),__roots.el.hasAttribute('data-ov-vs-mounted'),__roots.b.hasAttribute('role')]"),
+            [false, false, false], label + ': removal from the newly observed shadow tears down'));
+            await p.evaluate('__roots.docHandle.detach(); __roots.box.remove(); delete window.__roots; delete window.__oldRoot; delete window.__releasedMount;');
+            const crossFailures = await crossRootMatrix(p, width, label);
+            rootFailures.push(...crossFailures);
+            if (!crossFailures.length) console.log(`ov-view-switch: ${label}, contrast ${first.contrast.toFixed(2)}:1 (${first.paint.join(' / ')}), doc/open/closed keyboard and focus matrix passed`);
         }
 
+        assert.ok(!rootFailures.length, rootFailures.join('\n'));
+
+        await p.evaluate(`(() => {
+            const mount = document.createElement('div'); document.body.append(mount);
+            const handle = OpenVibeViewSwitch.attach(mount, { views: ['channel', 'forum'] });
+            const removed = mount.querySelector('button');
+            window.__radioGc = { mount, handle, ref: new WeakRef(removed) };
+            removed.remove();
+        })()`);
+        await h.eventually(async () => {
+            await p.send('HeapProfiler.collectGarbage');
+            assert.deepStrictEqual(await p.evaluate('[!!__radioGc.ref.deref(), __radioGc.handle.value]'), [false, 'forum'],
+                'the live switch keeps its remaining Tab stop without retaining a removed radio');
+        });
+        await p.evaluate('__radioGc.handle.detach(); __radioGc.mount.remove(); delete window.__radioGc;');
         assert.deepStrictEqual(errors, [], `no page errors (${errors.join('; ')})`);
         console.log('ov-view-switch-chrome: remembered-per-place choices, adoption without duplication, keyboard radiogroup, detach/reattach, late attach: passed');
     } finally {
