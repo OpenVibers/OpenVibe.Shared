@@ -1,0 +1,270 @@
+'use strict';
+// True UI/transport: only synthetic users, no actual upload, messages, Wallet data or account.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const h = require('../browser-harness');
+const { serverNav } = require('../frame');
+const serveCss = require('./helpers/serve-css');
+
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
+    console.log('dock-ack-chrome: skipped (no Chrome; set CHROME_BIN)');
+    process.exit(0);
+}
+const ROOT = path.join(__dirname, '..');
+const people = [
+    { id: 7, username: 'sample', subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPA' },
+    { id: 8, username: 'fixture', display_name: 'Fixture' },
+];
+const links = [{ href: '/start', label: 'Get started', icon: 'fa-house' }, { href: '/guide', label: 'Guide', icon: 'fa-list' }];
+const now = new Date().toISOString();
+const row = (id) => ({ id, created_at: now, username: 'fixture', message: 'Ordinary message ' + id });
+const ids = Array.from({ length: 501 }, (_, i) => i + 1);
+let state;
+const reset = () => { state = { gets: [], reads: [], sends: [], nextGets: [], nextReads: [], nextSends: [], rows: [], holdCss: false, dock: { open: false, tab: 'activity' } }; };
+
+function html(nav, theme) {
+    const config = { service: 'codes', user: people[0], token: 'synthetic-dock-token', countViews: false, wallet: false, notifications: false, messages: false, auth: 'external', links };
+    return '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dock</title><link rel="icon" href="data:,"><script>' +
+        'localStorage.setItem("ov_theme",JSON.stringify({id:' + JSON.stringify(theme) + '}));localStorage.setItem("ov_display",JSON.stringify({seasonal:"off",scheme:"manual"}));' +
+        // Capture only the five-second DM poll, not auth/save/edit/paint timers. Releasing loopback responses is separate.
+        'const later=setTimeout, cancel=clearTimeout; let tick=1e7; window.polls=new Map(); window.setTimeout=(fn,ms,...a)=>{if(ms!==5000 || typeof fn!=="function" || !String(fn).includes("=> pull(")) return later(fn,ms,...a); const id=tick++; polls.set(id,()=>{polls.delete(id);fn(...a);}); return id;};window.clearTimeout=(id)=>polls.delete(id)||cancel(id);' +
+        'const nativeFetch=fetch;window.completed=0;window.fetch=async (...a)=>{const u=new URL(a[0], location.href);if(u.origin!==location.origin) return new Response("{}",{status:404});const r=await nativeFetch(...a);if(/\\/api\\/dm\\/conversations\\/\\d+\\/(messages|read)/.test(u.pathname)){const json=r.json.bind(r);r.json=async()=>{const b=await json();completed++;return b;};}return r;};' +
+        // Browser File and the real picker/submit UI; only replace the provider upload with a held promise.
+        'window.uploads=[];window.OpenVibeComposer={uploadToMedia(file,progress,signal){return new Promise(resolve=>uploads.push({resolve,signal}));}};' +
+        '</script><script src="/theme-loader.js"></script><body><style>body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:16px system-ui}</style>' +
+        (nav ? serverNav({ service: 'codes', name: 'OpenVibe.Codes', links }) : '<div id="navbar-mount"></div>') +
+        '<main><h1>Fixture host</h1><button id="wallet-open">Wallet reason</button></main><script src="/navbar.js"></script><script>window.bootNavbar=()=>OpenVibeNavbar.init({...'+ JSON.stringify(config) +
+        ',frameBase:location.origin+"/frame",dockApiBase:location.origin,dockChatBase:location.origin});document.querySelector("#wallet-open").onclick=()=>OpenVibeNavbar.openWallet({note:"Fixture reason for opening Wallet"});' + (nav ? '' : 'bootNavbar();') + '</script>';
+}
+const server = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://fixture');
+    const f = state;
+    const json = (status, data) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (u.pathname === '/page' || u.pathname === '/nav') {
+        res.setHeader('content-type', 'text/html');
+        return res.end(html(u.pathname === '/nav', u.searchParams.get('theme')));
+    }
+    if (u.pathname === '/navbar.css' && f.holdCss) {
+        f.releaseCss = () => serveCss(req, res); return;
+    }
+    if (serveCss(req, res)) return;
+    if (u.pathname === '/api/v1/me/dock') {
+        if (req.method === 'PUT') {
+            let raw = '';
+            for await (const chunk of req) raw += chunk;
+            Object.assign(f.dock, JSON.parse(raw));
+        }
+        return json(200, { state: f.dock, counts: { running: 1, waiting: 0, unread: 0 } });
+    }
+    if (u.pathname === '/api/dm/unread') return json(200, { unread: 1 });
+    if (u.pathname === '/api/dm/conversations') return json(200, { conversations: [11, 12].map(id => ({ id, name: 'Conversation ' + id, participants: people, last_message: 'Test', last_message_at: now })) });
+    const dm = /^\/api\/dm\/conversations\/(\d+)\/(messages|read)$/.exec(u.pathname);
+    if (dm && dm[2] === 'messages' && req.method === 'GET') {
+        const after = Number(u.searchParams.get('after')) || 0;
+        res.setHeader('cache-control', 'no-store');
+        f.gets.push({ conv: Number(dm[1]), after });
+        const next = f.nextGets.shift();
+        const messages = after ? f.rows.filter(m => m.id > after).slice(0, 50) : f.rows.slice(-50).reverse();
+        if (next?.hold) { next.release = () => json(next.status || 200, { messages: next.rows || messages }); return; }
+        return json(next?.status || 200, { messages: next?.rows || messages });
+    }
+    if (dm && req.method === 'POST') {
+        let raw = '';
+        for await (const chunk of req) raw += chunk;
+        const body = JSON.parse(raw);
+        assert.equal(req.headers.authorization, 'Bearer synthetic-dock-token');
+        if (dm[2] === 'messages') {
+            f.sends.push({ conv: Number(dm[1]), body });
+            const held = f.nextSends.shift();
+            if (held) { held.release = () => json(200, { message: row(42) }); return; }
+            return json(200, { message: row(42) });
+        }
+        const next = f.nextReads.shift();
+        const incoming = body.message_ids;
+        const accepted = next?.accepted || (incoming || []).slice(0, 500);
+        const answer = () => json(next?.status || 200, { ok: true, accepted });
+        f.reads.push({ conv: Number(dm[1]), incoming, accepted, status: next?.status || 200 });
+        if (next?.hold) { next.release = answer; return; }
+        return answer();
+    }
+    if (/^\/[a-z0-9.-]+\.(js|woff2)$/.test(u.pathname)) {
+        const file = path.join(ROOT, u.pathname.slice(1));
+        if (fs.existsSync(file)) {
+            res.setHeader('content-type', u.pathname.endsWith('.js') ? 'text/javascript' : 'font/woff2');
+            return fs.createReadStream(file).pipe(res);
+        }
+    }
+    return json(404, {});
+});
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+async function until(fn, label) {
+    const end = Date.now() + 2200;
+    for (;;) {
+        const value = await fn();
+        if (value) return value;
+        if (Date.now() > end) throw Error(label);
+        await wait(15);
+    }
+}
+const dom = (p, expression, label) => until(() => p.evaluate(expression), label);
+const selector = (s) => 'document.querySelector(' + JSON.stringify(s) + ')';
+const click = (p,s) => dom(p, '(()=>{const node=' + selector(s) + '; if(!node) return false; node.click(); return true;})()', 'control ' + s);
+const polls = (p) => dom(p, 'polls.size', 'DM polling stopped');
+const step = async (p) => { await polls(p); await p.evaluate('polls.values().next().value()'); };
+const opened = async (p, n) => {
+    await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', 'two displayed conversations');
+    await p.evaluate('document.querySelectorAll(".ovdk-chat")[' + n + '].click()');
+    await dom(p, '!!document.querySelector(".ovdk-send textarea")', 'the real DM composer');
+};
+const openDock = async (p) => {
+    await dom(p, '!!window.OpenVibeDock', 'navbar mounted the Dock');
+    await p.evaluate('OpenVibeDock.open({tab:"chats"})');
+    await opened(p, 0);
+};
+const settleResponse = async (p, release) => {
+    const count = await p.evaluate('completed');
+    release();
+    await dom(p, 'completed>' + count, 'response reached the browser');
+    await p.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+};
+const cases = {
+    'ordinary upload belongs to its original view': async (p) => {
+        state.rows = [row(1)];
+        await openDock(p); await polls(p);
+        const attach = async () => {
+            await p.evaluate('(()=>{const d=new DataTransfer();d.items.add(new File(["sample"],"sample.txt",{type:"text/plain"}));const f=document.querySelector(".ovdk-send input");f.files=d.files;f.dispatchEvent(new Event("change",{bubbles:true}));document.querySelector(".ovdk-send textarea").value="sample";document.querySelector(".ovdk-send").requestSubmit();})()');
+        };
+        for (const next of [1, 0]) {
+            await attach();
+            await click(p, '.ovdk-back'); await opened(p, next); await polls(p);
+            await p.evaluate('uploads.at(-1).resolve({id:"fixture-attachment"}); new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+            assert.equal(state.sends.length, 0, 'leaving and reopening do not dispatch a waiting upload to any view');
+            assert.equal(await p.evaluate('!!uploads.at(-1).signal?.aborted'), true, 'the old upload was released');
+        }
+        await attach();
+        await p.evaluate('uploads.at(-1).resolve({id:"fixture-attachment"})');
+        await until(() => state.sends.length, 'same-view upload and send');
+        assert.deepEqual(state.sends, [{ conv: 11, body: { message: 'sample', attachments: ['fixture-attachment'] } }]);
+        await dom(p, '!document.querySelector(".ovdk-go").disabled', 'same-view send settled');
+        const held = {};
+        state.nextSends.push(held);
+        await p.evaluate('document.querySelector(".ovdk-send textarea").value="already sent";document.querySelector(".ovdk-send").requestSubmit()');
+        await until(() => held.release, 'old POST was dispatched while its view was active');
+        await click(p, '.ovdk-back'); await opened(p, 1); await polls(p);
+        await p.evaluate('document.querySelector(".ovdk-send textarea").value="new draft"');
+        const reads = state.gets.length;
+        await settleResponse(p, held.release);
+        assert.equal(state.gets.length, reads, 'an old send response does not pull or ack from either detached view');
+        assert.equal(await p.evaluate('document.querySelector(".ovdk-send textarea").value'), 'new draft');
+        assert.deepEqual(state.sends[1], { conv: 11, body: { message: 'already sent' } });
+    },
+    'reopening a conversation fences the detached GET': async (p) => {
+        const old = { hold: true, rows: [row(900)] };
+        state.nextGets.push(old); state.rows = [row(1)];
+        await openDock(p);
+        await until(() => old.release, 'old request reached the server');
+        await click(p, '.ovdk-back'); await opened(p, 0);
+        await until(() => state.reads.length, 'first new-view read'); await polls(p);
+        assert.deepEqual(state.reads.map(r => r.incoming), [[1]]);
+        await settleResponse(p, old.release);
+        state.rows.push(row(2));
+        await step(p);
+        await until(() => state.gets.length >= 3, 'current view polled');
+        assert.equal(state.gets[2].after, 1, 'a detached response cannot move the new view cursor to 900');
+        await until(() => state.reads.length === 2, 'new message acknowledged');
+        assert.deepEqual(state.reads.map(r => r.incoming), [[1], [2]]);
+        assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".ovdk-msg")].map(x=>Number(x.dataset.id))'), [1, 2]);
+    },
+    'empty, duplicate and nonrendered IDs never mark the unread tail': async (p) => {
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'explicit empty acknowledgement');
+        assert.deepEqual(state.reads[0].incoming, []);
+        state.nextGets.push({ rows: [row(1), row('1'), row(null), row('not-an-id'), row(2)] });
+        await step(p);
+        await until(() => state.reads.length === 2, 'only rendered valid IDs acknowledged');
+        assert.deepEqual(state.reads[1].incoming, [1, 2]);
+        assert.deepEqual(await p.evaluate('[...document.querySelectorAll(".ovdk-msg")].map(x=>Number(x.dataset.id))'), [1, 2]);
+    },
+    'a failed GET still retries only pending receipts in the active view': async (p) => {
+        const old = { hold: true };
+        state.nextReads.push(old, { status: 503 }, { accepted: [1] });
+        state.rows = [row(1)];
+        await openDock(p); await until(() => old.release, 'old receipt reached server');
+        await click(p, '.ovdk-back'); state.rows.push(row(2)); await opened(p, 0);
+        await until(() => state.reads.length === 2, 'new receipt failed independently');
+        assert.deepEqual([...state.reads[1].incoming].sort((a, b) => a - b), [1, 2]);
+        await settleResponse(p, old.release);
+        state.nextGets.push({ status: 503 });
+        await step(p);
+        await until(() => state.reads.length === 3, 'receipt retry after failed GET');
+        assert.deepEqual(state.reads[2].incoming, [1, 2], 'old-view receipt must not clear ID 1 in new view');
+        await step(p);
+        await until(() => state.reads.length === 4, 'successful 200 partial acknowledgement retried');
+        assert.deepEqual(state.reads[3].incoming, [2]);
+        await step(p); await polls(p);
+        assert.equal(state.reads.length, 4, 'confirmed IDs do not get resent');
+    },
+    'batch 501, never the unread tail': async (p) => {
+        state.rows = ids.slice(0, 50).map(row);
+        state.nextReads.push(...Array.from({ length: 10 }, () => ({ status: 503 })), {}, { status: 503 });
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'first bounded receipt');
+        state.rows = ids.map(row);
+        for (let i = 2; i <= 10; i++) {
+            await step(p); await until(() => state.reads.length === i, 'accumulate pending items');
+        }
+        await step(p);
+        await until(() => state.reads.length >= 12 || state.reads.some(r => r.incoming?.length > 500), 'drain two bounded receipts');
+        assert.deepEqual(state.reads.slice(10).map(r => r.incoming.length), [500, 1]);
+        assert.deepEqual(state.reads[10].incoming, ids.slice(0, 500));
+        assert.deepEqual(state.reads[11].incoming, [501]);
+        await step(p);
+        await until(() => state.reads.length === 13, 'second-batch transient failure retried');
+        assert.deepEqual(state.reads[12].incoming, [501]);
+        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg").length'), 501);
+    },
+    'mounted server navbar stays until CSS, hands off focus, and preserves Wallet note': async (p) => {
+        await dom(p, '!!document.querySelector("[data-ov-server-nav] a[href=\\x27/start\\x27]")', 'fallback link');
+        await p.evaluate('document.querySelector("[data-ov-server-nav] a[href=\\x27/start\\x27]").focus();bootNavbar()');
+        await until(() => state.releaseCss, 'navbar CSS request is pending');
+        assert.deepEqual(await p.evaluate('[!!document.querySelector("[data-ov-server-nav]"),document.activeElement.getAttribute("href")]'), [true, '/start']);
+        state.releaseCss();
+        await dom(p, '!document.querySelector("[data-ov-server-nav]")', 'client navbar replaces fallback after CSS');
+        assert.equal(await p.evaluate('(()=>{const el=document.activeElement;return document.querySelector(".openvibe-navbar").contains(el) && !!el.getClientRects().length && (el.matches("a[href],button"));})()'), true, 'focus has a visible actionable client replacement');
+        assert.equal(await p.evaluate('document.querySelectorAll("#navbar-mount > nav").length'), 1);
+        await click(p, '#wallet-open');
+        await dom(p, '!!document.querySelector(".ov-wallet")', 'local Wallet mounted');
+        assert.deepEqual(await p.evaluate('[document.querySelector(".ov-wallet-reason")?.textContent,!!document.querySelector("[aria-describedby=ov-wallet-reason]")]'), ['Fixture reason for opening Wallet', true]);
+    },
+};
+
+(async () => {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const root = 'http://127.0.0.1:' + server.address().port;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-dock-ack-'));
+    const browser = await h.launch({ tmpDir: dir, args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] });
+    const failures = [];
+    try {
+        for (const width of [390, 1280]) for (const theme of ['paper', 'vibe']) for (const [label, check] of Object.entries(cases)) {
+            reset();
+            const nav = label.startsWith('mounted server navbar');
+            state.holdCss = nav;
+            const context = await browser.newContext();
+            const p = await h.openPage(browser, context, { width, height: 820 });
+            try {
+                await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'paper' ? 'light' : 'dark' }] });
+                await p.goto(root + (nav ? '/nav' : '/page') + '?theme=' + theme, { quietMs: 90, minMs: 20, maxMs: 2000 });
+                await check(p);
+                assert.equal(await p.evaluate('document.documentElement.scrollWidth'), width);
+                assert.equal(await p.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--bg-primary").trim()'), theme === 'paper' ? '#faf8f5' : '#0a0f1c');
+                assert.deepEqual(p.state.errors.filter(e => e.source === 'exception'), []);
+                console.log('dock-ack-chrome:', width, theme, label);
+            } catch (e) { failures.push(width + ' ' + theme + ' ' + label + ': ' + e.message + '\n' + JSON.stringify({ gets: state.gets, reads: state.reads.slice(-2).map(r => (r.incoming || []).slice(0, 3)), errors: p.state.errors.filter(e => e.source === 'exception') })); }
+            finally { await p.close(); await browser.send('Target.disposeBrowserContext', { browserContextId: context.id }); }
+        }
+        assert.deepEqual(failures, []);
+    } finally { await browser.close(); server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+})().catch(e => { console.error(e); process.exit(1); });
