@@ -3,6 +3,7 @@
 const { parseHTML } = require('linkedom');
 const http = require('node:http');
 const crypto = require('node:crypto');
+const { isRead, mayHaveTwin, requestUrl, mcpPath, twinRequest, TWIN_LIMIT, allowTwin } = require('./agent-routing');
 const esc = s => String(s).replace(/[&"<>]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[c]));
 const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '\\$1');
 // Markdown v2 (plan-agent-web item 02): the content signal every twin declares — header, frontmatter and
@@ -104,8 +105,6 @@ function markdownTwin({ html, title, canonical, updated = null, agents = null })
     return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${SIGNAL}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
 }
 
-// Paths that never have a twin, whatever they answer: sign-in, machine and private surfaces.
-const NO_TWIN = /^\/(?:api|auth|oauth|internal|admin|metrics|release-metrics|realtime|ws|mcp|_openvibe|\.well-known|shared|assets|static)(?:\/|$|\.)/i;
 // Where a page sends someone it wants to know first. It has no public page, so no twin: a crawler was sent on to /auth/login.md (4.370.1).
 const SIGN_IN = /^\/(?:login|log-in|signin|sign-in|signup|sign-up|register)(?:\/|$)/i;
 // Our own sites: every public page there has a twin too.
@@ -127,7 +126,7 @@ const AUTO_WAIT_MS = 12000;
  */
 function publicPage(req, path) {
     const port = req.socket && req.socket.localPort;
-    if (!port || NO_TWIN.test(path) || req.headers['x-ov-twin']) return Promise.resolve(null);
+    if (!port || !mayHaveTwin(path) || req.headers['x-ov-twin']) return Promise.resolve(null);
     return new Promise((resolve) => {
         const from = String(req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip'] || (req.socket && req.socket.remoteAddress) || '');
         const ask = http.request({
@@ -188,7 +187,7 @@ function answersItself(req, named) {
  * snapshot renderer as HTML and must never return personalised content. A path render does not know gets its twin from the page
  * itself (publicPage above); `auto: false` turns that off. Without `render`, what the site answers itself comes first (answersItself).
  */
-function mount(app, { descriptor = {}, render, auto = true }) {
+function mount(app, { descriptor = {}, render, auto = true, classifyTwin }) {
     const manifest = agentManifest(descriptor);
     // Every twin ends with what an agent can do here and where to go next (4.462.0); `forAgents: false` leaves it off.
     const agents = descriptor.forAgents === false ? null : { ...descriptor, home: manifest.home };
@@ -227,26 +226,25 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         return tagged(req, res, 'md', body);
     };
     app.use((req, res, next) => {
-        if (!['GET', 'HEAD'].includes(req.method)) return next();
-        const url = new URL(req.url, 'https://agent.invalid');
-        if (url.pathname === '/.well-known/mcp.json' || url.pathname === '/.well-known/mcp') {
+        const read = isRead(req.method);
+        if (!read && !res[TWIN_LIMIT]) return next();
+        const url = requestUrl(req);
+        if (read && mcpPath(url.pathname)) {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=3600');
             res.setHeader('Access-Control-Allow-Origin', '*');
             return res.end(req.method === 'HEAD' ? undefined : mcpCard);
         }
-        if (url.pathname === '/.well-known/agent.json') {
+        if (read && url.pathname === '/.well-known/agent.json') {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=3600');
             return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(manifest));
         }
-        const named = url.pathname.endsWith('.md') || url.searchParams.get('format') === 'markdown';
-        const isTwin = named || Boolean(req.headers.accept && req.accepts(['html', 'text/markdown']) === 'text/markdown');
-        let path = url.pathname;
-        if (path === '/index.md') path = '/';
-        else if (path.endsWith('.md')) path = path.slice(0, -3);
+        const preflight = Boolean(res[TWIN_LIMIT]) && typeof classifyTwin === 'function';
+        const { named, isTwin, path } = twinRequest(req, url, preflight);
+        if (!read && (!isTwin || !preflight)) return next();
         url.searchParams.delete('format');
-        if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || NO_TWIN.test(path))) return next();
+        if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || !mayHaveTwin(path))) return next();
         const notFound = (status = 404) => {
             res.statusCode = status;
             res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -254,14 +252,35 @@ function mount(app, { descriptor = {}, render, auto = true }) {
         };
         // No twin: a plain 404 for a .md address, the page itself for a reader who only prefers Markdown. Without `render` the site answers:
         // on a code host README.md is a page of its own.
-        const none = (status) => (named && render ? notFound(status) : next());
-        Promise.resolve().then(() => (render ? render(path, { query: url.searchParams }) : null)).then(async page => {
+        const none = (status) => (read && named && render ? notFound(status) : next());
+        // Preserve the named-twin 404 and the negotiated HTML fallback on excluded routes.
+        if (isTwin && !mayHaveTwin(path)) return none();
+        const closed = () => res.destroyed || res.writableEnded;
+        Promise.resolve().then(async () => {
+            if (closed()) return;
+            if (isTwin && preflight) {
+                let decision;
+                try {
+                    decision = await classifyTwin(path, {
+                        query: new URLSearchParams(url.searchParams), requestedPath: url.pathname, named, method: req.method,
+                    });
+                } catch (error) {
+                    if (read) throw error;
+                    // An unavailable classifier cannot decide the fate of a native write.
+                }
+                if (closed()) return;
+                if (decision === false) return next();
+                if (decision === true && !allowTwin(res, path, true)) return;
+            }
+            // Rendering is for reads only. A Markdown selector is not authority to replace a native write.
+            if (!read) return next();
+            const page = render ? await render(path, { query: url.searchParams }) : null;
             if (!render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {
                 if (!isTwin) return next();
                 let own = null;
-                if (auto && !NO_TWIN.test(path)) {
+                if (auto && mayHaveTwin(path)) {
                     if (!(await turn())) {
                         if (!named) return next();
                         res.statusCode = 503;
@@ -278,7 +297,7 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                     const to = new URL(own.location, canonical);
                     const here = to.origin === new URL(canonical).origin;
                     const ours = here || (to.protocol === 'https:' && OURS.test(to.hostname));
-                    if (ours && (NO_TWIN.test(to.pathname) || SIGN_IN.test(to.pathname))) return none();
+                    if (ours && (!mayHaveTwin(to.pathname) || SIGN_IN.test(to.pathname))) return none();
                     // A moved page moves its twin, to another of our sites as well; an address that is a file already stays as it is.
                     const twin = /\.[a-z0-9]{2,5}$/i.test(to.pathname) ? to.pathname + to.search : twinUrl(to.pathname + to.search);
                     res.statusCode = own.status;
@@ -286,8 +305,10 @@ function mount(app, { descriptor = {}, render, auto = true }) {
                     return res.end();
                 }
                 if (!own.html) return none(own.status);
+                if (!allowTwin(res, path)) return;
                 return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated, agents }), { negotiated: !named || !own.kept, canonical });
             }
+            if (isTwin && !allowTwin(res, path)) return;
             const links = linkHeaderTags(path + url.search, manifest.llms || '/llms.txt');
             res.setHeader('Link', [res.getHeader('Link'), links.header].filter(Boolean).join(', '));
             if (isTwin) return send(req, res, markdownTwin({ ...page, canonical, agents }), { negotiated: !named, canonical });
@@ -296,11 +317,8 @@ function mount(app, { descriptor = {}, render, auto = true }) {
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
             const body = page.html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
             return tagged(req, res, 'html', body);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
-        }).catch(next);
+        }).catch(error => { if (!closed()) next(error); });
     });
 }
-
-/** May this path have a Markdown twin at all? One list for the layer and for llms.txt (seo.js), which must not name one that is never made. */
-const mayHaveTwin = (path) => !NO_TWIN.test(path);
 
 module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL };
