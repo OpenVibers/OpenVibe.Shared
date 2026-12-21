@@ -1,0 +1,32 @@
+/* ov-float-ui.css: the one look of every floating player (ov-float-ui.js). It sits over a picture, so its colours
+   are the player's (white on a dark gradient) in every theme; the chip colours are the network's state colours. */
+.has-ovfu { position: relative; }
+.ovfu { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: space-between;
+    opacity: 0; transition: opacity .2s ease;
+    background: linear-gradient(rgba(0,0,0,.62), rgba(0,0,0,0) 42%, rgba(0,0,0,0) 58%, rgba(0,0,0,.62)); }
+.ovfu.is-shown { opacity: 1; }
+.ovfu-top, .ovfu-row { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; min-width: 0; }
+.ovfu-row { justify-content: flex-end; padding: 6px; }
+.ovfu-avatar { flex: none; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: rgba(255,255,255,.12); }
+.ovfu-avatar[hidden] { display: none; }
+.ovfu-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: #fff; font: 700 13px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.ovfu-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+    font: 800 10px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .06em; color: #fff;
+    background: rgba(0,0,0,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+.ovfu-chip[hidden] { display: none; }
+.ovfu-chip[data-state="live"] { background: #e5484d; box-shadow: none; }
+.ovfu-chip[data-state="live"]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.ovfu-chip[data-state="offline"] { background: rgba(110,118,129,.9); box-shadow: none; }
+.ovfu-chip[data-state="replay"] { background: rgba(23,120,255,.88); box-shadow: none; }
+.ovfu-chip[data-state="vod"] { font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.ovfu-btn { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0;
+    border: 0; border-radius: 12px; background: rgba(0,0,0,.38); color: #fff; cursor: pointer;
+    transition: background .15s ease, transform .15s ease; }
+.ovfu-btn svg { width: 20px; height: 20px; }
+.ovfu-btn:hover { background: rgba(0,0,0,.58); }
+.ovfu-btn:active { transform: scale(.94); }
+.ovfu-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.ovfu-btn[aria-pressed="true"] { background: rgba(255,255,255,.22); }
+html[data-ov-motion="off"] .ovfu, html[data-ov-motion="off"] .ovfu-btn { transition: none; }
+@media (prefers-reduced-motion: reduce) { .ovfu, .ovfu-btn { transition: none; } }
