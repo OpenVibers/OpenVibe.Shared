@@ -30,9 +30,13 @@ const chatLinks = [
     { label: 'Servers', href: '/servers' },
     { label: 'Settings', href: '/settings' },
 ];
+const destinationPages = new Map([
+    ['/start', 'Get started locally'], ['/messages', 'Messages'], ['/settings', 'Settings'], ['/references', 'References'],
+]);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function html(mode, gated, chat) {
+function html(mode, gated, chat, longLabel) {
+    const codesLinks = longLabel ? links : links.map((link) => link.href === '/references' ? { ...link, label: 'References' } : link);
     return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenVibe first paint</title><link rel="icon" href="data:,">
@@ -52,7 +56,7 @@ h1{margin:.75rem 0;font-size:2rem;line-height:1.15}
 <script src="/shared/ov-glyphs.js" defer></script>
 <script src="/shared/navbar.js" defer></script>
 </head><body>
-${frame.serverNav(chat ? { name: 'OpenVibe.Chat', service: 'chat', links: chatLinks } : { name: 'OpenVibe.Codes', service: 'codes', links })}
+${frame.serverNav(chat ? { name: 'OpenVibe.Chat', service: 'chat', links: chatLinks } : { name: 'OpenVibe.Codes', service: 'codes', links: codesLinks })}
 <main id="main">
 <div id="hero-mark" class="ov-mark" data-size="56" aria-hidden="true"></div>
 <h1>Build with OpenVibe</h1>
@@ -65,7 +69,7 @@ ${frame.serverNav(chat ? { name: 'OpenVibe.Chat', service: 'chat', links: chatLi
 </main>
 <script>
 window.startFixtureNavbar = () => OpenVibeNavbar.init({
-    service: 'codes', user: null, links: ${JSON.stringify(links)}, countViews: false,
+    service: 'codes', user: null, links: ${JSON.stringify(codesLinks)}, countViews: false,
     notifications: false, wallet: false, messages: false, networkLinks: false, appBar: true,
     auth: 'external', speculate: false
 });
@@ -79,11 +83,15 @@ function serverForFixture(delay) {
     const held = new Map();
     const server = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://localhost');
-        if (['/', '/warm', '/film', '/start', '/broken', '/no-script', '/no-boot', '/no-preload', '/no-js', '/css-disabled'].includes(u.pathname)) {
+        if (destinationPages.has(u.pathname)) {
+            res.setHeader('content-type', 'text/html; charset=utf-8');
+            return res.end(`<!doctype html><h1>${destinationPages.get(u.pathname)}</h1>`);
+        }
+        if (['/', '/warm', '/film', '/broken', '/no-script', '/no-boot', '/no-preload', '/no-js', '/css-disabled'].includes(u.pathname)) {
             res.setHeader('content-type', 'text/html; charset=utf-8');
             const inline = u.pathname === '/no-boot' ? '' : " 'unsafe-inline'";
             res.setHeader('content-security-policy', "default-src 'self'; script-src 'self'" + inline + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
-            return res.end(u.pathname === '/start' ? '<!doctype html><h1>Get started locally</h1>' : html(u.pathname.slice(1), u.searchParams.has('gate'), u.searchParams.has('chat')));
+            return res.end(html(u.pathname.slice(1), u.searchParams.has('gate'), u.searchParams.has('chat'), u.searchParams.has('long')));
         }
         const m = /^\/shared\/([a-z0-9.-]+\.(css|js|woff2))$/.exec(u.pathname);
         if (!m || !fs.existsSync(path.join(root, m[1]))) {
@@ -171,14 +179,14 @@ function contrast(foreground, background) {
     return (high + 0.05) / (low + 0.05);
 }
 
-async function checkFallback(browser, base, hold, mode, { id, variables }) {
-    const label = id + ' ' + mode;
-    const gate = mode === 'no-preload' ? mode + '-' + id : '';
+async function checkFallback(browser, base, hold, mode, { id, variables }, chat = true, width = 390) {
+    const label = `${width}px ${id} ${mode}${chat ? ' Chat' : ' Codes'}`;
+    const gate = mode === 'no-preload' ? mode + '-' + id + (chat ? '-chat' : '-codes') : '';
     const release = gate ? hold(gate) : () => {};
     const context = await browser.newContext();
-    const page = await h.openPage(browser, context, { width: 390, height: 844, js: mode !== 'no-js' });
+    const page = await h.openPage(browser, context, { width, height: 844, js: mode !== 'no-js' });
     try {
-        await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}&chat=1${gate ? '&gate=' + gate : ''}` });
+        await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}${chat ? '&chat=1' : '&long=1'}${gate ? '&gate=' + gate : ''}` });
         if (gate) {
             await until(page, 'typeof window.startFixtureNavbar === "function" && typeof OpenVibeNavbar !== "undefined"');
             await page.evaluate('window.startFixtureNavbar(); true');
@@ -192,38 +200,95 @@ async function checkFallback(browser, base, hold, mode, { id, variables }) {
         assert.ok(await page.evaluate(`(() => {
             const nav = document.querySelector('[data-ov-server-nav]');
             return nav.scrollWidth > nav.clientWidth;
-        })()`), label + ': Chat links overflow the phone bar');
-        await page.evaluate(`document.querySelector('[data-ov-server-nav] a').focus()`);
-        for (const { href } of chatLinks) {
-            const key = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
+        })()`), label + ': links overflow the phone bar');
+        await page.evaluate(`(() => {
+            const nav = document.querySelector('[data-ov-server-nav]');
+            const brand = nav.querySelector('a');
+            const messages = nav.querySelector('[href="/messages"]');
+            // Match the partial clipping even when the runner has different fonts.
+            if (messages && innerWidth === 390) brand.style.marginInlineEnd = (nav.getBoundingClientRect().right + 15 - messages.getBoundingClientRect().right) + 'px';
+            brand.focus();
+        })()`);
+        const tab = async (href, backwards = false) => {
+            const key = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: backwards ? 8 : 0 };
             await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
             await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
-            const link = await page.evaluate(`(() => {
-                const nav = document.querySelector('[data-ov-server-nav]');
-                const focused = document.activeElement;
-                const area = nav.getBoundingClientRect();
-                const rect = focused.getBoundingClientRect();
-                return { href: focused.getAttribute('href'), width: rect.width, height: rect.height,
-                    visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left) };
-            })()`);
-            assert.equal(link.href, href, label + ': Tab reaches ' + href);
-            assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
-                label + ': focused ' + href + ' is fully visible ' + JSON.stringify(link));
+            await h.eventually(async () => {
+                const link = await page.evaluate(`(() => {
+                    const nav = document.querySelector('[data-ov-server-nav]');
+                    const focused = document.activeElement;
+                    const area = nav.getBoundingClientRect();
+                    const rect = focused.getBoundingClientRect();
+                    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+                    for (const element of [document.body, nav, focused]) {
+                        context.fillStyle = getComputedStyle(element).backgroundColor;
+                        context.fillRect(0, 0, 1, 1);
+                    }
+                    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+                    return { href: focused.getAttribute('href'), width: rect.width, height: rect.height,
+                        scrollLeft: nav.scrollLeft, maxScroll: nav.scrollWidth - nav.clientWidth,
+                        focusVisible: focused.matches(':focus-visible'), snap: getComputedStyle(nav).scrollSnapType,
+                        align: getComputedStyle(focused).scrollSnapAlign,
+                        labelOverflow: Math.max(focused.scrollWidth - focused.clientWidth, focused.scrollHeight - focused.clientHeight),
+                        visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left),
+                        color: getComputedStyle(focused).color, background: 'rgb(' + [r, g, b].join(',') + ')' };
+                })()`);
+                assert.equal(link.href, href, label + ': Tab reaches ' + href);
+                assert.equal(link.labelOverflow, 0, label + ': ' + href + ' shows its complete label');
+                assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
+                    label + ': focused ' + href + ' is fully visible ' + JSON.stringify(link));
+                assert.ok(contrast(link.color, link.background) >= 4.5, label + ': focused ' + href + ' is readable ' + JSON.stringify(link));
+            });
+        };
+        const fixtureLinks = chat ? chatLinks : links;
+        for (const { href } of fixtureLinks) {
+            await tab(href);
         }
-        await page.evaluate(`(() => {
-            document.activeElement.blur();
-            document.querySelector('[data-ov-server-nav]').scrollLeft = 0;
-        })()`);
+        for (const { href } of fixtureLinks.slice(0, -1).reverse()) {
+            await tab(href, true);
+        }
+        for (const { href } of fixtureLinks.slice(1)) {
+            await tab(href);
+        }
         await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
         const y = await page.evaluate(`document.querySelector('[data-ov-server-nav]').getBoundingClientRect().top + 24`);
-        await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 330, y }] });
-        for (const x of [304, 270, 232, 190, 144, 94]) {
-            await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+        const swipeTo = async (start) => {
+            const [first, ...moves] = start ? [48, 80, 135, 190, 245, 325, 365] : [365, 325, 245, 190, 135, 80, 48];
+            const distance = () => page.evaluate(`(() => {
+                const nav = document.querySelector('[data-ov-server-nav]');
+                return ${start} ? nav.scrollLeft : nav.scrollWidth - nav.clientWidth - nav.scrollLeft;
+            })()`);
+            for (let swipe = 0; swipe < 3; swipe++) {
+                await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: first, y }] });
+                for (const x of moves) {
+                    await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+                }
+                await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                await sleep(350);
+                assert.equal(await page.evaluate('location.pathname'), '/' + mode, label + ': swiping does not open the focused link');
+                if (await distance() < 2) break;
+            }
+            const remaining = await distance();
+            assert.ok(remaining < 2, `${label}: swipe reaches the ${start ? 'start' : 'end'} (${remaining}px remaining)`);
+            assert.equal(await page.evaluate('document.activeElement.getAttribute("href")'), fixtureLinks.at(-1).href, label + ': swipe does not blur the link');
+        };
+        await swipeTo(true);
+        if (width === 540) {
+            await swipeTo(false);
+            await swipeTo(true);
         }
+        const target = chat ? '/messages' : '/start';
+        const x = await page.evaluate(`(() => {
+            const rect = document.querySelector('[data-ov-server-nav] [href="${target}"]').getBoundingClientRect();
+            return (Math.max(0, rect.left) + Math.min(innerWidth, rect.right)) / 2;
+        })()`);
+        assert.equal(await page.evaluate(`document.elementFromPoint(${x}, ${y})?.closest('a')?.getAttribute('href')`),
+            target, label + ': the focused link does not cover the tap target');
+        await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
         await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await h.eventually(async () => {
-            assert.ok(await page.evaluate(`document.querySelector('[data-ov-server-nav]').scrollLeft > 0`), label + ': touch can scroll the row');
-        });
+        const heading = destinationPages.get(target);
+        await until(page, `location.pathname === ${JSON.stringify(target)} &&
+            document.querySelector('h1')?.textContent === ${JSON.stringify(heading)}`);
     } catch (error) {
         throw new Error(label + ': ' + error.message, { cause: error });
     } finally {
@@ -245,9 +310,11 @@ async function run() {
     const browser = await h.launch({ tmpDir });
     try {
         for (const theme of BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id))) {
+            for (const mode of ['no-js', 'no-preload']) await checkFallback(browser, base, hold, mode, theme, true, 540);
             for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled']) {
                 await checkFallback(browser, base, hold, mode, theme);
             }
+            for (const mode of ['broken', 'no-preload', 'no-js']) await checkFallback(browser, base, hold, mode, theme, false);
         }
 
         for (const width of [390, 1280]) {
@@ -337,14 +404,22 @@ async function run() {
 
         // Keep server links usable on mobile when no script can ever replace them.
         const noJs = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844, js: false });
-        await noJs.goto(base, { maxMs: 12000 });
+        await noJs.goto(base + '/?long=1', { maxMs: 12000 });
         const fallback = await noJs.evaluate(`(() => {
             const a = document.querySelector('[data-ov-nav-link][href="/start"]');
+            const long = document.querySelector('[data-ov-nav-link][href="/references"]');
+            const nav = document.querySelector('[data-ov-server-nav]');
+            nav.scrollLeft = nav.scrollWidth;
             return { height: a.getBoundingClientRect().height, width: a.getBoundingClientRect().width,
-                overflow: document.documentElement.scrollWidth - innerWidth, href: a.href };
+                overflow: document.documentElement.scrollWidth - innerWidth, href: a.href,
+                longLabelOverflow: long.scrollWidth - long.clientWidth,
+                longLabelEnd: long.getBoundingClientRect().right,
+                scrollerEnd: nav.getBoundingClientRect().right };
         })()`);
         assert.ok(fallback.width >= 44 && fallback.height >= 44, 'no-JS phone: SSR navigation stays usable');
         assert.equal(fallback.overflow, 0);
+        assert.equal(fallback.longLabelOverflow, 0, 'an unbroken 64-character label does not truncate');
+        assert.ok(fallback.longLabelEnd <= fallback.scrollerEnd, 'scrolling reaches the end of the long label');
         await noJs.goto(fallback.href);
         assert.equal(await noJs.evaluate('document.querySelector("h1").textContent'), 'Get started locally');
         await noJs.close();
