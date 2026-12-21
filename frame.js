@@ -10,11 +10,20 @@
 //                      log is the no-JavaScript fallback)
 //   shippedScript()    the <script> tag for shipped.js (the footer loads it lazily too; a page that shows the
 //                      log should load it itself)
+//   preloadTags()      stylesheet preloads for the Frame, using the same URLs as the browser loaders
 const footerModule = require('./footer');
 const navbarModule = require('./navbar');
 
 const SITES = [['Live', 'https://openvibe.live/'], ['Tools', 'https://openvibe.tools/'], ['Community', 'https://openvibe.community/'], ['Games', 'https://openvibe.games/'], ['Media', 'https://openvibe.media/'], ['Network', 'https://openvibe.network/']];
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const FRAME_CSS_REV = { 'navbar.css': '868e3f3d85a9', 'ov-mark.css': 'e92abb9ef4ab', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': 'eac3a98a45b1' };
+
+function preloadTags({ base = '/shared' } = {}) {
+    const dir = esc(String(base).replace(/\/+$/, ''));
+    return Object.entries(FRAME_CSS_REV)
+        .map(([file, rev]) => `<link rel="preload" as="style" href="${dir}/${file}?v=${rev}" data-ov-frame-css="${file}">`)
+        .join('\n');
+}
 
 function noscriptNav({ name, home = '/', links = [] } = {}) {
     const own = links.map(l => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join('');
@@ -71,4 +80,4 @@ function shippedScript({ base = NETWORK } = {}) {
     return `<script src="${esc(String(base).replace(/\/+$/, ''))}/shared/shipped.js${v ? `?v=${v}` : ''}" defer></script>`;
 }
 
-module.exports = { footer: (cfg) => footerModule.ssr(cfg), noscriptNav, serverNav, shipped, updatesBody, shippedScript };
+module.exports = { footer: (cfg) => footerModule.ssr(cfg), noscriptNav, serverNav, shipped, updatesBody, shippedScript, preloadTags };
