@@ -283,13 +283,12 @@
 
             // A blank-space click really gives up focus, unlike the blur emitted while a
             // focused button is moving. A blur record is useful only in that mutation turn.
-            let lastFocused = null, pendingFocus = null, blurTimer = 0;
+            let lastFocused = null, pendingFocus = null, blurTimer = 0, handoffTimer = 0;
             const activeIn = (b) => b.getRootNode().activeElement === b;
             const focusMark = (btn) => ({ btn, at: focusSerial, press: pointerSerial });
-            const outsidePress = (m) => {
-                const press = pressEvent?.deref();
-                return !!press && !press.defaultPrevented && m.press !== pointerSerial && !m.btn.contains(pointerTarget?.deref());
-            };
+            const outsidePress = (m) => m.press !== pointerSerial && !m.btn.contains(pointerTarget?.deref())
+                ? pressEvent?.deref() : null;
+            const cancelHandoff = () => { clearTimeout(handoffTimer); handoffTimer = 0; };
             const blurOverrides = new WeakMap();
             const focusedOnAttach = ownedButtons().find(activeIn);
             if (focusedOnAttach) lastFocused = focusMark(focusedOnAttach);
@@ -318,6 +317,7 @@
                 b.addEventListener('keydown', onKey, { signal: ac.signal });
                 b.addEventListener('click', () => { if (!unusable(b)) select(viewOf(b), false); }, { signal: ac.signal });
                 b.addEventListener('focusin', () => {
+                    cancelHandoff();
                     pendingFocus = null;
                     lastFocused = focusMark(b);
                 }, { signal: ac.signal });
@@ -326,34 +326,46 @@
                 b.addEventListener('focusout', (e) => {
                     const m = lastFocused?.btn === b ? lastFocused : null;
                     lastFocused = null;
-                    pendingFocus = m && !explicitBlur && !e.relatedTarget && !outsidePress(m)
-                        ? { ...m, involuntary: unusable(b) } : null;
+                    if (explicitBlur || e.relatedTarget) cancelHandoff();
+                    pendingFocus = m && !explicitBlur && !e.relatedTarget
+                        ? { ...m, outside: outsidePress(m), involuntary: unusable(b) } : null;
                     clearTimeout(blurTimer);
                     if (pendingFocus) blurTimer = setTimeout(() => { pendingFocus = null; }, 0);
                 }, { signal: ac.signal });
             }
             const movedInBatch = (btn, recs) => Array.isArray(recs) && recs.some((r) =>
                 r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].some((n) => n === btn || n.contains?.(btn)));
-            const lostFocus = (m, recs) => {
-                if (!m || m.at !== focusSerial || outsidePress(m) || !unusable(m.btn)) return false;
+            const neutralFocus = (b) => {
                 const active = doc.activeElement;
-                const tree = m.btn.getRootNode();
+                const tree = b.getRootNode();
                 // In a shadow tree the host can still be active after its focused radio
                 // lost focus; an actual focused control within that tree is not neutral.
-                const neutral = !active || active === doc.body || active === doc.documentElement
+                return !active || active === doc.body || active === doc.documentElement
                     || (tree.host === active && !tree.activeElement);
-                return neutral && (m.involuntary || movedInBatch(m.btn, recs));
             };
+            const lostFocus = (m, recs) => m && m.at === focusSerial && unusable(m.btn) && neutralFocus(m.btn)
+                && (m.involuntary || movedInBatch(m.btn, recs));
             const onDisabledChange = (recs) => {
                 if (gone) return;
-                const handOff = ownedButtons().some((b) => activeIn(b) && unusable(b))
-                    || lostFocus(pendingFocus, recs) || lostFocus(lastFocused, recs);
+                const focused = ownedButtons().find((b) => activeIn(b) && unusable(b));
+                const m = focused ? (lastFocused?.btn === focused ? lastFocused : focusMark(focused))
+                    : [pendingFocus, lastFocused].find((mark) => lostFocus(mark, recs));
                 if (value == null || !btnOf(value)) value = firstValue();
                 render();
-                if (handOff) {
+                if (!m) return;
+                const press = m.outside || outsidePress(m);
+                const handOff = () => {
+                    handoffTimer = 0;
+                    if (gone || (press && !press.defaultPrevented) || m.at !== focusSerial || !unusable(m.btn)
+                        || (!activeIn(m.btn) && !neutralFocus(m.btn))) return;
                     pendingFocus = lastFocused = null;
                     if (value != null) btnOf(value)?.focus();
-                }
+                };
+                cancelHandoff();
+                // Native event dispatch can run mutation callbacks between listeners. Keep
+                // the original press until its final cancellation is known; fix Tab now.
+                if (press?.eventPhase) handoffTimer = setTimeout(handOff, 0);
+                else handOff();
             };
             const resyncEntry = weak(el);
             resyncers.add(resyncEntry);
@@ -377,6 +389,7 @@
                     gone = true;
                     ac.abort();
                     clearTimeout(blurTimer);
+                    cancelHandoff();
                     resyncers.delete(resyncEntry);
                     resyncStates.delete(el);
                     handles.delete(el);

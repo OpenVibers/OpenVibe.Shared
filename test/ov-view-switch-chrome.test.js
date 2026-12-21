@@ -133,20 +133,46 @@ async function crossRootMatrix(p, width, label) {
         await run("x.reset(); x.shell.append(document.createElement('i')); x.disabled.append(x.a);");
         eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'a genuine same-task disabling move still hands off focus');
 
+        const pressBlank = async () => {
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
+        };
+        const focusOnFallback = ['forum', 'b', -1, 0, 'false'];
+        const focusGivenUp = ['forum', null, -1, 0, 'false'];
         for (const press of ['pointerdown', 'mousedown']) {
-            await run(`x.reset(); x.blank.addEventListener('${press}', (e) => e.preventDefault(), { once: true });`);
-            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
-            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
-            eq(await snap(), ['channel', 'a', 0, -1, 'true'], `cancelled ${press} leaves focus on the radio`);
-            await run('x.disabled.append(x.a);');
-            eq(await snap(), ['forum', 'b', -1, 0, 'false'], `later disabling move after cancelled ${press} hands focus off`);
+            const listen = (body) => `x.blank.addEventListener('${press}', (e) => { ${body} }, { once: true });`;
+            const cancel = listen('e.preventDefault();');
+            for (const [mutation, disable] of [['move', 'x.disabled.append(x.a);'], ['direct', 'x.a.disabled = true;']]) {
+                for (const [order, listeners, expected] of [
+                    ['early cancel', cancel + listen(disable), focusOnFallback],
+                    ['late cancel', listen(disable) + cancel, focusOnFallback],
+                    ['not cancelled', listen(disable), focusGivenUp],
+                ]) {
+                    // Two separate listeners are essential: Chromium can deliver both focusout
+                    // and mutation callbacks before the later listener cancels a native press.
+                    await run('x.reset(); ' + listeners);
+                    await pressBlank();
+                    eq(await snap(), expected, `same-turn ${mutation}, ${press}, ${order}`);
+                }
 
-            await run(`x.reset(); x.blank.addEventListener('${press}', (e) => {
-                e.preventDefault(); x.disabled.append(x.a);
-            }, { once: true });`);
-            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
-            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
-            eq(await snap(), ['forum', 'b', -1, 0, 'false'], `same-turn disabling move after cancelled ${press} hands focus off`);
+                for (const cancelled of [true, false]) {
+                    await run('x.reset(); ' + (cancelled ? cancel : ''));
+                    await pressBlank();
+                    eq(await snap(), ['channel', cancelled ? 'a' : null, 0, -1, 'true'],
+                        `before later ${mutation}, ${press}, ${cancelled ? 'cancelled' : 'not cancelled'}`);
+                    await run(disable);
+                    eq(await snap(), cancelled ? focusOnFallback : focusGivenUp,
+                        `later ${mutation}, ${press}, ${cancelled ? 'cancelled' : 'not cancelled'}`);
+                }
+            }
+
+            await run('x.reset(); ' + listen('x.a.blur(); x.disabled.append(x.a);') + cancel);
+            await pressBlank();
+            eq(await snap(), focusGivenUp, `intentional blur before move still wins after late ${press} cancel`);
+
+            await run('x.reset(); ' + listen('x.disabled.append(x.a);') + listen('e.preventDefault(); x.outside.focus();'));
+            await pressBlank();
+            eq(await snap(), ['forum', 'outside', -1, 0, 'false'], `late ${press} cancel must not steal newer outside focus`);
         }
 
         await run(`x.reset(); x.writes = x.redraws = 0;
