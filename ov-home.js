@@ -1743,6 +1743,7 @@
     // A preview is a video that starts by itself: Calm and Off both leave it to a tap (as does a data saver).
     const still = () => { try { const m = document.documentElement.getAttribute('data-ov-motion'); return m === 'off' || m === 'reduced' || (!m && matchMedia('(prefers-reduced-motion: reduce)').matches) || !!(navigator.connection && navigator.connection.saveData); } catch { return false; } };
     const count = (n) => { const v = Number(n) || 0; return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v); };
+    const replayCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
     let player = null;   // one IntersectionObserver plays the preview in view and pauses the rest
     function watchPreview(box, c) {
         const media = c.media || {};
@@ -2290,8 +2291,11 @@
         const chats = Math.max(0, Number(n.chats) || 0);
         if (chats) {
             const ppl = Math.max(0, Number(n.chatters) || 0);
-            const words = `${num(chats)} chat message${chats === 1 ? '' : 's'}${ppl ? ` from ${num(ppl)} ${ppl === 1 ? 'person' : 'people'}` : ''}`;
-            const ch = h('a', 'ovfd-act-b ovfd-act-chat'); ch.href = url; ch.append(glyph('chat'), document.createTextNode(count(chats)));
+            const words = `${chats.toLocaleString('en-US')} chat message${chats === 1 ? '' : 's'}${ppl ? ` from ${num(ppl)} ${ppl === 1 ? 'person' : 'people'}` : ''}`;
+            const ch = h('a', 'ovfd-act-b ovfd-act-chat');
+            ch.href = url;
+            const displayCount = chats >= 1000000 ? replayCount.format(chats) : count(chats);
+            ch.append(glyph('chat'), document.createTextNode(displayCount));
             ch.setAttribute('aria-label', `${words}: the chat replay`); ch.title = `${words}: watch it with the chat`; row.append(ch);
         }
         // 12-11 (the owner: "just stick to just the icon and make it more compact in the corner"): an icon with the count
