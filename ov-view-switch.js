@@ -84,32 +84,42 @@
     const MOUNTED = 'data-ov-vs-mounted';
     // Root observers see fieldset toggles and moves, including a change of first legend. A
     // detached tree can be inserted into an unobserved parent without notifying its old
-    // observer, so only detached mounts also get a shared weak discovery pass.
+    // observer, so detached mounts and radios get a shared weak discovery pass.
     const resyncers = new Set();
     const resyncStates = new WeakMap();
     const resyncObsByRoot = new WeakMap();
     const weak = (node) => typeof WeakRef === 'function' ? new WeakRef(node) : { deref: () => node };
-    let discoveryTimer = 0;
+    let discoveryTimer = 0, discoveryDelay = 32;
     function runResyncs(records, discover = false) {
-        let detached = false;
+        let detached = false, changed = false;
         for (const entry of resyncers) {
             const node = entry.deref();
             const st = node && resyncStates.get(node);
             if (!st) { resyncers.delete(entry); continue; }
             if (st.wasInRoot && !node.isConnected) { st.detach(); continue; }
-            const tree = node.getRootNode();
-            const changedRoot = tree !== st.tree.deref();
-            if (changedRoot) {
-                st.tree = weak(tree);
-                watchRoot(tree);
-            }
-            const settled = changedRoot || st.wasInRoot !== node.isConnected;
+            let settled = st.wasInRoot !== node.isConnected;
             st.wasInRoot = node.isConnected;
-            detached ||= !st.wasInRoot;
+            // A radio and its switch can have different (even closed) trees after a move.
+            // Re-register the new root of every owned node, not just the mount's root.
+            for (const member of [node, ...st.buttons()]) {
+                const tree = member.getRootNode();
+                const prev = st.members.get(member);
+                if (!prev || prev.tree.deref() !== tree || prev.connected !== member.isConnected) {
+                    st.members.set(member, { tree: weak(tree), connected: member.isConnected });
+                    watchRoot(tree);
+                    settled = true;
+                }
+                detached ||= !member.isConnected;
+            }
+            changed ||= settled;
             if (!discover || settled) st.run(records);
         }
+        // A still-referenced detached radio can later be inserted in a new closed root.
+        // Keep discovery shared and back off while waiting; weak entries can be collected.
+        if (!detached || changed) discoveryDelay = 32;
         if (detached && !discoveryTimer) {
-            discoveryTimer = setTimeout(() => { discoveryTimer = 0; runResyncs([], true); }, 32);
+            discoveryTimer = setTimeout(() => { discoveryTimer = 0; runResyncs([], true); }, discoveryDelay);
+            if (discover) discoveryDelay = Math.min(2 * discoveryDelay, 256);
         } else if (!detached && discoveryTimer) {
             clearTimeout(discoveryTimer); discoveryTimer = 0;
         }
@@ -161,7 +171,7 @@
             let buttons = [...el.querySelectorAll('button[data-ov-view-value]')]
                 .filter((b) => owns(b) && views.includes(viewOf(b)));
             const adoptedSnap = buttons.map((b) => ({
-                b, cls: b.getAttribute('class'),
+                node: weak(b), cls: b.getAttribute('class'),
                 role: b.getAttribute('role'), tab: b.getAttribute('tabindex'), checked: b.getAttribute('aria-checked'),
             }));
             const elViewSnap = el.getAttribute('data-view');
@@ -190,11 +200,11 @@
                     b.setAttribute('data-ov-view-value', v);
                     b.textContent = labelOf(v);
                     group.appendChild(b);
-                    generated.push(b);
+                    generated.push(weak(b));
                 }
-                buttons = generated;
+                buttons = generated.map((entry) => entry.deref());
             }
-            const managed = new Set(buttons);
+            const managed = new WeakSet(buttons);
             group.classList.add('ov-vs-group');
             // A dedicated group gets the pill layout. In mixed markup, don't restyle its other children.
             if ([...group.children].every((child) => managed.has(child))) group.classList.add('ov-vs-pill');
@@ -202,8 +212,13 @@
                 if (!b.hasAttribute('role')) b.setAttribute('role', 'radio');
                 b.classList.add('ov-vs-btn');
             }
-            const btnOf = (v) => buttons.find((b) => viewOf(b) === String(v) && !disabled(b)) || null;
-            const enabledBtns = () => buttons.filter((b) => !disabled(b));
+            const buttonRefs = buttons.map(weak);
+            const ownedButtons = () => buttonRefs.map((entry) => entry.deref()).filter(Boolean);
+            buttons = null; // A removed option is not kept alive just for possible reinsertion.
+            const available = (b) => b.isConnected || (!el.isConnected && b.getRootNode() === el.getRootNode());
+            const unusable = (b) => !available(b) || disabled(b);
+            const btnOf = (v) => ownedButtons().find((b) => viewOf(b) === String(v) && !unusable(b)) || null;
+            const enabledBtns = () => ownedButtons().filter((b) => !unusable(b));
             const firstValue = () => { const first = enabledBtns()[0]; return first ? viewOf(first) : null; };
             // Restore in order — remembered, option, authored — then the first usable choice.
             let value = null;
@@ -218,7 +233,7 @@
             let gone = false;
             function render() {
                 const selected = value == null ? null : btnOf(value);
-                for (const b of buttons) {
+                for (const b of ownedButtons()) {
                     b.setAttribute('aria-checked', String(b === selected));
                     b.tabIndex = b === selected ? 0 : -1;
                 }
@@ -236,14 +251,9 @@
                 if (typeof opts.onChange === 'function') opts.onChange(value, place);
                 return true;
             }
-            for (const b of buttons) {
-                b.addEventListener('click', () => { if (!disabled(b)) select(viewOf(b), false); }, { signal: ac.signal });
-            }
-            // Arrows listen on el, not group: a radio moved out of its authored group (but
-            // still in the switch) keeps arrow navigation (round on #943).
-            el.addEventListener('keydown', (e) => {
-                const from = e.target.closest && e.target.closest('button');
-                if (e.defaultPrevented || !managed.has(from) || disabled(from)) return;
+            function onKey(e) {
+                const from = e.currentTarget;
+                if (e.defaultPrevented || unusable(from)) return;
                 const enabled = enabledBtns();
                 const cur = enabled.indexOf(from);
                 let target = null;
@@ -254,7 +264,7 @@
                 else return;
                 e.preventDefault();
                 select(viewOf(target), true);
-            }, { signal: ac.signal });
+            }
 
             // A blank-space click really gives up focus, unlike the blur emitted while a
             // focused button is moving. A blur record is useful only in that mutation turn.
@@ -262,9 +272,33 @@
             const activeIn = (b) => b.getRootNode().activeElement === b;
             const focusMark = (btn) => ({ btn, at: focusSerial, press: pointerSerial });
             const outsidePress = (m) => m.press !== pointerSerial && !m.btn.contains(pointerTarget?.deref());
-            const focusedOnAttach = buttons.find(activeIn);
+            const blurOverrides = new WeakMap();
+            const focusedOnAttach = ownedButtons().find(activeIn);
             if (focusedOnAttach) lastFocused = focusMark(focusedOnAttach);
-            for (const b of buttons) {
+            for (const b of ownedButtons()) {
+                // The browser's pre-removal focusout is indistinguishable from a direct
+                // blur followed by removal in the same task. Record an explicit .blur()
+                // on this radio only; never replace a native prototype or another control.
+                let explicitBlur = false;
+                const original = Object.getOwnPropertyDescriptor(b, 'blur');
+                if (!original || (original.configurable && 'value' in original)) {
+                    const blur = b.blur;
+                    function markedBlur(...args) {
+                        if (this !== b) return Reflect.apply(blur, this, args);
+                        const previous = explicitBlur;
+                        explicitBlur = true;
+                        try { return Reflect.apply(blur, this, args); }
+                        finally { explicitBlur = previous; }
+                    }
+                    if (typeof blur === 'function' && (original || Object.isExtensible(b))) {
+                        Object.defineProperty(b, 'blur', original ? { ...original, value: markedBlur } :
+                            { value: markedBlur, configurable: true, writable: true });
+                        blurOverrides.set(b, { original, markedBlur });
+                    }
+                }
+                // A managed radio can move out of the switch or across a shadow boundary.
+                b.addEventListener('keydown', onKey, { signal: ac.signal });
+                b.addEventListener('click', () => { if (!unusable(b)) select(viewOf(b), false); }, { signal: ac.signal });
                 b.addEventListener('focusin', () => {
                     pendingFocus = null;
                     lastFocused = focusMark(b);
@@ -274,8 +308,8 @@
                 b.addEventListener('focusout', (e) => {
                     const m = lastFocused?.btn === b ? lastFocused : null;
                     lastFocused = null;
-                    pendingFocus = m && !e.relatedTarget && !outsidePress(m)
-                        ? { ...m, involuntary: disabled(b) || !b.isConnected } : null;
+                    pendingFocus = m && !explicitBlur && !e.relatedTarget && !outsidePress(m)
+                        ? { ...m, involuntary: unusable(b) } : null;
                     clearTimeout(blurTimer);
                     if (pendingFocus) blurTimer = setTimeout(() => { pendingFocus = null; }, 0);
                 }, { signal: ac.signal });
@@ -283,7 +317,7 @@
             const movedInBatch = (btn, recs) => Array.isArray(recs) && recs.some((r) =>
                 r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].some((n) => n === btn || n.contains?.(btn)));
             const lostFocus = (m, recs) => {
-                if (!m || m.at !== focusSerial || outsidePress(m) || !disabled(m.btn)) return false;
+                if (!m || m.at !== focusSerial || outsidePress(m) || !unusable(m.btn)) return false;
                 const active = doc.activeElement;
                 const tree = m.btn.getRootNode();
                 // In a shadow tree the host can still be active after its focused radio
@@ -294,7 +328,7 @@
             };
             const onDisabledChange = (recs) => {
                 if (gone) return;
-                const handOff = buttons.some((b) => activeIn(b) && disabled(b))
+                const handOff = ownedButtons().some((b) => activeIn(b) && unusable(b))
                     || lostFocus(pendingFocus, recs) || lostFocus(lastFocused, recs);
                 if (value == null || !btnOf(value)) value = firstValue();
                 render();
@@ -304,10 +338,15 @@
                 }
             };
             const resyncEntry = weak(el);
-            const tree = el.getRootNode();
             resyncers.add(resyncEntry);
-            resyncStates.set(el, { run: onDisabledChange, detach: () => handle.detach(), wasInRoot: el.isConnected, tree: weak(tree) });
-            watchRoot(tree);
+            const members = new WeakMap();
+            for (const member of [el, ...ownedButtons()]) {
+                const tree = member.getRootNode();
+                members.set(member, { tree: weak(tree), connected: member.isConnected });
+                watchRoot(tree);
+            }
+            resyncStates.set(el, { run: onDisabledChange, detach: () => handle.detach(), wasInRoot: el.isConnected,
+                buttons: ownedButtons, members });
             if (!el.isConnected) queueMicrotask(() => runResyncs([], true));
 
             render();
@@ -323,13 +362,22 @@
                     resyncers.delete(resyncEntry);
                     resyncStates.delete(el);
                     handles.delete(el);
-                    for (const b of generated) b.remove();
+                    for (const b of ownedButtons()) {
+                        const saved = blurOverrides.get(b);
+                        const current = saved && Object.getOwnPropertyDescriptor(b, 'blur');
+                        if (!current?.configurable || current.value !== saved.markedBlur) continue;
+                        if (saved.original) Object.defineProperty(b, 'blur', saved.original);
+                        else delete b.blur;
+                    }
+                    for (const entry of generated) entry.deref()?.remove();
                     // The nodes and their positions are the author's. Restore only our attributes.
                     for (const s of adoptedSnap) {
-                        restore(s.b, 'role', s.role);
-                        restore(s.b, 'tabindex', s.tab);
-                        restore(s.b, 'aria-checked', s.checked);
-                        restore(s.b, 'class', s.cls);
+                        const b = s.node.deref();
+                        if (!b) continue;
+                        restore(b, 'role', s.role);
+                        restore(b, 'tabindex', s.tab);
+                        restore(b, 'aria-checked', s.checked);
+                        restore(b, 'class', s.cls);
                     }
                     if (madeGroup) group.remove();
                     else {

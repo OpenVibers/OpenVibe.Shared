@@ -74,6 +74,93 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         view: el.dataset.view || null, groupRole: el.querySelector('[role="radiogroup"]')?.getAttribute('role') || null,
         focused: document.activeElement?.getAttribute?.('data-ov-view-value') || null }; })()`;
 
+// Independent moves need not share the mount's document/shadow tree. Use real focus events,
+// a real pointer click and untracked destinations; keep one failed check from hiding the rest.
+async function crossRootMatrix(p, width, label) {
+    const failures = [];
+    for (const mode of ['document', 'open', 'closed']) {
+        const eq = (actual, expected, detail) => {
+            try { assert.deepStrictEqual(actual, expected, label + ' ' + mode + ': ' + detail); }
+            catch (err) { failures.push(err.message); }
+        };
+        await p.evaluate(`(() => {
+            const shell = document.createElement('div'); document.body.append(shell);
+            const destHost = document.createElement('div'); document.body.append(destHost);
+            const laterHost = document.createElement('div'); document.body.append(laterHost);
+            const initial = ${JSON.stringify(mode)} === 'document' ? shell : shell.attachShadow({ mode: ${JSON.stringify(mode)} });
+            const dest = destHost.attachShadow({ mode: ${JSON.stringify(mode)} === 'open' ? 'closed' : 'open' });
+            const later = laterHost.attachShadow({ mode: 'closed' });
+            initial.innerHTML = '<div id=mount><button type=button id=a data-ov-view-value=channel>Channel</button><button type=button id=b data-ov-view-value=forum>Forum</button></div><fieldset id=disabled disabled></fieldset><button id=outside>Outside</button><div id=blank style="position:fixed;right:0;bottom:0;width:50px;height:40px;z-index:9999"></div>';
+            dest.innerHTML = '<fieldset id=field></fieldset><div id=other-mount></div><button id=next>Next</button>';
+            const q = (root, id) => root.querySelector('#' + id);
+            const mount = q(initial, 'mount'), a = q(initial, 'a'), b = q(initial, 'b');
+            const field = q(dest, 'field'), disabled = q(initial, 'disabled');
+            const outside = q(initial, 'outside'), blank = q(initial, 'blank'), next = q(dest, 'next');
+            const savedBlur = { value: function () { return HTMLElement.prototype.blur.call(this); }, configurable: true, writable: false, enumerable: true };
+            Object.defineProperty(a, 'blur', savedBlur);
+            const handle = OpenVibeViewSwitch.attach(mount, { views: ['channel', 'forum'] });
+            window.__cross = { shell, destHost, laterHost, later, initial, dest, mount, a, b, field, disabled,
+                outside, blank, next, savedBlur, handle,
+                reset() { initial.append(mount); mount.prepend(a); a.disabled = field.disabled = false;
+                    a.removeAttribute('aria-disabled'); handle.select('channel'); a.focus(); },
+                snap() { const focus = [a, b, outside, next].find(n => n.getRootNode().activeElement === n);
+                    return [handle.value, focus?.id || null, a.tabIndex, b.tabIndex, a.getAttribute('aria-checked')]; }
+            };
+            __cross.reset();
+        })()`);
+        const run = (body) => p.evaluate(`(() => { const x = __cross; ${body} })()`);
+        const snap = () => p.evaluate('new Promise(done => setTimeout(() => done(__cross.snap()), 0))');
+
+        await run('x.a.blur(); x.disabled.append(x.a);');
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'explicit blur plus same-task disabling move does not refocus');
+        await run('x.reset(); x.a.blur(); x.a.disabled = true;');
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'explicit blur plus same-task direct disable does not refocus');
+        await run('x.reset(); x.a.blur();');
+        await run('x.a.disabled = true;');
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'explicit blur plus later direct disable does not refocus');
+        await run('x.reset(); x.a.blur();');
+        await run('x.disabled.append(x.a);');
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'explicit blur plus later disabling move does not refocus');
+        await run('x.reset(); x.outside.focus(); x.disabled.append(x.a);');
+        eq(await snap(), ['forum', 'outside', -1, 0, 'false'], 'focus on an authored sibling survives a disabling move');
+        await run('x.reset(); x.next.focus(); x.disabled.append(x.a);');
+        eq(await snap(), ['forum', 'next', -1, 0, 'false'], 'focus in the other root survives a disabling move');
+        await run("x.reset(); x.blank.addEventListener('click', () => x.disabled.append(x.a), { once: true });");
+        const point = { x: width - 20, y: 780, button: 'left', clickCount: 1 };
+        await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
+        eq(await snap(), ['forum', null, -1, 0, 'false'], 'a real blank click with a disabling click handler does not refocus');
+        await run("x.reset(); x.shell.append(document.createElement('i')); x.disabled.append(x.a);");
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'a genuine same-task disabling move still hands off focus');
+
+        await run("x.reset(); x.field.append(x.a); x.a.focus(); x.a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, composed: true, cancelable: true }));");
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'an independently moved radio keeps arrow navigation');
+        await run('x.handle.select(\'channel\'); x.a.focus(); x.a.disabled = true;');
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'a direct disable in the second root repairs checked, Tab and focus');
+        await run('x.a.disabled = false; x.handle.select(\'channel\'); x.a.focus(); x.field.disabled = true;');
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'an ancestor toggle in the second root repairs checked, Tab and focus');
+        await run('x.field.disabled = false; x.handle.select(\'channel\'); x.a.focus(); x.a.remove();');
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'removing the selected radio leaves a usable Tab stop');
+        await run('x.a.tabIndex = 2; x.later.append(x.a);');
+        try {
+            await h.eventually(async () => assert.strictEqual(await run("return x.a.tabIndex;"), -1), { timeout: 1200 });
+        } catch (err) { failures.push(label + ' ' + mode + ': delayed insertion preserves ownership: ' + err.message); }
+        await run("x.handle.select('channel'); x.a.focus(); x.a.setAttribute('aria-disabled', 'true');");
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'a delayed insertion into an unseen closed root observes later changes');
+        await run("x.a.removeAttribute('aria-disabled'); x.dest.querySelector('#other-mount').append(x.mount); x.a.focus(); x.a.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, composed: true, cancelable: true }));");
+        eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'whole-switch move keeps navigation from the separately owned radio');
+        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        eq(await snap(), ['forum', 'next', -1, 0, 'false'], 'native Tab continues from the moved mount');
+        eq(await run(`x.handle.detach(); const d = Object.getOwnPropertyDescriptor(x.a, 'blur');
+            const restored = [d.value === x.savedBlur.value, d.configurable, d.writable, d.enumerable,
+                x.a.hasAttribute('role'), x.a.hasAttribute('tabindex'), Object.hasOwn(x.b, 'blur')];
+            x.shell.remove(); x.destHost.remove(); x.laterHost.remove(); delete window.__cross;
+            return restored;`), [true, true, false, true, false, false, false], 'detach restores the authored method and radio attributes');
+    }
+    return failures;
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-view-switch-'));
@@ -384,6 +471,7 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
         // Re-run the same ownership, keyboard and focus cases with both palettes and widths.
         const { BUILTIN_THEMES } = require('../builtin-themes');
         await p.evaluate("document.documentElement.dataset.ovMotion = 'off'");
+        const rootFailures = [];
         for (const width of [390, 1280]) for (const theme of ['paper', 'vibe']) {
             await p.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
             const vars = { ...BUILTIN_THEMES.find((t) => t.id === theme).variables };
@@ -548,9 +636,26 @@ const state = (sel) => `(() => { const el = document.querySelector('${sel}'); if
                 "[__roots.handle.select('forum'),__roots.el.hasAttribute('data-ov-vs-mounted'),__roots.b.hasAttribute('role')]"),
             [false, false, false], label + ': removal from the newly observed shadow tears down'));
             await p.evaluate('__roots.docHandle.detach(); __roots.box.remove(); delete window.__roots; delete window.__oldRoot; delete window.__releasedMount;');
-            console.log(`ov-view-switch: ${label}, contrast ${first.contrast.toFixed(2)}:1 (${first.paint.join(' / ')}), native ownership and keyboard/focus matrix passed`);
+            const crossFailures = await crossRootMatrix(p, width, label);
+            rootFailures.push(...crossFailures);
+            if (!crossFailures.length) console.log(`ov-view-switch: ${label}, contrast ${first.contrast.toFixed(2)}:1 (${first.paint.join(' / ')}), doc/open/closed keyboard and focus matrix passed`);
         }
 
+        assert.ok(!rootFailures.length, rootFailures.join('\n'));
+
+        await p.evaluate(`(() => {
+            const mount = document.createElement('div'); document.body.append(mount);
+            const handle = OpenVibeViewSwitch.attach(mount, { views: ['channel', 'forum'] });
+            const removed = mount.querySelector('button');
+            window.__radioGc = { mount, handle, ref: new WeakRef(removed) };
+            removed.remove();
+        })()`);
+        await h.eventually(async () => {
+            await p.send('HeapProfiler.collectGarbage');
+            assert.deepStrictEqual(await p.evaluate('[!!__radioGc.ref.deref(), __radioGc.handle.value]'), [false, 'forum'],
+                'the live switch keeps its remaining Tab stop without retaining a removed radio');
+        });
+        await p.evaluate('__radioGc.handle.detach(); __radioGc.mount.remove(); delete window.__radioGc;');
         assert.deepStrictEqual(errors, [], `no page errors (${errors.join('; ')})`);
         console.log('ov-view-switch-chrome: remembered-per-place choices, adoption without duplication, keyboard radiogroup, detach/reattach, late attach: passed');
     } finally {
