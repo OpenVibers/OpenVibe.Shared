@@ -1,10 +1,5 @@
 # Changelog
 
-## 4.480.0 — 2026-12-21
-
-- ov-home: `OVHome.feed(el, { kinds, sites, allLabel })` scopes the one feed to a site's own content (OpenVibe.Video's Feed page): every request asks with the scope (first page, tabs, Following, paging, search, clear, retry), nothing outside it is drawn even from a Network without the filters, a failure never falls back to the wider wall, an empty or invalid filter shows nothing, a stream scope has its Streams chip, and allLabel names the first chip (#936)
-- frame: a dropdown's places are links too in the no-JavaScript bar (#936)
-
 ## 4.479.0 — 2026-12-21
 
 - test-runner: each child stream decodes its own bytes, so a character split across chunks stays whole in a failed file's output (Inventory #483)
