@@ -308,9 +308,12 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
     }
 }
 
-async function run() {
+async function run({ motionOff = false, fallbackTheme = null, fallbackScripts = false } = {}) {
+    const testName = motionOff ? 'frame-motion-off-chrome'
+        : fallbackTheme ? 'frame-fallback-' + fallbackTheme + (fallbackScripts ? '-scripts' : '') + '-chrome'
+            : 'frame-first-paint-chrome';
     if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
-        console.log('frame-first-paint-chrome: skipped (no Chrome; set CHROME_BIN)');
+        console.log(testName + ': skipped (no Chrome; set CHROME_BIN)');
         return;
     }
     const { server, requests, hold } = serverForFixture(3000);
@@ -319,13 +322,28 @@ async function run() {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-frame-first-paint-'));
     const browser = await h.launch({ tmpDir });
     try {
-        for (const theme of BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id))) {
-            await checkFallback(browser, base, hold, 'broken', theme, true, 540, true);
-            for (const mode of ['no-js', 'no-preload']) await checkFallback(browser, base, hold, mode, theme, true, 540);
-            for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled']) {
+        const themes = BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id));
+        if (motionOff) {
+            for (const theme of themes) await checkFallback(browser, base, hold, 'broken', theme, true, 540, true);
+            console.log('frame-motion-off-chrome: keyboard focus and touch scrolling at 540px in Paper and Vibe');
+            return;
+        }
+        if (fallbackTheme) {
+            const theme = themes.find(({ id }) => id === fallbackTheme);
+            if (fallbackScripts) {
+                for (const mode of ['no-script', 'no-boot', 'broken', 'css-disabled']) {
+                    await checkFallback(browser, base, hold, mode, theme);
+                }
+                console.log(testName + ': Chat fallback navigation at 390px with incomplete scripts or CSS');
+                return;
+            }
+            for (const mode of ['no-preload', 'no-js']) {
                 await checkFallback(browser, base, hold, mode, theme);
+                await checkFallback(browser, base, hold, mode, theme, true, 540);
             }
             for (const mode of ['broken', 'no-preload', 'no-js']) await checkFallback(browser, base, hold, mode, theme, false);
+            console.log(testName + ': Chat and Codes fallback navigation at 390px and 540px');
+            return;
         }
 
         for (const width of [390, 1280]) {
@@ -442,11 +460,13 @@ async function run() {
     }
 }
 
-if (process.argv.includes('--serve')) {
+module.exports = { run };
+
+if (require.main === module && process.argv.includes('--serve')) {
     const { server } = serverForFixture(Number(process.env.OV_FIRST_PAINT_DELAY) || 1700);
     server.listen(Number(process.env.OV_FIRST_PAINT_PORT) || 0, '127.0.0.1', () => {
         console.log(`http://127.0.0.1:${server.address().port}/film`);
     });
-} else {
+} else if (require.main === module) {
     run().catch((error) => { console.error(error); process.exitCode = 1; });
 }
