@@ -62,9 +62,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
             // why it opened (Live's Donate with no Vibes): plain text at the top, the dialog's description, Close uncovered
             await p.evaluate(`OpenVibeNavbar.openWallet({ note: 'Donating needs Vibes: you have <b>0.00</b>.' })`);
             await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-reason')`), 'the reason shows'));
-            // the window slides in from below on a phone: measure once its Close is on screen
-            await eventually(async () => assert.ok(await p.evaluate(`(() => { const x = document.querySelector('.ov-wallet-close, .ovw-x'); if (!x) return true; const r = x.getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0; })()`), 'the wallet has settled on screen'));
-            const why = await p.evaluate(`(() => { const n = document.querySelector('.ov-wallet-reason'), d = n.closest('dialog, [role="dialog"]'), x = document.querySelector('.ov-wallet-close, .ovw-x');
+            // the window slides in from below on a phone: measure once its Close is on screen. Its own Close: the window
+            // Escape closed is still fading out in the page for a moment, under this one (CI, 12-21)
+            await eventually(async () => assert.ok(await p.evaluate(`(() => { const x = document.querySelector('.ov-wallet-reason').closest('dialog, [role="dialog"]').querySelector('.ov-wallet-close, .ovw-x'); if (!x) return true; const r = x.getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0; })()`), 'the wallet has settled on screen'));
+            const why = await p.evaluate(`(() => { const n = document.querySelector('.ov-wallet-reason'), d = n.closest('dialog, [role="dialog"]'), x = d && d.querySelector('.ov-wallet-close, .ovw-x');
                 const r = x ? x.getBoundingClientRect() : null; const at = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
                 return { text: n.textContent, html: n.innerHTML.includes('<b>'), described: !!d && d.getAttribute('aria-describedby') === n.id, focused: !!d && d.contains(document.activeElement), close: !x || at === x || x.contains(at) }; })()`);
             // (the review of Live #1674: the note described an inner div, not the dialog that holds focus)
