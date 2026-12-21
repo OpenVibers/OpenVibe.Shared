@@ -22,7 +22,8 @@ const STREAM = (id, name, min, counts) => ({ id: `f:live:stream:${id}`, kind: 's
 const ITEMS = [
     STREAM(9, 'Alex', 30, { views: 4, chats: 83, chatters: 6 }), POST(1, 40),
     STREAM(8, 'Ada', 50, { views: 2 }), POST(2, 60),
-    STREAM(7, 'Bo', 70, { views: 1, chats: 12, chatters: 3 }), STREAM(6, 'Cy', 80, { views: 1 }),
+    STREAM(7, 'Bo', 70, { views: 1, chats: 12, chatters: 3 }), STREAM(6, 'Cy', 80, { views: 1 }), POST(3, 90),
+    STREAM(5, 'Eli', 100, { views: 15, watchers: 26, chats: 1234567, chatters: 54, likes: 20, comments: 10 }),
 ];
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home</title><link rel="icon" href="data:,">
 <script>
@@ -72,6 +73,19 @@ const server = http.createServer((req, res) => {
         assert.deepStrictEqual(pills, [['Bo', '12 chats', 'https://openvibe.live/replay/7'], ['Cy', '', 'https://openvibe.live/replay/6']], 'the folded card\'s pills');
         assert.deepStrictEqual(alex.chat, { href: 'https://openvibe.live/replay/9', n: '83', label: '83 chat messages from 6 people: the chat replay', inRow: true }, 'its chat, opening its replay');
         assert.strictEqual(ada.chat, null, 'no chat numbers, no chat cell');
+        const replay = await p.evaluate(`(() => {
+            const cell = document.querySelector('.ovfd-act-chat[href="https://openvibe.live/replay/5"]');
+            const range = document.createRange();
+            range.selectNode(cell.lastChild);
+            const text = range.getBoundingClientRect();
+            const box = cell.getBoundingClientRect();
+            const icon = cell.firstElementChild.getBoundingClientRect();
+            return { count: cell.textContent.trim(), label: cell.getAttribute('aria-label'),
+                fits: text.left >= icon.right && icon.left >= box.left && text.right <= box.right };
+        })()`);
+        assert.equal(replay.count, '1.2M', 'million-scale chat count uses a compact label');
+        assert.equal(replay.label, '1,234,567 chat messages from 54 people: the chat replay');
+        assert.ok(replay.fits, 'the icon and count fit their action cell');
         assert.ok(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll');
         console.log('  ok  an ended stream says its chat and opens its replay');
     } finally {
