@@ -24,11 +24,14 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 </head><body><nav class="openvibe-navbar"></nav><p style="height:2000px"><a id="away" href="https://openvibe.games/achievements">Games</a> <a id="here" href="/b">here</a></p><div class="ovnav-appbar"></div>
 <script src="/shared/surfaces.js"></script><script src="/shared/overlay.js"></script></body></html>`;
 const FRAME = '<!doctype html><body style="margin:0;background:#2b6;color:#fff;font:20px sans-serif">LIVE</body>';
+// Live's /embed/<name> when the channel is not live: it says so in its state message (channel-embed.js send())
+const OFFLINE = '<!doctype html><body style="margin:0;background:#111;color:#fff">x is offline<script>parent.postMessage({ type: "ov-embed", event: "state", live: false, muted: true, playing: false, title: "" }, "*");</script></body>';
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);
     if (m && fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(ROOT, m[1]))); }
+    if (u.pathname === '/frameoff') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(OFFLINE); }
     if (u.pathname.startsWith('/frame')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(FRAME); }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE);
 });
@@ -46,6 +49,12 @@ const RECT = `(() => { const c = document.querySelector('.ovo-card'); if (!c) re
         const p = await h.openPage(browser, context, { width: 390, height: 844 });
         await p.goto(`${base}/a`, { maxMs: 5000 });
         assert.ok(await until(p, `!!window.OVOverlay`), 'the host loads');
+        // A card opened as live whose embed then says the channel is not live: the LIVE badge goes away (12-21: it stayed
+        // on screen over "Alex is offline", hidden but displayed)
+        await p.evaluate(`OVOverlay.open({ id: 'gone', src: '/frameoff', title: 'x', live: true, href: '/x' })`);
+        assert.ok(await until(p, `(() => { const b = document.querySelector('#ovo-gone .ovo-live'); return !!b && getComputedStyle(b).display === 'none'; })()`),
+            'the LIVE badge is gone once the embed says it is not live');
+        await p.evaluate(`OVOverlay.close('gone'), true`);
         await p.evaluate(`OVOverlay.open({ id: 'live', src: '/frame-a', title: 'maticus', live: true, href: '/a', side: { src: '/frame-chat', title: 'maticus · chat' } }), true`);
         await wait(500);
         const r0 = await p.evaluate(RECT); if (!r0 || r0.corner !== 'br') console.log('r0', JSON.stringify(r0), await p.evaluate('document.querySelectorAll(".ovo-card").length'));
