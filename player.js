@@ -827,7 +827,8 @@
             for (let i = 0; i < cues.length; i++) { try { cues[i].snapToLines = true; cues[i].line = up ? -4 : 'auto'; } catch { /* a cue that will not move */ } }
         }
         // The owner, 12-21: "too easy to accidentally seek … when the controls aren't visible … make it wait": the bar takes
-        // presses only once it has finished fading in (shownAt + 350 ms); before that a press only keeps it shown.
+        // presses only once it has finished fading in (its own transition time after shownAt); before that a press only
+        // shows it.
         let shownAt = 0;
         function setIdle(on) {
             if (!on && root.classList.contains('is-idle')) shownAt = performance.now();
@@ -933,10 +934,18 @@
         // A press on the bar while it is hidden or still fading in only shows it: that one press does nothing, from its
         // pointerdown through its release or cancel and the click it makes, however long it is held (the bar captures it).
         // Any other press works as soon as the bar is shown, and the keyboard always does (a click with detail 0).
-        const settling = () => root.classList.contains('is-idle') || performance.now() - shownAt < 350;
-        let heldPointer = null, dropClickUntil = 0;
+        // still fading in: as long as the bar's own fade (0.2 s; none with motion Off), read from its style, never a fixed time
+        const fadeMs = () => {
+            const d = getComputedStyle(bar).transitionDuration || '0s';
+            return Math.max(0, ...d.split(',').map((v) => (parseFloat(v) || 0) * (/ms$/.test(v.trim()) ? 1 : 1000)));
+        };
+        const settling = () => root.classList.contains('is-idle') || performance.now() - shownAt < fadeMs();
+        // held: the rejected pointer, until it lifts; ownClick: that pointer's own click, right after its release. A new
+        // press clears both, so a release that made no click leaves nothing behind (the review of #963, round 2).
+        let heldPointer = null, ownClick = null;
         const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
         bar.addEventListener('pointerdown', (e) => {
+            ownClick = null;
             if (!settling()) return;
             heldPointer = e.pointerId;
             if (bar.setPointerCapture && e.pointerId != null) { try { bar.setPointerCapture(e.pointerId); } catch { /* */ } }
@@ -946,15 +955,16 @@
         const release = (e) => {
             if (heldPointer === null || e.pointerId !== heldPointer) return;
             heldPointer = null;
-            if (e.type === 'pointerup') dropClickUntil = performance.now() + 400;
+            ownClick = e.type === 'pointerup' ? { id: e.pointerId, t: performance.now() } : null;
             stop(e);
         };
         bar.addEventListener('pointerup', release, true);
         bar.addEventListener('pointercancel', release, true);
         bar.addEventListener('click', (e) => {
-            if (e.detail === 0 || performance.now() >= dropClickUntil) return;
-            dropClickUntil = 0;
-            stop(e);
+            const own = ownClick;
+            ownClick = null;
+            if (!own || e.detail === 0) return;   // the keyboard is never a fading press
+            if ((e.pointerId == null || e.pointerId < 0 || e.pointerId === own.id) && performance.now() - own.t < 250) stop(e);
         }, true);
         scrub.addEventListener('pointerdown', (e) => {
             if (!duration()) return;

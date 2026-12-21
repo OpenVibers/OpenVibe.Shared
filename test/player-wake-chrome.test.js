@@ -27,6 +27,10 @@ const html = `<!doctype html><html><head><meta name="viewport" content="width=de
 <link rel="stylesheet" href="/player.css"></head><body style="margin:0">
 <video data-ov-player playsinline preload="none" style="width:100%;aspect-ratio:16/9"></video>
 <script>
+// A clock the test can hold still: while window.__fake is set, performance.now() is window.__t (the guard's fade and its
+// own-click windows are timed with it), so the moments between two presses are exact, not left to the machine's speed.
+window.__fake = false; window.__t = 0;
+{ const pn = performance.now.bind(performance); performance.now = () => (window.__fake ? window.__t : pn()); }
 // A video that "plays" without media: paused/ended/duration are stubbed, and every seek is counted.
 const v = document.querySelector('video');
 let playing = false, at = 50;
@@ -72,11 +76,19 @@ const server = http.createServer((req, res) => {
         await pg.touchscreen.tap(sx, sy);
         await wait(80);
         assert.strictEqual(await seeks(), before, 'a second tap while they fade in seeks nothing');
-        // the rejected press blocks only itself: once the bar is shown (350 ms), the next tap seeks at once
-        await wait(400);
+        // the rejected press blocks only itself: 260 ms after the controls came, past the bar's 0.2 s fade, a tap seeks
+        // (exact times on the page's clock; the old fixed 350 ms dropped this one)
+        await wait(3200);
+        assert.strictEqual(await idle(), true, 'hidden again');
+        await pg.evaluate(() => { window.__fake = true; window.__t = 1000; });
         await pg.touchscreen.tap(sx, sy);
         await wait(80);
-        assert.ok(await seeks() > before, 'shown: the next tap on the scrubber seeks (a rejected press blocks only itself)');
+        const mid = await seeks();
+        await pg.evaluate(() => { window.__t = 1260; });
+        await pg.touchscreen.tap(sx, sy);
+        await wait(80);
+        assert.ok(await seeks() > mid, 'past the fade, the next tap on the scrubber seeks (a rejected press blocks only itself)');
+        await pg.evaluate(() => { window.__fake = false; });
 
         // the keyboard is never a fading press: Enter on Play right after a rejected tap still pauses
         const playBox = await pg.locator('.ov-player-play').boundingBox();
@@ -104,6 +116,24 @@ const server = http.createServer((req, res) => {
         await wait(120);
         assert.strictEqual(await paused(), false, 'a held press that began while fading does not pause on release');
 
+        // a rejected swipe that lifts without a click leaves nothing behind: the next tap on a shown Play works at once
+        await wait(3200);
+        assert.strictEqual(await idle(), true, 'hidden again');
+        await pg.evaluate(() => { window.__fake = true; window.__t = 2000; });
+        await pg.touchscreen.tap(cx, cy);
+        await pg.evaluate(() => { window.__t = 2050; });   // fading: this press is rejected
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: px, y: py }] });
+        for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: px + i * 8, y: py - i * 8 }] });
+        await wait(150);   // at rest before it lifts (a quick slide is a fling, and a tap during a fling only stops it)
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await wait(100);
+        await pg.evaluate(() => { window.__t = 2300; });   // shown and settled, well inside the old 400 ms filter
+        await pg.touchscreen.tap(px, py);
+        await pg.evaluate(() => { window.__fake = false; });
+        await wait(120);
+        assert.strictEqual(await paused(), true, 'after a rejected swipe with no click, the next Play tap works');
+        await pg.evaluate(() => document.querySelector('video').play());
+
         // the picture's side, hidden: three quick taps (reveal, fading, fading) do not skip; shown, a pair does
         await wait(3200);
         assert.strictEqual(await idle(), true, 'hidden again');
@@ -116,7 +146,9 @@ const server = http.createServer((req, res) => {
         await pg.touchscreen.tap(rx, ry);
         await wait(120);
         assert.strictEqual(await seeks(), n0, 'three quick taps while the controls appear do not skip 10 s');
-        await wait(400);
+        // a tap on shown controls hides them: show them again, let the fade finish, then the pair
+        if (await idle()) await pg.touchscreen.tap(rx, ry);
+        await wait(300);
         await pg.touchscreen.tap(rx, ry);
         await wait(120);
         await pg.touchscreen.tap(rx, ry);
