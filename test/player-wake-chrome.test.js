@@ -76,19 +76,18 @@ const server = http.createServer((req, res) => {
         await pg.touchscreen.tap(sx, sy);
         await wait(80);
         assert.strictEqual(await seeks(), before, 'a second tap while they fade in seeks nothing');
-        // the rejected press blocks only itself: 260 ms after the controls came, past the bar's 0.2 s fade, a tap seeks
-        // (exact times on the page's clock; the old fixed 350 ms dropped this one)
+        // the rejected press blocks only itself: the moment the bar is whole, a tap seeks (the old fixed 350 ms dropped it)
         await wait(3200);
         assert.strictEqual(await idle(), true, 'hidden again');
-        await pg.evaluate(() => { window.__fake = true; window.__t = 1000; });
+        const barOpacity = () => pg.evaluate(() => getComputedStyle(document.querySelector('.ov-player-bar')).opacity);
+        const whole = () => pg.evaluate(() => new Promise((ok) => { const t0 = performance.now(); (function w() {
+            if (parseFloat(getComputedStyle(document.querySelector('.ov-player-bar')).opacity) > 0.98 || performance.now() - t0 > 2000) return ok(); requestAnimationFrame(w); })(); }));
         await pg.touchscreen.tap(sx, sy);
-        await wait(80);
+        await whole();
         const mid = await seeks();
-        await pg.evaluate(() => { window.__t = 1260; });
         await pg.touchscreen.tap(sx, sy);
         await wait(80);
-        assert.ok(await seeks() > mid, 'past the fade, the next tap on the scrubber seeks (a rejected press blocks only itself)');
-        await pg.evaluate(() => { window.__fake = false; });
+        assert.ok(await seeks() > mid, 'once the bar is whole, the next tap on the scrubber seeks (a rejected press blocks only itself)');
 
         // the keyboard is never a fading press: Enter on Play right after a rejected tap still pauses
         const playBox = await pg.locator('.ov-player-play').boundingBox();
@@ -104,6 +103,17 @@ const server = http.createServer((req, res) => {
         await wait(80);
         assert.strictEqual(await paused(), true, 'Enter on Play works right after a rejected tap');
         await pg.evaluate(() => { document.activeElement.blur(); return document.querySelector('video').play(); });   // the keyboard in the bar keeps it shown
+
+        // a fade-out reversed: the controls start to hide, a tap on the picture brings them back whole within a few frames,
+        // and a Play press then works at once (a timer from the wake still swallowed it)
+        await pg.evaluate(() => new Promise((ok) => { (function w() { if (document.querySelector('.ov-player').classList.contains('is-idle')) return ok(); requestAnimationFrame(w); })(); }));
+        const fading = await barOpacity();
+        await pg.touchscreen.tap(cx, cy);
+        await whole();
+        await pg.touchscreen.tap(px, py);
+        await wait(120);
+        assert.strictEqual(await paused(), true, `a Play press on controls whole again after a reversed fade-out works (fading at ${fading})`);
+        await pg.evaluate(() => document.querySelector('video').play());
 
         // a Play press that starts while the controls fade in and is held does nothing on release, however late
         await wait(3200);

@@ -19,7 +19,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-picker.css': '91cc1d4e8986' };
+    const CSS_REV = { 'ov-picker.css': '9cc9f668b336' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -48,6 +48,18 @@
     const phone = () => (root.matchMedia ? root.matchMedia('(max-width: 640px), (pointer: coarse) and (max-width: 900px)').matches : root.innerWidth <= 640);
     const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
     let current = null;
+    const TOP_LAYER = typeof root.HTMLElement === 'function' && typeof root.HTMLElement.prototype.showPopover === 'function';
+    /** Put a veil/sheet/popover in the browser's top layer (nothing can cover its buttons); no support keeps z-index. */
+    function topLayer(node, open) {
+        if (!TOP_LAYER || !node) return;
+        if (open) {
+            if (!node.hasAttribute('popover')) node.setAttribute('popover', 'manual');
+            try { if (!node.matches(':popover-open')) node.showPopover(); } catch { node.removeAttribute('popover'); }
+        } else if (node.hasAttribute('popover')) {
+            try { if (node.matches(':popover-open')) node.hidePopover(); } catch { /* closed */ }
+            node.removeAttribute('popover');
+        }
+    }
 
     function open(opts = {}) {
         if (current) current.close();
@@ -250,6 +262,7 @@
             box.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${below ? '0' : '100%'}`;
         };
         doc.body.append(veil, box);
+        topLayer(veil, true); topLayer(box, true);
         if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
         place();
         requestAnimationFrame(() => { veil.classList.add('is-in'); box.classList.add('is-in'); });
@@ -293,6 +306,7 @@
         root.addEventListener('resize', onResize);
         function close(picked) {
             if (closed) return; closed = true;
+            topLayer(veil, false); topLayer(box, false);
             // Inert from the first instant (04:28): the 260 ms exit animation must not
             // leave a clickable stale row behind -- picks are rejected once closed.
             box.setAttribute('inert', ''); veil.setAttribute('inert', ''); box.style.pointerEvents = 'none'; veil.style.pointerEvents = 'none';

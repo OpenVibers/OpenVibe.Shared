@@ -934,12 +934,10 @@
         // A press on the bar while it is hidden or still fading in only shows it: that one press does nothing, from its
         // pointerdown through its release or cancel and the click it makes, however long it is held (the bar captures it).
         // Any other press works as soon as the bar is shown, and the keyboard always does (a click with detail 0).
-        // still fading in: as long as the bar's own fade (0.2 s; none with motion Off), read from its style, never a fixed time
-        const fadeMs = () => {
-            const d = getComputedStyle(bar).transitionDuration || '0s';
-            return Math.max(0, ...d.split(',').map((v) => (parseFloat(v) || 0) * (/ms$/.test(v.trim()) ? 1 : 1000)));
-        };
-        const settling = () => root.classList.contains('is-idle') || performance.now() - shownAt < fadeMs();
+        // not fully shown yet: hidden, or the bar's own opacity short of 1 (fading in, or a fade-out being reversed, which
+        // is back to full in a few frames): what the person can see, never a time since it was asked to show (the review
+        // of #963, round 3: a timer still swallowed a Play press on a bar that was already whole again)
+        const settling = () => root.classList.contains('is-idle') || !(parseFloat(getComputedStyle(bar).opacity) > 0.98);
         // held: the rejected pointer, until it lifts; ownClick: that pointer's own click, right after its release. A new
         // press clears both, so a release that made no click leaves nothing behind (the review of #963, round 2).
         let heldPointer = null, ownClick = null;

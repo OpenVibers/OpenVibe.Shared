@@ -100,6 +100,11 @@ const FRAME_CRITICAL_CSS = [
     ':where(#navbar-mount){min-height:52px}',
     '.openvibe-navbar[data-ov-server-nav]{overflow-x:auto;overflow-y:hidden;scroll-padding-inline:16px;white-space:nowrap}',
     ':where([data-ov-server-nav] a){flex:0 1 auto;max-width:100%;min-width:44px;min-height:44px;align-content:center;overflow:hidden;text-overflow:ellipsis;color:inherit;text-decoration:none}',
+    // Give focus one layout to reveal a clipped link, then release the snap target for touch scrolling.
+    '@keyframes ov-server-nav-reveal{from{scroll-snap-align:center}to{scroll-snap-align:none}}',
+    '@media(max-width:640px){.openvibe-navbar[data-ov-server-nav]{scroll-snap-type:inline mandatory}'
+        + ':where([data-ov-server-nav] a){flex:none;max-width:60%;white-space:normal;overflow-wrap:anywhere}'
+        + ':where([data-ov-server-nav] a:focus-visible){animation:ov-server-nav-reveal 120ms step-end both}}',
     ':where([data-ov-server-nav] a:focus-visible){outline-offset:-2px}',
     ':where(.ovnav-skip){position:fixed;top:0;left:0;z-index:10001}',
     ':where(.ovnav-skip:not(:focus-visible)){opacity:0;pointer-events:none}',
