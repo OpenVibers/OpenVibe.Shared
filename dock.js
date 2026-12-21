@@ -333,7 +333,7 @@
             b.setAttribute('aria-label', `Global, ${text} new`);
         });
     }
-    const chats = { panel: null, list: null, open: null, msgs: [], last: 0, timer: 0, edits: null, unread: 0, unreadT: 0, busy: false, draft: null, vibeSummary: null, filter: '' };
+    const chats = { panel: null, list: null, open: null, msgs: [], last: 0, timer: 0, edits: null, unread: 0, unreadT: 0, busy: false, draft: null, vibeSummary: null, filter: '', ackPending: [] };
     const chatBase = () => String(o.chatBase || 'https://openvibe.chat').replace(/\/+$/, '');
     const me = () => String(o.me || '');
     const scopes = () => Array.isArray(o.scopes) ? o.scopes : null;
@@ -1381,7 +1381,7 @@
         clearTimeout(chats.timer);
         if (chats.edits) { chats.edits.stop(); chats.edits = null; }
         const panel = chats.panel; if (!panel) return;
-        chats.open = String(id); chats.msgs = []; chats.last = 0;
+        chats.open = String(id); chats.msgs = []; chats.last = 0; chats.ackPending = [];
         const draft = chats.draft && canWriteChat() ? chats.draft.text : '';
         chats.draft = null;
         if (remember) save({ chat: chats.open });
@@ -1498,7 +1498,7 @@
                     await chatCall(`/api/dm/conversations/${encodeURIComponent(chats.open)}/messages`, { method: 'POST', body: JSON.stringify({ message: text, ...(ids.length ? { attachments: ids } : {}) }) });
                     box.value = ''; fit();
                     sent.splice(0).forEach((x) => x.chip.remove()); paintPending();
-                    await pull(list, scroll);
+                    await pull(list, scroll, false, id);
                 } catch (x) {
                     err.textContent = x.status === 429 ? 'Slow down a little, then send it again.' : x.status === 403 ? 'You can’t send messages in this conversation.' : 'That did not send. Try again.';
                     err.hidden = false;
@@ -1509,15 +1509,19 @@
         }
         list.append(h('li', 'ovdk-wait', null));
         list.firstChild.innerHTML = '<span></span>';
-        await pull(list, scroll, true);
+        await pull(list, scroll, true, id);
         load('dock-chat-edits.js', () => !!root.OpenVibeDockChatEdits).then((ok) => { if (ok && chats.open === String(id)) chats.edits = root.OpenVibeDockChatEdits({ id: String(id), apply: (m) => applyEdit(list, m), tokenOf, chatBase, active: () => chats.open === String(id) && panelActive('chats') }); });
         if (canWriteChat() && !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) setTimeout(() => { try { box.focus({ preventScroll: true }); if (draft) box.setSelectionRange(box.value.length, box.value.length); } catch { /* */ } }, 0);
         // §Z.3: every name in the room (the title and the messages) wears its effect, hat and badge.
         wearNames(panel);
     }
     /** New messages of the open thread (all of them the first time), drawn in place; read once shown. */
-    async function pull(list, scroll, first) {
-        const id = chats.open;
+    async function pull(list, scroll, first, threadId) {
+        // Bound to the thread this pull was started for: a delayed send (or a poll timer)
+        // from a thread the person has left must never fetch, render or ack for the thread
+        // now open — its messages were never shown in this pull's list.
+        const id = threadId != null ? String(threadId) : chats.open;
+        if (id !== chats.open) return;
         let got = [];
         try { got = (await chatCall(`/api/dm/conversations/${encodeURIComponent(id)}/messages?limit=50${chats.last ? `&after=${chats.last}` : ''}`)).messages || []; } catch (e) {
             if (first && panelActive('chats')) { list.textContent = ''; list.append(h('li', 'ovdk-none', e.status === 403 ? 'This conversation is not yours.' : 'The messages did not load. Try again.')); }
@@ -1539,10 +1543,19 @@
         if (first && !chats.msgs.length) list.append(h('li', 'ovdk-none', 'No messages yet. Say hello.'));
         if (first || atEnd) scroll.scrollTop = scroll.scrollHeight;
         // Acknowledge only what this pull rendered: a bare mark-all here cleared messages that arrived
-        // after the fetched page and were never rendered (Chat#984 review round 3).
-        if (got.length || first) chatCall(`/api/dm/conversations/${encodeURIComponent(id)}/read`, { method: 'POST', body: JSON.stringify({ message_ids: got.map((m) => Number(m.id)).filter((n) => Number.isSafeInteger(n) && n > 0) }) }).then(readUnread).catch(() => { /* */ });
+        // after the fetched page and were never rendered (Chat#984 review round 3). Rendered ids stay
+        // pending until the ack is accepted — a failed ack (503) retries on the next pull instead of
+        // dropping ids the cursor on the server never saw.
+        for (const m of got) { const n = Number(m.id); if (Number.isSafeInteger(n) && n > 0 && !chats.ackPending.includes(n)) chats.ackPending.push(n); }
+        if (chats.ackPending.length || first) {
+            const ids = chats.ackPending.slice();
+            chatCall(`/api/dm/conversations/${encodeURIComponent(id)}/read`, { method: 'POST', body: JSON.stringify({ message_ids: ids }) }).then(() => {
+                if (chats.open === id) chats.ackPending = chats.ackPending.filter((n) => !ids.includes(n));
+                readUnread();
+            }).catch(() => { /* kept in ackPending: the next pull retries */ });
+        }
         clearTimeout(chats.timer);
-        if (panelActive('chats') && chats.open === id) chats.timer = setTimeout(() => pull(list, scroll), 5000);
+        if (panelActive('chats') && chats.open === id) chats.timer = setTimeout(() => pull(list, scroll, false, id), 5000);
     }
 
     // ── Vibe (plan L48 V2): the person's Vibe, in dock-vibe.js, loaded the first time the tab opens (the Dock is on
