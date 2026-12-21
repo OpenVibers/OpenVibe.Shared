@@ -9,8 +9,6 @@
 .ovs-fly-part > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .ovs-fly-part--count { width: auto !important; height: auto !important; }
 .ovs-fly-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #ef4444; color: #fff; font: 800 11px/1 system-ui, sans-serif; }
-.ovs-panel[popover] { right: auto; bottom: auto; height: auto; margin: 0; padding: 0; color: inherit; }
-.ovs-panel[popover]::backdrop { background: transparent; }
 .ovs-panel { position: absolute; left: 50%; top: 8vh; width: min(720px, calc(100vw - 32px)); max-height: 80vh; transform: translateX(-50%); display: flex; flex-direction: column; border-radius: 18px; border: 1px solid var(--border, rgba(255,255,255,.12)); background: var(--bg-secondary, #121826); box-shadow: 0 30px 80px rgba(0,0,0,.55); overflow: hidden; }
 .ovs-bar { display: flex; align-items: center; gap: 10px; margin: 10px 10px 6px; padding: 0 6px 0 14px; border-radius: calc(var(--ov-radius-2, 14px) + 2px); background: var(--bg-primary, rgba(0,0,0,.25)); box-shadow: inset 0 0 0 1px var(--border, rgba(255,255,255,.12)); transition: box-shadow .2s, background .2s; }
 /* 12-16: the pill is the field's focus ring, so it must read as one: a solid 2 px accent edge (WCAG 2.2's focus

@@ -94,10 +94,11 @@
             el.removeAttribute('popover');
         }
     }
-    function sheet({ el, opener, header, body, close, deferRelease = false }) {
+    function sheet({ el, opener, header, body, close, deferRelease = false, promote = true }) {
         if (!el) return null;
         let active = false, start = null;
         const nativeDialog = typeof HTMLDialogElement !== 'undefined' && el instanceof HTMLDialogElement;
+        const inTopLayer = promote && !nativeDialog;
         const scroll = body || el;
         const oldOverscroll = scroll.style.overscrollBehavior;
         scroll.style.overscrollBehavior = 'contain';
@@ -107,7 +108,7 @@
         const release = () => {
             if (!active) return;
             active = false; sheets.delete(api); el.style.translate = '';
-            if (!nativeDialog) topLayer(el, false);
+            if (inTopLayer) topLayer(el, false);
             unlock();
             if (opener && opener.isConnected) try { opener.focus({ preventScroll: true }); } catch (_) { /* */ }
         };
@@ -126,7 +127,7 @@
         };
         if (head) { head.addEventListener('pointerdown', onDown); head.addEventListener('pointermove', onMove); head.addEventListener('pointerup', onUp); head.addEventListener('pointercancel', onUp); }
         if (el instanceof HTMLDialogElement) el.addEventListener('close', release);
-        const api = { el, open() { if (active) return; active = true; sheets.add(api); lock(); if (!nativeDialog) { el.setAttribute('data-ov-sheet-top', ''); topLayer(el, true); } }, close: release, dismiss,
+        const api = { el, open() { if (active) return; active = true; sheets.add(api); lock(); if (inTopLayer) { el.setAttribute('data-ov-sheet-top', ''); topLayer(el, true); } }, close: release, dismiss,
             destroy() { release(); scroll.style.overscrollBehavior = oldOverscroll; if (head) { head.style.touchAction = oldTouch; head.removeEventListener('pointerdown', onDown); head.removeEventListener('pointermove', onMove); head.removeEventListener('pointerup', onUp); head.removeEventListener('pointercancel', onUp); } if (el instanceof HTMLDialogElement) el.removeEventListener('close', release); } };
         return api;
     }

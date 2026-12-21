@@ -48,7 +48,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': '8dfad293f0aa' };
+    const CSS_REV = { 'search.css': '83388fb0dcaa' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -3071,7 +3071,7 @@
         }
         if (root.OVSurfaces) {
             surface = root.OVSurfaces.sheet({ el: el.querySelector('.ovs-panel'), opener: lastFocus,
-                header: el.querySelector('.ovs-bar'), body: listEl, close });
+                header: el.querySelector('.ovs-bar'), body: listEl, close, promote: false });
             surface.open();
         } else document.documentElement.style.overflow = 'hidden';
         input.placeholder = askHint();
