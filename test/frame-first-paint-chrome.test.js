@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { gzipSync } = require('node:zlib');
 const h = require('../browser-harness');
+const { BUILTIN_THEMES } = require('../builtin-themes');
 
 const root = process.env.OV_FIRST_PAINT_ROOT || path.join(__dirname, '..');
 const frame = require(path.join(root, 'frame'));
@@ -20,15 +21,25 @@ const links = [
     { label: 'Skills', href: '/skills' },
     { label: 'a'.repeat(64), href: '/references' },
 ];
+const chatLinks = [
+    { label: 'Vibe', href: '/vibe' },
+    { label: 'Global chat', href: '/' },
+    { label: 'Rooms', href: '/rooms' },
+    { label: 'Messages', href: '/messages' },
+    { label: 'Inbox', href: '/inbox' },
+    { label: 'Servers', href: '/servers' },
+    { label: 'Settings', href: '/settings' },
+];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function html(mode, gated) {
+function html(mode, gated, chat) {
     return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenVibe first paint</title><link rel="icon" href="data:,">
 ${appIcon.CRITICAL}
 ${mode === 'no-preload' ? '' : frame.preloadTags?.() || ''}
 ${mode === 'warm' ? `<link id="ov-mark-css" rel="stylesheet" href="${serve.url('ov-mark.css')}">` : ''}
+${mode === 'no-script' || mode === 'no-boot' || mode === 'css-disabled' ? `<link rel="stylesheet" href="${serve.url('navbar.css')}"${mode === 'css-disabled' ? ' id="openvibe-navbar-styles" disabled' : ''}>` : ''}
 <style>
 body{margin:0;background:var(--bg-primary,#0a0f1c);color:var(--text-primary,#e6edf7);font:16px/1.5 system-ui}
 main{max-width:45rem;margin:2rem auto;padding-inline:1.25rem}
@@ -41,7 +52,7 @@ h1{margin:.75rem 0;font-size:2rem;line-height:1.15}
 <script src="/shared/ov-glyphs.js" defer></script>
 <script src="/shared/navbar.js" defer></script>
 </head><body>
-${frame.serverNav({ name: 'OpenVibe.Codes', service: 'codes', links })}
+${frame.serverNav(chat ? { name: 'OpenVibe.Chat', service: 'chat', links: chatLinks } : { name: 'OpenVibe.Codes', service: 'codes', links })}
 <main id="main">
 <div id="hero-mark" class="ov-mark" data-size="56" aria-hidden="true"></div>
 <h1>Build with OpenVibe</h1>
@@ -68,11 +79,11 @@ function serverForFixture(delay) {
     const held = new Map();
     const server = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://localhost');
-        if (['/', '/warm', '/film', '/start', '/broken', '/no-script', '/no-boot', '/no-preload'].includes(u.pathname)) {
+        if (['/', '/warm', '/film', '/start', '/broken', '/no-script', '/no-boot', '/no-preload', '/no-js', '/css-disabled'].includes(u.pathname)) {
             res.setHeader('content-type', 'text/html; charset=utf-8');
             const inline = u.pathname === '/no-boot' ? '' : " 'unsafe-inline'";
             res.setHeader('content-security-policy', "default-src 'self'; script-src 'self'" + inline + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
-            return res.end(u.pathname === '/start' ? '<!doctype html><h1>Get started locally</h1>' : html(u.pathname.slice(1), u.searchParams.has('gate')));
+            return res.end(u.pathname === '/start' ? '<!doctype html><h1>Get started locally</h1>' : html(u.pathname.slice(1), u.searchParams.has('gate'), u.searchParams.has('chat')));
         }
         const m = /^\/shared\/([a-z0-9.-]+\.(css|js|woff2))$/.exec(u.pathname);
         if (!m || !fs.existsSync(path.join(root, m[1]))) {
@@ -160,6 +171,68 @@ function contrast(foreground, background) {
     return (high + 0.05) / (low + 0.05);
 }
 
+async function checkFallback(browser, base, hold, mode, { id, variables }) {
+    const label = id + ' ' + mode;
+    const gate = mode === 'no-preload' ? mode + '-' + id : '';
+    const release = gate ? hold(gate) : () => {};
+    const context = await browser.newContext();
+    const page = await h.openPage(browser, context, { width: 390, height: 844, js: mode !== 'no-js' });
+    try {
+        await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}&chat=1${gate ? '&gate=' + gate : ''}` });
+        if (gate) {
+            await until(page, 'typeof window.startFixtureNavbar === "function" && typeof OpenVibeNavbar !== "undefined"');
+            await page.evaluate('window.startFixtureNavbar(); true');
+        }
+        await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete" && performance.now() >= 1200');
+        await page.evaluate(`(() => {
+            for (const [name, value] of Object.entries(${JSON.stringify(variables)})) {
+                document.documentElement.style.setProperty(name, value);
+            }
+        })()`);
+        assert.ok(await page.evaluate(`(() => {
+            const nav = document.querySelector('[data-ov-server-nav]');
+            return nav.scrollWidth > nav.clientWidth;
+        })()`), label + ': Chat links overflow the phone bar');
+        await page.evaluate(`document.querySelector('[data-ov-server-nav] a').focus()`);
+        for (const { href } of chatLinks) {
+            const key = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
+            await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+            await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+            const link = await page.evaluate(`(() => {
+                const nav = document.querySelector('[data-ov-server-nav]');
+                const focused = document.activeElement;
+                const area = nav.getBoundingClientRect();
+                const rect = focused.getBoundingClientRect();
+                return { href: focused.getAttribute('href'), width: rect.width, height: rect.height,
+                    visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left) };
+            })()`);
+            assert.equal(link.href, href, label + ': Tab reaches ' + href);
+            assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
+                label + ': focused ' + href + ' is fully visible ' + JSON.stringify(link));
+        }
+        await page.evaluate(`(() => {
+            document.activeElement.blur();
+            document.querySelector('[data-ov-server-nav]').scrollLeft = 0;
+        })()`);
+        await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+        const y = await page.evaluate(`document.querySelector('[data-ov-server-nav]').getBoundingClientRect().top + 24`);
+        await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 330, y }] });
+        for (const x of [304, 270, 232, 190, 144, 94]) {
+            await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+        }
+        await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await h.eventually(async () => {
+            assert.ok(await page.evaluate(`document.querySelector('[data-ov-server-nav]').scrollLeft > 0`), label + ': touch can scroll the row');
+        });
+    } catch (error) {
+        throw new Error(label + ': ' + error.message, { cause: error });
+    } finally {
+        release();
+        await page.close();
+        await context.dispose();
+    }
+}
+
 async function run() {
     if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         console.log('frame-first-paint-chrome: skipped (no Chrome; set CHROME_BIN)');
@@ -171,6 +244,12 @@ async function run() {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-frame-first-paint-'));
     const browser = await h.launch({ tmpDir });
     try {
+        for (const theme of BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id))) {
+            for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled']) {
+                await checkFallback(browser, base, hold, mode, theme);
+            }
+        }
+
         for (const width of [390, 1280]) {
             for (const theme of ['paper', 'vibe']) {
                 const label = `${width}px ${theme}`;
@@ -255,32 +334,6 @@ async function run() {
         await warm.send('Page.navigate', { url: base + '/warm' });
         await until(warm, 'document.querySelector("#hero-mark[data-ovm-intro]")');
         await warm.close();
-
-        for (const theme of ['paper', 'vibe']) {
-            for (const mode of ['broken', 'no-script', 'no-boot', 'no-preload']) {
-                const gate = mode === 'no-preload' ? mode + '-' + theme : '';
-                const release = gate ? hold(gate) : () => {};
-                const fallback = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
-                await fallback.send('Page.navigate', { url: base + '/' + mode + '?ov-try=' + theme + (gate ? '&gate=' + gate : '') });
-                if (gate) {
-                    await until(fallback, 'typeof window.startFixtureNavbar === "function" && typeof OpenVibeNavbar !== "undefined"');
-                    await fallback.evaluate('window.startFixtureNavbar(); true');
-                }
-                await until(fallback, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'performance.now() >= 1200');
-                const visibleLinks = await fallback.evaluate(`(() => {
-                    const nav = document.querySelector('[data-ov-server-nav]');
-                    if (!nav) return [];
-                    return [...nav.querySelectorAll('[data-ov-nav-link]')].filter(link => {
-                        link.focus();
-                        const { left, right, height } = link.getBoundingClientRect();
-                        return document.activeElement === link && left >= 0 && right <= innerWidth + 1 && height >= 44;
-                    }).map(link => link.getAttribute('href'));
-                })()`);
-                assert.deepEqual(visibleLinks, links.map(link => link.href), theme + ' ' + mode + ': phone links are reachable');
-                release();
-                await fallback.close();
-            }
-        }
 
         // Keep server links usable on mobile when no script can ever replace them.
         const noJs = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844, js: false });
