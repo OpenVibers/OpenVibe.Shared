@@ -12,12 +12,14 @@ const modules = fs.readdirSync(ROOT).filter((f) => f.endsWith('.js'))
 const targets = new Set(Object.values(pkg.exports).map((t) => t.replace(/^\.\//, '')));
 // The terms browser asset is a private factory in Node; its separate server adapter is the public subpath.
 // The browser analytics collector is a standalone /shared script whose transport is configured by the site.
-// The Chrome watchdog ships as a relative implementation dependency, not a public subpath.
-const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js', 'ov-analytics.js', 'browser-process.js'];
+// The Chrome watchdog and the agent-layer/limits coordination module are private implementation dependencies.
+const privateModules = ['config-core.js', 'analytics/core.js', 'ov-terms.js', 'ov-analytics.js', 'browser-process.js', 'agent-routing.js'];
 for (const f of modules) if (!privateModules.includes(f)) assert.ok(targets.has(f), `${f} is exported`);
 assert.ok(!targets.has('ov-terms.js'), 'the browser factory is not a public Node export');
 assert.ok(!targets.has('ov-analytics.js'), 'the browser collector is served from /shared, not a Node subpath');
 assert.ok(!targets.has('browser-process.js'), 'the Chrome watchdog is not a public Node export');
+assert.ok(!targets.has('agent-routing.js'), 'agent routing is not a public Node export');
+assert.equal(typeof require('openvibe-shared/agent-limits').createAgentLimits, 'function');
 assert.strictEqual(require.resolve('openvibe-shared/ov-terms'), path.join(ROOT, 'ov-terms-server.js'));
 const terms = require('openvibe-shared/ov-terms');
 const exampleMatcher = terms.compile([{ id: 'fixture', label: 'Example Term', url: '/docs/example' }]);

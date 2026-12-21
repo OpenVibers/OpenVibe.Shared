@@ -849,10 +849,21 @@
                     const a = option('a', k === 0 ? 'ovs-live is-count' : 'ovs-live', it);
                     if (k === 0) { const dot = document.createElement('span'); dot.className = 'ovs-livedot'; a.appendChild(dot); }
                     const t = document.createElement('span'); t.className = 'ovs-livename'; t.textContent = it.title; a.appendChild(t);
-                    if (it.meta) { const m = document.createElement('small');
-                        if (it.watching) { const g = document.createElement('span'); g.className = 'ov-icon'; g.setAttribute('data-icon', 'watch'); g.setAttribute('data-size', '20'); g.setAttribute('data-fx', 'none'); g.setAttribute('aria-hidden', 'true'); m.appendChild(g); }
-                        m.appendChild(document.createTextNode(it.meta)); a.appendChild(m);
-                        if (it.watching) a.setAttribute('aria-label', `${it.title}, ${it.watching} watching`); }
+                    if (it.meta) {
+                        const m = document.createElement('small');
+                        if (it.watching != null) {
+                            const g = document.createElement('span');
+                            g.className = 'ov-icon';
+                            g.setAttribute('data-icon', 'watch');
+                            g.setAttribute('data-size', '20');
+                            g.setAttribute('data-fx', 'none');
+                            g.setAttribute('aria-hidden', 'true');
+                            m.appendChild(g);
+                        }
+                        if (k === 0) a.setAttribute('aria-label', it.title + ', ' + (it.watching == null ? it.meta : it.watching + ' watching'));
+                        m.appendChild(document.createTextNode(it.meta));
+                        a.appendChild(m);
+                    }
                     box.appendChild(a); return;
                 }
                 const a = option('a', 'ovs-tile', it);
@@ -1094,12 +1105,21 @@
         } catch { /* the device copy stands */ }
     }
     /** Network's live line (GET /api/frame/pulse, kept 30 s): how many are live now, and who when the Frame sends it. */
+    let pulseInflight = null;
+    const pulseLiveCount = (p) => p && Array.isArray(p.live) && Number.isSafeInteger(p.live_now) && p.live_now > 0 ? p.live_now : 0;
     function loadPulse() {
         try { const c = JSON.parse(sessionStorage.getItem('ov_pulse') || 'null'); if (c && Date.now() - c.at < 30000) { pulseData = c.data; return Promise.resolve(c.data); } } catch { /* */ }
-        return fetch('https://openvibe.network/api/frame/pulse', { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-            if (d) { pulseData = d; try { sessionStorage.setItem('ov_pulse', JSON.stringify({ at: Date.now(), data: d })); } catch { /* */ } }
-            return d;
-        }).catch(() => null);
+        if (pulseInflight) return pulseInflight;
+        pulseInflight = fetch('https://openvibe.network/api/frame/pulse', { credentials: 'omit' })
+            .then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => {
+                pulseData = d;
+                try {
+                    if (d) sessionStorage.setItem('ov_pulse', JSON.stringify({ at: Date.now(), data: d }));
+                    else sessionStorage.removeItem('ov_pulse');
+                } catch { /* */ }
+                return d;
+            }).finally(() => { pulseInflight = null; });
+        return pulseInflight;
     }
     /** What shipped lately, every site (Network's GET /api/v1/changelog, the feed OpenVibe.Blog keeps; kept 5 minutes):
      *  the newest real change per site, library bumps left out (the same rule as shipped.js). */
@@ -2010,7 +2030,7 @@
         tabsEl.setAttribute('role', 'tablist');
         tabsEl.setAttribute('aria-label', 'Menu');
         tabsEl.textContent = '';
-        const live = pulseData && Number(pulseData.live_now) > 0;
+        const live = pulseLiveCount(pulseData) > 0;
         const fresh = tab === 'feed' ? 0 : feedNew();
         try { localStorage.setItem(FEED_COUNT, String(fresh)); } catch { /* */ }
         paintFeedDot(fresh);
@@ -2191,10 +2211,21 @@
     /** Who is live (Network's pulse), as the live bar: the count, then the live channels when Network names them. */
     function liveGroup() {
         const p = pulseData;
-        const liveNow = p && Number(p.live_now) > 0 ? Number(p.live_now) : 0;
+        const liveNow = pulseLiveCount(p);
         if (!liveNow) return null;
-        const chans = Array.isArray(p.live) ? p.live.slice(0, 8).map((c) => ({ title: String(c.name || ''), meta: c.viewers ? `${c.viewers} watching` : 'Live', url: safeUrl(c.url), site: 'live', kind: 'live' })).filter((x) => x.url && x.title) : [];
-        return { title: '', as: 'livebar', section: 'live', items: [{ title: `${liveNow} Live`, meta: p.watching ? String(p.watching) : 'Watch on Live', watching: p.watching ? Number(p.watching) : 0, url: 'https://openvibe.live/', site: 'live', kind: 'live' }, ...chans] };
+        const completeCount = (n, complete) => complete === true && Number.isSafeInteger(n) && n >= 0 ? n : null;
+        // Older Network responses report a subtotal as an ordinary number. Only an explicitly complete count can
+        // distinguish nobody watching from Live not having numbers for all its destinations.
+        const watching = completeCount(p.watching, p.watching_complete);
+        const chans = p.live.slice(0, 8).filter(Boolean).map((c) => {
+            const viewers = completeCount(c.viewers, Object.hasOwn(c, 'viewers_complete') ? c.viewers_complete : p.watching_complete);
+            return { title: String(c.name || ''), meta: viewers > 0 ? `${viewers} watching` : 'Live', url: safeUrl(c.url), site: 'live', kind: 'live' };
+        }).filter((x) => x.url && x.title);
+        const summary = {
+            title: `${liveNow} Live`, meta: watching === null ? 'Watch on Live' : String(watching),
+            watching, url: 'https://openvibe.live/', site: 'live', kind: 'live'
+        };
+        return { title: '', as: 'livebar', section: 'live', items: [summary, ...chans] };
     }
 
     /**
@@ -3078,7 +3109,8 @@
         mine = null;
         loadHistory().then((h) => { if (h && el.classList.contains('is-open')) { mine = h; paintGhost(); historyArrived(); } });
         if (!catalog) loadCatalog().then((c) => { if (c) { catalog = c; if (el.classList.contains('is-open')) render(input.value); } });
-        loadPulse().then((d) => { if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
+        const beforePulse = pulseData;
+        loadPulse().then((d) => { if (d !== beforePulse && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
         loadChanges().then((d) => { if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
         if (opts.door) showDoor(opts.door);
         const jump = opts.tab === 'tools' || opts.tab === 'sites' ? opts.tab : '';
