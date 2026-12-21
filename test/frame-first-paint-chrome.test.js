@@ -204,9 +204,11 @@ async function checkFallback(browser, base, hold, mode, { id, variables }) {
                 const area = nav.getBoundingClientRect();
                 const rect = focused.getBoundingClientRect();
                 return { href: focused.getAttribute('href'), width: rect.width, height: rect.height,
+                    labelOverflow: focused.scrollWidth - focused.clientWidth,
                     visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left) };
             })()`);
             assert.equal(link.href, href, label + ': Tab reaches ' + href);
+            assert.equal(link.labelOverflow, 0, label + ': ' + href + ' shows its complete label');
             assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
                 label + ': focused ' + href + ' is fully visible ' + JSON.stringify(link));
         }
@@ -340,11 +342,19 @@ async function run() {
         await noJs.goto(base, { maxMs: 12000 });
         const fallback = await noJs.evaluate(`(() => {
             const a = document.querySelector('[data-ov-nav-link][href="/start"]');
+            const long = document.querySelector('[data-ov-nav-link][href="/references"]');
+            const nav = document.querySelector('[data-ov-server-nav]');
+            nav.scrollLeft = nav.scrollWidth;
             return { height: a.getBoundingClientRect().height, width: a.getBoundingClientRect().width,
-                overflow: document.documentElement.scrollWidth - innerWidth, href: a.href };
+                overflow: document.documentElement.scrollWidth - innerWidth, href: a.href,
+                longLabelOverflow: long.scrollWidth - long.clientWidth,
+                longLabelEnd: long.getBoundingClientRect().right,
+                scrollerEnd: nav.getBoundingClientRect().right };
         })()`);
         assert.ok(fallback.width >= 44 && fallback.height >= 44, 'no-JS phone: SSR navigation stays usable');
         assert.equal(fallback.overflow, 0);
+        assert.equal(fallback.longLabelOverflow, 0, 'an unbroken 64-character label does not truncate');
+        assert.ok(fallback.longLabelEnd <= fallback.scrollerEnd, 'scrolling reaches the end of the long label');
         await noJs.goto(fallback.href);
         assert.equal(await noJs.evaluate('document.querySelector("h1").textContent'), 'Get started locally');
         await noJs.close();
