@@ -415,16 +415,24 @@
         for (const d of declared.values()) out.push(d);
         return out.filter(Boolean).slice(0, MAX_CARDS);
     }
+    // 12-21 (the review of #965): exactly one hand-off, the current one, or none once the cards are closed; any older
+    // ovo= in the link goes (a first touch that only opened a dropdown left one, and the next site opened a card as LIVE
+    // after the channel had ended); the destination's other fragments stay.
+    const withoutOvo = (hash) => String(hash || '').replace(/^#/, '').split('&').filter((part) => part && !/^ovo=/.test(part)).join('&');
     function handoffUrl(href) {
-        const list = travelling();
-        if (!list.length) return href;
         try {
             const u = new URL(href, root.location.href);
             if (u.origin === root.location.origin || u.protocol !== 'https:' || !FIRST_PARTY.test(u.hostname)) return href;
-            const data = b64(JSON.stringify(list));
-            if (data.length > 3000) return href;
-            const existing = u.hash.slice(1);
-            u.hash = existing ? `${existing}&ovo=${data}` : `ovo=${data}`;
+            const stale = /(?:^#|&)ovo=/.test(u.hash);
+            const list = travelling();
+            const data = list.length ? b64(JSON.stringify(list)) : '';
+            if (!data || data.length > 3000) {
+                if (!stale) return href;
+                u.hash = withoutOvo(u.hash);
+                return u.href.replace(/#$/, '');
+            }
+            const rest = withoutOvo(u.hash);
+            u.hash = rest ? `${rest}&ovo=${data}` : `ovo=${data}`;
             changed('handoff');
             return u.href;
         } catch { return href; }
@@ -436,8 +444,15 @@
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             const a = e.target && e.target.closest && e.target.closest('a[href]');
             if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
-            const next = handoffUrl(a.href);
-            if (next !== a.href) a.href = next;     // the browser follows the link as it was going to, with the cards
+            // the browser follows the link as it was going to, with the cards; the link itself gets its own address back
+            // right after, so a click that did not leave (a dropdown's first touch, a cancelled one) keeps no snapshot
+            const base = a.dataset.ovoBase || a.href;
+            const next = handoffUrl(base);
+            if (next !== a.href) {
+                a.dataset.ovoBase = base;
+                a.href = next;
+                setTimeout(() => { if (a.dataset.ovoBase) { a.href = a.dataset.ovoBase; delete a.dataset.ovoBase; } }, 0);
+            }
         }, true);
     }
     /** On arrival: open the cards a link carried here, then take the hash out of the address. */
