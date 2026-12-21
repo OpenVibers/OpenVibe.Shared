@@ -3,25 +3,32 @@
  * "Why so different"). OVFloat (ov-float.js) moves a box; this draws what is on it, the same for the live card
  * (overlay.js), the video that comes along (mini.js), Live's live mini player and the PiPs:
  *
- *   const ui = OVFloat.ui(box, { title, avatar, state, time, sound, chat, open, close });
+ *   const ui = OVFloatUI(box, { title, avatar, state, time, sound, chat, open, close });
  *     title    the channel or the video          avatar  its picture (optional)
  *     state    'live' | 'offline' | 'replay' | 'vod' | ''   (the chip: LIVE, OFFLINE, REPLAY, or `time` for a VOD)
  *     sound    { muted, onToggle() }              chat   { pressed, onToggle() }
  *     open     { href } (back to the full page)   close  { onClose() }
  *   ui.update({ title, avatar, state, time, muted, chatPressed }) · ui.show() · ui.hide() · ui.destroy()
  *
+ * Its own global (OVFloatUI), never OVFloat: ov-float.js sets that up itself, and a page that loaded this file first
+ * would have stopped the move engine from loading (the review of #966).
+ *
  * - One header (avatar, title, the state chip, close) and one row (sound, chat, open), always in that order, each a
- *   44 px target, the same glyphs and the same gradient on every site.
+ *   44 px target, the same glyphs and the same gradient on every site. A small card (under 260 x 140) puts the buttons in
+ *   one bottom row and keeps the chip; a tiny one (under 200 wide) keeps sound and close only. Targets stay 44 px.
+ * - It draws over the box without moving it: the box keeps its own position (fixed, docked, floating), and the layer
+ *   takes no presses itself, so the box's own resize grip and drag still work; only its buttons do.
  * - The state is what is shown: callers update it from the truth (an embed's state message, the video's own events),
  *   so a card never says LIVE over an offline picture.
- * - It fades like the players: shown on hover (a mouse) or a tap (touch, then 3 s), hidden while the picture plays.
- *   A press while it is hidden or still fading in only shows it: no button acts and the click that follows is dropped
- *   (the owner, 12-21: "you can accidentally tap … even tho you didn't even see the controls yet").
+ * - It fades like the players: shown on hover (a mouse), focus (the keyboard) or a tap (touch, then 3 s). A press on a
+ *   button while the controls are hidden or still fading in only shows them: that one press, through its release and
+ *   the click it makes, does nothing; the next press works, and the keyboard always does (the owner, 12-21: "you can
+ *   accidentally tap … even tho you didn't even see the controls yet").
  */
 (function (root) {
     'use strict';
     if (typeof document === 'undefined') return;
-    const CSS_REV = { 'ov-float-ui.css': '46985914f565' };
+    const CSS_REV = { 'ov-float-ui.css': 'd773d99b19a4' };
     const SELF = (document.currentScript && document.currentScript.src) || '';
     function styles() {
         if (document.getElementById('ov-float-ui-style')) return;
@@ -49,22 +56,25 @@
         const av = document.createElement('img'); av.className = 'ovfu-avatar'; av.alt = ''; av.decoding = 'async';
         const name = document.createElement('span'); name.className = 'ovfu-title';
         const chip = document.createElement('span'); chip.className = 'ovfu-chip';
-        const btn = (label, icon, fn, cls) => {
+        const btn = (label, icon, fn, key) => {
             const b = document.createElement('button');
-            b.type = 'button'; b.className = 'ovfu-btn' + (cls ? ' ' + cls : '');
+            b.type = 'button'; b.className = 'ovfu-btn';
+            b.dataset.ovfu = key;
             b.setAttribute('aria-label', label); b.title = label; b.innerHTML = icon;
             b.addEventListener('click', (e) => { e.stopPropagation(); fn(e); });
             return b;
         };
-        const x = o.close ? btn('Close', ICON.close, () => o.close.onClose && o.close.onClose(), 'ovfu-close') : null;
+        const x = o.close ? btn('Close', ICON.close, () => o.close.onClose && o.close.onClose(), 'close') : null;
         top.append(av, name, chip, ...(x ? [x] : []));
         const row = document.createElement('div'); row.className = 'ovfu-row';
-        let snd = null, cht = null;
-        if (o.sound) { snd = btn('Turn the sound on', ICON.muted, () => o.sound.onToggle && o.sound.onToggle()); snd.dataset.ovfu = 'sound'; row.append(snd); }
-        if (o.chat) { cht = btn('Chat', ICON.chat, () => o.chat.onToggle && o.chat.onToggle()); cht.dataset.ovfu = 'chat'; row.append(cht); }
-        if (o.open && o.open.href) { const a = btn('Open the full page', ICON.open, () => { root.location.href = o.open.href; }); a.dataset.ovfu = 'open'; row.append(a); }
+        const snd = o.sound ? btn('Turn the sound on', ICON.muted, () => o.sound.onToggle && o.sound.onToggle(), 'sound') : null;
+        const cht = o.chat ? btn('Chat', ICON.chat, () => o.chat.onToggle && o.chat.onToggle(), 'chat') : null;
+        const opn = o.open && o.open.href ? btn('Open the full page', ICON.open, () => { root.location.href = o.open.href; }, 'open') : null;
+        row.append(...[snd, cht, opn].filter(Boolean));
         el.append(top, row);
-        box.classList.add('has-ovfu');
+        // the box keeps its own positioning (fixed, docked, floating); a static one becomes the layer's containing block
+        const madeRelative = getComputedStyle(box).position === 'static';
+        if (madeRelative) box.style.position = 'relative';
         box.append(el);
 
         const st = { muted: o.sound ? o.sound.muted !== false : false, chatPressed: !!(o.chat && o.chat.pressed) };
@@ -85,33 +95,73 @@
         }
         paint();
 
-        // shown / hidden, and the press that only shows it
-        let shownAt = 0, hideT = 0, drop = 0, held = false;
+        // its size: a small card (under 260 x 140) puts the buttons in one bottom row and keeps as many 44 px ones as fit,
+        // dropping the least needed first (open, then chat, then sound; close stays)
+        const keep = [x, snd, cht, opn].filter(Boolean);
+        const size = () => {
+            const w = box.clientWidth, h = box.clientHeight;
+            const one = !!w && (w < 260 || (!!h && h < 140));
+            el.dataset.size = one ? 's' : '';
+            const fit = one ? Math.max(1, Math.floor((w - 30 + 4) / 48)) : keep.length;   // 44 px + 4 px gap; 4 + 26 px of padding
+            keep.forEach((b, i) => b.classList.toggle('is-dropped', i >= fit));
+        };
+        size();
+        const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
+        if (ro) ro.observe(box);
+
+        // shown / hidden
+        let shownAt = 0, hideT = 0;
         const visible = () => el.classList.contains('is-shown');
         function show(ms) {
             if (!visible()) { el.classList.add('is-shown'); shownAt = performance.now(); }
             clearTimeout(hideT);
-            if (ms !== Infinity) hideT = setTimeout(hide, ms || 3000);
+            if (ms !== Infinity) hideT = setTimeout(autoHide, ms || 3000);
         }
+        // the keyboard in the controls keeps them shown (a tap's focus does not: it would never hide again)
+        const keyed = () => { try { return !!el.querySelector(':focus-visible'); } catch { return el.matches(':focus-within'); } };
+        function autoHide() { clearTimeout(hideT); if (!keyed()) el.classList.remove('is-shown'); }
         function hide() { clearTimeout(hideT); el.classList.remove('is-shown'); }
         const settling = () => !visible() || performance.now() - shownAt < 300;
-        const guard = (e) => {
-            const now = performance.now();
-            if (held && /^(pointerup|pointercancel|touchend|mouseup)$/.test(e.type)) { held = false; drop = now + 350; return; }
-            if (/^(pointerdown|touchstart|mousedown)$/.test(e.type) && now > drop) {
-                if (settling()) { drop = Infinity; held = true; show(); } else show();
+
+        // A press while the controls are hidden or fading in shows them; if it is on a button, that one press does
+        // nothing, through its release (the box captures it) and the click it makes. Anything else goes through, so the
+        // box's own drag and grip still work, the next press works, and the keyboard (a click with detail 0) always does.
+        let held = null, dropClickUntil = 0;
+        const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+        const onDown = (e) => {
+            const onBtn = !!(e.target.closest && e.target.closest('.ovfu-btn'));
+            if (settling() && onBtn) {
+                held = e.pointerId;
+                if (box.setPointerCapture && e.pointerId != null) { try { box.setPointerCapture(e.pointerId); } catch { /* */ } }
+                show();
+                stop(e);
+                return;
             }
-            // the layer catches every press (a tap on hidden controls must not reach the picture or the embed under it); while a
-            // press only shows it, no button acts (a drag still reaches OVFloat on the box: only button presses are dropped)
-            if (now < drop && e.target.closest && e.target.closest('.ovfu-btn')) { e.preventDefault(); e.stopImmediatePropagation(); }
+            if (e.pointerType !== 'mouse' || !fine()) show();
         };
-        ['pointerdown', 'touchstart', 'mousedown', 'pointerup', 'pointercancel', 'touchend', 'mouseup', 'click']
-            .forEach((t) => box.addEventListener(t, guard, { capture: true, passive: false }));
+        const onUp = (e) => {
+            if (held === null || e.pointerId !== held) return;
+            held = null;
+            if (e.type === 'pointerup') dropClickUntil = performance.now() + 400;
+            stop(e);
+        };
+        const onClick = (e) => {
+            if (e.detail === 0 || performance.now() >= dropClickUntil) return;
+            dropClickUntil = 0;
+            stop(e);
+        };
         const enter = () => { if (fine()) show(Infinity); };
-        const leave = () => { if (fine()) hideT = setTimeout(hide, 600); };
+        const leave = () => { if (fine()) { clearTimeout(hideT); hideT = setTimeout(autoHide, 600); } };
+        const focusIn = () => { if (keyed()) show(Infinity); };
+        const focusOut = (e) => { if (!el.contains(e.relatedTarget)) { clearTimeout(hideT); hideT = setTimeout(autoHide, 1500); } };
+        box.addEventListener('pointerdown', onDown, true);
+        box.addEventListener('pointerup', onUp, true);
+        box.addEventListener('pointercancel', onUp, true);
+        box.addEventListener('click', onClick, true);
         box.addEventListener('mouseenter', enter);
         box.addEventListener('mouseleave', leave);
-        el.addEventListener('focusin', () => show(Infinity));
+        el.addEventListener('focusin', focusIn);
+        el.addEventListener('focusout', focusOut);
 
         return {
             el,
@@ -125,15 +175,18 @@
             show, hide,
             destroy() {
                 clearTimeout(hideT);
-                ['pointerdown', 'touchstart', 'mousedown', 'pointerup', 'pointercancel', 'touchend', 'mouseup', 'click']
-                    .forEach((t) => box.removeEventListener(t, guard, { capture: true }));
-                box.removeEventListener('mouseenter', enter); box.removeEventListener('mouseleave', leave);
-                box.classList.remove('has-ovfu');
+                if (ro) ro.disconnect();
+                box.removeEventListener('pointerdown', onDown, true);
+                box.removeEventListener('pointerup', onUp, true);
+                box.removeEventListener('pointercancel', onUp, true);
+                box.removeEventListener('click', onClick, true);
+                box.removeEventListener('mouseenter', enter);
+                box.removeEventListener('mouseleave', leave);
+                if (madeRelative) box.style.position = '';
                 el.remove();
             },
         };
     }
 
-    root.OVFloat = root.OVFloat || {};
-    root.OVFloat.ui = ui;
+    root.OVFloatUI = ui;
 })(typeof window !== 'undefined' ? window : globalThis);
