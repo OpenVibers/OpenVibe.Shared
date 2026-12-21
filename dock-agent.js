@@ -21,7 +21,7 @@
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
-    const CSS_REV = { 'dock-agent.css': '4aac9a93db9f' };
+    const CSS_REV = { 'dock-agent.css': '4bd70734253c' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -41,6 +41,11 @@
     const POLL_MS = 20000;
     const WIPE_POLL_MS = 1200;
     const WIPE_ID = /^wrq_[0-9a-f]{12}$/;
+    const WIPE_STREAM = /^ags_[0-9A-HJKMNP-TV-Z]{26}$/;
+    // Do not turn on before verified Live, Codes and Link receipt support is deployed.
+    // A partial API response, mount option or URL flag cannot activate this control.
+    const WIPE_ENABLED = false;
+    const wipeBooks = new Map();
     const streamId = (a) => String(a && a.id || '');
     const wipeId = (value) => typeof value === 'string' && WIPE_ID.test(value) ? value : null;
     const EMBED = /^https:\/\/openvibe\.live\/embed\/agent\/ags_[0-9A-HJKMNP-TV-Z]{26}\?vt=wvt_[A-Za-z0-9_-]+$/;
@@ -65,6 +70,56 @@
         return m < 1 ? 'under a minute' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
     };
 
+    function wipeBook(owner) {
+        if (!/^usr_[0-9A-HJKMNP-TV-Z]{26}$/.test(owner || '')) return null;
+        if (wipeBooks.has(owner)) return wipeBooks.get(owner);
+        const entries = new Map(), listeners = new Set();
+        const key = (stream) => 'ovda-wipe:v1:' + owner + ':' + stream;
+        const get = (stream) => {
+            if (!WIPE_STREAM.test(stream)) return null;
+            if (entries.has(stream)) return entries.get(stream);
+            let saved;
+            try { saved = JSON.parse(root.sessionStorage.getItem(key(stream))); } catch { return null; }
+            if (!saved || !['sending', 'accepted', 'unknown', 'legacy', 'refused', 'completed'].includes(saved.state)
+                    || !Number.isFinite(saved.deadline) || !Number.isFinite(saved.stallAt)) return null;
+            const receipt = wipeId(saved.receipt);
+            // A new document cannot know how the old document's in-flight request ended.
+            const state = saved.state === 'sending' || (!receipt && ['accepted', 'completed'].includes(saved.state)) ? 'unknown' : saved.state;
+            const a = { stream, receipt, state, deadline: saved.deadline, stallAt: saved.stallAt,
+                timedOut: saved.timedOut === true };
+            entries.set(stream, a);
+            return a;
+        };
+        function save(a) {
+            entries.set(a.stream, a);
+            let durable = false;
+            try {
+                root.sessionStorage.setItem(key(a.stream), JSON.stringify({
+                    receipt: a.receipt, state: a.state, deadline: a.deadline, stallAt: a.stallAt, timedOut: a.timedOut === true,
+                }));
+                durable = true;
+            } catch { /* only start if Back can retain evidence of the request */ }
+            for (const notify of listeners) notify();
+            return durable;
+        }
+        const book = { get, save, listen(fn) { listeners.add(fn); return () => listeners.delete(fn); } };
+        wipeBooks.set(owner, book);
+        return book;
+    }
+    const tracking = (a) => a && (a.state === 'sending' || a.state === 'accepted');
+    function messageOf(a) {
+        if (!a) return '';
+        const stalled = Date.now() >= a.stallAt;
+        switch (a.state) {
+        case 'sending': return stalled ? 'Still waiting for the wipe request to be accepted…' : 'Sending wipe request…';
+        case 'accepted': return stalled ? 'Wipe stalled — still waiting for the reset.' : 'Wipe requested — waiting for the reset.';
+        case 'completed': return 'Sandbox wiped.';
+        case 'legacy': return 'Wipe accepted, but this server cannot confirm it. Check the sandbox.';
+        case 'refused': return a.message || 'Wipe was rejected. No retry was sent.';
+        default: return a.timedOut ? 'Wipe not confirmed: timed out. Check the sandbox.' : 'Wipe outcome unknown. Check the sandbox.';
+        }
+    }
+
     function mount(container, opts = {}) {
         const d = container.ownerDocument || document;
         styles(d);
@@ -77,9 +132,10 @@
         let gone = false, timer = 0, busy = false, agent = null, frameUrl = null, lastFrame = '';
         // All reads and other controls share one ordered view. A Wipe POST is a receipt, not a view.
         let viewSent = 0, viewApplied = 0, viewRead = null;
-        let attempt = null;
-        const tracking = () => attempt && (attempt.state === 'sending' || attempt.state === 'accepted');
-        const clearWipeTimers = (a) => { clearTimeout(a.stallTimer); clearTimeout(a.timeoutTimer); };
+        const wipes = WIPE_ENABLED ? wipeBook(o.meSubject) : null;
+        const attempt = () => wipes?.get(streamId(agent));
+        const canWipe = () => !!wipes && WIPE_STREAM.test(streamId(agent)) && agent.state === 'live' && agent.mode === 'chatplays';
+        let wipeClock = 0;
         container.innerHTML = '';
         container.classList.add('ovda');
         const stage = h('div', 'ovda-stage');
@@ -136,13 +192,12 @@
             const has = !!agent;
             const focus = acts.contains(d.activeElement) ? d.activeElement : null;
             const focusedAction = focus && focus.getAttribute('data-act');
-            const a = attempt && attempt.noticeFor === streamId(agent) ? attempt : null;
-            const notice = a ? a.message : '';
+            const a = attempt();
+            const notice = messageOf(a);
             if (wipeStatus.textContent !== notice) wipeStatus.textContent = notice;
             container.classList.toggle('on', has || !!notice);
             // Hand off before removal; the browser may choose another button if a focused action disappears.
-            if (focusedAction === 'wipe' && (!has || agent.state !== 'live' || agent.mode !== 'chatplays'
-                    || focus.dataset.stream !== streamId(agent))) {
+            if (focusedAction === 'wipe' && (!canWipe() || focus.dataset.stream !== streamId(agent))) {
                 if (notice) wipeStatus.focus({ preventScroll: true });
                 else if (has) meta.focus({ preventScroll: true });
             }
@@ -208,7 +263,7 @@
             // parity; the Live matrix records it as the Dock's missing control until Codes#772 + this button).
             // Don't detach the focused Wipe button just to update its label or a neighboring control.
             const existingWipe = acts.querySelector('button[data-act="wipe"]');
-            const keepWipe = live && agent.mode === 'chatplays' && existingWipe && existingWipe.dataset.stream === streamId(agent)
+            const keepWipe = canWipe() && existingWipe && existingWipe.dataset.stream === streamId(agent)
                 ? existingWipe : null;
             for (const child of [...acts.children]) if (child !== keepWipe) child.remove();
             const beforeWipe = (b) => acts.insertBefore(b, keepWipe);
@@ -243,18 +298,19 @@
                 b.innerHTML = `${svg(G.stop)}End`;
                 beforeWipe(b);
             }
-            if (live && agent.mode === 'chatplays') {
+            if (canWipe()) {
                 const b = keepWipe || h('button', null);
                 b.type = 'button';
                 b.dataset.act = 'wipe';
                 b.dataset.stream = streamId(agent);
-                const waiting = a && a.stream === b.dataset.stream && tracking();
-                const complete = a && a.stream === b.dataset.stream && a.state === 'completed';
-                const retry = a && a.stream === b.dataset.stream && ['unknown', 'refused', 'legacy'].includes(a.state);
-                b.innerHTML = `${svg(G.wipe)}${waiting ? 'Wiping…' : complete ? 'Wiped' : retry ? 'Wipe retry' : 'Wipe'}`;
-                if (waiting || complete) b.setAttribute('aria-disabled', 'true'); // Keep the keyboard's place.
+                const waiting = tracking(a);
+                const complete = a?.state === 'completed';
+                const uncertain = a?.state === 'unknown' || a?.state === 'legacy';
+                const retry = a?.state === 'refused';
+                b.innerHTML = svg(G.wipe) + (waiting ? 'Wiping…' : complete ? 'Wiped' : uncertain ? 'Wipe unconfirmed' : retry ? 'Wipe retry' : 'Wipe');
+                if (waiting || complete || uncertain) b.setAttribute('aria-disabled', 'true'); // Keep the keyboard's place.
                 else b.removeAttribute('aria-disabled');
-                b.title = (waiting || complete || retry) ? a.message : 'Stop the chat-plays run now and reset its sandbox';
+                b.title = notice || 'Stop the chat-plays run now and reset its sandbox';
                 if (!keepWipe) acts.append(b);
             }
             // 4.154.0: Float puts the agent's screen in a floating card (overlay.js) that stays on screen as the person
@@ -284,23 +340,30 @@
             viewApplied = turn;
             agent = doc.agent && typeof doc.agent === 'object' ? doc.agent : null;
             reconcileWipe();
-            paint();
+            syncWipe();
         }
 
         function reconcileWipe() {
-            if (!attempt) return;
-            const stream = streamId(agent);
-            if (!tracking()) {
-                if (attempt.noticeFor !== stream) attempt = null;
+            const a = attempt();
+            if (a?.receipt && (tracking(a) || a.state === 'unknown')
+                    && wipeId(agent.wipe_request_id) === a.receipt && agent.wipe_requested_at === null
+                    && typeof agent.wiped_at === 'string' && Number.isFinite(Date.parse(agent.wiped_at))) {
+                finishWipe(a, 'completed');
+            }
+        }
+
+        function syncWipe() {
+            clearTimeout(wipeClock);
+            if (gone) return;
+            const a = attempt(), now = Date.now();
+            if (tracking(a) && now >= a.deadline) {
+                a.timedOut = true;
+                finishWipe(a, 'unknown');
                 return;
             }
-            if (stream === attempt.stream && attempt.receipt && wipeId(agent.wipe_request_id) === attempt.receipt
-                    && agent.wipe_requested_at === null && typeof agent.wiped_at === 'string'
-                    && Number.isFinite(Date.parse(agent.wiped_at))) {
-                finishWipe(attempt, 'completed', 'Sandbox wiped.');
-            } else if (stream !== attempt.stream || agent.state !== 'live' || agent.mode !== 'chatplays') {
-                finishWipe(attempt, 'changed', 'Wipe not confirmed: the stream changed.', stream);
-            }
+            paint();
+            if (tracking(a)) wipeClock = setTimeout(syncWipe, Math.max(0, Math.min(a.deadline, a.stallAt > now ? a.stallAt : Infinity) - now));
+            schedule();
         }
 
         async function refresh() {
@@ -315,7 +378,7 @@
                 updateView(await api('/api/v1/me/agent-view', { signal: read.signal }), turn);
             } catch {
                 // A temporary read failure is not a change of stream or proof that the reset failed.
-                if (!attempt) updateView({ agent: null }, turn);
+                if (!attempt()) updateView({ agent: null }, turn);
             } finally {
                 clearTimeout(budget);
                 viewRead = null;
@@ -325,7 +388,10 @@
         }
         function schedule() {
             clearTimeout(timer);
-            if (!gone && agent && agent.state !== 'ended') timer = setTimeout(refresh, tracking() ? WIPE_POLL_MS : POLL_MS);
+            const a = attempt();
+            if (!gone && agent && (agent.state !== 'ended' || tracking(a) || (a?.state === 'unknown' && a.receipt))) {
+                timer = setTimeout(refresh, tracking(a) ? WIPE_POLL_MS : POLL_MS);
+            }
         }
 
         async function control(what, btn, body = {}) {
@@ -346,63 +412,45 @@
             if (agent && agent.state !== 'ended') schedule();
         }
 
-        function finishWipe(a, state, message, noticeFor = a.stream) {
-            if (gone || a !== attempt || !tracking()) return;
-            clearWipeTimers(a);
-            Object.assign(a, { state, message, noticeFor });
-            paint();
-            schedule();
+        function finishWipe(a, state, message) {
+            if (wipes.get(a.stream) !== a || a.state === 'completed') return;
+            Object.assign(a, { state, message });
+            wipes.save(a);
         }
 
         async function wipe(btn) {
-            const stream = btn && btn.dataset.stream;
-            // Never retarget or auto-retry a destructive POST. Only a press on the current control can send it.
-            if (gone || !btn || !acts.contains(btn) || tracking() || btn.getAttribute('aria-disabled') === 'true'
-                    || !stream || streamId(agent) !== stream || agent.state !== 'live' || agent.mode !== 'chatplays') return;
+            const stream = btn?.dataset.stream;
+            const prior = attempt();
+            // A stream can be retried only after a definite refusal; never retarget or retry an ambiguous request.
+            if (gone || !canWipe() || !btn || !acts.contains(btn) || btn.getAttribute('aria-disabled') === 'true'
+                    || stream !== streamId(agent) || (prior && prior.state !== 'refused')) return;
             const confirmMs = Number(o.wipeConfirmMs) > 0 ? Number(o.wipeConfirmMs) : 20000;
             const stallMs = Number(o.wipeStallMs) > 0 ? Number(o.wipeStallMs) : 6000;
-            // Do not apply a GET/control snapshot already in flight when the person pressed Wipe.
-            viewApplied = ++viewSent;
-            const a = attempt = { stream, noticeFor: stream, state: 'sending', receipt: null, message: 'Sending wipe request…' };
-            a.stallTimer = setTimeout(() => {
-                if (gone || a !== attempt || !tracking()) return;
-                a.stalled = true;
-                a.message = a.receipt ? 'Wipe stalled — still waiting for the reset.' : 'Still waiting for the wipe request to be accepted…';
-                paint();
-            }, stallMs);
-            a.timeoutTimer = setTimeout(() => finishWipe(a, 'unknown',
-                'Wipe not confirmed: timed out. Check the sandbox before retrying.'), confirmMs);
-            paint();
-            schedule();
+            viewApplied = ++viewSent; // A GET or control already in flight isn't the outcome of this request.
+            const now = Date.now();
+            const a = { stream, state: 'sending', receipt: null, deadline: now + confirmMs, stallAt: now + stallMs };
+            if (!wipes.save(a)) {
+                finishWipe(a, 'refused', 'Wipe is unavailable because this page cannot keep its request status.');
+                return;
+            }
             try {
                 const doc = await api('/api/v1/me/agent-view/wipe', { method: 'POST', redirect: 'error', json: true, body: { stream_id: stream } });
-                if (gone || a !== attempt || !tracking()) return;
+                // The response belongs to the recorded request, not whatever panel or stream is visible now.
+                if (wipes.get(stream) !== a || a.state === 'completed') return;
                 const returnedStream = doc.stream_id == null ? streamId(doc.agent) : doc.stream_id;
-                if (returnedStream !== stream || doc.outcome === 'unknown') {
-                    return finishWipe(a, 'unknown', 'Wipe outcome unknown. Check the sandbox before retrying.');
-                }
+                if (returnedStream !== stream || doc.outcome === 'unknown') return finishWipe(a, 'unknown');
                 const receipt = doc.outcome === 'accepted' && wipeId(doc.wipe_request_id);
-                if (!receipt) {
-                    if (doc.wipe_request_id == null && (doc.outcome === 'accepted' || doc.outcome == null)) {
-                        return finishWipe(a, 'legacy', 'Wipe accepted, but this server cannot confirm it. Check the sandbox before retrying.');
-                    }
-                    return finishWipe(a, 'unknown', 'Wipe outcome unknown. Check the sandbox before retrying.');
-                }
+                if (!receipt) return finishWipe(a, doc.wipe_request_id == null && (doc.outcome === 'accepted' || doc.outcome == null) ? 'legacy' : 'unknown');
                 a.receipt = receipt;
-                a.state = 'accepted';
-                a.message = a.stalled ? 'Wipe stalled — still waiting for the reset.' : 'Wipe requested — waiting for the reset.';
-                // Only the latest applied GET may confirm, even if the POST also includes an agent snapshot.
-                reconcileWipe();
-                paint();
-                refresh();
+                if (a.state !== 'unknown') a.state = 'accepted';
+                wipes.save(a);
+                if (!gone) { reconcileWipe(); refresh(); }
             } catch (e) {
-                if (e && e.status === 404 && !direct && (!e.code || e.code === 'not found')) {
+                if (e?.status === 404 && !direct && (!e.code || e.code === 'not found')) {
                     finishWipe(a, 'refused', 'Wipe is not available through this site. No retry was sent.');
-                } else if (e && e.status >= 400 && e.status < 500 && e.status !== 408 && e.outcome !== 'unknown') {
-                    finishWipe(a, 'refused', `Wipe rejected: ${e.message}`);
-                } else {
-                    finishWipe(a, 'unknown', 'Wipe outcome unknown. Check the sandbox before retrying.');
-                }
+                } else if (e?.status >= 400 && e.status < 500 && e.status !== 408 && e.outcome !== 'unknown') {
+                    finishWipe(a, 'refused', 'Wipe rejected: ' + e.message);
+                } else finishWipe(a, 'unknown');
             }
         }
 
@@ -427,8 +475,9 @@
                 .catch(() => { btn.title = 'That did not work. Try again.'; });
         }
 
+        const unlisten = wipes?.listen(syncWipe);
         refresh();
-        return { refresh, destroy() { gone = true; clearTimeout(timer); if (viewRead) viewRead.abort(); if (attempt) clearWipeTimers(attempt); if (lastFrame) URL.revokeObjectURL(lastFrame); container.innerHTML = ''; container.classList.remove('ovda'); } };
+        return { refresh, destroy() { gone = true; unlisten?.(); clearTimeout(timer); clearTimeout(wipeClock); if (viewRead) viewRead.abort(); if (lastFrame) URL.revokeObjectURL(lastFrame); container.innerHTML = ''; container.classList.remove('ovda'); } };
     }
 
     root.OpenVibeDockAgent = { mount };

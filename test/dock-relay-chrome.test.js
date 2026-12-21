@@ -16,6 +16,7 @@ const http = require('http');
 const h = require('../browser-harness');
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
+    if (process.env.OV_REQUIRE_CHROME === '1') throw new Error('dock-relay-chrome requires Chromium');
     console.log('dock-relay-chrome: skipped (no Chrome; set CHROME_BIN)');
     process.exit(0);
 }
@@ -39,7 +40,7 @@ const ACTOR = { id: 'act_1', enabled: true, name: 'Juniper', status: 'resting', 
 const TIMELINE = { now: null, needs_you: [], entries: [], next_cursor: null, counts: {} };
 const calls = [];
 
-const page = (signedIn) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dock relay</title>
+const page = (signedIn, fixture) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dock relay</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <script>
 const query = new URLSearchParams(location.search);
@@ -50,12 +51,14 @@ if (query.has('theme')) {
 </script><script src="/theme-loader.js"></script></head>
 <body style="margin:0;background:var(--bg-primary,#111);color:var(--text-primary,#eee);font:14px system-ui">
 <div id="a"></div><button id="outside" type="button">Outside</button><div id="t"></div><div id="c"></div>
-<script src="/dock-agent.js"></script><script src="/dock-timeline.js"></script><script src="/dock-actor.js"></script>
+<script src="/dock-agent.js${fixture ? '?fixture-state=1' : ''}"></script><script src="/dock-timeline.js"></script><script src="/dock-actor.js"></script>
 <script>
 const token = ${signedIn ? "async () => 'tok-1'" : 'null'};
-const mount = () => OpenVibeDockAgent.mount(document.getElementById('a'), { token, ...(query.get('direct') ? { base: location.origin } : { frameBase: '/api/frame' }), wipeConfirmMs: Number(query.get('wt') || 20000), wipeStallMs: Number(query.get('ws') || 6000), active: () => true });
+const mount = () => OpenVibeDockAgent.mount(document.getElementById('a'), { token, meSubject: 'usr_' + String(Number(query.get('case') || '1')).padStart(26, '0'), ...(query.get('direct') ? { base: location.origin } : { frameBase: '/api/frame' }), wipeConfirmMs: Number(query.get('wt') || 20000), wipeStallMs: Number(query.get('ws') || 6000), active: () => true });
 window.__da = mount();
-window.remountDock = () => { window.__da.destroy(); window.__da = mount(); };
+window.closeAgent = () => { window.__da.destroy(); };
+window.openAgent = () => { window.__da = mount(); };
+window.remountDock = () => { window.closeAgent(); window.openAgent(); };
 OpenVibeDockTimeline.mount(document.getElementById('t'), { token, frameBase: '/api/frame', active: () => true });
 OpenVibeDockActor.mount(document.getElementById('c'), { token, frameBase: '/api/frame', active: () => true });
 </script></body></html>`;
@@ -63,10 +66,19 @@ OpenVibeDockActor.mount(document.getElementById('c'), { token, frameBase: '/api/
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/away') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<!doctype html><title>Other area</title>'); }
     if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html',
-        'content-security-policy': "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'; frame-src 'none'" }); return res.end(page(u.searchParams.get('in') !== '0')); }
+        'content-security-policy': "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'; frame-src 'none'" }); return res.end(page(u.searchParams.get('in') !== '0', u.searchParams.get('fixture-state') === '1')); }
     for (const f of ['dock-agent.js', 'dock-timeline.js', 'dock-actor.js', 'theme-loader.js']) {
-        if (u.pathname === '/' + f) { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, f))); }
+        if (u.pathname !== '/' + f) continue;
+        res.writeHead(200, { 'content-type': 'text/javascript' });
+        const source = fs.readFileSync(path.join(ROOT, f), 'utf8');
+        if (f === 'dock-agent.js' && u.searchParams.get('fixture-state') === '1') {
+            // Test the future state machine only on our synthetic HTTP server. No built copy can opt in.
+            assert.ok(source.includes('const WIPE_ENABLED = false;'));
+            return res.end(source.replace('const WIPE_ENABLED = false;', 'const WIPE_ENABLED = true;'));
+        }
+        return res.end(source);
     }
     let body = '';
     req.on('data', (c) => { body += c; });
@@ -198,17 +210,20 @@ const wait = async (pg, expr, ms = 4000) => {
         const show = async (p, next, extra = 'true') => {
             agentDoc = next;
             const before = reads();
-            await p.evaluate('window.__da.refresh()');
-            assert.ok(await wait(p, extra, 4000));
-            for (let i = 0; i < 50 && reads() === before; ++i) await new Promise((r) => setTimeout(r, 30));
+            for (let i = 0; i < 50 && reads() === before; ++i) {
+                await p.evaluate('void window.__da.refresh(); true');
+                await new Promise((r) => setTimeout(r, 30));
+            }
             assert.ok(reads() > before, 'the browser read the new scoped view');
+            assert.ok(await wait(p, extra, 4000));
             await p.settle({ quietMs: 80, minMs: 80, maxMs: 600 });
         };
-        const open = async (width, theme, direct, waitMs = 7000, stallMs = 500) => {
+        let fixtureCase = 1;
+        const open = async (width, theme, direct, waitMs = 16000, stallMs = 3500) => {
             agentDoc = completed(A);
             wipeQueue = []; readQueue = []; oldRelay = false;
             const p = await h.openPage(browser, context, { width, height: 844, block: ['https://*'] });
-            await p.goto(`${base}/?theme=${theme}${direct ? '&direct=1' : ''}&wt=${waitMs}&ws=${stallMs}`, { quietMs: 100, minMs: 100, maxMs: 4500 });
+            await p.goto(`${base}/?theme=${theme}${direct ? '&direct=1' : ''}&wt=${waitMs}&ws=${stallMs}&fixture-state=1&case=${++fixtureCase}`, { quietMs: 100, minMs: 100, maxMs: 4500 });
             assert.ok(await wait(p, `${getButton} && document.documentElement.dataset.theme === '${theme}'`, 5000),
                 `the actual Wipe control is visible at ${width} in ${theme}`);
             assert.equal(await p.evaluate(`${getButton}.dataset.stream`), AGENT_LIVE.id);
@@ -217,6 +232,18 @@ const wait = async (pg, expr, ms = 4000) => {
 
         // Legacy timestamp-only “success” must not pass, even when its timestamp is after the press.
         // This is an intentional old-red check against the previous timestamp heuristic.
+        // A release build cannot show Wipe even when the read claims full receipt capability.
+        agentDoc = { ...pending(B), wipe_supported: true };
+        const offPosts = posts().length;
+        for (const [width, theme] of [[390, 'paper'], [390, 'vibe'], [1280, 'paper'], [1280, 'vibe']]) {
+            const off = await h.openPage(browser, context, { width, height: 844, block: ['https://*'] });
+            await off.goto(`${base}/?theme=${theme}`);
+            assert.ok(await wait(off, `document.querySelector('button[data-act="pause"]')`), 'ordinary controls still mount');
+            assert.ok(await off.evaluate(`!${getButton}`), 'release copy hides Wipe');
+            await off.close();
+        }
+        assert.equal(posts().length, offPosts);
+
         let p = await open(390, 'paper', true);
         let legacyView = { ...AGENT_LIVE, wiped_at: new Date(Date.now() + 1000).toISOString() };
         agentDoc = legacyView;
@@ -285,7 +312,9 @@ const wait = async (pg, expr, ms = 4000) => {
             await press(p);
             await status(p, notice);
             await visibleNoSuccess(p, 'unproven outcomes never announce success');
-            assert.equal(await p.evaluate(`${getButton}.textContent.trim()`), 'Wipe retry');
+            const definite = unsupported || notice.startsWith('Wipe rejected');
+            assert.equal(await p.evaluate(`${getButton}.textContent.trim()`), definite ? 'Wipe retry' : 'Wipe unconfirmed');
+            assert.equal(await p.evaluate(`${getButton}.getAttribute('aria-disabled')`), definite ? null : 'true');
             assert.equal(posts().length, pre + 1, `no second POST on ${unsupported ? 'old Frame' : JSON.stringify(result)}: ${JSON.stringify(posts().slice(pre))}`);
             await p.close();
         }
@@ -306,55 +335,64 @@ const wait = async (pg, expr, ms = 4000) => {
         assert.equal(posts().length, preStall + 1, 'no background retry after a pending timeout');
         await p.close();
 
-        // A delayed acceptance A, retry B, and a GET started before B must not change B's result.
-        p = await open(1280, 'vibe', true, 1800, 400);
-        const lateA = deferred();
-        wipeQueue.push(lateA.promise);
-        await press(p);
-        await status(p, 'Still waiting for the wipe request to be accepted');
-        await status(p, 'timed out');
-        const lateRead = deferred();
-        readQueue.push(lateRead);
-        const beforeRead = reads();
-        await p.evaluate('window.__da.refresh()');
-        for (let i = 0; i < 50 && reads() === beforeRead; ++i) await new Promise((r) => setTimeout(r, 25));
-        assert.ok(reads() > beforeRead, 'older GET started before retry B');
-        wipeQueue.push([200, accepted(B)]);
-        await press(p);
-        await status(p, 'Wipe requested');
-        lateA.release([200, accepted(A)]);
-        lateRead.release(completed(A, AGENT_LIVE_B)); // stale view even points at another displayed stream
-        await p.settle({ quietMs: 100, minMs: 100, maxMs: 500 });
-        assert.equal(await p.evaluate(`${getButton}.dataset.stream`), AGENT_LIVE.id, 'older in-flight GET cannot replace the view');
-        agentDoc = completed(A);
-        await show(p, agentDoc);
-        await visibleNoSuccess(p, 'neither delayed POST A nor A’s completed view can confirm retry B');
-        await show(p, completed(B));
-        await status(p, 'Sandbox wiped.');
-        await p.close();
+        // A late acceptance after timeout can still identify its request. It never enables another POST.
+        for (const direct of [true, false]) {
+            p = await open(1280, 'vibe', direct, 1800, 400);
+            const late = deferred();
+            wipeQueue.push(late.promise);
+            const before = posts().length;
+            await press(p);
+            await status(p, 'Still waiting for the wipe request to be accepted');
+            await status(p, 'timed out');
+            await p.evaluate('window.remountDock()');
+            await status(p, 'timed out');
+            assert.equal(await p.evaluate(`${getButton}.getAttribute('aria-disabled')`), 'true');
+            await p.evaluate(`${getButton}.click()`);
+            late.release([200, accepted(A)]);
+            await show(p, completed(OTHER));
+            await visibleNoSuccess(p, 'an unrelated completion cannot confirm the pending request');
+            await show(p, completed(A));
+            await status(p, 'Sandbox wiped.');
+            assert.equal(posts().length, before + 1, 'only the original synthetic POST was sent');
+            await p.close();
+        }
 
-        // Changing/remounting while old work is pending cancels only the local confirmation.
-        p = await open(390, 'paper', false, 8000, 350);
-        const late = deferred();
-        wipeQueue.push(late.promise);
-        const preChange = posts().length;
-        await press(p);
-        await status(p, 'Sending wipe request');
-        await show(p, completed(B, AGENT_LIVE_B), `${getButton}?.dataset.stream === '${AGENT_LIVE_B.id}'`);
-        await status(p, 'the stream changed');
-        assert.ok(await p.evaluate("document.activeElement.matches('.ovda-wipe-status')"), 'moving off the stream focuses the status, never the other destructive button: ' + await p.evaluate('document.activeElement.outerHTML.slice(0,360)'));
-        await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-        await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-        assert.equal(posts().length, preChange + 1, 'keyboard does not act on the new run');
-        await p.evaluate('window.remountDock()');
-        assert.ok(await wait(p, `${getButton}?.dataset.stream === '${AGENT_LIVE_B.id}'`));
-        late.release([200, accepted(A)]);
-        await show(p, completed(A, AGENT_LIVE_B));
-        await visibleNoSuccess(p, 'remount does not adopt the last instance’s receipt');
-        await show(p, { ...AGENT_LIVE_B, mode: 'watch' }, `!${getButton}`);
-        await show(p, { ...AGENT_LIVE_B, state: 'ended' }, `!${getButton}`);
-        assert.equal(posts().length, preChange + 1);
-        await p.close();
+        // Tab change/reopen and real Back must not adopt another stream's ack or lose ours.
+        for (const direct of [true, false]) {
+            p = await open(390, 'paper', direct);
+            const late = deferred();
+            wipeQueue.push(late.promise);
+            const before = posts().length;
+            await press(p);
+            await status(p, 'Sending wipe request');
+            await p.evaluate('window.closeAgent()');
+            assert.ok(await p.evaluate(`!${getButton}`));
+            late.release([200, accepted(B)]);
+            agentDoc = pending(B);
+            await p.evaluate('window.openAgent()');
+            await status(p, 'waiting for the reset');
+            assert.equal(await p.evaluate(`${getButton}.getAttribute('aria-disabled')`), 'true');
+
+            await show(p, completed(B, AGENT_LIVE_B), `${getButton}?.dataset.stream === '${AGENT_LIVE_B.id}'`);
+            await visibleNoSuccess(p, 'the same-looking receipt on a different stream cannot complete it');
+            await show(p, pending(B));
+            await status(p, 'waiting for the reset');
+
+            const history = await p.send('Page.getNavigationHistory');
+            const original = history.entries[history.currentIndex].id;
+            await p.goto(`${base}/away`);
+            await p.send('Page.navigateToHistoryEntry', { entryId: original });
+            assert.ok(await wait(p, `location.pathname === '/' && ${getButton}?.getAttribute('aria-disabled') === 'true'`, 7000),
+                'Back restores the same pending receipt with no Wipe retry');
+            await show(p, completed(OTHER));
+            await visibleNoSuccess(p, 'wrong receipt after Back');
+            await show(p, completed(B));
+            await status(p, 'Sandbox wiped.');
+            assert.equal(posts().length, before + 1, 'tab changes, reopen and Back never resend');
+            await show(p, { ...AGENT_LIVE, mode: 'watch' }, `!${getButton}`);
+            await show(p, { ...AGENT_LIVE, state: 'ended' }, `!${getButton}`);
+            await p.close();
+        }
         agentDoc = AGENT;
 
         // Signed out: the same three modules ask the relay nothing.

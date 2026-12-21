@@ -394,6 +394,27 @@ async function run() {
                     assert.ok(Math.abs(value - normalGlyphWidth) < 0.04, `${label}: full CSS still sets normal and 2x sizes (${value}px)`);
                 }
                 await page.close();
+
+                // Start on the other focus target in a cold document too: phone can hand off an
+                // SSR link, and desktop must not take focus from content.
+                const otherId = id + '-other-focus';
+                const releaseOther = hold(otherId);
+                const other = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
+                try {
+                    await other.send('Page.navigate', { url: base + '/?ov-try=' + theme + '&gate=' + otherId });
+                    await until(other, 'document.querySelector("[data-ov-server-nav]") && window.startFixtureNavbar');
+                    await other.evaluate('window.startFixtureNavbar(); true');
+                    await until(other, 'document.querySelector("#openvibe-navbar-styles")');
+                    assert.equal(await other.evaluate('!!document.querySelector("[data-ov-server-nav]") && !document.querySelector("#openvibe-navbar-styles").sheet'), true);
+                    const focus = width === 390 ? 'document.querySelector("[data-ov-nav-link][href=\\"/start\\"]")'
+                        : 'document.querySelector("main")';
+                    await other.evaluate('(() => { const e = ' + focus + '; e.tabIndex = 0; e.focus(); return true; })()');
+                    releaseOther();
+                    await until(other, '!document.querySelector("[data-ov-server-nav]") && document.querySelector("#openvibe-navbar-styles").sheet');
+                    const focused = await other.evaluate('({ id: document.activeElement.id, href: document.activeElement.getAttribute("href") })');
+                    assert.ok(width === 390 ? focused.href === '/start' || focused.id === 'openvibe-burger' : focused.id === 'main',
+                        label + ': cold handoff on the other focus target');
+                } finally { releaseOther(); await other.close(); }
             }
         }
 

@@ -2169,7 +2169,9 @@
         // Escape listener ran second, and a slow machine closed both (macOS CI, 11-14 … 11-17; reproduced at 6x CPU).
         const S = typeof window !== 'undefined' ? window.OVSurfaces : null;
         let shut = false;
-        const layer = S && typeof S.sheet === 'function' ? S.sheet({ el: sheet, header: head, body: list, close: () => close(true) }) : null;
+        // The wrapper holds the scrim and the sheet: promoting the wrapper keeps the dock/centre flex layout and the
+        // outside-click scrim above the page, while the sheet itself stays its own swiping/translating element.
+        const layer = S && typeof S.sheet === 'function' ? S.sheet({ el: sheet, header: head, body: list, close: () => close(true), promoteEl: wrap }) : null;
         const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
         const close = (fromLayer) => {
             if (shut) return; shut = true;

@@ -99,7 +99,7 @@ const NOTES = [
 // The stand-in's state for the scenario under way.
 let scenario = {};
 let globalMsgs = [];
-const puts = [], decided = [], said = [], saidFiles = [], reads = [], started = [];
+const puts = [], decided = [], said = [], saidFiles = [], reads = [], readAcks = [], started = [];
 const ME_SUBJECT = 'usr_01JAB2C3D4E5F6G7H8J9K0MNPA';
 // K-D3: the agent view Codes' API answers (dock-agent.js) and the controls the Dock pressed.
 let agentView = null;
@@ -206,7 +206,14 @@ const server = http.createServer((req, res) => {
             ] });
         }
         const dm = /^\/api\/dm\/conversations\/(\d+)\/(messages|read)$/.exec(u.pathname);
-        if (dm && dm[2] === 'read') { reads.push(dm[1]); return json(200, { ok: true }); }
+        if (dm && dm[2] === 'read') {
+            reads.push(dm[1]);
+            const fail = !!(scenario.readFail > 0);
+            if (fail) scenario.readFail--;
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+            readAcks.push({ conv: dm[1], ok: !fail, body });
+            return fail ? json(503, { error: 'unavailable' }) : json(200, { ok: true, accepted: (body.message_ids || []).slice(0, 500) });
+        }
         const dmEdit = /^\/api\/dm\/conversations\/(\d+)\/messages\/(\d+)$/.exec(u.pathname);
         if (dmEdit && req.method === 'PATCH') { const text = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}').message; return json(200, { message: { id: Number(dmEdit[2]), message: text, card: null, edited_at: new Date().toISOString() } }); }
         if (dm && req.method === 'POST') { const b = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); said.push(b.message); saidFiles.push(b.attachments || []); return json(201, { message: { id: 900 + said.length } }); }
@@ -419,8 +426,8 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
 
         // ── Chats (K-D2): the list, a thread in place, Enter sends, read, remembered; a phone keeps the sheet open. ──
         {
-            scenario = { counts: { running: 1, waiting: 0, unread: 0 } };
-            puts.length = 0; said.length = 0; saidFiles.length = 0; reads.length = 0;
+            scenario = { counts: { running: 1, waiting: 0, unread: 0 }, readFail: 1 };
+            puts.length = 0; said.length = 0; saidFiles.length = 0; reads.length = 0; readAcks.length = 0;
             const p = await fresh(390, 780);
             await p.goto(`${base}/page`, { maxMs: 5000 });
             await until(p, "!!window.OpenVibeDock", 'the panels');
@@ -473,6 +480,14 @@ const NO_FLOATING = "!document.querySelector('#ovdk-pill, .ovdk-pill') && [...do
             const drawn = await until(p, "(() => { const m = [...document.querySelectorAll('.ovdk .ovdk-msg')].pop(); const img = m.querySelector('.ovdk-files .ovdk-pic img'); const f = m.querySelector('.ovdk-files .ovdk-fileref'); return img && f ? { img: img.getAttribute('src'), alt: img.alt, file: f.getAttribute('href'), name: f.querySelector('.ovdk-fileref-n').textContent, size: f.querySelector('small').textContent, words: m.querySelector('.ovdk-text').hidden, chips: document.querySelectorAll('.ovdk-pending .ovdk-chip').length } : null; })()", 'the picture and the file in the thread');
             assert.deepStrictEqual(drawn, { img: 'https://openvibe.media/a/att_01JD0000000000000000000001', alt: 'shot.png', file: 'https://openvibe.media/a/att_01JD0000000000000000000002', name: 'notes.txt', size: '2 KB', words: true, chips: 0 }, 'a picture, a file with its size, no empty words, and the box cleared');
             assert.ok(reads.includes('11'), 'the thread is marked read as it is shown');
+            assert.ok(readAcks.some((a) => a.conv === '11' && a.body && Array.isArray(a.body.message_ids) && a.body.message_ids.includes(101) && a.body.message_ids.includes(102)), 'the read ack names the rendered messages, never a bare mark-all: ' + JSON.stringify(readAcks));
+            // The first ack got a 503: its rendered ids are retained and retried on the next pull
+            // (the send below pulls again), not dropped.
+            await p.evaluate("(() => { const b = document.querySelector('.ovdk-send textarea'); b.value = 'retry ack'; b.dispatchEvent(new Event('input')); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()");
+            await eventually(async () => {
+                const acks = readAcks.filter((a) => a.conv === '11' && a.body && Array.isArray(a.body.message_ids) && a.body.message_ids.includes(101));
+                assert.ok(acks.length >= 2 && acks[0].ok === false && acks[acks.length - 1].ok === true && acks[acks.length - 1].body.message_ids.includes(102), 'the failed ack\'s ids are retried until accepted: ' + JSON.stringify(readAcks));
+            });
             await eventually(async () => assert.ok(puts.some((b) => b.chat === '11'), `the open chat is the Dock's state (${JSON.stringify(puts)})`));
             await p.evaluate("document.querySelector('.ovdk-back').click()");
             await until(p, "document.querySelectorAll('.ovdk .ovdk-chat').length === 2", 'back to the list');
