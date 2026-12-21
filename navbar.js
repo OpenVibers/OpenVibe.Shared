@@ -97,11 +97,26 @@
         return link;
     }
 
+    const serverNavbar = () => {
+        const first = document.getElementById('navbar-mount')?.firstElementChild;
+        return first?.hasAttribute('data-ov-server-nav') ? first : null;
+    };
+
     // 12-16 (the Stage editor's strict style-src): the bar's look is navbar.css beside this script, never an injected <style>.
     function injectStyles() {
         if (document.getElementById('openvibe-navbar-styles')) return;
         const l = document.createElement('link'); l.id = 'openvibe-navbar-styles'; l.rel = 'stylesheet'; l.href = siblingV('navbar.css');
+        l.addEventListener('load', () => { if (serverNavbar()) render(); }, { once: true });
         document.head.appendChild(l);
+    }
+
+    // Keep the fallback until the replacement can be styled, including pages without a preload.
+    function serverNavWhileLoading() {
+        const serverNav = serverNavbar();
+        if (!serverNav) return null;
+        const styles = document.getElementById('openvibe-navbar-styles');
+        return !styles?.sheet || styles.disabled || styles.sheet.disabled
+            || (styles.media && !root.matchMedia(styles.media).matches) ? serverNav : null;
     }
 
     // ── Icons ────────────────────────────────────────────────
@@ -2613,6 +2628,8 @@
 
     let _navSig = '';
     function render() {
+        const waiting = serverNavWhileLoading();
+        if (waiting) return waiting;
         syncViewer();
         syncWalletChips();
         // A site may put state classes on the bar (Live's transparent hero mode). A re-render must not lose them.
@@ -2833,6 +2850,9 @@
 
         // Insert into page — use navbar-mount placeholder if available, otherwise prepend to body
         const mount = document.getElementById('navbar-mount');
+        const serverNav = serverNavbar();
+        const previousFocus = document.activeElement;
+        const focusedLink = previousFocus && serverNav?.contains(previousFocus) ? previousFocus.href : null;
         if (mount) {
             // Replace the crawlable server nav atomically; never leave duplicate landmarks.
             if (mount.replaceChildren) mount.replaceChildren(nav);
@@ -2852,6 +2872,10 @@
         loadWalletChips();
         loadUnread();
         renderAppBar();
+        if (focusedLink) {
+            const matching = [...nav.querySelectorAll('a[href]')].find(link => link.href === focusedLink && link.getClientRects().length);
+            (matching || nav.querySelector('#openvibe-burger') || nav.querySelector('a[href]'))?.focus({ preventScroll: true });
+        }
         return nav;
     }
 
@@ -3388,9 +3412,14 @@
 
         /** A button before the brand: { icon | path, label, controls, sidebar, phoneOnly, pressed, href, onClick }; null removes it. README: Navbar slots. */
         lead(spec) {
-            _lead = spec ? { ...spec } : null;
+            const own = spec ? { ...spec } : null;
+            _lead = own;
             paintSlots();
-            return { set(patch) { if (_lead) { Object.assign(_lead, patch || {}); paintSlots(); } }, remove() { _lead = null; paintSlots(); } };
+            return {
+                // A route that replaced the lead owns the slot now: an old handle never updates or removes it.
+                set(patch) { if (own && _lead === own) { Object.assign(own, patch || {}); paintSlots(); } },
+                remove() { if (own && _lead === own) { _lead = null; paintSlots(); } },
+            };
         },
         /** An icon button before the bell: lead()'s spec plus id and badge. */
         action(spec) {

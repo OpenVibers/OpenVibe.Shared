@@ -26,7 +26,8 @@
    frame is actually visible on the current host route and the shared navbar's lead slot really works (Chat sends
    ov-chat-sidebar { available, label, open }; the host confirms ov-chat-sidebar-host { active, open } after the button
    exists, points its aria-controls at the host iframe's local id, and replies ov-chat-sidebar-toggle on a click; when
-   Chat closes the drawer the host puts focus back on its button). Chat's side: OpenVibe.Chat public/web/embed-app.js. */
+   Chat closes the drawer the host puts focus back on its button; leaving the Chat route closes an open drawer, releases
+   focus from the frame and drops only Chat's own lead handle). Chat's side: OpenVibe.Chat public/web/embed-app.js. */
 (function (root) {
     'use strict';
     const CSS_REV = { 'ov-chat-embed.css': '683a611972a7' };
@@ -118,6 +119,7 @@
             sidebar: null, lead: null, leadEl: null, navEl: null, localId: '',
             leadLabel: '', leadOpen: false, leadControls: '', active: false, ackKey: null,
             attempts: 0, retryAt: 0, pendingSince: 0, hostTimer: 0, hostPressed: false, trigger: null,
+            routeClosePending: false,
         };
         const tokenNow = async () => { try { return typeof o.token === 'function' ? ((await o.token()) || null) : null; } catch { return null; } };
         const post = (msg, target) => { const w = target || frame.contentWindow; if (w) { try { w.postMessage(msg, origin); } catch { /* the frame went away */ } } };
@@ -187,9 +189,10 @@
             let current = null;
             try { current = doc.getElementById('ovnav-lead'); } catch { current = null; }
             st.lead = null; st.leadEl = null; st.navEl = null; st.active = false; st.pendingSince = 0;
-            st.leadLabel = ''; st.leadOpen = false; st.leadControls = '';
-            if (old !== current) retireLeadButton(old);
-            retireLeadButton(current);
+            st.leadLabel = ''; st.leadOpen = false; st.leadControls = ''; st.trigger = null;
+            // Only retire our own old element; the id may now belong to the next route's lead (navbar's handle decides
+            // whether removing the slot is still ours to do), so never blur or mark whatever currently holds it.
+            if (old && old !== current) retireLeadButton(old);
             if (lead) { try { lead.remove(); } catch { /* the bar is gone */ } }
         };
         const updateLead = () => {
@@ -218,14 +221,19 @@
             return true;
         };
         const restoreHostFocus = () => {
-            let trigger = st.trigger && st.trigger.isConnected ? st.trigger : null;
-            if (!trigger) trigger = doc.getElementById('ovnav-lead');
+            const trigger = st.lead && st.leadEl && st.leadEl.isConnected ? st.leadEl : null;
             const ae = doc.activeElement;
             const inFrame = ae === frame || !!(ae && ae.tagName === 'IFRAME' && wrap.contains(ae));
             const onTrigger = !!trigger && ae === trigger;
             const lost = !ae || ae === doc.body || ae === doc.documentElement;
             if (!trigger || !(inFrame || onTrigger || lost || st.hostPressed)) return;
             try { trigger.focus({ preventScroll: false }); } catch { try { trigger.focus(); } catch { /* */ } }
+        };
+        const releaseFrameFocus = () => {
+            try {
+                const ae = doc.activeElement;
+                if ((ae === frame || !!(ae && ae.tagName === 'IFRAME' && wrap.contains(ae))) && typeof frame.blur === 'function') frame.blur();
+            } catch { /* focus already left */ }
         };
         const stopHostWatch = () => {
             if (st.hostTimer) { clearInterval(st.hostTimer); st.hostTimer = 0; }
@@ -243,6 +251,15 @@
             if (st.failed) return;
             if (!st.sidebar) { stopHostWatch(); return; }
             if (!routeVisible()) {
+                // Leaving the Chat route is a reset, not just hiding the host button: close an open Chat drawer, let
+                // focus leave the iframe, and only then drop Chat's own lead. A hidden/unusable host button alone does
+                // not take this path, so it keeps the drawer and its state.
+                if (st.sidebar.open && !st.routeClosePending) {
+                    st.routeClosePending = true;
+                    post({ type: 'ov-chat-sidebar-toggle' });
+                }
+                st.hostPressed = false;
+                releaseFrameFocus();
                 removeLead();
                 st.attempts = 0; st.retryAt = 0;
                 ackHost();
@@ -340,7 +357,7 @@
         const clearSidebar = () => {
             removeLead();
             st.sidebar = null;
-            st.attempts = 0; st.retryAt = 0;
+            st.attempts = 0; st.retryAt = 0; st.routeClosePending = false;
             stopHostWatch();
         };
         const onHostChange = () => { if (st.sidebar) syncHost(); };
@@ -372,6 +389,7 @@
                     const wasOpen = !!(st.sidebar && st.sidebar.open);
                     const hadSidebar = !!st.sidebar;
                     st.sidebar = { label, open };
+                    if (!open) st.routeClosePending = false;
                     if (!hadSidebar) { st.attempts = 0; st.retryAt = 0; }
                     startHostWatch();
                     updateLead();

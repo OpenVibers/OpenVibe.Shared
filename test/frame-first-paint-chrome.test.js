@@ -39,7 +39,7 @@ function html(mode, gated, chat) {
 ${appIcon.CRITICAL}
 ${mode === 'no-preload' ? '' : frame.preloadTags?.() || ''}
 ${mode === 'warm' ? `<link id="ov-mark-css" rel="stylesheet" href="${serve.url('ov-mark.css')}">` : ''}
-${mode === 'no-script' || mode === 'no-boot' || mode === 'css-disabled' ? `<link rel="stylesheet" href="${serve.url('navbar.css')}"${mode === 'css-disabled' ? ' id="openvibe-navbar-styles" disabled' : ''}>` : ''}
+${mode === 'no-script' || mode === 'no-boot' || mode === 'css-disabled' || mode === 'css-media' ? `<link rel="stylesheet" href="${serve.url('navbar.css')}"${mode === 'css-disabled' ? ' id="openvibe-navbar-styles" disabled' : ''}${mode === 'css-media' ? ' id="openvibe-navbar-styles" media="print"' : ''}>` : ''}
 <style>
 body{margin:0;background:var(--bg-primary,#0a0f1c);color:var(--text-primary,#e6edf7);font:16px/1.5 system-ui}
 main{max-width:45rem;margin:2rem auto;padding-inline:1.25rem}
@@ -79,7 +79,7 @@ function serverForFixture(delay) {
     const held = new Map();
     const server = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://localhost');
-        if (['/', '/warm', '/film', '/start', '/broken', '/no-script', '/no-boot', '/no-preload', '/no-js', '/css-disabled'].includes(u.pathname)) {
+        if (['/', '/warm', '/film', '/start', '/broken', '/no-script', '/no-boot', '/no-preload', '/no-js', '/css-disabled', '/css-media'].includes(u.pathname)) {
             res.setHeader('content-type', 'text/html; charset=utf-8');
             const inline = u.pathname === '/no-boot' ? '' : " 'unsafe-inline'";
             res.setHeader('content-security-policy', "default-src 'self'; script-src 'self'" + inline + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
@@ -108,7 +108,7 @@ function serverForFixture(delay) {
         requests.push({ file, search: u.search });
         const page = new URL(req.headers.referer || 'http://localhost');
         const pause = held.get(page.searchParams.get('gate'));
-        if (cssNames.includes(file)) setTimeout(() => Promise.resolve(pause).then(send), delay);
+        if (cssNames.includes(file) && pathname !== '/css-media') setTimeout(() => Promise.resolve(pause).then(send), delay);
         else send();
     });
     // Keep the three-second network floor even on a busy host. The test releases responses after probing the server bar.
@@ -184,6 +184,32 @@ async function checkFallback(browser, base, hold, mode, { id, variables }) {
             await page.evaluate('window.startFixtureNavbar(); true');
         }
         await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete" && performance.now() >= 1200');
+        if (mode === 'css-media') {
+            await until(page, 'Boolean(document.querySelector("#openvibe-navbar-styles")?.sheet)');
+            await page.evaluate('window.startFixtureNavbar(); true');
+        }
+        if (['broken', 'css-disabled', 'no-preload', 'css-media'].includes(mode)) {
+            const state = await page.evaluate(`(() => {
+                const nav = document.querySelector('[data-ov-server-nav]');
+                const link = nav && nav.querySelector('a');
+                const counts = {
+                    server: document.querySelectorAll('[data-ov-server-nav]').length,
+                    bars: document.querySelectorAll('.openvibe-navbar').length,
+                    mounts: document.querySelectorAll('#navbar-mount').length,
+                };
+                if (!link) return { nav: !!nav, focused: false, counts };
+                link.focus();
+                return { nav: !!nav, focused: document.activeElement === link, counts };
+            })()`);
+            assert.equal(state.nav, true, label + ': server fallback stays when navbar CSS is delayed, disabled, fails or does not match');
+            assert.equal(state.focused, true, label + ': server fallback link takes focus');
+            assert.deepEqual(state.counts, { server: 1, bars: 1, mounts: 1 }, label + ': one server bar, no duplicate landmarks');
+            await sleep(180);
+            assert.equal(await page.evaluate(`(() => {
+                const nav = document.querySelector('[data-ov-server-nav]');
+                return !!nav && nav.contains(document.activeElement);
+            })()`), true, label + ': focus stays on the server fallback while CSS is unavailable');
+        }
         await page.evaluate(`(() => {
             for (const [name, value] of Object.entries(${JSON.stringify(variables)})) {
                 document.documentElement.style.setProperty(name, value);
@@ -245,7 +271,7 @@ async function run() {
     const browser = await h.launch({ tmpDir });
     try {
         for (const theme of BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id))) {
-            for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled']) {
+            for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled', 'css-media']) {
                 await checkFallback(browser, base, hold, mode, theme);
             }
         }
@@ -296,6 +322,11 @@ async function run() {
                 releaseStyles();
                 await until(page, `!document.querySelector('[data-ov-server-nav]') && [...document.querySelectorAll('link[rel=stylesheet]')].some(l => l.href.includes('navbar.css?') && l.sheet) &&
                     document.querySelector('#ov-mark-css').sheet && document.querySelector('#ov-glyphs-css').sheet`);
+                assert.deepEqual(await page.evaluate(`({
+                    bars: document.querySelectorAll('.openvibe-navbar').length,
+                    mounts: document.querySelectorAll('#navbar-mount').length,
+                    server: document.querySelectorAll('[data-ov-server-nav]').length,
+                })`), { bars: 1, mounts: 1, server: 0 }, `${label}: one navbar replaces the server bar with no duplicate landmark`);
                 if (width === 1280) {
                     assert.equal(await page.evaluate('document.activeElement.getAttribute("href") === "/start" || document.activeElement.id === "openvibe-burger"'), true,
                         `${label}: focus transfers to the replacement link or menu`);
