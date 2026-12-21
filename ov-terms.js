@@ -79,11 +79,11 @@
                 add(name.toLowerCase(), { id: String(t.id), name, len: [...name].length, exact: oneWord });
             }
         }
-        // failure links, breadth first
+        // failure links, breadth first (an index walks the queue; shift() would make compiling a big registry quadratic)
         const queue = [];
         for (const [, s] of goto[0]) { fail[s] = 0; queue.push(s); }
-        while (queue.length) {
-            const r = queue.shift();
+        for (let head = 0; head < queue.length; head++) {
+            const r = queue[head];
             for (const [ch, s] of goto[r]) {
                 queue.push(s);
                 let f = fail[r];
@@ -105,20 +105,23 @@
         for (const c of chars) { offs.push(o); o += c.length; }
         offs.push(o);
         const lower = chars.map((c) => c.toLowerCase());
+        const { goto, fail, out, byId } = matcher;
         const hits = [];
         let s = 0;
         for (let i = 0; i < lower.length; i++) {
             const ch = lower[i];
-            while (s && !matcher.goto[s].has(ch)) s = matcher.fail[s];
-            s = matcher.goto[s].get(ch) || 0;
-            for (const p of matcher.out[s]) {
+            // One map read per step on the common path; failure links only when the step misses.
+            let nx = goto[s].get(ch);
+            while (nx === undefined && s) { s = fail[s]; nx = goto[s].get(ch); }
+            s = nx === undefined ? 0 : nx;
+            for (const p of out[s]) {
                 const a = i - p.len + 1, b = i + 1;
                 if (a < 0) continue;
                 if (a > 0 && WORD.test(chars[a - 1])) continue;
                 if (b < chars.length && WORD.test(chars[b])) continue;
                 const got = chars.slice(a, b).join('');
                 if (p.exact && got !== p.name) continue;
-                const term = matcher.byId.get(p.id);
+                const term = byId.get(p.id);
                 if (p.exact && !term.bareStart && sentenceStart(chars, a)) continue;
                 hits.push({ a, b, term, name: got });
             }
