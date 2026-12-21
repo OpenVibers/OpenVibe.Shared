@@ -18,6 +18,31 @@ unknown twins return 404. Render failures pass to Express's error handler. GET a
 Paths ending in `.md` are reserved for twins. A trailing-slash page should accept its
 slashless path too, since `/guide/` advertises `/guide.md`.
 
+## Optional agent limits
+
+Mount `createAgentLimits()` from `openvibe-shared/agent-limits` after authentication and
+before `agent.mount()` and the agent routes to be limited. Discovery, search and routes
+explicitly configured in `routes` are gated on entry. For a page twin, optionally pass
+`classifyTwin(path, { query, requestedPath, named, method })` to `agent.mount()`.
+Return literal `true` only when this exact request is for an anonymous public twin,
+not an authored file, redirect, feed, HTML fallback, or ordinary write that shares
+its address. The hook may use local public eligibility metadata, but must not render,
+call the public HTTP handler, or fan out to other services. `query` omits `format`;
+`requestedPath` keeps the original mount-relative path (including any `.md` suffix).
+
+A positive decision checks the method, parameters and byte budget before a custom
+render or automatic loopback GET, for named, query and Accept forms. The successful
+twin's body is still the only thing charged; a later fallback is not. Return literal
+`false` to pass the original request directly to the site's routes, with no twin
+rendering or twin accounting. A disconnected client does not resume routing after
+classification. With no hook or an inconclusive result (for example, `null`), a read
+checks limits only once a twin is confirmed at response time. A write without a
+literal `true` decision passes to the site's routes unchanged, even if the classifier
+fails. The agent layer never renders or makes a loopback GET for a write. A suffix,
+route match, or watch ID's syntax is not confirmation. Keep the Video limiter off
+until the renderer has a public eligibility classifier. Add independently implemented
+agent endpoints to `routes` if they need a budget.
+
 ## Descriptor and manifest
 
 `agentManifest(descriptor, overrides?)` returns a JSON-serialisable object. Missing optional
