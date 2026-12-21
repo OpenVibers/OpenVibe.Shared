@@ -1,8 +1,14 @@
 /* openvibe-shared/ov-picker.css — the look ov-picker.js uses, loaded beside it so a strict style-src shows it. */
 .ovp-veil { position: fixed; inset: 0; z-index: 2147483000; background: color-mix(in srgb, #000 42%, transparent); opacity: 0; transition: opacity .2s ease; }
 .ovp-veil.is-in { opacity: 1; }
+/* In the browser's top layer (ov-picker.js topLayer): undo the browser's popover box so the veil and panel keep their own look. */
 .ovp-veil.is-pop { background: transparent; }
+.ovp-veil[popover] { inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: inherit; overflow: visible; }
+.ovp-veil[popover]::backdrop { background: transparent; }
 .ovp { position: fixed; z-index: 2147483001; display: flex; flex-direction: column; box-sizing: border-box; color: var(--text-primary, #e8ecf3); background: var(--ov-glass-surface, var(--bg-secondary, var(--bg-card, #1a2030))) var(--ov-glass-sheen, none); -webkit-backdrop-filter: var(--ov-glass-backdrop, none); backdrop-filter: var(--ov-glass-backdrop, none); box-shadow: 0 0 0 1px var(--ov-glass-line, var(--border, rgba(148,163,184,.18))), var(--ov-glass-overlay-shadow, 0 24px 60px -20px rgba(0,0,0,.6)); font: 14px/1.4 var(--font-body, system-ui, sans-serif); outline: none; }
+/* The top-layer panel keeps the sheet/popover's own box, not the browser's fit-content popover box. */
+.ovp[popover] { inset: auto; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: inherit; overflow: visible; }
+.ovp[popover]::backdrop { background: transparent; }
 .ovp.is-sheet { left: 0; right: 0; bottom: 0; max-height: min(78vh, 640px); border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); transform: translateY(calc(100% * var(--ov-move, 1))); transition: transform .32s cubic-bezier(.2,.9,.25,1.05); }
 .ovp.is-sheet.is-in { transform: none; }
 .ovp.is-pop { width: min(360px, calc(100vw - 24px)); max-height: min(480px, calc(100vh - 24px)); border-radius: 16px; opacity: 0; transform: scale(.94) translateY(calc(-6px * var(--ov-move, 1))); transition: opacity .16s ease, transform .22s cubic-bezier(.2,.9,.25,1.15); }

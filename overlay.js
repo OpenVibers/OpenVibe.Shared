@@ -27,7 +27,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'overlay.css': 'b3b502a2e8ee' };
+    const CSS_REV = { 'overlay.css': '31a03ba6cb53' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -316,9 +316,10 @@
         el.style.setProperty('--ovo-ar', String(c.aspect));
         const ui = document.createElement('div'); ui.className = 'ovo-ui';
         const top = document.createElement('div'); top.className = 'ovo-top';
-        if (d.live) { const l = document.createElement('span'); l.className = 'ovo-live'; l.textContent = 'LIVE'; top.appendChild(l); }
-        const dot = d.live ? Object.assign(document.createElement('span'), { className: 'ovo-dot' }) : null;
-        if (dot) dot.setAttribute('aria-hidden', 'true');
+        // The LIVE text and the resting dot are always there and follow the embed's state (setLive), both ways.
+        { const l = document.createElement('span'); l.className = 'ovo-live'; l.textContent = 'LIVE'; top.appendChild(l); }
+        const dot = Object.assign(document.createElement('span'), { className: 'ovo-dot' });
+        dot.setAttribute('aria-hidden', 'true');
         const name = document.createElement('span'); name.className = 'ovo-name'; name.textContent = d.title || '';
         top.append(name, button('Close', ICON.close, () => close(c.id), 'ovo-x'));
         const row = document.createElement('div'); row.className = 'ovo-row';
@@ -349,7 +350,8 @@
         if (d.sound && embed) mediaFrame.addEventListener('load', () => {
             try { mediaFrame.contentWindow.postMessage({ type: 'ov-embed', cmd: 'unmute' }, new URL(mediaFrame.src).origin); } catch { /* browser may require a new tap */ }
         });
-        el.append(mediaFrame, ...(dot ? [dot] : []), ui, ...(c.unmute ? [c.unmute] : []), grip);
+        el.append(mediaFrame, dot, ui, ...(c.unmute ? [c.unmute] : []), grip);
+        setLive(c, d.live);
         document.body.appendChild(el);
         cards.set(c.id, c);
         let pref = null; try { pref = JSON.parse(localStorage.getItem(`${KEY}:${c.kindKey}`) || 'null'); } catch { /* */ }
@@ -368,7 +370,17 @@
         return handle(c);
     }
     function handle(c) {
-        return { id: c.id, close: () => close(c.id), el: c.el, update: (u) => { if (u && u.title != null) { c.d.title = clean(u.title, 80); const n = c.el.querySelector('.ovo-name'); if (n) n.textContent = c.d.title; remember(); } } };
+        return { id: c.id, close: () => close(c.id), el: c.el, update: (u) => { if (u && u.title != null) { c.d.title = clean(u.title, 80); const n = c.el.querySelector('.ovo-name'); if (n) n.textContent = c.d.title; setLive(c, c.d.live); remember(); } } };
+    }
+    // 12-21 (the review of #965: the LIVE text went away offline but the red dot stayed, the card still announced "live" and
+    // carried live:true to the next site, and a card opened offline never showed LIVE when the channel went live): the text,
+    // the resting dot, the card's accessible name and what travels (list, current, the hand-off) all follow one state.
+    function setLive(c, on) {
+        c.d.live = !!on;
+        const l = c.el.querySelector('.ovo-live'); if (l) l.hidden = !on;
+        const dot = c.el.querySelector('.ovo-dot'); if (dot) dot.hidden = !on;
+        c.el.classList.toggle('is-live', !!on);
+        c.el.setAttribute('aria-label', `${c.d.title || 'OpenVibe'}${on ? ', live' : ''}, floating`);
     }
     function close(id) {
         const c = cards.get(id); if (!c) return;
@@ -403,16 +415,27 @@
         for (const d of declared.values()) out.push(d);
         return out.filter(Boolean).slice(0, MAX_CARDS);
     }
+    // 12-21 (the review of #965): exactly one hand-off, the current one, or none once the cards are closed; any older
+    // ovo= in the link goes (a first touch that only opened a dropdown left one, and the next site opened a card as LIVE
+    // after the channel had ended); the destination's other fragments stay.
+    // Only the ovo= part goes; every other byte of the destination's fragment stays as it was ("#scores&&see&" is a jump a
+    // site may read whole: splitting on & and joining again turned it into "#scores&see"). A hand-off is added as
+    // "&ovo=…" (or "ovo=…" alone), so taking that exact text out gives back the original.
+    const withoutOvo = (hash) => String(hash || '').replace(/^#/, '').replace(/&ovo=[^&]*/g, '').replace(/^ovo=[^&]*&?/, '');
     function handoffUrl(href) {
-        const list = travelling();
-        if (!list.length) return href;
         try {
             const u = new URL(href, root.location.href);
             if (u.origin === root.location.origin || u.protocol !== 'https:' || !FIRST_PARTY.test(u.hostname)) return href;
-            const data = b64(JSON.stringify(list));
-            if (data.length > 3000) return href;
-            const existing = u.hash.slice(1);
-            u.hash = existing ? `${existing}&ovo=${data}` : `ovo=${data}`;
+            const stale = /(?:^#|&)ovo=/.test(u.hash);
+            const list = travelling();
+            const data = list.length ? b64(JSON.stringify(list)) : '';
+            if (!data || data.length > 3000) {
+                if (!stale) return href;
+                u.hash = withoutOvo(u.hash);
+                return u.href.replace(/#$/, '');
+            }
+            const rest = withoutOvo(u.hash);
+            u.hash = rest ? `${rest}&ovo=${data}` : `ovo=${data}`;
             changed('handoff');
             return u.href;
         } catch { return href; }
@@ -424,8 +447,15 @@
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             const a = e.target && e.target.closest && e.target.closest('a[href]');
             if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
-            const next = handoffUrl(a.href);
-            if (next !== a.href) a.href = next;     // the browser follows the link as it was going to, with the cards
+            // the browser follows the link as it was going to, with the cards; the link itself gets its own address back
+            // right after, so a click that did not leave (a dropdown's first touch, a cancelled one) keeps no snapshot
+            const base = a.dataset.ovoBase || a.href;
+            const next = handoffUrl(base);
+            if (next !== a.href) {
+                a.dataset.ovoBase = base;
+                a.href = next;
+                setTimeout(() => { if (a.dataset.ovoBase) { a.href = a.dataset.ovoBase; delete a.dataset.ovoBase; } }, 0);
+            }
         }, true);
     }
     /** On arrival: open the cards a link carried here, then take the hash out of the address. */
@@ -436,7 +466,7 @@
             try { list = JSON.parse(unb64(m[1])); } catch { list = null; }
             try {
                 const u = new URL(root.location.href);
-                const keep = u.hash.slice(1).split('&').filter((part) => !/^ovo=/.test(part)).join('&');
+                const keep = withoutOvo(u.hash);
                 u.hash = keep;
                 root.history.replaceState(root.history.state, '', u.href.replace(/#$/, ''));
             } catch { /* */ }
@@ -469,7 +499,7 @@
             c.el.classList.toggle('is-muted', c.muted && !!m.playing);
             c.el.classList.toggle('is-narrow', c.el.getBoundingClientRect().width < 200);
             if (typeof m.title === 'string' && m.title && !c.d.title) handle(c).update({ title: m.title });
-            const live = c.el.querySelector('.ovo-live'); if (live) live.hidden = m.live === false;
+            if (typeof m.live === 'boolean' && m.live !== !!c.d.live) setLive(c, m.live);   // the current frame's state, both ways
             remember();
             changed('state', { ...c.d });
         }
