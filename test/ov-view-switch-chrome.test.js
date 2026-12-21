@@ -133,6 +133,35 @@ async function crossRootMatrix(p, width, label) {
         await run("x.reset(); x.shell.append(document.createElement('i')); x.disabled.append(x.a);");
         eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'a genuine same-task disabling move still hands off focus');
 
+        for (const press of ['pointerdown', 'mousedown']) {
+            await run(`x.reset(); x.blank.addEventListener('${press}', (e) => e.preventDefault(), { once: true });`);
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
+            eq(await snap(), ['channel', 'a', 0, -1, 'true'], `cancelled ${press} leaves focus on the radio`);
+            await run('x.disabled.append(x.a);');
+            eq(await snap(), ['forum', 'b', -1, 0, 'false'], `later disabling move after cancelled ${press} hands focus off`);
+
+            await run(`x.reset(); x.blank.addEventListener('${press}', (e) => {
+                e.preventDefault(); x.disabled.append(x.a);
+            }, { once: true });`);
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
+            eq(await snap(), ['forum', 'b', -1, 0, 'false'], `same-turn disabling move after cancelled ${press} hands focus off`);
+        }
+
+        await run(`x.reset(); x.writes = x.redraws = 0;
+            x.observer = new MutationObserver((records) => {
+                x.writes += records.length;
+                // A reactive page may respond to a view mutation with another DOM update.
+                if (++x.redraws <= 6) x.initial.append(document.createElement('i'));
+            });
+            x.observer.observe(x.mount, { attributes: true, subtree: true,
+                attributeFilter: ['data-view', 'aria-checked', 'tabindex'] });
+            x.initial.append(document.createElement('i'));`);
+        await snap();
+        eq(await run('x.observer.disconnect(); return [x.writes, x.redraws];'), [0, 0],
+            'unrelated DOM updates do not rewrite switch state or cause redraws');
+
         await run("x.reset(); x.field.append(x.a); x.a.focus(); x.a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, composed: true, cancelable: true }));");
         eq(await snap(), ['forum', 'b', -1, 0, 'false'], 'an independently moved radio keeps arrow navigation');
         await run('x.handle.select(\'channel\'); x.a.focus(); x.a.disabled = true;');

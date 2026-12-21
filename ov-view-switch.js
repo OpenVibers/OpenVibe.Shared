@@ -128,13 +128,21 @@
     // Focus is retargeted at shadow boundaries (and sometimes never reaches the document).
     // Count each focus or pointer event once, keeping no strong reference to its target.
     const recordedInput = new WeakSet();
-    let focusSerial = 0, pointerSerial = 0, pointerTarget = null;
+    let focusSerial = 0, pointerSerial = 0, pointerTarget = null, pressEvent = null, pressTimer = 0;
     function recordFocus(e) {
         if (!recordedInput.has(e) && e.target !== doc.body && e.target !== doc.documentElement) focusSerial++;
         recordedInput.add(e);
     }
     function recordPointer(e) {
-        if (!recordedInput.has(e)) { pointerSerial++; recordedInput.add(e); }
+        if (!recordedInput.has(e)) {
+            pointerSerial++;
+            recordedInput.add(e);
+            pressEvent = weak(e);
+            // An outside press matters only during its own turn. If focus never left the
+            // radio, a later disabling move must not inherit the historical press.
+            clearTimeout(pressTimer);
+            pressTimer = setTimeout(() => { pressEvent = pointerTarget = null; }, 0);
+        }
         pointerTarget = weak(e.composedPath()[0] || e.target);
     }
     function watchRoot(tree) {
@@ -143,6 +151,8 @@
         obs.observe(tree, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
         tree.addEventListener('focusin', recordFocus, true);
         tree.addEventListener('pointerdown', recordPointer, true);
+        // A mouse/touch compatibility press can itself prevent the browser's focus change.
+        tree.addEventListener('mousedown', recordPointer, true);
         resyncObsByRoot.set(tree, obs);
     }
     function attach(el, opts) {
@@ -234,10 +244,15 @@
             function render() {
                 const selected = value == null ? null : btnOf(value);
                 for (const b of ownedButtons()) {
-                    b.setAttribute('aria-checked', String(b === selected));
-                    b.tabIndex = b === selected ? 0 : -1;
+                    const checked = String(b === selected), tab = b === selected ? 0 : -1;
+                    if (b.getAttribute('aria-checked') !== checked) b.setAttribute('aria-checked', checked);
+                    if (b.getAttribute('tabindex') !== String(tab)) b.tabIndex = tab;
                 }
-                if (value != null) el.dataset.view = value; else delete el.dataset.view;
+                if (value != null) {
+                    if (el.dataset.view !== value) el.dataset.view = value;
+                } else if (el.dataset.view !== undefined) {
+                    delete el.dataset.view;
+                }
             }
             function select(v, focus) {
                 if (gone) return false;
@@ -271,7 +286,10 @@
             let lastFocused = null, pendingFocus = null, blurTimer = 0;
             const activeIn = (b) => b.getRootNode().activeElement === b;
             const focusMark = (btn) => ({ btn, at: focusSerial, press: pointerSerial });
-            const outsidePress = (m) => m.press !== pointerSerial && !m.btn.contains(pointerTarget?.deref());
+            const outsidePress = (m) => {
+                const press = pressEvent?.deref();
+                return !!press && !press.defaultPrevented && m.press !== pointerSerial && !m.btn.contains(pointerTarget?.deref());
+            };
             const blurOverrides = new WeakMap();
             const focusedOnAttach = ownedButtons().find(activeIn);
             if (focusedOnAttach) lastFocused = focusMark(focusedOnAttach);
