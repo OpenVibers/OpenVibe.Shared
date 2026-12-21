@@ -76,18 +76,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         assert.strictEqual(await p.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity"), '0', 'hidden at rest');
         const x = await center('.ovfu-close');
         await tap(x);
-        await wait(120);
-        assert.deepStrictEqual(await p.evaluate('calls'), [], 'a tap on the hidden Close does not close');
-        await wait(400);
-        assert.strictEqual(await p.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity"), '1', 'it shows the controls');
+        const opacity = () => p.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity");
+        await h.eventually(async () => assert.strictEqual(await opacity(), '1', 'the tap shows the controls'));
+        const afterFirst = await p.evaluate('calls');
+        assert.deepStrictEqual(afterFirst, [], 'a tap on the hidden Close does not close');
+        await wait(350);   // past the moment a fresh press only shows them
         await tap(await center('[data-ovfu="sound"]'));
-        await wait(80);
-        assert.deepStrictEqual(await p.evaluate('calls'), ['sound'], 'shown: the sound button works');
+        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound'], 'shown: the sound button works'));
         await p.evaluate('ui.update({ muted: false })');
-        assert.strictEqual(await p.evaluate("document.querySelector('[data-ovfu=\"sound\"]').getAttribute('aria-label')"), 'Mute', 'its name follows the sound');
+        const label = await p.evaluate("document.querySelector('[data-ovfu=\"sound\"]').getAttribute('aria-label')");
+        assert.strictEqual(label, 'Mute', 'its name follows the sound');
         await tap(x);
-        await wait(80);
-        assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'close'], 'shown: Close closes');
+        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'close'], 'shown: Close closes'));
         console.log('ov-float-ui-chrome: one look; the chip follows the state; hidden controls take no press');
     } finally {
         await browser.close();

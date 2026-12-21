@@ -29,4 +29,3 @@
 .ovfu-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .ovfu-btn[aria-pressed="true"] { background: rgba(255,255,255,.22); }
 html[data-ov-motion="off"] .ovfu, html[data-ov-motion="off"] .ovfu-btn { transition: none; }
-@media (prefers-reduced-motion: reduce) { .ovfu, .ovfu-btn { transition: none; } }
