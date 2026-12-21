@@ -14,6 +14,9 @@
 .ovo-top,.ovo-row{display:flex;align-items:center;gap:6px;padding:7px 8px}
 .ovo-live{flex:none;display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:999px;background:#e5484d;color:#fff;font:800 10px/1.6 system-ui,sans-serif;letter-spacing:.06em}
 .ovo-live::before{content:'';width:6px;height:6px;border-radius:50%;background:#fff}
+/* 12-21 (the owner's screenshot: "LIVE" over "Alex is offline"): the embed says live=false, the card sets hidden, and
+   display:inline-flex above kept the badge on screen. hidden wins now. */
+.ovo-live[hidden],.ovo-dot[hidden]{display:none}
 /* At rest (controls hidden) a live card keeps a small red dot in its corner, so it reads as live without a tap (4.213.0). */
 .ovo-dot{position:absolute;left:9px;top:9px;width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 1px 4px rgba(0,0,0,.5);pointer-events:none;transition:opacity .2s}
 .ovo-card.is-ui .ovo-dot{opacity:0}
