@@ -28,13 +28,14 @@ assert.match(html, /<div id="navbar-mount"><nav class="openvibe-navbar" aria-lab
 assert.match(html, /<footer id="ov-footer"/, 'shared footer present');
 assert.ok(html.includes('<main id="hero">Hello</main>'), 'body kept verbatim');
 assert.ok(html.includes('<script src="/shared/theme-loader.js?v='), 'theme-loader via serve.url');
-// The deferred navbar lands in a #navbar-mount that already holds its height; without JavaScript the mount goes away.
-assert.ok(html.includes('#navbar-mount{min-height:52px}</style>'), 'navbar mount reserved');
+// The deferred navbar lands in a mount that already holds its height.
+assert.ok(html.includes(':where(#navbar-mount){min-height:52px}'), 'navbar mount reserved');
 assert.ok(html.includes('<style>body{margin:0}'), 'no browser margin around the body');
 // A page with no stylesheet of its own reads in the network's type, not the browser's serif (4.84.0), and at zero
 // specificity, so a site's own body rule always wins.
 assert.ok(html.includes(":where(body){font-family:var(--ov-font,'Inter',"), 'the base font, at zero specificity');
-assert.ok(html.indexOf('#navbar-mount{min-height:52px}') < html.indexOf('</head>'), 'in the head, before the first paint');
+assert.ok(html.indexOf(':where(#navbar-mount){min-height:52px}') < html.indexOf('</head>'), 'in the head, before the first paint');
+assert.ok(html.indexOf('<link rel="preload" as="style" href="/shared/navbar.css?v=') > 0, 'frame styles are preloaded');
 
 // ── Script order: theme-loader first (eager); the runtime after it (deferred) ─────────────────────
 const scripts = shell.scripts({ name: 'example' });

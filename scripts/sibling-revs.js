@@ -65,6 +65,7 @@ const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'the
     'agent-sheet.js': { name: 'CSS_REV', files: ['agent-sheet.css'] },
     'appbar.js': { name: 'CSS_REV', files: ['appbar.css'] },
     'bottom.js': { name: 'CSS_REV', files: ['bottom.css'] },
+    'frame.js': { name: 'FRAME_CSS_REV', files: ['navbar.css', 'ov-mark.css', 'ov-glyphs.css', 'bottom.css', 'appbar.css'] },
     'dock-agent.js': { name: 'CSS_REV', files: ['dock-agent.css'] },
     'dock-card.js': { name: 'CSS_REV', files: ['dock-card.css'] },
     'dock-code.js': { name: 'CSS_REV', files: ['dock-code.css'] },
@@ -142,7 +143,6 @@ const revs = () => Object.fromEntries(FILES.map((f) => [f, hashAsset(fs.readFile
 const line = (r) => `    const SIBLING_REV = { ${FILES.map((f) => `'${f}': '${r[f]}'`).join(', ')} };`;
 
 if (require.main === module) {
-    writeOwn();
     // navbar.css names the brand face with the same content hash as SIBLING_REV.
     const fontRev = hashAsset(fs.readFileSync(path.join(ROOT, 'ov-brand.woff2')));
     const cssPath = path.join(ROOT, 'navbar.css');
@@ -151,6 +151,7 @@ if (require.main === module) {
         const nextCss = navCss.replace(/ov-brand\.woff2\?v=[0-9a-f]{12}/g, 'ov-brand.woff2?v=' + fontRev);
         if (nextCss !== navCss) fs.writeFileSync(cssPath, nextCss);
     }
+    writeOwn();
     const p = path.join(ROOT, 'navbar.js');
     const src = fs.readFileSync(p, 'utf8');
     const next = src.replace(/^ {4}const SIBLING_REV = \{[^\n]*\};$/m, line(revs()));
