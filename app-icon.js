@@ -98,12 +98,9 @@ function manifest({ site = 'network', name, shortName, description, startUrl = '
 // styled and readable instead of blank white.
 const FRAME_CRITICAL_CSS = [
     ':where(#navbar-mount){min-height:52px}',
-    ':where([data-ov-server-nav]){overflow:hidden;white-space:nowrap}',
-    ':where([data-ov-server-nav] a){min-width:44px;min-height:44px;align-content:center;overflow:hidden;text-overflow:ellipsis;color:inherit;text-decoration:none}',
-    '@media(width < 700px) and (scripting:enabled){:where([data-ov-server-nav]:not([data-ov-nav-css-error]) [data-ov-nav-link]){display:none}}',
-    '@media(scripting:none){:where([data-ov-server-nav]){flex-wrap:wrap}:where([data-ov-server-nav] a){white-space:normal;overflow-wrap:anywhere}}',
-    ':where([data-ov-server-nav][data-ov-nav-css-error]){flex-wrap:wrap}',
-    ':where([data-ov-server-nav][data-ov-nav-css-error] a){white-space:normal;overflow-wrap:anywhere}',
+    ':where([data-ov-server-nav]){overflow-x:auto;white-space:nowrap}',
+    ':where([data-ov-server-nav] a){flex:0 1 auto;max-width:100%;min-width:44px;min-height:44px;align-content:center;overflow:hidden;text-overflow:ellipsis;color:inherit;text-decoration:none}',
+    ':where([data-ov-server-nav] a:focus-visible){outline-offset:-2px}',
     ':where(.ovnav-skip){position:fixed;top:0;left:0;z-index:10001}',
     ':where(.ovnav-skip:not(:focus-visible)){opacity:0;pointer-events:none}',
     ':where(.ovnav-appbar){display:none}',

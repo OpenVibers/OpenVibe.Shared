@@ -97,7 +97,6 @@
         return link;
     }
 
-    const preloadedNavbar = () => document.querySelector('link[data-ov-frame-css="navbar.css"]');
     const serverNavbar = () => {
         const first = document.getElementById('navbar-mount')?.firstElementChild;
         return first?.hasAttribute('data-ov-server-nav') ? first : null;
@@ -107,19 +106,17 @@
     function injectStyles() {
         if (document.getElementById('openvibe-navbar-styles')) return;
         const l = document.createElement('link'); l.id = 'openvibe-navbar-styles'; l.rel = 'stylesheet'; l.href = siblingV('navbar.css');
-        if (serverNavbar() && preloadedNavbar()?.href === l.href) {
-            l.addEventListener('load', () => { if (serverNavbar()) render(); }, { once: true });
-            l.addEventListener('error', () => serverNavbar()?.setAttribute('data-ov-nav-css-error', ''), { once: true });
-        }
+        l.addEventListener('load', () => { if (serverNavbar()) render(); }, { once: true });
         document.head.appendChild(l);
     }
 
-    // On pages preloading the frame, keep the server bar until the client chrome can be painted in one step.
+    // Keep the fallback until the replacement can be styled, including pages without a preload.
     function serverNavWhileLoading() {
         const serverNav = serverNavbar();
         if (!serverNav) return null;
         const styles = document.getElementById('openvibe-navbar-styles');
-        return styles && !styles.sheet && preloadedNavbar()?.href === styles.href ? serverNav : null;
+        return !styles?.sheet || styles.disabled || styles.sheet.disabled
+            || (styles.media && !root.matchMedia(styles.media).matches) ? serverNav : null;
     }
 
     // ── Icons ────────────────────────────────────────────────
@@ -2853,6 +2850,9 @@
 
         // Insert into page — use navbar-mount placeholder if available, otherwise prepend to body
         const mount = document.getElementById('navbar-mount');
+        const serverNav = serverNavbar();
+        const previousFocus = document.activeElement;
+        const focusedLink = previousFocus && serverNav?.contains(previousFocus) ? previousFocus.href : null;
         if (mount) {
             // Replace the crawlable server nav atomically; never leave duplicate landmarks.
             if (mount.replaceChildren) mount.replaceChildren(nav);
@@ -2872,6 +2872,10 @@
         loadWalletChips();
         loadUnread();
         renderAppBar();
+        if (focusedLink) {
+            const matching = [...nav.querySelectorAll('a[href]')].find(link => link.href === focusedLink && link.getClientRects().length);
+            (matching || nav.querySelector('#openvibe-burger') || nav.querySelector('a[href]'))?.focus({ preventScroll: true });
+        }
         return nav;
     }
 

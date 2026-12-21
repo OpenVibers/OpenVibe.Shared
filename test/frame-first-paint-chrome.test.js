@@ -27,7 +27,7 @@ function html(mode, gated) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenVibe first paint</title><link rel="icon" href="data:,">
 ${appIcon.CRITICAL}
-${frame.preloadTags?.() || ''}
+${mode === 'no-preload' ? '' : frame.preloadTags?.() || ''}
 ${mode === 'warm' ? `<link id="ov-mark-css" rel="stylesheet" href="${serve.url('ov-mark.css')}">` : ''}
 <style>
 body{margin:0;background:var(--bg-primary,#0a0f1c);color:var(--text-primary,#e6edf7);font:16px/1.5 system-ui}
@@ -68,9 +68,10 @@ function serverForFixture(delay) {
     const held = new Map();
     const server = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://localhost');
-        if (['/', '/warm', '/film', '/start', '/broken'].includes(u.pathname)) {
+        if (['/', '/warm', '/film', '/start', '/broken', '/no-script', '/no-boot', '/no-preload'].includes(u.pathname)) {
             res.setHeader('content-type', 'text/html; charset=utf-8');
-            res.setHeader('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
+            const inline = u.pathname === '/no-boot' ? '' : " 'unsafe-inline'";
+            res.setHeader('content-security-policy', "default-src 'self'; script-src 'self'" + inline + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
             return res.end(u.pathname === '/start' ? '<!doctype html><h1>Get started locally</h1>' : html(u.pathname.slice(1), u.searchParams.has('gate')));
         }
         const m = /^\/shared\/([a-z0-9.-]+\.(css|js|woff2))$/.exec(u.pathname);
@@ -79,7 +80,8 @@ function serverForFixture(delay) {
             return;
         }
         const [, file, ext] = m;
-        if (file === 'navbar.css' && req.headers.referer?.endsWith('/broken')) {
+        const pathname = new URL(req.headers.referer || 'http://localhost').pathname;
+        if ((file === 'navbar.css' && pathname === '/broken') || (file === 'navbar.js' && pathname === '/no-script')) {
             return res.writeHead(503).end();
         }
         const send = () => {
@@ -109,8 +111,6 @@ function serverForFixture(delay) {
 
 const dimensions = `(() => {
     const rect = el => el.getBoundingClientRect();
-    const within = (node, outer) => rect(node).x >= rect(outer).x &&
-        rect(node).right <= rect(outer).right + 0.5 && rect(node).bottom <= rect(outer).bottom;
     const nav = document.querySelector('[data-ov-server-nav]');
     const navLinks = [...nav.querySelectorAll('[data-ov-nav-link]')];
     const anchor = getComputedStyle(navLinks[0]);
@@ -124,7 +124,7 @@ const dimensions = `(() => {
         widestSvg: Math.max(...svg.map(s => rect(s).width)),
         navHeight: rect(nav).height,
         mountHeight: rect(nav.parentElement).height,
-        oneRow: visible.every(a => within(a, nav) && Math.abs(rect(a).y - rect(visible[0]).y) < 1),
+        oneRow: visible.every(a => Math.abs(rect(a).y - rect(visible[0]).y) < 1),
         targetSize: Math.min(...visible.map(a => Math.min(rect(a).width, rect(a).height))),
         desktopLinkVisible: anchor.display !== 'none',
         linkDecoration: anchor.textDecorationLine,
@@ -194,7 +194,7 @@ async function run() {
                 assert.equal(before.mountHeight, 52, `${label}: reserved mount height`);
                 assert.equal(before.oneRow, true, `${label}: server nav links stay inside a single row`);
                 assert.ok(before.targetSize >= 44, `${label}: server nav targets are at least 44px`);
-                assert.equal(before.desktopLinkVisible, width >= 700, `${label}: phone links stay out of the SSR bar`);
+                assert.equal(before.desktopLinkVisible, true, `${label}: phone links are reachable during first paint`);
                 assert.equal(before.linkDecoration, 'none');
                 assert.equal(before.linkColor, before.navColor);
                 assert.deepEqual(before.markBox, [56, 56]);
@@ -211,9 +211,18 @@ async function run() {
                 assert.equal(await page.evaluate(`Boolean(document.querySelector('[data-ov-server-nav]') &&
                     !document.querySelector('#openvibe-navbar-styles').sheet)`), true,
                     `${label}: initializing the navbar keeps the SSR bar in place until its CSS arrives`);
+                await page.evaluate(width === 1280
+                    ? 'document.querySelector("[data-ov-nav-link]").focus(); true'
+                    : 'document.querySelector("main").tabIndex = -1; document.querySelector("main").focus(); true');
                 releaseStyles();
                 await until(page, `!document.querySelector('[data-ov-server-nav]') && [...document.querySelectorAll('link[rel=stylesheet]')].some(l => l.href.includes('navbar.css?') && l.sheet) &&
                     document.querySelector('#ov-mark-css').sheet && document.querySelector('#ov-glyphs-css').sheet`);
+                if (width === 1280) {
+                    assert.equal(await page.evaluate('document.activeElement.getAttribute("href") === "/start" || document.activeElement.id === "openvibe-burger"'), true,
+                        `${label}: focus transfers to the replacement link or menu`);
+                } else {
+                    assert.equal(await page.evaluate('document.activeElement.id'), 'main', `${label}: keep focus outside the navbar`);
+                }
                 assert.deepEqual(requests.slice(firstRequest).filter((r) => cssNames.includes(r.file)).map((r) => `/shared/${r.file}${r.search}`).sort(),
                     preloadUrls.slice().sort(), `${label}: styles use the same URL and reuse the preload`);
                 const after = await page.evaluate(`(() => {
@@ -247,12 +256,31 @@ async function run() {
         await until(warm, 'document.querySelector("#hero-mark[data-ovm-intro]")');
         await warm.close();
 
-        const blocked = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
-        await blocked.send('Page.navigate', { url: base + '/broken' });
-        await until(blocked, 'document.querySelector("[data-ov-nav-css-error]")');
-        assert.ok(await blocked.evaluate('document.querySelector("[data-ov-nav-link]").getBoundingClientRect().height >= 44'),
-            'stylesheet failure: mobile navigation is still usable');
-        await blocked.close();
+        for (const theme of ['paper', 'vibe']) {
+            for (const mode of ['broken', 'no-script', 'no-boot', 'no-preload']) {
+                const gate = mode === 'no-preload' ? mode + '-' + theme : '';
+                const release = gate ? hold(gate) : () => {};
+                const fallback = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+                await fallback.send('Page.navigate', { url: base + '/' + mode + '?ov-try=' + theme + (gate ? '&gate=' + gate : '') });
+                if (gate) {
+                    await until(fallback, 'typeof window.startFixtureNavbar === "function" && typeof OpenVibeNavbar !== "undefined"');
+                    await fallback.evaluate('window.startFixtureNavbar(); true');
+                }
+                await until(fallback, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'performance.now() >= 1200');
+                const visibleLinks = await fallback.evaluate(`(() => {
+                    const nav = document.querySelector('[data-ov-server-nav]');
+                    if (!nav) return [];
+                    return [...nav.querySelectorAll('[data-ov-nav-link]')].filter(link => {
+                        link.focus();
+                        const { left, right, height } = link.getBoundingClientRect();
+                        return document.activeElement === link && left >= 0 && right <= innerWidth + 1 && height >= 44;
+                    }).map(link => link.getAttribute('href'));
+                })()`);
+                assert.deepEqual(visibleLinks, links.map(link => link.href), theme + ' ' + mode + ': phone links are reachable');
+                release();
+                await fallback.close();
+            }
+        }
 
         // Keep server links usable on mobile when no script can ever replace them.
         const noJs = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844, js: false });
