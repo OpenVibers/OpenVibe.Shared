@@ -1,7 +1,5 @@
 'use strict';
-// The player's Content Credentials chip (player.js + credentials.js): a c2patool-signed poster shows the
-// creator tool and the pipeline's action; a tampered poster shows the warning chip; an unsigned poster shows
-// nothing — and playback chrome (the big play button) is there in every case. Real headless Chrome at 390 px.
+// Real Chromium verifies the Content Credentials label and that poster checks stay out of playback's way.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -31,13 +29,18 @@ const tampered = Buffer.from(signed);
 tampered[tampered.length - 50] ^= 0xFF;
 const posters = { signed, unsigned: stripJumbf(signed), tampered };
 
-const PAGE = (k) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Player</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+const PAGE = (k, posterOrigin) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Player</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <link rel="stylesheet" href="/player.css"></head><body style="margin:0;background:#0b0f19;color:#fff">
-<video data-ov-player controls preload="none" playsinline poster="/poster.jpg?k=${k}" src="/missing.mp4" style="width:100%;aspect-ratio:16/9"></video>
+<video data-ov-player controls preload="none" playsinline poster="${posterOrigin}/poster.jpg?k=${k}" src="/missing.mp4" style="width:100%;aspect-ratio:16/9"></video>
 <script src="/player.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
-    if (u.pathname === '/' && posters[u.searchParams.get('k')]) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE(u.searchParams.get('k'))); }
+    const kind = u.searchParams.get('k');
+    if (u.pathname === '/' && posters[kind]) {
+        const posterOrigin = u.searchParams.get('probe') === 'other' ? `http://localhost:${server.address().port}` : '';
+        res.writeHead(200, { 'content-type': 'text/html' });
+        return res.end(PAGE(kind, posterOrigin));
+    }
     if (u.pathname === '/poster.jpg') { const b = posters[u.searchParams.get('k')] || posters.signed; res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': b.length }); return res.end(b); }
     if (/^(player|credentials)\.(js|css)$/.test(u.pathname.slice(1))) { const name = u.pathname.slice(1); res.writeHead(200, { 'content-type': name.endsWith('.js') ? 'application/javascript' : 'text/css' }); return res.end(fs.readFileSync(path.join(ROOT, name))); }
     res.writeHead(404); return res.end();
@@ -46,8 +49,37 @@ const server = http.createServer((req, res) => {
 const CHIP = `(() => { const r = document.querySelector('.ov-player'); const c = r && r.querySelector('.ov-player-cred');
     const box = c && !c.hidden ? c.getBoundingClientRect() : null;
     return { hasPoster: !!(r && r.classList.contains('has-poster')), big: !!(r && r.querySelector('.ov-player-big')),
-        words: c ? c.textContent : '', invalid: !!(c && c.classList.contains('is-invalid')), shown: !!box,
+        words: c ? c.textContent : '', label: c?.getAttribute('aria-label'), invalid: !!(c && c.classList.contains('is-invalid')), shown: !!box,
         within: box ? (box.left >= 0 && box.right <= innerWidth && box.top >= 0) : false, w: box ? Math.round(box.width) : 0 }; })()`;
+
+function installPosterProbe(kind) {
+    const probe = window.posterProbe = { requested: 0, chunks: 0, stopped: false, options: null };
+    const fetchNormally = window.fetch.bind(window);
+    window.fetch = (url, options) => {
+        if (new URL(url, location.href).pathname !== '/poster.jpg') return fetchNormally(url, options);
+        probe.requested++;
+        probe.options = [options.mode, options.redirect, options.credentials];
+        options.signal?.addEventListener('abort', () => { probe.stopped = true; });
+        if (kind !== 'large') {
+            return new Promise((_, reject) => {
+                options.signal?.addEventListener('abort', () => reject(options.signal.reason));
+            });
+        }
+        return Promise.resolve({
+            ok: true,
+            headers: new Headers(),
+            body: {
+                getReader: () => ({
+                    async read() {
+                        probe.chunks++;
+                        return { done: false, value: new Uint8Array(1_000_000) };
+                    },
+                    releaseLock() {},
+                }),
+            },
+        });
+    };
+}
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -55,15 +87,22 @@ const CHIP = `(() => { const r = document.querySelector('.ov-player'); const c =
     const browser = await h.launch({ tmpDir });
     const port = server.address().port;
     try {
-        // Signed: verified chip naming creator + action, inside the phone-width viewport, play button intact.
-        const p1 = await h.openPage(browser, await browser.newContext(), { width: 390, height: 700 });
-        await p1.goto(`http://127.0.0.1:${port}/?k=signed`, { maxMs: 8000 });
-        const good = await h.eventually(async () => {
-            const x = await p1.evaluate(CHIP);
-            assert.ok(x.hasPoster && x.big && x.shown && !x.invalid && /OpenVibe Media pipeline/.test(x.words) && /edited/.test(x.words) && x.within, `signed poster chip (${JSON.stringify(x)})`);
-            return x;
-        }, { timeout: 15000 });
-        assert.ok(good.w > 80 && good.w <= 366, `chip fits 390px (${good.w})`);
+        const base = `http://127.0.0.1:${port}/`;
+        for (const width of [390, 1280]) {
+            const context = await browser.newContext();
+            const page = await h.openPage(browser, context, { width, height: 700 });
+            await page.goto(base + '?k=signed', { maxMs: 8000 });
+            const good = await h.eventually(async () => {
+                const x = await page.evaluate(CHIP);
+                assert.ok(x.hasPoster && x.big && x.shown && !x.invalid && x.within, 'hash status is visible beside Play');
+                return x;
+            }, { timeout: 15000 });
+            assert.strictEqual(good.words, 'Hashes match · signature unchecked');
+            assert.match(good.label, /Signature and signer are unverified/);
+            assert.ok(good.w > 80 && good.w <= width - 24, `chip fits at ${width}px (${good.w})`);
+            await page.close();
+            await context.dispose();
+        }
 
         // Tampered: warning chip.
         const p2 = await h.openPage(browser, await browser.newContext(), { width: 390, height: 700 });
@@ -73,6 +112,8 @@ const CHIP = `(() => { const r = document.querySelector('.ov-player'); const c =
             assert.ok(x.hasPoster && x.big && x.shown && x.invalid && /failed/.test(x.words) && x.within, `tampered poster chip (${JSON.stringify(x)})`);
             return x;
         }, { timeout: 15000 });
+
+        await p2.close();
 
         // Unsigned: no chip at all, once the poster itself has loaded and the check had its chance.
         const p3 = await h.openPage(browser, await browser.newContext(), { width: 390, height: 700 });
@@ -86,7 +127,35 @@ const CHIP = `(() => { const r = document.querySelector('.ov-player'); const c =
         const none = await p3.evaluate(CHIP);
         assert.strictEqual(none.shown, false, `unsigned poster shows no chip (${JSON.stringify(none)})`);
 
-        console.log('player-credentials: signed chip, tampered warning, unsigned silence — all at 390px');
+        await p3.close();
+
+        for (const kind of ['other', 'large', 'slow']) {
+            const context = await browser.newContext();
+            const page = await h.openPage(browser, context, { width: 390, height: 700 });
+            await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${installPosterProbe})(${JSON.stringify(kind)})` });
+            await page.goto(base + '?k=signed&probe=' + kind, { maxMs: 8000 });
+            await h.eventually(async () => {
+                const ui = await page.evaluate(CHIP);
+                assert.ok(ui.big && !ui.shown, `${kind} check leaves Play ready`);
+            }, { timeout: 10000 });
+            if (kind === 'other') {
+                await h.eventually(async () => {
+                    assert.strictEqual((await page.evaluate(CHIP)).hasPoster, true);
+                }, { timeout: 10000 });
+                assert.strictEqual(await page.evaluate('posterProbe.requested'), 0, 'cross-origin posters never start a credential fetch');
+            } else {
+                const probe = await h.eventually(async () => {
+                    const state = await page.evaluate('posterProbe');
+                    assert.ok(state.stopped, `${kind} fetch is aborted`);
+                    return state;
+                }, { timeout: 10000 });
+                assert.deepStrictEqual(probe.options, ['same-origin', 'error', 'same-origin']);
+                assert.strictEqual(probe.chunks, kind === 'large' ? 5 : 0);
+            }
+            await page.close();
+            await context.dispose();
+        }
+        console.log('player-credentials: visible hash status, invalid and unsigned fixtures, origin policy, size cap and timeout');
     } finally {
         await browser.close().catch(() => {});
         server.close();

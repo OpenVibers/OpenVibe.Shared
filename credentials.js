@@ -8,14 +8,13 @@
  *
  *   1. asset binding — the `c2pa.hash.data` assertion's SHA-256 over the file minus its stated exclusions
  *      (the JUMBF segments themselves), recomputed here.
- *   2. assertion binding — every assertion the claim names hashes (SHA-256) to the hash the claim carries.
+ *   2. assertion binding — the hashes of the supported assertions named by the claim match.
  *
- * What this does NOT do yet: verify the COSE signature against a trust list (that needs a bundled verifier
- * and a trust-anchor decision). Results therefore say `signatureVerified: false` honestly; the player chip
- * this feeds must not claim more than the structure + hash bindings prove.
+ * `hashes-match` describes these two checks. The COSE signature and the signer are unverified.
+ * `hasSignature` reports the presence of a signature box. Creator, title and actions are claim metadata.
  *
  *   verifyCredentials(bytes, { sha256 }?) → Promise<{
- *     status: 'verified' | 'invalid' | 'unsigned',
+ *     status: 'hashes-match' | 'invalid' | 'unsigned',
  *     creatorTool?, title?, actions: [{ action, agent? }], hasSignature, signatureVerified: false,
  *     bindingOk, assertionsOk, reason? }>
  *
@@ -262,7 +261,7 @@
             } catch { bindingOk = false; }
         }
 
-        // Human-readable extract (shown only as far as the bindings above support it).
+        // Claim metadata, for callers that want to inspect the manifest.
         let creatorTool;
         const toolBox = byLabel.get('stds.creator-tool');
         if (toolBox && toolBox.cbor) {
@@ -289,7 +288,7 @@
         };
         if (!bindingOk) return invalid('asset hash does not match the manifest', extra);
         if (!assertionsOk) return invalid('an assertion does not hash to the claim', extra);
-        return { ...base, ...extra, status: 'verified' };
+        return { ...base, ...extra, status: 'hashes-match' };
     }
 
     return { verifyCredentials, decodeCbor, jumbfStream, collectAssertions };

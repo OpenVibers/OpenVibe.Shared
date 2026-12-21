@@ -33,7 +33,7 @@ function stripJumbf(bytes) {
 (async () => {
     // Signed fixture: structure + both bindings verify; the extract reads creator, action and title.
     const ok = await verifyCredentials(signed);
-    assert.strictEqual(ok.status, 'verified', JSON.stringify(ok));
+    assert.strictEqual(ok.status, 'hashes-match', JSON.stringify(ok));
     assert.strictEqual(ok.bindingOk, true);
     assert.strictEqual(ok.assertionsOk, true);
     assert.strictEqual(ok.creatorTool, 'OpenVibe Media pipeline');
@@ -77,5 +77,5 @@ function stripJumbf(bytes) {
     assert.strictEqual(decodeCbor(Buffer.from([0x63, 0x61, 0x62, 0x63])), 'abc');
     assert.deepStrictEqual([...decodeCbor(Buffer.from([0x43, 1, 2, 3]))], [1, 2, 3]);
 
-    console.log('credentials: signed verifies, stripped is unsigned, both tamper kinds are invalid');
+    console.log('credentials: signed fixture hashes match, stripped is unsigned, both tamper kinds are invalid');
 })().catch((err) => { console.error(err); process.exit(1); });

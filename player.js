@@ -38,6 +38,7 @@
     'use strict';
     if (typeof window === 'undefined' || window.OpenVibePlayer) return;
     const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
+    const CREDENTIALS_REV = { 'credentials.js': '89997b85f528' };
 
     const SVG = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
     // Material Icons Round (Apache-2.0): one filled, rounded set, so every control reads at the same weight.
@@ -179,51 +180,81 @@
             return ok;
         } catch { return false; }
     }
-    // Content Credentials (credentials.js, loaded lazily beside this script): a signed poster earns a small
-    // chip naming its creator tool and what the pipeline did to it; a credential whose structure or asset
-    // hash fails earns a warning chip; an unsigned poster gets nothing. Every failure here is silent — a
-    // credential check must never delay or block playback.
+    // Content Credentials checks run separately from playback and report poster hash checks.
     let credentialsApi = null;
     const loadCredentials = () => {
         if (credentialsApi) return credentialsApi;
         credentialsApi = (async () => {
             try {
                 if (!SCRIPT_SRC) return null;
-                await import(new URL('credentials.js', SCRIPT_SRC).href);
+                const url = new URL('credentials.js', SCRIPT_SRC);
+                url.searchParams.set('v', CREDENTIALS_REV['credentials.js']);
+                await import(url.href);
                 return window.OpenVibeCredentials || null;
             } catch { return null; }
         })();
         return credentialsApi;
     };
+    const MAX_POSTER_BYTES = 4_000_000;
+    const POSTER_CHECK_TIMEOUT_MS = 3500;
+    async function readPoster(url) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), POSTER_CHECK_TIMEOUT_MS);
+        try {
+            const response = await fetch(url.href, {
+                mode: 'same-origin', credentials: 'same-origin', redirect: 'error',
+                cache: 'force-cache', signal: controller.signal,
+            });
+            if (!response.ok || !response.body || Number(response.headers.get('content-length')) > MAX_POSTER_BYTES) return null;
+            const reader = response.body.getReader();
+            const chunks = [];
+            let size = 0;
+            try {
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    size += value.byteLength;
+                    if (size > MAX_POSTER_BYTES) return null;
+                    chunks.push(value);
+                }
+            } finally {
+                reader.releaseLock();
+            }
+
+            const bytes = new Uint8Array(size);
+            let offset = 0;
+            for (const chunk of chunks) {
+                bytes.set(chunk, offset);
+                offset += chunk.byteLength;
+            }
+            return bytes;
+        } finally {
+            clearTimeout(timer);
+            controller.abort();
+        }
+    }
     async function posterCredentials(poster, chip) {
         try {
+            const url = new URL(poster, document.baseURI || SCRIPT_SRC || undefined);
+            if (!/^https?:$/.test(url.protocol) || url.origin !== window.location.origin || url.username || url.password) return;
             const api = await loadCredentials();
             if (!api || typeof fetch !== 'function') return;
-            const url = new URL(poster, document.baseURI || SCRIPT_SRC || undefined);
-            if (!/^https?:$/.test(url.protocol)) return;
-            const res = await fetch(url.href, { credentials: 'same-origin', cache: 'force-cache' });
-            if (!res.ok) return;
-            if (Number(res.headers.get('content-length') || 0) > 4_000_000) return;
-            const buf = new Uint8Array(await res.arrayBuffer());
-            if (buf.byteLength > 4_000_000) return;
-            const r = await api.verifyCredentials(buf);
-            if (r.status === 'unsigned') return;
-            if (r.status === 'verified') {
-                const words = { 'c2pa.edited': 'edited', 'c2pa.created': 'created', 'c2pa.opened': 'opened' };
-                const a = r.actions.find((x) => words[x.action] === 'edited' || words[x.action] === 'created') || r.actions.find((x) => words[x.action]);
-                const bits = [r.creatorTool, a ? words[a.action] : null].filter(Boolean);
-                chip.textContent = bits.join(' · ') || 'Signed';
-                chip.title = `Content Credentials: ${chip.textContent}. Structure and asset hash verified in your browser; signature check pending.`;
-                chip.setAttribute('aria-label', chip.title);
-                chip.classList.add('is-verified');
-            } else {
+            const bytes = await readPoster(url);
+            if (!bytes) return;
+            const result = await api.verifyCredentials(bytes);
+            if (result.status === 'hashes-match') {
+                chip.textContent = 'Hashes match · signature unchecked';
+                chip.title = 'The poster and supported assertion hashes match the manifest. Signature and signer are unverified.';
+            } else if (result.status === 'invalid') {
                 chip.textContent = 'Credential check failed';
                 chip.title = 'This picture carries a Content Credentials manifest, but its checks failed in your browser.';
-                chip.setAttribute('aria-label', chip.title);
                 chip.classList.add('is-invalid');
+            } else {
+                return;
             }
+            chip.setAttribute('aria-label', chip.title);
             chip.hidden = false;
-        } catch { /* no chip, playback unaffected */ }
+        } catch { /* A failed lookup leaves the playback controls available. */ }
     }
     const captionTracks = (video) => Array.from(video.textTracks || []).filter((t) => t.kind === 'captions' || t.kind === 'subtitles');
     const captionTrack = (video) => {
