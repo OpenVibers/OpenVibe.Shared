@@ -1,17 +1,15 @@
 'use strict';
 // The one look of every floating player (ov-float-ui.js; the owner, 12-21: "Why so different", and a card that said LIVE
 // over "Alex is offline"). In real headless Chrome, the files served the way every site serves them (files.js, the
-// /shared/<file> mount), ov-float-ui.js loaded BEFORE ov-float.js, on a box that OVFloat moves:
-//   - the move engine still loads (OVFloat.attach), the box stays position: fixed, and its resize grip still takes the press;
-//   - the header (title, the state chip, close) and the row (sound, chat, open) are there with their names, 44 px each;
-//   - the chip follows the state it is given (LIVE, OFFLINE, a VOD's time, nothing), LIVE at 4.5:1 or better;
-//   - on touch, a press on a button while the controls are hidden only shows them: that press does nothing, the next tap
-//     works at once, and Enter on a button works right after a rejected tap;
-//   - a small card (200 x 112) keeps every visible button at 44 px inside the card;
-//   - with a mouse, leaving the card does not hide controls the keyboard is in.
-// (the review of #966: the files 404'd through the real mount, UI-first order stopped the move engine, mounting broke
-// fixed positioning and covered the grip, small cards squeezed the buttons, a rejected press ate the next tap and Enter,
-// and the LIVE label was 3.9:1.) Skipped without Chrome.
+// /shared/<file> mount), ov-float-ui.js loaded BEFORE ov-float.js, the look mounted BEFORE the mover attaches:
+//   - the move engine loads, its float and dock modes keep their own positioning, and taking the look off leaves it;
+//   - the header (title, state chip, close) and the row (sound, chat, open) are there with their names, 44 px each;
+//   - the chip follows the state (LIVE, OFFLINE, a VOD's time, nothing), LIVE at 4.5:1, the title on 55 % black or more;
+//   - on touch, a press on a hidden button only shows the controls: that press and its own click do nothing; a press that
+//     made no click leaves nothing behind; the next tap works; Enter works; with motion Off a tap works the moment they show;
+//   - at 150 x 84 and at 84 x 150 every visible button is a whole 44 px target the resize grip never covers;
+//   - the device asking for less motion makes the fade a blink; with a mouse, leaving keeps controls the keyboard is in.
+// (the reviews of #966.) Skipped without Chrome.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -23,14 +21,11 @@ const shared = require('../files');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-float-ui-chrome: skipped (no Chrome)'); process.exit(0); }
 
 const page = (w, hgt) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;background:#0b0f19;height:1600px"><div id="box" style="right:12px;bottom:12px;width:${w}px;height:${hgt}px;background:#000;border-radius:14px;overflow:hidden"></div>
+<body style="margin:0;background:#0b0f19;height:1600px"><div id="box" style="width:${w}px;height:${hgt}px;background:#fff;border-radius:14px;overflow:hidden"></div>
 <script src="/shared/ov-float-ui.js"></script><script src="/shared/ov-float.js"></script>
 <script>
 window.calls = [];
 const box = document.getElementById('box');
-box.style.position = 'fixed';
-window.mover = window.OVFloat && OVFloat.attach ? OVFloat.attach(box, { key: 'test-ovfu', aspect: null }) : null;
-if (window.mover) window.mover.sizeTo(${w});   // the engine's own default is a quarter of the window
 window.ui = OVFloatUI(box, {
   title: 'alex', state: 'live',
   sound: { muted: true, onToggle: () => calls.push('sound') },
@@ -38,6 +33,8 @@ window.ui = OVFloatUI(box, {
   open: { href: '/back' },
   close: { onClose: () => calls.push('close') },
 });
+window.mover = window.OVFloat && OVFloat.attach ? OVFloat.attach(box, { key: 'test-ovfu-${w}x${hgt}', aspect: null }) : null;
+if (window.mover) window.mover.sizeTo(${w});   // the engine's own default is a quarter of the window
 </script></body></html>`;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
@@ -47,14 +44,22 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'content-type': m[1].endsWith('.css') ? 'text/css' : 'application/javascript' });
         return res.end(fs.readFileSync(shared.path(m[1])));
     }
-    const small = u.pathname === '/small';
-    res.writeHead(200, { 'content-type': 'text/html' }); res.end(small ? page(200, 112) : page(320, 180));
+    const s = /^\/(\d+)x(\d+)$/.exec(u.pathname);
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end(s ? page(+s[1], +s[2]) : page(320, 180));
 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const lum = (rgb) => {
-    const c = rgb.match(/\d+/g).slice(0, 3).map((x) => { const v = x / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    const c = rgb.match(/\d+(\.\d+)?/g).slice(0, 3).map((x) => { const v = x / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 };
+const LOADED = "!!document.querySelector('.ovfu') && getComputedStyle(document.querySelector('.ovfu')).position === 'absolute' && !!window.ui";
+// every visible button: 44 x 44, inside the box, and the middle of each edge hits the button itself (not the grip)
+const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClientRect();
+    return [...document.querySelectorAll('.ovfu-btn')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;   // the middle of each edge (its corners are rounded off)
+        const pts = [[cx, r.top + 2], [cx, r.bottom - 2], [r.left + 2, cy], [r.right - 2, cy], [cx, cy]];
+        const hit = pts.every(([px, py]) => { const at = document.elementFromPoint(px, py); return at === x || x.contains(at); });
+        return [x.dataset.ovfu, Math.round(r.width), Math.round(r.height), r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, hit]; }); })()`;
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -65,9 +70,16 @@ const lum = (rgb) => {
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
         await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
         await p.goto(base + '/');
-        await h.eventually(async () => assert.ok(await p.evaluate("!!document.querySelector('.ovfu') && getComputedStyle(document.querySelector('.ovfu')).position === 'absolute'"), 'its stylesheet loads through the real mount'));
-        const engine = await p.evaluate("({ attach: !!(window.OVFloat && OVFloat.attach), mover: !!window.mover, pos: getComputedStyle(box).position })");
-        assert.deepStrictEqual(engine, { attach: true, mover: true, pos: 'fixed' }, 'loaded first, it leaves the move engine working and the box fixed');
+        await h.eventually(async () => assert.ok(await p.evaluate(LOADED), 'its stylesheet loads through the real mount'));
+
+        // the mover keeps its own positioning in both modes, and taking the look off leaves it
+        const pos = () => p.evaluate("getComputedStyle(box).position");
+        const modes = { attached: !!(await p.evaluate("!!(window.OVFloat && OVFloat.attach && window.mover)")), first: await pos() };
+        await p.evaluate('mover.toggleMode(), true');
+        modes.second = await pos();
+        await p.evaluate('mover.toggleMode(), true');
+        modes.back = await pos();
+        assert.ok(modes.attached && modes.first !== 'relative' && modes.second !== 'relative' && modes.first === modes.back, `the mover's modes keep their own positioning: ${JSON.stringify(modes)}`);
 
         const look = await p.evaluate(`(() => {
             const q = (s) => document.querySelector(s);
@@ -78,15 +90,18 @@ const lum = (rgb) => {
             title: 'alex', chip: 'LIVE', label: 'alex, live, floating',
             btns: [['Close', 44, 44], ['Turn the sound on', 44, 44], ['Chat', 44, 44], ['Open the full page', 44, 44]],
         }, 'one header and one row, each button a named 44 px target');
-        const contrast = await p.evaluate("(() => { const c = getComputedStyle(document.querySelector('.ovfu-chip')); return [c.backgroundColor, c.color]; })()");
-        const ratio = (Math.max(lum(contrast[0]), lum(contrast[1])) + 0.05) / (Math.min(lum(contrast[0]), lum(contrast[1])) + 0.05);
+        const chipColors = await p.evaluate("(() => { const c = getComputedStyle(document.querySelector('.ovfu-chip')); return [c.backgroundColor, c.color]; })()");
+        const ratio = (Math.max(lum(chipColors[0]), lum(chipColors[1])) + 0.05) / (Math.min(lum(chipColors[0]), lum(chipColors[1])) + 0.05);
         assert.ok(ratio >= 4.5, `the LIVE label reads at 4.5:1 or better (${ratio.toFixed(2)}:1)`);
-
-        // the resize grip at the corner still takes the press (the layer takes none)
-        const grip = await p.evaluate(`(() => { const g = document.querySelector('#box .ov-float-resize'); if (!g) return 'no grip';
-            const r = g.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-            return at === g || g.contains(at) ? 'grip' : (at && at.className) || String(at); })()`);
-        assert.strictEqual(grip, 'grip', 'the box\'s resize grip is not covered');
+        // the title sits within the top 40 px, where the band is at least 55 % black: white on it over a white frame is 4.7:1
+        const band = await p.evaluate(`(() => { const t = document.querySelector('.ovfu-title').getBoundingClientRect(), b = box.getBoundingClientRect();
+            const bg = getComputedStyle(document.querySelector('.ovfu')).backgroundImage; const m = /rgba\\(0, 0, 0, (0?\\.\\d+)\\) 40px/.exec(bg);
+            return [Math.round(t.bottom - b.top), m ? +m[1] : 0]; })()`);
+        assert.ok(band[0] <= 40 && band[1] >= 0.55, `the title reads at 4.5:1 over a white picture (bottom ${band[0]} px, band ${band[1]})`);
+        await h.eventually(async () => {   // once the mode change has settled (the box glides)
+            const w320 = await p.evaluate(WHOLE);
+            assert.deepStrictEqual(w320.filter((b) => !(b[1] === 44 && b[2] === 44 && b[3] && b[4])), [], 'at 320 x 180 every button is whole and clear of the grip: ' + JSON.stringify(w320));
+        });
 
         const chip = () => p.evaluate("(() => { const c = document.querySelector('.ovfu-chip'); return [c.textContent, getComputedStyle(c).display === 'none'] })()");
         await p.evaluate("ui.update({ state: 'offline' })");
@@ -108,44 +123,79 @@ const lum = (rgb) => {
         await h.eventually(async () => assert.strictEqual(await opacity(), '1', 'the tap shows the controls'));
         const afterFirst = await p.evaluate('calls');
         assert.deepStrictEqual(afterFirst, [], 'a tap on the hidden Close does not close');
-        await wait(320);   // past the fade-in, and well inside the old 350 ms after the release
+        await wait(220);   // past the 0.2 s fade
         await tap(await center('[data-ovfu="sound"]'));
-        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound'], 'the next tap works at once'));
+        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound'], 'the next tap works'));
         await p.evaluate('ui.update({ muted: false })');
         const label = await p.evaluate("document.querySelector('[data-ovfu=\"sound\"]').getAttribute('aria-label')");
         assert.strictEqual(label, 'Mute', 'its name follows the sound');
 
-        // Enter right after a rejected tap: hide, tap the hidden Chat (rejected), then Enter on Chat
+        // Enter right after a rejected tap
+        const chatAt = await center('[data-ovfu="chat"]');
         await p.evaluate('ui.hide()');
         await h.eventually(async () => assert.strictEqual(await opacity(), '0', 'hidden again'));
-        await tap(await center('[data-ovfu="chat"]'));
+        await tap(chatAt);
         await p.evaluate("document.querySelector('[data-ovfu=\"chat\"]').focus()");
         await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
         await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
         await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'chat'], 'Enter works right after a rejected tap'));
 
-        // ── a small card keeps 44 px targets inside it ──
-        await p.goto(base + '/small');
-        await h.eventually(async () => assert.ok(await p.evaluate("!!document.querySelector('.ovfu') && getComputedStyle(document.querySelector('.ovfu')).position === 'absolute'"), 'the small card loads'));
-        const small = await p.evaluate(`(() => { const b = document.querySelector('#box').getBoundingClientRect();
-            return [...document.querySelectorAll('.ovfu-btn')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => { const r = x.getBoundingClientRect();
-                return [x.dataset.ovfu, Math.round(r.width), Math.round(r.height), r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5]; }); })()`);
-        assert.ok(small.length >= 2 && small.every(([, w, hh, inside]) => w === 44 && hh === 44 && inside), `a small card keeps 44 px buttons inside it: ${JSON.stringify(small)}`);
+        // motion Off: there is no fade, so a tap works the moment the controls show
+        await p.evaluate("document.activeElement.blur(); document.documentElement.setAttribute('data-ov-motion', 'off'); ui.hide(); true");
+        await h.eventually(async () => assert.strictEqual(await opacity(), '0', 'hidden again'));
+        await tap(x);
+        await tap(await center('[data-ovfu="sound"]'));
+        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'chat', 'sound'], 'motion Off: the tap right after they show works'));
+        // a rejected press that slides away makes no click: nothing is left behind, so the next tap works (no fade with
+        // motion Off; the old code kept dropping clicks for 400 ms after that release)
+        await p.evaluate('ui.hide(), true');
+        await h.eventually(async () => assert.strictEqual(await opacity(), '0', 'hidden again'));
+        const cpt = await center('[data-ovfu="chat"]');
+        await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cpt.x, y: cpt.y }] });
+        // a slow drag that comes to rest before it lifts (a quick slide is a fling, and a tap during a fling only stops it)
+        for (let i = 1; i <= 6; i++) await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: cpt.x + i * 10, y: cpt.y - i * 10 }] });
+        await wait(150);
+        await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await wait(330);   // past a double tap's window, inside the 400 ms the old code dropped clicks for
+        await tap(cpt);
+        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('calls'), ['sound', 'chat', 'sound', 'chat'], 'after a press that made no click, the next tap works'));
+        await p.evaluate("document.documentElement.removeAttribute('data-ov-motion'), true");
+
+        // the look comes off and leaves the mover's positioning
+        const beforeOff = await pos();
+        await p.evaluate('ui.destroy(), true');
+        assert.strictEqual(await pos(), beforeOff, 'taking the look off leaves the box where the mover put it');
+
+        // ── small cards: whole 44 px targets the grip never covers ──
+        for (const size of ['150x84', '84x150']) {
+            await p.goto(`${base}/${size}`);
+            await h.eventually(async () => assert.ok(await p.evaluate(LOADED), `the ${size} card loads`));
+            const whole = await p.evaluate(WHOLE);
+            assert.ok(whole.length >= 1 && whole.every(([, w, hh, inside, hit]) => w === 44 && hh === 44 && inside && hit) && whole[0][0] === 'close',
+                `at ${size} close stays, every visible button is whole and clear of the grip: ${JSON.stringify(whole)}`);
+        }
+
+        // ── the device asking for less motion: the fade is a blink ──
+        await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+        await p.goto(base + '/');
+        await h.eventually(async () => assert.ok(await p.evaluate(LOADED), 'loads with less motion'));
+        const blink = await p.evaluate("getComputedStyle(document.querySelector('.ovfu')).transitionDuration");
+        assert.ok(parseFloat(blink) <= 0.08, `less motion: the fade is a blink (${blink})`);
 
         // ── a mouse, 1280 px: leaving does not hide controls the keyboard is in ──
         const d = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
         await d.goto(base + '/');
-        await h.eventually(async () => assert.ok(await d.evaluate("!!window.ui && !!document.querySelector('.ovfu') && getComputedStyle(document.querySelector('.ovfu')).position === 'absolute'"), 'desktop loads'));
+        await h.eventually(async () => assert.ok(await d.evaluate(LOADED), 'desktop loads'));
         const r = await d.evaluate("(() => { const b = document.querySelector('#box').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()");
         await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
         await d.evaluate("document.querySelector('[data-ovfu=\"close\"]').focus()");
-        await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 20, y: 20 });
+        await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
         await wait(900);   // past the 600 ms the mouse leaving would take
         const kept = await d.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity");
         assert.strictEqual(kept, '1', 'the mouse leaving does not hide controls the keyboard is in');
-        console.log('ov-float-ui-chrome: real mount, move engine and grip kept; one look; hidden controls take only their own press; small cards keep 44 px');
+        console.log('ov-float-ui-chrome: real mount; the mover keeps its positioning; one look; only the rejected press is dropped; small cards keep whole 44 px targets');
     } finally {
         await browser.close();
         server.close();
     }
-})().catch((e) => { console.error(e && e.stack ? e.stack.split('\n').slice(0, 14).join(' | ') : e); process.exit(1); });
+})().catch((e) => { console.error(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e); process.exit(1); });

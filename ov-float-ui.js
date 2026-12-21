@@ -28,7 +28,7 @@
 (function (root) {
     'use strict';
     if (typeof document === 'undefined') return;
-    const CSS_REV = { 'ov-float-ui.css': 'd773d99b19a4' };
+    const CSS_REV = { 'ov-float-ui.css': '4f536bb23c6a' };
     const SELF = (document.currentScript && document.currentScript.src) || '';
     function styles() {
         if (document.getElementById('ov-float-ui-style')) return;
@@ -72,9 +72,10 @@
         const opn = o.open && o.open.href ? btn('Open the full page', ICON.open, () => { root.location.href = o.open.href; }, 'open') : null;
         row.append(...[snd, cht, opn].filter(Boolean));
         el.append(top, row);
-        // the box keeps its own positioning (fixed, docked, floating); a static one becomes the layer's containing block
-        const madeRelative = getComputedStyle(box).position === 'static';
-        if (madeRelative) box.style.position = 'relative';
+        // The box keeps its own positioning: no inline style is ever set (the review of #966: an inline relative froze the
+        // mover's later dock and float modes, and teardown wiped a newer fixed position). .has-ovfu only makes a box that
+        // nothing positions a containing block, at zero specificity, and never a box the mover owns (ov-float.css).
+        box.classList.add('has-ovfu');
         box.append(el);
 
         const st = { muted: o.sound ? o.sound.muted !== false : false, chatPressed: !!(o.chat && o.chat.pressed) };
@@ -95,14 +96,15 @@
         }
         paint();
 
-        // its size: a small card (under 260 x 140) puts the buttons in one bottom row and keeps as many 44 px ones as fit,
-        // dropping the least needed first (open, then chat, then sound; close stays)
+        // Its size. The buttons sit at the left, so the box's resize grip (bottom right, 30 px on touch) never takes part
+        // of one. A small card (under 260 x 140) puts them in one bottom row, close first, and keeps as many full 44 px
+        // targets as fit beside the grip, dropping the least needed first (open, then chat, then sound; close stays).
         const keep = [x, snd, cht, opn].filter(Boolean);
         const size = () => {
             const w = box.clientWidth, h = box.clientHeight;
             const one = !!w && (w < 260 || (!!h && h < 140));
             el.dataset.size = one ? 's' : '';
-            const fit = one ? Math.max(1, Math.floor((w - 30 + 4) / 48)) : keep.length;   // 44 px + 4 px gap; 4 + 26 px of padding
+            const fit = one ? Math.max(1, Math.floor((w - 34) / 48)) : keep.length;   // 4 px + n x (44 + 4) px, then 30 px for the grip
             keep.forEach((b, i) => b.classList.toggle('is-dropped', i >= fit));
         };
         size();
@@ -121,14 +123,21 @@
         const keyed = () => { try { return !!el.querySelector(':focus-visible'); } catch { return el.matches(':focus-within'); } };
         function autoHide() { clearTimeout(hideT); if (!keyed()) el.classList.remove('is-shown'); }
         function hide() { clearTimeout(hideT); el.classList.remove('is-shown'); }
-        const settling = () => !visible() || performance.now() - shownAt < 300;
+        // still fading in: as long as its own fade takes (0 with motion Off, short with Calm), never a fixed time
+        const fadeMs = () => {
+            const d = getComputedStyle(el).transitionDuration || '0s';
+            return Math.max(0, ...d.split(',').map((v) => (parseFloat(v) || 0) * (/ms$/.test(v.trim()) ? 1 : 1000)));
+        };
+        const settling = () => !visible() || performance.now() - shownAt < fadeMs();
 
-        // A press while the controls are hidden or fading in shows them; if it is on a button, that one press does
-        // nothing, through its release (the box captures it) and the click it makes. Anything else goes through, so the
-        // box's own drag and grip still work, the next press works, and the keyboard (a click with detail 0) always does.
-        let held = null, dropClickUntil = 0;
+        // A press on a button while the controls are hidden or fading in shows them, and that one press does nothing:
+        // its down, its release or cancel (the box captures it) and its own click, nothing else. A release that makes no
+        // click leaves nothing behind (the next press clears it), so the next tap works; the keyboard (a click with
+        // detail 0) always does; anything not on a button goes through, so the box's drag and grip still work.
+        let held = null, ownClick = null;
         const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
         const onDown = (e) => {
+            ownClick = null;
             const onBtn = !!(e.target.closest && e.target.closest('.ovfu-btn'));
             if (settling() && onBtn) {
                 held = e.pointerId;
@@ -142,13 +151,15 @@
         const onUp = (e) => {
             if (held === null || e.pointerId !== held) return;
             held = null;
-            if (e.type === 'pointerup') dropClickUntil = performance.now() + 400;
+            ownClick = e.type === 'pointerup' ? { id: e.pointerId, t: performance.now() } : null;
             stop(e);
         };
         const onClick = (e) => {
-            if (e.detail === 0 || performance.now() >= dropClickUntil) return;
-            dropClickUntil = 0;
-            stop(e);
+            const own = ownClick;
+            ownClick = null;
+            if (!own || e.detail === 0) return;
+            // its own click follows its release at once, from the same pointer
+            if ((e.pointerId == null || e.pointerId < 0 || e.pointerId === own.id) && performance.now() - own.t < 250) stop(e);
         };
         const enter = () => { if (fine()) show(Infinity); };
         const leave = () => { if (fine()) { clearTimeout(hideT); hideT = setTimeout(autoHide, 600); } };
@@ -182,7 +193,7 @@
                 box.removeEventListener('click', onClick, true);
                 box.removeEventListener('mouseenter', enter);
                 box.removeEventListener('mouseleave', leave);
-                if (madeRelative) box.style.position = '';
+                box.classList.remove('has-ovfu');   // never touches the box's own position
                 el.remove();
             },
         };
