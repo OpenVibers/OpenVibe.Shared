@@ -1,12 +1,18 @@
 'use strict';
 /**
- * Web Bot Auth signer (plan-agent-web-1220 item 10): a signed request verifies against the bot's
+ * bot-auth signer (plan-agent-web-1220 item 10; OpenVibe's internal profile — see bot-auth.js):
+ * a signed request verifies against the bot's
  * public key; a tampered method, URL or content-type, a wrong key, an expired window or a missing
  * signature all fail verification (annotate-only: false, never a throw). Unsigned requests are
  * simply unverifiable — signing never blocks anyone.
  */
 const assert = require('node:assert/strict');
 const { createKeyPair, signRequest, verifyRequest } = require('../bot-auth');
+const fs = require('node:fs');
+const path = require('node:path');
+assert.match(fs.readFileSync(path.join(__dirname, '..', 'bot-auth.js'), 'utf8'),
+    /INTERNAL PROFILE — NOT IETF WEB BOT AUTH WIRE COMPATIBILITY/,
+    'the header names this an internal profile, not IETF wire compatibility');
 
 const keys = createKeyPair();
 assert.strictEqual(keys.publicKeyJwk.kty, 'OKP', 'Ed25519 keypair');
