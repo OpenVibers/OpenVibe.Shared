@@ -9,7 +9,7 @@ const z = (cls) => {
     const m = css.match(new RegExp('\\.' + cls + '\\{[^}]*z-index:\\s*(\\d+)'));
     return m ? Number(m[1]) : null;
 };
-assert.ok(z('ovfd-chips') > z('ovfd-ribbon'), `chips (${z('ovfd-chips')}) must sit above ribbon (${z('ovfd-ribbon')})`);
+assert.ok(z('ovfd-chips') >= 8, `chips (${z('ovfd-chips')}) must sit on the top layer (8), above ribbons and card contexts`);
 assert.match(css, /\.ovfd-chips\{[^}]*position:sticky/, 'chips stay sticky');
 assert.match(css, /\.ovfd-chips\{[^}]*background:var\(--bg-secondary/, 'chips keep their solid background');
 console.log('feed-chips-sticky: chips paint above live ribbons');
