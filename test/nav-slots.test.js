@@ -6,6 +6,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { hashAsset } = require('../assets');
 
 const navbarCss = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
 const orb = navbarCss.match(/\.openvibe-navbar \.ovnav-orb \{ all: unset;[^}]*\}/);
@@ -31,7 +32,13 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'nav-slots.js'), '
 
 sandbox.OpenVibeNavSlots.paint(nav, { icon: 'sidebar', label: 'Sidebar' }, new Map());
 assert.equal(styles.length, 1, 'the slot styles go in once');
-const css = fs.readFileSync(path.join(__dirname, '..', 'nav-slots.css'), 'utf8');
+const cssPath = path.join(__dirname, '..', 'nav-slots.css');
+const css = fs.readFileSync(cssPath, 'utf8');
+const cssRev = hashAsset(fs.readFileSync(cssPath));
+const slotSrc = fs.readFileSync(path.join(__dirname, '..', 'nav-slots.js'), 'utf8');
+assert.equal(css.includes('\r'), false, 'nav-slots.css uses deterministic LF line endings on every OS');
+assert.ok(slotSrc.includes(`const CSS_REV = { 'nav-slots.css': '${cssRev}' };`), 'nav-slots.js CSS_REV is the current nav-slots.css content hash: run node scripts/sibling-revs.js');
+assert.equal(styles[0].href, `/shared/nav-slots.css?v=${cssRev}`, 'the cached stylesheet URL carries the current hash');
 const slot = css.match(/\.openvibe-navbar \.ovnav-slot \{ all: unset;[^}]*\}/)[0];
 for (const prop of ['width', 'height', 'border-radius']) {
     assert.equal(px(slot, prop), px(orb[0], prop), `the base slot's ${prop} is the menu button's`);
@@ -46,4 +53,4 @@ assert.equal(inserted.length, 1);
 assert.equal(inserted[0][0], 'afterbegin', 'the lead button comes first, before the brand button');
 assert.match(inserted[0][1], /<button type="button" class="ovnav-slot ovnav-lead" id="ovnav-lead" aria-label="Sidebar"/);
 assert.match(inserted[0][1], /stroke-width="2"/, 'the same stroke as the bar\'s other glyphs');
-console.log('nav-slots: the base slot matches the menu button, the lead is a 44px target, and comes first');
+console.log('nav-slots: the base slot matches the menu button, the lead is a 44px target with a fresh stylesheet rev, and comes first');

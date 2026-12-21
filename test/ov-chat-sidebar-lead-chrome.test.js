@@ -109,33 +109,58 @@ const chat = http.createServer((req, res) => {
     return res.end(chatDoc(u.pathname === '/legacy', hostOrigin()));
 });
 
-const hostDoc = (cfg) => {
+const hostDoc = (cfg, theme) => {
     const chatBase = chatOrigin();
     const nav = cfg.nav || 'real';
+    const themeAttr = theme === 'paper' || theme === 'vibe' ? ` data-theme="${theme}"` : '';
     const navScripts = nav === 'real' ? '<script src="/navbar.js"></script>'
         : nav === 'old' ? '<script>window.OpenVibeNavbar = { init: function () {}, getElement: function () { return null; } };</script>'
             : nav === 'fail' ? `<script>
-window.__leadCalls = 0; window.__leadRemoved = 0;
+window.__leadCalls = 0; window.__leadRemoved = 0; window.__leadOk = false;
 window.OpenVibeNavbar = {
     getElement: function () { return document.getElementById('fake-nav'); },
     lead: function (spec) {
         window.__leadCalls++;
         var b = document.createElement('button');
-        b.type = 'button'; b.id = 'ovnav-lead'; b.className = 'ovnav-slot ovnav-lead'; b.hidden = true;
+        b.type = 'button'; b.id = 'ovnav-lead'; b.className = 'ovnav-slot ovnav-lead';
+        b.hidden = !window.__leadOk;
+        b.style.width = '44px'; b.style.height = '44px';
         b.setAttribute('aria-label', spec.label || '');
         if (spec.controls) b.setAttribute('aria-controls', spec.controls);
         b.setAttribute('aria-expanded', spec.expanded ? 'true' : 'false');
         var brand = document.getElementById('fake-brand');
         if (brand) brand.appendChild(b);
-        return { set: function () {}, remove: function () { window.__leadRemoved++; if (b.parentNode) b.parentNode.removeChild(b); } };
+        return { set: function (patch) {
+            if (!patch) return;
+            if (patch.label != null) b.setAttribute('aria-label', patch.label);
+            if (patch.controls) b.setAttribute('aria-controls', patch.controls);
+            if (patch.expanded != null) b.setAttribute('aria-expanded', patch.expanded ? 'true' : 'false');
+        }, remove: function () { window.__leadRemoved++; if (b.parentNode) b.parentNode.removeChild(b); } };
     }
 };
 </script>`
                 : nav === 'throw' ? `<script>
-window.__leadCalls = 0;
+window.__leadCalls = 0; window.__throwOk = false;
 window.OpenVibeNavbar = {
     getElement: function () { return document.getElementById('fake-nav'); },
-    lead: function () { window.__leadCalls++; throw new Error('lead slot failed'); }
+    lead: function (spec) {
+        window.__leadCalls++;
+        if (!window.__throwOk) throw new Error('lead slot failed');
+        var b = document.createElement('button');
+        b.type = 'button'; b.id = 'ovnav-lead'; b.className = 'ovnav-slot ovnav-lead';
+        b.style.width = '44px'; b.style.height = '44px';
+        b.setAttribute('aria-label', spec.label || '');
+        if (spec.controls) b.setAttribute('aria-controls', spec.controls);
+        b.setAttribute('aria-expanded', spec.expanded ? 'true' : 'false');
+        var brand = document.getElementById('fake-brand');
+        if (brand) brand.appendChild(b);
+        return { set: function (patch) {
+            if (!patch) return;
+            if (patch.label != null) b.setAttribute('aria-label', patch.label);
+            if (patch.controls) b.setAttribute('aria-controls', patch.controls);
+            if (patch.expanded != null) b.setAttribute('aria-expanded', patch.expanded ? 'true' : 'false');
+        }, remove: function () { if (b.parentNode) b.parentNode.removeChild(b); } };
+    }
 };
 </script>` : '';
     const navMarkup = '<div id="nav"></div>';
@@ -148,7 +173,7 @@ OpenVibeNavbar.init({ mount: '#nav', site: 'live', siteName: 'Live', dock: false
     const mount = cfg.mountPath ? `<script>
 window.__handle = OpenVibeChatEmbed.mount(document.getElementById('box'), { base: ${JSON.stringify(chatBase)}, path: ${JSON.stringify(cfg.mountPath)}, token: async () => null });
 </script>` : '';
-    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+    return `<!doctype html><html${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <style>
 html,body{margin:0;height:100%;font:14px system-ui;background:#0b0f1a;color:#e8edf6}
 #main{height:calc(100vh - 53px)}
@@ -157,9 +182,12 @@ html,body{margin:0;height:100%;font:14px system-ui;background:#0b0f1a;color:#e8e
 #box{width:100%;height:100%}
 #home-page{padding:16px}
 #route-links a{color:#8ab4ff}
+body.lead-display-none #ovnav-lead{display:none !important}
+body.lead-visibility-hidden #ovnav-lead{visibility:hidden !important}
+body.lead-zero-rect #ovnav-lead{width:0 !important;min-width:0 !important;max-width:0 !important;height:0 !important;min-height:0 !important;max-height:0 !important;padding:0 !important;border:0 !important;overflow:hidden !important}
 </style></head><body>${navMarkup}
 <div id="main">
-    <section id="home-page"><h1>Home</h1><div id="route-links"><a id="to-home" href="/">Home</a> <a id="to-chat" href="/chat">Chat</a></div></section>
+    <section id="home-page"><h1>Home</h1><div id="route-links"><a id="to-home" href="/">Home</a> <a id="to-chat" href="/chat">Chat</a> <a id="to-settings" href="/settings">Settings</a> <a id="to-classic" href="/classic">Classic</a></div></section>
     <section id="chat-page"><div id="box"></div></section>
 </div>
 <script>
@@ -181,6 +209,7 @@ window.addEventListener('message', function (e) {
     if (e.data.type === 'test-host-ack-seen') {
         var snap = __leadSnap();
         snap.active = e.data.active === true; snap.open = e.data.open === true; snap.path = location.pathname;
+        snap.ms = window.__markAt ? Math.round(performance.now() - window.__markAt) : null;
         window.__hostAcks.push(snap);
     } else if (e.data.type === 'ov-chat-sidebar') {
         window.__sidebar.push({ available: e.data.available, label: e.data.label, open: e.data.open, path: location.pathname });
@@ -188,6 +217,15 @@ window.addEventListener('message', function (e) {
         window.__reports.push(e.data);
     }
 });
+</script>
+<script>
+window.__holdWatch = false;
+(function () {
+    var nativeSetInterval = window.setInterval;
+    window.setInterval = function (fn, ms) {
+        return nativeSetInterval(function () { if (window.__holdWatch) return; fn(); }, ms);
+    };
+})();
 </script>
 ${navScripts}
 <script src="/ov-chat-embed.js"></script>
@@ -202,7 +240,7 @@ function route() {
     if (cp) cp.hidden = !chat;
 }
 window.__route = route;
-['to-home', 'to-chat'].forEach(function (id) {
+['to-home', 'to-chat', 'to-settings', 'to-classic'].forEach(function (id) {
     var a = document.getElementById(id);
     if (!a) return;
     a.addEventListener('click', function (e) {
@@ -223,6 +261,8 @@ ${mount}
 const hostPages = {
     '/': { chatPath: '/chat', mountPath: '/chat', nav: 'real' },
     '/chat': { chatPath: '/chat', mountPath: '/chat', nav: 'real' },
+    '/settings': { chatPath: '/chat', mountPath: '/chat', nav: 'real' },
+    '/classic': { chatPath: '/chat', mountPath: '/chat', nav: 'real' },
     '/nochat': { chatPath: '/chat', mountPath: null, nav: 'real' },
     '/oldnav': { chatPath: '/oldnav', mountPath: '/chat', nav: 'old' },
     '/faillead': { chatPath: '/faillead', mountPath: '/chat', nav: 'fail' },
@@ -233,7 +273,8 @@ const hostPages = {
 
 const host = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
-    const p = new URL(req.url, 'http://x').pathname;
+    const u = new URL(req.url, 'http://x');
+    const p = u.pathname;
     if (FILES.has(p.slice(1))) {
         const serve = () => {
             res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
@@ -251,7 +292,7 @@ const host = http.createServer((req, res) => {
         return res.end();
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(hostDoc(hostPages[p] || hostPages['/']));
+    res.end(hostDoc(hostPages[p] || hostPages['/'], u.searchParams.get('theme')));
 });
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -259,7 +300,7 @@ const until = async (p, expr, ms = 4000, what = expr) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
         if (await p.evaluate(expr)) return;
-        await pause(50);
+        await pause(15);
     }
     throw new Error('Timed out: ' + what);
 };
@@ -279,6 +320,19 @@ async function chatReport(p) {
     await p.evaluate(`window.__handle.frame.contentWindow.postMessage({ type: 'test-report' }, ${JSON.stringify(chatOrigin())})`);
     await until(p, `window.__reports.length > ${n}`, 3000, 'a report from Chat inside the frame');
     return JSON.parse(await p.evaluate('JSON.stringify(window.__reports[window.__reports.length - 1])'));
+}
+async function waitHostAck(p, active, after = 0, ms = 4000, what = 'host ack') {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+        const snap = JSON.parse(await p.evaluate(`(() => {
+            const a = window.__hostAcks;
+            for (let i = a.length - 1; i >= ${after}; i--) if (a[i].active === ${active ? 'true' : 'false'}) return JSON.stringify(a[i]);
+            return 'null';
+        })()`));
+        if (snap) return snap;
+        await pause(10);
+    }
+    throw new Error('Timed out: ' + what);
 }
 
 const SHAPE = `(() => {
@@ -332,7 +386,7 @@ const SHAPE = `(() => {
         await check('target size: Chat opener is >=44x44 at 390 and 1280, first in the brand, no navbar overflow', async () => {
             const { p, errors } = await fresh(390, 844);
             try {
-                assert.strictEqual(await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000 }), true, 'host chat page opens');
+                assert.strictEqual(await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000, quietMs: 100, minMs: 50 }), true, 'host chat page opens');
                 await until(p, "!!document.getElementById('ovnav-lead')", 5000, 'the chat sidebar is the navbar lead');
                 for (const width of [390, 1280]) {
                     if (width !== 390) {
@@ -356,7 +410,7 @@ const SHAPE = `(() => {
         await check('route exit to Home removes the slot and acks inactive; Back restores visible Chat', async () => {
             const { p, errors } = await fresh();
             try {
-                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "!!document.getElementById('ovnav-lead')", 5000, 'chat route shows the slot');
                 let rep = await chatReport(p);
                 const toggles = rep.toggles;
@@ -380,10 +434,10 @@ const SHAPE = `(() => {
             } finally { await p.close(); }
         });
 
-        await check('direct non-chat entry keeps no slot while hidden; showing the chat route adds it', async () => {
+        await check('direct non-chat entry (Home, Settings, Classic fallback) keeps no slot; showing Chat adds it', async () => {
             const { p, errors } = await fresh();
             try {
-                await p.goto(`${hostOrigin()}/`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "window.__sidebar.length > 0", 4000, 'Chat sends its sidebar message while hidden on a direct non-chat entry');
                 await pause(400);
                 assert.strictEqual(await p.evaluate("!!document.getElementById('ovnav-lead')"), false, 'no Chat slot on a non-chat direct entry');
@@ -398,6 +452,19 @@ const SHAPE = `(() => {
                 rep = await chatReport(p);
                 assert.strictEqual(rep.hostActive, true);
                 assert.strictEqual(rep.openerHiddenAttr, true);
+                for (const [route, theme] of [['/settings', 'paper'], ['/classic', 'vibe']]) {
+                    await p.goto(`${hostOrigin()}${route}?theme=${theme}`, { maxMs: 6000, quietMs: 100, minMs: 50 });
+                    await until(p, "window.__sidebar.length > 0", 4000, `${route}: Chat announces while hidden on direct ${route} entry`);
+                    await pause(300);
+                    assert.strictEqual(await p.evaluate("!!document.getElementById('ovnav-lead')"), false, `${route}: no Chat slot on direct entry`);
+                    await until(p, "window.__hostAcks.some((a) => a.active === false && !a.hasLead)", 4000, `${route}: hidden direct entry acks inactive`);
+                    assert.strictEqual(await p.evaluate("window.__hostAcks.some((a) => a.active === true)"), false, `${route}: never acks active while hidden`);
+                    rep = await chatReport(p);
+                    assert.strictEqual(rep.hostActive, false, `${route}: Chat sees inactive host`);
+                    assert.strictEqual(rep.openerPresent, true, `${route}: Chat keeps its in-frame opener`);
+                    assert.strictEqual(rep.openerHiddenAttr, false, `${route}: Chat in-frame opener not hidden`);
+                    assert.strictEqual(rep.open, false, `${route}: Chat drawer stays closed`);
+                }
                 assert.deepStrictEqual(errors, []);
             } finally { await p.close(); }
         });
@@ -405,7 +472,7 @@ const SHAPE = `(() => {
         await check('iframe hidden/zero-rect/visibility-hidden and route/visibility events hide and restore the slot', async () => {
             const { p, errors } = await fresh();
             try {
-                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "!!document.getElementById('ovnav-lead')", 5000);
                 const zero = await p.evaluate(`(() => {
                     document.getElementById('box').style.display = 'none';
@@ -434,7 +501,7 @@ const SHAPE = `(() => {
         await check('new host: active:true only after a local, visible, working lead exists; aria-controls is local', async () => {
             const { p, errors } = await fresh();
             try {
-                await p.goto(`${hostOrigin()}/slowhost`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/slowhost`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "!!document.getElementById('ovnav-lead')", 5000, 'the delayed shared navbar lead appears');
                 const aria = await p.evaluate(`(() => {
                     const lead = document.getElementById('ovnav-lead');
@@ -478,7 +545,7 @@ const SHAPE = `(() => {
         await check('keyboard opens; Escape, Close and backdrop inside frame close and return focus to host button', async () => {
             const { p, errors } = await fresh();
             try {
-                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "!!document.getElementById('ovnav-lead')", 5000);
                 await p.evaluate("document.getElementById('ovnav-lead').focus(); 1");
                 assert.strictEqual(await p.evaluate("document.activeElement === document.getElementById('ovnav-lead')"), true, 'host trigger is focused');
@@ -529,7 +596,7 @@ const SHAPE = `(() => {
         await check('old/navbar-less host: no slot, no active ack, Chat keeps its in-frame opener visible', async () => {
             const { p, errors } = await fresh();
             try {
-                await p.goto(`${hostOrigin()}/oldnav`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/oldnav`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "window.__sidebar.length > 0", 4000, 'Chat sends its sidebar message to the old host');
                 await pause(300);
                 assert.strictEqual(await p.evaluate("!!document.querySelector('.openvibe-navbar')"), false);
@@ -550,7 +617,7 @@ const SHAPE = `(() => {
         await check('legacy Chat embed on a working host keeps its own inline opener', async () => {
             const { p, errors } = await fresh();
             try {
-                await p.goto(`${hostOrigin()}/legacyhost`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/legacyhost`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "!!document.getElementById('ovnav-lead') && window.__hostAcks.some((a) => a.active === true)", 5000, 'legacy embed still gets the host lead');
                 const rep = await chatReport(p);
                 assert.strictEqual(rep.hostActive, true);
@@ -565,34 +632,51 @@ const SHAPE = `(() => {
         await check('failed lead insertion/throw: no active ack and cleanup; removed navbar: inactive ack and cleanup', async () => {
             let { p, errors } = await fresh();
             try {
-                await p.goto(`${hostOrigin()}/faillead`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/faillead`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "(window.__leadCalls || 0) > 0", 4000, 'broken host tries to insert a lead');
-                await until(p, "(window.__leadRemoved || 0) > 0", 5000, 'failed insertion removes the unusable lead handle');
-                await pause(300);
+                await until(p, "(window.__leadRemoved || 0) > 0", 1200, 'failed insertion removes the unusable lead handle promptly');
+                await pause(200);
                 assert.strictEqual(await p.evaluate("!!document.getElementById('ovnav-lead')"), false, 'failed insertion leaves no lead button');
                 assert.strictEqual(await p.evaluate("window.__hostAcks.some((a) => a.active === true)"), false, 'failed insertion never acks active');
                 assert.ok(await p.evaluate("window.__hostAcks.some((a) => a.active === false && !a.hasLead)"), 'failed insertion sends inactive confirmation');
-                const rep = await chatReport(p);
+                let rep = await chatReport(p);
                 assert.strictEqual(rep.hostActive, false);
                 assert.strictEqual(rep.openerHiddenAttr, false);
                 assert.strictEqual(rep.openerVisible, true);
+                const ackN = await p.evaluate('window.__hostAcks.length');
+                await p.evaluate("window.__leadOk = true; 1");
+                await until(p, "!!document.getElementById('ovnav-lead')", 2500, 'recovered host inserts a visible lead without a new Chat message');
+                await waitHostAck(p, true, ackN, 2500, 'recovered host re-handshakes active');
+                rep = await chatReport(p);
+                assert.strictEqual(rep.hostActive, true, 'recovered host hides Chat in-frame opener again');
+                assert.strictEqual(rep.openerHiddenAttr, true);
                 assert.deepStrictEqual(errors, []);
             } finally { await p.close(); }
 
             ({ p, errors } = await fresh());
             try {
-                await p.goto(`${hostOrigin()}/throwlead`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/throwlead`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "(window.__leadCalls || 0) > 0", 4000, 'throwing lead host tries to insert');
                 await until(p, "window.__hostAcks.some((a) => a.active === false && !a.hasLead)", 4000, 'throwing lead host sends inactive confirmation');
-                await pause(300);
+                await pause(200);
                 assert.strictEqual(await p.evaluate("window.__hostAcks.some((a) => a.active === true)"), false, 'throwing lead insertion never acks active');
                 assert.strictEqual(await p.evaluate("!!document.getElementById('ovnav-lead')"), false);
+                let rep = await chatReport(p);
+                assert.strictEqual(rep.openerHiddenAttr, false, 'Chat keeps in-frame opener while lead throws');
+                assert.strictEqual(rep.openerVisible, true);
+                const ackN = await p.evaluate('window.__hostAcks.length');
+                await p.evaluate("window.__throwOk = true; 1");
+                await until(p, "!!document.getElementById('ovnav-lead')", 3000, 'throwing lead host recovers without a new Chat message');
+                await waitHostAck(p, true, ackN, 3000, 'throwing lead host re-handshakes active after recovery');
+                rep = await chatReport(p);
+                assert.strictEqual(rep.hostActive, true);
+                assert.strictEqual(rep.openerHiddenAttr, true);
                 assert.deepStrictEqual(errors, []);
             } finally { await p.close(); }
 
             ({ p, errors } = await fresh());
             try {
-                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "!!document.getElementById('ovnav-lead') && window.__hostAcks[window.__hostAcks.length - 1].active === true", 5000);
                 await p.evaluate("document.querySelector('.openvibe-navbar').remove(); 1");
                 await until(p, "!document.getElementById('ovnav-lead') && window.__hostAcks[window.__hostAcks.length - 1].active === false", 4000, 'removed navbar cleans up slot and acks inactive');
@@ -604,10 +688,222 @@ const SHAPE = `(() => {
             } finally { await p.close(); }
         });
 
+        await check('390/1280 paper/vibe: stale Enter on Home, stale activation guard, Back closed, Settings/Classic routes', async () => {
+            const { p, errors } = await fresh(390, 800);
+            try {
+                await p.goto(`${hostOrigin()}/chat?theme=paper`, { maxMs: 6000, quietMs: 100, minMs: 50 });
+                await until(p, "!!document.getElementById('ovnav-lead') && window.__hostAcks.some((a) => a.active === true)", 5000, 'direct Chat entry shows active host lead');
+                let currentWidth = 390, first = true;
+                for (const theme of ['paper', 'vibe']) for (const width of [390, 1280]) {
+                    const tag = `${width}px ${theme}`;
+                    if (width !== currentWidth) {
+                        await p.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+                        currentWidth = width;
+                        await pause(100);
+                    }
+                    await p.evaluate(`document.documentElement.setAttribute('data-theme', ${JSON.stringify(theme)}); 1`);
+                    assert.strictEqual(await p.evaluate("document.documentElement.getAttribute('data-theme')"), theme, `${tag}: theme applied`);
+                    await until(p, "location.pathname === '/chat' && !!document.getElementById('ovnav-lead') && window.__hostAcks[window.__hostAcks.length - 1].active === true", 4000, `${tag}: Chat route active before stale test`);
+                    let rep = await chatReport(p);
+                    assert.strictEqual(rep.open, false, `${tag}: direct entry starts with Chat drawer closed`);
+                    assert.strictEqual(rep.hostActive, true, `${tag}: Chat knows host is active`);
+                    assert.strictEqual(rep.openerHiddenAttr, true, `${tag}: in-frame opener hidden while host active`);
+                    const baseToggles = rep.toggles;
+                    // Freeze timer watches: SPA pushState+route without popstate must still remove/blur promptly,
+                    // and Enter on the stale focused button must not toggle the hidden Chat drawer.
+                    await p.evaluate("window.__holdWatch = true; document.getElementById('ovnav-lead').focus(); 1");
+                    assert.strictEqual(await p.evaluate("document.activeElement === document.getElementById('ovnav-lead')"), true, `${tag}: host lead focused before SPA exit`);
+                    const exitN = await p.evaluate('window.__hostAcks.length');
+                    await p.evaluate("document.getElementById('to-home').click(); 1");
+                    // On the fixed host the history hook removed/blurred the stale button in the microtask; with the
+                    // old host (watcher frozen) it is still focused on Home and this Enter toggles the hidden Chat.
+                    await key(p, 'Enter');
+                    await pause(120);
+                    rep = await chatReport(p);
+                    assert.strictEqual(rep.toggles, baseToggles, `${tag}: Enter on stale host button on Home posts no toggle`);
+                    assert.strictEqual(rep.open, false, `${tag}: hidden Chat drawer stays closed`);
+                    assert.strictEqual(rep.drawerHidden, true, `${tag}: hidden Chat drawer stays hidden`);
+                    assert.strictEqual(rep.hostActive, false, `${tag}: Chat received inactive ack on Home`);
+                    assert.strictEqual(rep.openerHiddenAttr, false, `${tag}: Chat in-frame opener restored on Home`);
+                    assert.strictEqual(rep.openerPresent, true, `${tag}: Chat in-frame opener present on Home`);
+                    await until(p, "location.pathname === '/' && !document.getElementById('ovnav-lead')", 900, `${tag}: SPA pushState to Home removes the stale lead promptly`);
+                    assert.strictEqual(await p.evaluate("document.activeElement === document.getElementById('ovnav-lead')"), false, `${tag}: stale lead is no longer focused`);
+                    const exitAck = await waitHostAck(p, false, exitN, 900, `${tag}: SPA exit acks inactive promptly`);
+                    assert.strictEqual(exitAck.hasLead, false, `${tag}: inactive ack follows lead removal`);
+                    await p.evaluate("window.__holdWatch = false; history.back(); 1");
+                    await until(p, "location.pathname === '/chat' && !!document.getElementById('ovnav-lead')", 4000, `${tag}: Back restores the host lead`);
+                    await until(p, "window.__hostAcks[window.__hostAcks.length - 1].active === true", 3000, `${tag}: Back re-acks active`);
+                    rep = await chatReport(p);
+                    assert.strictEqual(rep.open, false, `${tag}: Back restores Chat with drawer closed, not open`);
+                    assert.strictEqual(rep.drawerHidden, true, `${tag}: Back drawer stays hidden`);
+                    assert.strictEqual(rep.toggles, baseToggles, `${tag}: Back did not toggle Chat`);
+                    assert.strictEqual(rep.hostActive, true, `${tag}: Back host active again`);
+                    if (first) {
+                        // Authoritative check inside activation: hide the iframe and activate synchronously before any watch tick.
+                        await p.evaluate("window.__holdWatch = true; document.getElementById('ovnav-lead').focus(); 1");
+                        const staleAckN = await p.evaluate('window.__hostAcks.length');
+                        const stale = await p.evaluate(`(() => {
+                            const lead = document.getElementById('ovnav-lead');
+                            document.getElementById('box').style.display = 'none';
+                            const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+                            const dispatched = lead.dispatchEvent(ev);
+                            return {
+                                prevented: ev.defaultPrevented, dispatched,
+                                connected: lead.isConnected,
+                                focused: document.activeElement === lead,
+                                ariaHidden: lead.getAttribute('aria-hidden'), tabindex: lead.getAttribute('tabindex'),
+                            };
+                        })()`);
+                        assert.strictEqual(stale.prevented, true, `${tag}: stale activation is prevented`);
+                        assert.strictEqual(stale.dispatched, false, `${tag}: stale activation is cancelled`);
+                        assert.strictEqual(stale.connected, false, `${tag}: stale activation removes the lead`);
+                        assert.strictEqual(stale.focused, false, `${tag}: stale activation blurs the lead`);
+                        assert.strictEqual(stale.ariaHidden, 'true', `${tag}: stale lead marked aria-hidden`);
+                        assert.strictEqual(stale.tabindex, '-1', `${tag}: stale lead removed from tab order`);
+                        const staleAck = await waitHostAck(p, false, staleAckN, 1200, `${tag}: stale activation acks inactive`);
+                        assert.strictEqual(staleAck.hasLead, false);
+                        rep = await chatReport(p);
+                        assert.strictEqual(rep.toggles, baseToggles, `${tag}: stale activation on hidden iframe does not toggle Chat`);
+                        assert.strictEqual(rep.open, false, `${tag}: hidden iframe Chat drawer stays closed`);
+                        assert.strictEqual(rep.openerHiddenAttr, false, `${tag}: Chat opener restored after stale activation`);
+                        await p.evaluate("document.getElementById('box').style.display = ''; window.__holdWatch = false; 1");
+                        await until(p, "!!document.getElementById('ovnav-lead') && window.__hostAcks[window.__hostAcks.length - 1].active === true", 4000, `${tag}: restored iframe re-handshakes active`);
+                        rep = await chatReport(p);
+                        assert.strictEqual(rep.open, false, `${tag}: drawer stays closed after stale guard recovery`);
+                        assert.strictEqual(rep.hostActive, true, `${tag}: host active after stale guard recovery`);
+                        // Settings and classic fallback routes: Chat hidden -> no lead, inactive ack, no hidden toggle.
+                        for (const route of ['settings', 'classic']) {
+                            const routeAckN = await p.evaluate('window.__hostAcks.length');
+                            await p.evaluate(`document.getElementById('to-${route}').click(); 1`);
+                            await until(p, `location.pathname === '/${route}' && !document.getElementById('ovnav-lead')`, 1500, `${tag}: /${route} removes the lead`);
+                            await waitHostAck(p, false, routeAckN, 1500, `${tag}: /${route} acks inactive`);
+                            await pause(100);
+                            rep = await chatReport(p);
+                            assert.strictEqual(rep.toggles, baseToggles, `${tag}: /${route} receives no hidden toggle`);
+                            assert.strictEqual(rep.open, false, `${tag}: /${route} leaves Chat drawer closed`);
+                            assert.strictEqual(rep.openerHiddenAttr, false, `${tag}: /${route} restores Chat opener`);
+                            assert.strictEqual(rep.openerPresent, true, `${tag}: /${route} keeps in-frame opener`);
+                            await p.evaluate("document.getElementById('to-chat').click(); 1");
+                            await until(p, "location.pathname === '/chat' && !!document.getElementById('ovnav-lead')", 4000, `${tag}: returning to Chat from /${route} re-adds the lead`);
+                            await until(p, "window.__hostAcks[window.__hostAcks.length - 1].active === true", 3000, `${tag}: returning to Chat from /${route} acks active`);
+                        }
+                    }
+                    first = false;
+                }
+                assert.deepStrictEqual(errors, []);
+            } finally { await p.close(); }
+        });
+
+        await check('390/1280 paper/vibe: hidden host button restores Chat opener immediately and re-handshakes on recovery', async () => {
+            const { p, errors } = await fresh(390, 800);
+            try {
+                await p.goto(`${hostOrigin()}/chat?theme=paper`, { maxMs: 6000, quietMs: 100, minMs: 50 });
+                await until(p, "!!document.getElementById('ovnav-lead') && window.__hostAcks.some((a) => a.active === true)", 5000, 'host lead active');
+                let currentWidth = 390, first = true;
+                for (const theme of ['paper', 'vibe']) for (const width of [390, 1280]) {
+                    const tag = `${width}px ${theme}`;
+                    if (width !== currentWidth) {
+                        await p.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+                        currentWidth = width;
+                        await pause(100);
+                    }
+                    await p.evaluate(`document.documentElement.setAttribute('data-theme', ${JSON.stringify(theme)}); 1`);
+                    assert.strictEqual(await p.evaluate("document.documentElement.getAttribute('data-theme')"), theme, `${tag}: theme applied`);
+                    await until(p, "location.pathname === '/chat' && !!document.getElementById('ovnav-lead') && window.__hostAcks[window.__hostAcks.length - 1].active === true", 4000, `${tag}: host lead active before hide matrix`);
+                    let rep = await chatReport(p);
+                    assert.strictEqual(rep.hostActive, true, `${tag}: Chat hides in-frame opener while host button is active`);
+                    assert.strictEqual(rep.openerHiddenAttr, true, `${tag}: opener hidden initially`);
+                    assert.strictEqual(rep.openerVisible, false, `${tag}: opener not visible initially`);
+                    const toggles = rep.toggles;
+                    const testMode = async (mode, label) => {
+                        const ackN = await p.evaluate('window.__hostAcks.length');
+                        await p.evaluate(`window.__markAt = performance.now(); document.body.classList.add('lead-${mode}'); 1`);
+                        const issues = [];
+                        let off = null, offErr = null;
+                        try {
+                            await until(p, "!document.getElementById('ovnav-lead')", 2200, `${tag} ${label}: hidden host button is removed`);
+                            off = await waitHostAck(p, false, ackN, 2500, `${tag} ${label}: inactive ack`);
+                        } catch (e) { offErr = e; }
+                        let r = await chatReport(p);
+                        if (!off) issues.push('inactive ack missing: ' + (offErr && offErr.message));
+                        else {
+                            if (!(off.ms != null && off.ms < 1200)) issues.push(`inactive ack took ${off.ms}ms, expected before the old 1500ms timeout`);
+                            if (off.hasLead !== false) issues.push('lead still present at inactive ack');
+                        }
+                        assert.strictEqual(r.hostActive, false, `${tag} ${label}: Chat received active:false`);
+                        assert.strictEqual(r.openerHiddenAttr, false, `${tag} ${label}: in-frame opener restored immediately`);
+                        assert.strictEqual(r.openerVisible, true, `${tag} ${label}: Chat in-frame opener visible again`);
+                        assert.strictEqual(r.toggles, toggles, `${tag} ${label}: hiding did not toggle Chat`);
+                        const onN = await p.evaluate('window.__hostAcks.length');
+                        await p.evaluate(`window.__markAt = performance.now(); document.body.classList.remove('lead-${mode}'); 1`);
+                        let on = null, onErr = null;
+                        try {
+                            await until(p, "!!document.getElementById('ovnav-lead')", 1800, `${tag} ${label}: host lead reinserted after recovery`);
+                            on = await waitHostAck(p, true, onN, 1800, `${tag} ${label}: active re-handshake after recovery`);
+                        } catch (e) { onErr = e; }
+                        if (!on) issues.push('recovery re-handshake missing: ' + (onErr && onErr.message));
+                        else {
+                            if (!(on.ms != null && on.ms < 1500)) issues.push(`recovery re-handshake took ${on.ms}ms`);
+                            if (on.visible !== true) issues.push('active ack before a visible lead');
+                            if (on.inNav !== true) issues.push('active ack lead not in navbar');
+                            r = await chatReport(p);
+                            assert.strictEqual(r.hostActive, true, `${tag} ${label}: Chat sees active:true again`);
+                            assert.strictEqual(r.openerHiddenAttr, true, `${tag} ${label}: in-frame opener hidden again`);
+                            assert.strictEqual(r.openerVisible, false, `${tag} ${label}: in-frame opener not visible while host works`);
+                            assert.strictEqual(r.toggles, toggles, `${tag} ${label}: recovery did not toggle Chat`);
+                        }
+                        assert.deepStrictEqual(issues, [], `${tag} ${label}: ` + issues.join('; '));
+                    };
+                    await testMode('display-none', 'display:none');
+                    if (first) {
+                        await testMode('visibility-hidden', 'visibility:hidden');
+                        await testMode('zero-rect', 'zero-rect');
+                        await testMode('display-none', 'display:none again');
+                        // Route hidden: immediate inactive/opener, Back re-handshakes.
+                        let ackN = await p.evaluate('window.__hostAcks.length');
+                        await p.evaluate("window.__markAt = performance.now(); document.getElementById('to-settings').click(); 1");
+                        await until(p, "location.pathname === '/settings' && !document.getElementById('ovnav-lead')", 1300, `${tag}: route hide removes host button`);
+                        const offRoute = await waitHostAck(p, false, ackN, 1300, `${tag}: route hide acks inactive promptly`);
+                        assert.ok(offRoute.ms != null && offRoute.ms < 1200, `${tag}: route hide acked inactive in ${offRoute.ms}ms`);
+                        rep = await chatReport(p);
+                        assert.strictEqual(rep.openerHiddenAttr, false, `${tag}: route hide restores Chat opener`);
+                        ackN = await p.evaluate('window.__hostAcks.length');
+                        await p.evaluate("window.__markAt = performance.now(); history.back(); 1");
+                        await until(p, "location.pathname === '/chat' && !!document.getElementById('ovnav-lead')", 2500, `${tag}: Back re-adds host button`);
+                        const onBack = await waitHostAck(p, true, ackN, 2500, `${tag}: Back re-handshakes active`);
+                        assert.ok(onBack.ms != null && onBack.ms < 1500, `${tag}: Back re-handshake in ${onBack.ms}ms`);
+                        rep = await chatReport(p);
+                        assert.strictEqual(rep.openerHiddenAttr, true, `${tag}: Back hides in-frame opener again`);
+                        // Navbar removed/reinserted: immediate inactive/opener, then re-handshake on recovery.
+                        ackN = await p.evaluate('window.__hostAcks.length');
+                        await p.evaluate("window.__markAt = performance.now(); var nav = document.querySelector('.openvibe-navbar'); window.__navHome = nav.parentNode; window.__navHeld = nav; nav.remove(); 1");
+                        await until(p, "!document.getElementById('ovnav-lead')", 1300, `${tag}: removed navbar removes host button`);
+                        const offNav = await waitHostAck(p, false, ackN, 1300, `${tag}: removed navbar acks inactive promptly`);
+                        assert.ok(offNav.ms != null && offNav.ms < 1200, `${tag}: removed navbar acked inactive in ${offNav.ms}ms`);
+                        rep = await chatReport(p);
+                        assert.strictEqual(rep.openerHiddenAttr, false, `${tag}: removed navbar restores Chat opener`);
+                        assert.strictEqual(rep.openerVisible, true, `${tag}: removed navbar makes Chat opener visible`);
+                        ackN = await p.evaluate('window.__hostAcks.length');
+                        await p.evaluate("window.__markAt = performance.now(); window.__navHome.appendChild(window.__navHeld); 1");
+                        await until(p, "!!document.getElementById('ovnav-lead')", 2500, `${tag}: reinserted navbar re-adds host button`);
+                        const onNav = await waitHostAck(p, true, ackN, 2500, `${tag}: reinserted navbar re-handshakes active`);
+                        assert.ok(onNav.ms != null && onNav.ms < 2000, `${tag}: navbar recovery re-handshake in ${onNav.ms}ms`);
+                    }
+                    rep = await chatReport(p);
+                    assert.strictEqual(rep.hostActive, true, `${tag}: Chat active after host button recovery`);
+                    assert.strictEqual(rep.openerHiddenAttr, true, `${tag}: opener hidden after host button recovery`);
+                    assert.strictEqual(rep.openerVisible, false, `${tag}: opener not visible after host button recovery`);
+                    assert.strictEqual(rep.toggles, toggles, `${tag}: hide/recovery matrix did not toggle Chat`);
+                    first = false;
+                }
+                assert.deepStrictEqual(errors, []);
+            } finally { await p.close(); }
+        });
+
         await check('open(plain)/destroy remove the slot; a host page without chat has no slot', async () => {
             const { p, errors } = await fresh();
             try {
-                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000 });
+                await p.goto(`${hostOrigin()}/chat`, { maxMs: 6000, quietMs: 100, minMs: 50 });
                 await until(p, "!!document.getElementById('ovnav-lead')", 5000);
                 await p.evaluate("window.__handle.open('/plain'), 1");
                 await until(p, "!document.getElementById('ovnav-lead')", 4000, 'opening a plain Chat page leaves no slot');
@@ -615,7 +911,7 @@ const SHAPE = `(() => {
                 await until(p, "!!document.getElementById('ovnav-lead')", 5000, 'opening a chat page restores the slot');
                 await p.evaluate('window.__handle.destroy(), 1');
                 assert.strictEqual(await p.evaluate("!!document.getElementById('ovnav-lead') || document.querySelectorAll('.ov-chat-embed').length"), 0, 'destroy removes the slot and the frame');
-                assert.strictEqual(await p.goto(`${hostOrigin()}/nochat`, { maxMs: 6000 }), true);
+                assert.strictEqual(await p.goto(`${hostOrigin()}/nochat`, { maxMs: 6000, quietMs: 100, minMs: 50 }), true);
                 await until(p, "!!document.getElementById('openvibe-brand-btn')", 4000, 'host navbar without chat opens');
                 await pause(500);
                 assert.strictEqual(await p.evaluate("!!document.getElementById('ovnav-lead')"), false, 'a host page without chat has no slot');

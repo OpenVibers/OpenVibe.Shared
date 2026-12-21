@@ -52,6 +52,34 @@
         '--on-accent-strong', '--danger', '--danger-text', '--success', '--success-text', '--warning', '--warning-text'];
     const SHELLS = ['app', 'server', 'channel'];
     let frameSeq = 0;
+    // A host's SPA route change (history.pushState/replaceState without popstate) still has to hide a stale lead at once.
+    const routeWatchers = new Set();
+    let routeHooked = false, routePush = null, routeReplace = null, routePushWrap = null, routeReplaceWrap = null;
+    const tellRoute = () => { routeWatchers.forEach((fn) => { try { fn(); } catch { /* a watcher's own */ } }); };
+    const routeSoon = () => { Promise.resolve().then(tellRoute); };
+    const hookRoute = (fn) => {
+        routeWatchers.add(fn);
+        if (routeHooked || !root.history) return;
+        try {
+            const push = root.history.pushState, replace = root.history.replaceState;
+            if (typeof push !== 'function' || typeof replace !== 'function') return;
+            routePush = push; routeReplace = replace;
+            routePushWrap = function () { const out = push.apply(this, arguments); routeSoon(); return out; };
+            routeReplaceWrap = function () { const out = replace.apply(this, arguments); routeSoon(); return out; };
+            root.history.pushState = routePushWrap;
+            root.history.replaceState = routeReplaceWrap;
+            routeHooked = true;
+        } catch { /* no history to watch */ }
+    };
+    const unhookRoute = (fn) => {
+        routeWatchers.delete(fn);
+        if (!routeHooked || routeWatchers.size) return;
+        try {
+            if (root.history.pushState === routePushWrap) root.history.pushState = routePush;
+            if (root.history.replaceState === routeReplaceWrap) root.history.replaceState = routeReplace;
+        } catch { /* the page owns its history now */ }
+        routeHooked = false; routePush = null; routeReplace = null; routePushWrap = null; routeReplaceWrap = null;
+    };
     function styles() { cssLink('ov-chat-embed-css', 'ov-chat-embed.css', CSS_REV['ov-chat-embed.css'], doc); }
     /** This page's look, as Chat takes it ('ov-chat-theme'). */
     function look(o) {
@@ -86,10 +114,10 @@
         wrap.append(frame, wait);
         box.appendChild(wrap);
         const st = {
-            sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0,
+            sent: false, failed: false, timer: 0, refresh: 0, mo: null, visMo: null, soon: 0,
             sidebar: null, lead: null, leadEl: null, navEl: null, localId: '',
             leadLabel: '', leadOpen: false, leadControls: '', active: false, ackKey: null,
-            attempts: 0, retryAt: 0, pendingSince: 0, blocked: false, hostTimer: 0, hostPressed: false, trigger: null,
+            attempts: 0, retryAt: 0, pendingSince: 0, hostTimer: 0, hostPressed: false, trigger: null,
         };
         const tokenNow = async () => { try { return typeof o.token === 'function' ? ((await o.token()) || null) : null; } catch { return null; } };
         const post = (msg, target) => { const w = target || frame.contentWindow; if (w) { try { w.postMessage(msg, origin); } catch { /* the frame went away */ } } };
@@ -148,10 +176,20 @@
             st.ackKey = key;
             post({ type: 'ov-chat-sidebar-host', active, open });
         };
+        const retireLeadButton = (b) => {
+            if (!b) return;
+            try { if (doc.activeElement === b && typeof b.blur === 'function') b.blur(); } catch { /* focus moved */ }
+            try { b.setAttribute('aria-hidden', 'true'); b.setAttribute('tabindex', '-1'); } catch { /* */ }
+        };
         const removeLead = () => {
             const lead = st.lead;
+            const old = st.leadEl;
+            let current = null;
+            try { current = doc.getElementById('ovnav-lead'); } catch { current = null; }
             st.lead = null; st.leadEl = null; st.navEl = null; st.active = false; st.pendingSince = 0;
             st.leadLabel = ''; st.leadOpen = false; st.leadControls = '';
+            if (old !== current) retireLeadButton(old);
+            retireLeadButton(current);
             if (lead) { try { lead.remove(); } catch { /* the bar is gone */ } }
         };
         const updateLead = () => {
@@ -192,12 +230,21 @@
         const stopHostWatch = () => {
             if (st.hostTimer) { clearInterval(st.hostTimer); st.hostTimer = 0; }
         };
+        const retryDelay = (tries) => (tries < 8 ? 100 : (tries < 40 ? 125 : 500));
+        const staleHostButton = (b) => {
+            st.hostPressed = false;
+            retireLeadButton(b);
+            removeLead();
+            st.attempts = 0; st.retryAt = 0;
+            ackHost();
+            if (st.sidebar) startHostWatch();
+        };
         const syncHost = () => {
             if (st.failed) return;
             if (!st.sidebar) { stopHostWatch(); return; }
             if (!routeVisible()) {
                 removeLead();
-                st.attempts = 0; st.retryAt = 0; st.blocked = false;
+                st.attempts = 0; st.retryAt = 0;
                 ackHost();
                 return;
             }
@@ -216,22 +263,23 @@
                 const cur = currentNav();
                 if (!cur || cur.el !== st.navEl) {
                     removeLead();
-                    st.retryAt = 0; st.attempts = 0;
+                    st.attempts = 0; st.retryAt = 0;
                     ackHost();
                     return;
                 }
-                if (!st.pendingSince) st.pendingSince = now;
-                if (now - st.pendingSince > 1500) {
-                    removeLead();
-                    st.attempts = 0; st.retryAt = 0; st.blocked = true;
-                    ackHost();
-                    return;
-                }
-                if (st.ackKey !== null) ackHost();
+                const btn = doc.getElementById('ovnav-lead');
+                const pendingInsert = !btn && st.pendingSince && now - st.pendingSince <= 1500;
+                st.active = false;
+                if (pendingInsert) { ackHost(); return; }
+                // The button stopped being usable (hidden, zero-rect, wrong controls or gone): drop it and ack inactive
+                // at once so Chat restores its in-frame opener; the watch retries a fresh handshake when it works again.
+                removeLead();
+                st.attempts++;
+                st.retryAt = now + retryDelay(st.attempts);
+                ackHost();
                 return;
             }
             st.active = false;
-            if (st.blocked) { ackHost(); return; }
             if (now < st.retryAt) { ackHost(); return; }
             const cur = currentNav();
             if (!cur) {
@@ -242,7 +290,14 @@
             }
             const localId = ensureFrameId();
             const onClick = (e, b) => {
-                st.trigger = b && b.isConnected ? b : (doc.getElementById('ovnav-lead') || st.trigger);
+                const btn = b && b.isConnected ? b : doc.getElementById('ovnav-lead');
+                if (e && typeof e.preventDefault === 'function') e.preventDefault();
+                const usable = !!(st.sidebar && st.active && st.lead && routeVisible() && confirmLead());
+                if (!usable) {
+                    staleHostButton(btn || st.leadEl);
+                    return;
+                }
+                st.trigger = btn && btn.isConnected ? btn : st.leadEl;
                 st.hostPressed = true;
                 post({ type: 'ov-chat-sidebar-toggle' });
             };
@@ -254,7 +309,8 @@
             } catch { handle = null; }
             if (!handle || typeof handle.set !== 'function' || typeof handle.remove !== 'function') {
                 if (handle && typeof handle.remove === 'function') { try { handle.remove(); } catch { /* */ } }
-                st.blocked = true;
+                if (st.attempts < 40) { st.attempts++; st.retryAt = now + 125; }
+                else st.retryAt = now + 500;
                 ackHost();
                 return;
             }
@@ -269,7 +325,16 @@
                 st.active = true; st.pendingSince = 0; st.attempts = 0;
                 if (!st.trigger || !st.trigger.isConnected) st.trigger = st.leadEl;
                 ackHost();
+                return;
             }
+            const el = doc.getElementById('ovnav-lead');
+            st.active = false;
+            if (el) {
+                removeLead();
+                st.attempts = 1;
+                st.retryAt = now + retryDelay(st.attempts);
+            }
+            ackHost();
         };
         const startHostWatch = () => { if (!st.hostTimer) st.hostTimer = setInterval(syncHost, 100); };
         const clearSidebar = () => {
@@ -307,7 +372,6 @@
                     const wasOpen = !!(st.sidebar && st.sidebar.open);
                     const hadSidebar = !!st.sidebar;
                     st.sidebar = { label, open };
-                    st.blocked = false;
                     if (!hadSidebar) { st.attempts = 0; st.retryAt = 0; }
                     startHostWatch();
                     updateLead();
@@ -326,12 +390,30 @@
         root.addEventListener('pageshow', onHostChange);
         root.addEventListener('resize', onHostChange);
         doc.addEventListener('visibilitychange', onHostChange);
+        hookRoute(onHostChange);
         st.timer = setTimeout(() => fallback('no answer'), o.timeoutMs);
         st.refresh = setInterval(() => sendToken(), 30 * 60 * 1000);
         // Another theme picked here: the frame takes it too.
         if (typeof MutationObserver === 'function') {
             st.mo = new MutationObserver(() => { clearTimeout(st.soon); st.soon = setTimeout(() => sendLook(), 120); });
             st.mo.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-theme-mode', 'class', 'style'] });
+            // A hidden frame/nav/lead by class, style or [hidden] must deactivate at once, not after a timer tick.
+            if (doc.documentElement) {
+                st.visMo = new MutationObserver((records) => {
+                    if (!st.sidebar) return;
+                    for (const r of records) {
+                        const t = r && r.target;
+                        if (!t || t.nodeType !== 1) continue;
+                        const lead = st.navEl ? doc.getElementById('ovnav-lead') : null;
+                        const inNav = !!st.navEl && (t === st.navEl || (!!lead && typeof t.contains === 'function' && (t === lead || t.contains(lead))));
+                        if (t === doc.body || t === doc.documentElement || inNav ||
+                            (typeof t.contains === 'function' && (t.contains(wrap) || (!!st.navEl && t.contains(st.navEl))))) {
+                            onHostChange(); return;
+                        }
+                    }
+                });
+                st.visMo.observe(doc.documentElement, { attributes: true, attributeFilter: ['hidden', 'style', 'class', 'aria-hidden'], subtree: true });
+            }
         }
         const api = {
             frame, wrap,
@@ -342,12 +424,14 @@
                 clearTimeout(st.timer); clearInterval(st.refresh); clearTimeout(st.soon);
                 clearSidebar();
                 if (st.mo) st.mo.disconnect();
+                if (st.visMo) st.visMo.disconnect();
                 root.removeEventListener('message', onMessage);
                 root.removeEventListener('popstate', onHostChange);
                 root.removeEventListener('hashchange', onHostChange);
                 root.removeEventListener('pageshow', onHostChange);
                 root.removeEventListener('resize', onHostChange);
                 doc.removeEventListener('visibilitychange', onHostChange);
+                unhookRoute(onHostChange);
                 post({ type: 'ov-chat-sidebar-host', active: false, open: false });
                 wrap.remove();
             },
