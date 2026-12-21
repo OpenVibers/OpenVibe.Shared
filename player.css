@@ -42,6 +42,8 @@
 .ov-player-audio-glyph { position: relative; display: grid; place-items: center; width: clamp(64px, 16%, 112px); aspect-ratio: 1; border-radius: 50%; background: rgb(255 255 255 / .1); color: #fff; }
 .ov-player-audio-glyph svg { width: 44%; height: 44%; }
 .ov-player-audio-tag { position: absolute; top: 12px; right: 12px; padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; font: 600 12px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .02em; }
+.ov-player-cred { position: absolute; top: 12px; left: 12px; z-index: 4; max-width: calc(100% - 24px); padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; font: 600 12px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.ov-player-cred.is-invalid { background: rgb(122 22 22 / .8); }
 
 /* Ambient glow (data-ov-ambient): the picture, blurred, behind and around the player. */
 .ov-player-host { position: relative; isolation: isolate; }

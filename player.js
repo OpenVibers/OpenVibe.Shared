@@ -37,6 +37,7 @@
 (function () {
     'use strict';
     if (typeof window === 'undefined' || window.OpenVibePlayer) return;
+    const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
 
     const SVG = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
     // Material Icons Round (Apache-2.0): one filled, rounded set, so every control reads at the same weight.
@@ -177,6 +178,52 @@
             video.volume = was;
             return ok;
         } catch { return false; }
+    }
+    // Content Credentials (credentials.js, loaded lazily beside this script): a signed poster earns a small
+    // chip naming its creator tool and what the pipeline did to it; a credential whose structure or asset
+    // hash fails earns a warning chip; an unsigned poster gets nothing. Every failure here is silent — a
+    // credential check must never delay or block playback.
+    let credentialsApi = null;
+    const loadCredentials = () => {
+        if (credentialsApi) return credentialsApi;
+        credentialsApi = (async () => {
+            try {
+                if (!SCRIPT_SRC) return null;
+                await import(new URL('credentials.js', SCRIPT_SRC).href);
+                return window.OpenVibeCredentials || null;
+            } catch { return null; }
+        })();
+        return credentialsApi;
+    };
+    async function posterCredentials(poster, chip) {
+        try {
+            const api = await loadCredentials();
+            if (!api || typeof fetch !== 'function') return;
+            const url = new URL(poster, document.baseURI || SCRIPT_SRC || undefined);
+            if (!/^https?:$/.test(url.protocol)) return;
+            const res = await fetch(url.href, { credentials: 'same-origin', cache: 'force-cache' });
+            if (!res.ok) return;
+            if (Number(res.headers.get('content-length') || 0) > 4_000_000) return;
+            const buf = new Uint8Array(await res.arrayBuffer());
+            if (buf.byteLength > 4_000_000) return;
+            const r = await api.verifyCredentials(buf);
+            if (r.status === 'unsigned') return;
+            if (r.status === 'verified') {
+                const words = { 'c2pa.edited': 'edited', 'c2pa.created': 'created', 'c2pa.opened': 'opened' };
+                const a = r.actions.find((x) => words[x.action] === 'edited' || words[x.action] === 'created') || r.actions.find((x) => words[x.action]);
+                const bits = [r.creatorTool, a ? words[a.action] : null].filter(Boolean);
+                chip.textContent = bits.join(' · ') || 'Signed';
+                chip.title = `Content Credentials: ${chip.textContent}. Structure and asset hash verified in your browser; signature check pending.`;
+                chip.setAttribute('aria-label', chip.title);
+                chip.classList.add('is-verified');
+            } else {
+                chip.textContent = 'Credential check failed';
+                chip.title = 'This picture carries a Content Credentials manifest, but its checks failed in your browser.';
+                chip.setAttribute('aria-label', chip.title);
+                chip.classList.add('is-invalid');
+            }
+            chip.hidden = false;
+        } catch { /* no chip, playback unaffected */ }
     }
     const captionTracks = (video) => Array.from(video.textTracks || []).filter((t) => t.kind === 'captions' || t.kind === 'subtitles');
     const captionTrack = (video) => {
@@ -579,7 +626,8 @@
         const flash = el('div', 'ov-player-flash', { 'aria-hidden': 'true' });
         // The active description, shown over the picture and given to assistive tech when this browser cannot speak.
         const adLine = el('div', 'ov-player-ad-line', { role: 'status', 'aria-live': canSpeak() ? 'off' : 'polite' });
-        root.append(spinner, big, message, unmute, flash, adLine, bar);
+        const credChip = el('div', 'ov-player-cred', { role: 'status', hidden: '' });
+        root.append(spinner, big, message, unmute, flash, adLine, credChip, bar);
         const ambient = video.hasAttribute('data-ov-ambient') || options.ambient ? glow(root, video) : null;
         const poster = video.getAttribute('poster');
         if (poster) loadImage(poster, (img) => {
@@ -587,6 +635,7 @@
             root.classList.add('has-poster');
             if (!color && !thumb) averageColor(img, (c) => root.style.setProperty('--ovp-bg', c));
             if (ambient) ambient.still(img);
+            posterCredentials(poster, credChip);
         });
 
         const pipOk = typeof document !== 'undefined' && document.pictureInPictureEnabled && !video.disablePictureInPicture;
