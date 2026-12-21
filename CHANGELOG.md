@@ -1,5 +1,34 @@
 # Changelog
 
+## 4.482.0 — 2026-12-21
+
+- OVFloat.ui: one look for every floating player (#966)
+
+## 4.481.0 — 2026-12-21
+
+- Dock poll acks only the messages it rendered (#951)
+
+## 4.480.0 — 2026-12-21
+
+- Player: hidden or still-fading controls take no seek; the tap that shows them starts no double tap (#963)
+
+## 4.479.0 — 2026-12-21
+
+- test-runner: each child stream decodes its own bytes, so a character split across chunks stays whole in a failed file's output (Inventory #483)
+- Shared overlays, pickers and drop menus open in the top layer (#960)
+- Overlay card: the LIVE badge goes away when the embed says the channel is not live (#965)
+- Keep mobile fallback navigation labels readable (#962)
+- Keep the shared frame stable before styles load (#959)
+- View switcher: refresh disabled state when the switch moves between fieldsets (#943); remembered per place (#937)
+- agent-limits: request lockdown and byte budgets for agent surfaces (#948)
+- Show zero viewers in the Live menu chip (#952)
+- ov-terms: faster scan, and a speed test that measures the linker (#956)
+- bot-auth: document the internal signature profile (#955); bot request signing, RFC 9421 subset (#947)
+- Agent skills: discovery index generator with sha256-verified entries (#944)
+- Markdown v2: frontmatter signal and tokens agree with twin headers (#938)
+- ov-webmcp: WebMCP bridge with site reads and page-auth-gated proxy writes (#945)
+- openvibe-contracts v0.484.0 (#967, #961, #950, #902)
+
 ## 4.478.0 — 2026-12-20
 
 - ov-home: sticky feed bars stay above card LIVE badges (polish F2) (#924)

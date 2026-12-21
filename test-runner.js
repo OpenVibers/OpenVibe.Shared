@@ -72,6 +72,10 @@ function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
         const started = Date.now();
         const child = spawn(process.execPath, [...nodeArgs, path.join(dir, file)], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
         let output = '';
+        // Each stream decodes its own bytes: a character split across two chunks stays whole (12-21: Inventory #483's
+        // failure output turned "é" into two U+FFFD when a chunk ended inside it).
+        child.stdout.setEncoding('utf8');
+        child.stderr.setEncoding('utf8');
         child.stdout.on('data', (c) => { output += c; });
         child.stderr.on('data', (c) => { output += c; });
         const timer = setTimeout(() => { output += `\n[run] timed out after ${timeoutMs}ms`; child.kill('SIGKILL'); }, timeoutMs);
