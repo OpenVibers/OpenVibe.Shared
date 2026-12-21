@@ -63,6 +63,7 @@ const BROWSER = Object.freeze([
     'ov-locker.js',         // Locker in the browser (plan Q2): a locked item's card, making and unlocking your locker; crypto in ov-locker-core.js
     'ov-wallet.js',
     'ov-scroll.js',         // OpenVibe's scrollbars (4.454.0): ‹ › on sideways strips, an overlay thumb on lists; navbar.js loads it where a page has [data-ov-scroll]
+    'ov-view-switch.js',    // the view switcher remembered per place (R1220-0803-2): channel/forum/media/feed over ov-thread's views; a page loads it where it has [data-ov-view-switch]
     'ov-chat-embed.js',     // OpenVibe.Chat in any page (4.454.0): OpenVibeChatEmbed.mount(box, { path, shell: app|server|channel, token })
     'ov-share.js',          // the one Share sheet (plan track Q): who can open a thing, people by @name, transfer; navbar.js loads it on the first press of a [data-ov-share-sheet] button
     'ov-upload.js',         // shared file picker, upload queue and ov-progress
@@ -227,6 +228,7 @@ const STYLES = Object.freeze([
     'ov-tip.css',
     'ov-trending.css',
     'ov-user.css',
+    'ov-view-switch.css',
     'ov-views.css',
     'ov-window.css',
     'overlay.css',
