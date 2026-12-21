@@ -1,0 +1,366 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { gzipSync } = require('node:zlib');
+const h = require('../browser-harness');
+const { BUILTIN_THEMES } = require('../builtin-themes');
+
+const root = process.env.OV_FIRST_PAINT_ROOT || path.join(__dirname, '..');
+const frame = require(path.join(root, 'frame'));
+const appIcon = require(path.join(root, 'app-icon'));
+const serve = require(path.join(root, 'serve'));
+const cssNames = ['navbar.css', 'ov-mark.css', 'ov-glyphs.css', 'bottom.css', 'appbar.css'];
+const links = [
+    { label: 'Get started', href: '/start', icon: 'fa-house' },
+    { label: 'Run locally', href: '/local', icon: 'fa-terminal' },
+    { label: 'Agents', href: '/agents', icon: 'fa-robot' },
+    { label: 'Skills', href: '/skills' },
+    { label: 'a'.repeat(64), href: '/references' },
+];
+const chatLinks = [
+    { label: 'Vibe', href: '/vibe' },
+    { label: 'Global chat', href: '/' },
+    { label: 'Rooms', href: '/rooms' },
+    { label: 'Messages', href: '/messages' },
+    { label: 'Inbox', href: '/inbox' },
+    { label: 'Servers', href: '/servers' },
+    { label: 'Settings', href: '/settings' },
+];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function html(mode, gated, chat) {
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenVibe first paint</title><link rel="icon" href="data:,">
+${appIcon.CRITICAL}
+${mode === 'no-preload' ? '' : frame.preloadTags?.() || ''}
+${mode === 'warm' ? `<link id="ov-mark-css" rel="stylesheet" href="${serve.url('ov-mark.css')}">` : ''}
+${mode === 'no-script' || mode === 'no-boot' || mode === 'css-disabled' ? `<link rel="stylesheet" href="${serve.url('navbar.css')}"${mode === 'css-disabled' ? ' id="openvibe-navbar-styles" disabled' : ''}>` : ''}
+<style>
+body{margin:0;background:var(--bg-primary,#0a0f1c);color:var(--text-primary,#e6edf7);font:16px/1.5 system-ui}
+main{max-width:45rem;margin:2rem auto;padding-inline:1.25rem}
+h1{margin:.75rem 0;font-size:2rem;line-height:1.15}
+.icons{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:1.5rem}
+.icons span{padding:.35rem .65rem;border:1px solid var(--border,#33415d);border-radius:.5rem}
+</style>
+<script src="/shared/theme-loader.js"></script>
+<script src="/shared/ov-mark.js" defer></script>
+<script src="/shared/ov-glyphs.js" defer></script>
+<script src="/shared/navbar.js" defer></script>
+</head><body>
+${frame.serverNav(chat ? { name: 'OpenVibe.Chat', service: 'chat', links: chatLinks } : { name: 'OpenVibe.Codes', service: 'codes', links })}
+<main id="main">
+<div id="hero-mark" class="ov-mark" data-size="56" aria-hidden="true"></div>
+<h1>Build with OpenVibe</h1>
+<p>Get started locally, browse skills, or bring your own agent.</p>
+<div class="icons">
+<span><i id="glyph" data-ov-icon="play" aria-hidden="true"></i> Demos</span>
+<span><i id="brand" data-ov-brand="github" aria-hidden="true"></i> Source</span>
+<span><i id="large-glyph" data-ov-icon="eye" class="ovg-2x" aria-hidden="true"></i> Preview</span>
+</div>
+</main>
+<script>
+window.startFixtureNavbar = () => OpenVibeNavbar.init({
+    service: 'codes', user: null, links: ${JSON.stringify(links)}, countViews: false,
+    notifications: false, wallet: false, messages: false, networkLinks: false, appBar: true,
+    auth: 'external', speculate: false
+});
+${gated ? '' : `document.addEventListener('DOMContentLoaded', () => setTimeout(window.startFixtureNavbar, ${mode === 'film' ? 450 : 700}));`}
+</script></body></html>`;
+}
+
+function serverForFixture(delay) {
+    const requests = [];
+    const compressed = new Map();
+    const held = new Map();
+    const server = http.createServer((req, res) => {
+        const u = new URL(req.url, 'http://localhost');
+        if (['/', '/warm', '/film', '/start', '/broken', '/no-script', '/no-boot', '/no-preload', '/no-js', '/css-disabled'].includes(u.pathname)) {
+            res.setHeader('content-type', 'text/html; charset=utf-8');
+            const inline = u.pathname === '/no-boot' ? '' : " 'unsafe-inline'";
+            res.setHeader('content-security-policy', "default-src 'self'; script-src 'self'" + inline + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
+            return res.end(u.pathname === '/start' ? '<!doctype html><h1>Get started locally</h1>' : html(u.pathname.slice(1), u.searchParams.has('gate'), u.searchParams.has('chat')));
+        }
+        const m = /^\/shared\/([a-z0-9.-]+\.(css|js|woff2))$/.exec(u.pathname);
+        if (!m || !fs.existsSync(path.join(root, m[1]))) {
+            res.writeHead(404).end();
+            return;
+        }
+        const [, file, ext] = m;
+        const pathname = new URL(req.headers.referer || 'http://localhost').pathname;
+        if ((file === 'navbar.css' && pathname === '/broken') || (file === 'navbar.js' && pathname === '/no-script')) {
+            return res.writeHead(503).end();
+        }
+        const send = () => {
+            res.setHeader('content-type', { css: 'text/css', js: 'text/javascript', woff2: 'font/woff2' }[ext]);
+            res.setHeader('cache-control', 'public, max-age=3600');
+            if (ext !== 'woff2' && req.headers['accept-encoding']?.includes('gzip')) {
+                if (!compressed.has(file)) compressed.set(file, gzipSync(fs.readFileSync(path.join(root, file))));
+                res.setHeader('content-encoding', 'gzip');
+                return res.end(compressed.get(file));
+            }
+            res.end(fs.readFileSync(path.join(root, file)));
+        };
+        requests.push({ file, search: u.search });
+        const page = new URL(req.headers.referer || 'http://localhost');
+        const pause = held.get(page.searchParams.get('gate'));
+        if (cssNames.includes(file)) setTimeout(() => Promise.resolve(pause).then(send), delay);
+        else send();
+    });
+    // Keep the three-second network floor even on a busy host. The test releases responses after probing the server bar.
+    const hold = (id) => {
+        let release;
+        held.set(id, new Promise((resolve) => { release = resolve; }));
+        return () => { held.delete(id); release(); };
+    };
+    return { server, requests, hold };
+}
+
+const dimensions = `(() => {
+    const rect = el => el.getBoundingClientRect();
+    const nav = document.querySelector('[data-ov-server-nav]');
+    const navLinks = [...nav.querySelectorAll('[data-ov-nav-link]')];
+    const anchor = getComputedStyle(navLinks[0]);
+    const visible = [...nav.querySelectorAll('a')].filter(a => rect(a).width > 0);
+    const mark = document.querySelector('#hero-mark');
+    const ring = mark.querySelector('.o');
+    const strokes = [...mark.querySelectorAll('.va, .vb')].map(e => getComputedStyle(e));
+    const svg = [...document.querySelectorAll('svg')];
+    return {
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        widestSvg: Math.max(...svg.map(s => rect(s).width)),
+        navHeight: rect(nav).height,
+        mountHeight: rect(nav.parentElement).height,
+        oneRow: visible.every(a => Math.abs(rect(a).y - rect(visible[0]).y) < 1),
+        targetSize: Math.min(...visible.map(a => Math.min(rect(a).width, rect(a).height))),
+        desktopLinkVisible: anchor.display !== 'none',
+        linkDecoration: anchor.textDecorationLine,
+        linkColor: anchor.color,
+        navColor: getComputedStyle(nav).color,
+        markBox: [rect(mark).width, rect(mark).height],
+        markSvg: [rect(mark.firstElementChild).width, rect(mark.firstElementChild).height],
+        finished: getComputedStyle(ring).fill === 'none' && getComputedStyle(ring).strokeDasharray === 'none'
+            && strokes.length === 2 && strokes.every(ink => ink.strokeLinecap === 'round' && Number(ink.opacity) === 1)
+            && !mark.hasAttribute('data-ovm-intro'),
+        markStyles: Boolean(document.querySelector('#ov-mark-css').sheet),
+        glyphStyles: Boolean(document.querySelector('#ov-glyphs-css').sheet),
+        theme: document.documentElement.getAttribute('data-theme')
+    };
+})()`;
+
+async function until(page, expression) {
+    const deadline = Date.now() + 12000;
+    while (Date.now() < deadline) {
+        const result = await page.evaluate(expression).catch(() => null);
+        if (result) return result;
+        await sleep(25);
+    }
+    throw new Error(`Timed out waiting for ${expression}`);
+}
+
+function contrast(foreground, background) {
+    const luminance = (color) => color.match(/\d+/g).slice(0, 3).map((v) => {
+        const channel = Number(v) / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    }).reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+    const [low, high] = [luminance(foreground), luminance(background)].sort((a, b) => a - b);
+    return (high + 0.05) / (low + 0.05);
+}
+
+async function checkFallback(browser, base, hold, mode, { id, variables }) {
+    const label = id + ' ' + mode;
+    const gate = mode === 'no-preload' ? mode + '-' + id : '';
+    const release = gate ? hold(gate) : () => {};
+    const context = await browser.newContext();
+    const page = await h.openPage(browser, context, { width: 390, height: 844, js: mode !== 'no-js' });
+    try {
+        await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}&chat=1${gate ? '&gate=' + gate : ''}` });
+        if (gate) {
+            await until(page, 'typeof window.startFixtureNavbar === "function" && typeof OpenVibeNavbar !== "undefined"');
+            await page.evaluate('window.startFixtureNavbar(); true');
+        }
+        await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete" && performance.now() >= 1200');
+        await page.evaluate(`(() => {
+            for (const [name, value] of Object.entries(${JSON.stringify(variables)})) {
+                document.documentElement.style.setProperty(name, value);
+            }
+        })()`);
+        assert.ok(await page.evaluate(`(() => {
+            const nav = document.querySelector('[data-ov-server-nav]');
+            return nav.scrollWidth > nav.clientWidth;
+        })()`), label + ': Chat links overflow the phone bar');
+        await page.evaluate(`document.querySelector('[data-ov-server-nav] a').focus()`);
+        for (const { href } of chatLinks) {
+            const key = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
+            await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+            await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+            const link = await page.evaluate(`(() => {
+                const nav = document.querySelector('[data-ov-server-nav]');
+                const focused = document.activeElement;
+                const area = nav.getBoundingClientRect();
+                const rect = focused.getBoundingClientRect();
+                return { href: focused.getAttribute('href'), width: rect.width, height: rect.height,
+                    visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left) };
+            })()`);
+            assert.equal(link.href, href, label + ': Tab reaches ' + href);
+            assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
+                label + ': focused ' + href + ' is fully visible ' + JSON.stringify(link));
+        }
+        await page.evaluate(`(() => {
+            document.activeElement.blur();
+            document.querySelector('[data-ov-server-nav]').scrollLeft = 0;
+        })()`);
+        await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+        const y = await page.evaluate(`document.querySelector('[data-ov-server-nav]').getBoundingClientRect().top + 24`);
+        await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 330, y }] });
+        for (const x of [304, 270, 232, 190, 144, 94]) {
+            await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+        }
+        await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await h.eventually(async () => {
+            assert.ok(await page.evaluate(`document.querySelector('[data-ov-server-nav]').scrollLeft > 0`), label + ': touch can scroll the row');
+        });
+    } catch (error) {
+        throw new Error(label + ': ' + error.message, { cause: error });
+    } finally {
+        release();
+        await page.close();
+        await context.dispose();
+    }
+}
+
+async function run() {
+    if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
+        console.log('frame-first-paint-chrome: skipped (no Chrome; set CHROME_BIN)');
+        return;
+    }
+    const { server, requests, hold } = serverForFixture(3000);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-frame-first-paint-'));
+    const browser = await h.launch({ tmpDir });
+    try {
+        for (const theme of BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id))) {
+            for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled']) {
+                await checkFallback(browser, base, hold, mode, theme);
+            }
+        }
+
+        for (const width of [390, 1280]) {
+            for (const theme of ['paper', 'vibe']) {
+                const label = `${width}px ${theme}`;
+                const id = `${width}-${theme}`;
+                const releaseStyles = hold(id);
+                const page = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
+                const firstRequest = requests.length;
+                await page.send('Page.navigate', { url: `${base}/?ov-try=${theme}&gate=${id}` });
+                await until(page, 'document.querySelector("#brand svg") && document.querySelector("#hero-mark svg")');
+                await until(page, 'performance.now() >= 300');
+                const before = await page.evaluate(dimensions);
+                const screenshot = await page.send('Page.captureScreenshot', { format: 'png' });
+                assert.ok(screenshot.data.length > 0, `${label}: first-paint screenshot`);
+                if (process.env.OV_FIRST_PAINT_SHOTS) {
+                    fs.writeFileSync(path.join(process.env.OV_FIRST_PAINT_SHOTS, `${width}-${theme}-300ms.png`), screenshot.data, 'base64');
+                }
+                assert.ok(before.widestSvg <= 64, `${label}: before CSS the widest SVG was ${before.widestSvg}px`);
+                assert.equal(before.overflow, 0, `${label}: no early horizontal overflow`);
+                assert.equal(before.markStyles || before.glyphStyles, false, `${label}: captured before CSS`);
+                assert.equal(before.navHeight, 52, `${label}: server nav height`);
+                assert.equal(before.mountHeight, 52, `${label}: reserved mount height`);
+                assert.equal(before.oneRow, true, `${label}: server nav links stay inside a single row`);
+                assert.ok(before.targetSize >= 44, `${label}: server nav targets are at least 44px`);
+                assert.equal(before.desktopLinkVisible, true, `${label}: phone links are reachable during first paint`);
+                assert.equal(before.linkDecoration, 'none');
+                assert.equal(before.linkColor, before.navColor);
+                assert.deepEqual(before.markBox, [56, 56]);
+                assert.deepEqual(before.markSvg, [56, 56]);
+                assert.equal(before.finished, true, `${label}: the ring and both V strokes are finished before CSS`);
+                assert.equal(before.theme, theme);
+                const background = await page.evaluate('getComputedStyle(document.body).backgroundColor');
+                assert.ok(contrast(before.navColor, background) >= 4.5, `${label}: links have 4.5:1 contrast`);
+
+                const preloadUrls = await page.evaluate(`[...document.querySelectorAll('link[rel=preload][as=style]')].map(l => new URL(l.href).pathname + new URL(l.href).search)`);
+                assert.deepEqual(preloadUrls, cssNames.map((name) => serve.url(name)));
+                await page.evaluate('window.startFixtureNavbar(); true');
+                await until(page, 'document.querySelector("#openvibe-navbar-styles")');
+                assert.equal(await page.evaluate(`Boolean(document.querySelector('[data-ov-server-nav]') &&
+                    !document.querySelector('#openvibe-navbar-styles').sheet)`), true,
+                    `${label}: initializing the navbar keeps the SSR bar in place until its CSS arrives`);
+                await page.evaluate(width === 1280
+                    ? 'document.querySelector("[data-ov-nav-link]").focus(); true'
+                    : 'document.querySelector("main").tabIndex = -1; document.querySelector("main").focus(); true');
+                releaseStyles();
+                await until(page, `!document.querySelector('[data-ov-server-nav]') && [...document.querySelectorAll('link[rel=stylesheet]')].some(l => l.href.includes('navbar.css?') && l.sheet) &&
+                    document.querySelector('#ov-mark-css').sheet && document.querySelector('#ov-glyphs-css').sheet`);
+                if (width === 1280) {
+                    assert.equal(await page.evaluate('document.activeElement.getAttribute("href") === "/start" || document.activeElement.id === "openvibe-burger"'), true,
+                        `${label}: focus transfers to the replacement link or menu`);
+                } else {
+                    assert.equal(await page.evaluate('document.activeElement.id'), 'main', `${label}: keep focus outside the navbar`);
+                }
+                assert.deepEqual(requests.slice(firstRequest).filter((r) => cssNames.includes(r.file)).map((r) => `/shared/${r.file}${r.search}`).sort(),
+                    preloadUrls.slice().sort(), `${label}: styles use the same URL and reuse the preload`);
+                const after = await page.evaluate(`(() => {
+                    const width = s => document.querySelector(s).getBoundingClientRect().width;
+                    const mark = document.querySelector('#hero-mark');
+                    const newer = document.createElement('div');
+                    newer.className = 'ov-mark';
+                    newer.id = 'later-mark';
+                    document.querySelector('main').appendChild(newer);
+                    OVMark.mount();
+                    OVMark.intro(mark);
+                    return { markBox: width('#hero-mark'), markSvg: width('#hero-mark svg'),
+                        intro: mark.hasAttribute('data-ovm-intro'),
+                        glyph: width('#glyph svg'), brand: width('#brand svg'), large: width('#large-glyph svg') };
+                })()`);
+                assert.deepEqual([after.markBox, after.markSvg], before.markBox, `${label}: mark stays the same size`);
+                assert.equal(after.intro, false, `${label}: CSS arrival does not replay the intro`);
+                assert.equal(await page.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+                    resolve(document.querySelector('#later-mark').hasAttribute('data-ovm-intro')))))`), false,
+                    `${label}: the intro stays off for marks mounted later on the same page`);
+                const normalGlyphWidth = 16 * 1.15;
+                for (const value of [after.glyph, after.brand, after.large / 2]) {
+                    assert.ok(Math.abs(value - normalGlyphWidth) < 0.04, `${label}: full CSS still sets normal and 2x sizes (${value}px)`);
+                }
+                await page.close();
+            }
+        }
+
+        const warm = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+        await warm.send('Page.navigate', { url: base + '/warm' });
+        await until(warm, 'document.querySelector("#hero-mark[data-ovm-intro]")');
+        await warm.close();
+
+        // Keep server links usable on mobile when no script can ever replace them.
+        const noJs = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844, js: false });
+        await noJs.goto(base, { maxMs: 12000 });
+        const fallback = await noJs.evaluate(`(() => {
+            const a = document.querySelector('[data-ov-nav-link][href="/start"]');
+            return { height: a.getBoundingClientRect().height, width: a.getBoundingClientRect().width,
+                overflow: document.documentElement.scrollWidth - innerWidth, href: a.href };
+        })()`);
+        assert.ok(fallback.width >= 44 && fallback.height >= 44, 'no-JS phone: SSR navigation stays usable');
+        assert.equal(fallback.overflow, 0);
+        await noJs.goto(fallback.href);
+        assert.equal(await noJs.evaluate('document.querySelector("h1").textContent'), 'Get started locally');
+        await noJs.close();
+        console.log('frame-first-paint-chrome: 390/1280 in Paper and Vibe at 300ms with 3s delayed CSS, no-JS links, warm intro and preload reuse');
+    } finally {
+        await browser.close();
+        server.close();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+}
+
+if (process.argv.includes('--serve')) {
+    const { server } = serverForFixture(Number(process.env.OV_FIRST_PAINT_DELAY) || 1700);
+    server.listen(Number(process.env.OV_FIRST_PAINT_PORT) || 0, '127.0.0.1', () => {
+        console.log(`http://127.0.0.1:${server.address().port}/film`);
+    });
+} else {
+    run().catch((error) => { console.error(error); process.exitCode = 1; });
+}

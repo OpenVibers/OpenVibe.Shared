@@ -23,6 +23,7 @@ assert.strictEqual(brands.fromFa('fa-windows'), null, 'a brand Simple Icons does
 assert.strictEqual(brands.get('nope'), null);
 
 // svg(): the text's colour by default, the brand's on request, a title for screen readers when given.
+assert.match(brands.svg('youtube'), /width="1em" height="1em"/);
 assert.match(brands.svg('youtube', { size: 20 }), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M/);
 assert.match(brands.svg('youtube', { color: 'brand' }), /fill="#ff0000"/);
 assert.match(brands.svg('twitch', { title: 'Twitch' }), /role="img" aria-label="Twitch"><title>Twitch<\/title>/);
