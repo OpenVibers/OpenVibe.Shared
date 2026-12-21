@@ -291,3 +291,9 @@ html[data-ov-motion="off"] .ovcx-add { transition: none; }
 .ovcx-chip > i:empty, .ovcx-menu button > i:empty:not([data-ovcx-fb]) { display: none; }
 .ovcx-switch.is-readonly { cursor: default; opacity: .85; }
 .ovcx-switch[aria-busy="true"] { cursor: progress; }
+
+/* a long note (an unbroken address) wraps inside the card; a long menu scrolls inside the screen (12-20 review) */
+.ovcx-note, .ovcx-note > span { min-width: 0; overflow-wrap: anywhere; }
+.ovcx-note-act { flex: none; }
+.ovcx-menu { overflow-y: auto; overscroll-behavior: contain; }
+.ovcx-st-text { min-width: 0; }

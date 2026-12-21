@@ -32,7 +32,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-connectors.css': 'cadc9df59920' };
+    const CSS_REV = { 'ov-connectors.css': '3af75a505b85' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
         d = d || (typeof document !== 'undefined' ? document : null);
@@ -140,32 +140,46 @@
     }
 
     let openMenu = null;
+    const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    /** Focus the next (dir 1) or previous (dir -1) focusable element after `from` in page order, skipping the menu. */
+    function focusFrom(from, dir, skip) {
+        const all = [...document.querySelectorAll(FOCUSABLE)].filter((e) => !skip.contains(e) && e.getClientRects().length);
+        const at = all.indexOf(from);
+        const next = at < 0 ? null : all[at + dir];
+        (next || from).focus({ preventScroll: false });
+    }
     function closeMenu(focusBack) {
         if (!openMenu) return;
         const { menu, btn, onKey, onDoc, onMove, home } = openMenu;
         openMenu = null;
+        cancelAnimationFrame(watchFrame);
         menu.hidden = true;
         // back beside its button (it lived on <body> while open)
         if (home && home.parent && home.parent.isConnected) home.parent.insertBefore(menu, home.next && home.next.parentNode === home.parent ? home.next : null);
         else menu.remove();
-        menu.style.position = ''; menu.style.top = ''; menu.style.left = ''; menu.style.right = ''; menu.style.bottom = '';
+        menu.style.position = ''; menu.style.top = ''; menu.style.left = ''; menu.style.right = ''; menu.style.bottom = ''; menu.style.maxHeight = '';
         btn.setAttribute('aria-expanded', 'false');
-        menu.removeEventListener('keydown', onKey);
+        window.removeEventListener('keydown', onKey, true);
         document.removeEventListener('pointerdown', onDoc, true);
         window.removeEventListener('scroll', onMove, true);
         window.removeEventListener('resize', onMove);
         if (focusBack && btn.isConnected) btn.focus({ preventScroll: true });
     }
-    /** Fixed to the viewport beside its button (a scrolling panel never clips it), below it or above when there is no room. */
+    /** Fixed to the viewport beside its button (a scrolling panel never clips it): below it, else above it, else as tall
+     *  as the screen allows with its own scroll (a long menu never runs off the screen). */
     function place(btn, menu) {
         const r = btn.getBoundingClientRect();
+        const room = innerHeight - 16;
         menu.style.position = 'fixed';
         menu.style.right = Math.max(8, innerWidth - r.right) + 'px';
         menu.style.left = 'auto';
-        const h = menu.offsetHeight || 160;
-        if (r.bottom + 4 + h > innerHeight - 8 && r.top - 4 - h > 8) { menu.style.top = 'auto'; menu.style.bottom = (innerHeight - r.top + 4) + 'px'; }
-        else { menu.style.bottom = 'auto'; menu.style.top = (r.bottom + 4) + 'px'; }
+        menu.style.maxHeight = room + 'px';
+        const h = Math.min(menu.scrollHeight || 160, room);
+        if (r.bottom + 4 + h <= innerHeight - 8) { menu.style.bottom = 'auto'; menu.style.top = (r.bottom + 4) + 'px'; }
+        else if (r.top - 4 - h >= 8) { menu.style.top = 'auto'; menu.style.bottom = (innerHeight - r.top + 4) + 'px'; }
+        else { menu.style.bottom = 'auto'; menu.style.top = Math.max(8, innerHeight - 8 - h) + 'px'; }
     }
+    let watchFrame = 0;
     function toggleMenu(btn, menu) {
         const was = openMenu && openMenu.menu === menu;
         closeMenu(false);
@@ -180,28 +194,37 @@
         const items = () => [...menu.querySelectorAll('button')];
         const first = items()[0];
         if (first) first.focus({ preventScroll: true });
-        // keys only while focus is in the menu: arrows move, Home/End jump, Escape closes it (and only it), Tab leaves it
+        // keys on window in the capture phase while open, so a dialog around the card never sees the menu's Escape;
+        // arrows only while focus is in the menu; Tab and Shift+Tab move on from the menu's button, as if the menu were
+        // still beside it
         const onKey = (e) => {
-            if (!btn.isConnected) { closeMenu(false); return; }
+            const inside = menu.contains(document.activeElement);
+            if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(true); return; }
+            if (!inside) return;
+            if (e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(false); focusFrom(btn, e.shiftKey ? -1 : 1, menu); return; }
             const list = items();
             const at = list.indexOf(document.activeElement);
-            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
-            if (e.key === 'Tab') { closeMenu(false); return; }
             let next = null;
             if (e.key === 'ArrowDown') next = list[(at + 1) % list.length];
             else if (e.key === 'ArrowUp') next = list[(at - 1 + list.length) % list.length];
             else if (e.key === 'Home') next = list[0];
             else if (e.key === 'End') next = list[list.length - 1];
-            if (next) { e.preventDefault(); next.focus(); }
+            if (next) { e.preventDefault(); e.stopImmediatePropagation(); next.focus(); }
         };
         const onDoc = (e) => {
-            if (!btn.isConnected) { closeMenu(false); return; }
             if (menu.contains(e.target) || btn.contains(e.target)) return;
             closeMenu(false);
         };
-        const onMove = () => { if (!btn.isConnected) closeMenu(false); else place(btn, menu); };
-        menu.addEventListener('keydown', onKey);
+        const onMove = () => place(btn, menu);
+        window.addEventListener('keydown', onKey, true);
         openMenu = { menu, btn, onKey, onDoc, onMove, home };
+        // the trigger removed or hidden (its card redrawn, a panel closed): the menu goes with it
+        const watch = () => {
+            if (!openMenu || openMenu.menu !== menu) return;
+            if (!btn.isConnected || !btn.getClientRects().length) { closeMenu(false); return; }
+            watchFrame = requestAnimationFrame(watch);
+        };
+        watchFrame = requestAnimationFrame(watch);
         setTimeout(() => {
             if (!openMenu || openMenu.menu !== menu) return;
             document.addEventListener('pointerdown', onDoc, true);
@@ -230,7 +253,8 @@
         const line = el('div', 'ovcx-state');
         const s = el('span', 'ovcx-st');
         const dot = el('span', 'ovcx-dot'); dot.setAttribute('aria-hidden', 'true');
-        s.append(dot, document.createTextNode(String(st.text || { live: 'Live', busy: 'Connecting…', bad: 'Needs a look', off: 'Off', ready: 'Ready', linked: 'Linked' }[tone])));
+        const stText = el('span', 'ovcx-st-text', String(st.text || { live: 'Live', busy: 'Connecting…', bad: 'Needs a look', off: 'Off', ready: 'Ready', linked: 'Linked' }[tone]));
+        s.append(dot, stText);
         line.append(s);
         for (const ch of Array.isArray(item.chips) ? item.chips.slice(0, 6) : []) {
             if (!ch || !ch.text) continue;
@@ -248,10 +272,16 @@
             sw.type = 'button';
             sw.setAttribute('role', 'switch');
             const live = typeof opts.onToggle === 'function';
+            // 12-20 review: the name stays the place's (aria-checked says on or off), and the line under it follows the
+            // switch: turning an Off place on says On, turning it off says Off, turning it back restores its own state
+            sw.setAttribute('aria-label', title);
+            const own = { tone, text: stText.textContent };
             const paint = (on) => {
                 sw.setAttribute('aria-checked', on ? 'true' : 'false');
-                sw.setAttribute('aria-label', `${title}: ${on ? 'on' : 'off'}`);
                 a.classList.toggle('is-off', !on);
+                const t = on ? (own.tone === 'off' ? { tone: 'ready', text: 'On' } : own) : { tone: 'off', text: 'Off' };
+                TONES.forEach((x) => a.classList.toggle(`ovcx-${x}`, x === t.tone));
+                stText.textContent = t.text;
             };
             paint(item.on);
             sw.append(el('span'));
@@ -336,6 +366,10 @@
         if (!host) return 0;
         o = o || {};
         closeMenu();
+        // 12-20 review: a redraw (a status poll) kept focus nowhere: remember which control of which card had it
+        const had = host.contains(document.activeElement) ? document.activeElement : null;
+        const hadCard = had && had.closest('.ovcx-card');
+        const keep = had ? { id: hadCard ? hadCard.dataset.ovcxId : null, cls: ['ovcx-switch', 'ovcx-more', 'ovcx-add', 'ovcx-note-act'].find((c) => had.classList.contains(c)) } : null;
         host.classList.add('ovcx-list');
         const nodes = [];
         const all = Array.isArray(items) ? items : [];
@@ -343,6 +377,11 @@
         for (const it of all) nodes.push(card(it, o));
         if (o.add) nodes.push(addTile(o.add));
         host.replaceChildren(...nodes);
+        if (keep && keep.cls) {
+            const scope = keep.id != null ? [...host.querySelectorAll('.ovcx-card')].find((c) => c.dataset.ovcxId === keep.id) : host;
+            const back = scope && scope.querySelector('.' + keep.cls);
+            if (back) back.focus({ preventScroll: true });
+        }
         return all.length;
     }
 

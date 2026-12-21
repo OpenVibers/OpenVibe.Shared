@@ -74,6 +74,8 @@
     "./linkcard.css": "./ov-linkcard.css",
     "./connectors": "./ov-connectors.js",
     "./connectors.css": "./ov-connectors.css",
+    "./ov-connectors": "./ov-connectors.js",
+    "./ov-connectors.css": "./ov-connectors.css",
     "./agent": "./ov-agent.js",
     "./tabs": "./ov-tabs.js",
     "./save": "./ov-save.js",

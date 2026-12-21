@@ -16,6 +16,11 @@ const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('connectors-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const ROOT = path.join(__dirname, '..');
+// both names resolve (./connectors and ./ov-connectors), the script and its stylesheet
+const exp = require(path.join(ROOT, 'package.json')).exports || {};
+assert.strictEqual(exp['./ov-connectors'], './ov-connectors.js');
+assert.strictEqual(exp['./connectors'], './ov-connectors.js');
+assert.strictEqual(exp['./ov-connectors.css'], './ov-connectors.css');
 const page = (motion) => `<!doctype html><html lang="en" data-theme-mode="dark"${motion ? ` data-ov-motion="${motion}"` : ''}><head><meta charset="utf-8"><title>Connectors</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <style>:root{--bg-primary:#0b0f19;--bg-secondary:#131c2e;--bg-tertiary:#182238;--bg-card:#131c2e;--text-primary:#e6edf7;--text-secondary:#96a7c2;--border:#26344d;--accent:#2dd4bf}</style></head>
@@ -55,6 +60,12 @@ const SETUP = `(async () => {
     document.body.append(panel);
     C.render(panel, [{ id: 'p1', connector: 'youtube', title: 'In a panel', state: 'ready', on: true, actions: [{ label: 'Edit', run: () => {} }, { label: 'Remove', danger: true, run: () => {} }, { label: 'Third', run: () => {} }] }]);
     window.escSeen = 0; document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.escSeen++; });
+    window.escCapture = 0; document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.escCapture++; }, true);
+    const more = document.createElement('div'); more.id = 'more-host'; document.body.append(more);
+    C.render(more, [
+        { id: 'ten', connector: 'github', title: 'Ten actions', state: 'linked', actions: Array.from({ length: 10 }, (_, i) => ({ label: 'Action ' + (i + 1), run: () => {} })) },
+        { id: 'longnote', connector: 'youtube', title: 'Long note', state: 'bad', on: true, note: { tone: 'bad', text: 'https://studio.youtube.com/' + 'x'.repeat(320), action: { label: 'Retry', run: () => {} } } },
+    ], { onToggle: () => Promise.resolve() });
     for (let i = 0; i < 200 && !document.getElementById('ov-connectors-css')?.sheet; i++) await new Promise((r) => setTimeout(r, 25));
     await new Promise((r) => setTimeout(r, 450));
     return n;
@@ -102,7 +113,7 @@ const MEASURE = `(() => {
             assert.deepStrictEqual(m.names.slice(0, 2), ['Main channel', 'Kick'], 'the title, else the connector\'s name');
             assert.strictEqual(m.names[5], 'Somewhere new');
             assert.strictEqual(m.accts[0], '@OpenVibeLive', 'the account under the name');
-            assert.deepStrictEqual(m.tones.slice(0, 6), ['ovcx-live', 'ovcx-ready', 'ovcx-bad', 'ovcx-linked', 'ovcx-ready', 'ovcx-off']);
+            assert.deepStrictEqual(m.tones.slice(0, 6), ['ovcx-live', 'ovcx-off', 'ovcx-bad', 'ovcx-linked', 'ovcx-ready', 'ovcx-off'], 'a place whose switch is off says Off');
             assert.deepStrictEqual(m.brand.slice(0, 6), ['twitch', 'kick', 'youtube', 'github', 'robot', 'plug'], 'brand logos by slug, glyphs for the rest');
             assert.strictEqual(m.tint[0], '#9146ff', 'a connector\'s colour tints its card');
             assert.strictEqual(m.tint[3], '', 'a near-black brand (GitHub) takes the accent');
@@ -189,9 +200,69 @@ const MEASURE = `(() => {
                 assert.ok(keys.keptRefused && keys.keptOk, 'the switch keeps focus through a refused and an accepted change');
                 assert.ok(keys.readOnly, 'without onToggle the switch shows its state and does not change');
                 assert.ok(keys.fixed === 'fixed' && keys.thirdReachable, `a menu in a scrolling panel is not clipped (${JSON.stringify(keys)})`);
-
                 const note = await p.evaluate(`(() => { document.querySelector('[data-ovcx-id="13"] .ovcx-note-act').click(); document.querySelector('.ovcx-add').click(); return calls.slice(-2); })()`);
                 assert.deepStrictEqual(note, ['retry:13', 'add'], 'the note\'s action and the add tile call back');
+                const r2 = await p.evaluate(`(async () => {
+                    const tick = () => new Promise((r) => setTimeout(r, 40));
+                    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+                    const out = {};
+                    // Tab and Shift+Tab from the menu move on from its button, as if the menu were beside it
+                    const card11 = document.querySelector('#list [data-ovcx-id="11"]');
+                    const more11 = card11.querySelector('.ovcx-more');
+                    more11.click(); await tick();
+                    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+                    await tick();
+                    const all = [...document.querySelectorAll('a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])')].filter((e) => e.getClientRects().length);
+                    out.tabNext = document.activeElement === all[all.indexOf(more11) + 1];
+                    more11.click(); await tick();
+                    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+                    await tick();
+                    out.tabPrev = document.activeElement === card11.querySelector('.ovcx-switch');
+                    // Escape: a dialog listening in the capture phase never sees the menu's Escape
+                    more11.click(); await tick();
+                    const before = window.escCapture;
+                    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+                    await tick();
+                    out.escCapture = window.escCapture - before;
+                    // a redraw keeps the focus on the same control of the same card
+                    card11.querySelector('.ovcx-switch').focus();
+                    window.OVConnectors.render(document.getElementById('list'), [{ id: 11, connector: 'twitch', title: 'Main channel', state: 'live', on: true }], { onToggle: () => Promise.resolve() });
+                    out.redrawFocus = document.activeElement && document.activeElement.classList.contains('ovcx-switch') && document.activeElement.closest('[data-ovcx-id="11"]') !== null;
+                    // the trigger removed: its menu goes with it
+                    const ten = document.querySelector('#more-host [data-ovcx-id="ten"]');
+                    const tenMenu = ten.querySelector('.ovcx-menu');
+                    ten.scrollIntoView({ block: 'end' }); await tick();
+                    ten.querySelector('.ovcx-more').click(); await tick();
+                    const mr = tenMenu.getBoundingClientRect();
+                    out.tenInside = mr.top >= 0 && mr.bottom <= innerHeight + 1;
+                    out.tenScrolls = tenMenu.scrollHeight > tenMenu.clientHeight || mr.bottom <= innerHeight + 1;
+                    ten.remove(); await frame();
+                    out.menuGone = !tenMenu.isConnected || tenMenu.hidden;
+                    // the switch: a fixed name, and an Off place turned on says On
+                    const c16 = document.querySelector('#ro .ovcx-card') && null;
+                    const off = window.OVConnectors.card({ id: 'offcard', connector: 'kick', title: 'Off place', state: 'off', on: false }, { onToggle: () => Promise.resolve() });
+                    document.body.append(off);
+                    const sw = off.querySelector('.ovcx-switch');
+                    const name0 = sw.getAttribute('aria-label');
+                    sw.click(); await tick();
+                    out.nameStable = name0 === 'Off place' && sw.getAttribute('aria-label') === 'Off place';
+                    out.saysOn = off.querySelector('.ovcx-st-text').textContent === 'On' && off.classList.contains('ovcx-ready') && !off.classList.contains('ovcx-off');
+                    sw.click(); await tick();
+                    out.saysOff = off.querySelector('.ovcx-st-text').textContent === 'Off' && off.classList.contains('ovcx-off');
+                    // a long unbroken note stays inside the card and the screen
+                    const ln = document.querySelector('#more-host [data-ovcx-id="longnote"]');
+                    out.noteInside = ln.querySelector('.ovcx-note').getBoundingClientRect().right <= ln.getBoundingClientRect().right + 0.5 && ln.getBoundingClientRect().right <= innerWidth;
+                    return out;
+                })()`);
+                assert.ok(r2.tabNext && r2.tabPrev, `Tab and Shift+Tab move on from the menu's button (${JSON.stringify(r2)})`);
+                assert.strictEqual(r2.escCapture, 0, 'a capturing dialog never sees the menu\'s Escape');
+                assert.ok(r2.redrawFocus, 'a redraw keeps the focus on the same switch');
+                assert.ok(r2.tenInside, 'a ten-item menu stays inside the screen');
+                assert.ok(r2.menuGone, 'removing the trigger takes its menu away');
+                assert.ok(r2.nameStable, 'the switch keeps its name; aria-checked says on or off');
+                assert.ok(r2.saysOn && r2.saysOff, 'turning an Off place on says On, and off again says Off');
+                assert.ok(r2.noteInside, 'a long unbroken note wraps inside the card');
+
             }
             await p.close();
         }
