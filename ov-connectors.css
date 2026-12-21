@@ -19,14 +19,16 @@
         radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--ovcx-c, var(--accent)) 11%, transparent), transparent 55%),
         var(--bg-tertiary);
     transition: border-color var(--ov-dur-2, .18s), opacity var(--ov-dur-2, .18s), transform var(--ov-dur-2, .18s);
-    animation: ovcx-in .36s cubic-bezier(.2, .8, .2, 1) both;
+    animation: ovcx-in .36s cubic-bezier(.2, .8, .2, 1) backwards;   /* nothing stays behind (a held transform contains fixed children) */
 }
 .ovcx-card:nth-child(2) { animation-delay: .04s; }
 .ovcx-card:nth-child(3) { animation-delay: .08s; }
 .ovcx-card:nth-child(n+4) { animation-delay: .12s; }
 @keyframes ovcx-in { from { opacity: 0; transform: translateY(calc(8px * var(--ov-move, 1))); } }
 .ovcx-card.is-off { border-color: var(--border); }
-.ovcx-card.is-off .ovcx-mark, .ovcx-card.is-off .ovcx-body { opacity: .55; }
+/* off: the mark dims; the words keep their contrast (12-20 review: dimmed text measured 2.3-3:1) */
+.ovcx-card.is-off .ovcx-mark { opacity: .5; filter: saturate(.4); }
+.ovcx-card.is-off .ovcx-name { color: var(--text-secondary); }
 .ovcx-card .ovcx-mark {
     display: grid;
     place-items: center;
@@ -65,7 +67,8 @@
     font-size: 12.5px;
     color: var(--text-secondary);
 }
-.ovcx-st { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.ovcx-st { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
+.ovcx-st .ovcx-dot { flex: none; }
 .ovcx-dot {
     width: 8px;
     height: 8px;
@@ -95,6 +98,11 @@
     font-size: 12px;
     font-weight: 600;
     text-transform: capitalize;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 .ovcx-chip i { font-size: 11px; }
 .ovcx-side { position: relative; display: flex; align-items: center; gap: 4px; }
@@ -133,7 +141,7 @@
 .ovcx-more {
     display: grid;
     place-items: center;
-    width: 40px;
+    width: 44px;
     height: 44px;
     border: 0;
     border-radius: 12px;
@@ -148,7 +156,7 @@
     position: absolute;
     top: calc(100% + 4px);
     right: 0;
-    z-index: 30;
+    z-index: 10050;   /* fixed to the viewport by the script, above panels and sheets */
     display: grid;
     min-width: 168px;
     padding: 6px;
@@ -256,8 +264,8 @@ html[data-ov-motion="off"] .ovcx-add { transition: none; }
 .ovcx-note > span { flex: 1 1 200px; min-width: 0; }
 .ovcx-note.is-bad { background: color-mix(in srgb, var(--warning, #e0a800) 12%, transparent); color: var(--text-primary); }
 .ovcx-note-act {
-    min-height: 36px;
-    padding: 0 14px;
+    min-height: 44px;
+    padding: 0 16px;
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--bg-card, var(--bg-secondary));
@@ -274,3 +282,12 @@ html[data-ov-motion="off"] .ovcx-add { transition: none; }
 @media (max-width: 420px) {
     .ovcx-card { gap: 10px; padding: 12px 8px 12px 12px; }
 }
+
+/* without ov-glyphs.js (or before it draws): the mark shows the connector's initial, the more and plus marks stay
+   visible, an empty chip or menu glyph takes no room (12-20 review) */
+[data-ovcx-fb]:empty::before { content: attr(data-ovcx-fb); font-style: normal; font-weight: 800; line-height: 1; }
+.ovcx-more [data-ovcx-fb]:empty::before { font-size: 20px; letter-spacing: 1px; }
+.ovcx-add-plus[data-ovcx-fb]:empty::before { font-size: 22px; font-weight: 600; }
+.ovcx-chip > i:empty, .ovcx-menu button > i:empty:not([data-ovcx-fb]) { display: none; }
+.ovcx-switch.is-readonly { cursor: default; opacity: .85; }
+.ovcx-switch[aria-busy="true"] { cursor: progress; }

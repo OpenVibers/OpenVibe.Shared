@@ -32,7 +32,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-connectors.css': '47965f2c8895' };
+    const CSS_REV = { 'ov-connectors.css': 'cadc9df59920' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
         d = d || (typeof document !== 'undefined' ? document : null);
@@ -120,58 +120,93 @@
         if (text != null && text !== '') n.textContent = String(text);
         return n;
     }
-    function glyph(name, cls) {
+    /** A glyph drawn by ov-glyphs.js; until it is (or on a page without it) the <i> is empty and the stylesheet shows
+     *  `fallback` in its place (12-20 review: no runtime left marks and the ⋯ button blank). */
+    function glyph(name, cls, fallback) {
         const i = el('i', cls || '');
         i.setAttribute('data-ov-icon', name);
         i.setAttribute('aria-hidden', 'true');
+        if (fallback) i.setAttribute('data-ovcx-fb', fallback);
         return i;
     }
     function mark(c) {
         const m = el('span', 'ovcx-mark');
         m.setAttribute('aria-hidden', 'true');
-        if (c.brand) { const i = el('i'); i.setAttribute('data-ov-brand', c.brand); m.append(i); }
-        else if (c.glyph) m.append(glyph(c.glyph));
-        else m.append(el('b', 'ovcx-initial', c.name.charAt(0).toUpperCase()));
+        const initial = c.name.charAt(0).toUpperCase();
+        if (c.brand) { const i = el('i'); i.setAttribute('data-ov-brand', c.brand); i.setAttribute('data-ovcx-fb', initial); m.append(i); }
+        else if (c.glyph) m.append(glyph(c.glyph, '', initial));
+        else m.append(el('b', 'ovcx-initial', initial));
         return m;
     }
 
     let openMenu = null;
-    function closeMenu() {
+    function closeMenu(focusBack) {
         if (!openMenu) return;
-        const { menu, btn, onDoc } = openMenu;
+        const { menu, btn, onKey, onDoc, onMove, home } = openMenu;
         openMenu = null;
         menu.hidden = true;
+        // back beside its button (it lived on <body> while open)
+        if (home && home.parent && home.parent.isConnected) home.parent.insertBefore(menu, home.next && home.next.parentNode === home.parent ? home.next : null);
+        else menu.remove();
+        menu.style.position = ''; menu.style.top = ''; menu.style.left = ''; menu.style.right = ''; menu.style.bottom = '';
         btn.setAttribute('aria-expanded', 'false');
+        menu.removeEventListener('keydown', onKey);
         document.removeEventListener('pointerdown', onDoc, true);
-        document.removeEventListener('keydown', onDoc, true);
+        window.removeEventListener('scroll', onMove, true);
+        window.removeEventListener('resize', onMove);
+        if (focusBack && btn.isConnected) btn.focus({ preventScroll: true });
+    }
+    /** Fixed to the viewport beside its button (a scrolling panel never clips it), below it or above when there is no room. */
+    function place(btn, menu) {
+        const r = btn.getBoundingClientRect();
+        menu.style.position = 'fixed';
+        menu.style.right = Math.max(8, innerWidth - r.right) + 'px';
+        menu.style.left = 'auto';
+        const h = menu.offsetHeight || 160;
+        if (r.bottom + 4 + h > innerHeight - 8 && r.top - 4 - h > 8) { menu.style.top = 'auto'; menu.style.bottom = (innerHeight - r.top + 4) + 'px'; }
+        else { menu.style.bottom = 'auto'; menu.style.top = (r.bottom + 4) + 'px'; }
     }
     function toggleMenu(btn, menu) {
         const was = openMenu && openMenu.menu === menu;
-        closeMenu();
+        closeMenu(false);
         if (was) return;
+        // 12-20 review: a card's own transform (its entry) or a scrolling panel around it clipped the menu: while open it
+        // lives on <body>, fixed beside its button, and goes back on close
+        const home = { parent: menu.parentNode, next: menu.nextSibling };
+        document.body.appendChild(menu);
         menu.hidden = false;
         btn.setAttribute('aria-expanded', 'true');
-        const first = menu.querySelector('button');
+        place(btn, menu);
+        const items = () => [...menu.querySelectorAll('button')];
+        const first = items()[0];
         if (first) first.focus({ preventScroll: true });
-        const onDoc = (e) => {
-            if (e.type === 'keydown') {
-                if (e.key === 'Escape') { closeMenu(); btn.focus({ preventScroll: true }); return; }
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                    const items = [...menu.querySelectorAll('button')];
-                    const at = items.indexOf(document.activeElement);
-                    const next = items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length];
-                    if (next) { e.preventDefault(); next.focus(); }
-                }
-                return;
-            }
-            if (menu.contains(e.target) || btn.contains(e.target)) return;
-            closeMenu();
+        // keys only while focus is in the menu: arrows move, Home/End jump, Escape closes it (and only it), Tab leaves it
+        const onKey = (e) => {
+            if (!btn.isConnected) { closeMenu(false); return; }
+            const list = items();
+            const at = list.indexOf(document.activeElement);
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); return; }
+            if (e.key === 'Tab') { closeMenu(false); return; }
+            let next = null;
+            if (e.key === 'ArrowDown') next = list[(at + 1) % list.length];
+            else if (e.key === 'ArrowUp') next = list[(at - 1 + list.length) % list.length];
+            else if (e.key === 'Home') next = list[0];
+            else if (e.key === 'End') next = list[list.length - 1];
+            if (next) { e.preventDefault(); next.focus(); }
         };
-        openMenu = { menu, btn, onDoc };
+        const onDoc = (e) => {
+            if (!btn.isConnected) { closeMenu(false); return; }
+            if (menu.contains(e.target) || btn.contains(e.target)) return;
+            closeMenu(false);
+        };
+        const onMove = () => { if (!btn.isConnected) closeMenu(false); else place(btn, menu); };
+        menu.addEventListener('keydown', onKey);
+        openMenu = { menu, btn, onKey, onDoc, onMove, home };
         setTimeout(() => {
             if (!openMenu || openMenu.menu !== menu) return;
             document.addEventListener('pointerdown', onDoc, true);
-            document.addEventListener('keydown', onDoc, true);
+            window.addEventListener('scroll', onMove, true);
+            window.addEventListener('resize', onMove);
         }, 0);
     }
 
@@ -212,6 +247,7 @@
             const sw = el('button', 'ovcx-switch');
             sw.type = 'button';
             sw.setAttribute('role', 'switch');
+            const live = typeof opts.onToggle === 'function';
             const paint = (on) => {
                 sw.setAttribute('aria-checked', on ? 'true' : 'false');
                 sw.setAttribute('aria-label', `${title}: ${on ? 'on' : 'off'}`);
@@ -219,14 +255,17 @@
             };
             paint(item.on);
             sw.append(el('span'));
+            // 12-20 review: with nothing to tell, the switch shows the state and does not pretend to change it
+            if (!live) { sw.setAttribute('aria-disabled', 'true'); sw.classList.add('is-readonly'); }
             sw.addEventListener('click', async () => {
+                if (!live || sw.getAttribute('aria-busy') === 'true') return;
                 const next = sw.getAttribute('aria-checked') !== 'true';
                 paint(next);
-                if (typeof opts.onToggle !== 'function') return;
-                sw.disabled = true;
+                // busy, not disabled: a disabled button drops the keyboard focus to <body>
+                sw.setAttribute('aria-busy', 'true');
                 try { await opts.onToggle(next, item); }
                 catch { paint(!next); }
-                finally { sw.disabled = false; }
+                finally { sw.removeAttribute('aria-busy'); }
             });
             side.append(sw);
         }
@@ -237,7 +276,7 @@
             more.setAttribute('aria-label', `More for ${title}`);
             more.setAttribute('aria-haspopup', 'menu');
             more.setAttribute('aria-expanded', 'false');
-            more.append(glyph('more'));
+            more.append(glyph('more', '', '⋯'));
             const menu = el('div', 'ovcx-menu');
             menu.setAttribute('role', 'menu');
             menu.hidden = true;
@@ -247,7 +286,7 @@
                 b.setAttribute('role', 'menuitem');
                 if (act.glyph) b.append(glyph(act.glyph));
                 b.append(document.createTextNode(String(act.label)));
-                b.addEventListener('click', () => { closeMenu(); act.run(item); });
+                b.addEventListener('click', () => { closeMenu(true); act.run(item); });
                 menu.append(b);
             }
             more.addEventListener('click', () => toggleMenu(more, menu));
@@ -274,7 +313,7 @@
         o = o || {};
         const b = el('button', 'ovcx-add');
         b.type = 'button';
-        b.append(glyph('plus', 'ovcx-add-plus'));
+        b.append(glyph('plus', 'ovcx-add-plus', '+'));
         const t = el('span', 'ovcx-add-text');
         t.append(el('b', '', o.label || 'Add a connection'));
         const marks = el('span', 'ovcx-add-marks');

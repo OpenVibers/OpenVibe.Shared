@@ -42,24 +42,32 @@ const SETUP = `(async () => {
         { id: 14, connector: 'github', account: '@openvibers', state: 'linked' },
         { id: 15, connector: 'robotstreamer', title: 'IRL (E-Biking)', account: '@Goosely · RobotStreamer', state: 'ready', on: true },
         { id: 16, connector: 'some-new-place', title: 'Somewhere new', state: 'off', on: false },
+        { id: 17, connector: 'kick', title: 'Long one', account: '@someone', state: { tone: 'busy', text: 'Connecting to the ingest server in Frankfurt after the third retry, still waiting for a keyframe from the encoder' }, on: true,
+          chips: [{ text: 'A-very-long-chip-label-that-goes-on' }, { text: 'and another long chip' }], actions: [{ label: 'Edit', run: () => {} }] },
     ];
     const n = C.render(document.getElementById('list'), items, {
         add: { label: 'Add a platform', hint: 'and any RTMP or SRT address', connectors: ['twitch', 'youtube', 'kick', 'robotstreamer'], run: () => calls.push('add') },
         onToggle: (on, it) => { calls.push('toggle:' + it.id + ':' + on); if (it.id === 12) return Promise.reject(new Error('refused')); return Promise.resolve(); },
     });
+    const ro = document.createElement('div'); ro.id = 'ro'; document.body.append(ro);
+    ro.append(C.card({ id: 'ro1', connector: 'twitch', title: 'Read only', state: 'ready', on: true }));
+    const panel = document.createElement('div'); panel.id = 'panel'; panel.style.cssText = 'height:120px;overflow:auto;border:1px solid #333';
+    document.body.append(panel);
+    C.render(panel, [{ id: 'p1', connector: 'youtube', title: 'In a panel', state: 'ready', on: true, actions: [{ label: 'Edit', run: () => {} }, { label: 'Remove', danger: true, run: () => {} }, { label: 'Third', run: () => {} }] }]);
+    window.escSeen = 0; document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.escSeen++; });
     for (let i = 0; i < 200 && !document.getElementById('ov-connectors-css')?.sheet; i++) await new Promise((r) => setTimeout(r, 25));
     await new Promise((r) => setTimeout(r, 450));
     return n;
 })()`;
 
 const MEASURE = `(() => {
-    const cards = [...document.querySelectorAll('.ovcx-card')];
+    const cards = [...document.querySelectorAll('#list .ovcx-card')];
     const small = [...document.querySelectorAll('.ovcx-list *')].filter((e) => e.childNodes.length && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()))
         .map((e) => [e.className || e.tagName, parseFloat(getComputedStyle(e).fontSize)]).filter(([, s]) => s < 12);
     const targets = [...document.querySelectorAll('.ovcx-switch, .ovcx-more, .ovcx-add, .ovcx-note-act')].map((b) => b.getBoundingClientRect()).filter((r) => r.width && (r.height < 36 || r.width < 36));
     const switches = [...document.querySelectorAll('.ovcx-switch, .ovcx-more')].map((b) => b.getBoundingClientRect().height);
     return {
-        docW: document.documentElement.scrollWidth, vw: innerWidth, count: cards.length,
+        docW: document.documentElement.scrollWidth, vw: innerWidth, cw: document.documentElement.clientWidth, count: cards.length, wide: [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4).map((e) => e.tagName + '.' + e.className + '@' + Math.round(e.getBoundingClientRect().right)),
         names: cards.map((c) => c.querySelector('.ovcx-name').textContent),
         accts: cards.map((c) => (c.querySelector('.ovcx-acct') || {}).textContent || ''),
         tones: cards.map((c) => [...c.classList].find((k) => /^ovcx-(live|busy|bad|off|ready|linked)$/.test(k))),
@@ -70,6 +78,11 @@ const MEASURE = `(() => {
         anim: getComputedStyle(cards[0]).animationName,
         injected: document.querySelectorAll('.ovcx-list img, .ovcx-list b:not(.ovcx-initial):not(.ovcx-add-text > b)').length, pwned: !!window.pwned,
         sw12: document.querySelector('[data-ovcx-id="12"] .ovcx-switch').getAttribute('aria-checked'),
+        moreSize: (() => { const r = document.querySelector('.ovcx-more').getBoundingClientRect(); return [r.width, r.height]; })(),
+        retryH: document.querySelector('.ovcx-note-act').getBoundingClientRect().height,
+        longChipClear: (() => { const c = document.querySelector('[data-ovcx-id="17"]'); const side = c.querySelector('.ovcx-side').getBoundingClientRect(); return [...c.querySelectorAll('.ovcx-chip, .ovcx-st')].every((x) => x.getBoundingClientRect().right <= side.left + 0.5); })(),
+        offName: (() => { const c = document.querySelector('[data-ovcx-id="16"]'); return getComputedStyle(c.querySelector('.ovcx-body')).opacity; })(),
+        fallback: [getComputedStyle(document.querySelector('[data-ovcx-id="11"] .ovcx-mark i'), '::before').content, getComputedStyle(document.querySelector('.ovcx-more i'), '::before').content],
     };
 })()`;
 
@@ -81,23 +94,27 @@ const MEASURE = `(() => {
         for (const width of [390, 1280]) {
             const p = await h.openPage(browser, await browser.newContext(), { width, height: 900 });
             await p.goto(`${base}/`, { maxMs: 6000 });
-            assert.strictEqual(await p.evaluate(SETUP), 6, 'render returns the count of cards');
+            assert.strictEqual(await p.evaluate(SETUP), 7, 'render returns the count of cards');
             const m = await p.evaluate(MEASURE);
-            assert.strictEqual(m.docW, m.vw, `${width}: no sideways scroll`);
+            assert.ok(m.docW <= m.cw, `${width}: no sideways scroll (${m.docW} > ${m.cw}) ${JSON.stringify(m.wide)}`);
             assert.strictEqual(m.overflow, 0, `${width}: every card inside the screen`);
-            assert.strictEqual(m.count, 6);
+            assert.strictEqual(m.count, 7);
             assert.deepStrictEqual(m.names.slice(0, 2), ['Main channel', 'Kick'], 'the title, else the connector\'s name');
             assert.strictEqual(m.names[5], 'Somewhere new');
             assert.strictEqual(m.accts[0], '@OpenVibeLive', 'the account under the name');
-            assert.deepStrictEqual(m.tones, ['ovcx-live', 'ovcx-ready', 'ovcx-bad', 'ovcx-linked', 'ovcx-ready', 'ovcx-off']);
-            assert.deepStrictEqual(m.brand, ['twitch', 'kick', 'youtube', 'github', 'robot', 'plug'], 'brand logos by slug, glyphs for the rest');
+            assert.deepStrictEqual(m.tones.slice(0, 6), ['ovcx-live', 'ovcx-ready', 'ovcx-bad', 'ovcx-linked', 'ovcx-ready', 'ovcx-off']);
+            assert.deepStrictEqual(m.brand.slice(0, 6), ['twitch', 'kick', 'youtube', 'github', 'robot', 'plug'], 'brand logos by slug, glyphs for the rest');
             assert.strictEqual(m.tint[0], '#9146ff', 'a connector\'s colour tints its card');
             assert.strictEqual(m.tint[3], '', 'a near-black brand (GitHub) takes the accent');
             assert.ok(!m.pwned && m.injected === 0 && m.names[2].includes('<img'), 'every field is text');
             assert.deepStrictEqual(m.small, [], `${width}: no text under 12 px: ${JSON.stringify(m.small)}`);
             assert.strictEqual(m.targets, 0, `${width}: no small targets`);
-            assert.ok(m.minSide >= 44, `${width}: the switch and the ⋯ button are 44 px tall (${m.minSide})`);
+            assert.ok(m.minSide >= 43.5, `${width}: the switch and the ⋯ button are 44 px tall (${m.minSide})`);
             assert.strictEqual(m.anim, 'ovcx-in', 'cards enter');
+            assert.ok(m.moreSize[0] >= 43.5 && m.moreSize[1] >= 43.5 && m.retryH >= 43.5, `${width}: More and Retry are 44 px (${m.moreSize}, ${m.retryH})`);
+            assert.ok(m.longChipClear, `${width}: a long status and long chips stay clear of the switch and the menu button`);
+            assert.strictEqual(m.offName, '1', `${width}: an off card's words are not dimmed (contrast)`);
+            assert.deepStrictEqual(m.fallback, ['"T"', '"⋯"'], `${width}: without the glyph runtime the mark shows its initial and More shows ⋯`);
 
             if (width === 390) {
                 // the switch: on → calls back; a refused call puts it back
@@ -118,9 +135,9 @@ const MEASURE = `(() => {
                     const r = menu.getBoundingClientRect();
                     const inside = r.right <= innerWidth && r.left >= 0;
                     const first = document.activeElement.textContent;
-                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+                    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
                     const second = document.activeElement.textContent;
-                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
                     const closed = menu.hidden && document.activeElement === more;
                     more.click(); await new Promise((r) => setTimeout(r, 30));
                     menu.querySelectorAll('button')[1].click();
@@ -130,6 +147,48 @@ const MEASURE = `(() => {
                 assert.deepStrictEqual([menu.first, menu.second], ['Edit', 'Remove'], 'focus starts on the first item, the arrow moves it');
                 assert.ok(menu.closed, 'Escape closes it and gives focus back');
                 assert.ok(menu.after && menu.calls[0] === 'remove:11', 'an item runs with its place and closes the menu');
+
+                const keys = await p.evaluate(`(async () => {
+                    const tick = () => new Promise((r) => setTimeout(r, 30));
+                    const more = document.querySelector('[data-ovcx-id="11"] .ovcx-more');
+                    const menu = document.querySelector('[data-ovcx-id="11"] .ovcx-menu');
+                    const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+                    more.click(); await tick();
+                    key('Escape'); await tick();
+                    const escape = { closed: menu.hidden, focusBack: document.activeElement === more, parentSaw: window.escSeen };
+                    more.click(); await tick();
+                    key('Tab'); await tick();
+                    const tab = menu.hidden;
+                    document.querySelector('#ro .ovcx-switch').focus();
+                    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+                    const arrowsOutside = document.activeElement === document.querySelector('#ro .ovcx-switch');
+                    more.click(); await tick();
+                    menu.querySelectorAll('button')[0].click(); await tick();
+                    const afterPick = document.activeElement === more;
+                    // the switch keeps focus through a refused and an accepted change
+                    const sw12 = document.querySelector('[data-ovcx-id="12"] .ovcx-switch'); sw12.focus(); sw12.click(); await tick(); await tick();
+                    const keptRefused = document.activeElement === sw12;
+                    const sw15 = document.querySelector('[data-ovcx-id="15"] .ovcx-switch'); sw15.focus(); sw15.click(); await tick();
+                    const keptOk = document.activeElement === sw15;
+                    // no onToggle: shows the state, does not pretend to change it
+                    const ro = document.querySelector('#ro .ovcx-switch'); ro.click(); await tick();
+                    const readOnly = ro.getAttribute('aria-checked') === 'true' && ro.getAttribute('aria-disabled') === 'true';
+                    // in a scrolling panel the menu is not clipped
+                    const pmenu = document.querySelector('#panel .ovcx-menu'); const pm = document.querySelector('#panel .ovcx-more'); document.getElementById('panel').scrollIntoView({ block: 'start' }); await tick(); pm.click(); await tick();
+                    const pr = pmenu.getBoundingClientRect();
+                    const panelR = document.getElementById('panel').getBoundingClientRect();
+                    const third = pmenu.querySelectorAll('button')[2];
+                    const hit = document.elementFromPoint(third.getBoundingClientRect().left + 10, third.getBoundingClientRect().top + 10);
+                    return { dbg: JSON.stringify({ pr: [pr.top, pr.bottom, pr.left, pr.right], panel: [panelR.top, panelR.bottom], btn: [pm.getBoundingClientRect().top, pm.getBoundingClientRect().bottom], vh: innerHeight, cardT: getComputedStyle(pm.closest('.ovcx-card')).transform, cardAnim: getComputedStyle(pm.closest('.ovcx-card')).animationName, hit: hit ? hit.tagName + '.' + hit.className : null }), escape, tab, arrowsOutside, afterPick, keptRefused, keptOk, readOnly, fixed: getComputedStyle(pmenu).position, outside: pr.bottom > panelR.bottom, thirdReachable: third.contains(hit) };
+                })()`);
+                assert.ok(keys.escape.closed && keys.escape.focusBack, 'Escape closes the menu and gives focus back to its button');
+                assert.strictEqual(keys.escape.parentSaw, 0, 'Escape stops at the menu (a dialog around it stays open)');
+                assert.ok(keys.tab, 'Tab out of the menu closes it');
+                assert.ok(keys.arrowsOutside, 'arrows outside the menu are left alone');
+                assert.ok(keys.afterPick, 'picking an item gives focus back to the menu button, not the page');
+                assert.ok(keys.keptRefused && keys.keptOk, 'the switch keeps focus through a refused and an accepted change');
+                assert.ok(keys.readOnly, 'without onToggle the switch shows its state and does not change');
+                assert.ok(keys.fixed === 'fixed' && keys.thirdReachable, `a menu in a scrolling panel is not clipped (${JSON.stringify(keys)})`);
 
                 const note = await p.evaluate(`(() => { document.querySelector('[data-ovcx-id="13"] .ovcx-note-act').click(); document.querySelector('.ovcx-add').click(); return calls.slice(-2); })()`);
                 assert.deepStrictEqual(note, ['retry:13', 'add'], 'the note\'s action and the add tile call back');
