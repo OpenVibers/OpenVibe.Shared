@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.482.0 — 2026-12-21
+
+- OVFloat.ui: one look for every floating player (#966)
+
 ## 4.481.0 — 2026-12-21
 
 - Dock poll acks only the messages it rendered (#951)
