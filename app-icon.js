@@ -100,9 +100,10 @@ const FRAME_CRITICAL_CSS = [
     ':where(#navbar-mount){min-height:52px}',
     '.openvibe-navbar[data-ov-server-nav]{overflow-x:auto;overflow-y:hidden;scroll-padding-inline:16px;white-space:nowrap}',
     ':where([data-ov-server-nav] a){flex:0 1 auto;max-width:100%;min-width:44px;min-height:44px;align-content:center;overflow:hidden;text-overflow:ellipsis;color:inherit;text-decoration:none}',
-    // Chrome can leave a partially visible link at the edge after Tab. Keep the focused box inside the scroller.
-    '@media(max-width:640px){:where([data-ov-server-nav] a){flex:none;max-width:none}'
-        + ':where([data-ov-server-nav] a:focus){position:sticky;inset-inline:0;z-index:1;max-width:100%;white-space:normal;overflow-wrap:anywhere;background:var(--bg-secondary,#252530);color:var(--text-primary,#e6edf7)}}',
+    // Resnap when keyboard focus moves. Proximity still lets a swipe move away from that link.
+    '@media(max-width:640px){.openvibe-navbar[data-ov-server-nav]{scroll-snap-type:inline proximity}'
+        + ':where([data-ov-server-nav] a){flex:none;max-width:60%;white-space:normal;overflow-wrap:anywhere}'
+        + ':where([data-ov-server-nav] a:focus-visible){scroll-snap-align:center}}',
     ':where([data-ov-server-nav] a:focus-visible){outline-offset:-2px}',
     ':where(.ovnav-skip){position:fixed;top:0;left:0;z-index:10001}',
     ':where(.ovnav-skip:not(:focus-visible)){opacity:0;pointer-events:none}',
