@@ -30,8 +30,11 @@
 .ovfu-btn svg { width: 20px; height: 20px; }
 .ovfu-btn:hover { background: rgba(0,0,0,.72); }
 .ovfu-btn:active { transform: scale(.94); }
-.ovfu-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.ovfu-btn[aria-pressed="true"] { background: rgba(255,255,255,.28); }
+/* Over any picture, bright or dark (the review of #966): the focus ring is white with a dark halo around it, and a
+   pressed button is solid dark with a white inner ring, so the glyph keeps its contrast and the state still shows. */
+.ovfu-btn:focus-visible { outline: 2px solid #fff; outline-offset: 0; box-shadow: 0 0 0 4px #111; }
+.ovfu-btn[aria-pressed="true"] { background: rgba(0,0,0,.82); box-shadow: inset 0 0 0 2px #fff; }
+.ovfu-btn[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 2px #fff, 0 0 0 4px #111; }
 /* A small card (under 260 x 140): one bottom row at the left, close first, the chip in the top corner; the title goes
    (the card is too small to read it). The script keeps as many full 44 px buttons as fit beside the grip (.is-dropped
    for the rest), dropping the least needed first: open, then chat, then sound. */
@@ -49,3 +52,4 @@ html[data-ov-motion="reduced"] .ovfu-btn:active { transform: none; }
     html:not([data-ov-motion="full"]) .ovfu-btn:active { transform: none; }
 }
 html[data-ov-motion="off"] .ovfu, html[data-ov-motion="off"] .ovfu-btn { transition: none; }
+html[data-ov-motion="off"] .ovfu-btn:active { transform: none; }

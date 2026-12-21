@@ -193,7 +193,39 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         await wait(900);   // past the 600 ms the mouse leaving would take
         const kept = await d.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity");
         assert.strictEqual(kept, '1', 'the mouse leaving does not hide controls the keyboard is in');
-        console.log('ov-float-ui-chrome: real mount; the mover keeps its positioning; one look; only the rejected press is dropped; small cards keep whole 44 px targets');
+
+        // ── over a bright picture (the test box is white): plain and pressed glyphs keep their contrast, focus shows ──
+        // (the review of #966: a pressed Chat glyph fell to 1.6:1 and the focus ring to 1.45:1 over bright video)
+        await d.evaluate("ui.update({ chatPressed: true }), document.querySelector('[data-ovfu=\"chat\"]').focus(), true");
+        const bright = await d.evaluate(`(() => {
+            const over = (c) => { const m = c.match(/[\\d.]+/g).map(Number); const a = m.length > 3 ? m[3] : 1; return m.slice(0, 3).map((v) => Math.round(v * a + 255 * (1 - a))); };
+            const s = (sel) => getComputedStyle(document.querySelector(sel));
+            return { plain: over(s('[data-ovfu="sound"]').backgroundColor), pressed: over(s('[data-ovfu="chat"]').backgroundColor),
+                     ring: s('[data-ovfu="chat"]').boxShadow, outline: s('[data-ovfu="chat"]').outlineColor };
+        })()`);
+        const lumOf = (rgb) => lum(`rgb(${rgb.join(',')})`);
+        const vsWhite = (rgb) => 1.05 / (lumOf(rgb) + 0.05);
+        assert.ok(vsWhite(bright.plain) >= 4.5, `a plain glyph over a white picture reads at 4.5:1 or better (${vsWhite(bright.plain).toFixed(2)}:1)`);
+        assert.ok(vsWhite(bright.pressed) >= 4.5, `a pressed glyph over a white picture reads at 4.5:1 or better (${vsWhite(bright.pressed).toFixed(2)}:1)`);
+        assert.ok(/rgb\(17, 17, 17\)/.test(bright.ring) && /rgb\(255, 255, 255\)/.test(bright.outline), `the focus ring is white with a dark halo (${bright.outline} / ${bright.ring})`);
+
+        // ── motion Off: a pressed button keeps its 44 px, and the press still acts ──
+        await d.evaluate("document.activeElement.blur(), document.documentElement.setAttribute('data-ov-motion', 'off'), true");
+        const sp = await d.evaluate("(() => { const r = document.querySelector('[data-ovfu=\"sound\"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+        await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sp.x, y: sp.y });
+        await h.eventually(async () => assert.strictEqual(await d.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity"), '1', 'shown under the pointer'));
+        const before = await d.evaluate('calls.length');
+        await d.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: sp.x, y: sp.y, button: 'left', buttons: 1, clickCount: 1 });
+        const held = await d.evaluate("Math.round(document.querySelector('[data-ovfu=\"sound\"]').getBoundingClientRect().width)");
+        await d.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: sp.x, y: sp.y, button: 'left', buttons: 0, clickCount: 1 });
+        assert.strictEqual(held, 44, 'motion Off: a pressed button does not shrink');
+        await h.eventually(async () => assert.strictEqual(await d.evaluate('calls.length'), before + 1, 'and the press acts'));
+
+        // ── taken off, the box gets its own accessible name back ──
+        await d.evaluate("box.setAttribute('aria-label', 'x'), ui.update({ title: 'alex' }), true");
+        const named = await d.evaluate("ui.destroy(), box.getAttribute('aria-label')");
+        assert.strictEqual(named, null, 'destroy gives back the label the box had (none here)');
+        console.log('ov-float-ui-chrome: real mount; the mover keeps its positioning; one look; only the rejected press is dropped; small cards keep whole 44 px targets; contrast over bright frames; motion Off');
     } finally {
         await browser.close();
         server.close();

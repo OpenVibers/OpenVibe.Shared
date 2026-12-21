@@ -28,7 +28,7 @@
 (function (root) {
     'use strict';
     if (typeof document === 'undefined') return;
-    const CSS_REV = { 'ov-float-ui.css': '4f536bb23c6a' };
+    const CSS_REV = { 'ov-float-ui.css': '8303115ff2ca' };
     const SELF = (document.currentScript && document.currentScript.src) || '';
     function styles() {
         if (document.getElementById('ov-float-ui-style')) return;
@@ -76,6 +76,7 @@
         // mover's later dock and float modes, and teardown wiped a newer fixed position). .has-ovfu only makes a box that
         // nothing positions a containing block, at zero specificity, and never a box the mover owns (ov-float.css).
         box.classList.add('has-ovfu');
+        const hostLabel = box.getAttribute('aria-label');   // given back on destroy (the review of #966)
         box.append(el);
 
         const st = { muted: o.sound ? o.sound.muted !== false : false, chatPressed: !!(o.chat && o.chat.pressed) };
@@ -194,6 +195,7 @@
                 box.removeEventListener('mouseenter', enter);
                 box.removeEventListener('mouseleave', leave);
                 box.classList.remove('has-ovfu');   // never touches the box's own position
+                if (hostLabel === null) box.removeAttribute('aria-label'); else box.setAttribute('aria-label', hostLabel);
                 el.remove();
             },
         };
