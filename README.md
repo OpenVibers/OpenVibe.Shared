@@ -62,6 +62,21 @@ res.type('html').send(shell.page({
 
 See "The page shell" below for the rest of the options.
 
+For a hand-written layout, put `frame.preloadTags()` in the head beside `app-icon.CRITICAL`
+(already included by `app-icon.headTags()`). `shell.page()` includes the frame styles and
+preloads automatically.
+
+```js
+const frame = require('openvibe-shared/frame');
+const appIcon = require('openvibe-shared/app-icon');
+const firstPaintHead = appIcon.CRITICAL + frame.preloadTags();
+```
+
+The preloads start fetching the navbar, mark, glyph, bottom menu and app bar styles while the
+browser parses the page. Their URLs must match the ones loaded by the browser scripts. The default
+uses `/shared`. If the scripts come from OpenVibe.Network, pass
+`frame.preloadTags({ base: 'https://openvibe.network/shared' })`.
+
 ### Agent discovery and Markdown twins
 
 `openvibe-shared/agent-layer` mounts the agent manifest and public Markdown twins from
@@ -1243,7 +1258,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - `jsonwebtoken` (the only runtime dependency, for `auth-client`)
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.482.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.483.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1295,7 +1310,7 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.482.0
+- openvibe-contracts: v0.483.0
 - openvibe-sdk: v0.226.0
 <!-- versions:end -->
 
