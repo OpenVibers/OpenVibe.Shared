@@ -646,7 +646,7 @@ html[data-ov-motion=off] .ovh-tab.has-new .ovh-tab-g > svg { animation: none; }
 html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 /* F2 (the owner's polish round, 12-20): the sticky chips bar stays above the cards' LIVE badges while
    scrolling — both were z-index 2, so the later card won the tie and the badge drew over the chips. */
-.ovfd-chips{position:sticky;top:0;z-index:3;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:8px 4px;margin:0 -4px;background:var(--bg-secondary,#141a24)}
+.ovfd-chips{position:sticky;top:0;z-index:8;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:8px 4px;margin:0 -4px;background:var(--bg-secondary,#141a24)}
 .ovfd-chips[hidden],.ovfd-examples[hidden]{display:none}
 .ovfd-chips::-webkit-scrollbar{display:none}
 .ovfd-examples{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:2px 4px 6px;margin:0 -4px}.ovfd-searchbtn{flex:none;display:grid;place-items:center;width:40px;min-height:32px;padding:0;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 40%,transparent);background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent);color:var(--accent-light,var(--accent,#60a5fa));cursor:pointer;transition:transform .15s,background .15s}.ovfd-searchbtn:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 26%,transparent)}.ovfd-searchbtn:active{transform:scale(.94)}.ovfd-searchbtn:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}.ovfd-examples::-webkit-scrollbar{display:none}.ovfd-examples[hidden]{display:none}
