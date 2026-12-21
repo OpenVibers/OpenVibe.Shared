@@ -249,6 +249,26 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1270, y: 890 });
         await h.eventually(async () => assert.strictEqual(await mop(), '0', 'the mouse leaving hides them'));
 
+        // ── a real mouse on a device whose primary pointer is touch (the review of f9140b9e): the event's input type decides ──
+        const hy = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
+        await hy.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });   // the primary pointer becomes touch
+        await hy.goto(base + '/');
+        await h.eventually(async () => assert.ok(await hy.evaluate(LOADED), 'the hybrid page loads'));
+        assert.strictEqual(await hy.evaluate("matchMedia('(hover: hover) and (pointer: fine)').matches"), false, 'the device says its primary pointer is touch');
+        const hop = () => hy.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity");
+        const hp = await hy.evaluate("(() => { const r = document.querySelector('[data-ovfu=\"sound\"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+        await hy.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hp.x, y: hp.y });
+        await hy.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: hp.x, y: hp.y, button: 'left', buttons: 1, clickCount: 1 });
+        await hy.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: hp.x, y: hp.y, button: 'left', buttons: 0, clickCount: 1 });
+        assert.deepStrictEqual(await hy.evaluate('calls'), [], 'the press while they fade in only shows them');
+        await wait(3400);   // past the 3 s a touch keeps them
+        assert.strictEqual(await hop(), '1', 'a real mouse holds them through the rejected press, whatever the device reports');
+        await hy.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: hp.x, y: hp.y, button: 'left', buttons: 1, clickCount: 1 });
+        await hy.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: hp.x, y: hp.y, button: 'left', buttons: 0, clickCount: 1 });
+        await h.eventually(async () => assert.deepStrictEqual(await hy.evaluate('calls'), ['sound'], 'and its next click acts'));
+        await hy.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1270, y: 890 });
+        await h.eventually(async () => assert.strictEqual(await hop(), '0', 'leaving hides them'));
+
         // ── taken off, the box gets its own accessible name back ──
         await d.evaluate("box.setAttribute('aria-label', 'x'), ui.update({ title: 'alex' }), true");
         const named = await d.evaluate("ui.destroy(), box.getAttribute('aria-label')");

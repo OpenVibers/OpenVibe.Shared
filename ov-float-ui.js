@@ -45,7 +45,6 @@
         close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
     };
     const CHIP = { live: 'LIVE', offline: 'OFFLINE', replay: 'REPLAY' };
-    const fine = () => { try { return matchMedia('(hover: hover) and (pointer: fine)').matches; } catch { return false; } };
 
     function ui(box, opts) {
         styles();
@@ -149,7 +148,7 @@
                 stop(e);
                 return;
             }
-            if (e.pointerType !== 'mouse' || !fine()) show();
+            if (e.pointerType !== 'mouse') show();   // a mouse is held by hover below; touch and pen get the timer
         };
         const onUp = (e) => {
             if (held === null || e.pointerId !== held) return;
@@ -164,7 +163,9 @@
             // its own click follows its release at once, from the same pointer
             if ((e.pointerId == null || e.pointerId < 0 || e.pointerId === own.id) && performance.now() - own.t < 250) stop(e);
         };
-        const mouse = (e) => e.pointerType === 'mouse' && fine();   // a touch's compatibility events are not hover
+        // 12-21 (the review of f9140b9e: a real mouse on a device whose primary pointer is touch was ignored): the event's own
+        // input type decides, never the device's media query; a touch's compatibility events are not pointerType mouse
+        const mouse = (e) => e.pointerType === 'mouse';
         const enter = (e) => { if (mouse(e)) { hover = true; show(Infinity); } };
         const move = (e) => { if (mouse(e) && (!hover || !visible())) { hover = true; show(Infinity); } };
         const leave = (e) => { if (e.pointerType === 'mouse' && hover) { hover = false; clearTimeout(hideT); hideT = setTimeout(autoHide, 600); } };
