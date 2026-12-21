@@ -1,6 +1,6 @@
 /* openvibe-shared/ov-mark.css — the look ov-mark.js uses, loaded beside it so a strict style-src shows it. */
 @property --ovm-fill{syntax:'<number>';inherits:true;initial-value:1}
-.ov-mark{display:inline-grid;place-items:center;width:32px;height:32px;flex:none;vertical-align:middle;line-height:0;--ovm-o:#4f7cff;--ovm-v:#8b5cf6;--ovm-fill:1;transition:--ovm-fill .55s cubic-bezier(.3,.8,.2,1)}
+.ov-mark{display:inline-grid;place-items:center;width:32px;height:32px;flex:none;vertical-align:middle;line-height:0;--ovm-styles-ready:1;--ovm-o:#4f7cff;--ovm-v:#8b5cf6;--ovm-fill:1;transition:--ovm-fill .55s cubic-bezier(.3,.8,.2,1)}
 .ov-mark[data-wide]{height:auto;aspect-ratio:94/57}
 .ov-mark svg{width:100%;height:100%;overflow:visible}
 .ov-mark .m,.ov-mark .og,.ov-mark .vg{transform-box:view-box}
@@ -15,7 +15,7 @@
 @supports (color:color-mix(in srgb,red 50%,blue)){.ov-mark .g1{stop-color:color-mix(in srgb,var(--ovm-o) 68%,#fff)}.ov-mark .g2{stop-color:color-mix(in srgb,var(--ovm-o) 84%,#000)}.ov-mark .g3{stop-color:color-mix(in srgb,var(--ovm-v) 70%,#fff)}.ov-mark .g4{stop-color:color-mix(in srgb,var(--ovm-v) 86%,#000)}
 .ov-mark[data-tone] .g1,.ov-mark[data-tone] .g2{stop-color:var(--ovm-o)}.ov-mark[data-tone] .g3,.ov-mark[data-tone] .g4{stop-color:var(--ovm-v)}}
 /* The glint: a band of light crosses the mark (its own shape is the mask) on the intro and on hover. */
-.ov-mark .gr{transform-box:view-box;transform-origin:50px 50px;transform:translateX(-80px) skewX(-20deg)}
+.ov-mark .gr{display:inline;transform-box:view-box;transform-origin:50px 50px;transform:translateX(-80px) skewX(-20deg)}
 /* The glow: a soft light of the mark's two colours behind it, on hover; always on with data-glow (heroes, brand pages). */
 .ov-mark{position:relative;isolation:isolate}
 .ov-mark::before{content:"";position:absolute;inset:6%;z-index:-1;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side at 36% 50%,var(--ovm-o),transparent),radial-gradient(closest-side at 70% 50%,var(--ovm-v),transparent);filter:blur(8px);opacity:0;transform:scale(.7);transition:opacity .45s,transform .6s cubic-bezier(.3,.8,.2,1)}
