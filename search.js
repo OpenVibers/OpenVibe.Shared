@@ -3072,7 +3072,7 @@
         }
         if (root.OVSurfaces) {
             surface = root.OVSurfaces.sheet({ el: el.querySelector('.ovs-panel'), opener: lastFocus,
-                header: el.querySelector('.ovs-bar'), body: listEl, close });
+                header: el.querySelector('.ovs-bar'), body: listEl, close, promote: false });
             surface.open();
         } else document.documentElement.style.overflow = 'hidden';
         input.placeholder = askHint();
