@@ -179,12 +179,12 @@ function contrast(foreground, background) {
     return (high + 0.05) / (low + 0.05);
 }
 
-async function checkFallback(browser, base, hold, mode, { id, variables }, chat = true) {
-    const label = id + ' ' + mode + (chat ? ' Chat' : ' Codes');
+async function checkFallback(browser, base, hold, mode, { id, variables }, chat = true, width = 390) {
+    const label = `${width}px ${id} ${mode}${chat ? ' Chat' : ' Codes'}`;
     const gate = mode === 'no-preload' ? mode + '-' + id + (chat ? '-chat' : '-codes') : '';
     const release = gate ? hold(gate) : () => {};
     const context = await browser.newContext();
-    const page = await h.openPage(browser, context, { width: 390, height: 844, js: mode !== 'no-js' });
+    const page = await h.openPage(browser, context, { width, height: 844, js: mode !== 'no-js' });
     try {
         await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}${chat ? '&chat=1' : '&long=1'}${gate ? '&gate=' + gate : ''}` });
         if (gate) {
@@ -206,7 +206,7 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
             const brand = nav.querySelector('a');
             const messages = nav.querySelector('[href="/messages"]');
             // Match the partial clipping even when the runner has different fonts.
-            if (messages) brand.style.marginInlineEnd = (nav.getBoundingClientRect().right + 15 - messages.getBoundingClientRect().right) + 'px';
+            if (messages && innerWidth === 390) brand.style.marginInlineEnd = (nav.getBoundingClientRect().right + 15 - messages.getBoundingClientRect().right) + 'px';
             brand.focus();
         })()`);
         const tab = async (href, backwards = false) => {
@@ -226,6 +226,9 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
                     }
                     const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
                     return { href: focused.getAttribute('href'), width: rect.width, height: rect.height,
+                        scrollLeft: nav.scrollLeft, maxScroll: nav.scrollWidth - nav.clientWidth,
+                        focusVisible: focused.matches(':focus-visible'), snap: getComputedStyle(nav).scrollSnapType,
+                        align: getComputedStyle(focused).scrollSnapAlign,
                         labelOverflow: Math.max(focused.scrollWidth - focused.clientWidth, focused.scrollHeight - focused.clientHeight),
                         visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left),
                         color: getComputedStyle(focused).color, background: 'rgb(' + [r, g, b].join(',') + ')' };
@@ -249,20 +252,31 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
         }
         await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
         const y = await page.evaluate(`document.querySelector('[data-ov-server-nav]').getBoundingClientRect().top + 24`);
-        for (let swipe = 0; swipe < 3; swipe++) {
-            await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 48, y }] });
-            for (const x of [80, 135, 190, 245, 325, 365]) {
-                await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+        const swipeTo = async (start) => {
+            const [first, ...moves] = start ? [48, 80, 135, 190, 245, 325, 365] : [365, 325, 245, 190, 135, 80, 48];
+            const distance = () => page.evaluate(`(() => {
+                const nav = document.querySelector('[data-ov-server-nav]');
+                return ${start} ? nav.scrollLeft : nav.scrollWidth - nav.clientWidth - nav.scrollLeft;
+            })()`);
+            for (let swipe = 0; swipe < 3; swipe++) {
+                await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: first, y }] });
+                for (const x of moves) {
+                    await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+                }
+                await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                await sleep(350);
+                assert.equal(await page.evaluate('location.pathname'), '/' + mode, label + ': swiping does not open the focused link');
+                if (await distance() < 2) break;
             }
-            await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-            await sleep(350);
-            assert.equal(await page.evaluate('location.pathname'), '/' + mode, label + ': swiping does not open the focused link');
-            if (await page.evaluate('document.querySelector("[data-ov-server-nav]").scrollLeft < 16')) break;
+            const remaining = await distance();
+            assert.ok(remaining < 2, `${label}: swipe reaches the ${start ? 'start' : 'end'} (${remaining}px remaining)`);
+            assert.equal(await page.evaluate('document.activeElement.getAttribute("href")'), fixtureLinks.at(-1).href, label + ': swipe does not blur the link');
+        };
+        await swipeTo(true);
+        if (width === 540) {
+            await swipeTo(false);
+            await swipeTo(true);
         }
-        await h.eventually(async () => {
-            assert.ok(await page.evaluate('document.querySelector("[data-ov-server-nav]").scrollLeft < 16'), label + ': touch swipes back while focus stays');
-        });
-        assert.equal(await page.evaluate('document.activeElement.getAttribute("href")'), fixtureLinks.at(-1).href, label + ': swipe does not blur the link');
         const target = chat ? '/messages' : '/start';
         const x = await page.evaluate(`(() => {
             const rect = document.querySelector('[data-ov-server-nav] [href="${target}"]').getBoundingClientRect();
@@ -296,6 +310,7 @@ async function run() {
     const browser = await h.launch({ tmpDir });
     try {
         for (const theme of BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id))) {
+            for (const mode of ['no-js', 'no-preload']) await checkFallback(browser, base, hold, mode, theme, true, 540);
             for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled']) {
                 await checkFallback(browser, base, hold, mode, theme);
             }
