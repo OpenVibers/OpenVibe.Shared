@@ -8,7 +8,8 @@
 //   - on touch, a press on a hidden button only shows the controls: that press and its own click do nothing; a press that
 //     made no click leaves nothing behind; the next tap works; Enter works; with motion Off a tap works the moment they show;
 //   - at 150 x 84 and at 84 x 150 every visible button is a whole 44 px target the resize grip never covers;
-//   - the device asking for less motion makes the fade a blink; with a mouse, leaving keeps controls the keyboard is in.
+//   - the device asking for less motion makes the fade a blink; with a mouse, leaving keeps controls the keyboard is in;
+//   - a mouse over the box keeps them through a rejected press and a blur, a move inside brings them back, leaving hides.
 // (the reviews of #966.) Skipped without Chrome.
 const assert = require('assert');
 const fs = require('fs');
@@ -220,6 +221,33 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         await d.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: sp.x, y: sp.y, button: 'left', buttons: 0, clickCount: 1 });
         assert.strictEqual(held, 44, 'motion Off: a pressed button does not shrink');
         await h.eventually(async () => assert.strictEqual(await d.evaluate('calls.length'), before + 1, 'and the press acts'));
+
+        // ── a mouse that stays: a press while they fade in, a blur, hide() — hover keeps them, a move brings them back ──
+        // (the review of #966: the rejected press swapped the hover hold for the 3 s touch timer, so the controls went
+        // away under a still pointer, and moving inside did not bring them back)
+        const m = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
+        await m.goto(base + '/');
+        await h.eventually(async () => assert.ok(await m.evaluate(LOADED), 'a fresh desktop page loads'));
+        const mop = () => m.evaluate("getComputedStyle(document.querySelector('.ovfu')).opacity");
+        const mp = await m.evaluate("(() => { const r = document.querySelector('[data-ovfu=\"sound\"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+        await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mp.x, y: mp.y });
+        await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mp.x, y: mp.y, button: 'left', buttons: 1, clickCount: 1 });
+        await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mp.x, y: mp.y, button: 'left', buttons: 0, clickCount: 1 });
+        assert.deepStrictEqual(await m.evaluate('calls'), [], 'a press while they fade in only shows them');
+        await wait(3400);   // past the 3 s a touch keeps them
+        assert.strictEqual(await mop(), '1', 'the mouse still over them keeps them after a rejected press');
+        await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mp.x, y: mp.y, button: 'left', buttons: 1, clickCount: 1 });
+        await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mp.x, y: mp.y, button: 'left', buttons: 0, clickCount: 1 });
+        await h.eventually(async () => assert.deepStrictEqual(await m.evaluate('calls'), ['sound'], 'the next click acts'));
+        await m.evaluate("document.querySelector('[data-ovfu=\"close\"]').focus(), document.activeElement.blur(), true");
+        await wait(1800);   // past the 1.5 s a blur takes
+        assert.strictEqual(await mop(), '1', 'a blur does not hide them under the mouse');
+        await m.evaluate('ui.hide(), true');
+        await h.eventually(async () => assert.strictEqual(await mop(), '0', 'the host can still hide them'));
+        await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mp.x + 4, y: mp.y + 2 });
+        await h.eventually(async () => assert.strictEqual(await mop(), '1', 'moving inside brings them back'));
+        await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1270, y: 890 });
+        await h.eventually(async () => assert.strictEqual(await mop(), '0', 'the mouse leaving hides them'));
 
         // ── taken off, the box gets its own accessible name back ──
         await d.evaluate("box.setAttribute('aria-label', 'x'), ui.update({ title: 'alex' }), true");

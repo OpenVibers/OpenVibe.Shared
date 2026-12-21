@@ -113,16 +113,18 @@
         if (ro) ro.observe(box);
 
         // shown / hidden
-        let shownAt = 0, hideT = 0;
+        // hover: a mouse is over the box. While it is, nothing hides them by time (a rejected press, a blur, a touch timer);
+        // only the mouse leaving, or the host's hide(), does, and the next move inside brings them back.
+        let shownAt = 0, hideT = 0, hover = false;
         const visible = () => el.classList.contains('is-shown');
         function show(ms) {
             if (!visible()) { el.classList.add('is-shown'); shownAt = performance.now(); }
             clearTimeout(hideT);
-            if (ms !== Infinity) hideT = setTimeout(autoHide, ms || 3000);
+            if (ms !== Infinity && !hover) hideT = setTimeout(autoHide, ms || 3000);
         }
         // the keyboard in the controls keeps them shown (a tap's focus does not: it would never hide again)
         const keyed = () => { try { return !!el.querySelector(':focus-visible'); } catch { return el.matches(':focus-within'); } };
-        function autoHide() { clearTimeout(hideT); if (!keyed()) el.classList.remove('is-shown'); }
+        function autoHide() { clearTimeout(hideT); if (!keyed() && !hover) el.classList.remove('is-shown'); }
         function hide() { clearTimeout(hideT); el.classList.remove('is-shown'); }
         // still fading in: as long as its own fade takes (0 with motion Off, short with Calm), never a fixed time
         const fadeMs = () => {
@@ -162,16 +164,19 @@
             // its own click follows its release at once, from the same pointer
             if ((e.pointerId == null || e.pointerId < 0 || e.pointerId === own.id) && performance.now() - own.t < 250) stop(e);
         };
-        const enter = () => { if (fine()) show(Infinity); };
-        const leave = () => { if (fine()) { clearTimeout(hideT); hideT = setTimeout(autoHide, 600); } };
+        const mouse = (e) => e.pointerType === 'mouse' && fine();   // a touch's compatibility events are not hover
+        const enter = (e) => { if (mouse(e)) { hover = true; show(Infinity); } };
+        const move = (e) => { if (mouse(e) && (!hover || !visible())) { hover = true; show(Infinity); } };
+        const leave = (e) => { if (e.pointerType === 'mouse' && hover) { hover = false; clearTimeout(hideT); hideT = setTimeout(autoHide, 600); } };
         const focusIn = () => { if (keyed()) show(Infinity); };
         const focusOut = (e) => { if (!el.contains(e.relatedTarget)) { clearTimeout(hideT); hideT = setTimeout(autoHide, 1500); } };
         box.addEventListener('pointerdown', onDown, true);
         box.addEventListener('pointerup', onUp, true);
         box.addEventListener('pointercancel', onUp, true);
         box.addEventListener('click', onClick, true);
-        box.addEventListener('mouseenter', enter);
-        box.addEventListener('mouseleave', leave);
+        box.addEventListener('pointerenter', enter);
+        box.addEventListener('pointermove', move);
+        box.addEventListener('pointerleave', leave);
         el.addEventListener('focusin', focusIn);
         el.addEventListener('focusout', focusOut);
 
@@ -192,8 +197,9 @@
                 box.removeEventListener('pointerup', onUp, true);
                 box.removeEventListener('pointercancel', onUp, true);
                 box.removeEventListener('click', onClick, true);
-                box.removeEventListener('mouseenter', enter);
-                box.removeEventListener('mouseleave', leave);
+                box.removeEventListener('pointerenter', enter);
+                box.removeEventListener('pointermove', move);
+                box.removeEventListener('pointerleave', leave);
                 box.classList.remove('has-ovfu');   // never touches the box's own position
                 if (hostLabel === null) box.removeAttribute('aria-label'); else box.setAttribute('aria-label', hostLabel);
                 el.remove();
