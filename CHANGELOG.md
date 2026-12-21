@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.481.0 — 2026-12-21
+
+- Dock poll acks only the messages it rendered (#951)
+
 ## 4.480.0 — 2026-12-21
 
 - Player: hidden or still-fading controls take no seek; the tap that shows them starts no double tap (#963)
