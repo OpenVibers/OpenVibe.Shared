@@ -138,6 +138,17 @@
         header.append(heading, exit);
         const body = el('div', 'ov-wallet-body is-first'), status = el('p', 'ov-wallet-status', '');
         status.setAttribute('role', 'status'); body.append(status); dialog.append(header, body); if (W) exit.remove();   // the window's own × closes it
+        // 12-21 (the review of Live #1674: Donate with no Vibes opened the Wallet, and the reason stayed behind it): why the
+        // wallet was opened, when a caller says so. Plain text at the top of the body, read with the dialog's name (its
+        // description), never over the header or Close.
+        const why = typeof options.note === 'string' ? options.note.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
+        const reason = why ? el('p', 'ov-wallet-reason', why) : null;   // kept first through every render below
+        if (reason) {
+            reason.id = 'ov-wallet-reason';
+            body.prepend(reason);
+            dialog.setAttribute('aria-describedby', reason.id);
+        }
+        const lead = reason ? [reason] : [];
         const previousFocus = document.activeElement, previousOverflow = document.documentElement.style.overflow;
         // A site's surfaces.js locks the page for any modal dialog and restores it on close; locking here as well would
         // make its saved state "hidden". Only a page without it needs the wallet's own lock.
@@ -320,7 +331,7 @@
             d.append(s, list); return d;
         }
         // Before anything is known (the first opening in a tab): three cards' worth of room, so nothing moves when they come.
-        function hold() { body.replaceChildren(status, wait(3, 'is-card'), wait(2, 'is-row')); status.textContent = 'Opening your wallet…'; }
+        function hold() { body.replaceChildren(...lead, status, wait(3, 'is-card'), wait(2, 'is-row')); status.textContent = 'Opening your wallet…'; }
         // A checkout the person opened stays open through a redraw (12-11: a tap on Add Vibes in the sheet's first moment
         // was undone when the items arrived and the sheet drew itself again; the test caught it on a busy runner).
         function render() {
@@ -329,7 +340,7 @@
             if (keep && !body.contains(keep)) body.prepend(keep);
         }
         function renderSheet() {
-            body.replaceChildren(status); status.textContent = data.money_writes_frozen ? 'Adding Vibes and buying are paused. Your balances and items are still here.' : '';
+            body.replaceChildren(...lead, status); status.textContent = data.money_writes_frozen ? 'Adding Vibes and buying are paused. Your balances and items are still here.' : '';
             status.classList.remove('is-error');
             // The bar keeps the last window in this tab after marking it read. A direct sheet read supplies it when
             // the bar has not yet fetched changes. Reasons are the API's plain labels, never ledger keys.
