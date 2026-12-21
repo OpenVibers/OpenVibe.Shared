@@ -179,19 +179,27 @@ function contrast(foreground, background) {
     return (high + 0.05) / (low + 0.05);
 }
 
-async function checkFallback(browser, base, hold, mode, { id, variables }, chat = true, width = 390) {
-    const label = `${width}px ${id} ${mode}${chat ? ' Chat' : ' Codes'}`;
+async function checkFallback(browser, base, hold, mode, { id, variables }, chat = true, width = 390, motionOff = false) {
+    const label = `${width}px ${id} ${mode}${chat ? ' Chat' : ' Codes'}${motionOff ? ' Motion Off' : ''}`;
     const gate = mode === 'no-preload' ? mode + '-' + id + (chat ? '-chat' : '-codes') : '';
     const release = gate ? hold(gate) : () => {};
     const context = await browser.newContext();
     const page = await h.openPage(browser, context, { width, height: 844, js: mode !== 'no-js' });
     try {
+        if (motionOff) {
+            await page.send('Page.addScriptToEvaluateOnNewDocument', {
+                source: `localStorage.setItem('ov_display', JSON.stringify({ motion: 'off' }))`,
+            });
+        }
         await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}${chat ? '&chat=1' : '&long=1'}${gate ? '&gate=' + gate : ''}` });
         if (gate) {
             await until(page, 'typeof window.startFixtureNavbar === "function" && typeof OpenVibeNavbar !== "undefined"');
             await page.evaluate('window.startFixtureNavbar(); true');
         }
         await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete" && performance.now() >= 1200');
+        if (motionOff) {
+            await until(page, `document.documentElement.dataset.ovMotion === 'off' && document.querySelector('#ov-display-css')?.sheet`);
+        }
         await page.evaluate(`(() => {
             for (const [name, value] of Object.entries(${JSON.stringify(variables)})) {
                 document.documentElement.style.setProperty(name, value);
@@ -229,11 +237,13 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
                         scrollLeft: nav.scrollLeft, maxScroll: nav.scrollWidth - nav.clientWidth,
                         focusVisible: focused.matches(':focus-visible'), snap: getComputedStyle(nav).scrollSnapType,
                         align: getComputedStyle(focused).scrollSnapAlign,
+                        revealSeconds: parseFloat(getComputedStyle(focused).animationDuration),
                         labelOverflow: Math.max(focused.scrollWidth - focused.clientWidth, focused.scrollHeight - focused.clientHeight),
                         visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left),
                         color: getComputedStyle(focused).color, background: 'rgb(' + [r, g, b].join(',') + ')' };
                 })()`);
                 assert.equal(link.href, href, label + ': Tab reaches ' + href);
+                if (motionOff) assert.ok(link.revealSeconds <= 0.000001, label + ': focus reveal uses Motion Off timing');
                 assert.equal(link.labelOverflow, 0, label + ': ' + href + ' shows its complete label');
                 assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
                     label + ': focused ' + href + ' is fully visible ' + JSON.stringify(link));
@@ -310,6 +320,7 @@ async function run() {
     const browser = await h.launch({ tmpDir });
     try {
         for (const theme of BUILTIN_THEMES.filter(({ id }) => ['paper', 'vibe'].includes(id))) {
+            await checkFallback(browser, base, hold, 'broken', theme, true, 540, true);
             for (const mode of ['no-js', 'no-preload']) await checkFallback(browser, base, hold, mode, theme, true, 540);
             for (const mode of ['no-script', 'no-boot', 'broken', 'no-preload', 'no-js', 'css-disabled']) {
                 await checkFallback(browser, base, hold, mode, theme);

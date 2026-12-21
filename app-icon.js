@@ -104,7 +104,10 @@ const FRAME_CRITICAL_CSS = [
     '@keyframes ov-server-nav-reveal{from{scroll-snap-align:center}to{scroll-snap-align:none}}',
     '@media(max-width:640px){.openvibe-navbar[data-ov-server-nav]{scroll-snap-type:inline mandatory}'
         + ':where([data-ov-server-nav] a){flex:none;max-width:60%;white-space:normal;overflow-wrap:anywhere}'
-        + ':where([data-ov-server-nav] a:focus-visible){animation:ov-server-nav-reveal 120ms step-end both}}',
+        + ':where([data-ov-server-nav] a:focus-visible){animation:ov-server-nav-reveal 120ms step-end both}'
+        // Motion Off shortens the animation itself. Hold the initial snap point with backwards fill
+        // for one layout, so keyboard focus can reveal the link before touch scrolling takes over.
+        + ':where(html[data-ov-motion=off] [data-ov-server-nav] a:focus-visible){animation-delay:120ms}}',
     ':where([data-ov-server-nav] a:focus-visible){outline-offset:-2px}',
     ':where(.ovnav-skip){position:fixed;top:0;left:0;z-index:10001}',
     ':where(.ovnav-skip:not(:focus-visible)){opacity:0;pointer-events:none}',
