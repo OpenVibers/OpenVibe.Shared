@@ -110,7 +110,7 @@
             endBtn = doc.createElement('button');
             endBtn.type = 'button'; endBtn.className = 'ovs-end';
             endBtn.innerHTML = `${ICON.end}<span>Jump to the end</span>`;
-            endBtn.addEventListener('click', () => { el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' }); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); try { el.focus({ preventScroll: true }); } catch { /* */ } });
+            endBtn.addEventListener('click', () => { el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' }); if (!el.hasAttribute('tabindex')) { el.setAttribute('tabindex', '-1'); el._ovsAddedTabindex = true; } try { el.focus({ preventScroll: true }); } catch { /* */ } });
             el.appendChild(endBtn);
         }
         let idle = 0, thumbH = 0, wasStart = null, wasEnd = null;
@@ -161,7 +161,9 @@
             mo = new MutationObserver(() => {
                 if (rail && rail.parentNode !== el) el.insertBefore(rail, el.firstChild);
                 if (endBtn && endBtn.parentNode !== el) el.appendChild(endBtn);
-                place();
+                // Defer placement so layout settles after clear/replace before updating Jump availability.
+                if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { try { place(); } catch { /* */ } });
+                else setTimeout(() => { try { place(); } catch { /* */ } }, 0);
             });
             mo.observe(el, { childList: true });
         }
@@ -193,7 +195,8 @@
                     if (mo) mo.disconnect();
                     if (typeof part.stop === 'function') part.stop();
                     part.parts.forEach((p) => p && p.remove());
-                    el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
+                    if (el._ovsAddedTabindex) { el.removeAttribute('tabindex'); delete el._ovsAddedTabindex; }
+                    el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-thin', 'ovs-hidden', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
                     handles.delete(el);
                 },
             };
