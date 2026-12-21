@@ -62,6 +62,21 @@ res.type('html').send(shell.page({
 
 See "The page shell" below for the rest of the options.
 
+For a hand-written layout, put `frame.preloadTags()` in the head beside `app-icon.CRITICAL`
+(already included by `app-icon.headTags()`). `shell.page()` includes the frame styles and
+preloads automatically.
+
+```js
+const frame = require('openvibe-shared/frame');
+const appIcon = require('openvibe-shared/app-icon');
+const firstPaintHead = appIcon.CRITICAL + frame.preloadTags();
+```
+
+The preloads start fetching the navbar, mark, glyph, bottom menu and app bar styles while the
+browser parses the page. Their URLs must match the ones loaded by the browser scripts. The default
+uses `/shared`. If the scripts come from OpenVibe.Network, pass
+`frame.preloadTags({ base: 'https://openvibe.network/shared' })`.
+
 ### Agent discovery and Markdown twins
 
 `openvibe-shared/agent-layer` mounts the agent manifest and public Markdown twins from
