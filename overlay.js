@@ -27,7 +27,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'overlay.css': '59e109e00582' };
+    const CSS_REV = { 'overlay.css': '2932ed262194' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -316,9 +316,10 @@
         el.style.setProperty('--ovo-ar', String(c.aspect));
         const ui = document.createElement('div'); ui.className = 'ovo-ui';
         const top = document.createElement('div'); top.className = 'ovo-top';
-        if (d.live) { const l = document.createElement('span'); l.className = 'ovo-live'; l.textContent = 'LIVE'; top.appendChild(l); }
-        const dot = d.live ? Object.assign(document.createElement('span'), { className: 'ovo-dot' }) : null;
-        if (dot) dot.setAttribute('aria-hidden', 'true');
+        // The LIVE text and the resting dot are always there and follow the embed's state (setLive), both ways.
+        { const l = document.createElement('span'); l.className = 'ovo-live'; l.textContent = 'LIVE'; top.appendChild(l); }
+        const dot = Object.assign(document.createElement('span'), { className: 'ovo-dot' });
+        dot.setAttribute('aria-hidden', 'true');
         const name = document.createElement('span'); name.className = 'ovo-name'; name.textContent = d.title || '';
         top.append(name, button('Close', ICON.close, () => close(c.id), 'ovo-x'));
         const row = document.createElement('div'); row.className = 'ovo-row';
@@ -349,7 +350,8 @@
         if (d.sound && embed) mediaFrame.addEventListener('load', () => {
             try { mediaFrame.contentWindow.postMessage({ type: 'ov-embed', cmd: 'unmute' }, new URL(mediaFrame.src).origin); } catch { /* browser may require a new tap */ }
         });
-        el.append(mediaFrame, ...(dot ? [dot] : []), ui, ...(c.unmute ? [c.unmute] : []), grip);
+        el.append(mediaFrame, dot, ui, ...(c.unmute ? [c.unmute] : []), grip);
+        setLive(c, d.live);
         document.body.appendChild(el);
         cards.set(c.id, c);
         let pref = null; try { pref = JSON.parse(localStorage.getItem(`${KEY}:${c.kindKey}`) || 'null'); } catch { /* */ }
@@ -368,7 +370,17 @@
         return handle(c);
     }
     function handle(c) {
-        return { id: c.id, close: () => close(c.id), el: c.el, update: (u) => { if (u && u.title != null) { c.d.title = clean(u.title, 80); const n = c.el.querySelector('.ovo-name'); if (n) n.textContent = c.d.title; remember(); } } };
+        return { id: c.id, close: () => close(c.id), el: c.el, update: (u) => { if (u && u.title != null) { c.d.title = clean(u.title, 80); const n = c.el.querySelector('.ovo-name'); if (n) n.textContent = c.d.title; setLive(c, c.d.live); remember(); } } };
+    }
+    // 12-21 (the review of #965: the LIVE text went away offline but the red dot stayed, the card still announced "live" and
+    // carried live:true to the next site, and a card opened offline never showed LIVE when the channel went live): the text,
+    // the resting dot, the card's accessible name and what travels (list, current, the hand-off) all follow one state.
+    function setLive(c, on) {
+        c.d.live = !!on;
+        const l = c.el.querySelector('.ovo-live'); if (l) l.hidden = !on;
+        const dot = c.el.querySelector('.ovo-dot'); if (dot) dot.hidden = !on;
+        c.el.classList.toggle('is-live', !!on);
+        c.el.setAttribute('aria-label', `${c.d.title || 'OpenVibe'}${on ? ', live' : ''}, floating`);
     }
     function close(id) {
         const c = cards.get(id); if (!c) return;
@@ -469,7 +481,7 @@
             c.el.classList.toggle('is-muted', c.muted && !!m.playing);
             c.el.classList.toggle('is-narrow', c.el.getBoundingClientRect().width < 200);
             if (typeof m.title === 'string' && m.title && !c.d.title) handle(c).update({ title: m.title });
-            const live = c.el.querySelector('.ovo-live'); if (live) live.hidden = m.live === false;
+            if (typeof m.live === 'boolean' && m.live !== !!c.d.live) setLive(c, m.live);   // the current frame's state, both ways
             remember();
             changed('state', { ...c.d });
         }
