@@ -13,8 +13,8 @@ const kinds = grab(/    const KINDS = \[\['', 'For you'\][^\n]*\n/, 'KINDS');
 const consts = grab(/    const FEED_KIND_RE = [^\n]*\n/, 'the scope patterns');
 const scope = grab(/    function feedScope\(o\) \{[\s\S]*?\n    \}\n/, 'feedScope');
 const scopeKinds = grab(/    const SCOPE_KINDS = [^\n]*\n/, 'SCOPE_KINDS');
-const chips = grab(/    function feedChips\(o, signed\) \{[\s\S]*?\n    \}\n/, 'feedChips');
-const url = grab(/    function feedUrl\(o, kind, cursor\) \{[\s\S]*?\n    \}\n/, 'feedUrl');
+const chips = grab(/    function feedChips\(o, signed[^\n]*\) \{[\s\S]*?\n    \}\n/, 'feedChips');
+const url = grab(/    function feedUrl\(o, kind, cursor[^\n]*\) \{[\s\S]*?\n    \}\n/, 'feedUrl');
 const box = { URLSearchParams };
 vm.runInNewContext(`const FRAME = 'https://openvibe.network/api/frame';\n${kinds}${consts}${scope}${scopeKinds}${chips}${url}
 this.feedScope = feedScope; this.feedChips = feedChips; this.feedUrl = feedUrl;`, box);
@@ -42,8 +42,9 @@ assert.deepStrictEqual(q(box.feedUrl({ sites: ['deals'] }, '', null)), { limit: 
 assert.deepStrictEqual(plain(box.feedScope({ kinds: ['video', 'Bad Kind', 'x&y=1', 5], sites: ['media-hub', 'Not.A.Site', '../x'] })),
     { kinds: ['video'], sites: ['media-hub'], closed: false, scoped: true });
 // A filter given but holding nothing valid closes the feed, whatever the other says (the review of #936).
-for (const o of [{ kinds: [] }, { kinds: ['Bad'], sites: ['video'] }, { kinds: ['video'], sites: [] }, { sites: 'video' }]) {
+for (const o of [{ kinds: [] }, { kinds: ['Bad'], sites: ['video'] }, { kinds: ['notakind'], sites: ['video'] }, { kinds: ['video'], sites: [] }, { sites: 'video' }, { sites: null }]) {
     assert.strictEqual(box.feedScope(o).closed, true, JSON.stringify(o));
+    assert.strictEqual(box.feedUrl(o, '', null), null, 'no feed URL when closed');
 }
 assert.strictEqual(box.feedScope({}).scoped, false, 'no filter: unscoped');
 assert.strictEqual(box.feedChips({ sites: ['deals'], allLabel: 'All deals' }, true)[0][1], 'All deals', 'sites only: allLabel');

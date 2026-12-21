@@ -1734,43 +1734,46 @@
     // related … across different sites with different types of content from deals to video"): o.kinds keeps the feed to
     // those kinds (its first chip asks for all of them, the other chips are those kinds), o.sites to those sites, and
     // o.allLabel names the first chip (Network's GET /api/v1/feed?kinds=&sites=, Network #1550).
-    const FEED_KIND_RE = /^[a-z]{2,20}$/, FEED_SITE_RE = /^[a-z0-9][a-z0-9:-]{0,39}$/;
+    // Network's feed/search kind vocabulary. A made-up but well-formed kind is invalid,
+    // even when an older Network would ignore it and return its whole feed.
+    const FEED_KIND_RE = /^(?:post|pic|clip|video|live|stream|rundown|quest|member|chat|event|wiki|update|work|deal|news|report|poll|game|meme|paste|episode|space|avatar|banner|follow|site)$/, FEED_SITE_RE = /^[a-z0-9][a-z0-9:-]{0,39}$/;
     // 12-21 (the review of #936): a filter that was given but names nothing valid (an empty list, only bad values, not a
     // list) closes the feed: nothing is asked and nothing shows, never the wider feed, whatever the other filter says.
     // Network answers the same (server/feed/api.js). `scoped`: any scope at all, so no path may widen it.
     function feedScope(o) {
-        const given = (v) => v !== undefined && v !== null;
+        const given = (v) => v !== undefined;
         const pick = (v, re) => [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && re.test(x)))].slice(0, 8);
-        const kinds = pick(o && o.kinds, FEED_KIND_RE), sites = pick(o && o.sites, FEED_SITE_RE);
-        const closed = (given(o && o.kinds) && !kinds.length) || (given(o && o.sites) && !sites.length);
+        const kinds = pick(o?.kinds, FEED_KIND_RE), sites = pick(o?.sites, FEED_SITE_RE);
+        const closed = (given(o?.kinds) && !kinds.length) || (given(o?.sites) && !sites.length);
         return { kinds, sites, closed, scoped: closed || kinds.length > 0 || sites.length > 0 };
     }
     // A card inside the scope (Network's card: kind and site). The answer is checked as well as asked for, so a Network
     // without these filters, a search, or any fallback cannot widen a site's own feed.
-    const inScope = (sc, x) => !!x && (!sc.kinds.length || sc.kinds.includes(String(x.kind || '')))
+    const inScope = (sc, x) => !sc.closed && !!x && (!sc.kinds.length || sc.kinds.includes(String(x.kind || '')))
         && (!sc.sites.length || sc.sites.includes(String(x.site || '')));
     const SCOPE_KINDS = { stream: 'Streams', news: 'News', poll: 'Polls', paste: 'Pastes', member: 'People' };
-    function feedChips(o, signed) {
-        const sc = feedScope(o);
+    function feedChips(o, signed, sc = feedScope(o)) {
         const given = typeof (o && o.allLabel) === 'string' && o.allLabel.trim() ? o.allLabel.trim().slice(0, 24) : '';
         // a scoped kind with no chip of its own (stream: "Streams") gets one, after the known ones, in the scope's order
         const extra = sc.kinds.filter((k) => !KINDS.some(([x]) => x === k)).map((k) => [k, SCOPE_KINDS[k] || k[0].toUpperCase() + k.slice(1)]);
         return [...KINDS, ...extra].filter(([k]) => (k !== 'following' || signed) && (!sc.kinds.length || k === '' || k === 'following' || sc.kinds.includes(k)))
             .map(([k, label]) => [k, k === '' && sc.scoped ? (given || (sc.kinds.length ? 'All' : label)) : label]);
     }
-    function feedUrl(o, kind, cursor) {
+    function feedUrl(o, kind, cursor, sc = feedScope(o)) {
+        if (sc.closed) return null;
         const p = new URLSearchParams({ limit: '12' });
         if (kind === 'following') p.set('following', '1'); else if (kind) p.set('kind', kind);
-        const sc = feedScope(o);
         if (sc.kinds.length && (!kind || kind === 'following')) p.set('kinds', sc.kinds.join(','));
         if (sc.sites.length) p.set('sites', sc.sites.join(','));
         if (cursor) p.set('cursor', cursor);
         return `${o.frameBase || FRAME}/feed?${p}`;
     }
-    function loadFeed(o, kind, cursor) {
+    function loadFeed(o, kind, cursor, scope) {
+        const url = feedUrl(o, kind, cursor, scope);
+        if (!url) return Promise.resolve(null);
         const ac = typeof AbortController === 'function' ? new AbortController() : null;
         const t = ac ? setTimeout(() => ac.abort(), 15000) : 0;   // 12-21: a request that never answers is a failure, with Retry
-        return fetch(feedUrl(o, kind, cursor), { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
+        return fetch(url, { credentials: 'omit', signal: ac ? ac.signal : undefined, headers: Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {}) })
             .then((r) => (r.ok ? r.json() : null)).then((j) => (j && Array.isArray(j.items) ? j : null)).catch(() => null)
             .finally(() => clearTimeout(t));
     }
@@ -3057,10 +3060,19 @@
         const list = h('div', 'ovfd-list');
         const sentinel = h('div', 'ovfd-more');
         el.append(examples, resultHead, chips, list, sentinel);
+        const scope = feedScope(o);
+        const emptyNote = () => h('p', 'ovh-note ovfd-caught', 'Nothing here yet.');
+        if (scope.closed) {
+            // No requests or search controls, including example queries and callers of the
+            // imperative search API. A different valid filter cannot reopen a closed scope.
+            examples.hidden = chips.hidden = true;
+            sentinel.append(emptyNote());
+            return { update() {}, async search() {}, get query() { return ''; } };
+        }
         // 4.329.0, a glimpse (the plan's §V.1 and the owner's #800: "a glimpse into the feed … on the homepage that shows
         // the beginning and then opens … the feed"): o.glimpse = how many cards; no chips, examples, days or endless
         // loading, and the end is a Show more button (o.onMore, else o.moreHref, else Network's feed).
-        const glimpse = Number.isInteger(o.glimpse) && o.glimpse > 0 ? Math.min(o.glimpse, 12) : 0;
+        let glimpse = Number.isInteger(o.glimpse) && o.glimpse > 0 ? Math.min(o.glimpse, 12) : 0;
         if (glimpse) { el.classList.add('ovfd--glimpse'); examples.hidden = true; chips.hidden = true; }
         // 4.456.0 (the owner: "a better grid layout"): o.masonry (the narrowest column in px, or true for 250) packs the
         // cards like bricks, the newest along the top.
@@ -3083,7 +3095,6 @@
         let query = '', searchSeq = 0;
         const loaded = [];
         const feedBase = `${o.frameBase || FRAME}/feed`;
-        const scope = feedScope(o);
         const headers = () => Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
         const fallbackExamples = ["Who's live", 'New photos', 'Clips from today', 'Videos this week'];
         const showExamples = (values) => {
@@ -3126,8 +3137,8 @@
         async function search(q) {
             query = String(q || '').trim(); const current = ++searchSeq;
             resultHead.textContent = '';
-            resultHead.hidden = !query; chips.hidden = !!query; sentinel.hidden = !!query;
-            examples.hidden = !!query;
+            resultHead.hidden = !query; chips.hidden = !!query || !!glimpse; sentinel.hidden = !!query;
+            examples.hidden = !!query || !!glimpse;
             if (!query) { cursor = null; done = false; busy = false; more(true); return; }
             list.textContent = '';
             resultHead.append(h('span', '', 'Searching…'));
@@ -3167,7 +3178,7 @@
             busy = true; const my = ++seq;
             if (glimpse) glimpsePages++;
             if (first) { list.textContent = ''; shownIds.clear(); lastDay = ''; skeletons(); } else skeletons();
-            const j = scope.closed ? { items: [], next_cursor: null } : await loadFeed(o, kind, cursor);
+            const j = await loadFeed(o, kind, cursor, scope);
             if (my !== seq) return;
             clearSkels();
             if (j && scope.scoped) j.items = j.items.filter((x) => inScope(scope, x) && (!kind || kind === 'following' || String(x.kind || '') === kind));   // and a tab is its kind
@@ -3242,11 +3253,32 @@
             busy = false;
             sentinel.textContent = '';
             if (glimpse) {
-                if (!list.children.length && done) { el.textContent = ''; if (o.feedMissing) o.feedMissing(); return; }
+                if (!list.children.length && done) {
+                    if (scope.scoped) sentinel.append(emptyNote());
+                    else { el.textContent = ''; if (o.feedMissing) o.feedMissing(); }
+                    return;
+                }
                 if (!done) { setTimeout(() => more(false), 0); return; }
                 const go = h('button', 'ovfd-glimpse-more'); go.type = 'button';
                 go.append(h('span', '', o.moreLabel || 'Show more of the feed'), svgIcon('go'));
-                go.addEventListener('click', () => { if (typeof o.onMore === 'function') { try { o.onMore(); return; } catch { /* the link below */ } } location.href = o.moreHref || 'https://openvibe.network/feed'; });
+                go.addEventListener('click', () => {
+                    if (scope.scoped) {
+                        // A site's own glimpse expands into this same feed. A generic host
+                        // callback or /feed link has no guarantee of carrying the scope.
+                        if (!glimpse) return;
+                        glimpse = 0;
+                        el.classList.remove('ovfd--glimpse');
+                        examples.hidden = chips.hidden = !!query;
+                        if (!query) chips.querySelector('[aria-selected="true"]')?.focus();
+                        sentinel.textContent = '';
+                        cursor = null; done = false; busy = false;
+                        more(true);
+                        startPager();
+                        return;
+                    }
+                    if (typeof o.onMore === 'function') { try { o.onMore(); return; } catch { /* the link below */ } }
+                    location.href = o.moreHref || 'https://openvibe.network/feed';
+                });
                 sentinel.append(go);
                 return;
             }
@@ -3257,7 +3289,7 @@
             if (done) sentinel.append(h('p', 'ovh-note ovfd-caught', list.querySelector('.ovfd-card,.ovfd-act,.ovfd-update') ? "You're all caught up."
                 : (kind === 'following' ? 'Nothing yet from the people you follow. Follow someone on their profile and what they share shows here.' : 'Nothing here yet.')));
         }
-        if (!glimpse) feedChips(o, signedIn(o)).forEach(([k, label]) => {
+        if (!glimpse || scope.scoped) feedChips(o, signedIn(o), scope).forEach(([k, label]) => {
             const b = h('button', 'ovfd-chip'); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === kind ? 'true' : 'false');
             { const g = svgIcon(KIND_GL[k] || 'spark'); g.setAttribute('class', 'ovfd-chip-g'); b.append(g, h('span', '', label)); }
             b.addEventListener('click', () => {
@@ -3270,17 +3302,19 @@
             });
             chips.append(b);
         });
-        if (glimpse) { more(true); return { update() {}, search, get query() { return query; } }; }
-        if (typeof IntersectionObserver === 'function') {
-            io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) more(false); }, { root: el.closest('.ovs-list') || null, rootMargin: '600px 0px' });
-            io.observe(sentinel);
+        function startPager() {
+            if (typeof IntersectionObserver === 'function') {
+                io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) more(false); }, { root: el.closest('.ovs-list') || null, rootMargin: '600px 0px' });
+                io.observe(sentinel);
+            }
+            // 4.266.0: and whatever scrolls (the menu's list, or the page when the list grows instead), a scroll that brings
+            // the end within 600 px asks for the next page: the observer alone missed it where the list was not the
+            // scrolling box (menu-feed-v2-chrome on macOS runners).
+            const nearEnd = () => { const r = sentinel.getBoundingClientRect(); return r.top - (root.innerHeight || document.documentElement.clientHeight || 0) < 600; };
+            const onScroll = () => { if (!sentinel.isConnected) { document.removeEventListener('scroll', onScroll, true); return; } if (!busy && !done && nearEnd()) more(false); };
+            document.addEventListener('scroll', onScroll, { passive: true, capture: true });
         }
-        // 4.266.0: and whatever scrolls (the menu's list, or the page when the list grows instead), a scroll that brings
-        // the end within 600 px asks for the next page: the observer alone missed it where the list was not the
-        // scrolling box (menu-feed-v2-chrome on macOS runners).
-        const nearEnd = () => { const r = sentinel.getBoundingClientRect(); return r.top - (root.innerHeight || document.documentElement.clientHeight || 0) < 600; };
-        const onScroll = () => { if (!sentinel.isConnected) { document.removeEventListener('scroll', onScroll, true); return; } if (!busy && !done && nearEnd()) more(false); };
-        document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+        if (!glimpse) startPager();
         more(true);
         return { update() {}, search, get query() { return query; } };
     }

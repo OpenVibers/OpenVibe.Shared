@@ -23,7 +23,7 @@ const sites = ['video', 'video', 'video', 'pics', 'deals'];
 const items = Array.from({ length: 15 }, (_, i) => ({ id: `f:${sites[i % 5]}:${kinds[i % 5]}:${i}`, kind: kinds[i % 5], url: `https://example.test/${i}`,
     title: `Thing ${i} ${kinds[i % 5]}`, text: 'cats', at: at(i * 30), site: sites[i % 5], site_name: sites[i % 5], actor: { name: `P${i}` }, media: null }));
 const page = (opts, mode) => `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="feed"></div><div style="height:3000px"></div><script>
-    window.__asked = []; window.__missing = 0; window.__fail = ${mode === 'down' ? 'true' : 'false'};
+    window.__asked = []; window.__missing = 0; window.__more = 0; window.__fail = ${mode === 'down' ? 'true' : 'false'};
     const J = (data, ok = true) => Promise.resolve({ ok, json: async () => data });
     window.fetch = (url) => { const u = String(url); window.__asked.push(u);
       if (/\\/api\\/frame\\/feed\\/search\\?/.test(u)) return J({ items: ${JSON.stringify(items)} });
@@ -32,7 +32,7 @@ const page = (opts, mode) => `<!doctype html><meta name="viewport" content="widt
     };
     </script><script src="/ov-home.js"></script><script>
     window.__ui = OpenVibeHome.feed(document.getElementById('feed'), Object.assign({ siteLines: false, token: 't', user: { id: 1, username: 'alex' },
-      feedMissing: () => { window.__missing++; }, onSearch: (q) => window.__ui.search(q) }, ${JSON.stringify(opts)}));
+      feedMissing: () => { window.__missing++; }, onMore: () => { window.__more++; }, onSearch: (q) => window.__ui.search(q) }, ${JSON.stringify(opts)}));
     </script>`;
 let current = { opts: {}, mode: '' };
 const server = http.createServer((req, res) => {
@@ -74,7 +74,9 @@ const q = (u) => Object.fromEntries(new URL(u).searchParams);
         // a tab, then Following
         await p.evaluate("[...document.querySelectorAll('.ovfd-chip')].find((b) => /Streams/.test(b.textContent)).click()");
         assert.ok(await wait("window.__asked.some((u) => /kind=stream/.test(u))"), 'the Streams tab asks for streams');
-        assert.ok((await drawn()).every((x) => kindOf(x) === 'stream'), 'the Streams tab draws streams only');
+        assert.ok(await wait(`Boolean(document.querySelector('.ovfd-list a[href^="https://example.test/"]'))`), 'the Streams tab draws actual cards');
+        const streams = await drawn();
+        assert.ok(streams.length && streams.every((x) => kindOf(x) === 'stream'), 'the Streams tab draws streams only');
         await p.evaluate("[...document.querySelectorAll('.ovfd-chip')].find((b) => /Following/.test(b.textContent)).click()");
         assert.ok(await wait("window.__asked.some((u) => /following=1/.test(u))"), 'Following is asked for');
         urls = await asked();
@@ -91,8 +93,11 @@ const q = (u) => Object.fromEntries(new URL(u).searchParams);
         await p.evaluate("window.__ui.search('')");
         assert.ok(await wait(`window.__asked.filter((u) => /api\\/frame\\/feed(\\?|\\/search\\?)/.test(u)).length > ${before}`), 'clear asks again');
         urls = await asked();
-        assert.ok(['live,video,clip,stream', undefined].includes(q(urls[urls.length - 1]).kinds) && !/\/search\?/.test(urls[urls.length - 1]), 'clear reloads the feed');
-        assert.ok((await drawn()).every((x) => ['video', 'clip', 'stream'].includes(kindOf(x))), 'after clear: still only its kinds');
+        assert.strictEqual(q(urls[urls.length - 1]).kinds, 'live,video,clip,stream', 'clear reloads the scoped feed');
+        assert.ok(!/\/search\?/.test(urls[urls.length - 1]));
+        assert.ok(await wait(`Boolean(document.querySelector('.ovfd-list a[href^="https://example.test/"]'))`), 'the cleared feed draws');
+        const cleared = await drawn();
+        assert.ok(cleared.length && cleared.every((x) => ['video', 'clip', 'stream'].includes(kindOf(x))), 'after clear: still only its kinds');
 
         // ── a failed feed: no wider wall, no host fallback, Retry keeps the scope ──
         await open({ sites: ['deals'], allLabel: 'All deals' }, 'down');
@@ -110,8 +115,21 @@ const q = (u) => Object.fromEntries(new URL(u).searchParams);
         for (const opts of [{ kinds: [], sites: ['video'] }, { kinds: ['Not A Kind'], sites: ['video'] }, { kinds: ['video'], sites: ['../x'] }, { sites: 'video' }]) {
             await open(opts);
             assert.ok(await wait("/Nothing here yet/.test(document.querySelector('.ovfd-more').textContent)"), `closed: ${JSON.stringify(opts)}`);
-            assert.deepStrictEqual([(await asked()).length, (await drawn()).length], [0, 0], `nothing asked or drawn: ${JSON.stringify(opts)}`);
+            await p.evaluate("window.__ui.search('cats')");
+            assert.deepStrictEqual([await p.evaluate('window.__asked.length'), (await drawn()).length], [0, 0], `nothing asked or drawn: ${JSON.stringify(opts)}`);
         }
+
+        // A scoped glimpse never invokes a broader host action. It opens the existing feed
+        // in place and transfers keyboard focus to the now-visible selected tab.
+        await open({ kinds: ['video', 'clip', 'stream'], sites: ['video'], allLabel: 'All videos', glimpse: 1 });
+        assert.ok(await wait("Boolean(document.querySelector('.ovfd-glimpse-more'))"), 'scoped glimpse has a Show more control');
+        await p.evaluate("document.querySelector('.ovfd-glimpse-more').click()");
+        assert.ok(await wait("document.activeElement.classList.contains('ovfd-chip') && !document.getElementById('feed').classList.contains('ovfd--glimpse')"), 'Show more expands and focuses a visible tab');
+        assert.strictEqual(await p.evaluate('window.__more'), 0, 'the host callback cannot open a wider feed');
+        await p.evaluate('window.scrollTo(0, document.body.scrollHeight)');
+        assert.ok(await wait("window.__asked.some((u) => /cursor=c2/.test(u))"), 'the expanded feed can page');
+        urls = await asked();
+        assert.ok(urls.every((u) => q(u).kinds === 'video,clip,stream' && q(u).sites === 'video'), 'expansion and paging carry both filters');
 
         // ── unscoped, as before: no scope asked, every kind drawn ──
         await open({});
