@@ -105,6 +105,13 @@ const RECT = `(() => { const c = document.querySelector('.ovo-card'); if (!c) re
             const stop = (e) => e.preventDefault(); a.addEventListener('click', stop, { once: true }); a.click();
             return new Promise((r) => setTimeout(() => r([was, a.href]), 30)); })()`);
         assert.strictEqual(kept[1], kept[0], 'a cancelled click keeps no snapshot in the link');
+        // every byte of the destination's own fragment stays: first, reused, and replacing an older hand-off
+        const odd = await p.evaluate(`OVOverlay.handoffUrl('https://openvibe.games/achievements#scores&&see&')`);
+        assert.ok(/^https:\/\/openvibe\.games\/achievements#scores&&see&&ovo=[A-Za-z0-9_-]+$/.test(odd), `the fragment keeps every byte: ${odd}`);
+        const again = await p.evaluate(`OVOverlay.handoffUrl(${JSON.stringify(odd)})`);
+        assert.strictEqual(again, odd, 'a reused link gets the same one hand-off, not a second');
+        const lead = await p.evaluate(`OVOverlay.handoffUrl('https://openvibe.games/achievements#ovo=OLDSNAPSHOT&scores&&see&')`);
+        assert.ok(/#scores&&see&&ovo=[A-Za-z0-9_-]+$/.test(lead) && !/OLDSNAPSHOT/.test(lead), `an older hand-off in front goes, the rest stays: ${lead}`);
         const carried = JSON.parse(Buffer.from(away.split('#ovo=')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
         assert.deepStrictEqual(carried.map((d) => [d.id, d.title, d.live, d.src, d.side && d.side.src]), [['live', 'maticus', true, `${base}/frame-a`, `${base}/frame-chat`]]);
         await eventually(async () => assert.strictEqual(await p.evaluate(`OVOverlay.handoffUrl('${base}/b')`), `${base}/b`, 'the same site: no hash'));
@@ -117,6 +124,9 @@ const RECT = `(() => { const c = document.querySelector('.ovo-card'); if (!c) re
         assert.ok(await until(q, `!!document.querySelector('.ovo-card')`), 'the carried card opens');
         await eventually(async () => assert.strictEqual(await q.evaluate(`location.hash`), '', 'the hash is gone from the address'));
         await eventually(async () => assert.strictEqual(await q.evaluate(`document.querySelector('.ovo-card .ovo-name').textContent`), 'maticus'));
+        // arriving with the destination's own fragment beside the hand-off: only the ovo= part leaves the address
+        await q.goto(`${base}/c#scores&&see&&ovo=${data}`, { maxMs: 5000 });   // a new page (a fragment alone would not reload)
+        await eventually(async () => assert.strictEqual(await q.evaluate(`location.hash`), '#scores&&see&', 'on arrival the fragment keeps every other byte'));
         // Reload: it comes back (this site's session).
         await q.goto(`${base}/b`, { maxMs: 5000 });
         assert.ok(await until(q, `!!document.querySelector('.ovo-card')`), 'a reload brings it back');
@@ -125,6 +135,8 @@ const RECT = `(() => { const c = document.querySelector('.ovo-card'); if (!c) re
         // closed: a link that still holds an older hand-off loses it, and keeps its own section
         assert.strictEqual(await q.evaluate(`OVOverlay.handoffUrl('https://openvibe.games/achievements#scores&ovo=OLDSNAPSHOT')`),
             'https://openvibe.games/achievements#scores', 'after Close, no hand-off at all (the stale one goes, the section stays)');
+        assert.strictEqual(await q.evaluate(`OVOverlay.handoffUrl('https://openvibe.games/achievements#scores&&see&&ovo=OLDSNAPSHOT')`),
+            'https://openvibe.games/achievements#scores&&see&', 'after Close, every other byte of the fragment stays');
 
         // A source that is not first-party is never opened, from the hash or from a call.
         const evil = Buffer.from(JSON.stringify([{ id: 'x', src: 'https://evil.example/steal', title: 'x' }])).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

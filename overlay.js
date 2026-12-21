@@ -418,7 +418,10 @@
     // 12-21 (the review of #965): exactly one hand-off, the current one, or none once the cards are closed; any older
     // ovo= in the link goes (a first touch that only opened a dropdown left one, and the next site opened a card as LIVE
     // after the channel had ended); the destination's other fragments stay.
-    const withoutOvo = (hash) => String(hash || '').replace(/^#/, '').split('&').filter((part) => part && !/^ovo=/.test(part)).join('&');
+    // Only the ovo= part goes; every other byte of the destination's fragment stays as it was ("#scores&&see&" is a jump a
+    // site may read whole: splitting on & and joining again turned it into "#scores&see"). A hand-off is added as
+    // "&ovo=…" (or "ovo=…" alone), so taking that exact text out gives back the original.
+    const withoutOvo = (hash) => String(hash || '').replace(/^#/, '').replace(/&ovo=[^&]*/g, '').replace(/^ovo=[^&]*&?/, '');
     function handoffUrl(href) {
         try {
             const u = new URL(href, root.location.href);
@@ -463,7 +466,7 @@
             try { list = JSON.parse(unb64(m[1])); } catch { list = null; }
             try {
                 const u = new URL(root.location.href);
-                const keep = u.hash.slice(1).split('&').filter((part) => !/^ovo=/.test(part)).join('&');
+                const keep = withoutOvo(u.hash);
                 u.hash = keep;
                 root.history.replaceState(root.history.state, '', u.href.replace(/#$/, ''));
             } catch { /* */ }
