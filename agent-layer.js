@@ -247,11 +247,11 @@ function searchResultPrivate(result) {
 function searchMarkersPublic(result) {
     if (!result || typeof result !== 'object') return false;
     const lower = (v) => String(v == null ? '' : v).trim().toLowerCase();
-    if (result.visibility != null) return lower(result.visibility) === 'public';
-    if (result.public === true || result.isPublic === true || result.is_public === true) return true;
-    if (result.indexable === true || result.isIndexable === true || result.is_indexable === true) return true;
+    if (result.visibility != null && lower(result.visibility) === 'public') return true;
+    if (result.public === true || result.public === 'true' || result.isPublic === true || result.is_public === true) return true;
+    if (result.indexable === true || result.indexable === 'true' || result.isIndexable === true || result.is_indexable === true) return true;
     if (result.access && typeof result.access === 'object') {
-        if (result.access.public === true) return true;
+        if (result.access.public === true || result.access.public === 'true') return true;
         if (result.access.visibility != null && lower(result.access.visibility) === 'public') return true;
     }
     return false;
@@ -263,9 +263,21 @@ function searchResultPublic(result) {
     return [result.document, result.doc].some((nested) => nested && typeof nested === 'object' && searchMarkersPublic(nested));
 }
 
-/** Whether a result URL is a public OpenVibe page with a Markdown twin; private hits, private paths, external URLs and Pics pictures are canonical. */
+/** Search fabric documents and vertical hits carry these fields; without an explicit public marker their visibility is unknown. */
+function searchLooksLikeFabricResult(result) {
+    if (!result || typeof result !== 'object') return false;
+    const present = (value) => value != null && String(value).trim() !== '';
+    if (['scope', 'kind', 'provider', 'vertical', 'owner', 'type', 'id', 'docId', 'doc_id', 'documentId', 'document_id', 'sourceId', 'source_id']
+        .some((key) => Object.prototype.hasOwnProperty.call(result, key) && present(result[key]))) return true;
+    return [result.document, result.doc].some((nested) => nested && typeof nested === 'object');
+}
+
+/** Whether a result URL is a public OpenVibe page with a Markdown twin; private/unknown hits, private paths, external URLs and Pics pictures are canonical. */
 function searchTwinKnown(url, result = null) {
     if (searchResultPrivate(result)) return false;
+    // Real Search results (main and #501) omit visibility on authorized Network and vertical document hits, so a
+    // fabric/vertical result only gets a .md link when it explicitly proves public; unknown visibility stays canonical.
+    if (searchLooksLikeFabricResult(result) && !searchResultPublic(result)) return false;
     let u;
     try { u = new URL(String(url)); } catch { return false; }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
@@ -273,13 +285,6 @@ function searchTwinKnown(url, result = null) {
     if (!OURS.test(host)) return false;
     const path = u.pathname.replace(/\/+$/, '') || '/';
     if (NO_TWIN.test(path) || SIGN_IN.test(path) || SEARCH_PRIVATE_PATH.test(path)) return false;
-    // Real Search results (main and #501) omit visibility on authorized Network and vertical document hits, so a
-    // document/scope result only gets a .md link when it proves public or is a public web page; unknown stays canonical.
-    const scope = String(result && result.scope || '').trim().toLowerCase();
-    const kind = String(result && result.kind || '').trim().toLowerCase();
-    const searchDocument = Boolean(scope || kind === 'document'
-        || (result && (result.owner != null || result.type != null || result.id != null)));
-    if (searchDocument && !searchResultPublic(result) && scope !== 'web') return false;
     if (host === 'openvibe.pics' || host.endsWith('.openvibe.pics')) return SEARCH_PICS_TWIN_PATH.test(path);
     return true;
 }
@@ -339,8 +344,12 @@ function searchMarkdown(q, results, answer = null, context = {}) {
         const mineRan = ranScopes.some((scope) => /^mine$/i.test(scope));
         const mineRequested = requestedScopes.some((scope) => /^mine$/i.test(scope));
         if (mineRan || (mineRequested && ctx.signedIn)) {
-            const shown = ranScopes.length ? [...new Set([...ranScopes, ...(mineRan ? [] : ['mine'])])]
-                : [...new Set(requestedScopes.length ? requestedScopes : ['mine'])];
+            const shown = [];
+            const addScope = (scope) => { if (!shown.some((s) => s.toLowerCase() === scope.toLowerCase())) shown.push(scope); };
+            for (const scope of (requestedScopes.length ? requestedScopes : ranScopes)) addScope(scope);
+            for (const scope of [...ranScopes, ...requestedScopes]) addScope(scope);
+            if (mineRan || mineRequested) addScope('mine');
+            if (!shown.length) addScope('mine');
             if (shown.every((scope) => /^mine$/i.test(scope))) {
                 return ['No results: mine matched nothing.', '', ...(hasNotes ? [searchExplainNoteLine(notes), ''] : []), 'Try fewer or different words in your own signed-in material.', ''];
             }
@@ -399,19 +408,34 @@ function isSearchJsonType(contentType) {
     return mediaType === 'application/json' || /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+\+json$/.test(mediaType);
 }
 
+const searchEncodingTooLarge = (err) => Boolean(err && (err.code === 'ERR_BUFFER_TOO_LARGE' || /larger than|too large/i.test(String(err.message || ''))));
+const searchEncodingUnsupported = () => Object.assign(new Error('QUERY content encoding is not supported'), { status: 400 });
+const searchEncodingTooLargeError = () => Object.assign(new Error('search query body is too large'), { status: 413 });
+const searchEncodingInvalid = () => Object.assign(new Error('QUERY body could not be decoded'), { status: 400 });
+
 function decodeSearchEncoding(buffer, encodingHeader) {
     const encodings = String(encodingHeader || '').split(',')
         .map((part) => part.trim().toLowerCase())
         .filter((part) => part && part !== 'identity');
     let out = buffer;
+    const opts = { maxOutputLength: MAX_SEARCH_BODY_BYTES + 1 };
     for (let i = encodings.length - 1; i >= 0; i--) {
         const encoding = encodings[i];
-        const opts = { maxOutputLength: MAX_SEARCH_BODY_BYTES + 1 };
-        if (encoding === 'gzip' || encoding === 'x-gzip') out = zlib.gunzipSync(out, opts);
-        else if (encoding === 'deflate') {
-            try { out = zlib.inflateSync(out, opts); } catch { out = zlib.inflateRawSync(out, opts); }
-        } else if (encoding === 'br') out = zlib.brotliDecompressSync(out, opts);
-        else throw Object.assign(new Error('unsupported content encoding'), { status: 400 });
+        try {
+            if (encoding === 'gzip' || encoding === 'x-gzip') out = zlib.gunzipSync(out, opts);
+            else if (encoding === 'deflate') {
+                try { out = zlib.inflateSync(out, opts); } catch (err) {
+                    if (searchEncodingTooLarge(err)) throw err;
+                    out = zlib.inflateRawSync(out, opts);
+                }
+            } else if (encoding === 'br') out = zlib.brotliDecompressSync(out, opts);
+            else throw searchEncodingUnsupported();
+        } catch (err) {
+            if (err && err.status) throw err;
+            if (searchEncodingTooLarge(err)) throw searchEncodingTooLargeError();
+            throw searchEncodingInvalid();
+        }
+        if (out.length > MAX_SEARCH_BODY_BYTES) throw searchEncodingTooLargeError();
     }
     return out;
 }
@@ -421,67 +445,111 @@ function decodedSearchBodyBytes(buffer, encodingHeader) {
     try { return decodeSearchEncoding(buffer, encodingHeader).length; } catch { return MAX_SEARCH_BODY_BYTES + 1; }
 }
 
+const SEARCH_BODY_PARSERS = new Set(['jsonParser', 'textParser', 'rawParser', 'urlencodedParser']);
+const MAX_SEARCH_ENCODED_BYTES = MAX_SEARCH_BODY_BYTES * 2;
+
 /**
  * Wrap body-parser layers mounted before the agent layer so QUERY requests still expose their decoded raw byte
- * count (Express strips outer JSON whitespace and chunked/gzip framing hides the decoded length). The parallel data
- * listener observes the same stream the parser reads and never pauses or consumes it; without a parser the facade
- * reads the raw stream itself. Returns nothing; safe when there is no Express router.
+ * count (Express strips outer JSON whitespace and chunked/gzip framing hides the decoded length). The original parser
+ * runs first; only when it is reading the body asynchronously do we observe the same stream in parallel. A parser that
+ * skips this content type synchronously never touches the stream, leaving it for the next parser or the facade.
  */
 function wrapSearchBodyParsers(app) {
     const stack = app && app._router && Array.isArray(app._router.stack) ? app._router.stack : null;
     if (!stack) return;
-    for (const layer of stack) {
-        const original = layer && layer.handle;
-        if (typeof original !== 'function' || original._ovSearchBodyCapture) continue;
-        if (!['jsonParser', 'textParser', 'rawParser', 'urlencodedParser'].includes(original.name || '')) continue;
-        const wrapped = function searchBodyCapture(req, res, next) {
-            let pathname = '';
-            try { pathname = new URL(req.url, 'http://agent.invalid').pathname; } catch { /* not our path */ }
-            if (req.method !== 'QUERY' || pathname !== '/.well-known/search') return original(req, res, next);
-            if (req[SEARCH_RAW_BYTES] !== undefined) return original(req, res, next);
-            const chunks = [];
-            let ended = false;
-            let parserDone = false;
-            let returned = false;
-            const cleanup = () => {
-                req.removeListener('data', onData);
-                req.removeListener('end', onEnd);
-                req.removeListener('error', onError);
-            };
-            const onData = (chunk) => {
-                chunks.push(Buffer.isBuffer(chunk) ? Buffer.from(chunk) : Buffer.from(String(chunk)));
-            };
-            const finish = () => {
-                if (!parserDone || !ended) return;
-                cleanup();
-                req[SEARCH_RAW_BYTES] = decodedSearchBodyBytes(Buffer.concat(chunks), req.headers && req.headers['content-encoding']);
-                next();
-            };
-            const onEnd = () => { ended = true; finish(); };
-            const onError = () => { ended = true; cleanup(); if (parserDone) next(new Error('request body error')); };
-            req.on('data', onData);
-            req.once('end', onEnd);
-            req.once('error', onError);
-            original(req, res, (err) => {
-                if (err) {
-                    parserDone = true;
+    const seen = new Set();
+    const walk = (layers) => {
+        if (!Array.isArray(layers) || seen.has(layers)) return;
+        seen.add(layers);
+        for (const layer of layers) {
+            const original = layer && layer.handle;
+            if (typeof original !== 'function' || original._ovSearchBodyCapture) continue;
+            if (layer.route) continue;
+            if (Array.isArray(original.stack)) { walk(original.stack); continue; }
+            if (!SEARCH_BODY_PARSERS.has(original.name || '')) continue;
+            const wrapped = function searchBodyCapture(req, res, next) {
+                if (!req || req.method !== 'QUERY') return original.call(this, req, res, next);
+                let pathname = '';
+                try { pathname = new URL(req.url, 'http://agent.invalid').pathname; } catch { /* not our path */ }
+                if (pathname !== '/.well-known/search' || req[SEARCH_RAW_BYTES] !== undefined) return original.call(this, req, res, next);
+                const chunks = [];
+                let rawBytes = 0;
+                let overflow = false;
+                let ended = false;
+                let parserCalled = false;
+                let parserError;
+                let asyncParser = false;
+                let finished = false;
+                let forwarded = false;
+                const cleanup = () => {
+                    req.removeListener('data', onData);
+                    req.removeListener('end', onEnd);
+                    req.removeListener('error', onError);
+                };
+                const forward = (err) => {
+                    if (forwarded) return;
+                    forwarded = true;
+                    finished = true;
                     cleanup();
-                    return next(err);
+                    if (err !== undefined && err !== null) return next(err);
+                    return next();
+                };
+                const deliver = () => {
+                    if (finished || forwarded || !parserCalled) return;
+                    if (parserError !== undefined && parserError !== null) return forward(parserError);
+                    if (!ended) return;
+                    if (overflow) req[SEARCH_RAW_BYTES] = MAX_SEARCH_BODY_BYTES + 1;
+                    else req[SEARCH_RAW_BYTES] = decodedSearchBodyBytes(Buffer.concat(chunks), req.headers && req.headers['content-encoding']);
+                    return forward();
+                };
+                const onData = (chunk) => {
+                    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+                    rawBytes += buf.length;
+                    if (rawBytes > MAX_SEARCH_ENCODED_BYTES) { overflow = true; chunks.length = 0; return; }
+                    if (!overflow) chunks.push(buf);
+                };
+                const onEnd = () => { ended = true; deliver(); };
+                const onError = () => { ended = true; deliver(); };
+                const parserNext = (err) => {
+                    if (parserCalled) return;
+                    parserCalled = true;
+                    parserError = err;
+                    if (asyncParser) deliver();
+                };
+                let ret;
+                try { ret = original.call(this, req, res, parserNext); }
+                catch (err) {
+                    if (parserCalled && parserError !== undefined && parserError !== null) {
+                        if (!forwarded) return forward(parserError);
+                        return;
+                    }
+                    parserCalled = true; parserError = err;
+                    return forward(err);
                 }
-                if (!returned && !ended) {
-                    // The parser skipped this content type synchronously without consuming the stream; let the next
-                    // parser (or the facade) read it from the start.
-                    cleanup();
+                if (parserCalled) {
+                    // Synchronous next: the parser skipped this content type or refused it before reading. The stream
+                    // was never touched; forward success/error unchanged.
+                    if (forwarded) return;
+                    forwarded = true;
+                    finished = true;
+                    if (parserError !== undefined && parserError !== null) return next(parserError);
                     return next();
                 }
-                parserDone = true;
-                finish();
-            });
-            returned = true;
-        };
-        wrapped._ovSearchBodyCapture = true;
-        layer.handle = wrapped;
-    }
+                asyncParser = true;
+                if (req.readableEnded) {
+                    ended = true;
+                    return ret;
+                }
+                req.on('data', onData);
+                req.once('end', onEnd);
+                req.once('error', onError);
+                return ret;
+            };
+            wrapped._ovSearchBodyCapture = true;
+            layer.handle = wrapped;
+        }
+    };
+    walk(stack);
 }
 
 async function readSearchRequest(req, url) {
@@ -491,10 +559,15 @@ async function readSearchRequest(req, url) {
     // serialized object size before trusting req.body.
     const captured = req[SEARCH_RAW_BYTES];
     if (typeof captured === 'number' && captured > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
+    const encodingHeader = req.headers && req.headers['content-encoding'];
+    const hasEncoding = String(encodingHeader || '').split(',').some((part) => part.trim() && part.trim().toLowerCase() !== 'identity');
+    // A compressed transfer body can be slightly larger than its decoded bytes (incompressible payloads); its
+    // declared length is bounded by the encoded cap, and the decoded 64 KiB boundary is enforced below.
+    const declaredLimit = hasEncoding ? MAX_SEARCH_ENCODED_BYTES : MAX_SEARCH_BODY_BYTES;
     const declaredLength = req.headers && req.headers['content-length'];
     if (declaredLength != null && String(declaredLength).trim() !== '') {
         const length = Number(String(declaredLength).trim());
-        if (Number.isFinite(length) && length > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
+        if (Number.isFinite(length) && length > declaredLimit) throw searchHttpError(413, 'search query body is too large');
     }
     let raw = null;
     if (req.body !== undefined) {
@@ -522,17 +595,17 @@ async function readSearchRequest(req, url) {
     if (raw === null) {
         const chunks = [];
         let total = 0;
+        const rawLimit = hasEncoding ? MAX_SEARCH_ENCODED_BYTES : MAX_SEARCH_BODY_BYTES;
         for await (const chunk of req) {
             const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
             total += buf.length;
-            if (total > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
+            if (total > rawLimit) throw searchHttpError(413, 'search query body is too large');
             chunks.push(buf);
         }
         let body = Buffer.concat(chunks, total);
-        const encoding = req.headers && req.headers['content-encoding'];
-        if (encoding && String(encoding).split(',').some((part) => part.trim() && part.trim().toLowerCase() !== 'identity')) {
-            try { body = decodeSearchEncoding(body, encoding); } catch (err) {
-                if (err && err.status === 400) throw searchHttpError(400, 'QUERY content encoding is not supported');
+        if (hasEncoding) {
+            try { body = decodeSearchEncoding(body, encodingHeader); } catch (err) {
+                if (err && err.status === 400) throw searchHttpError(400, 'QUERY body could not be decoded');
                 throw searchHttpError(413, 'search query body is too large');
             }
             if (body.length > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
@@ -541,7 +614,7 @@ async function readSearchRequest(req, url) {
     }
     const jsonType = isSearchJsonType(req.headers && req.headers['content-type']);
     if (!raw.trim()) {
-        if (jsonType) throw searchHttpError(400, 'QUERY JSON body is not valid JSON');
+        if (jsonType && raw.length > 0) throw searchHttpError(400, 'QUERY JSON body is not valid JSON');
         return searchQueryParams(url);
     }
     if (jsonType) {
@@ -711,7 +784,6 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
  * this site's host; pass { crossSite: true } for Network/Search hosts or false to turn the route off).
  */
 function mount(app, { descriptor = {}, render, auto = true, search = null } = {}) {
-    wrapSearchBodyParsers(app);
     const manifest = agentManifest(descriptor, search === false ? { search: false } : {});
     const searchLimiter = createSearchLimiter();
     // Every twin ends with what an agent can do here and where to go next (4.462.0); `forAgents: false` leaves it off.
@@ -751,6 +823,7 @@ function mount(app, { descriptor = {}, render, auto = true, search = null } = {}
         return tagged(req, res, 'md', body);
     };
     if (search !== false) {
+        wrapSearchBodyParsers(app);
         const searchCfg = search && typeof search === 'object' ? search : {};
         app.use((req, res, next) => {
             if (!['GET', 'HEAD', 'QUERY'].includes(req.method)) return next();

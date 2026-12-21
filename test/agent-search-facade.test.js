@@ -287,6 +287,9 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
             assert.match(emptyText.text, /No query was given/);
             assert.equal(calls.length, 0, 'empty/whitespace text bodies never call Search');
             assert.equal((await queryHttp(raw.base, '/.well-known/search', '   ', { 'content-type': 'application/json' })).status, 400, 'whitespace-only declared JSON is refused');
+            const emptyJson = await queryHttp(raw.base, '/.well-known/search', '', { 'content-type': 'application/json' });
+            assert.equal(emptyJson.status, 200, 'an empty declared-JSON body with no bytes is still an empty query');
+            assert.match(emptyJson.text, /No query was given/);
             assert.equal((await queryHttp(raw.base, '/.well-known/search', '{"q":null}', { 'content-type': 'application/json' })).status, 400, 'JSON q:null is refused');
             assert.equal((await queryRaw(raw.base, '/.well-known/search', '{"q":null}', { headers: { 'content-type': 'application/json' } })).status, 400, 'raw q:null is refused');
             const rawExactGzip = await queryRaw(raw.base, '/.well-known/search', ' '.repeat(65536 - 1) + 'g', { headers: { 'content-type': 'text/plain' }, gzip: true });
@@ -347,6 +350,14 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
             assert.equal(new URL(calls[0].url).searchParams.get('q'), 'x');
             const gzipOver = await queryRaw(json.base, '/.well-known/search', overPadded, { headers: { 'content-type': 'application/json' }, gzip: true });
             assert.equal(gzipOver.status, 413, '65537 decoded gzip JSON is refused');
+            const chunkedGzipExact = await queryRaw(json.base, '/.well-known/search', paddedJson, { headers: { 'content-type': 'application/json' }, gzip: true, chunked: true });
+            assert.equal(chunkedGzipExact.status, 200, '65536 decoded chunked+gzip JSON is accepted');
+            const chunkedGzipOver = await queryRaw(json.base, '/.well-known/search', overPadded, { headers: { 'content-type': 'application/json' }, gzip: true, chunked: true });
+            assert.equal(chunkedGzipOver.status, 413, '65537 decoded chunked+gzip JSON is refused');
+            const plainGzipExact = await queryRaw(json.base, '/.well-known/search', ' '.repeat(65535) + 'p', { headers: { 'content-type': 'text/plain' }, gzip: true, chunked: true });
+            assert.equal(plainGzipExact.status, 200, '65536 decoded gzip plain text behind express.json is accepted');
+            const plainGzipOver = await queryRaw(json.base, '/.well-known/search', ' '.repeat(65536) + 'p', { headers: { 'content-type': 'text/plain' }, gzip: true, chunked: true });
+            assert.equal(plainGzipOver.status, 413, '65537 decoded gzip plain text behind express.json is refused');
             assert.equal((await queryHttp(json.base, '/.well-known/search', '{"q":null}', { 'content-type': 'application/json' })).status, 400, 'parsed JSON q:null is refused');
             assert.equal((await queryHttp(json.base, '/.well-known/search', '   ', { 'content-type': 'application/json' })).status, 400, 'whitespace-only JSON behind express.json is refused');
         } finally { await stopApp(json.server); }
@@ -397,19 +408,27 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
         const publicMarkers = agent.searchMarkdown('q', [
             { title: 'Public vis', url: 'https://openvibe.wiki/p/public-vis', snippet: 'ok', visibility: 'public' },
             { title: 'Public network', url: 'https://openvibe.blog/p/public-network', snippet: 'ok', scope: 'network', visibility: 'public' },
-            { title: 'Public web', url: 'https://openvibe.wiki/p/public-web', snippet: 'ok', scope: 'web' },
+            { title: 'Public vertical', url: 'https://openvibe.video/v/public-vod', snippet: 'ok', scope: 'video', kind: 'document', public: true },
+            { title: 'Public flag', url: 'https://openvibe.news/p/public-flag', snippet: 'ok', owner: 'news', type: 'article', id: 'n1', isPublic: true },
+            { title: 'Public indexable', url: 'https://openvibe.wiki/p/public-index', snippet: 'ok', scope: 'network', indexable: true },
             { title: 'Pics legal', url: 'https://openvibe.pics/terms', snippet: 'ok' },
         ]);
         assert.ok(publicMarkers.includes('## https://openvibe.wiki/p/public-vis.md\n'));
         assert.ok(publicMarkers.includes('## https://openvibe.blog/p/public-network.md\n'));
-        assert.ok(publicMarkers.includes('## https://openvibe.wiki/p/public-web.md\n'));
+        assert.ok(publicMarkers.includes('## https://openvibe.video/v/public-vod.md\n'));
+        assert.ok(publicMarkers.includes('## https://openvibe.news/p/public-flag.md\n'));
+        assert.ok(publicMarkers.includes('## https://openvibe.wiki/p/public-index.md\n'));
         assert.ok(publicMarkers.includes('## https://openvibe.pics/terms.md\n'));
         const privateCases = [
             ['mine scope', { scope: 'mine' }, 'https://openvibe.wiki/p/secret'],
+            ['mine public marker', { scope: 'mine', visibility: 'public' }, 'https://openvibe.wiki/p/secret-public'],
             ['network hit without visibility', { scope: 'network', kind: 'document', owner: 'wiki', type: 'article', id: 'p1' }, 'https://openvibe.wiki/p/private-network'],
             ['vertical hit without visibility', { scope: 'video', kind: 'document', owner: 'live', type: 'vod', id: 'v1' }, 'https://openvibe.live/v/private-vertical'],
+            ['vertical kind without visibility', { kind: 'video' }, 'https://openvibe.video/v/private-kind'],
             ['news hit without visibility', { scope: 'news', kind: 'document' }, 'https://openvibe.news/p/private-news'],
+            ['web hit without visibility', { scope: 'web' }, 'https://openvibe.wiki/p/private-web'],
             ['document without visibility', { kind: 'document' }, 'https://openvibe.blog/p/private-doc'],
+            ['nested document without visibility', { document: { owner: 'wiki', type: 'article', id: 'p2' } }, 'https://openvibe.blog/p/nested-unknown'],
             ['private visibility', { visibility: 'private' }, 'https://openvibe.blog/p/vis'],
             ['unlisted visibility', { visibility: 'unlisted' }, 'https://openvibe.blog/p/unlisted'],
             ['private flag', { private: true }, 'https://openvibe.blog/p/private'],
@@ -418,6 +437,7 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
             ['ACL subject list', { allowed_subjects: ['usr_1'] }, 'https://openvibe.blog/p/acl2'],
             ['restricted', { restricted: true }, 'https://openvibe.blog/p/restricted'],
             ['nested document visibility', { document: { visibility: 'private' } }, 'https://openvibe.blog/p/nested'],
+            ['Pics picture even if public', { visibility: 'public' }, 'https://openvibe.pics/i/cat'],
             ['account path', {}, 'https://openvibe.blog/account/settings'],
             ['settings path', {}, 'https://openvibe.blog/settings/privacy'],
             ['api path', {}, 'https://openvibe.blog/api/v1/people'],
@@ -509,6 +529,11 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
             assert.match(httpSignedInNetworkMine, /the searched scopes \(network, mine\) matched nothing/i);
             assert.ok(!httpSignedInNetworkMine.includes('No public passages matched this query.'));
             assert.ok(!httpSignedInNetworkMine.includes('only public, published pages are searchable'));
+            setAnswer({ results: [], route: { explain: [{ scope: 'network', step: 'index', ok: true, count: 0 }] } });
+            const httpSignedInNetworkMineOmitted = await (await fetch(`${feature.base}/.well-known/search?q=none&scopes=network,mine`, { headers: { authorization: 'Bearer person-token' } })).text();
+            assert.match(httpSignedInNetworkMineOmitted, /the searched scopes \(network, mine\) matched nothing/i, 'requested scopes fill in a missing explain row');
+            assert.ok(!httpSignedInNetworkMineOmitted.includes('No public passages matched this query.'));
+            assert.ok(!httpSignedInNetworkMineOmitted.includes('only public, published pages are searchable'));
 
             setAnswer({
                 results: [
