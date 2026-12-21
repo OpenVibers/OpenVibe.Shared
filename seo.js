@@ -347,20 +347,61 @@ function twinnable(url, base) {
 }
 
 /**
+ * The site's glossary, from the network's term registry (plan-link-graph-1218.md, piece 7: "the glossary in each
+ * site's llms.txt"). A registry term is { id, label, url, summary, kind, site, … }; this turns a list of them into the
+ * one section every site uses: a term with a label and a url is a link, its summary is the note, and the list is
+ * sorted by label, so one registry version always gives one llms.txt. `site` keeps only that site's own terms, `limit`
+ * keeps the list readable (the registry carries hundreds of terms) and `base` makes a relative url absolute. A term
+ * without a label or without a url is left out: an entry that says nothing or goes nowhere is noise. The links keep
+ * the registry's own url (`raw`): a registry page is the page the registry names, not a Markdown twin of it.
+ */
+function glossarySection(terms, { site = null, base = null, limit = 50 } = {}) {
+    const wanted = site ? String(site) : null;
+    // The registry's answer is { version, terms: [...] }; a site may hand over the whole answer or the list in it.
+    const list = Array.isArray(terms) ? terms : (terms && Array.isArray(terms.terms) ? terms.terms : []);
+    const rows = (list)
+        .filter((t) => t && typeof t === 'object')
+        .filter((t) => (wanted ? String(t.site || '') === wanted : true))
+        .map((t) => ({
+            title: String(t.label || '').trim(),
+            url: String(t.url || '').trim(),
+            note: String(t.summary || '').replace(/\s+/g, ' ').trim(),
+        }))
+        .filter((l) => l.title && l.url)
+        .sort((a, b) => (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
+    const links = [];
+    const seen = new Set();
+    for (const row of rows) {
+        if (links.length >= Math.max(0, Number(limit) || 0)) break;
+        if (seen.has(row.url)) continue;
+        seen.add(row.url);
+        links.push({ title: row.title, url: base ? absolute(row.url, base) : row.url, raw: true, ...(row.note ? { note: row.note } : {}) });
+    }
+    return { title: 'Glossary', links };
+}
+
+/**
  * /llms.txt (llmstxt.org): a markdown map of the site for language-model crawlers. `markdown: true` links each of the
  * site's own pages at its Markdown twin (/hot → /hot.md, / → /index.md); `base` (the site's origin) says which absolute
  * links are its own. A page with no twin takes `html: true` and keeps its URL, marked "(HTML)". `optional` is the
- * llmstxt.org "## Optional" section: links an agent may skip when it needs a shorter context.
+ * llmstxt.org "## Optional" section: links an agent may skip when it needs a shorter context. `glossary` is the
+ * network's term registry (an array of terms, or the section `glossarySection` built): the site's glossary, drawn
+ * after the site's own sections.
  */
-function llmsTxt({ name, summary, details, sections = [], markdown = false, optional = [], base, agents = true } = {}) {
+function llmsTxt({ name, summary, details, sections = [], markdown = false, optional = [], base, agents = true, glossary = null } = {}) {
     const out = [`# ${name}`, '', `> ${String(summary || '').replace(/\s+/g, ' ').trim()}`, ''];
     if (details) out.push(String(details).trim(), '');
-    const href = (l) => (markdown && !l.html && twinnable(l.url, base) ? require('./agent-layer').twinUrl(l.url) : l.url);
+    // `raw` keeps a link's url as it is (the registry's own page, never a Markdown twin of it).
+    const href = (l) => (l.raw ? l.url : (markdown && !l.html && twinnable(l.url, base) ? require('./agent-layer').twinUrl(l.url) : l.url));
+    // The site's glossary (the network's term registry, plan-link-graph-1218.md piece 7): the site's own sections
+    // first, then the glossary, then what an agent can do.
+    const glossarySec = Array.isArray(glossary) ? glossarySection(glossary, { base })
+        : (glossary && glossary.links ? glossary : null);
     // Every llms.txt says what an agent can do and where the rest of OpenVibe is (4.462.0), before the Optional links
     // (llmstxt.org keeps Optional last). `agents` may be the site's agent descriptor, true, or false to leave it out.
     const forAgents = agents && !sections.some((x) => x && x.title === 'For AI agents')
         ? [require('./agent-hospitality').llmsSection({ descriptor: typeof agents === 'object' ? agents : {}, base })] : [];
-    for (const sec of [...sections, ...forAgents, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
+    for (const sec of [...sections, ...(glossarySec ? [glossarySec] : []), ...forAgents, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
         if (!sec || !sec.links || !sec.links.length) continue;
         out.push(`## ${sec.title}`, '');
         for (const l of sec.links) out.push(`- [${l.title}](${href(l)})${l.html ? ' (HTML)' : ''}${l.note ? `: ${String(l.note).replace(/\s+/g, ' ').trim()}` : ''}`);
@@ -622,7 +663,7 @@ function feedLinkTags({ rss, atom, json, title = 'Feed' } = {}) {
 const CRAWLER_RE = new RegExp(`bot|crawl|spider|slurp|archiver|facebookexternalhit|embedly|preview|headless|${AI_AND_SEARCH_BOTS.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|cohere-ai|diffbot|omgili|timpibot|imagesift|petalbot|yandex|baiduspider|sogou|seznam|qwant|mojeek|kagi|brave|ahrefs|semrush|mj12|dotbot`, 'i');
 function isCrawler(ua) { return CRAWLER_RE.test(String(ua || '')); }
 
-module.exports = { headTags, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
+module.exports = { headTags, jsonLd, jsonLdTag, sitemapXml, sitemapIndexXml, robotsTxt, llmsTxt, llmsFull, glossarySection, pageSummary, feedXml, feedJson, feedLinkTags, clip, esc, absolute, FEED_EPOCH, AI_AND_SEARCH_BOTS, isCrawler, NEVER_PAGES };
 
 // Lazy server-only agent helpers; ordinary SEO rendering need not load the HTML parser.
 for (const name of ['agentManifest', 'markdownTwin', 'linkHeaderTags']) {
