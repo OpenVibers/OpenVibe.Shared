@@ -8,6 +8,9 @@
  */
 const assert = require('node:assert/strict');
 const { checkHost, PROBE_PATH } = require('../agent-check');
+const home = '<html><head><title>Home</title></head><body><h1>Home</h1></body></html>';
+const init = (name) => ({ protocolVersion: '2025-03-26', serverInfo: { name, version: '1' }, capabilities: { tools: {} } });
+const tool = { name: 'search', inputSchema: { type: 'object' } };
 
 const res = (status, { type = 'text/plain', body = '', headers = {} } = {}) => ({
     status,
@@ -27,16 +30,17 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
         if (method === 'POST') {
             const parsed = JSON.parse(opts.body || '{}');
             rpcMethods.push(parsed.method);
-            if (parsed.method === 'initialize') return res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: { protocolVersion: '2025-03-26', serverInfo: { name: 'fixture' } } }) });
-            if (parsed.method === 'tools/list') return res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: { tools: [{ name: 'search' }] } }) });
-            return res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: { invoked: true } }) });
+            if (parsed.method === 'initialize') return res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: init('fixture') }) });
+            if (parsed.method === 'tools/list') return res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: { tools: [tool] } }) });
+            if (parsed.method === 'notifications/initialized') return res(202);
+            throw new Error('fixture must never invoke a tool');
         }
         if (path === PROBE_PATH) return bare ? res(200, { body: 'soft 404' }) : res(404, { body: 'nope' });
         if (path === '/' ) {
             const accept = String((opts.headers && opts.headers.accept) || '');
             return accept.includes('text/markdown') && !bare
                 ? res(200, { type: 'text/markdown; charset=utf-8', body: '# Home' })
-                : res(200, { type: 'text/html', body: '<h1>Home</h1>' });
+                : res(200, { type: 'text/html', body: home });
         }
         if (path === '/robots.txt') return bare ? res(404) : res(200, { body: 'User-agent: *\nAllow: /' });
         if (path === '/sitemap.xml') return bare ? res(404) : res(200, { type: 'application/xml', body: '<urlset/>' });
@@ -108,14 +112,14 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
                     return {
                         status: 200,
                         headers: { 'content-type': 'text/event-stream', 'mcp-session-id': 'sess-42' },
-                        text: async () => `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: { protocolVersion: '2025-03-26', serverInfo: { name: 'sse' } } })}\n\n`,
+                        text: async () => `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: init('sse') })}\n\n`,
                     };
                 }
                 if (parsed.method === 'tools/list') {
                     if (!opts.headers || opts.headers['Mcp-Session-Id'] !== 'sess-42') {
                         return res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: parsed.id, error: { code: -32001, message: 'no session' } }) });
                     }
-                    return res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: { tools: [{ name: 'search' }] } }) });
+                    return res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: { tools: [tool] } }) });
                 }
                 return res(202, { body: '' });
             }
@@ -127,7 +131,7 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
                 const accept = String((opts.headers && opts.headers.accept) || '');
                 return accept.includes('text/markdown')
                     ? res(200, { type: 'text/markdown', body: '# Home' })
-                    : res(200, { type: 'text/html', body: '<h1>Home</h1>' });
+                    : res(200, { type: 'text/html', body: home });
             }
             if (u.pathname === '/robots.txt') return res(200, { body: 'User-agent: *' });
             if (u.pathname === '/sitemap.xml') return res(200, { type: 'application/xml', body: '<urlset/>' });
@@ -136,7 +140,7 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
             if (u.pathname === '/.well-known/agent.json') return res(200, { type: 'application/json', body: '{"name":"Example"}' });
             return res(404);
         };
-        const r = await checkHost('sess.example', { fetch: sessionFetch });
+        const r = await checkHost('sess.example', { fetch: sessionFetch, approvedOrigins: ['https://mcp.example'] });
         assert.deepStrictEqual(r.missing, [], `SSE + session host flags nothing (${r.rows.filter((x) => !x.ok).map((x) => `${x.item}: ${x.detail}`).join('; ')})`);
         assert.ok(posts.length >= 2 && posts.every((p) => p.url === 'https://mcp.example/rpc'), 'every MCP post goes to the advertised servers[] endpoint, never the card URL');
         assert.deepStrictEqual(posts.map((p) => p.method), ['initialize', 'notifications/initialized', 'tools/list']);
@@ -155,7 +159,7 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
             if (u.pathname === '/.well-known/mcp.json') return res(200, { type: 'application/json', body: '{"servers":[{"url":"https://mcp.example/rpc"}]}' });
             return sessionFetch(url, opts);
         };
-        const er = await checkHost('err.example', { fetch: errFetch });
+        const er = await checkHost('err.example', { fetch: errFetch, approvedOrigins: ['https://mcp.example'] });
         assert.ok(er.missing.includes('mcp') && er.missing.includes('mcp-tools'), 'mismatched-id and error replies are flagged, not waved through');
 
         // An advertised non-HTTPS endpoint is reported, never probed.
@@ -168,7 +172,7 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
         };
         const hr = await checkHost('http.example', { fetch: httpFetch });
         const mcpRow2 = hr.rows.find((x) => x.item === 'mcp');
-        assert.ok(mcpRow2 && !mcpRow2.ok && /not an approved HTTPS/.test(mcpRow2.detail), 'an http advertised endpoint is flagged');
+        assert.ok(mcpRow2 && !mcpRow2.ok && /no independently approved HTTPS/.test(mcpRow2.detail), 'an http advertised endpoint is flagged');
         assert.strictEqual(postCount, 0, 'nothing was posted to the unapproved endpoint');
     }
 
@@ -237,7 +241,7 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
             if (u.pathname === PROBE_PATH) return res(404);
             if (u.pathname === '/') {
                 const accept = String((opts.headers && opts.headers.accept) || '');
-                return accept.includes('text/markdown') ? res(200, { type: 'text/markdown', body: '# Home' }) : res(200, { type: 'text/html', body: '<h1>Home</h1>' });
+                return accept.includes('text/markdown') ? res(200, { type: 'text/markdown', body: '# Home' }) : res(200, { type: 'text/html', body: home });
             }
             if (u.pathname === '/robots.txt') return res(200, { body: 'User-agent: *' });
             if (u.pathname === '/sitemap.xml') return res(200, { type: 'application/xml', body: '<urlset/>' });
@@ -250,17 +254,17 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
             if ((opts.method || 'GET').toUpperCase() === 'POST') return handler(url, opts);
             return baseFetch(url, opts);
         };
-        const initOk = (id) => res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-03-26', serverInfo: { name: 'x' } } }) });
+        const initOk = (id) => res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id, result: init('x') }) });
 
         // Envelope: reply without jsonrpc field fails even with a result.
-        const noEnvelope = await checkHost('env.example', { fetch: withPost(async (url, opts) => {
+        const noEnvelope = await checkHost('env.example', { approvedOrigins: ['https://mcp.example'], fetch: withPost(async (url, opts) => {
             const p = JSON.parse(opts.body || '{}');
             return res(200, { type: 'application/json', body: JSON.stringify({ id: p.id, result: { protocolVersion: '2025-03-26', serverInfo: {} } }) });
         }) });
         assert.ok(noEnvelope.missing.includes('mcp'), 'a reply without the 2.0 envelope is flagged');
 
         // Incomplete initialize result (no serverInfo) fails.
-        const incomplete = await checkHost('inc.example', { fetch: withPost(async (url, opts) => {
+        const incomplete = await checkHost('inc.example', { approvedOrigins: ['https://mcp.example'], fetch: withPost(async (url, opts) => {
             const p = JSON.parse(opts.body || '{}');
             return res(200, { type: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: p.id, result: { protocolVersion: '2025-03-26' } }) });
         }) });
@@ -268,7 +272,7 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
 
         // Notification not accepted (500): no credit for mcp or mcp-tools, tools/list never probed.
         let listProbed = false;
-        const noteFail = await checkHost('note.example', { fetch: withPost(async (url, opts) => {
+        const noteFail = await checkHost('note.example', { approvedOrigins: ['https://mcp.example'], fetch: withPost(async (url, opts) => {
             const p = JSON.parse(opts.body || '{}');
             if (p.method === 'initialize') return initOk(p.id);
             if (p.method === 'notifications/initialized') return res(500, { body: 'no' });
@@ -279,10 +283,10 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
             'a rejected initialized notification earns no credit and tools/list is not probed');
 
         // Complete SSE events: one JSON payload split across two data lines validates.
-        const multiline = await checkHost('sse2.example', { fetch: withPost(async (url, opts) => {
+        const multiline = await checkHost('sse2.example', { approvedOrigins: ['https://mcp.example'], fetch: withPost(async (url, opts) => {
             const p = JSON.parse(opts.body || '{}');
             if (p.method === 'initialize') {
-                const lines = ['{"jsonrpc":"2.0",', `"id":${p.id},`, '"result":{"protocolVersion":"2025-03-26","serverInfo":{"name":"x"}}}'];
+                const lines = ['{"jsonrpc":"2.0",', `"id":${p.id},`, '"result":' + JSON.stringify(init('x')) + '}'];
                 return { status: 200, headers: { 'content-type': 'text/event-stream' },
                     text: async () => lines.map((l) => `data: ${l}`).join('\n') + '\n\n' };
             }
@@ -292,12 +296,12 @@ function fixtureHost({ bare = false, mcp = true } = {}) {
         assert.ok(!multiline.missing.includes('mcp'), 'a multiline SSE initialize event validates');
 
         // Redirect to an unapproved origin is not followed; nothing reaches the foreign origin.
-        let evilPosts = 0;
-        const redir = await checkHost('redir.example', { fetch: withPost(async (url, opts) => {
-            if (String(url).includes('evil.example')) { evilPosts += 1; return initOk(1); }
-            return res(302, { headers: { location: 'https://evil.example/rpc' } });
+        let foreignPosts = 0;
+        const redir = await checkHost('redir.example', { approvedOrigins: ['https://mcp.example'], fetch: withPost(async (url, opts) => {
+            if (String(url).includes('elsewhere.example')) { foreignPosts += 1; return initOk(1); }
+            return res(307, { headers: { location: 'https://elsewhere.example/rpc' } });
         }) });
-        assert.ok(redir.missing.includes('mcp') && evilPosts === 0, 'a redirect off the approved origins is refused, never followed');
+        assert.ok(redir.missing.includes('mcp') && foreignPosts === 0, 'a redirect off the approved origins is refused, never followed');
     }
 
     console.log(`agent-check: good host ${report.score.passed}/${report.score.total}, bare host flags ${bareReport.missing.join(', ')}`);
