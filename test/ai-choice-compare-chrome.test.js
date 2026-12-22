@@ -29,6 +29,8 @@ const MODES = {
 const PIN = { model: 'qwen/qwen3-max', source: 'openvibe' };
 const LEGACY_AUTO = { model: 'openvibe', source: 'openvibe' };
 const ECONOMY = { model: 'openvibe/economy', source: 'openvibe' };
+// What the chip calls each routing mode (legacy Auto is still Auto).
+const routeNames = { openvibe: 'Auto', 'openvibe/economy': 'Economy', 'openvibe/cheapest': 'Cheapest', 'openvibe/auto': 'Auto' };
 const ALIASES = { ...CHOICES, options: { ...CHOICES.options, openvibe: [...CHOICES.options.openvibe,
     opt(LEGACY_AUTO.model, 'Legacy Auto', 0, null), opt(ECONOMY.model, 'Economy', 0, null),
     opt(MODES.recommended_pick.model, 'Cheapest', 0, null)] } };
@@ -307,9 +309,24 @@ const server = http.createServer((req, res) => {
                     assert.deepEqual(await choices(), alias, 'single routing mode remains deliberate and unchanged');
                     assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-option[aria-pressed=true] .ov-ai-pill').textContent`),
                         'Price varies', 'routing has no concrete catalogue price');
+                    // Compare → Done before any model: the chip, the value and the room's model list (read the way
+                    // Chat's vibe.js reads the event) all keep the chosen route, and it is not counted as a lane.
                     await compareSwitch();
-                    assert.deepEqual(await choices(), []);
-                    assert.deepEqual(await tab.evaluate(`window.events.at(-1).choices`), []);
+                    const chipName = routeNames[alias.model];
+                    const room = () => tab.evaluate(`(() => { const d = window.events.at(-1) || {}; return (Array.isArray(d.choices) ? d.choices : [d]).map(c => c && c.model).filter(m => m && m !== 'openvibe/auto'); })()`);
+                    const at = `${visible} → Compare → Done at ${width}px ${themeMode}`;
+                    assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-count').textContent`), '0 of 3 chosen · answers side by side', at);
+                    assert.deepEqual(await choices(), alias, at);
+                    assert.deepEqual(await tab.evaluate('window.events.at(-1)'), alias, at);
+                    await tab.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').click()`);
+                    assert.equal(await tab.evaluate(`!!document.querySelector('.ov-ai-sheet')`), false, 'Done closes the sheet');
+                    assert.equal(await tab.evaluate(`document.querySelector('[data-ai-label]').textContent`), chipName, at);
+                    assert.deepEqual(await choices(), alias, at);
+                    assert.deepEqual(await room(), alias.model === 'openvibe/auto' ? [] : [alias.model], `the next answer uses ${chipName}: ${at}`);
+                    await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
+                    await until(tab, `!!document.querySelector('.ov-ai-find')`);
+                    assert.equal(await tab.evaluate(`document.querySelector('[data-ai-label]').textContent`), chipName, `reopen: ${at}`);
+                    assert.deepEqual(await choices(), alias, `reopen: ${at}`);
                     await compareSwitch();
                     assert.deepEqual(await choices(), alias, 'canceling an empty Compare restores the chosen mode');
                 }
@@ -372,7 +389,7 @@ const server = http.createServer((req, res) => {
         }
         console.log('ai-choice-compare-chrome: both Blog tasks and Chat reread saved defaults without overwriting them; 390/1280 light and dark');
         console.log('ai-choice-compare-chrome: source-masked, fallback and post-open account defaults are never promoted from an untouched room pin; explicit picks still save');
-        console.log('ai-choice-compare-chrome: legacy Auto and Economy stay single routes without adding Compare lanes');
+        console.log('ai-choice-compare-chrome: legacy Auto and Economy stay single routes without adding Compare lanes; Compare → Done before a model keeps the chip, value and room route in sync');
         console.log('ai-choice-compare-chrome: sources limited, search keeps the cursor, compare picks up to 3 and refuses a fourth, the chip says 3 models, off returns to one with the save button');
     } finally {
         heldRead?.finish?.();

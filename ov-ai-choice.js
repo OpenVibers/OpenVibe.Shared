@@ -5,6 +5,7 @@
  *   search        a field over every list (name, model, maker), the cursor kept while typing;
  *   compare       data-compare="3": a Compare switch; on, a tap adds or removes a concrete model (up to 3),
  *                 the chip says "3 models", the value is a JSON list and 'ai-choice' carries { choices: […] };
+ *                 until the first model is picked, both still carry the one route the chip names;
  *   sources       data-sources="openvibe" shows only the lists the page can run (openvibe, keys, machines).
  * Kept: the maker marks, one list in the order the person picks (Recommended, Fastest, Cheapest, Best quality), the
  * owner's recommendation badged, Your keys, Your machines, Uncensored 18+ only where the person confirmed, each row's
@@ -69,8 +70,11 @@
                 if (one) chip.prepend(mark(one.model));
             }
             function emit() {
-                value.value = JSON.stringify(compare ? picked : selected);
-                host.dispatchEvent(new CustomEvent('ai-choice', { bubbles: true, detail: compare ? { choices: picked.slice() } : selected }));
+                // Compare before its first model still answers with the one route the chip names (Auto, Economy…):
+                // an empty list would make the room fall back to ordinary Vibe while the chip says otherwise.
+                const lanes = compare && picked.length > 0;
+                value.value = JSON.stringify(lanes ? picked : selected);
+                host.dispatchEvent(new CustomEvent('ai-choice', { bubbles: true, detail: lanes ? { choices: picked.slice() } : selected }));
             }
             function choose(row) {
                 localChoice = true;
