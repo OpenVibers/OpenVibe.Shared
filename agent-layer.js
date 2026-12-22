@@ -190,7 +190,6 @@ const MAX_SEARCH_BODY_BYTES = 65536;
 // Captured decoded request bytes from a body parser mounted before this layer (Express strips padded JSON and
 // chunked/gzip framing hides the decoded length, so the raw decoded byte count is checked at the 64 KiB boundary).
 const SEARCH_RAW_BYTES = Symbol('ovSearchRawBodyBytes');
-const SEARCH_PICS_TWIN_PATH = /^\/(?:exif|content-policy|ai-training|terms|privacy|dmca|updates)?$/;
 // Paths that look like account, private or machine surfaces: a search hit there keeps its canonical URL.
 const SEARCH_PRIVATE_PATH = /^\/(?:account|accounts|settings|preferences|my|me|dashboard|profile\/edit|notifications?|messages?|inbox|dms?|saved|bookmarks|library|history|billing|wallet|subscriptions?|checkout|console|manage|studio|moderation|reports?|sessions?|tokens?|keys?|integrations?|private|drafts?|signout|logout)(?:\/|$)/i;
 const searchCharLength = (value) => Array.from(String(value == null ? '' : value)).length;
@@ -271,103 +270,121 @@ function searchLooksLikeFabricResult(result) {
     return [result.document, result.doc].some((nested) => nested && typeof nested === 'object');
 }
 
-/** Whether a result URL is a public OpenVibe page with a Markdown twin; private/unknown hits, private paths, external URLs and Pics pictures are canonical. */
-function searchTwinKnown(url, result = null) {
-    if (searchResultPrivate(result)) return false;
+/**
+ * The Markdown twin a result itself names for its canonical URL, or null. A twin is never guessed from the URL: a public
+ * download, a feed or a picture has no twin, and `<url>.md` would send an agent to a 404. Only a twin the result states
+ * (markdown_url, same origin, a .md or ?format=markdown address) of a public OpenVibe page is used; anything else keeps
+ * its canonical URL.
+ */
+function searchTwinFor(url, result = null) {
+    if (!result || typeof result !== 'object' || searchResultPrivate(result)) return null;
     // Real Search results (main and #501) omit visibility on authorized Network and vertical document hits, so a
     // fabric/vertical result only gets a .md link when it explicitly proves public; unknown visibility stays canonical.
-    if (searchLooksLikeFabricResult(result) && !searchResultPublic(result)) return false;
-    let u;
-    try { u = new URL(String(url)); } catch { return false; }
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
-    const host = u.hostname.toLowerCase();
-    if (!OURS.test(host)) return false;
+    if (searchLooksLikeFabricResult(result) && !searchResultPublic(result)) return null;
+    const declared = [result.markdown_url, result.markdownUrl].find((v) => typeof v === 'string' && v.trim());
+    if (!declared) return null;
+    let u, twin;
+    try { u = new URL(String(url)); twin = new URL(declared.trim(), u); } catch { return null; }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    if (!OURS.test(u.hostname) || twin.origin !== u.origin) return null;
     const path = u.pathname.replace(/\/+$/, '') || '/';
-    if (!mayHaveTwin(path) || SIGN_IN.test(path) || SEARCH_PRIVATE_PATH.test(path)) return false;
-    if (host === 'openvibe.pics' || host.endsWith('.openvibe.pics')) return SEARCH_PICS_TWIN_PATH.test(path);
-    return true;
+    if (!mayHaveTwin(path) || SIGN_IN.test(path) || SEARCH_PRIVATE_PATH.test(path)) return null;
+    if (!twin.pathname.endsWith('.md') && twin.searchParams.get('format') !== 'markdown') return null;
+    return twin.href;
 }
 
-/** Skipped and failed upstream rows, grouped by scope with their distinct reasons. */
-function searchExplainNotes(answer) {
+/** Explain rows by scope: searched (ok, even with no hits), skipped (with Search's reason), failed, and asked-for scopes never reported. */
+function searchExplainNotes(answer, requested = []) {
     const explain = answer && answer.route && Array.isArray(answer.route.explain) ? answer.route.explain : [];
     const rows = explain.filter((e) => e && typeof e === 'object');
-    const byScope = new Map();
+    const clean = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const ran = [];
+    const skipped = new Map();
+    const failed = new Map();
+    const seen = new Set();
+    const add = (map, scope, reason) => {
+        const reasons = map.get(scope) || [];
+        if (reason && !reasons.includes(reason)) reasons.push(reason);
+        map.set(scope, reasons);
+    };
     for (const row of rows) {
+        const scope = clean(row.scope || row.provider) || 'scope';
+        seen.add(scope.toLowerCase());
+        // Searched: the scope ran, whatever it found (a count of 0 is an empty scope, not a skipped one).
+        if (row.ok === true) { if (!ran.some((s) => s.toLowerCase() === scope.toLowerCase())) ran.push(scope); continue; }
         if (row.ok !== false) continue;
-        let reason = row.skipped != null ? String(row.skipped).replace(/\s+/g, ' ').trim() : '';
-        if (!reason) {
-            for (const key of ['error', 'reason', 'message', 'detail']) {
-                if (row[key] != null && String(row[key]).trim()) { reason = String(row[key]).replace(/\s+/g, ' ').trim(); break; }
-            }
-        }
-        if (!reason) reason = 'failed';
-        if (/^earlier steps answered$/i.test(reason)) continue;
-        const scope = String(row.scope || row.provider || 'scope').trim() || 'scope';
-        const reasons = byScope.get(scope);
-        if (reasons) { if (!reasons.includes(reason)) reasons.push(reason); }
-        else byScope.set(scope, [reason]);
+        // Skipped: Search chose not to run it and said why. Failed: it ran and broke, with or without a reason.
+        const why = clean(row.skipped);
+        if (why) { if (!/^earlier steps answered$/i.test(why)) add(skipped, scope, why); continue; }
+        const error = ['error', 'reason', 'message', 'detail'].map((k) => clean(row[k])).find(Boolean) || '';
+        add(failed, scope, error);
     }
-    return { rows, notes: [...byScope.entries()].map(([scope, reasons]) => ({ scope, reasons })) };
+    // Asked for but never reported: nothing is claimed about it, least of all that it was searched.
+    const unreported = (Array.isArray(requested) ? requested : []).map(clean).filter(Boolean)
+        .filter((s, i, all) => all.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i)
+        .filter((s) => !seen.has(s.toLowerCase()) && (rows.length > 0 || /^mine$/i.test(s)));
+    const list = (map) => [...map.entries()].map(([scope, reasons]) => ({ scope, reasons }));
+    return { rows, ran, skipped: list(skipped), failed: list(failed), unreported };
 }
 
-function searchExplainNoteLine(notes) {
-    return `> Note: ${notes.map((n) => `${n.scope}: ${n.reasons.join('; ')}`).join('; ')}.`;
+function searchExplainNoteLines({ skipped, failed, unreported }) {
+    const out = [];
+    const item = (n) => n.reasons.length ? `${n.scope} (${n.reasons.join('; ')})` : n.scope;
+    if (skipped.length) out.push(`> Skipped: ${skipped.map(item).join('; ')}.`, '');
+    if (failed.length) out.push(`> Failed: ${failed.map(item).join('; ')}.`, '');
+    if (unreported.length) out.push(`> Not reported by Search: ${unreported.join(', ')}.`, '');
+    return out;
 }
 
 /**
- * Render the Search-for-agents Markdown facade: one heading per passage (canonical URL, or its Markdown twin when the
- * site has one, and its score when known) followed by the passage text and a separator. Never a generated answer; the
- * query is the only caller text echoed.
+ * Render the Search-for-agents Markdown facade: one heading per passage (canonical URL, or the Markdown twin the result
+ * names, and its score when known) followed by the passage text and a separator. Never a generated answer; the query is
+ * the only caller text echoed. Scopes are reported as Search reported them: searched (empty or not), skipped with its
+ * reason, failed, or not reported; a scope is never said to have been searched on the strength of the caller's headers.
  */
 function searchMarkdown(q, results, answer = null, context = {}) {
     const query = searchQueryText(q);
     const lines = [`# Search results for: "${query.replace(/"/g, '\\"')}"`, ''];
     const items = Array.isArray(results) ? results : [];
-    const { rows, notes } = searchExplainNotes(answer);
-    const ranRows = rows.filter((e) => e.ok === true);
-    const ranScopes = [...new Set(ranRows.map((e) => String(e.scope || 'scope')))];
     const ctx = context && typeof context === 'object' ? context : {};
     const requestedScopes = Array.isArray(ctx.scopes) ? ctx.scopes.map((x) => String(x).trim()).filter(Boolean) : [];
+    const status = searchExplainNotes(answer, requestedScopes);
+    const { ran, skipped, failed } = status;
+    const noteLines = searchExplainNoteLines(status);
+    const needsSignIn = skipped.some((n) => n.reasons.some((r) => /signed[- ]?in|sign[- ]?in|signin/i.test(r)));
+    const signInLine = needsSignIn ? ['Sign in to search scopes that need a signed-in person.', ''] : [];
     const emptyLines = () => {
-        const hasNotes = notes.length > 0;
-        const notesText = notes.map((n) => `${n.scope} ${n.reasons.join('; ')}`).join('; ');
-        const needsSignIn = notes.some((n) => n.reasons.some((r) => /signed[- ]?in|sign[- ]?in|signin/i.test(r)));
-        if (hasNotes && !ranRows.length) {
-            const allUnindexed = notes.every((n) => n.reasons.every((r) => /not indexed/i.test(r)));
-            if (allUnindexed) {
-                return [`No results: ${notes.map((n) => n.scope).join(', ')} ${notes.length === 1 ? 'is' : 'are'} not indexed yet.`, '', 'Try the network or web scopes.', ''];
-            }
-            return [`No results: ${notesText}.`, '', needsSignIn ? 'Sign in to search scopes that need a signed-in person.' : 'Try the network or web scopes.', ''];
+        if (!ran.length && (skipped.length || failed.length)) {
+            const parts = [
+                ...skipped.map((n) => `${n.scope} ${n.reasons.join('; ')}`),
+                ...failed.map((n) => `${n.scope} failed${n.reasons.length ? ` (${n.reasons.join('; ')})` : ''}`),
+            ];
+            const allUnindexed = !failed.length && skipped.every((n) => n.reasons.every((r) => /not indexed/i.test(r)));
+            const head = allUnindexed
+                ? `No results: ${skipped.map((n) => n.scope).join(', ')} ${skipped.length === 1 ? 'is' : 'are'} not indexed yet.`
+                : `No results: ${parts.join('; ')}.`;
+            const unreported = status.unreported.length ? searchExplainNoteLines({ skipped: [], failed: [], unreported: status.unreported }) : [];
+            return [head, '', ...unreported, ...(needsSignIn ? signInLine : ['Try the network or web scopes.', ''])];
         }
-        const mineRan = ranScopes.some((scope) => /^mine$/i.test(scope));
-        const mineRequested = requestedScopes.some((scope) => /^mine$/i.test(scope));
-        if (mineRan || (mineRequested && ctx.signedIn)) {
-            const shown = [];
-            const addScope = (scope) => { if (!shown.some((s) => s.toLowerCase() === scope.toLowerCase())) shown.push(scope); };
-            for (const scope of (requestedScopes.length ? requestedScopes : ranScopes)) addScope(scope);
-            for (const scope of [...ranScopes, ...requestedScopes]) addScope(scope);
-            if (mineRan || mineRequested) addScope('mine');
-            if (!shown.length) addScope('mine');
-            if (shown.every((scope) => /^mine$/i.test(scope))) {
-                return ['No results: mine matched nothing.', '', ...(hasNotes ? [searchExplainNoteLine(notes), ''] : []), 'Try fewer or different words in your own signed-in material.', ''];
-            }
-            return [`No results: the searched scopes (${shown.join(', ')}) matched nothing.`, '',
-                ...(hasNotes ? [searchExplainNoteLine(notes), ''] : []),
-                ...(needsSignIn ? ['Sign in to search scopes that need a signed-in person.', ''] : []),
+        const order = (requestedScopes.length ? requestedScopes : ran)
+            .filter((s) => ran.some((r) => r.toLowerCase() === s.toLowerCase()))
+            .concat(ran.filter((r) => !requestedScopes.some((s) => s.toLowerCase() === r.toLowerCase())));
+        const mineRan = order.some((scope) => /^mine$/i.test(scope));
+        if (mineRan && order.every((scope) => /^mine$/i.test(scope))) {
+            return ['No results: mine matched nothing.', '', ...noteLines, 'Try fewer or different words in your own signed-in material.', ''];
+        }
+        if (mineRan) {
+            return [`No results: the searched scopes (${order.join(', ')}) matched nothing.`, '', ...noteLines, ...signInLine,
                 'Try fewer or different words, or search other scopes.', ''];
         }
-        const out = ['No public passages matched this query.', ''];
-        if (hasNotes) out.push(searchExplainNoteLine(notes), '');
-        if (needsSignIn) out.push('Sign in to search scopes that need a signed-in person.', '');
-        out.push('Try fewer or different words; only public, published pages are searchable.', '');
-        return out;
+        return ['No public passages matched this query.', '', ...noteLines, ...signInLine,
+            'Try fewer or different words; only public, published pages are searchable.', ''];
     };
     const body = [];
     for (const r of items.slice(0, 10)) {
         const url = r && r.url ? String(r.url) : '';
         if (!url) continue;
-        const target = searchTwinKnown(url, r) ? twinUrl(url) : url;
+        const target = searchTwinFor(url, r) || url;
         const rawScore = r ? r.score : null;
         const n = rawScore === null || rawScore === undefined || rawScore === '' ? NaN : Number(rawScore);
         const score = Number.isFinite(n) ? ` (score: ${Math.max(0, n).toFixed(2)})` : '';
@@ -383,8 +400,7 @@ function searchMarkdown(q, results, answer = null, context = {}) {
         lines.push(...emptyLines());
         return lines.join('\n');
     }
-    if (notes.length) lines.push(searchExplainNoteLine(notes), '');
-    lines.push(...body);
+    lines.push(...noteLines, ...body);
     return lines.join('\n');
 }
 
@@ -444,111 +460,150 @@ function decodedSearchBodyBytes(buffer, encodingHeader) {
     try { return decodeSearchEncoding(buffer, encodingHeader).length; } catch { return MAX_SEARCH_BODY_BYTES + 1; }
 }
 
-const SEARCH_BODY_PARSERS = new Set(['jsonParser', 'textParser', 'rawParser', 'urlencodedParser']);
 const MAX_SEARCH_ENCODED_BYTES = MAX_SEARCH_BODY_BYTES * 2;
+const SEARCH_PATH_END = /\/\.well-known\/search\/?$/;
+// Marks a handle that is ours (already a capture, or the facade itself): never wrapped again.
+const SEARCH_CAPTURE = Symbol('ovSearchBodyCapture');
+
+/** The middleware stack of an Express 4/5 app or Router, or null. */
+function searchStackOf(target) {
+    if (!target) return null;
+    if (Array.isArray(target.stack)) return target.stack;
+    if (target._router && Array.isArray(target._router.stack)) return target._router.stack;
+    try { const router = target.router; if (router && Array.isArray(router.stack)) return router.stack; } catch { /* Express 4: app.router throws */ }
+    return null;
+}
+
+/** How many readers the request stream has: data/readable listeners and pipes. */
+const searchStreamTaps = (req) => req.listenerCount('data') + req.listenerCount('readable')
+    + ((req._readableState && Array.isArray(req._readableState.pipes)) ? req._readableState.pipes.length : 0);
 
 /**
- * Wrap body-parser layers mounted before the agent layer so QUERY requests still expose their decoded raw byte
- * count (Express strips outer JSON whitespace and chunked/gzip framing hides the decoded length). The original parser
- * runs first; only when it is reading the body asynchronously do we observe the same stream in parallel. A parser that
- * skips this content type synchronously never touches the stream, leaving it for the next parser or the facade.
+ * Wrap the middleware in a stack (and the routers nested in it) so a QUERY to the search path keeps its decoded byte
+ * count whichever reader consumes the body first: express.json/text/raw/urlencoded, a bound or renamed parser, or a
+ * parser called from inside another middleware. A reader is recognised by what it does, not by its name: it starts
+ * reading the stream (a data/readable listener, a pipe, or flowing mode) before it returns. Only then are the same
+ * bytes counted alongside it and its next() held until the body has ended; a middleware that does not read is left
+ * exactly as it was. Error handlers (four arguments) and route handlers are never wrapped.
  */
-function wrapSearchBodyParsers(app) {
-    const stack = app && app._router && Array.isArray(app._router.stack) ? app._router.stack : null;
-    if (!stack) return;
-    const seen = new Set();
-    const walk = (layers) => {
-        if (!Array.isArray(layers) || seen.has(layers)) return;
-        seen.add(layers);
-        for (const layer of layers) {
-            const original = layer && layer.handle;
-            if (typeof original !== 'function' || original._ovSearchBodyCapture) continue;
-            if (layer.route) continue;
-            if (Array.isArray(original.stack)) { walk(original.stack); continue; }
-            if (!SEARCH_BODY_PARSERS.has(original.name || '')) continue;
-            const wrapped = function searchBodyCapture(req, res, next) {
-                if (!req || req.method !== 'QUERY') return original.call(this, req, res, next);
-                let pathname = '';
-                try { pathname = new URL(req.url, 'http://agent.invalid').pathname; } catch { /* not our path */ }
-                if (pathname !== '/.well-known/search' || req[SEARCH_RAW_BYTES] !== undefined) return original.call(this, req, res, next);
-                const chunks = [];
-                let rawBytes = 0;
-                let overflow = false;
-                let ended = false;
-                let parserCalled = false;
-                let parserError;
-                let asyncParser = false;
-                let finished = false;
-                let forwarded = false;
-                const cleanup = () => {
-                    req.removeListener('data', onData);
-                    req.removeListener('end', onEnd);
-                    req.removeListener('error', onError);
-                };
-                const forward = (err) => {
-                    if (forwarded) return;
-                    forwarded = true;
-                    finished = true;
-                    cleanup();
-                    if (err !== undefined && err !== null) return next(err);
-                    return next();
-                };
-                const deliver = () => {
-                    if (finished || forwarded || !parserCalled) return;
-                    if (parserError !== undefined && parserError !== null) return forward(parserError);
-                    if (!ended) return;
-                    if (overflow) req[SEARCH_RAW_BYTES] = MAX_SEARCH_BODY_BYTES + 1;
-                    else req[SEARCH_RAW_BYTES] = decodedSearchBodyBytes(Buffer.concat(chunks), req.headers && req.headers['content-encoding']);
-                    return forward();
-                };
-                const onData = (chunk) => {
-                    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
-                    rawBytes += buf.length;
-                    if (rawBytes > MAX_SEARCH_ENCODED_BYTES) { overflow = true; chunks.length = 0; return; }
-                    if (!overflow) chunks.push(buf);
-                };
-                const onEnd = () => { ended = true; deliver(); };
-                const onError = () => { ended = true; deliver(); };
-                const parserNext = (err) => {
-                    if (parserCalled) return;
-                    parserCalled = true;
-                    parserError = err;
-                    if (asyncParser) deliver();
-                };
-                let ret;
-                try { ret = original.call(this, req, res, parserNext); }
-                catch (err) {
-                    if (parserCalled && parserError !== undefined && parserError !== null) {
-                        if (!forwarded) return forward(parserError);
-                        return;
-                    }
-                    parserCalled = true; parserError = err;
-                    return forward(err);
-                }
-                if (parserCalled) {
-                    // Synchronous next: the parser skipped this content type or refused it before reading. The stream
-                    // was never touched; forward success/error unchanged.
-                    if (forwarded) return;
-                    forwarded = true;
-                    finished = true;
-                    if (parserError !== undefined && parserError !== null) return next(parserError);
-                    return next();
-                }
-                asyncParser = true;
-                if (req.readableEnded) {
-                    ended = true;
-                    return ret;
-                }
-                req.on('data', onData);
-                req.once('end', onEnd);
-                req.once('error', onError);
-                return ret;
+function wrapSearchBodyParsers(stack, seen = new Set()) {
+    if (!Array.isArray(stack) || seen.has(stack)) return;
+    seen.add(stack);
+    for (const layer of stack) {
+        const original = layer && layer.handle;
+        if (typeof original !== 'function' || original[SEARCH_CAPTURE] || layer.route) continue;
+        if (Array.isArray(original.stack)) { wrapSearchBodyParsers(original.stack, seen); continue; }
+        if (original.length > 3) continue;
+        const wrapped = function searchBodyCapture(req, res, next) {
+            if (!req || req.method !== 'QUERY' || req[SEARCH_RAW_BYTES] !== undefined || typeof req.listenerCount !== 'function') {
+                return original.call(this, req, res, next);
+            }
+            let pathname = '';
+            try { pathname = new URL(req.originalUrl || req.url, 'http://agent.invalid').pathname; } catch { /* not our path */ }
+            if (!SEARCH_PATH_END.test(pathname)) return original.call(this, req, res, next);
+            const tapsBefore = searchStreamTaps(req);
+            const flowingBefore = req.readableFlowing;
+            const endedBefore = req.readableEnded;
+            const chunks = [];
+            let rawBytes = 0;
+            let overflow = false;
+            let ended = false;
+            let reading = false;
+            let passThrough = false;
+            let parserCalled = false;
+            let parserError;
+            let forwarded = false;
+            const cleanup = () => {
+                req.removeListener('data', onData);
+                req.removeListener('end', onEnd);
+                req.removeListener('error', onError);
             };
-            wrapped._ovSearchBodyCapture = true;
-            layer.handle = wrapped;
+            const forward = (err) => {
+                if (forwarded) return;
+                forwarded = true;
+                cleanup();
+                if (err !== undefined && err !== null) return next(err);
+                return next();
+            };
+            const deliver = () => {
+                if (forwarded || !parserCalled) return;
+                if (parserError !== undefined && parserError !== null) return forward(parserError);
+                if (!ended) return;
+                req[SEARCH_RAW_BYTES] = overflow ? MAX_SEARCH_BODY_BYTES + 1
+                    : decodedSearchBodyBytes(Buffer.concat(chunks), req.headers && req.headers['content-encoding']);
+                return forward();
+            };
+            const onData = (chunk) => {
+                const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+                rawBytes += buf.length;
+                if (rawBytes > MAX_SEARCH_ENCODED_BYTES) { overflow = true; chunks.length = 0; return; }
+                if (!overflow) chunks.push(buf);
+            };
+            const onEnd = () => { ended = true; deliver(); };
+            const onError = () => { ended = true; deliver(); };
+            const parserNext = (err) => {
+                if (parserCalled) return;
+                parserCalled = true;
+                parserError = err;
+                // Not a reader, or it answered before reading: its next() passes straight on.
+                if (passThrough) return forward(err);
+                if (reading) deliver();
+            };
+            let ret;
+            try { ret = original.call(this, req, res, parserNext); }
+            catch (err) {
+                cleanup();
+                throw err;
+            }
+            if (parserCalled) return forward(parserError);
+            reading = !endedBefore && !req.readableEnded
+                && (searchStreamTaps(req) > tapsBefore || (flowingBefore !== true && req.readableFlowing === true));
+            if (!reading) { passThrough = true; return ret; }
+            req.on('data', onData);
+            req.once('end', onEnd);
+            req.once('error', onError);
+            return ret;
+        };
+        wrapped[SEARCH_CAPTURE] = true;
+        layer.handle = wrapped;
+    }
+}
+
+/**
+ * Does the host's own app answer this path and method with a route of its own (a literal path, in this stack or a
+ * router nested in it)? Then the route is the host's: the facade steps aside for GET, HEAD and QUERY alike. A wildcard
+ * or parameter route (an SPA fallback, `/.well-known/:file`) is not a claim on the search path.
+ */
+function searchRouteOwned(stack, path, method, skip = null, seen = new Map()) {
+    if (!Array.isArray(stack)) return false;
+    const want = String(path).replace(/\/+$/, '').toLowerCase() || '/';
+    const paths = seen.get(stack) || new Set();
+    if (paths.has(want)) return false;
+    paths.add(want);
+    seen.set(stack, paths);
+    for (const layer of stack) {
+        if (!layer || layer.handle === skip) continue;
+        const route = layer.route;
+        if (route) {
+            const literal = [].concat(route.path).filter((p) => typeof p === 'string')
+                .some((p) => (p.replace(/\/+$/, '').toLowerCase() || '/') === want);
+            if (!literal) continue;
+            const handles = typeof route._handles_method === 'function' ? route._handles_method(method)
+                : typeof route._handlesMethod === 'function' ? route._handlesMethod(method) : false;
+            if (handles) return true;
+            continue;
         }
-    };
-    walk(stack);
+        const inner = layer.handle && Array.isArray(layer.handle.stack) ? layer.handle.stack : null;
+        if (!inner || typeof layer.match !== 'function') continue;
+        let matched = false;
+        try { matched = layer.match(want); } catch { matched = false; }
+        if (!matched) continue;
+        const prefix = typeof layer.path === 'string' ? layer.path.replace(/\/+$/, '') : '';
+        let rest = want.slice(prefix.length) || '/';
+        if (!rest.startsWith('/')) rest = '/' + rest;
+        if (searchRouteOwned(inner, rest, method, skip, seen)) return true;
+    }
+    return false;
 }
 
 async function readSearchRequest(req, url) {
@@ -581,6 +636,13 @@ async function readSearchRequest(req, url) {
             if (Array.isArray(req.body)) throw searchHttpError(400, 'QUERY JSON body must be an object');
             const keys = Object.keys(req.body);
             if (keys.length || req._body) {
+                // A parser before this layer turned the body into an object, so its own bytes are gone. Its size is
+                // known only from the capture above, or exactly from a Content-Length without Content-Encoding (or
+                // when there was no body at all). Anything else (chunked or compressed, read by a parser this layer
+                // never saw) cannot be held to 64 KiB, so it is refused rather than trusted.
+                const framed = req.headers && (req.headers['transfer-encoding'] != null || (declaredLength != null && String(declaredLength).trim() !== '' && String(declaredLength).trim() !== '0'));
+                const exact = !hasEncoding && declaredLength != null && String(declaredLength).trim() !== '';
+                if (typeof captured !== 'number' && framed && !exact) throw searchHttpError(411, 'search query body length cannot be checked');
                 let size = 0;
                 try { size = Buffer.byteLength(JSON.stringify(req.body), 'utf8'); } catch { size = 0; }
                 if (size > MAX_SEARCH_BODY_BYTES) throw searchHttpError(413, 'search query body is too large');
@@ -627,12 +689,36 @@ async function readSearchRequest(req, url) {
     };
 }
 
+/** The subject the host's own auth middleware verified (as agent-limits reads it), or null: a header is only a claim. */
+function searchVerifiedSubject(req) {
+    const subject = (req.viewer && req.viewer.subject) || (req.actor && (req.actor.subject || req.actor.sub));
+    return subject ? String(subject) : null;
+}
+
+/**
+ * The person's own Network access token to pass on to Search, which verifies it (Bearer or the `ov_token` session
+ * cookie, the two ways Search itself accepts a person). Nothing else from the caller's cookies is ever passed on.
+ */
+function searchPersonAuthorization(req) {
+    const h = req.headers || {};
+    if (h.authorization) return String(h.authorization);
+    for (const part of String(h.cookie || '').split(';')) {
+        const at = part.indexOf('=');
+        if (at < 0 || part.slice(0, at).trim() !== 'ov_token') continue;
+        let value = part.slice(at + 1).trim();
+        try { value = decodeURIComponent(value); } catch { /* the raw value */ }
+        if (value && !/[\s\r\n]/.test(value)) return `Bearer ${value}`;
+    }
+    return null;
+}
+
 function createSearchLimiter({ now = () => Date.now() } = {}) {
     const hits = new Map();
     const MINUTE = 60 * 1000, HOUR = 60 * MINUTE;
     return function check(req) {
-        const auth = req.headers && req.headers.authorization ? String(req.headers.authorization) : '';
-        if (auth) return null;
+        // Only an identity the host verified leaves the anonymous budget; an Authorization or Cookie header
+        // alone is a claim anyone can send, so it is metered like any other anonymous caller.
+        if (searchVerifiedSubject(req)) return null;
         const key = req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
         const t = now();
         const min = Math.floor(t / MINUTE), hr = Math.floor(t / HOUR);
@@ -679,8 +765,9 @@ async function upstreamSearchRetryAfter(upstream) {
 /**
  * Per-site Search for agents: GET|QUERY /.well-known/search?q= delegates to OpenVibe.Search's fabric (/api/v1/query)
  * scoped to this site unless the mount opts into cross-site search. Responds with Markdown passages only, each a
- * source's canonical URL (or Markdown twin when known) and score; anonymous callers get only what the fabric returns
- * anonymously (signed-in Authorization is forwarded so the fabric keeps the caller's rules). Answers are never publicly
+ * source's canonical URL (or the Markdown twin the result names) and score; anonymous callers get only what the fabric
+ * returns anonymously (the person's own token, Bearer or the ov_token session cookie, is forwarded so the fabric verifies
+ * it and keeps that person's rules; until the host has verified an identity the anonymous rate budget applies). Answers are never publicly
  * cached (Search's no-store deletion policy); anonymous GET has a body-derived validator, while HEAD is answered locally
  * as metadata without calling Search or inventing an ETag. Preserves upstream auth/throttling statuses and Retry-After,
  * forwards the caller address so Search keeps per-caller budgets, answers 503 + Retry-After when the fabric is
@@ -717,6 +804,7 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
     try { parsed = await readSearchRequest(req, url); }
     catch (err) {
         if (err && err.status === 413) return markdown(413, '# Search request too large\n\nA QUERY body is at most 64 KB of plain text or JSON.\n');
+        if (err && err.status === 411) return markdown(411, '# Search request length unknown\n\nThe QUERY body was read before search could check its size. Send it with a Content-Length and no Content-Encoding.\n');
         if (err && err.status === 400) return markdown(400, '# Search request refused\n\nThe query body must be plain text or a JSON object.\n');
         throw err;
     }
@@ -743,7 +831,10 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
     if (site) searchUrl.searchParams.set('site', site);
     const fetchImpl = (cfg && cfg.fetchImpl) || globalThis.fetch;
     const outHeaders = { Accept: 'application/json' };
-    if (auth) outHeaders.Authorization = auth;
+    // The caller's own person token (Bearer, or the ov_token session cookie a cookie-signed-in visitor carries) goes on
+    // to Search, which verifies it and applies that person's rules; without one the request is anonymous upstream.
+    const personAuth = searchPersonAuthorization(req);
+    if (personAuth) outHeaders.Authorization = personAuth;
     const ip = req.ip || (req.socket && req.socket.remoteAddress);
     if (ip) outHeaders['X-Forwarded-For'] = String(ip);
     let upstream;
@@ -772,7 +863,7 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
     if (!answer || !Array.isArray(answer.results)) return markdown(503, '# Search is unavailable\n\nThe site index answered unexpectedly.\n', { retryAfter: 30 });
     let results = answer.results.filter((r) => r && typeof r === 'object' && typeof r.url === 'string' && r.url);
     if (site) results = results.filter((r) => searchHostMatches(resultHost(r), site));
-    return markdown(200, searchMarkdown(q, results.slice(0, limit), answer, { scopes, signedIn: credential }));
+    return markdown(200, searchMarkdown(q, results.slice(0, limit), answer, { scopes }));
 }
 
 /**
@@ -780,7 +871,8 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
  * snapshot renderer as HTML and must never return personalised content. A path render does not know gets its twin from the page
  * itself (publicPage above); `auto: false` turns that off. Without `render`, what the site answers itself comes first (answersItself).
  * `search` configures the per-site /.well-known/search facade (defaults to SEARCH_INTERNAL_URL/OV_SEARCH_INTERNAL_URL, scoped to
- * this site's host; pass { crossSite: true } for Network/Search hosts or false to turn the route off).
+ * this site's host; pass { crossSite: true } for Network/Search hosts or false to turn the route off). A site's own route for
+ * /.well-known/search (a literal path, before or after this mount) keeps the methods it declares; the facade answers the rest.
  */
 function mount(app, { descriptor = {}, render, auto = true, search = null, classifyTwin } = {}) {
     const manifest = agentManifest(descriptor, search === false ? { search: false } : {});
@@ -822,16 +914,36 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         return tagged(req, res, 'md', body);
     };
     if (search !== false) {
-        wrapSearchBodyParsers(app);
         const searchCfg = search && typeof search === 'object' ? search : {};
-        app.use((req, res, next) => {
+        // Body parsers can sit in this stack, in a router nested in it, or in the app this router is mounted on
+        // (which is only known once a request comes through): each stack is walked again whenever it has grown.
+        const walked = new WeakMap();
+        const capture = (stack) => {
+            if (!stack || walked.get(stack) === stack.length) return;
+            walked.set(stack, stack.length);
+            wrapSearchBodyParsers(stack);
+        };
+        capture(searchStackOf(app));
+        const facade = (req, res, next) => {
+            capture(searchStackOf(app));
+            for (let at = req.app, hops = 0; at && hops < 8; at = at.parent, hops += 1) capture(searchStackOf(at));
             if (!['GET', 'HEAD', 'QUERY'].includes(req.method)) return next();
             let url;
             try { url = new URL(req.url, 'https://agent.invalid'); } catch { return next(); }
             if (url.pathname !== '/.well-known/search') return next();
             if (typeof search === 'function') return Promise.resolve(search(req, res, url, next)).catch(next);
+            // The host's own /.well-known/search route (here or on the app above) owns the path for this method.
+            if (searchRouteOwned(searchStackOf(app), url.pathname, req.method, facade)) return next();
+            const top = req.app && !req.app.parent ? searchStackOf(req.app) : null;
+            if (top && top !== searchStackOf(app)) {
+                let full = url.pathname;
+                try { full = new URL(req.originalUrl || req.url, 'https://agent.invalid').pathname; } catch { /* the local path */ }
+                if (searchRouteOwned(top, full, req.method, facade)) return next();
+            }
             return handleSearch(req, res, url, { manifest, descriptor, cfg: searchCfg, base: searchCfg.url || searchCfg.searchUrl, limiter: searchLimiter }).catch(next);
-        });
+        };
+        facade[SEARCH_CAPTURE] = true;
+        app.use(facade);
     }
     app.use((req, res, next) => {
         const read = isRead(req.method);

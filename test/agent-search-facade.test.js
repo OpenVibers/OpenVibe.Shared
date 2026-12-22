@@ -4,7 +4,9 @@
 // scoped to its own host. Anonymous GET answers keep a body-derived ETag; HEAD is local metadata for every caller
 // with no upstream call and no invented validator; QUERY strictly honours the declared media type and 64 KiB UTF-8
 // boundary; empty/skipped explanations and private hits stay distinct; auth/throttling statuses and Retry-After
-// (including HTTP-dates and zero) are preserved.
+// (including HTTP-dates and zero) are preserved. A host's own /.well-known/search route keeps its methods; the 64 KiB
+// boundary holds whichever parser reads the body; the person's own token (Bearer or ov_token) is what goes upstream;
+// a twin is used only when the result names it; and only a verified identity leaves the anonymous rate budget.
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const zlib = require('node:zlib');
@@ -16,7 +18,7 @@ assert.equal(agent.agentManifest(descriptor).search, 'https://openvibe.blog/.wel
 
 const defaultAnswer = {
     results: [
-        { title: 'Solar guide', url: 'https://openvibe.blog/p/solar', snippet: 'Make solar work at home.', score: 0.95, site: 'openvibe.blog' },
+        { title: 'Solar guide', url: 'https://openvibe.blog/p/solar', markdown_url: 'https://openvibe.blog/p/solar.md', snippet: 'Make solar work at home.', score: 0.95, site: 'openvibe.blog' },
         { title: 'Other site', url: 'https://elsewhere.example/x', snippet: 'Not this host.', score: 0.5, site: 'elsewhere.example' },
     ],
 };
@@ -74,11 +76,12 @@ const queryHttp = (base, path, body, headers = {}, chunks = null) => new Promise
     else req.end(body);
 });
 
-const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = false } = {}) => new Promise((resolve, reject) => {
+const ENCODERS = { gzip: zlib.gzipSync, deflate: zlib.deflateSync, br: zlib.brotliCompressSync };
+const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = false, encoding = gzip ? 'gzip' : null } = {}) => new Promise((resolve, reject) => {
     const u = new URL(path, base);
     let payload = Buffer.isBuffer(body) ? body : Buffer.from(String(body), 'utf8');
     const hs = { 'content-type': 'text/plain', ...headers };
-    if (gzip) { payload = zlib.gzipSync(payload); hs['content-encoding'] = 'gzip'; }
+    if (encoding) { payload = ENCODERS[encoding](payload); hs['content-encoding'] = encoding; }
     if (chunked) hs['transfer-encoding'] = 'chunked';
     else hs['content-length'] = String(payload.length);
     const req = http.request({ host: '127.0.0.1', port: u.port, path: u.pathname + u.search, method: 'QUERY', headers: hs }, (res) => {
@@ -396,22 +399,22 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
         // Result headings preserve canonical URLs when no twin is known, omit unknown scores, and distinguish unindexed scopes.
         const md = agent.searchMarkdown('q', [
             { title: 'External', url: 'https://example.com/page', snippet: 'Outside.', score: null },
-            { title: 'Wiki', url: 'https://openvibe.wiki/p/x', snippet: 'Inside.', score: 0.5 },
+            { title: 'Wiki', url: 'https://openvibe.wiki/p/x', markdown_url: 'https://openvibe.wiki/p/x.md', snippet: 'Inside.', score: 0.5 },
             { title: 'Pic', url: 'https://openvibe.pics/i/cat', snippet: 'A picture.' },
         ]);
         assert.ok(md.includes('## https://example.com/page\n') && !md.includes('example.com/page.md'), 'external canonical URL kept');
-        assert.ok(md.includes('## https://openvibe.wiki/p/x.md (score: 0.50)'), 'known OpenVibe twin keeps .md');
+        assert.ok(md.includes('## https://openvibe.wiki/p/x.md (score: 0.50)'), 'a twin the result names is used');
         assert.ok(md.includes('## https://openvibe.pics/i/cat\n'), 'Pics picture keeps canonical URL (no 404 twin)');
         assert.ok(!md.includes('score: 0.00'), 'missing score is not fabricated');
 
         // Private/authorized hits and private-looking paths keep canonical URLs; public hits still twin.
         const publicMarkers = agent.searchMarkdown('q', [
-            { title: 'Public vis', url: 'https://openvibe.wiki/p/public-vis', snippet: 'ok', visibility: 'public' },
-            { title: 'Public network', url: 'https://openvibe.blog/p/public-network', snippet: 'ok', scope: 'network', visibility: 'public' },
-            { title: 'Public vertical', url: 'https://openvibe.video/v/public-vod', snippet: 'ok', scope: 'video', kind: 'document', public: true },
-            { title: 'Public flag', url: 'https://openvibe.news/p/public-flag', snippet: 'ok', owner: 'news', type: 'article', id: 'n1', isPublic: true },
-            { title: 'Public indexable', url: 'https://openvibe.wiki/p/public-index', snippet: 'ok', scope: 'network', indexable: true },
-            { title: 'Pics legal', url: 'https://openvibe.pics/terms', snippet: 'ok' },
+            { title: 'Public vis', url: 'https://openvibe.wiki/p/public-vis', markdown_url: 'https://openvibe.wiki/p/public-vis.md', snippet: 'ok', visibility: 'public' },
+            { title: 'Public network', url: 'https://openvibe.blog/p/public-network', markdown_url: 'https://openvibe.blog/p/public-network.md', snippet: 'ok', scope: 'network', visibility: 'public' },
+            { title: 'Public vertical', url: 'https://openvibe.video/v/public-vod', markdown_url: 'https://openvibe.video/v/public-vod.md', snippet: 'ok', scope: 'video', kind: 'document', public: true },
+            { title: 'Public flag', url: 'https://openvibe.news/p/public-flag', markdown_url: 'https://openvibe.news/p/public-flag.md', snippet: 'ok', owner: 'news', type: 'article', id: 'n1', isPublic: true },
+            { title: 'Public indexable', url: 'https://openvibe.wiki/p/public-index', markdown_url: 'https://openvibe.wiki/p/public-index.md', snippet: 'ok', scope: 'network', indexable: true },
+            { title: 'Pics legal', url: 'https://openvibe.pics/terms', markdown_url: 'https://openvibe.pics/terms.md', snippet: 'ok' },
         ]);
         assert.ok(publicMarkers.includes('## https://openvibe.wiki/p/public-vis.md\n'));
         assert.ok(publicMarkers.includes('## https://openvibe.blog/p/public-network.md\n'));
@@ -479,14 +482,14 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
             { scope: 'mine', step: 'index', ok: false, count: 0, skipped: 'needs a signed-in person' },
         ] } });
         assert.match(mixedEmpty, /No public passages matched this query\./);
-        assert.match(mixedEmpty, /mine: needs a signed-in person/);
+        assert.match(mixedEmpty, /> Skipped: mine \(needs a signed-in person\)\./);
         assert.match(mixedEmpty, /sign-in|sign in/i);
         const partial = agent.searchMarkdown('q', [{ title: 'Hit', url: 'https://openvibe.blog/p/hit', snippet: 'Body.', score: 0.8 }], { results: [], route: { explain: [
             { scope: 'network', step: 'index', ok: true, count: 1 },
             { scope: 'images', step: 'index', ok: false, count: 0, skipped: 'not indexed yet' },
             { scope: 'mine', step: 'index', ok: false, count: 0, skipped: 'needs a signed-in person' },
         ] } });
-        assert.match(partial, /> Note: images: not indexed yet; mine: needs a signed-in person\./);
+        assert.match(partial, /> Skipped: images \(not indexed yet\); mine \(needs a signed-in person\)\./);
         assert.match(partial, /\*\*Hit\*\*/);
         const failedEmpty = agent.searchMarkdown('q', [], { results: [], route: { explain: [{ scope: 'web', step: 'exchange', ok: false, count: 0, error: 'AI answered 500' }] } });
         assert.match(failedEmpty, /AI answered 500/);
@@ -495,7 +498,7 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
             { scope: 'network', step: 'index', ok: true, count: 1 },
             { scope: 'web', step: 'exchange', ok: false, count: 0 },
         ] } });
-        assert.match(failedPartial, /> Note: web: failed\./);
+        assert.match(failedPartial, /> Failed: web\./);
 
         // HTTP: explanations through the facade, Retry-After dates/zero/body fallback, private hit canonical URL.
         resetUpstream();
@@ -531,9 +534,10 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
             assert.ok(!httpSignedInNetworkMine.includes('only public, published pages are searchable'));
             setAnswer({ results: [], route: { explain: [{ scope: 'network', step: 'index', ok: true, count: 0 }] } });
             const httpSignedInNetworkMineOmitted = await (await fetch(`${feature.base}/.well-known/search?q=none&scopes=network,mine`, { headers: { authorization: 'Bearer person-token' } })).text();
-            assert.match(httpSignedInNetworkMineOmitted, /the searched scopes \(network, mine\) matched nothing/i, 'requested scopes fill in a missing explain row');
-            assert.ok(!httpSignedInNetworkMineOmitted.includes('No public passages matched this query.'));
-            assert.ok(!httpSignedInNetworkMineOmitted.includes('only public, published pages are searchable'));
+            // Search reported network only: mine is never claimed as searched, whatever the caller sent.
+            assert.doesNotMatch(httpSignedInNetworkMineOmitted, /searched scopes \(network, mine\)|mine matched nothing/i, 'an unreported scope is not claimed as searched');
+            assert.match(httpSignedInNetworkMineOmitted, /No public passages matched this query\./);
+            assert.match(httpSignedInNetworkMineOmitted, /> Not reported by Search: mine\./);
 
             setAnswer({
                 results: [
@@ -553,7 +557,7 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
 
             setAnswer({
                 results: [
-                    { title: 'Public hit', url: 'https://openvibe.blog/p/hit', snippet: 'Public body.', score: 0.8, site: 'openvibe.blog' },
+                    { title: 'Public hit', url: 'https://openvibe.blog/p/hit', markdown_url: 'https://openvibe.blog/p/hit.md', snippet: 'Public body.', score: 0.8, site: 'openvibe.blog' },
                     { title: 'Private hit', url: 'https://openvibe.blog/p/private', snippet: 'Private body.', score: 0.9, site: 'openvibe.blog', scope: 'mine', visibility: 'private' },
                 ],
                 route: { explain: [
@@ -566,7 +570,8 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
             assert.equal(httpPartialRes.status, 200);
             const httpPartial = await httpPartialRes.text();
             assert.match(httpPartial, /Public hit/);
-            assert.match(httpPartial, /> Note: images: not indexed yet; web: AI answered 500\./);
+            assert.match(httpPartial, /> Skipped: images \(not indexed yet\)\./);
+            assert.match(httpPartial, /> Failed: web \(AI answered 500\)\./);
             assert.ok(httpPartial.includes('## https://openvibe.blog/p/hit.md'), 'public hit still gets its twin');
             assert.match(httpPartial, /## https:\/\/openvibe\.blog\/p\/private(?: \(score: 0\.90\))?\n/, 'private hit keeps its canonical URL');
             assert.ok(!httpPartial.includes('p/private.md'), 'private hit never gets a .md twin');
@@ -617,6 +622,194 @@ const queryRaw = (base, path, body, { headers = {}, chunked = false, gzip = fals
             assert.equal(netHead.headers.get('etag'), null);
             assert.equal(calls.length, 0, 'cross-site HEAD with web fallback never calls Search');
         } finally { await stopApp(net.server); }
+
+        // Review of a9717557, point 1: a route the host declared for /.well-known/search owns it, for every method it
+        // declares (GET, HEAD, QUERY), here or in a nested router, before or after the agent layer; a wildcard does not.
+        resetUpstream();
+        {
+            const app = express();
+            agent.mount(app, { descriptor, render: () => null, search: { url: 'http://search.test', fetchImpl } });
+            app.query('/.well-known/search', (req, res) => res.json({ owner: 'host', method: req.method }));
+            app.get('*', (_req, res) => res.type('html').send('<main>SPA fallback</main>'));
+            const nestedApp = express();
+            const wellKnown = express.Router();
+            wellKnown.all('/search', (req, res) => res.json({ owner: 'nested', method: req.method }));
+            agent.mount(nestedApp, { descriptor, render: () => null, search: { url: 'http://search.test', fetchImpl } });
+            nestedApp.use('/.well-known', wellKnown);
+            const outer = express();
+            const site = express.Router();
+            agent.mount(site, { descriptor, render: () => null, search: { url: 'http://search.test', fetchImpl } });
+            outer.use('/site', site);
+            outer.get('/site/.well-known/search', (req, res) => res.json({ owner: 'outer', method: req.method }));
+            const owned = await startApp(app);
+            const nested = await startApp(nestedApp);
+            const outerApp = await startApp(outer);
+            try {
+                calls = [];
+                const hostQuery = await queryHttp(owned.base, '/.well-known/search', 'solar');
+                assert.equal(hostQuery.status, 200);
+                assert.match(hostQuery.headers['content-type'], /^application\/json/, 'the host QUERY route answers, not the facade');
+                assert.deepEqual(JSON.parse(hostQuery.text), { owner: 'host', method: 'QUERY' });
+                // The SPA wildcard is not a claim on the path: GET and HEAD are still the facade's.
+                const spaGet = await fetch(`${owned.base}/.well-known/search?q=solar`);
+                assert.match(spaGet.headers.get('content-type'), /^text\/markdown/);
+                assert.equal(calls.length, 1, 'only the facade GET reached Search');
+                calls = [];
+                for (const [method, body] of [['GET', null], ['HEAD', null], ['QUERY', 'solar']]) {
+                    const res = method === 'QUERY' ? await queryHttp(nested.base, '/.well-known/search', body)
+                        : await fetch(`${nested.base}/.well-known/search?q=solar`, { method });
+                    const status = res.status;
+                    const type = method === 'QUERY' ? res.headers['content-type'] : res.headers.get('content-type');
+                    assert.equal(status, 200, method);
+                    assert.match(type, /^application\/json/, `the nested router owns ${method}`);
+                    if (method !== 'HEAD') assert.deepEqual(JSON.parse(method === 'QUERY' ? res.text : await res.text()), { owner: 'nested', method });
+                }
+                const outerGet = await fetch(`${outerApp.base}/site/.well-known/search?q=solar`);
+                assert.deepEqual(await outerGet.json(), { owner: 'outer', method: 'GET' }, 'a route on the app above the mounted router owns GET');
+                const outerQuery = await queryHttp(outerApp.base, '/site/.well-known/search', 'solar');
+                assert.match(outerQuery.headers['content-type'], /^text\/markdown/, 'QUERY, which the host did not declare, stays the facade\'s');
+                assert.equal(calls.length, 1, 'owned requests never call Search');
+            } finally { await stopApp(owned.server); await stopApp(nested.server); await stopApp(outerApp.server); }
+        }
+
+        // Review of a9717557, point 2: 65,536 decoded bytes are accepted and 65,537 refused whichever parser read the
+        // body first: in a Router (direct), in the app above the mounted Router (nested), bound or called from inside
+        // another middleware (wrapped), for identity, chunked, gzip and deflate bodies, and on the raw path with br too.
+        resetUpstream();
+        {
+            const pad = (n) => ' '.repeat(n - Buffer.byteLength('{"q":"x"}')) + '{"q":"x"}';
+            const json = { 'content-type': 'application/json' };
+            const boundary = async (base, path, label, encodings = [null, 'gzip', 'deflate']) => {
+                for (const encoding of encodings) {
+                    for (const chunked of [false, true]) {
+                        const tag = `${label} ${encoding || 'identity'}${chunked ? ' chunked' : ''}`;
+                        const exact = await queryRaw(base, path, pad(65536), { headers: json, encoding, chunked });
+                        assert.equal(exact.status, 200, `${tag}: 65536 decoded bytes accepted`);
+                        const over = await queryRaw(base, path, pad(65537), { headers: json, encoding, chunked });
+                        assert.equal(over.status, 413, `${tag}: 65537 decoded bytes refused`);
+                    }
+                }
+            };
+            const routerApp = express();
+            const direct = express.Router();
+            direct.use(express.json({ limit: '1mb' }));
+            agent.mount(direct, { descriptor, render: () => null, search: { url: 'http://search.test', fetchImpl } });
+            routerApp.use(direct);
+            const parentApp = express();
+            parentApp.use(express.json({ limit: '1mb' }));
+            const child = express.Router();
+            agent.mount(child, { descriptor, render: () => null, search: { url: 'http://search.test', fetchImpl } });
+            parentApp.use('/site', child);
+            const wrappedApp = express();
+            const parser = express.json({ limit: '1mb' });
+            wrappedApp.use((req, res, next) => parser(req, res, next));
+            const boundApp = express();
+            boundApp.use(express.json({ limit: '1mb' }).bind(null));
+            const innerRouter = express.Router();
+            innerRouter.use(express.urlencoded({ extended: false, limit: '1mb' }), express.json({ limit: '1mb' }));
+            const nestedRouterApp = express();
+            nestedRouterApp.use(innerRouter);
+            for (const a of [wrappedApp, boundApp, nestedRouterApp]) agent.mount(a, { descriptor, render: () => null, search: { url: 'http://search.test', fetchImpl } });
+            const rawApp = express();
+            agent.mount(rawApp, { descriptor, render: () => null, search: { url: 'http://search.test', fetchImpl } });
+            const servers = await Promise.all([routerApp, parentApp, wrappedApp, boundApp, nestedRouterApp, rawApp].map(startApp));
+            const [routerS, parentS, wrappedS, boundS, nestedS, rawS] = servers;
+            try {
+                // The first request through a parser this layer could not see yet: an unverifiable size is refused, never trusted.
+                const unseen = await queryRaw(parentS.base, '/site/.well-known/search', pad(65537), { headers: json, chunked: true });
+                assert.notEqual(unseen.status, 200, '65537 chunked bytes read by a not-yet-seen parent parser are refused');
+                await boundary(routerS.base, '/.well-known/search', 'parser in the mounted Router');
+                await boundary(parentS.base, '/site/.well-known/search', 'parser in the app above the Router');
+                await boundary(wrappedS.base, '/.well-known/search', 'parser called from a wrapper');
+                await boundary(boundS.base, '/.well-known/search', 'bound parser');
+                await boundary(nestedS.base, '/.well-known/search', 'parser in a nested router');
+                await boundary(rawS.base, '/.well-known/search', 'raw path', [null, 'gzip', 'deflate', 'br']);
+            } finally { for (const x of servers) await stopApp(x.server); }
+        }
+
+        // Review of a9717557, point 3: a cookie-signed-in caller's own token (ov_token) goes on to Search as Bearer and no
+        // other cookie does; a scope is said to be searched only when Search reports it ran, and empty, skipped, failed
+        // and unreported scopes are told apart.
+        resetUpstream();
+        {
+            const identity = await startApp(makeApp());
+            try {
+                calls = [];
+                await fetch(`${identity.base}/.well-known/search?q=solar`, { headers: { cookie: 'sid=site-session; ov_token=person%2Etoken' } });
+                assert.equal(calls[0].headers.Authorization, 'Bearer person.token', 'the session token is forwarded for Search to verify');
+                assert.equal(calls[0].headers.Cookie, undefined, 'site cookies are never forwarded');
+                answer = { results: [] };
+                calls = [];
+                const siteOnly = await (await fetch(`${identity.base}/.well-known/search?q=mine&scopes=mine`, { headers: { cookie: 'sid=site-session' } })).text();
+                assert.equal(calls[0].headers.Authorization, undefined, 'a cookie without a person token is anonymous upstream');
+                assert.doesNotMatch(siteOnly, /mine matched nothing|searched scopes/i, 'a cookie alone never claims mine was searched');
+                assert.match(siteOnly, /> Not reported by Search: mine\./);
+            } finally { await stopApp(identity.server); }
+            const claimed = agent.searchMarkdown('q', [], { results: [] }, { scopes: ['network', 'mine'], signedIn: true });
+            assert.doesNotMatch(claimed, /mine matched nothing|searched scopes/i, 'a signed-in hint is not evidence that mine ran');
+            const statuses = agent.searchMarkdown('q', [], { results: [], route: { explain: [
+                { scope: 'network', step: 'index', ok: true, count: 0 },
+                { scope: 'images', step: 'index', ok: false, count: 0, skipped: 'not indexed yet' },
+                { scope: 'web', step: 'exchange', ok: false, count: 0, error: 'AI answered 500' },
+            ] } }, { scopes: ['network', 'images', 'web', 'mine'] });
+            assert.match(statuses, /No public passages matched this query\./, 'network ran and was empty');
+            assert.match(statuses, /> Skipped: images \(not indexed yet\)\./);
+            assert.match(statuses, /> Failed: web \(AI answered 500\)\./);
+            assert.match(statuses, /> Not reported by Search: mine\./);
+        }
+
+        // Review of a9717557, point 4: a canonical URL is rewritten only to a twin the result names; downloads, files and
+        // unnamed pages keep their address.
+        {
+            const canonical = [
+                { url: 'https://openvibe.software/downloads/OpenVibe-Setup.exe', visibility: 'public' },
+                { url: 'https://openvibe.software/download/linux', visibility: 'public' },
+                { url: 'https://openvibe.blog/p/no-twin-named' },
+                { url: 'https://openvibe.blog/p/cross-origin', markdown_url: 'https://openvibe.wiki/p/cross-origin.md' },
+                { url: 'https://openvibe.blog/p/not-markdown', markdown_url: 'https://openvibe.blog/p/not-markdown.html' },
+                { url: 'https://example.com/p/external', markdown_url: 'https://example.com/p/external.md' },
+            ];
+            for (const r of canonical) {
+                const rendered = agent.searchMarkdown('q', [{ title: 't', snippet: 's', ...r }]);
+                assert.ok(rendered.includes(`## ${r.url}\n`), `${r.url} keeps its canonical URL`);
+                assert.ok(!rendered.includes('.md\n'), `${r.url} gets no invented twin`);
+            }
+            const named = agent.searchMarkdown('q', [{ title: 't', url: 'https://openvibe.blog/p/named', markdown_url: '/p/named.md' }]);
+            assert.ok(named.includes('## https://openvibe.blog/p/named.md\n'), 'a same-origin twin the result names is used');
+        }
+
+        // Review of a9717557, point 5: the anonymous budget (30 a minute) holds until the host has verified an identity;
+        // a forged Authorization or a bare cookie does not lift it, a verified viewer does.
+        resetUpstream();
+        {
+            const verifiedApp = express();
+            verifiedApp.use((req, _res, next) => { if (req.headers['x-test-viewer']) req.viewer = { subject: 'usr_verified' }; next(); });
+            agent.mount(verifiedApp, { descriptor, render: () => null, search: { url: 'http://search.test', fetchImpl } });
+            const verified = await startApp(verifiedApp);
+            try {
+                // 61 requests: even if a minute boundary falls inside the run, one window holds more than 30.
+                for (const headers of [{ authorization: 'Bearer forged' }, { cookie: 'ov_token=forged' }]) {
+                    const limited = await startApp(makeApp());
+                    try {
+                        let refused = null;
+                        for (let i = 0; i < 61 && !refused; i++) {
+                            const res = await fetch(`${limited.base}/.well-known/search?q=solar`, { headers });
+                            await res.text();
+                            if (res.status === 429) refused = res;
+                        }
+                        assert.ok(refused, `${Object.keys(headers)[0]} alone does not lift the anonymous budget`);
+                        assert.ok(Number(refused.headers.get('retry-after')) > 0);
+                    } finally { await stopApp(limited.server); }
+                }
+                let ok = 0;
+                for (let i = 0; i < 31; i++) {
+                    const res = await fetch(`${verified.base}/.well-known/search?q=solar`, { headers: { 'x-test-viewer': '1' } });
+                    if (res.status === 200) ok += 1;
+                    await res.text();
+                }
+                assert.equal(ok, 31, 'a host-verified viewer is not held to the anonymous budget');
+            } finally { await stopApp(verified.server); }
+        }
 
         console.log('agent-search-facade: GET/QUERY Markdown passages, strict QUERY bodies, local nonbillable HEAD, canonical/private results, scope explanations, Retry-After dates/zero and cross-site defaults pass');
     } finally {
