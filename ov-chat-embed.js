@@ -16,13 +16,20 @@
        onSignin: () => {},        Chat's "Sign in" pressed (the page signs the person in, then handle.sendToken())
        onFallback: (why) => {},   the frame cannot work here (no answer, or this browser keeps no sign-in in a frame)
        onReady: () => {},         Chat's own page is up
-   }) → { frame, wrap, open(path), sendToken(), sendLook(), destroy() }
+       opener: button,            the control that opened the chat (else whatever had focus outside the box at mount)
+       onEscape: () => {},        Escape in the chat with nothing of Chat's own to close: focus is back on the opener
+   }) → { frame, wrap, open(path), focus(), restore(), sendToken(), sendLook(), destroy() }
 
    What it does, the same way everywhere: the frame with no box of its own; the mark while it opens; the token to Chat's
    origin only and only to that frame (Chat keeps it as a Partitioned cookie) when each Chat page says hello, renewed every
    half hour; this page's look (its theme's colours, light or dark, blend, shell) before the token and again when the
    theme changes; the frame shown once Chat's own page (not its sign-in step) is up; onFallback after 12 s of silence or
-   when the browser kept no sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js. */
+   when the browser kept no sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js.
+   Focus (12-21, plan W3-CHAT-03: "return to the originating trigger on Escape … do not strand focus behind player or
+   iframe"): while the frame is not shown it is inert, so Tab and a screen reader never enter an invisible page; focus()
+   before it shows waits on the "Opening chat" words and enters the chat once it is up, unless the person moved on;
+   Chat's { type: 'ov-chat-escape' }, Escape on the words, and destroy() or the fallback while focus is in the chat all
+   put focus back on the opener (when it is still in the page). */
 (function (root) {
     'use strict';
     const CSS_REV = { 'ov-chat-embed.css': '683a611972a7' };
@@ -69,18 +76,34 @@
         styles();
         const wrap = doc.createElement('div'); wrap.className = 'ov-chat-embed';
         const frame = doc.createElement('iframe');
+        const active = doc.activeElement;
+        const opener = o.opener || (active && active !== doc.body && active !== doc.documentElement && !box.contains(active) ? active : null);
+        const hide = (on) => { if (on) frame.setAttribute('inert', ''); else frame.removeAttribute('inert'); };
+        hide(true);
         frame.title = o.title || 'OpenVibe.Chat';
         frame.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
         frame.referrerPolicy = 'origin';
         const src = (path) => `${origin}/embed/app?path=${encodeURIComponent(/^\/(?!\/)/.test(String(path || '')) ? path : '/')}`;
         frame.src = src(o.path);
-        const wait = doc.createElement('p'); wait.className = 'ov-chat-embed-wait'; wait.setAttribute('role', 'status');
+        const wait = doc.createElement('p'); wait.className = 'ov-chat-embed-wait'; wait.setAttribute('role', 'status'); wait.tabIndex = -1;
         const mark = doc.createElement('span'); mark.className = 'ov-mark'; mark.setAttribute('data-state', 'busy'); mark.setAttribute('data-size', '44'); mark.setAttribute('aria-hidden', 'true');
         const words = doc.createElement('span'); words.textContent = o.wait;
         wait.append(mark, words);
         wrap.append(frame, wait);
         box.appendChild(wrap);
-        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0 };
+        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0, want: false };
+        const inside = () => { const a = doc.activeElement; return !!a && (a === frame || wrap.contains(a)); };
+        const restore = () => {
+            if (!opener || !opener.isConnected || opener.disabled || typeof opener.focus !== 'function') return false;
+            try { opener.focus({ preventScroll: true }); } catch { return false; }
+            return doc.activeElement === opener;
+        };
+        const escape = () => {
+            st.want = false;
+            restore();
+            if (typeof o.onEscape === 'function') { try { o.onEscape(); } catch { /* the page's own */ } }
+        };
+        wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target === wait) { e.preventDefault(); escape(); } });
         const tokenNow = async () => { try { return typeof o.token === 'function' ? ((await o.token()) || null) : null; } catch { return null; } };
         const post = (msg, target) => { const w = target || frame.contentWindow; if (w) { try { w.postMessage(msg, origin); } catch { /* the frame went away */ } } };
         const sendLook = (target) => post(look(o), target);
@@ -99,8 +122,14 @@
                 sendToken(e.source);
                 if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && !wrap.classList.contains('is-ready')) {
                     wrap.classList.add('is-ready');
+                    hide(false);
+                    // Asked for focus while it opened, and still waiting on the words (not moved on): into the chat.
+                    if (st.want && (doc.activeElement === wait || doc.activeElement === doc.body)) frame.focus();
+                    st.want = false;
                     if (typeof o.onReady === 'function') { try { o.onReady(); } catch { /* */ } }
                 }
+            } else if (e.data.type === 'ov-chat-escape') {
+                escape();
             } else if (e.data.type === 'ov-chat-signin') {
                 if (typeof o.onSignin === 'function') { try { o.onSignin(); } catch { /* */ } }
             } else if (e.data.type === 'ov-chat-ready') {
@@ -117,14 +146,30 @@
         }
         const api = {
             frame, wrap,
-            open(path) { wrap.classList.remove('is-ready'); frame.src = src(path); },
+            open(path) {
+                const had = inside();
+                wrap.classList.remove('is-ready'); hide(true); frame.src = src(path);
+                if (had) api.focus();
+            },
+            /** Focus into the chat: now when it is shown, else on the words while it opens and into it once it is up. */
+            focus() {
+                if (!wrap.isConnected) return;
+                if (wrap.classList.contains('is-ready')) { st.want = false; frame.focus(); return; }
+                st.want = true;
+                try { wait.focus({ preventScroll: true }); } catch { /* */ }
+            },
+            /** Focus back on the control that opened the chat; false when it is gone. */
+            restore: () => restore(),
             sendToken: () => sendToken(),
             sendLook: () => sendLook(),
             destroy() {
+                const had = inside();
+                st.want = false;
                 clearTimeout(st.timer); clearInterval(st.refresh); clearTimeout(st.soon);
                 if (st.mo) st.mo.disconnect();
                 root.removeEventListener('message', onMessage);
                 wrap.remove();
+                if (had) restore();
             },
         };
         return api;
