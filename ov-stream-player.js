@@ -32,6 +32,11 @@
     const failedHere = new Set();   // `${tech} ${url}` that failed in this page
     const DEFAULT_START_TIMEOUT_MS = 15_000;
     const MAX_START_TIMEOUT_MS = 60_000;
+    // WHEP is a one-shot SDP exchange over fetch: cap the answer read, bound ICE gathering and resource DELETE so a
+    // stalled or hostile endpoint cannot hold memory or a request open indefinitely.
+    const WHEP_SDP_MAX_BYTES = 256 * 1024;
+    const WHEP_ICE_GATHER_TIMEOUT_MS = 3_000;
+    const WHEP_DELETE_TIMEOUT_MS = 5_000;
 
     function register(name, tech) {
         if (!/^[a-z][a-z0-9-]{1,23}$/.test(String(name))) throw new Error('ov-stream-player: bad tech name ' + name);
@@ -281,6 +286,247 @@
     }
     register('mp4', videoTech('mp4'));
     register('hls', videoTech('hls'));
+
+    // One-shot WHEP needs the gathered ICE candidates in the local description before its single SDP POST.
+    function waitForIceGathering(pc, signal) {
+        if (!pc || typeof pc.iceGatheringState !== 'string' || pc.iceGatheringState === 'complete'
+            || typeof pc.addEventListener !== 'function') return Promise.resolve();
+        if (signal && signal.aborted) return Promise.resolve();
+        return new Promise((resolve) => {
+            let done = false, timer = null, onState = null;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                if (timer !== null) { clearTimeout(timer); timer = null; }
+                try { if (onState) pc.removeEventListener('icegatheringstatechange', onState); } catch { /* closed */ }
+                if (signal) signal.removeEventListener('abort', finish);
+                resolve();
+            };
+            onState = () => { if (pc.iceGatheringState === 'complete') finish(); };
+            try {
+                pc.addEventListener('icegatheringstatechange', onState);
+                if (signal) signal.addEventListener('abort', finish, { once: true });
+            } catch { finish(); return; }
+            timer = setTimeout(finish, WHEP_ICE_GATHER_TIMEOUT_MS);
+            if (timer && typeof timer.unref === 'function') timer.unref();
+            onState();
+        });
+    }
+
+    function cancelResponseBody(res) {
+        try {
+            const body = res && res.body;
+            if (body && typeof body.cancel === 'function') Promise.resolve(body.cancel()).catch(() => {});
+        } catch { /* the answer is not used */ }
+    }
+
+    async function readBoundedSdp(res, maxBytes) {
+        const headers = res && res.headers;
+        const lengthHeader = headers && typeof headers.get === 'function' ? headers.get('content-length') : null;
+        if (lengthHeader !== null && lengthHeader !== undefined && String(lengthHeader).trim() !== '') {
+            const declared = Number(lengthHeader);
+            if (Number.isFinite(declared) && declared > maxBytes) {
+                cancelResponseBody(res);
+                throw new Error('whep SDP answer too large');
+            }
+        }
+        const body = res && res.body;
+        if (body && typeof body.getReader === 'function') {
+            const reader = body.getReader();
+            const chunks = [];
+            let total = 0;
+            try {
+                for (;;) {
+                    const part = await reader.read();
+                    if (!part || part.done) break;
+                    const value = part.value;
+                    let bytes;
+                    if (value instanceof Uint8Array) bytes = value;
+                    else if (typeof value === 'string') bytes = new TextEncoder().encode(value);
+                    else if (value && typeof value.byteLength === 'number') {
+                        bytes = new Uint8Array(value.buffer || value, value.byteOffset || 0, value.byteLength);
+                    } else if (value) bytes = new Uint8Array(value);
+                    else continue;
+                    total += bytes.byteLength;
+                    if (total > maxBytes) {
+                        try {
+                            const cancelled = reader.cancel();
+                            if (cancelled && typeof cancelled.catch === 'function') cancelled.catch(() => {});
+                        } catch { /* body already closed */ }
+                        throw new Error('whep SDP answer too large');
+                    }
+                    chunks.push(bytes);
+                }
+            } finally {
+                try { if (typeof reader.releaseLock === 'function') reader.releaseLock(); } catch { /* closed */ }
+            }
+            const out = new Uint8Array(total);
+            let offset = 0;
+            for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.byteLength; }
+            return new TextDecoder().decode(out);
+        }
+        const text = typeof res.text === 'function' ? await res.text() : '';
+        if (typeof text !== 'string') return '';
+        if (text.length > maxBytes) throw new Error('whep SDP answer too large');
+        if (text.length && new TextEncoder().encode(text).byteLength > maxBytes) throw new Error('whep SDP answer too large');
+        return text;
+    }
+
+    // Built-in WHEP (WebRTC HTTP Egress Protocol): a direct https offer is answered by one SDP POST to the resource,
+    // with the video element attached to the received tracks; DELETE releases the resource when the offer stops.
+    function whepTech() {
+        return {
+            canPlay: (o, env) => (o.delivery === undefined || o.delivery === 'direct') && /^https:\/\//.test(o.url) && !!(env && env.webrtc),
+            play: (box, o, { signal }) => new Promise((resolve, reject) => {
+                const doc = box && box.ownerDocument;
+                const win = doc && doc.defaultView;
+                const PC = win && (win.RTCPeerConnection || win.webkitRTCPeerConnection);
+                const fetchImpl = win && win.fetch || (root && root.fetch);
+                if (!doc || typeof PC !== 'function' || typeof fetchImpl !== 'function') {
+                    reject(new Error('whep is unavailable in this page'));
+                    return;
+                }
+                let v = null, pc = null, resourceUrl = null, started = false, failed = false, closed = false, mediaStream = null;
+                const listeners = new Set();
+                function deleteResource(url) {
+                    if (!url) return;
+                    let ac = null;
+                    try { if (typeof AbortController === 'function') ac = new AbortController(); } catch { /* no abort support */ }
+                    let request;
+                    try {
+                        request = Promise.resolve(fetchImpl(url, {
+                            method: 'DELETE', credentials: 'omit',
+                            ...(ac ? { signal: ac.signal } : {}),
+                        }));
+                    } catch { return; }
+                    let timer = null;
+                    const done = () => { if (timer !== null) { clearTimeout(timer); timer = null; } };
+                    if (ac) {
+                        timer = setTimeout(() => {
+                            timer = null;
+                            try { ac.abort(); } catch { /* already aborted */ }
+                        }, WHEP_DELETE_TIMEOUT_MS);
+                        if (timer && typeof timer.unref === 'function') timer.unref();
+                    }
+                    request.then((res) => { done(); cancelResponseBody(res); }, done);
+                }
+                function sameOriginLocation(res) {
+                    if (!res || !res.ok) return null;
+                    const location = res.headers && typeof res.headers.get === 'function' ? res.headers.get('location') : null;
+                    if (!location) return null;
+                    try {
+                        const offerOrigin = new URL(o.url).origin;
+                        const u = new URL(location, o.url);
+                        if (u.protocol === 'https:' && u.origin === offerOrigin) return u.href;
+                    } catch { /* without a same-origin https Location no resource is DELETEd */ }
+                    return null;
+                }
+                function cleanup(removeResource = true) {
+                    if (closed) return;
+                    closed = true;
+                    signal.removeEventListener('abort', cancel);
+                    listeners.clear();
+                    if (v) {
+                        v.removeEventListener('loadeddata', ready);
+                        v.removeEventListener('error', fail);
+                        try { v.srcObject = null; } catch { /* */ }
+                        v.removeAttribute('src');
+                        try { v.load(); } catch { /* */ }
+                        v.remove();
+                    }
+                    try { if (pc) pc.close(); } catch { /* */ }
+                    const resource = resourceUrl;
+                    resourceUrl = null;
+                    if (removeResource && resource) deleteResource(resource);
+                }
+                function cancel() {
+                    cleanup(true);
+                    if (!started) reject(new Error('whep opening cancelled'));
+                }
+                function fail() {
+                    if (closed) return;
+                    failed = true;
+                    const notify = [...listeners];
+                    cleanup(true);
+                    if (!started) reject(new Error('whep could not start'));
+                    else for (const fn of notify) fn();
+                }
+                function ready() {
+                    if (closed || started) return;
+                    started = true;
+                    resolve({
+                        element: v, capabilities: { seek: false, volume: true, clock: 'media' }, stop: () => cleanup(true),
+                        on(event, fn) {
+                            if (event !== 'failed') return;
+                            if (failed) fn();
+                            else if (!closed) listeners.add(fn);
+                            return () => listeners.delete(fn);
+                        },
+                    });
+                }
+                if (signal.aborted) { reject(new Error('whep opening cancelled')); return; }
+                signal.addEventListener('abort', cancel, { once: true });
+                (async () => {
+                    try {
+                        v = doc.createElement('video');
+                        v.playsInline = true; v.autoplay = true; v.muted = true; v.controls = false;
+                        v.addEventListener('loadeddata', ready, { once: true });
+                        v.addEventListener('error', fail);
+                        box.appendChild(v);
+                        pc = new PC({ bundlePolicy: 'max-bundle' });
+                        if (typeof pc.addTransceiver === 'function') {
+                            pc.addTransceiver('video', { direction: 'recvonly' });
+                            pc.addTransceiver('audio', { direction: 'recvonly' });
+                        }
+                        pc.ontrack = (ev) => {
+                            if (closed || !v) return;
+                            let stream = ev && ev.streams && ev.streams[0];
+                            if (!stream && ev && ev.track && win && typeof win.MediaStream === 'function') {
+                                if (!mediaStream) mediaStream = new win.MediaStream();
+                                mediaStream.addTrack(ev.track);
+                                stream = mediaStream;
+                            }
+                            if (stream) { try { v.srcObject = stream; } catch { /* */ } }
+                        };
+                        pc.onconnectionstatechange = () => {
+                            const state = pc && pc.connectionState;
+                            if (state === 'failed' || state === 'closed') fail();
+                        };
+                        const offer = await pc.createOffer();
+                        if (closed) return;
+                        await pc.setLocalDescription(offer);
+                        if (closed) return;
+                        await waitForIceGathering(pc, signal);
+                        if (closed) return;
+                        const local = pc.localDescription || offer;
+                        const res = await fetchImpl(o.url, {
+                            method: 'POST', credentials: 'omit', signal,
+                            headers: { Accept: 'application/sdp', 'Content-Type': 'application/sdp' },
+                            body: String(local && local.sdp || ''),
+                        });
+                        if (closed) {
+                            // The POST can land after cancellation; Live may already have allocated a resource.
+                            const lateLocation = sameOriginLocation(res);
+                            if (lateLocation) deleteResource(lateLocation);
+                            cancelResponseBody(res);
+                            return;
+                        }
+                        if (!res || !res.ok) throw new Error(`whep answered ${res && res.status}`);
+                        resourceUrl = sameOriginLocation(res);
+                        const answer = await readBoundedSdp(res, WHEP_SDP_MAX_BYTES);
+                        if (closed) return;
+                        if (!answer || !/^v=0/.test(answer.trim())) throw new Error('whep returned no SDP answer');
+                        await pc.setRemoteDescription({ type: 'answer', sdp: answer });
+                    } catch (err) {
+                        if (closed) return;
+                        if (!started) { cleanup(true); reject(err || new Error('whep could not start')); }
+                        else fail();
+                    }
+                })();
+            }),
+        };
+    }
+    register('whep', whepTech());
 
     return { register, techs, pick, play, deviceEnv, _reset: () => failedHere.clear() };
 });
