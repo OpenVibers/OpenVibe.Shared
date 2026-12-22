@@ -13,14 +13,20 @@
  *       list: async ({ limit }) => [{ id: 'tool_pdf', type: 'tool', kind: 'update', title: 'PDF to text', … }],
  *   }));
  *
- *   GET /api/v1/feed/public?limit=1..100 → { site, site_name, items, complete?, generated_at }
+ *   GET /api/v1/feed/public?limit=1..100 → { site, site_name, items, coverage, complete?, generated_at }
  *     items: { id, type, kind, title, text?, url, picture?, actor?: { subject?, name }, at, counts? } — only what list()
  *     marks public (or leaves unmarked); a thing with no https address on the site's origin, no title or no time is
  *     left out, so one bad row never breaks the list. Public, CORS *, cached 60 s, an ETag (304 on If-None-Match).
- *     complete: true — the list is whole: list() gave fewer rows than the limit it was asked for and none was dropped
- *     as malformed (a private row or a twin is not malformed). Network then removes what a complete list no longer
- *     holds, so a site writes only list(): no withdrawn or restored lists. Without the flag Network removes only inside
- *     the time the list covers. The ETag covers the flag.
+ *     list() gives a bare array (legacy), or { items, complete?, more? }. A short list never proves it is whole (a site's
+ *     query may filter), so coverage says what the answer can prove:
+ *       legacy     a bare array: says nothing about what is missing
+ *       continued  { items } without complete: true, with more: true, or cut at the limit (as many rows as asked for)
+ *       malformed  a row was dropped as unreadable, or two twins (one type:id) disagree: it may hide a public thing
+ *       complete   the site said complete: true, gave fewer rows than the limit, and every row was read whole; an
+ *                  empty list is truly empty only so. Only then does the answer carry complete: true.
+ *     A failing list(), or one that gives no list, answers 503 feed.unavailable (no-store), never an empty list.
+ *     Twins: one thing is one type:id. A private twin withholds the thing whatever the order; else the first copy is
+ *     served. Network may remove what a list no longer holds only on complete. The ETag covers coverage and the flag.
  *     Stateless: GET and HEAD read no session or cookie and never answer Set-Cookie, even behind session middleware.
  *
  *   normaliseItem(x, { origin }) → the item as served, or null       (what Network expects, for a site's own tests)
@@ -48,12 +54,14 @@ function httpsOn(v, origin) {
 }
 const anyHttps = (v) => { try { const u = new URL(String(v || '')); return u.protocol === 'https:' ? u.href : null; } catch { return null; } };
 
-// Why a row is left out: 'private' (marked so: not the site's to publish) or 'malformed' (it may be a real public thing
-// the feed cannot read, so a list that dropped one is never whole).
-function whyLeftOut(x, { origin = '' } = {}) {
-    if (x && typeof x === 'object' && x.visibility && x.visibility !== 'public') return 'private';
-    return normaliseItem(x, { origin }) ? null : 'malformed';
+// A row's identity, also for a row left out: a private row still names its thing, so a public twin of it is withheld too.
+function identity(x) {
+    if (!x || typeof x !== 'object') return null;
+    const id = String(x.id == null ? '' : x.id);
+    const type = String(x.type || '');
+    return ID.test(id) && TYPE.test(type) ? `${type}:${id}` : null;
 }
+const isPrivate = (x) => !!(x && typeof x === 'object' && x.visibility && x.visibility !== 'public');
 
 function normaliseItem(x, { origin = '' } = {}) {
     if (!x || typeof x !== 'object') return null;
@@ -97,6 +105,11 @@ function noCookies(res) {
     res.removeHeader('Set-Cookie');
 }
 
+function unavailable(res) {
+    res.set('Cache-Control', 'no-store');
+    return res.status(503).send(JSON.stringify({ error: 'The list is not available right now', code: 'feed.unavailable' }));
+}
+
 function createFeedSource({ site, siteName = '', origin = '', list, now = () => Date.now(), log = console } = {}) {
     if (!TYPE.test(String(site || ''))) throw new TypeError('createFeedSource: site is the site\'s id (tools, news …)');
     if (typeof list !== 'function') throw new TypeError('createFeedSource: list({ limit }) returns the newest public things');
@@ -105,26 +118,47 @@ function createFeedSource({ site, siteName = '', origin = '', list, now = () => 
         res.set({ 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
         const asked = Number.parseInt(String((req.query && req.query.limit) || '50'), 10);
         const limit = Number.isFinite(asked) ? Math.min(100, Math.max(1, asked)) : 50;
-        let rows;
-        try { rows = await list({ limit }); } catch (err) {
+        let answer;
+        try { answer = await list({ limit }); } catch (err) {
             if (log && log.warn) log.warn(`[feed-source] ${site}: ${err && err.message}`);
-            res.set('Cache-Control', 'no-store');
-            return res.status(503).send(JSON.stringify({ error: 'The list is not available right now', code: 'feed.unavailable' }));
+            return unavailable(res);
         }
-        const seen = new Set();
-        const items = [];
-        let malformed = !Array.isArray(rows);
-        for (const x of Array.isArray(rows) ? rows : []) {
+        // What list() may give: a bare array (legacy: says nothing about coverage), or { items, complete?, more? }, where
+        // complete: true is the site's own claim that items are every public thing it has. Anything else is not a list.
+        const legacy = Array.isArray(answer);
+        const rows = legacy ? answer : (answer && typeof answer === 'object' && Array.isArray(answer.items) ? answer.items : null);
+        if (!rows) {
+            if (log && log.warn) log.warn(`[feed-source] ${site}: list() gave no list`);
+            return unavailable(res);
+        }
+        const claimed = !legacy && answer.complete === true && answer.more !== true;
+        // Twins share one identity (type:id). A private twin withholds the thing (privacy wins whatever the order); the
+        // first public copy is the one served; twins that disagree make the list contradict itself.
+        const privateIds = new Set();
+        for (const x of rows) if (isPrivate(x)) { const k = identity(x); if (k) privateIds.add(k); }
+        const byId = new Map();
+        let malformed = false;
+        let conflict = false;
+        for (const x of rows) {
+            if (isPrivate(x)) continue;
             const it = normaliseItem(x, { origin });
-            if (!it && whyLeftOut(x, { origin }) === 'malformed') malformed = true;
-            if (!it || seen.has(`${it.type}:${it.id}`)) continue;
-            seen.add(`${it.type}:${it.id}`);
-            items.push(it);
-            if (items.length >= limit) break;
+            if (!it) { malformed = true; continue; }
+            const k = `${it.type}:${it.id}`;
+            if (privateIds.has(k)) continue;
+            const first = byId.get(k);
+            if (!first) byId.set(k, it);
+            else if (JSON.stringify(first) !== JSON.stringify(it)) conflict = true;
         }
-        items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-        const whole = !malformed && rows.length < limit;
-        const body = JSON.stringify({ site, site_name: clean(siteName, 40) || site, items, ...(whole ? { complete: true } : {}) });
+        const all = [...byId.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+        const items = all.slice(0, limit);
+        // complete only on verified coverage: the site claimed it, gave fewer rows than the limit (a list cut at the limit
+        // proves nothing), and every row was read whole with no twin contradicting another. A short list alone never is.
+        let coverage;
+        if (malformed || conflict) coverage = 'malformed';
+        else if (legacy) coverage = 'legacy';
+        else if (claimed && rows.length < limit) coverage = 'complete';
+        else coverage = 'continued';
+        const body = JSON.stringify({ site, site_name: clean(siteName, 40) || site, items, coverage, ...(coverage === 'complete' ? { complete: true } : {}) });
         const tag = `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 27)}"`;
         res.set({ 'Cache-Control': 'public, max-age=60', ETag: tag });
         const inm = String((req.get && req.get('if-none-match')) || '').replace(/^W\//, '');
