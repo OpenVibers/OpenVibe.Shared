@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.487.0 — 2026-12-21
+
+- The one feed, scoped to a site's own content (kinds, sites, allLabel) (#936)
+- Shared: a drifting app row for home pages (#983)
+
 ## 4.486.0 — 2026-12-21
 
 - Require both themes and a rendered replay icon in menu tests (#982)
