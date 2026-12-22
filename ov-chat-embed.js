@@ -15,6 +15,9 @@
        wait: 'Opening chat',      the words beside the mark while it opens
        onSignin: () => {},        Chat's "Sign in" pressed (the page signs the person in, then handle.sendToken())
        onFallback: (why) => {},   the frame cannot work here (no answer, or this browser keeps no sign-in in a frame)
+       keepRoom: false,           true: when this browser keeps no sign-in in the frame, the room opens again for a guest
+                                  (read-only, as Chat shows it signed out) and onGuest('not signed in') runs, not onFallback
+       onGuest: (why) => {},      the room stays but nobody is signed in inside it (keepRoom only)
        onReady: () => {},         Chat's own page is up
    }) → { frame, wrap, open(path), sendToken(), sendLook(), destroy() }
 
@@ -80,11 +83,11 @@
         wait.append(mark, words);
         wrap.append(frame, wait);
         box.appendChild(wrap);
-        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0 };
+        const st = { sent: false, failed: false, guest: false, timer: 0, refresh: 0, mo: null, soon: 0 };
         const tokenNow = async () => { try { return typeof o.token === 'function' ? ((await o.token()) || null) : null; } catch { return null; } };
         const post = (msg, target) => { const w = target || frame.contentWindow; if (w) { try { w.postMessage(msg, origin); } catch { /* the frame went away */ } } };
         const sendLook = (target) => post(look(o), target);
-        const sendToken = async (target) => { const t = await tokenNow(); st.sent = !!t; post({ type: 'ov-chat-token', token: t }, target); };
+        const sendToken = async (target) => { const t = st.guest ? null : await tokenNow(); st.sent = !!t; post({ type: 'ov-chat-token', token: t }, target); };
         const fallback = (why) => {
             if (st.failed) return;
             st.failed = true;
@@ -112,7 +115,18 @@
             } else if (e.data.type === 'ov-chat-signin') {
                 if (typeof o.onSignin === 'function') { try { o.onSignin(); } catch { /* */ } }
             } else if (e.data.type === 'ov-chat-ready') {
-                if (st.sent && !e.data.signed_in) fallback('not signed in');
+                if (!st.sent || e.data.signed_in) return;
+                // This browser kept no sign-in in the frame (Chat's bootstrap then stops at its own link and never opens the
+                // room). keepRoom (off unless a page asks): the room opens again for a guest ({ token: null } signs the frame
+                // out, Chat shows the room read-only) and the page is told, instead of the whole room giving way.
+                if (!o.keepRoom || st.guest) { fallback('not signed in'); return; }
+                st.guest = true;
+                wrap.classList.add('is-guest');
+                wrap.classList.remove('is-ready');
+                clearTimeout(st.timer);
+                st.timer = setTimeout(() => fallback('no answer'), o.timeoutMs);
+                frame.src = src(o.path);
+                if (typeof o.onGuest === 'function') { try { o.onGuest('not signed in'); } catch { /* the page's own */ } }
             }
         };
         root.addEventListener('message', onMessage);

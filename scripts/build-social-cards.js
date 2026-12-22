@@ -28,9 +28,7 @@ const ovIcons = require('../ov-icons');
 // The front door's card (12-18, the owner: "We are way more than streaming", "AI. Agents. Bots. Code. Community.
 // Compare. Games. Live. Video. Services. Exchange. And way more"): the same words, each in its own light, as on the
 // home page and the YouTube banner, with the sites behind them as the menu's tiles.
-const WORDS = [['AI', '#d9c8ff', '#a77bff'], ['Agents', '#c7d2ff', '#7c8cff'], ['Bots', '#bff3ff', '#38bdf8'], ['Code', '#b6fff0', '#2dd4bf'],
-    ['Community', '#c8ffd4', '#4ade80'], ['Compare', '#f5ffb5', '#d4e157'], ['Games', '#ffe7ad', '#ffb347'], ['Live', '#ffc2cf', '#ff4d6d'],
-    ['Video', '#ffd9c2', '#ff8a5c'], ['Services', '#ffc8f0', '#f472b6'], ['Exchange', '#e5ccff', '#c084fc']];
+const WORDS = Object.values(require('../icons/product-colors.json'));
 const TILES = ['live', 'actor', 'codes', 'bot', 'community', 'compare', 'games', 'video', 'services', 'exchange'];
 
 function get(url, headers = {}) {

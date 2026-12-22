@@ -147,9 +147,24 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(sheet.forum, 'https://openvibe.community/forum/pastes/item-7', 'and the forum post is one press away');
         assert.strictEqual(sheet.reply, true, 'signed out: the box says sign in');
         assert.ok(sheet.wide <= 390, 'nothing off the screen');
+        assert.ok(await until(p, "getComputedStyle(document.querySelector('.ovfd-sheet')).transform === 'none'"), 'the comments sheet settles in place');
+        const docked = await p.evaluate(`(() => { const r = document.querySelector('.ovfd-sheet').getBoundingClientRect(); const w = document.querySelector('.ovfd-sheet-wrap'); const wr = w.getBoundingClientRect(); const cs = getComputedStyle(w);
+            return { bottom: Math.round(r.bottom), vh: innerHeight, left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, topLayer: w.matches(':popover-open'),
+                wrap: { top: Math.round(wr.top), bottom: Math.round(wr.bottom), h: Math.round(wr.height), pos: cs.position, display: cs.display, align: cs.alignItems, inset: cs.inset, margin: cs.margin, width: cs.width, height: cs.height, overflow: cs.overflow },
+                sheet: { top: Math.round(r.top), h: Math.round(r.height), pos: getComputedStyle(document.querySelector('.ovfd-sheet')).position, transform: getComputedStyle(document.querySelector('.ovfd-sheet')).transform } }; })()`);
+        assert.ok(Math.abs(docked.bottom - docked.vh) <= 1, `the comments sheet docks at the bottom on a phone (${JSON.stringify(docked)})`);
+        assert.ok(docked.left >= 0 && docked.right <= docked.vw, `the comments sheet stays on screen (${JSON.stringify(docked)})`);
+        assert.strictEqual(docked.topLayer, true, 'the comments wrapper is in the top layer');
         await p.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })), true");
         assert.ok(await until(p, "!document.querySelector('.ovfd-sheet-wrap')"), 'Escape closes it');
         assert.ok(await p.evaluate("!!document.querySelector('.ovs.is-open')"), `and the menu stays (${await menuEvents()})`);
+        await p.evaluate("document.querySelector('.ovfd-post .ovfd-acts a.ovfd-act-b').click(), true");
+        assert.ok(await until(p, "document.querySelectorAll('.ovfd-sheet .ovfd-cm').length === 2"), 'comments reopen for the outside-click check');
+        await wait(300);
+        await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 4, y: 4, button: 'left', clickCount: 1 });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 4, y: 4, button: 'left', clickCount: 1 });
+        assert.ok(await until(p, "!document.querySelector('.ovfd-sheet-wrap')"), 'clicking the scrim closes the comments sheet');
+        assert.ok(await p.evaluate("!!document.querySelector('.ovs.is-open')"), 'outside dismissal leaves the menu open');
         const first = await p.evaluate(`({ chips: [...document.querySelectorAll('.ovfd-chip')].map((b) => b.textContent), selected: (document.querySelector('.ovfd-chip[aria-selected=true]') || {}).textContent,
             kinds: [...new Set([...document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post > a')].map((a) => a.className))], live: !!document.querySelector('.ovfd-livechip'), media: document.querySelectorAll('.ovfd-media img').length,
             bolds: document.querySelectorAll('.ovfd-list b b').length, posts: [...document.querySelectorAll('.ovfd-k-post .ovfd-title')].map((b) => b.textContent)[0],
@@ -214,6 +229,21 @@ const server = http.createServer((req, res) => {
             // The first page answers slowly: the observer's first word comes while it loads (and is ignored then).
             await tall.evaluate(`window.__slowFirst = 1200, document.querySelector('.ovs [data-tab="feed"]').click(), true`);
             assert.ok(await until(tall, `document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post > a').length >= 24`, 12000), 'the end in view at once: the next page comes with no scroll');
+        }
+        {
+            const wide = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800, block: ['*openvibe.tools*', '*jsdelivr*', '*openvibe.media*'] });
+            await wide.goto(`${base}/`, { maxMs: 6000 });
+            assert.ok(await until(wide, `!!document.getElementById('openvibe-burger')`), 'the navbar is up (wide)');
+            await wide.evaluate(`document.getElementById('openvibe-burger').click(), true`);
+            assert.ok(await until(wide, `!!document.querySelector('.ovs.is-open [data-tab="feed"]')`), 'the menu opened (wide)');
+            await wide.evaluate(`document.querySelector('.ovs [data-tab="feed"]').click(), true`);
+            assert.ok(await until(wide, `document.querySelectorAll('.ovfd-list > a, .ovfd-list > .ovfd-post > a').length >= 12`), 'the feed painted (wide)');
+            await wide.evaluate("document.querySelector('.ovfd-post .ovfd-acts a.ovfd-act-b').click(), true");
+            assert.ok(await until(wide, "document.querySelectorAll('.ovfd-sheet .ovfd-cm').length === 2"), 'comments open on a wide screen');
+            assert.ok(await until(wide, "getComputedStyle(document.querySelector('.ovfd-sheet')).transform === 'none'"), 'the comments sheet settles in place (wide)');
+            const centred = await wide.evaluate(`(() => { const r = document.querySelector('.ovfd-sheet').getBoundingClientRect(); return { cy: (r.top + r.bottom) / 2, vh: innerHeight / 2, left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth }; })()`);
+            assert.ok(Math.abs(centred.cy - centred.vh) <= 2, `the comments sheet is centred on a wide screen (${JSON.stringify(centred)})`);
+            assert.ok(centred.left >= 0 && centred.right <= centred.vw, 'the comments sheet fits the wide viewport');
         }
         console.log('menu-feed-v2-chrome: chips, cards by kind, text only, the next page, caught up, a chip by kind, the stream alone, activity rows and day lines ok');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }

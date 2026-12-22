@@ -109,7 +109,8 @@ const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'the
     'ov-tip.js': { name: 'CSS_REV', files: ['ov-tip.css'] },
     'ov-trending.js': { name: 'CSS_REV', files: ['ov-trending.css'] },
     'ov-views.js': { name: 'CSS_REV', files: ['ov-views.css'] },
-    'overlay.js': { name: 'CSS_REV', files: ['overlay.css'] },
+    // M8-PIPCHAT: the mini-player's chat helper, loaded from beside overlay.js by its hash too.
+    'overlay.js': { name: 'CSS_REV', files: ['overlay.css', 'ov-chat-embed.js'] },
     'presence.js': { name: 'CSS_REV', files: ['presence.css'] },
     'purse.js': { name: 'CSS_REV', files: ['purse.css'] },
     'route-transition.js': { name: 'CSS_REV', files: ['route-transition.css'] },

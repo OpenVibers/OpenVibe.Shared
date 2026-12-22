@@ -27,7 +27,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'overlay.css': 'c2e2f5061cb3' };
+    const CSS_REV = { 'overlay.css': '7da98e497bdb', 'ov-chat-embed.js': '715a1b336b43' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -239,34 +239,58 @@
     }
     const chatBase = () => String(root.OpenVibeChatBase || 'https://openvibe.chat').replace(/\/+$/, '');
     const chatToken = () => { try { return root.OpenVibeNavbar && root.OpenVibeNavbar.token ? root.OpenVibeNavbar.token() : null; } catch { return null; } };
+    // The helper goes by its content hash like every sibling (a release gives it a new URL, so no edge keeps an old copy
+    // past a deploy), and a failed download is tried once more at once; a load that still fails is forgotten, so the
+    // next time the chat opens it is fetched again instead of falling back for the rest of the page's life.
     let chatEmbedLoading = null;
-    function loadChatEmbed() {
-        if (root.OpenVibeChatEmbed) return Promise.resolve(root.OpenVibeChatEmbed);
-        if (!chatEmbedLoading) chatEmbedLoading = new Promise((ok) => {
+    function loadChatEmbedOnce() {
+        return new Promise((ok) => {
             const sc = document.createElement('script');
             const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
-            sc.src = (at ? at[1] : '/shared/') + 'ov-chat-embed.js';
+            const rev = CSS_REV['ov-chat-embed.js'];
+            sc.src = (at ? at[1] : '/shared/') + 'ov-chat-embed.js' + (rev ? '?v=' + rev : '');
             sc.onload = () => ok(root.OpenVibeChatEmbed || null);
-            sc.onerror = () => ok(null);
+            sc.onerror = () => { sc.remove(); ok(null); };
             document.head.appendChild(sc);
         });
+    }
+    function loadChatEmbed() {
+        if (root.OpenVibeChatEmbed) return Promise.resolve(root.OpenVibeChatEmbed);
+        if (!chatEmbedLoading) {
+            chatEmbedLoading = loadChatEmbedOnce().then((api) => api || loadChatEmbedOnce()).then((api) => {
+                if (!api) chatEmbedLoading = null;
+                return api;
+            });
+        }
         return chatEmbedLoading;
+    }
+    function channelLink(channel) {
+        const a = document.createElement('a');
+        a.href = `${chatBase()}/channel/${encodeURIComponent(channel)}`;
+        a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = 'Open the channel chat';
+        return a;
     }
     function sideChatFallback(holder, channel) {
         holder.textContent = '';
         const p = document.createElement('p'); p.className = 'ovo-side-fallback';
         p.appendChild(document.createTextNode('Chat could not load here. '));
-        const a = document.createElement('a');
-        a.href = `${chatBase()}/channel/${encodeURIComponent(channel)}`;
-        a.target = '_blank'; a.rel = 'noopener';
-        a.textContent = 'Open the channel chat';
-        p.appendChild(a);
+        p.appendChild(channelLink(channel));
+        holder.appendChild(p);
+    }
+    // This browser keeps no sign-in inside the frame: the room stays, read-only, and a line under it says where to talk.
+    function sideChatGuest(holder, channel) {
+        if (holder.querySelector('.ovo-side-note')) return;
+        const p = document.createElement('p'); p.className = 'ovo-side-note'; p.setAttribute('role', 'status');
+        p.appendChild(document.createTextNode('This browser keeps no sign-in inside the player, so you are reading as a guest. '));
+        p.appendChild(channelLink(channel));
         holder.appendChild(p);
     }
     async function sideChat(c, holder, channel) {
         const api = await loadChatEmbed();
         if (!c.side || c.side.querySelector('.ovo-side-chat') !== holder) return;   // closed (or replaced) while loading
         if (!api || typeof api.mount !== 'function') { sideChatFallback(holder, channel); return; }
+        let guest = false;
         try {
             c.chatEmbed = api.mount(holder, {
                 base: chatBase(),
@@ -274,10 +298,17 @@
                 shell: 'channel',
                 title: c.d.side.title || `${channel} chat`,
                 token: chatToken,
+                // A sign-in this browser cannot keep in the frame leaves the room readable, never gone (keepRoom).
+                keepRoom: true,
+                onGuest: () => { guest = true; if (c.side && c.side.querySelector('.ovo-side-chat') === holder) sideChatGuest(holder, channel); },
                 // Chat's "Sign in" pressed inside the frame: the host signs the person in (the navbar's
                 // login button runs the site's own onLogin — the same wiring ov-home.js uses); the frame
-                // takes the fresh token on its next hello/refresh.
-                onSignin: () => { const b = document.getElementById('openvibe-login-btn'); if (b && typeof b.click === 'function') b.click(); },
+                // takes the fresh token on its next hello/refresh. As a guest the frame cannot keep any sign-in, so the
+                // press goes to the link that opens the chat on its own instead of a sign-in that would not stick.
+                onSignin: () => {
+                    if (guest) { const a = holder.querySelector('.ovo-side-note a'); if (a) a.focus(); return; }
+                    const b = document.getElementById('openvibe-login-btn'); if (b && typeof b.click === 'function') b.click();
+                },
                 onFallback: () => { if (c.chatEmbed) { try { c.chatEmbed.destroy(); } catch { /* */ } c.chatEmbed = null; } if (c.side && c.side.querySelector('.ovo-side-chat') === holder) sideChatFallback(holder, channel); },
             });
         } catch { sideChatFallback(holder, channel); }
@@ -318,7 +349,9 @@
         }
         if (btn) btn.setAttribute('aria-pressed', 'true');
         placeSide(c);
-        if (phone()) { const r = s.getBoundingClientRect(), b = bounds(); place(c, c.corner[1] === 'l' ? b.left : b.right - c.w, Math.max(b.top, r.top - heightOf(c, c.w) - 8), c.w, true); }
+        // The sheet's own top, not its box while it slides in (the closed state is moved and scaled, so the box then sat
+        // lower and the picture's bottom went under the chat at 390 px).
+        if (phone()) { const b = bounds(); place(c, c.corner[1] === 'l' ? b.left : b.right - c.w, Math.max(b.top, s.offsetTop - heightOf(c, c.w) - 8), c.w, true); }
         requestAnimationFrame(() => requestAnimationFrame(() => s.classList.add('is-open')));
     }
     function placeSide(c) {
@@ -391,9 +424,10 @@
         el.style.setProperty('--ovo-ar', String(c.aspect));
         const ui = document.createElement('div'); ui.className = 'ovo-ui';
         const top = document.createElement('div'); top.className = 'ovo-top';
-        if (d.live) { const l = document.createElement('span'); l.className = 'ovo-live'; l.textContent = 'LIVE'; top.appendChild(l); }
-        const dot = d.live ? Object.assign(document.createElement('span'), { className: 'ovo-dot' }) : null;
-        if (dot) dot.setAttribute('aria-hidden', 'true');
+        // The LIVE text and the resting dot are always there and follow the embed's state (setLive), both ways.
+        { const l = document.createElement('span'); l.className = 'ovo-live'; l.textContent = 'LIVE'; top.appendChild(l); }
+        const dot = Object.assign(document.createElement('span'), { className: 'ovo-dot' });
+        dot.setAttribute('aria-hidden', 'true');
         const name = document.createElement('span'); name.className = 'ovo-name'; name.textContent = d.title || '';
         top.append(name, button('Close', ICON.close, () => close(c.id), 'ovo-x'));
         const row = document.createElement('div'); row.className = 'ovo-row';
@@ -424,7 +458,8 @@
         if (d.sound && embed) mediaFrame.addEventListener('load', () => {
             try { mediaFrame.contentWindow.postMessage({ type: 'ov-embed', cmd: 'unmute' }, new URL(mediaFrame.src).origin); } catch { /* browser may require a new tap */ }
         });
-        el.append(mediaFrame, ...(dot ? [dot] : []), ui, ...(c.unmute ? [c.unmute] : []), grip);
+        el.append(mediaFrame, dot, ui, ...(c.unmute ? [c.unmute] : []), grip);
+        setLive(c, d.live);
         document.body.appendChild(el);
         cards.set(c.id, c);
         let pref = null; try { pref = JSON.parse(localStorage.getItem(`${KEY}:${c.kindKey}`) || 'null'); } catch { /* */ }
@@ -443,7 +478,17 @@
         return handle(c);
     }
     function handle(c) {
-        return { id: c.id, close: () => close(c.id), el: c.el, update: (u) => { if (u && u.title != null) { c.d.title = clean(u.title, 80); const n = c.el.querySelector('.ovo-name'); if (n) n.textContent = c.d.title; remember(); } } };
+        return { id: c.id, close: () => close(c.id), el: c.el, update: (u) => { if (u && u.title != null) { c.d.title = clean(u.title, 80); const n = c.el.querySelector('.ovo-name'); if (n) n.textContent = c.d.title; setLive(c, c.d.live); remember(); } } };
+    }
+    // 12-21 (the review of #965: the LIVE text went away offline but the red dot stayed, the card still announced "live" and
+    // carried live:true to the next site, and a card opened offline never showed LIVE when the channel went live): the text,
+    // the resting dot, the card's accessible name and what travels (list, current, the hand-off) all follow one state.
+    function setLive(c, on) {
+        c.d.live = !!on;
+        const l = c.el.querySelector('.ovo-live'); if (l) l.hidden = !on;
+        const dot = c.el.querySelector('.ovo-dot'); if (dot) dot.hidden = !on;
+        c.el.classList.toggle('is-live', !!on);
+        c.el.setAttribute('aria-label', `${c.d.title || 'OpenVibe'}${on ? ', live' : ''}, floating`);
     }
     function close(id) {
         const c = cards.get(id); if (!c) return;
@@ -478,16 +523,27 @@
         for (const d of declared.values()) out.push(d);
         return out.filter(Boolean).slice(0, MAX_CARDS);
     }
+    // 12-21 (the review of #965): exactly one hand-off, the current one, or none once the cards are closed; any older
+    // ovo= in the link goes (a first touch that only opened a dropdown left one, and the next site opened a card as LIVE
+    // after the channel had ended); the destination's other fragments stay.
+    // Only the ovo= part goes; every other byte of the destination's fragment stays as it was ("#scores&&see&" is a jump a
+    // site may read whole: splitting on & and joining again turned it into "#scores&see"). A hand-off is added as
+    // "&ovo=…" (or "ovo=…" alone), so taking that exact text out gives back the original.
+    const withoutOvo = (hash) => String(hash || '').replace(/^#/, '').replace(/&ovo=[^&]*/g, '').replace(/^ovo=[^&]*&?/, '');
     function handoffUrl(href) {
-        const list = travelling();
-        if (!list.length) return href;
         try {
             const u = new URL(href, root.location.href);
             if (u.origin === root.location.origin || u.protocol !== 'https:' || !FIRST_PARTY.test(u.hostname)) return href;
-            const data = b64(JSON.stringify(list));
-            if (data.length > 3000) return href;
-            const existing = u.hash.slice(1);
-            u.hash = existing ? `${existing}&ovo=${data}` : `ovo=${data}`;
+            const stale = /(?:^#|&)ovo=/.test(u.hash);
+            const list = travelling();
+            const data = list.length ? b64(JSON.stringify(list)) : '';
+            if (!data || data.length > 3000) {
+                if (!stale) return href;
+                u.hash = withoutOvo(u.hash);
+                return u.href.replace(/#$/, '');
+            }
+            const rest = withoutOvo(u.hash);
+            u.hash = rest ? `${rest}&ovo=${data}` : `ovo=${data}`;
             changed('handoff');
             return u.href;
         } catch { return href; }
@@ -499,8 +555,15 @@
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             const a = e.target && e.target.closest && e.target.closest('a[href]');
             if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
-            const next = handoffUrl(a.href);
-            if (next !== a.href) a.href = next;     // the browser follows the link as it was going to, with the cards
+            // the browser follows the link as it was going to, with the cards; the link itself gets its own address back
+            // right after, so a click that did not leave (a dropdown's first touch, a cancelled one) keeps no snapshot
+            const base = a.dataset.ovoBase || a.href;
+            const next = handoffUrl(base);
+            if (next !== a.href) {
+                a.dataset.ovoBase = base;
+                a.href = next;
+                setTimeout(() => { if (a.dataset.ovoBase) { a.href = a.dataset.ovoBase; delete a.dataset.ovoBase; } }, 0);
+            }
         }, true);
     }
     /** On arrival: open the cards a link carried here, then take the hash out of the address. */
@@ -511,7 +574,7 @@
             try { list = JSON.parse(unb64(m[1])); } catch { list = null; }
             try {
                 const u = new URL(root.location.href);
-                const keep = u.hash.slice(1).split('&').filter((part) => !/^ovo=/.test(part)).join('&');
+                const keep = withoutOvo(u.hash);
                 u.hash = keep;
                 root.history.replaceState(root.history.state, '', u.href.replace(/#$/, ''));
             } catch { /* */ }
@@ -544,7 +607,7 @@
             c.el.classList.toggle('is-muted', c.muted && !!m.playing);
             c.el.classList.toggle('is-narrow', c.el.getBoundingClientRect().width < 200);
             if (typeof m.title === 'string' && m.title && !c.d.title) handle(c).update({ title: m.title });
-            const live = c.el.querySelector('.ovo-live'); if (live) live.hidden = m.live === false;
+            if (typeof m.live === 'boolean' && m.live !== !!c.d.live) setLive(c, m.live);   // the current frame's state, both ways
             remember();
             changed('state', { ...c.d });
         }

@@ -46,6 +46,8 @@
         failed: ['Nothing failed', 'If a task fails, it shows here with why, so you can try again.'],
     };
     const SERVICE = { actor: 'Actor', codes: 'Codes', ai: 'AI', network: 'Network', run: 'Run' };
+    /** The counts a person can check (AL12): a badge is the length of the list under it, never a number counted apart. */
+    const countsOf = (doc) => Object.fromEntries(BUCKETS.map(([id]) => [id, doc && doc.buckets && Array.isArray(doc.buckets[id]) ? doc.buckets[id].length : 0]));
     const REFRESH_MS = 15000;
     const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
     const G = {
@@ -170,8 +172,9 @@
             note.hidden = true;
             return;
         }
+        const counts = countsOf(data);
         for (const [id] of BUCKETS) {
-            const n = data.counts[id] || 0;
+            const n = counts[id] || 0;
             const span = el.querySelector(`[data-n="${id}"]`);
             span.textContent = n ? (n > 99 ? '99+' : String(n)) : '';
             span.parentNode.setAttribute('aria-label', n ? `${SHORT[id]}, ${n}` : SHORT[id]);
@@ -200,7 +203,7 @@
             if (my !== seq) return;
             data = doc;
             // First open: the tab with something in it, waiting first.
-            if (!tab) tab = ['waiting', 'running', 'scheduled', 'done', 'failed'].find((b) => (doc.counts[b] || 0) > 0) || 'running';
+            if (!tab) tab = ['waiting', 'running', 'scheduled', 'done', 'failed'].find((b) => (countsOf(doc)[b] || 0) > 0) || 'running';
             setTab(tab);
         } catch (e) {
             if (my !== seq) return;
@@ -214,7 +217,7 @@
     }
     function schedule() {
         clearTimeout(timer);
-        if (isOpen() && data && !data.error && (data.counts.running || 0) > 0) timer = setTimeout(() => load({ quiet: true }), REFRESH_MS);
+        if (isOpen() && data && !data.error && (countsOf(data).running || 0) > 0) timer = setTimeout(() => load({ quiet: true }), REFRESH_MS);
     }
 
     async function decide(item, what, btn, call = api, reload = () => load({ quiet: true })) {
@@ -301,8 +304,8 @@
             busy = false;
             if (gone) return;
             draw();
-            if (doc && !doc.error && typeof mo.onCounts === 'function') { try { mo.onCounts(doc.counts || {}); } catch { /* */ } }
-            if (doc && !doc.error && (doc.counts.running || 0) > 0) t = setTimeout(refresh, REFRESH_MS);
+            if (doc && !doc.error && typeof mo.onCounts === 'function') { try { mo.onCounts(countsOf(doc)); } catch { /* */ } }
+            if (doc && !doc.error && (countsOf(doc).running || 0) > 0) t = setTimeout(refresh, REFRESH_MS);
         };
         list.addEventListener('click', (e) => {
             const b = e.target.closest('button[data-do]'); if (!b) return;

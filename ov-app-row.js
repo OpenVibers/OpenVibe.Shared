@@ -1,0 +1,373 @@
+(function () {
+    'use strict';
+    if (typeof window === 'undefined' || window.OVAppRow) return;
+    const mounted = new Map();
+    const wrap = (value, count) => ((value % count) + count) % count;
+
+    function mount(row) {
+        if (mounted.has(row)) return mounted.get(row);
+        const view = row.querySelector('.ov-row-view');
+        const track = row.querySelector('.ov-row-track');
+        const captions = Array.from(row.querySelectorAll('.ov-row-copy'));
+        const halos = Array.from(row.querySelectorAll('.ov-row-halo'));
+        let currentCaption = 0, arrival = null;
+        const apps = Array.from(track.children);
+        const count = apps.length;
+        const colors = apps.map((app) => app.style.getPropertyValue('--row-color'));
+        const haloColors = [];
+        if (!count) return;
+        const scope = new AbortController();
+        const on = (node, event, fn, options) => node.addEventListener(event, fn, { ...options, signal: scope.signal });
+        const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const pause = row.querySelector('[data-row="pause"]');
+        let off, calm, paused = false, visible = false, focused = false;
+        let step = 0, width = 0, padding = 0, cells = [], lit = [];
+        let drift = null, position = 0, target = null, pointer = null, blockClick = false;
+        let resume = 0, raf = 0, timer = 0, wheelTimer = 0, last = 0, active = -1;
+
+        function resetCell(cell) {
+            cell.link.removeAttribute('data-near');
+            cell.tile.style.transform = '';
+            cell.tile.style.opacity = '';
+            cell.name.style.opacity = '';
+        }
+
+        function words(index) {
+            const previous = captions[currentCaption];
+            currentCaption = 1 - currentCaption;
+            const next = captions[currentCaption];
+            next.firstElementChild.textContent = apps[index].textContent;
+            next.lastElementChild.textContent = apps[index].dataset.desc;
+            previous.removeAttribute('data-current');
+            previous.setAttribute('aria-hidden', 'true');
+            next.removeAttribute('aria-hidden');
+            next.setAttribute('data-current', '');
+        }
+
+        // Recolour a stationary light only when it changes app. Between apps the two
+        // prepainted gradients crossfade. Use unwrapped indices for parity across the seam.
+        function light(index, opacity, change) {
+            const slot = wrap(index, 2);
+            const halo = halos[slot];
+            const color = colors[wrap(index, count)];
+            if (haloColors[slot] !== color) {
+                haloColors[slot] = color;
+                halo.style.setProperty('--row-color', color);
+            }
+            draw(halo, (t) => ({ opacity: opacity + change * t }));
+        }
+
+        // Drag and snap draw the current frame. Free drift gives Chrome the next half-step
+        // as compositor keyframes, so it can draw between crossings without running JS.
+        function draw(node, sample, segments = 1) {
+            if (!drift) { Object.assign(node.style, sample(0)); return; }
+            const frames = Array.from({ length: segments + 1 }, (_, i) => sample(i / segments));
+            const animation = node.animate(frames, { duration: drift.duration, fill: 'both' });
+            drift.animations.push(animation);
+        }
+
+        function paint(travel = 0) {
+            if (!step) return;
+            const center = padding + wrap(position, count);
+            draw(track, (t) => ({ transform: 'translate3d(' + (width / 2 - (center + travel * t + .5) * step) + 'px,0,0)' }));
+            const near = [];
+            for (let i = Math.max(0, Math.ceil(center - 2.5)); i <= Math.min(cells.length - 1, center + travel + 2.5); i++) {
+                const cell = cells[i];
+                if (!lit.includes(i)) cell.link.setAttribute('data-near', '');
+                const distance = (t) => Math.abs(center + t * travel - i);
+                draw(cell.tile, (t) => {
+                    const d = distance(t);
+                    const weight = Math.exp(-d * d);
+                    const scale = .92 + weight * (calm ? .21 : .42);
+                    // A projected scale keeps the SVG on its painted layer during a manual snap too.
+                    const depth = 400 - 400 / scale;
+                    return { transform: 'translateY(' + (-weight * (calm ? 3 : 8)) + 'px) perspective(400px) translateZ(' + depth + 'px)',
+                        opacity: .89 + .11 * weight };
+                }, 8);
+                draw(cell.name, (t) => ({ opacity: Math.min(1, Math.max(0, (distance(t) - .5) * 2.5)) }), 8);
+                near.push(i);
+            }
+            for (const i of lit) if (!near.includes(i)) resetCell(cells[i]);
+            lit = near;
+            const floor = Math.floor(position);
+            const fraction = position - floor;
+            light(floor, 1 - fraction, -travel);
+            light(floor + 1, fraction, travel);
+
+            const next = wrap(Math.round(position), count);
+            if (next !== active) {
+                if (arrival) arrival.removeAttribute('data-arriving');
+                if (active >= 0 && !calm && !off) {
+                    arrival = cells[Math.round(center)].link;
+                    arrival.setAttribute('data-arriving', '');
+                }
+                if (active >= 0 || next !== 0) words(next);
+                active = next;
+            }
+        }
+
+        function size() {
+            const newWidth = view.clientWidth;
+            const newStep = apps[0].offsetWidth;
+            if (!newStep || (newStep === step && newWidth === width)) return;
+            stop();
+            width = newWidth;
+            step = newStep;
+            const needed = Math.ceil(width / (2 * step)) + 1;
+            if (needed !== padding) {
+                lit.forEach((i) => resetCell(cells[i]));
+                lit = [];
+                track.querySelectorAll('a[aria-hidden]').forEach((a) => a.remove());
+                const copy = (index) => {
+                    const link = apps[wrap(index, count)].cloneNode(true);
+                    link.removeAttribute('data-arriving');
+                    link.setAttribute('aria-hidden', 'true');
+                    link.tabIndex = -1;
+                    return link;
+                };
+                for (let i = 1; i <= needed; i++) {
+                    track.prepend(copy(-i));
+                    track.append(copy(i - 1));
+                }
+                padding = needed;
+                cells = Array.from(track.children, (a) => ({
+                    link: a, tile: a.querySelector('.ov-row-tile'), name: a.querySelector('.ov-row-name'),
+                }));
+            }
+            paint();
+        }
+
+        function stop() {
+            if (drift) {
+                const { animations, travel, duration } = drift;
+                position += travel * Math.min(1, animations[0].currentTime / duration);
+                drift = null;
+                animations[0].onfinish = null;
+                animations.forEach((animation) => animation.cancel());
+                paint();
+            }
+            cancelAnimationFrame(raf);
+            clearTimeout(timer);
+            last = raf = timer = 0;
+        }
+        function schedule() {
+            if (raf || drift || pointer || !visible || document.hidden || !step) return;
+            if (target === null) {
+                if (off || paused || focused) return;
+                const wait = resume - performance.now();
+                if (wait > 0) {
+                    clearTimeout(timer);
+                    timer = setTimeout(schedule, wait + 1);
+                    return;
+                }
+                const travel = (Math.floor(position * 2) + 1) / 2 - position;
+                drift = { travel, duration: travel * step / (calm ? .009 : .024), animations: [] };
+                paint(travel);
+                drift.animations[0].onfinish = () => { stop(); schedule(); };
+                return;
+            }
+            raf = requestAnimationFrame(tick);
+        }
+        function tick(time) {
+            raf = 0;
+            const elapsed = last ? Math.min(time - last, 48) : 0;
+            last = time;
+            position += (target - position) * (1 - Math.exp(-elapsed / 105));
+            if (Math.abs(target - position) * step < .35) {
+                position = target;
+                target = null;
+            }
+            paint();
+            schedule();
+            if (!raf) last = 0;
+        }
+        function hold() {
+            stop();
+            resume = performance.now() + 4000;
+        }
+        function snap(to) {
+            target = Math.round(to);
+            if (off) {
+                position = target;
+                target = null;
+                paint();
+            }
+            schedule();
+        }
+        function settings() {
+            const level = document.documentElement.dataset.ovMotion;
+            // The device's own setting decides for Auto only: a person who chose Full or Calm gets it.
+            off = level === 'off';
+            calm = level === 'reduced' || (level !== 'full' && !off && motion.matches);
+            row.toggleAttribute('data-fade', !off);
+            if ((off || calm) && arrival) arrival.removeAttribute('data-arriving');
+            stop();
+            if (off && target !== null) position = target;
+            if (off) target = null;
+            paint();
+            schedule();
+        }
+        function releaseFocus() {
+            if (focused && row.contains(document.activeElement)) document.activeElement.blur();
+        }
+        on(view, 'pointerdown', (e) => {
+            if (pointer && !e.isPrimary) finish({ pointerId: pointer.id, type: 'pinch' });   // a second finger: this is a pinch
+            if (pointer || !e.isPrimary || e.button !== 0) return;
+            clearTimeout(wheelTimer);
+            hold();
+            target = null;
+            blockClick = false;
+            pointer = { id: e.pointerId, start: e.clientX, top: e.clientY, x: e.clientX, time: e.timeStamp, speed: 0, dragged: false };
+            // Capture on the original link so a tap retains the browser's native link activation.
+            e.target.setPointerCapture(e.pointerId);
+            e.preventDefault();
+        });
+        on(view, 'pointermove', (e) => {
+            if (!pointer || pointer.id !== e.pointerId) return;
+            if (!pointer.dragged) {
+                const across = Math.abs(e.clientX - pointer.start), along = Math.abs(e.clientY - pointer.top);
+                if (e.pointerType === 'mouse') { if (across < 5) return; } else {
+                    // A finger's direction is read where browsers read it (about 15 px): one that slips sideways and
+                    // then goes up or down is scrolling the page, and the row has not moved.
+                    if (Math.hypot(across, along) < 16) return;
+                    if (along >= across) { finish(e); return; }
+                    pointer.x += Math.sign(e.clientX - pointer.start) * Math.min(16, across);   // no jump, nothing lost
+                }
+            }
+            if (!pointer.dragged) releaseFocus();
+            pointer.dragged = true;
+            const distance = pointer.x - e.clientX;
+            const dt = Math.max(8, e.timeStamp - pointer.time);
+            pointer.speed = Math.max(-1.6, Math.min(1.6, distance / dt));
+            pointer.x = e.clientX;
+            pointer.time = e.timeStamp;
+            position += distance / step;
+            paint();
+        });
+        function finish(e) {
+            if (!pointer || pointer.id !== e.pointerId) return;
+            const drag = pointer;
+            pointer = null;
+            hold();
+            if (drag.dragged) {
+                blockClick = true;
+                const speed = e.type === 'pointerup' && e.timeStamp - drag.time < 90 && !off ? drag.speed : 0;
+                snap(position + speed * 180 / step);
+            } else schedule();
+        }
+        on(view, 'pointerup', finish);
+        on(view, 'pointercancel', finish);
+        on(view, 'lostpointercapture', finish);
+        on(view, 'click', (e) => {
+            if (blockClick && e.detail) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                blockClick = false;
+            }
+        }, { capture: true });
+        on(view, 'dragstart', (e) => e.preventDefault());
+        on(view, 'wheel', (e) => {
+            if (e.ctrlKey || pointer) return;
+            const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+            if (!sideways && !e.shiftKey) return;
+            const delta = sideways ? e.deltaX : e.deltaY;
+            if (!delta) return;
+            e.preventDefault();
+            releaseFocus();
+            hold();
+            target = null;
+            position += delta * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? width : 1) / step;
+            paint();
+            clearTimeout(wheelTimer);
+            wheelTimer = setTimeout(() => snap(position), 120);
+        }, { passive: false });
+        on(row, 'click', (e) => {
+            const button = e.target.closest('.ov-row-button');
+            if (!button) return;
+            if (button === pause) {
+                paused = !paused;
+                pause.setAttribute('aria-pressed', String(paused));
+                stop();
+                resume = 0;
+                schedule();
+                return;
+            }
+            const from = target === null ? position : target;
+            hold();
+            // One whole app from the one in the middle, however far between two the drift has come.
+            snap(Math.round(from) + (button.dataset.row === 'back' ? -1 : 1));
+        });
+        on(row, 'focusin', (e) => {
+            const link = e.target.closest('.ov-row-app');
+            if (!link) return;
+            const index = wrap(Array.prototype.indexOf.call(track.children, link) - padding, count);
+            if (link !== apps[index]) { apps[index].focus({ preventScroll: true }); return; }
+            clearTimeout(wheelTimer);
+            stop();
+            focused = true;
+            snap(position + wrap(index - position + count / 2, count) - count / 2);
+        });
+        on(row, 'focusout', (e) => {
+            if (row.contains(e.relatedTarget) && e.relatedTarget.closest('.ov-row-app')) return;
+            focused = false;
+            hold();
+            schedule();
+        });
+        on(row, 'keydown', (e) => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey || !apps.includes(document.activeElement)) return;
+            e.preventDefault();
+            apps[wrap(apps.indexOf(document.activeElement) + (e.key === 'ArrowLeft' ? -1 : 1), count)].focus({ preventScroll: true });
+        });
+        const resize = new ResizeObserver(() => { size(); schedule(); });
+        const intersection = new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting;
+            stop();
+            schedule();
+        });
+        const preferences = new MutationObserver(settings);
+        preferences.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ov-motion'] });
+        on(motion, 'change', settings);
+        on(document, 'visibilitychange', () => { stop(); schedule(); });
+        const initialFocus = apps.indexOf(document.activeElement);
+        if (initialFocus >= 0) {
+            position = initialFocus;
+            focused = true;
+        }
+        view.scrollLeft = 0;
+        row.dataset.mounted = '';
+        size();
+        settings();
+        resize.observe(view);
+        intersection.observe(row);
+
+        function unmount() {
+            scope.abort();
+            stop();
+            clearTimeout(wheelTimer);
+            resize.disconnect();
+            intersection.disconnect();
+            preferences.disconnect();
+            track.querySelectorAll('a[aria-hidden]').forEach((a) => a.remove());
+            lit.forEach((i) => resetCell(cells[i]));
+            if (arrival) arrival.removeAttribute('data-arriving');
+            track.style.transform = '';
+            halos.forEach((halo) => { halo.style.opacity = ''; });
+            currentCaption = 1; // Restore the server's first slot for a subsequent mount.
+            words(0);
+            row.removeAttribute('data-fade');
+            if (pause) pause.removeAttribute('aria-pressed');
+            delete row.dataset.mounted;
+            mounted.delete(row);
+        }
+        mounted.set(row, unmount);
+        return unmount;
+    }
+    function scan() {
+        for (const [row, dispose] of mounted) if (!row.isConnected) dispose();
+        document.querySelectorAll('.ov-app-row').forEach(mount);
+    }
+    window.OVAppRow = { mount };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan, { once: true });
+    else scan();
+    document.addEventListener('ov:boost:load', scan);
+})();
