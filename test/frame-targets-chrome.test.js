@@ -8,7 +8,8 @@ const serveCss = require('./helpers/serve-css');
 //   - the footer's links: Chat's server-rendered footer (footer.js CSS) as a guest, the mounted footer (footer.css) as
 //     a guest and as a member (the signed-in row's links), full and compact;
 //   - the chat composer's tools and Send, in a 300 px desktop chat column and in a wide one;
-// each is a box of at least 44 x 44 px, and no two of them overlap. The composer's Plus glyph paints its whole box.
+// each is a box of at least 44 x 44 px, and no two of them overlap. The composer's Plus glyph paints its whole box. The
+// site's word in the bar keeps main's band colour (--ovn-tld, #986) beside the 44 px targets: navbar.css holds both.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -105,6 +106,14 @@ const MEASURE = `(() => {
         const sw = parseFloat(getComputedStyle(cross.querySelector('path')).strokeWidth) * k;
         (out.plus = out.plus || {})[id] = { box: [+a.width.toFixed(1), +a.height.toFixed(1)], painted: [+(b.width + sw).toFixed(1), +(b.height + sw).toFixed(1)] };
     }
+    // Main's band (#986) beside this branch's targets: the bar defines --ovn-tld and the site's own word (.Live) is painted
+    // in it, so a merge that took either side alone of navbar.css shows here.
+    const nav = document.querySelector('.openvibe-navbar'), tld = document.querySelector('.openvibe-navbar .openvibe-navbar-brand .b-tld');
+    if (nav && tld) {
+        const probe = document.createElement('span'); probe.style.color = 'var(--ovn-tld)'; nav.appendChild(probe);
+        out.band = { defined: getComputedStyle(nav).getPropertyValue('--ovn-tld').trim() !== '', want: getComputedStyle(probe).color, got: getComputedStyle(tld).color };
+        probe.remove();
+    }
     out.theme = document.documentElement.getAttribute('data-theme') || '';
     out.member = !!document.querySelector('.openvibe-navbar .openvibe-navbar-avatar');
     out.account = document.querySelectorAll('#ov-footer .ovf-account-links a').length;
@@ -136,18 +145,20 @@ for (const width of [390, 1280]) for (const theme of ['paper', 'vibe']) for (con
                     if (c.who === 'member' && c.variant === 'full') assert.ok(m.account >= 3, 'the member footer has its signed-in links');
                     assert.ok(m.plus && m.plus.side && m.plus.wide, 'the Plus is drawn in both chats');
                     assert.strictEqual(m.theme, c.theme, 'the page is painted in the theme under test');
+                    assert.ok(m.band, 'the site\'s word is drawn in the bar');
                 }, { timeout: 6000 });
                 for (const g of ['navbar', 'footer', 'side', 'wide']) {
                     if (m[g].small.length) failures.push(`${label}: ${g} targets under 44 px: ${m[g].small.join('; ')}`);
                     if (m[g].overlaps.length) failures.push(`${label}: ${g} targets overlap: ${m[g].overlaps.join('; ')}`);
                 }
+                if (!m.band.defined || m.band.got !== m.band.want) failures.push(`${label}: the bar's band colour is not main's (--ovn-tld ${m.band.defined ? m.band.want : 'undefined'}, the site's word ${m.band.got})`);
                 for (const [id, { box: [bw, bh], painted: [pw, ph] }] of Object.entries(m.plus)) {
                     if (Math.abs(bw - pw) > 1 || Math.abs(bh - ph) > 1) failures.push(`${label}: ${id} chat's Plus glyph box ${bw}x${bh} paints ${pw}x${ph}`);
                 }
             } catch (e) { failures.push(`${label}: ${e.message}`); }
         }
         assert.deepStrictEqual(failures, [], `\n${failures.join('\n')}`);
-        console.log(`frame-targets-chrome: ${CASES.length} pages (390/1280, Paper/Vibe, guest/member, full/compact, server-rendered and mounted footer): navbar, footer and chat composer targets are 44 px boxes, none overlapping; the Plus paints its box: passed`);
+        console.log(`frame-targets-chrome: ${CASES.length} pages (390/1280, Paper/Vibe, guest/member, full/compact, server-rendered and mounted footer): navbar, footer and chat composer targets are 44 px boxes, none overlapping; the Plus paints its box; the bar keeps its band colour: passed`);
     } finally {
         await browser.close();
         server.close();

@@ -73,7 +73,7 @@
 .ovf-pulse.is-waiting{min-height:var(--ovf-pulse-h,96px);box-sizing:border-box}
 .ovf-pulse a{color:inherit;text-decoration:none;font-weight:600}
 .ovf-now{flex:1 1 100%;min-width:0;display:grid;gap:8px}
-.ovf-who>summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;min-height:36px;color:var(--text-primary,#f1f4fb)}
+.ovf-who>summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;min-height:44px;color:var(--text-primary,#f1f4fb)}
 .ovf-who>summary{cursor:pointer;border-radius:10px}
 .ovf-who>summary::-webkit-details-marker{display:none}
 .ovf-who>summary::after{content:"";width:.45em;height:.45em;margin:0 4px 3px auto;border:solid var(--text-muted,#8b93ad);border-width:0 1.8px 1.8px 0;transform:rotate(45deg);transition:transform .2s}
@@ -96,12 +96,12 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-who-g{font-weight:500;color:var(--text-secondary,#a8b3c4)}.ovf-who-g b{font-variant-numeric:tabular-nums}
 .ovf-who-gh{margin:12px 0 0;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted,#8793a3)}
 .ovf-who-guests{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0;padding:0}
-.ovf-who-guests a,.ovf-who-guests li>span{display:inline-flex;align-items:baseline;gap:6px;min-height:36px;box-sizing:border-box;padding:7px 12px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);text-decoration:none;font-size:13px}
+.ovf-who-guests a,.ovf-who-guests li>span{display:inline-flex;align-items:baseline;gap:6px;min-height:44px;box-sizing:border-box;padding:7px 12px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);text-decoration:none;font-size:13px}
 .ovf-who-guests b{font-variant-numeric:tabular-nums}.ovf-who-guests small{color:var(--text-muted,#8793a3);font-size:12px}
 .ovf-who-guests a:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent)}
 .ovf-who-list{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;animation:ovf-list .3s cubic-bezier(.2,.9,.3,1.1) both}
 @keyframes ovf-list{from{opacity:0;transform:translateY(calc(-6px*var(--ov-move,1)))}}
-.ovf-who-list a{display:inline-flex;align-items:center;gap:7px;min-height:36px;box-sizing:border-box;padding:3px 12px 3px 4px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);transition:background-color .15s,transform .12s}
+.ovf-who-list a{display:inline-flex;align-items:center;gap:7px;min-height:44px;box-sizing:border-box;padding:3px 12px 3px 4px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);transition:background-color .15s,transform .12s}
 .ovf-who-list a:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent);color:var(--text-primary,#f1f4fb)}
 .ovf-who-list a:active{transform:scale(.96)}
 .ovf-who-list img,.ovf-who-list i{flex:none;width:26px;height:26px;border-radius:50%;object-fit:cover}
@@ -124,7 +124,7 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 /* 4.249.0 (the owner, 11-14: "compact … condensed on mobile … better on desktop"): open, the people stay chips that wrap
    (a name and its site, no full-width rows), the sites split into two tight columns, the tiles a dense grid. */
 .ovf-who[open] .ovf-who-list{gap:5px}
-.ovf-who[open] .ovf-who-list a{min-height:32px;padding:2px 10px 2px 3px}
+.ovf-who[open] .ovf-who-list a{min-height:44px;padding:2px 10px 2px 3px}
 .ovf-who[open] .ovf-who-list img,.ovf-who[open] .ovf-who-list i{width:24px;height:24px}
 .ovf-who[open] .ovf-split-l{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;margin-top:6px}
 .ovf-who[open] .ovf-split-l a,.ovf-who[open] .ovf-split-l li>span{min-height:26px;padding:1px 6px;font-size:12.5px}
@@ -150,7 +150,7 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-tiles::-webkit-scrollbar{display:none}
 .ovf-tiles.ovf-more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
 .ovf-now>.ovf-who[open]~.ovf-tiles.ovf-more{-webkit-mask-image:none;mask-image:none}
-.ovf-tile{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:0 12px 0 10px;border-radius:999px;white-space:nowrap;font-weight:500!important;color:var(--text-secondary,#b6bdd2);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 5%,transparent);transition:background-color .15s,transform .12s}
+.ovf-tile{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:44px;box-sizing:border-box;padding:0 12px 0 10px;border-radius:999px;white-space:nowrap;font-weight:500!important;color:var(--text-secondary,#b6bdd2);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 5%,transparent);transition:background-color .15s,transform .12s}
 a.ovf-tile:hover{color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--accent,#3b82f6) 15%,transparent)}
 a.ovf-tile:active{transform:scale(.96)}
 .ovf-tile b{color:var(--text-primary,#f1f4fb);font-weight:800;font-variant-numeric:tabular-nums}
@@ -210,7 +210,7 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
 .ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>span{font-size:12px}
 @media (max-width:440px){.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile{grid-template-columns:minmax(0,1fr)}.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(.ovf-ic),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(.ovf-dot),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(b),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(span),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(small){grid-column:1;grid-row:auto}}
 .ovf-who-each{margin:8px 0 0}
-.ovf-who-each>summary{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;cursor:pointer;list-style:none;font-size:13px;color:var(--text-secondary,#b4bfcf);background:color-mix(in srgb,var(--text-primary,#fff) 6%,transparent);transition:background-color .2s ease}
+.ovf-who-each>summary{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:999px;cursor:pointer;list-style:none;font-size:13px;color:var(--text-secondary,#b4bfcf);background:color-mix(in srgb,var(--text-primary,#fff) 6%,transparent);transition:background-color .2s ease}
 .ovf-who-each>summary::-webkit-details-marker{display:none}
 .ovf-who-each>summary:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent)}
 .ovf-who-each>summary small{color:var(--text-muted,#8793a3)}
