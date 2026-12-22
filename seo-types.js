@@ -192,17 +192,10 @@ function describe(input = {}) {
     const facts = (p.facts || []).filter((f) => f && f.label != null && f.value != null);
     let origin = '';
     try { origin = new URL(url).origin; } catch { origin = ''; }
-    const actionContext = { ...(p.actionContext && typeof p.actionContext === 'object' ? p.actionContext : {}),
-        url, origin, siteUrl, site: input.site };
-    // A person's own page names them: actions like follow fill {username} from the /@handle path
-    // unless the caller supplied one (an explicit actionContext or entry context still wins).
-    if (actionContext.username == null) {
-        try {
-            const handle = new URL(url).pathname.match(/^\/@([^/]+)/);
-            if (handle) actionContext.username = decodeURIComponent(handle[1]);
-        } catch { /* no usable url: the {username} template stands */ }
-    }
-    const resolvedActions = seoActions.forPage(p.type, p.actions || [], actionContext);
+    const resolvedActions = seoActions.forPage(p.type, p.actions || [], {
+        ...(p.actionContext && typeof p.actionContext === 'object' ? p.actionContext : {}),
+        url, origin, siteUrl, site: input.site,
+    });
     const head = seo.headTags({
         title: p.title, description: p.answer, canonical: url, image: p.image, imageAlt: p.imageAlt, type: type.og, siteName,
         titleSuffix: p.titleSuffix === undefined ? ` · ${siteName}` : p.titleSuffix, robots: p.robots, author: p.author && p.author.name, jsonLd,
