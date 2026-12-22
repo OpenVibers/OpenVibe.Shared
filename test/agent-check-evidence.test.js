@@ -24,13 +24,22 @@ const listed = { tools: [{ name: 'catalog-summary', inputSchema: { type: 'object
 const result = (id, value) => ({ jsonrpc: '2.0', id, result: value });
 const ordinaryTwin = () => markdownTwin({ html: page(), canonical: origin + '/' });
 
-function fixture({ documents, rpc, mcp = false } = {}) {
+function fixture({ documents, rpc, pong, mcp = false } = {}) {
     const calls = [];
     const fetch = async (address, options) => {
         const url = new URL(address);
         const headers = options.headers || {};
         const post = options.method === 'POST' ? JSON.parse(options.body) : null;
-        calls.push(post?.method || url.pathname);
+        // A client's answer to a server ping: an empty result under the ping's id, on the same endpoint.
+        const answer = post && !Object.hasOwn(post, 'method');
+        calls.push(answer ? 'pong ' + post.id : post?.method || url.pathname);
+        if (answer) {
+            assert.ok(mcp && url.origin === origin && url.pathname === '/mcp');
+            assert.deepEqual(post, { jsonrpc: '2.0', id: post.id, result: {} });
+            assert.equal(options.redirect, 'manual');
+            pong?.(post, headers);
+            return reply('', 'text/plain', 202);
+        }
         if (post) {
             assert.ok(mcp && url.origin === origin && url.pathname === '/mcp');
             assert.ok(['initialize', 'notifications/initialized', 'tools/list'].includes(post.method));
@@ -84,6 +93,33 @@ test('home and UTM require the canonical public page, not a shared sign-in/maint
     assert.deepEqual(utmGate.missing, ['utm']);
 });
 
+test('a branded sign-in form is not the public home; ordinary sign-in links and forms are', async () => {
+    const lead = '<h1>Fixture home</h1><p>Browse the public catalog.</p>';
+    const serve = html => fixture({ documents: (url, accept) => url.pathname === '/' && (accept === 'text/markdown'
+        ? reply(markdownTwin({ html, canonical: origin + '/' }), 'text/markdown') : reply(html, 'text/html')) }).run();
+    for (const [label, content] of [
+        ['password form under the site brand', '<main>' + lead + '<form method="post" action="/"><input type="email" name="email"><input type="password" name="password"><button>Continue</button></form></main>'],
+        ['password field with no form element', '<main><h1>Fixture home</h1><p>Welcome back.</p><input type="PASSWORD"><button>Continue</button></main>'],
+        ['identifier-first sign-in', '<main>' + lead + '<form><input type="email" autocomplete="username"><button>Next</button></form></main>'],
+        ['passkey sign-in', '<main>' + lead + '<form><input name="id" autocomplete="username webauthn"></form></main>'],
+        ['one-time code', '<main>' + lead + '<form><input inputmode="numeric" autocomplete="one-time-code"></form></main>'],
+        ['email link posted to the sign-in route', '<main>' + lead + '<form method="post" action="/auth/email"><input type="email" name="email"><button>Email me a link</button></form></main>'],
+        ['form labelled sign in', '<main>' + lead + '<form><input type="email" name="email"><input type="submit" value="Sign in"></form></main>'],
+        ['no main: the body is the sign-in page', '<div class="brand">Fixture home</div><form action="/login"><input name="user"></form>'],
+    ]) {
+        const report = await serve(page(content));
+        for (const name of ['https', 'utm', 'markdown']) assert.ok(report.missing.includes(name), label + ': ' + name);
+    }
+    for (const [label, content] of [
+        ['sign-in link in the content', '<main>' + lead + '<p><a href="/sign-in">Sign in</a> to save your picks.</p></main>'],
+        ['button-only sign-in form', '<main>' + lead + '<form method="post" action="/login"><button>Sign in with OpenVibe</button></form></main>'],
+        ['search form', '<main>' + lead + '<form action="/search"><input type="search" name="q"><button>Search</button></form></main>'],
+        ['newsletter form', '<main>' + lead + '<form method="post" action="/newsletter"><input type="email" name="email"><button>Subscribe</button></form></main>'],
+        ['sign-in dialog, closed', '<main>' + lead + '</main><dialog><form action="/login"><input type="password"></form></dialog>'],
+        ['sign-in box in the header, beside main', '<header><form action="/login"><input name="user"><input type="password"></form></header><main>' + lead + '</main>'],
+    ]) assert.deepEqual((await serve(page(content))).missing, [], label);
+});
+
 test('sitemap uses a complete XML sitemap or index, not XML-looking strings', async () => {
     const ns = ' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
     for (const value of [
@@ -131,9 +167,28 @@ test('maintenance markdown cannot count as llms.txt or as a canonical home twin'
         const report = await fixture({ documents: (url, accept) => url.pathname === '/' && accept === 'text/markdown' && reply(body, 'text/markdown', 200, headers) }).run();
         assert.deepEqual(report.missing, ['markdown'], body);
     }
+    const manualStub = await fixture({ documents: (url, accept) => url.pathname === '/' && accept === 'text/markdown' &&
+        reply('# Fixture home\n\nHTML: [Fixture home](' + origin + '/)\n', 'text/markdown') }).run();
+    assert.deepEqual(manualStub.missing, ['markdown'], 'a heading and a link back to the page are not the page');
     const manual = await fixture({ documents: (url, accept) => url.pathname === '/' && accept === 'text/markdown' &&
         reply('# Fixture home\n\nBrowse the public catalog.', 'text/markdown') }).run();
     assert.deepEqual(manual.missing, []);
+});
+
+test('Shared-generated maintenance and stub twins are not the public home in Markdown', async () => {
+    const agents = { name: 'Fixture', home: origin + '/', docs: origin + '/developers' };
+    const twin = (content, title) => markdownTwin({ html: page(content, origin + '/', title), canonical: origin + '/', agents });
+    const twinOf = body => fixture({ documents: (url, accept) => url.pathname === '/' && accept === 'text/markdown' && reply(body, 'text/markdown') }).run();
+    assert.deepEqual((await twinOf(twin(main))).missing, [], 'the real twin, with its For AI agents notes, qualifies');
+    for (const [label, body] of [
+        ['maintenance page under the home title', twin('<main><h1>We’ll be right back</h1><p>Scheduled maintenance is in progress.</p></main>')],
+        ['maintenance copy under the home heading', twin('<main><h1>Fixture home</h1><p>This site is temporarily unavailable.</p></main>')],
+        ['maintenance copy that is not a known phrase', twin('<main><h1>Fixture home</h1><p>Our catalog is being updated.</p></main>')],
+        ['empty main: only the link back and the agent notes', twin('<main></main>')],
+        ['heading only', twin('<main><h1>Fixture home</h1></main>')],
+        ['application shell', twin('<main><div id="app"></div></main>')],
+        ['public copy only inside the agent notes', twin('<main></main>').replace('## For AI agents\n', '## For AI agents\n\nBrowse the public catalog.\n')],
+    ]) assert.deepEqual((await twinOf(body)).missing, ['markdown'], label);
 });
 
 test('SSE matches only responses in complete single events and batches, before EOF', async () => {
@@ -142,7 +197,7 @@ test('SSE matches only responses in complete single events and batches, before E
     const event = (value, eol) => 'event: message' + eol + JSON.stringify(value, null, 2).split('\n').map(line => 'data: ' + line).join(eol) + eol + eol;
     for (const kind of ['single with ping before response', 'batch with ping before response', 'batch without ping']) {
         let closed = 0;
-        const f = fixture({ mcp: true, rpc: ({ id }, value) => {
+        const f = fixture({ mcp: true, pong: () => {}, rpc: ({ id }, value) => {
             const ping = { jsonrpc: '2.0', id, method: 'ping' };
             const eol = id === 1 ? '\r\n' : '\r';
             const message = result(id, value);
@@ -162,7 +217,37 @@ test('SSE matches only responses in complete single events and batches, before E
         } });
         assert.deepEqual((await f.run()).missing, [], kind);
         assert.equal(closed, 2, kind + ' cancels both streams without EOF');
-        assert.deepEqual(f.calls.filter(c => !c.startsWith('/')), ['initialize', 'notifications/initialized', 'tools/list']);
+        assert.deepEqual(f.calls.filter(c => !c.startsWith('/')), kind.endsWith('without ping')
+            ? ['initialize', 'notifications/initialized', 'tools/list']
+            : ['initialize', 'pong 1', 'notifications/initialized', 'tools/list', 'pong 2'], kind + ': every ping is answered');
+    }
+});
+
+test('SSE answers pings a server waits on before it replies, in single events and batches', async () => {
+    const enc = new TextEncoder();
+    const event = value => 'event: message\ndata: ' + JSON.stringify(value) + '\n\n';
+    const notice = { jsonrpc: '2.0', method: 'notifications/progress', params: { progress: 1 } };
+    for (const kind of ['single', 'batch']) {
+        const held = new Map(), sessions = [];
+        let closed = 0;
+        const f = fixture({ mcp: true,
+            pong: ({ id }, headers) => { sessions.push(headers['Mcp-Session-Id']); held.get(id)?.(); },
+            rpc: ({ id }, value) => {
+                const ping = { jsonrpc: '2.0', id: 'ping-' + id, method: 'ping' };
+                return new Response(new ReadableStream({
+                    start(c) {
+                        c.enqueue(enc.encode(': open\n\n' + event(kind === 'single' ? ping : [notice, ping])));
+                        // The reply exists only once the ping is answered; the stream stays open (no EOF).
+                        held.set(ping.id, () => c.enqueue(enc.encode(event(result(id, value)))));
+                    },
+                    cancel() { closed++; },
+                }), { headers: { 'Content-Type': 'text/event-stream', ...(id === 1 ? { 'Mcp-Session-Id': 'session-7' } : {}) } });
+            } });
+        assert.deepEqual((await f.run()).missing, [], kind);
+        assert.deepEqual(f.calls.filter(c => !c.startsWith('/')),
+            ['initialize', 'pong ping-1', 'notifications/initialized', 'tools/list', 'pong ping-2'], kind);
+        assert.deepEqual(sessions, ['session-7', 'session-7'], kind + ': the answer carries the session initialize opened');
+        assert.equal(closed, 2, kind + ' cancels both streams without EOF');
     }
 });
 
@@ -175,6 +260,7 @@ test('wrong-id, request-only, incomplete and error SSE never earn credit', async
     for (const create of events) {
         const f = fixture({ mcp: true, rpc: ({ id }) => reply(create(id), 'text/event-stream') });
         assert.deepEqual((await f.run()).missing, ['mcp', 'mcp-tools']);
-        assert.deepEqual(f.calls.filter(c => !c.startsWith('/')), ['initialize']);
+        // The ping is answered (it is a request), but its id is still not the reply to initialize.
+        assert.deepEqual(f.calls.filter(c => !c.startsWith('/')), create === events[0] ? ['initialize', 'pong 1'] : ['initialize']);
     }
 });

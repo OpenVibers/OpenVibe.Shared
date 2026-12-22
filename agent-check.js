@@ -80,9 +80,11 @@ async function limited(work, timeoutMs) {
     } finally { clearTimeout(alarm); }
 }
 
-function sseParser(wantId) {
+// Complete SSE events, in order; an event still open at EOF is dropped, as the SSE format says.
+function sseParser() {
     let data = [], line = '', afterCR = false;
     return (text) => {
+        const events = [];
         for (const c of text) {
             if (c === '\n' && afterCR) { afterCR = false; continue; }
             afterCR = c === '\r';
@@ -90,22 +92,44 @@ function sseParser(wantId) {
             if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
             else if (line === 'data') data.push('');
             else if (line === '' && data.length) {
-                const event = matchingReply(data.join('\n'), wantId, true);
+                events.push(data.join('\n'));
                 data = [];
-                if (event) return event;
             }
             line = '';
         }
-        return null;
+        return events;
     };
 }
 
-async function readBody(res, signal, wantSseId) {
-    const parse = wantSseId === undefined ? null : sseParser(wantSseId);
+// A server may ping while it works, and may hold its reply until the ping is answered (MCP basic/utilities/ping).
+const MAX_PINGS = 16;
+const isPing = (message) => object(message) && message.jsonrpc === '2.0' && message.method === 'ping'
+    && (typeof message.id === 'string' || Number.isInteger(message.id))
+    && !Object.hasOwn(message, 'result') && !Object.hasOwn(message, 'error');
+
+// sse = { id, answerPing }: reads events until the response to `id`, answering each ping on the way.
+async function readBody(res, signal, sse) {
+    const parse = sse ? sseParser() : null;
+    let pings = 0;
+    const take = async (events) => {
+        for (const event of events) {
+            let messages;
+            try {
+                const data = JSON.parse(event);
+                messages = Array.isArray(data) ? data : [data];
+            } catch { continue; }
+            for (const message of messages) {
+                if (isPing(message) && pings++ < MAX_PINGS) await sse.answerPing(message.id);
+            }
+            const reply = replyIn(messages, sse.id);
+            if (reply) return reply;
+        }
+        return null;
+    };
     if (!res.body || typeof res.body.getReader !== 'function') {
         const text = typeof res.text === 'function' ? String(await res.text()) : String(res.body || '');
         if (Buffer.byteLength(text) > MAX_BODY) throw new Error('response body is too large');
-        return parse ? parse(text) : text;
+        return parse ? take(parse(text)) : text;
     }
     const reader = res.body.getReader();
     const cancel = () => { reader.cancel().catch(() => {}); };
@@ -117,13 +141,13 @@ async function readBody(res, signal, wantSseId) {
             const { done, value } = await reader.read();
             if (done) {
                 const last = decoder.decode();
-                return parse ? parse(last) : text + last;
+                return parse ? take(parse(last)) : text + last;
             }
             bytes += value.byteLength;
             if (bytes > MAX_BODY) throw new Error('response body is too large');
             const input = decoder.decode(value, { stream: true });
             if (parse) {
-                const reply = parse(input);
+                const reply = await take(parse(input));
                 if (reply) return reply;
             } else text += input;
         }
@@ -134,16 +158,16 @@ async function readBody(res, signal, wantSseId) {
     }
 }
 
-function matchingReply(text, id, batches = false) {
-    try {
-        const data = JSON.parse(text);
-        const messages = batches && Array.isArray(data) ? data : [data];
-        // A server request can reuse our numeric id; it is not the answer. This read-only
-        // check does not issue any additional requests because of messages in the stream.
-        return messages.find((message) => object(message) && message.jsonrpc === '2.0'
-            && message.id === id && !Object.hasOwn(message, 'method')
-            && (Object.hasOwn(message, 'result') !== Object.hasOwn(message, 'error'))) || null;
-    } catch { return null; }
+// A server request can reuse our numeric id; it is not the answer. Pings are the only server
+// requests answered (with an empty result); nothing else in the stream causes a request.
+function replyIn(messages, id) {
+    return messages.find((message) => object(message) && message.jsonrpc === '2.0'
+        && message.id === id && !Object.hasOwn(message, 'method')
+        && (Object.hasOwn(message, 'result') !== Object.hasOwn(message, 'error'))) || null;
+}
+
+function matchingReply(text, id) {
+    try { return replyIn([JSON.parse(text)], id); } catch { return null; }
 }
 
 function validResult(reply) {
@@ -181,6 +205,33 @@ function headerCanonicals(res) {
         }).map(([, href]) => href);
 }
 
+// A home whose main content asks for credentials is a sign-in page, however it is branded. A link or a
+// button-only form ("Sign in with ...") leads to sign-in and is ordinary navigation.
+const CREDENTIAL = /(?:^|\s)(?:username|current-password|new-password|one-time-code|webauthn)(?=$|\s)/i;
+const SIGN_IN_ACTION = /(?:^|\/)(?:log[-_]?in|sign[-_]?in|auth|authenticate|session|sso|oauth2?)(?=$|[/.])/i;
+const SIGN_IN_LABEL = /^(?:(?:sign|log)[ -]?in|continue with)\b/i;
+const NOT_ENTRY = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'checkbox', 'radio', 'file', 'range', 'color']);
+const typeOf = (input) => String(input.getAttribute('type') || 'text').trim().toLowerCase();
+
+function signInForm(main, origin) {
+    const inputs = Array.from(main.querySelectorAll('input'));
+    if (inputs.some((input) => typeOf(input) === 'password' || CREDENTIAL.test(input.getAttribute('autocomplete') || ''))) return true;
+    return Array.from(main.querySelectorAll('form')).some((form) => {
+        if (!Array.from(form.querySelectorAll('input,textarea')).some((input) => !NOT_ENTRY.has(typeOf(input)))) return false;
+        let action = '';
+        try { action = new URL(form.getAttribute('action') || '', origin + '/').pathname; } catch { /* no action path */ }
+        return SIGN_IN_ACTION.test(action) || Array.from(form.querySelectorAll('button,input')).some((control) =>
+            (control.localName === 'button' || ['submit', 'image'].includes(typeOf(control)))
+            && SIGN_IN_LABEL.test(textOf(control.textContent || control.getAttribute('value') || control.getAttribute('aria-label'))));
+    });
+}
+
+// Letters and digits only, so Markdown syntax, escapes and spacing do not decide whether two texts say the same.
+const plain = (value) => String(value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const LEAD = 120;
+// What the Shared Markdown producer leaves out of a page; the lead is compared without it.
+const CONTROLS = 'button,svg,select,input,textarea,video,audio,details.ovk-more';
+
 function homeEvidence(res, text, origin) {
     if (res.status !== 200 || !['text/html', 'application/xhtml+xml'].includes(mediaType(res))) return null;
     try {
@@ -193,12 +244,17 @@ function homeEvidence(res, text, origin) {
         if (robots.some((v) => NOINDEX.test(v))) return null;
         for (const node of document.body.querySelectorAll('nav,footer,script,style,template,dialog,[hidden],[aria-hidden="true"]')) node.remove();
         const main = document.body.querySelector('main,[role="main"]') || document.body;
+        if (signInForm(main, origin)) return null;
         const title = textOf(document.title);
         const heading = textOf(main.querySelector('h1')?.textContent);
         const body = textOf(main.textContent);
         if (!title || !body || temporary(title) || temporary(heading)
             || temporary(textOf(main.querySelector('p')?.textContent))) return null;
-        return { title, heading, body };
+        // The public content after the heading: a Markdown twin has to carry it too.
+        const rest = main.cloneNode(true);
+        for (const node of rest.querySelectorAll(CONTROLS)) node.remove();
+        rest.querySelector('h1')?.remove();
+        return { title, heading, body, lead: plain(rest.textContent).slice(0, LEAD) };
     } catch { return null; }
 }
 
@@ -212,8 +268,13 @@ function markdownDocument(text) {
     const title = heading[1].replace(/[ \t]+#+[ \t]*$/, '').trim();
     if (!title || temporary(title)) return null;
     const content = body.slice(heading[0].length).trim();
-    const intro = content.split(/\r?\n/, 1)[0].replace(/^>\s*/, '');
-    if (temporary(intro)) return null;
+    // The Shared producer's "HTML: [title](address)" line is not the page; the first heading and the first
+    // text after it are (a twin of a maintenance page repeats the page title and then says so).
+    const lines = content.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !/^HTML: \[.*\]\(.*\)$/.test(line));
+    const firstHeading = lines.find((line) => /^#{1,6}[ \t]/.test(line));
+    const firstText = lines.find((line) => !/^#{1,6}[ \t]/.test(line));
+    const words = (line) => textOf(String(line || '').replace(/^#{1,6}[ \t]+/, '').replace(/^>\s*/, ''));
+    if (temporary(words(firstHeading)) || temporary(words(firstText))) return null;
     return { title, metadata, content };
 }
 
@@ -239,7 +300,12 @@ function markdownEvidence(found, home, origin) {
     if (!canonicals.every((url) => isRoot(url, origin))) return false;
     const normal = (value) => textOf(value.replace(/\\([!-/:-@[-\x60{-~])/g, '$1')).normalize('NFKC').toLowerCase();
     const titles = [home.title, home.heading, ...home.title.split(/\s+[|·—–]\s+/)].map(normal);
-    return titles.includes(normal(doc.title));
+    if (!titles.includes(normal(doc.title))) return false;
+    // Actual public content: the home's own text after its heading, before the Shared "For AI agents" notes
+    // (a stub or a maintenance twin under the right title carries none of it).
+    const page = doc.content.split(/^ {0,3}## For AI agents[ \t]*$/m, 1)[0]
+        .replace(/!\[(?:\\.|[^\\\]])*\]\([^)]*\)/g, '').replace(/\]\([^)]*\)/g, ']').replace(/<br\s*\/?>/gi, ' ');
+    return !!home.lead && plain(page).includes(home.lead);
 }
 
 const SITEMAP_NS = 'http://www.sitemaps.org/schemas/sitemap/0.9';
@@ -339,7 +405,17 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
                 const mime = mediaType(res);
                 if (wantId !== undefined && res.status === 200) {
                     if (mime === 'application/json') return { res, url, reply: matchingReply(await readBody(res, signal), wantId) };
-                    if (mime === 'text/event-stream') return { res, url, reply: await readBody(res, signal, wantId) };
+                    if (mime === 'text/event-stream') {
+                        // The answer goes to the endpoint already approved for this exchange, never a redirect,
+                        // with the session the server issued (initialize returns it with the stream's headers).
+                        const session = headerOf(res, 'mcp-session-id') || headers['Mcp-Session-Id'];
+                        const answerPing = (id) => Promise.resolve().then(() => fetchImpl(url.href, {
+                            method: 'POST', signal, redirect: 'manual', credentials: 'omit',
+                            headers: { ...headers, ...(session ? { 'Mcp-Session-Id': session } : {}) },
+                            body: JSON.stringify({ jsonrpc: '2.0', id, result: {} }),
+                        })).then(cancelBody, () => {});
+                        return { res, url, reply: await readBody(res, signal, { id: wantId, answerPing }) };
+                    }
                     cancelBody(res);
                     return { res, url, reply: null };
                 }
