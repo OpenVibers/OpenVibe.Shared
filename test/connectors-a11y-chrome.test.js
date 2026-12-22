@@ -7,6 +7,10 @@ const serveCss = require('./helpers/serve-css');
 //       making inert or removing the trigger, or closing its dialog, closes it.
 //   (2) a redraw while a switch's call is out keeps the asked-for state busy (no second write) and shows the answer.
 //   (3) ten actions at 390×430 stay inside the screen and every one is reachable.
+//   Round 4: a redraw keeps the same card (connector and id) and the same action (its words) or gives focus to the ⋯
+//       button, never to what now stands at its place (Retry gone, Enter ran Remove); a trigger hidden, inert or removed
+//       closes its menu before the next frame and its items run nothing; a poll sent before a write succeeded does not
+//       draw the old state back; ten actions in a Kit sheet without popovers stay reachable.
 //   (4) Paper and Vibe at 390 and 1280: the bad state's words are 4.5:1 on the card (under its brand tint), the
 //       switch's edge 3:1 on the card and its knob 3:1 on its track, on and off, for every registered connector.
 const assert = require('assert');
@@ -21,6 +25,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('conne
 const ROOT = path.join(__dirname, '..');
 const page = () => `<!doctype html><html lang="en" data-theme-mode="dark"><head><meta charset="utf-8"><title>Connectors</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<script>if (/[?&]nopop(?:&|$)/.test(location.search)) { delete HTMLElement.prototype.showPopover; delete HTMLElement.prototype.hidePopover; }</script>
 <script src="/shared/theme-loader.js"></script><link rel="stylesheet" href="/shared/kit.css"></head>
 <body style="margin:0;padding:16px;background:var(--bg-primary);color:var(--text-primary);font:14px system-ui">
 <button id="t-prev">Before</button>
@@ -51,7 +56,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(404); return res.end();
 });
 
-const KEYS = { Tab: 9, Escape: 27, ArrowDown: 40, End: 35 };
+const KEYS = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, End: 35 };
 async function press(p, key, shift) {
     const base = { key, code: key, windowsVirtualKeyCode: KEYS[key], nativeVirtualKeyCode: KEYS[key], modifiers: shift ? 8 : 0 };
     await p.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
@@ -175,8 +180,95 @@ const open = (scope) => `(() => { const m = menuOf('${scope}'); const b = docume
             await press(p, 'ArrowDown');
             assert.strictEqual(await p.evaluate('document.activeElement.textContent'), 'Remove', 'the redrawn menu still moves with the arrows');
             await p.evaluate(`OVConnectors.render(document.getElementById('l1'), [{ id: 1, connector: 'twitch', title: 'First', state: 'ready', on: true }, L1[1]], { onToggle: () => Promise.resolve() })`);
-            assert.ok(await p.evaluate(`document.activeElement === document.querySelector('#l1 [data-ovcx-id="1"] .ovcx-switch')`), 'a card redrawn without its menu keeps the focus on that card');
+            assert.ok(await p.evaluate(`document.activeElement === document.querySelector('#l1 [data-ovcx-id="1"]')`), 'a card redrawn without its menu keeps the focus on that card (the card itself: Enter on its switch would write)');
 
+        });
+        await section('(1) round 4: a redraw keeps the same card and action', PHONE, '', async (p) => {
+            const ACT = (tag, labels) => '[' + labels.map((l) => `{ label: '${l}', danger: ${l === 'Remove'}, run: (it) => calls.push('${tag}:${l}:' + it.connector + ':' + it.id) }`).join(',') + ']';
+            const draw = (items) => p.evaluate(`OVConnectors.render(document.getElementById('l1'), ${items}, { onToggle: () => { calls.push('toggle'); return Promise.resolve(); } })`);
+            const focused = `(() => { const e = document.activeElement; const c = e && e.closest('.ovcx-card'); return { text: e.classList.contains('ovcx-more') ? 'more' : e.classList.contains('ovcx-card') ? 'card' : e === document.getElementById('l1') ? 'list' : e.textContent, card: c ? c.dataset.ovcxConnector + ':' + c.dataset.ovcxId : null, inMenu: !!e.closest('.ovcx-menu') }; })()`;
+            // Retry gone from the menu: focus goes to the ⋯ button, and Enter there runs nothing
+            await draw(`[{ id: 1, connector: 'twitch', title: 'First', state: 'bad', actions: ${ACT('a', ['Retry', 'Remove'])} }]`);
+            await tap(p, `document.querySelector('#l1 [data-ovcx-id="1"] .ovcx-more')`);
+            assert.strictEqual(await p.evaluate('document.activeElement.textContent'), 'Retry', 'the menu opens on Retry');
+            await draw(`[{ id: 1, connector: 'twitch', title: 'First', state: 'ready', actions: ${ACT('a', ['Remove'])} }]`);
+            assert.deepStrictEqual(await p.evaluate(focused), { text: 'more', card: 'twitch:1', inMenu: false }, 'Retry redrawn away: focus on the card\'s ⋯ button, not on Remove');
+            await p.evaluate('calls.length = 0');
+            await press(p, 'Enter');
+            assert.deepStrictEqual(await p.evaluate('calls.slice()'), [], 'Enter after the redraw runs no action');
+            await press(p, 'Escape');
+            // the actions reordered: focus follows Retry, not its old place
+            await draw(`[{ id: 1, connector: 'twitch', title: 'First', state: 'bad', actions: ${ACT('a', ['Edit', 'Retry', 'Remove'])} }]`);
+            await tap(p, `document.querySelector('#l1 [data-ovcx-id="1"] .ovcx-more')`);
+            await press(p, 'ArrowDown');
+            await draw(`[{ id: 1, connector: 'twitch', title: 'First', state: 'bad', actions: ${ACT('a', ['Retry', 'Remove', 'Edit'])} }]`);
+            assert.deepStrictEqual(await p.evaluate(focused), { text: 'Retry', card: 'twitch:1', inMenu: true }, 'reordered actions: focus stays on Retry');
+            await press(p, 'Escape');
+            // two connectors share an id: the menu opens again on its own connector's card
+            const two = (a, b) => `[{ id: 1, connector: 'twitch', title: 'Twitch one', state: 'ready', actions: ${ACT('tw', a)} }, { id: 1, connector: 'youtube', title: 'YouTube one', state: 'ready', actions: ${ACT('yt', b)} }]`;
+            await draw(two(['Edit', 'Remove'], ['Edit', 'Remove']));
+            await tap(p, `document.querySelector('#l1 [data-ovcx-connector="youtube"] .ovcx-more')`);
+            await draw(two(['Edit', 'Remove'], ['Edit', 'Remove']));
+            assert.deepStrictEqual(await p.evaluate(focused), { text: 'Edit', card: 'youtube:1', inMenu: true }, 'the same id on another connector does not take the menu');
+            await press(p, 'Escape');
+            // the card gone: focus goes to the list, not to another card's switch or action
+            await draw(`[{ id: 1, connector: 'twitch', title: 'Twitch one', state: 'ready', actions: ${ACT('tw', ['Edit'])} }, { id: 2, connector: 'kick', title: 'Kick', state: 'ready', on: true, actions: ${ACT('k', ['Remove'])} }]`);
+            await tap(p, `document.querySelector('#l1 [data-ovcx-connector="twitch"] .ovcx-more')`);
+            await draw(`[{ id: 2, connector: 'kick', title: 'Kick', state: 'ready', on: true, actions: ${ACT('k', ['Remove'])} }]`);
+            assert.deepStrictEqual(await p.evaluate(focused), { text: 'list', card: null, inMenu: false }, 'its card gone: focus on the list');
+            await p.evaluate('calls.length = 0');
+            await press(p, 'Enter');
+            assert.deepStrictEqual(await p.evaluate('calls.slice()'), [], 'Enter on the list runs nothing');
+            // a note's action: Retry redrawn as another action is not focused
+            const noted = (label) => `[{ id: 1, connector: 'twitch', title: 'First', state: 'bad', note: { tone: 'bad', text: 'Needs a look', action: { label: '${label}', run: () => calls.push('note:${label}') } }, actions: ${ACT('a', ['Edit'])} }]`;
+            await draw(noted('Retry'));
+            await p.evaluate(`document.querySelector('#l1 .ovcx-note-act').focus()`);
+            await draw(noted('Retry'));
+            assert.deepStrictEqual(await p.evaluate(focused), { text: 'Retry', card: 'twitch:1', inMenu: false }, 'the note\'s Retry keeps its focus');
+            await draw(noted('Remove'));
+            assert.deepStrictEqual(await p.evaluate(focused), { text: 'more', card: 'twitch:1', inMenu: false }, 'the note\'s action now Remove: focus on the ⋯ button');
+            await p.evaluate('calls.length = 0');
+            await press(p, 'Enter');
+            assert.ok(!(await p.evaluate('calls.slice()')).includes('note:Remove'), 'Enter after the redraw does not run the note\'s Remove');
+        });
+        await section('(1) round 4: a trigger gone closes its menu at once', PHONE, '', async (p) => {
+            for (const [how, hide, show] of [
+                ['visibility hidden', `l1.style.visibility = 'hidden'`, `l1.style.visibility = ''`],
+                ['hidden', `l1.hidden = true`, `l1.hidden = false`],
+                ['inert', `l1.inert = true`, `l1.inert = false`],
+                ['a hidden button', `l1.querySelector('[data-ovcx-id="1"] .ovcx-more').hidden = true`, ''],
+                ['removed', `l1.querySelector('[data-ovcx-id="1"]').remove()`, ''],
+            ]) {
+                await p.evaluate(`OVConnectors.render(document.getElementById('l1'), L1, { onToggle: () => Promise.resolve() })`);
+                await tap(p, `document.querySelector('#l1 [data-ovcx-id="1"] .ovcx-more')`);
+                // before any frame: a microtask after the change, then a click on the item that had focus
+                const st = await p.evaluate(`(async () => {
+                    calls.length = 0;
+                    const l1 = document.getElementById('l1');
+                    const menu = menuOf('#l1 [data-ovcx-id="1"]');
+                    const item = document.activeElement;
+                    const wasIn = menu.contains(item);
+                    let frame = false; requestAnimationFrame(() => { frame = true; });
+                    ${hide};
+                    await Promise.resolve();
+                    const r = { wasIn, frame, closed: menu.hidden, focusInMenu: menu.contains(document.activeElement) };
+                    item.click();
+                    r.calls = calls.slice();
+                    return r;
+                })()`);
+                assert.deepStrictEqual(st, { wasIn: true, frame: false, closed: true, focusInMenu: false, calls: [] }, `${how}: the menu closes before the next frame, keeps no focus and runs nothing (${JSON.stringify(st)})`);
+                // the keys are the page's again: an arrow does not move inside the closed menu
+                await press(p, 'ArrowDown');
+                assert.ok(!(await p.evaluate(`!!document.activeElement.closest('.ovcx-menu')`)), `${how}: the keys no longer go to the menu`);
+                await p.evaluate(`(() => { const l1 = document.getElementById('l1'); ${show}; })()`);
+            }
+            // Enter on a focused item, the trigger hidden by the key's own handler: nothing runs
+            await p.evaluate(`OVConnectors.render(document.getElementById('l1'), L1, { onToggle: () => Promise.resolve() })`);
+            await tap(p, `document.querySelector('#l1 [data-ovcx-id="1"] .ovcx-more')`);
+            await p.evaluate(`(() => { calls.length = 0; document.getElementById('l1').hidden = true; })()`);
+            await press(p, 'Enter');
+            assert.deepStrictEqual(await p.evaluate('calls.slice()'), [], 'Enter after the trigger is hidden runs nothing');
+            await p.evaluate(`document.getElementById('l1').hidden = false`);
         });
         await section('(1) the trigger hidden or removed', PHONE, '', async (p) => {
             let st;
@@ -222,21 +314,48 @@ const open = (scope) => `(() => { const m = menuOf('${scope}'); const b = docume
                 const writesDuring = writes.slice();
                 answer.ok(); await tick(); await tick();
                 const after = look();
+                // round 4: a poll sent before the write succeeded comes back after it: superseded, it does not draw Off
+                OVConnectors.render(host, stale, opts);
+                const afterStale = look();
+                OVConnectors.render(host, stale, Object.assign({ asOf: Date.now() - 60000 }, opts));
+                const olderStamp = look();
+                q().click(); await tick();
+                const writesStale = writes.slice();
+                answer.ok(); await tick(); await tick();
+                // a poll stamped after the write draws what it says, and the hold is over
+                const on = [{ id: 'p', connector: 'kick', title: 'Pending', state: 'ready', on: true }];
+                OVConnectors.render(host, on, Object.assign({ asOf: Date.now() }, opts));
+                const fresh = look();
+                OVConnectors.render(host, stale, opts);
+                const freshThenOff = look();
+                // so does every poll once one agreed with the write
+                q().click(); await tick();
+                answer.ok(); await tick(); await tick();
+                OVConnectors.render(host, on, opts);
+                OVConnectors.render(host, stale, opts);
+                const agreedThenOff = look();
+                OVConnectors.render(host, on, opts);
                 // and a refused call, redrawn meanwhile, goes back
                 q().click(); await tick();
                 OVConnectors.render(host, [{ id: 'p', connector: 'kick', title: 'Pending', state: 'ready', on: true }], opts);
                 const during2 = look();
                 answer.no(new Error('refused')); await tick(); await tick();
                 const refused = look();
-                return { during, focusKept, writesDuring, after, during2, refused, writes };
+                return { during, focusKept, writesDuring, after, afterStale, olderStamp, writesStale, fresh, freshThenOff, agreedThenOff, during2, refused, writes };
             })()`);
             assert.deepStrictEqual(sw.during, { checked: 'true', busy: 'true', text: 'On' }, `a redraw during the call shows the asked-for state, busy (${JSON.stringify(sw)})`);
             assert.ok(sw.focusKept, 'the redrawn switch keeps the focus');
             assert.deepStrictEqual(sw.writesDuring, ['p:true'], 'a tap on the redrawn switch during the call writes nothing more');
             assert.deepStrictEqual(sw.after, { checked: 'true', busy: null, text: 'On' }, 'the answer shows on the redrawn card: On after the enable succeeded');
+            assert.deepStrictEqual(sw.afterStale, { checked: 'true', busy: null, text: 'On' }, 'a stale poll after the enable succeeded does not flip it back to Off');
+            assert.deepStrictEqual(sw.olderStamp, { checked: 'true', busy: null, text: 'On' }, 'a poll stamped before the write is superseded');
+            assert.deepStrictEqual(sw.writesStale, ['p:true', 'p:false'], 'a tap after the stale poll turns it off; it does not write the enable twice');
+            assert.deepStrictEqual(sw.fresh, { checked: 'true', busy: null, text: 'Ready' }, 'a poll stamped after the write draws what it says');
+            assert.deepStrictEqual(sw.freshThenOff, { checked: 'false', busy: null, text: 'Off' }, 'after a fresh poll the hold is over');
+            assert.deepStrictEqual(sw.agreedThenOff, { checked: 'false', busy: null, text: 'Off' }, 'once a poll agreed with the write, the next one draws what it says');
             assert.deepStrictEqual(sw.during2, { checked: 'false', busy: 'true', text: 'Off' }, 'turning it off, redrawn meanwhile: Off and busy');
             assert.deepStrictEqual(sw.refused, { checked: 'true', busy: null, text: 'Ready' }, 'a refused call puts the redrawn switch back');
-            assert.deepStrictEqual(sw.writes, ['p:true', 'p:false'], 'one write per tap');
+            assert.deepStrictEqual(sw.writes, ['p:true', 'p:false', 'p:true', 'p:false'], 'one write per tap');
         });
 
         // ── (3) ten actions on a short screen ──
@@ -253,6 +372,23 @@ const open = (scope) => `(() => { const m = menuOf('${scope}'); const b = docume
             assert.deepStrictEqual(last, { text: 'Action 10', inside: true }, `${width}×430: the tenth action is reachable and shown whole`);
             await tap(p, 'document.activeElement');
             assert.strictEqual(await p.evaluate('calls.slice(-1)[0]'), 'ten:10', `${width}×430: a tap on the tenth action runs it`);
+        });
+
+        // round 4: a browser without popovers puts the menu in the open dialog; in a Kit sheet (overflow hidden, at most
+        // 85% of the screen, its backdrop filter the menu's fixed box) all ten actions stay reachable
+        await section('(3) round 4: ten actions in a Kit sheet without popovers at 390×430', { width: 390, height: 430 }, '?nopop', async (p) => {
+            assert.strictEqual(await p.evaluate(`typeof HTMLElement.prototype.showPopover`), 'undefined', 'the page has no popovers');
+            await tap(p, `document.getElementById('kit-open')`);
+            await p.evaluate(`OVConnectors.render(document.getElementById('khost'), [{ id: 'ten', connector: 'github', title: 'Ten actions', state: 'linked', actions: Array.from({ length: 10 }, (_, i) => ({ label: 'Action ' + (i + 1), run: () => calls.push('kit-ten:' + (i + 1)) })) }])`);
+            await tap(p, `document.querySelector('#khost .ovcx-more')`);
+            const fit = `(() => { const m = menuOf('#khost'); m.getAnimations().forEach((a) => a.finish()); const b = m.getBoundingClientRect(); const s = document.getElementById('kit').getBoundingClientRect(); const e = document.activeElement; const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { inDialog: m.parentNode === document.getElementById('kit'), inSheet: b.top >= s.top - 0.5 && b.bottom <= s.bottom + 0.5 && b.left >= s.left - 0.5 && b.right <= s.right + 0.5, text: e.textContent, onTop: !!hit && e.contains(hit), dbg: [b.top, b.bottom, s.top, s.bottom, innerHeight] }; })()`;
+            let st = await p.evaluate(fit);
+            assert.ok(st.inDialog && st.inSheet && st.text === 'Action 1' && st.onTop, `the menu sits inside the sheet with its first action on top (${JSON.stringify(st)})`);
+            await press(p, 'End');
+            st = await p.evaluate(fit);
+            assert.ok(st.inSheet && st.text === 'Action 10' && st.onTop, `the tenth action is reachable and on top (${JSON.stringify(st)})`);
+            await tap(p, 'document.activeElement');
+            assert.strictEqual(await p.evaluate('calls.slice(-1)[0]'), 'kit-ten:10', 'a tap on the tenth action runs it');
         });
 
         // ── (4) contrast in Paper and Vibe ──

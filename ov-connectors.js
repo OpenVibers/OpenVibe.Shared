@@ -12,7 +12,8 @@
  *   OVConnectors.list(kind?)                 the registered ids, optionally of one kind
  *   OVConnectors.card(item, { onToggle })    one card (an <article>)
  *   OVConnectors.addTile({ label, hint, connectors, run })   the "add one" tile (a <button>)
- *   OVConnectors.render(host, items, { add, empty, onToggle })   replaces host's cards; returns the count
+ *   OVConnectors.render(host, items, { add, empty, onToggle, asOf })   replaces host's cards; returns the count
+ *     asOf     Date.now() when the poll behind `items` was sent: an older one does not undo a write that succeeded
  *   OVConnectors.KINDS, OVConnectors.TONES
  *
  *   item: { id, connector, title?, account?, state?: { tone, text } | tone, on?, chips?: [{ text, glyph?, title? }],
@@ -147,11 +148,15 @@
     const POPOVER = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
     function closeMenu(focusBack) {
         if (!openMenu) return;
-        const { menu, btn, onKey, onDoc, onMove, onFocus, home } = openMenu;
+        const { menu, btn, onKey, onDoc, onMove, onFocus, home, seen } = openMenu;
         openMenu = null;
         cancelAnimationFrame(watchFrame);
+        if (seen) seen.disconnect();
         try { if (menu.matches(':popover-open')) menu.hidePopover(); } catch { /* not a popover */ }
+        // focus never stays on a hidden item (the browser moves it only at its next frame: Enter in between ran it)
+        const held = menu.contains(document.activeElement) ? document.activeElement : null;
         menu.hidden = true;
+        if (held) held.blur();
         // back beside its button (the fallback had it on <body> or the dialog while open)
         if (home) {
             if (home.parent && home.parent.isConnected) home.parent.insertBefore(menu, home.next && home.next.parentNode === home.parent ? home.next : null);
@@ -166,19 +171,60 @@
         window.removeEventListener('resize', onMove);
         if (focusBack && btn.isConnected) btn.focus({ preventScroll: true });
     }
-    /** Fixed to the viewport beside its button (a scrolling panel never clips it): below it, else above it, else as tall
-     *  as the screen allows with its own scroll. The menu is border-box, so its measured height is the height it takes
-     *  (12-21 review: ten actions at 390×430 ran 14 px past the screen's foot). */
+    /** The box the open menu can be seen in: the screen, cut by every element around it that clips (the open dialog a
+     *  browser without popovers puts it in: a Kit sheet is overflow hidden, at most 85% of the screen tall). A popover is
+     *  in the top layer, where nothing around it clips. */
+    function viewBox(menu) {
+        const b = { top: 0, left: 0, right: innerWidth, bottom: innerHeight };
+        let top = false;
+        try { top = menu.matches(':popover-open'); } catch { /* no popovers */ }
+        for (let n = top ? null : menu.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+            const cs = getComputedStyle(n);
+            if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+                const r = n.getBoundingClientRect();
+                b.top = Math.max(b.top, r.top + n.clientTop);
+                b.left = Math.max(b.left, r.left + n.clientLeft);
+                b.bottom = Math.min(b.bottom, r.top + n.clientTop + n.clientHeight);
+                b.right = Math.min(b.right, r.left + n.clientLeft + n.clientWidth);
+            }
+            if (n.matches('dialog:modal')) break;   // the top layer: what is around a modal dialog does not clip it
+        }
+        return b;
+    }
+    /** Fixed beside its button (a scrolling panel never clips it): below it, else above it, else as tall as the box it can
+     *  be seen in allows, with its own scroll. The menu is border-box, so its measured height is the height it takes
+     *  (12-21 review: ten actions at 390×430 ran 14 px past the screen's foot). Without popovers it sits in a dialog that
+     *  can be its fixed box (a Kit sheet's backdrop filter) and clips it: it is fitted to that box and moved by what the
+     *  box's own offset added (12-21 review, round 4: the tenth action was cut off in a Kit sheet at 390×430). */
     function place(btn, menu) {
         const r = btn.getBoundingClientRect();
+        const v = viewBox(menu);
+        const room = Math.max(0, v.bottom - v.top - 16);
         menu.style.position = 'fixed';
-        menu.style.right = Math.max(8, innerWidth - r.right) + 'px';
+        menu.style.bottom = 'auto';
         menu.style.left = 'auto';
-        menu.style.maxHeight = Math.max(0, innerHeight - 16) + 'px';
-        const h = menu.offsetHeight || Math.min(menu.scrollHeight || 160, innerHeight - 16);
-        if (r.bottom + 4 + h <= innerHeight - 8) { menu.style.bottom = 'auto'; menu.style.top = (r.bottom + 4) + 'px'; }
-        else if (r.top - 4 - h >= 8) { menu.style.top = 'auto'; menu.style.bottom = (innerHeight - r.top + 4) + 'px'; }
-        else { menu.style.bottom = 'auto'; menu.style.top = Math.max(8, innerHeight - 8 - h) + 'px'; }
+        menu.style.maxHeight = room + 'px';
+        const want = { right: Math.max(8, innerWidth - Math.min(r.right, v.right - 8)) };
+        const h = Math.min(menu.offsetHeight || Math.min(menu.scrollHeight || 160, room), room);
+        if (r.bottom + 4 + h <= v.bottom - 8) want.top = r.bottom + 4;
+        else if (r.top - 4 - h >= v.top + 8) want.top = r.top - 4 - h;
+        else want.top = Math.max(v.top + 8, v.bottom - 8 - h);
+        // out of the top layer, a fixed box other than the screen (a transform, a filter or a backdrop filter around it)
+        // offsets both: a still probe beside the menu finds that box's corner (the menu's own rect is moved by its
+        // entrance animation); a popover's box is always the screen
+        let dx = 0, dy = 0, top = false;
+        try { top = menu.matches(':popover-open'); } catch { /* no popovers */ }
+        if (!top && menu.parentNode && menu.parentNode !== document.body) {
+            const probe = document.createElement('i');
+            probe.style.cssText = 'position:fixed;top:0;right:0;width:0;height:0;margin:0;padding:0;border:0;visibility:hidden;pointer-events:none';
+            menu.parentNode.insertBefore(probe, menu);
+            const pr = probe.getBoundingClientRect();
+            probe.remove();
+            dx = innerWidth - pr.right;
+            dy = pr.top;
+        }
+        menu.style.right = (want.right - dx) + 'px';
+        menu.style.top = (want.top - dy) + 'px';
     }
     /** The trigger is gone from sight: removed, display none, visibility hidden, or inert (a closed dialog, a hidden panel). */
     function triggerGone(btn) {
@@ -211,6 +257,9 @@
         // arrows only while focus is in the menu
         const onKey = (e) => {
             const inside = menu.contains(document.activeElement);
+            // 12-21 review, round 4: a key before the next frame reached a menu whose button had just been hidden; it
+            // closes instead, and the key (Enter, Space) does nothing in it
+            if (triggerGone(btn)) { if (inside) e.preventDefault(); closeMenu(false); return; }
             if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(inside || document.activeElement === btn); return; }
             if (!inside) return;
             // Tab and Shift+Tab: the menu closes, focus goes back to its button and the browser's own Tab moves on from
@@ -237,8 +286,15 @@
         const onMove = () => place(btn, menu);
         window.addEventListener('keydown', onKey, true);
         document.addEventListener('focusin', onFocus, true);
-        openMenu = { menu, btn, onKey, onDoc, onMove, onFocus, home };
-        // the trigger removed, hidden or made inert (its card redrawn, a panel or dialog closed): the menu goes with it
+        // the trigger removed, hidden or made inert (its card redrawn, a panel or dialog closed): the menu goes with it.
+        // 12-21 review, round 4: watched by frames only, the menu stayed focused and clickable until the next one (and
+        // for good in a tab that draws none); a change to the page closes it at once, the frames catch what a stylesheet
+        // does, and an item checks its button before it runs.
+        const seen = typeof MutationObserver === 'function' ? new MutationObserver(() => {
+            if (openMenu && openMenu.menu === menu && triggerGone(btn)) closeMenu(false);
+        }) : null;
+        if (seen) seen.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'inert', 'style', 'class', 'open', 'popover'] });
+        openMenu = { menu, btn, onKey, onDoc, onMove, onFocus, home, seen };
         const watch = () => {
             if (!openMenu || openMenu.menu !== menu) return;
             if (triggerGone(btn)) { closeMenu(false); return; }
@@ -259,6 +315,19 @@
     // asked-for state and stays busy, and the answer paints whichever is on the page.
     const PENDING = new Map();
     const placeKey = (c, item) => (item.id != null ? c.id + '\u0000' + String(item.id) : item);
+    // 12-21 review, round 4: a status poll sent before a write succeeded and answered after it drew the old state again
+    // (On went back to Off, and a tap wrote the same enable twice). What a write set holds for its place until a draw
+    // agrees, a draw stamped after it (render's `asOf`, Date.now() when the poll was sent) says otherwise, or HOLD_MS
+    // pass; a poll older than that is superseded and its `on` is not drawn.
+    const SETTLED = new Map();
+    const HOLD_MS = 10000;
+    function settledOn(key, on, asOf) {
+        const s = SETTLED.get(key);
+        if (!s) return on;
+        const fresh = typeof asOf === 'number' && Number.isFinite(asOf) && asOf >= s.at;
+        if (on === s.on || fresh || Date.now() - s.at > HOLD_MS) { SETTLED.delete(key); return on; }
+        return s.on;
+    }
 
     function card(item, opts) {
         cssLink('ov-connectors-css', 'ov-connectors.css', CSS_REV['ov-connectors.css']);
@@ -318,19 +387,23 @@
             const view = { paint, busy: (b) => { if (b) sw.setAttribute('aria-busy', 'true'); else sw.removeAttribute('aria-busy'); } };
             const pend = live ? PENDING.get(key) : null;
             if (pend) { paint(pend.next); view.busy(true); pend.views.add(view); }
-            else paint(item.on);
+            else paint(live ? settledOn(key, item.on, opts.asOf) : item.on);
             sw.addEventListener('click', async () => {
                 if (!live || sw.getAttribute('aria-busy') === 'true' || PENDING.has(key)) return;
                 const next = sw.getAttribute('aria-checked') !== 'true';
                 const call = { next, views: new Set([view]) };
                 PENDING.set(key, call);
+                SETTLED.delete(key);
                 paint(next);
                 view.busy(true);
                 let ok = false;
                 try { await opts.onToggle(next, item); ok = true; }
                 catch { ok = false; }
                 finally {
-                    if (PENDING.get(key) === call) PENDING.delete(key);
+                    if (PENDING.get(key) === call) {
+                        PENDING.delete(key);
+                        if (ok) SETTLED.set(key, { on: next, at: Date.now() }); else SETTLED.delete(key);
+                    }
                     for (const v of call.views) { v.paint(ok ? next : !next); v.busy(false); }
                 }
             });
@@ -354,7 +427,13 @@
                 b.setAttribute('role', 'menuitem');
                 if (act.glyph) b.append(glyph(act.glyph));
                 b.append(document.createTextNode(String(act.label)));
-                b.addEventListener('click', () => { closeMenu(true); act.run(item); });
+                b.addEventListener('click', () => {
+                    // only from its open menu, its button still on screen (a hidden or removed trigger's menu runs nothing)
+                    const mine = openMenu && openMenu.menu === menu;
+                    if (!mine || triggerGone(more)) { if (mine) closeMenu(false); return; }
+                    closeMenu(true);
+                    act.run(item);
+                });
                 menu.append(b);
             }
             more.addEventListener('click', () => toggleMenu(more, menu));
@@ -400,15 +479,34 @@
         return b;
     }
 
-    /** Which card of `host` an element is in: its id, else its place in the list. */
+    /** Which card of `host` an element is in: its connector and id, else its connector and place in the list. */
     function cardRef(host, node) {
         const c = node && node.closest && node.closest('.ovcx-card');
         if (!c || !host.contains(c)) return null;
-        return { id: c.dataset.ovcxId != null ? c.dataset.ovcxId : null, index: [...host.querySelectorAll('.ovcx-card')].indexOf(c) };
+        return { id: c.dataset.ovcxId != null ? c.dataset.ovcxId : null, connector: c.dataset.ovcxConnector, index: [...host.querySelectorAll('.ovcx-card')].indexOf(c) };
     }
+    /** The same card after a redraw: same connector and id (12-21 review, round 4: two connectors can share an id, and
+     *  the first card with the id took the focus), or, without an id, the same connector at the same place. */
     function findCard(host, ref) {
         const cards = [...host.querySelectorAll('.ovcx-card')];
-        return (ref.id != null ? cards.find((c) => c.dataset.ovcxId === ref.id) : cards[ref.index]) || null;
+        if (ref.id != null) return cards.find((c) => c.dataset.ovcxId === ref.id && c.dataset.ovcxConnector === ref.connector) || null;
+        const c = cards[ref.index];
+        return c && c.dataset.ovcxId == null && c.dataset.ovcxConnector === ref.connector ? c : null;
+    }
+    /** A control's identity among its kind: its words and which of the same words it is (Retry is never Remove). */
+    function nameOf(node, among) {
+        const label = node.textContent;
+        return { label, nth: among.filter((x) => x.textContent === label).indexOf(node) };
+    }
+    function byName(among, name) {
+        return among.filter((x) => x.textContent === name.label)[name.nth] || null;
+    }
+    /** Somewhere for focus that runs nothing on Enter: the card's ⋯ button, else the card itself, else the list. */
+    function safeFocus(host, c) {
+        const more = c && c.querySelector('.ovcx-more');
+        const t = more || c || host;
+        if (!more && !t.hasAttribute('tabindex')) t.tabIndex = -1;
+        t.focus({ preventScroll: true });
     }
 
     function render(host, items, o) {
@@ -416,17 +514,22 @@
         o = o || {};
         // 12-21 review: a redraw closed every menu on the page and dropped its focus. Only a menu of this list closes, and
         // it opens again on its redrawn card with focus on the same item; another list's redraw leaves it alone.
+        // Round 4: the same item is the same card (connector and id) and the same action (its words), never the one now at
+        // its place: Retry gone, Enter landed on Remove. Without it the menu stays shut and focus goes to its ⋯ button.
         let reopen = null;
         if (openMenu && host.contains(openMenu.btn)) {
             const { menu, btn } = openMenu;
-            const at = [...menu.querySelectorAll('button')].indexOf(document.activeElement);
+            const list = [...menu.querySelectorAll('button')];
+            const at = list.indexOf(document.activeElement);
             const ref = cardRef(host, btn);
-            if (ref) reopen = Object.assign(ref, { at: at >= 0 ? at : null, onBtn: document.activeElement === btn });
+            if (ref) reopen = Object.assign(ref, { item: at >= 0 ? nameOf(list[at], list) : null, onBtn: document.activeElement === btn });
             closeMenu(false);
         }
         // 12-20 review: a redraw (a status poll) kept focus nowhere: remember which control of which card had it
         const had = host.contains(document.activeElement) ? document.activeElement : null;
-        const keep = had ? Object.assign(cardRef(host, had) || { id: null, index: -1 }, { cls: ['ovcx-switch', 'ovcx-more', 'ovcx-add', 'ovcx-note-act'].find((c) => had.classList.contains(c)) }) : null;
+        const CLS = ['ovcx-switch', 'ovcx-more', 'ovcx-add', 'ovcx-note-act'];
+        const keep = had ? Object.assign(cardRef(host, had) || { id: null, index: -1 }, { cls: CLS.find((c) => had.classList.contains(c)) }) : null;
+        if (keep && keep.cls) keep.name = nameOf(had, [...(had.closest('.ovcx-card') || host).querySelectorAll('.' + keep.cls)]);
         host.classList.add('ovcx-list');
         const nodes = [];
         const all = Array.isArray(items) ? items : [];
@@ -439,17 +542,18 @@
             const btn = c && c.querySelector('.ovcx-more');
             const menu = c && c.querySelector('.ovcx-menu');
             if (btn && menu && !triggerGone(btn)) {
-                if (reopen.onBtn) btn.focus({ preventScroll: true });
-                openMenuAt(btn, menu, reopen.at);
-            } else if (reopen.at != null || reopen.onBtn) {
-                // its card lost its menu or went: focus stays in the list, on that card if it is still there
-                const back = (c && (c.querySelector('.ovcx-more') || c.querySelector('button'))) || host.querySelector('button');
-                if (back) back.focus({ preventScroll: true });
-            }
+                const list = [...menu.querySelectorAll('button')];
+                if (reopen.item && !byName(list, reopen.item)) btn.focus({ preventScroll: true });
+                else {
+                    if (reopen.onBtn) btn.focus({ preventScroll: true });
+                    openMenuAt(btn, menu, reopen.item ? list.indexOf(byName(list, reopen.item)) : null);
+                }
+            } else if (reopen.item || reopen.onBtn) safeFocus(host, c);
         } else if (keep && keep.cls) {
             const scope = keep.index >= 0 ? findCard(host, keep) : host;
-            const back = scope && scope.querySelector('.' + keep.cls);
+            const back = scope && byName([...scope.querySelectorAll('.' + keep.cls)], keep.name);
             if (back) back.focus({ preventScroll: true });
+            else safeFocus(host, scope === host ? null : scope);
         }
         return all.length;
     }
