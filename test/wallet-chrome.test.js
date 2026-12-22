@@ -5,9 +5,25 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const h = require('../browser-harness');
+const { BUILTIN_THEMES } = require('../builtin-themes');
 const { avatarUrl, fixture, openWalletPage } = require('./helpers/wallet-fixture');
 if (!h.findChrome()) { console.log('wallet-chrome: skipped (Chrome unavailable)'); process.exit(0); }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const escape = async (p) => {
+    const key = { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 };
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+};
+async function look(p, scheme) {
+    const t = BUILTIN_THEMES.find(({ id }) => id === (scheme === 'light' ? 'paper' : 'vibe'));
+    await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const apply = () => {
+            document.documentElement.dataset.theme = ${JSON.stringify(t.id)};
+            for (const [k, v] of Object.entries(${JSON.stringify(t.variables)})) document.documentElement.style.setProperty(k, v);
+        };
+        if (document.documentElement) apply(); else addEventListener('DOMContentLoaded', apply, { once: true });
+    ` });
+}
 (async () => {
     const f = fixture(), base = await f.start();
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-wallet-test-'));
@@ -15,17 +31,20 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
         for (const width of [390, 1280]) for (const scheme of ['dark', 'light']) {
             const context = await browser.newContext(), p = await openWalletPage(browser, context, { width, height: 900 });
-            await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+            await look(p, scheme);
             await p.goto(base, { maxMs: 5000 });
+            assert.equal(await p.evaluate('document.documentElement.dataset.theme'), scheme === 'light' ? 'paper' : 'vibe');
             assert(!p.state.urls.some((u) => u.includes('ov-wallet.js')), 'sheet is lazy');
             await eventually(async () => {
                 assert(p.walletAvatarUrls.includes(`${avatarUrl}?s=64`), 'the fixture served the canonical subject avatar request');
                 assert(await p.evaluate(`[...document.images].some(img => img.currentSrc === ${JSON.stringify(avatarUrl + '?s=64')} && img.complete && img.naturalWidth === 7)`),
                     'Chrome decoded the fixture response rather than the fallback avatar');
             });
-            await p.evaluate(`document.querySelector('[data-chip-id]').click()`); await wait(500);
-            // 4.202.0: the wallet opens in the one window, which grows in (.28 s): measure once it has settled.
-            { const end = Date.now() + 4000; while (Date.now() < end && !(await p.evaluate(`(() => { const w = document.querySelector('.ovw'); return !w || (w.getAnimations ? w.getAnimations().every((a) => a.playState !== 'running') : true); })()`))) await wait(50); }
+            await p.evaluate(`document.querySelector('[data-chip-id]').click()`);
+            await eventually(async () => assert.ok(await p.evaluate(`document.querySelector('.ov-wallet')?.innerText.includes('Add Vibes') &&
+                !!document.querySelector('.ov-wallet-act-t strong')`), 'the real wallet and its activity are painted'));
+            await eventually(async () => assert.ok(await p.evaluate(`[...document.styleSheets].some(s => (s.href || '').includes('ov-wallet.css')) &&
+                [...document.styleSheets].some(s => (s.href || '').includes('ov-window.css'))`), 'both wallet styles applied'));
             // The wallet opens with a scale animation; sizes are read once it has settled (a measurement mid-animation read
             // 40 px buttons as smaller, about one run in four). Only the wallet's own: 4.344.0's orb and sign-in turns are
             // finite now (three, ~30 s), and waiting for every finite animation on the page waited for them.
@@ -52,11 +71,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
                 fs.writeFileSync(path.join(process.env.WALLET_SCREENSHOT_DIR, `wallet-${width}-${scheme}.png`), Buffer.from(shot.data, 'base64'));
             }
             const wasWorn = await p.evaluate(`document.querySelector('.ov-wallet').innerText.includes('Unequip')`);
-            await p.evaluate(`[...document.querySelectorAll('.ov-wallet button')].find(b=>/^(Equip|Unequip)$/.test(b.textContent)).click()`); await wait(150);
+            await p.evaluate(`[...document.querySelectorAll('.ov-wallet button')].find(b=>/^(Equip|Unequip)$/.test(b.textContent)).click()`);
             await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet').innerText.includes('Unequip')`), !wasWorn));
             await p.evaluate(`[...document.querySelectorAll('.ov-wallet button')].find(b=>b.textContent==='Add Vibes').click()`);
             assert(await p.evaluate(`document.querySelector('.ov-wallet-checkout').innerText.includes('Continue to checkout')`));
-            await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(50);
+            await escape(p);
             await eventually(async () => assert.strictEqual(await p.evaluate(`!!document.querySelector('.ov-wallet')`), false));
             await eventually(async () => assert.strictEqual(await p.evaluate(`document.documentElement.style.overflow`), ''));
             // why it opened (Live's Donate with no Vibes): plain text at the top, the dialog's description, Close uncovered
@@ -70,15 +89,43 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
                 return { text: n.textContent, html: n.innerHTML.includes('<b>'), described: !!d && d.getAttribute('aria-describedby') === n.id, focused: !!d && d.contains(document.activeElement), close: !x || at === x || x.contains(at) }; })()`);
             // (the review of Live #1674: the note described an inner div, not the dialog that holds focus)
             assert.deepStrictEqual(why, { text: 'Donating needs Vibes: you have <b>0.00</b>.', html: false, described: true, focused: true, close: true }, 'the note is plain text, the focused dialog\'s description, and Close stays clear');
-            await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(50);
+            await escape(p);
             await eventually(async () => assert.strictEqual(await p.evaluate(`!!document.querySelector('.ov-wallet')`), false, 'Escape still closes it'));
-            await p.evaluate(`OpenVibeNavbar.openWallet()`); await wait(150);
-            await eventually(async () => assert.strictEqual(await p.evaluate(`!!document.querySelector('.ov-wallet-reason')`), false, 'no note, no reason line'));
+            await p.evaluate(`OpenVibeNavbar.openWallet()`);
+            await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet') &&
+                !document.querySelector('.ov-wallet-reason')`), 'a new ordinary wallet has no old reason'));
             await p.evaluate(`OpenVibeNavbar.setUser(null,null)`);
             await eventually(async () => assert.strictEqual(await p.evaluate(`!!document.querySelector('.ov-wallet')`), false, 'signout closes private content'));
             const exceptions = p.state.errors || [];
             assert.strictEqual(exceptions.length, 0, JSON.stringify(exceptions));
             await p.close(); await context.dispose();
+        }
+        // A cold load must not leave the earlier, reasonless request underneath a later Donate request.
+        for (const width of [390, 1280]) for (const scheme of ['dark', 'light']) {
+            const cold = fixture(), coldBase = await cold.start();
+            const context = await browser.newContext();
+            const p = await openWalletPage(browser, context, { width, height: 900 });
+            try {
+                await look(p, scheme);
+                await p.goto(coldBase, { maxMs: 5000 });
+                assert.equal(await p.evaluate('document.documentElement.dataset.theme'), scheme === 'light' ? 'paper' : 'vibe');
+                cold.holdWindow();
+                await p.evaluate(`window.walletRequests = [OpenVibeNavbar.openWallet(),
+                    OpenVibeNavbar.openWallet({ note: 'A later Donate reason' })]; true`);
+                await eventually(() => assert.ok(cold.windowRequests.length, 'the window script reached the held response'));
+                cold.releaseWindow();
+                await p.evaluate('Promise.all(window.walletRequests).then(() => true)');
+                const settled = await p.evaluate(`(() => {
+                    const top = window.OVWindow.top().el, why = top.querySelector('.ov-wallet-reason');
+                    return { windows: document.querySelectorAll('.ov-wallet').length, note: why?.textContent,
+                        description: top.getAttribute('aria-describedby') === why?.id, focused: top.contains(document.activeElement) };
+                })()`);
+                assert.deepStrictEqual(settled, { windows: 1, note: 'A later Donate reason', description: true, focused: true },
+                    `${width}px ${scheme}: only the latest Wallet opening owns the note and focus`);
+                await escape(p);
+                await eventually(async () => assert.ok(await p.evaluate(`!document.querySelector('.ov-wallet') &&
+                    document.documentElement.style.overflow === ''`), 'one Escape closes the only wallet and unlocks the page'));
+            } finally { cold.releaseWindow(); await context.dispose(); await cold.close(); }
         }
         assert(f.calls.filter((c) => c.path.includes('/me/')).every((c) => c.authorization === 'Bearer wallet-fixture' && !c.cookie));
         console.log('wallet Chrome: phone/desktop, both themes, lazy loading, zeros, equip, checkout, Escape, account change and no overflow');
