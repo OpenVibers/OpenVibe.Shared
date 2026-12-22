@@ -74,8 +74,8 @@ function load(host = 'openvibe.live') {
 {
     const f = load();
     const html = f.pulseHTML({ live_now: 3, watching: 41, sites: 40, views_7d: 51234 });
-    assert.ok(html.includes('<span class="ovf-dot" aria-hidden="true"></span>3 live now') && html.includes('href="https://openvibe.live/"'));
-    assert.ok(html.includes('41 watching') && html.includes('40 sites, one account') && html.includes('51k page views this week'));
+    assert.ok(html.includes('<span class="ovf-dot" aria-hidden="true"></span>3 Live') && html.includes('href="https://openvibe.live/"'), 'the chip says "3 Live" (L8 polish: no words)');
+    assert.ok(html.includes('title="41 watching"') && html.includes('</svg>41') && html.includes('40 sites, one account') && html.includes('51k page views this week'), 'watching is eye icon + count (meaning kept as tooltip)');
     assert.ok(f.pulseHTML({ live_now: 0, watching: 0, sites: 40, views_7d: 1500 }).includes('Nobody live right now · go live'), 'quiet, with a way in');
     assert.ok(f.pulseHTML({ live_now: 0, sites: 40, views_7d: 1500 }).includes('1.5k page views'));
     assert.strictEqual(f.pulseHTML({ live_now: null, watching: null, sites: null, views_7d: null }), '', 'nothing known: nothing shown');
