@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.490.0 — 2026-12-22
+
+- Navbar: the band behind the bar is the page's own colour (#986)
+- Theme try bar: Escape and leaving focus tuck it back on a phone (#994)
+- Footer account row: My channel goes by the subject (#988)
+
 ## 4.489.0 — 2026-12-22
 
 - Forge green: wait for settled Shared browser state (#1006)
