@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.484.0 — 2026-12-21
+
+- Shared: Action Center counts are their lists' lengths (AL12) (#964)
+
 ## 4.483.0 — 2026-12-21
 
 - Compact million-scale chat counts on feed replay cards (#974)
