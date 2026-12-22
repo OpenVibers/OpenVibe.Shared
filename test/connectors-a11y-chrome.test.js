@@ -67,9 +67,19 @@ async function press(p, key, shift) {
     await p.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
     await p.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
 }
-/** A real pointer press and release at the centre of the element `expr` names. */
+/** A real pointer press and release at the centre of the element `expr` names, once it stands still: an arrow key pressed
+ *  before scrolls the page smoothly, and on a busy machine the press landed where the button had been. */
 async function tap(p, expr) {
-    const at = await p.evaluate(`(() => { const e = ${expr}; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    const at = await p.evaluate(`(async () => {
+        const e = ${expr}; e.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        const place = () => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+        let was = place(), still = 0;
+        for (let i = 0; i < 120 && still < 3; i++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            const now = place(); still = now[0] === was[0] && now[1] === was[1] ? still + 1 : 0; was = now;
+        }
+        return was;
+    })()`);
     for (const type of ['mousePressed', 'mouseReleased']) {
         await p.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1, pointerType: 'mouse' });
     }

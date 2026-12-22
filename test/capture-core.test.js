@@ -266,6 +266,29 @@ const tick = () => new Promise((r) => setImmediate(r));
         named.cancel();
     }
 
+    // A recorder that sends data but never 'stop' or 'error' (the review of #999, missing-terminal), on the soundless path
+    // and with an ended microphone: Stop is bounded (four seconds), and what was recorded is the clip. With no data at all
+    // it is an empty clip, which the page shows as "No video was recorded" with Try again, not a hang.
+    {
+        class NoStopRecorder extends FakeRecorder {
+            constructor(...a) { super(...a); NoStopRecorder.last = this; }
+            static isTypeSupported(t) { return /^video\/webm(;codecs=vp8(,opus)?)?$/.test(t); }
+            requestData() { if (this.sends) this.ondataavailable({ data: { size: 4 } }); }
+            stop() { this.state = 'inactive'; }
+        }
+        const nsr = load({ extra: { MediaRecorder: NoStopRecorder } });
+        const gone2 = new FakeTrack('audio'); gone2.readyState = 'ended';
+        const withData = nsr.capture.record(new FakeStream([new FakeTrack('video'), gone2]), { maxSeconds: 30 });
+        NoStopRecorder.last.sends = true;
+        assert.strictEqual(withData.mimeType, 'video/webm;codecs=vp8');
+        const noData = nsr.capture.record(new FakeStream([new FakeTrack('video')]), { maxSeconds: 30 });
+        const t2 = Date.now();
+        const [kept, empty] = await Promise.all([withData.stop(), noData.stop()]);
+        assert.ok(kept && kept.size === 1, 'data without a stop event is still the clip');
+        assert.ok(empty && empty.size === 0, 'no data and no stop event: an empty clip, to try again');
+        assert.ok(Date.now() - t2 >= 3900 && Date.now() - t2 < 6000, 'bounded: four seconds after Stop, not never');
+    }
+
     // ── Settings: this device, then the person ──
     t = load({ gum: async (c) => both(c) });
     let saved = null;
