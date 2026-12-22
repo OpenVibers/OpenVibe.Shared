@@ -66,6 +66,30 @@ assert.strictEqual(
     'literal suffix and all attributes are preserved; lookalike text inside another attribute is not an opt-out',
 );
 
+// Generated and help copy (plan 383): a Chat topic summary and Codes' explanatory copy read the approved display names,
+// while literal URLs, packages, harness ids, env names, paths, mail addresses and code spans stay exactly as written.
+assert.strictEqual(
+    L.prose('People in openvibe.chat compared openvibe.live with Openvibe.video, and asked when openvibe would add polls.'),
+    'People in OpenVibe.Chat compared OpenVibe.Live with OpenVibe.Video, and asked when OpenVibe would add polls.',
+    'a generated Chat topic summary uses display-name casing',
+);
+assert.strictEqual(
+    L.prose('openvibe.codes runs your agents; the openvibe-ai harness or `openvibe-codes run` talks to api.openvibe.network, never to openvibe.invalid.'),
+    'OpenVibe.Codes runs your agents; the openvibe-ai harness or `openvibe-codes run` talks to api.OpenVibe.Network, never to openvibe.invalid.',
+    'Codes help copy: names cased, harness id, command and unknown host kept',
+);
+for (const literal of [
+    'https://openvibe.codes/start', 'openvibe.codes/start', 'npm i openvibe-sdk', 'OPENVIBE_TOKEN=1', 'contact@openvibe.network',
+    '~/.config/openvibe/token', '.openvibe/codes.yml', 'openvibe.js', 'openvibe.codes.conf', 'openvibe.chat:443', '#openvibe', '@openvibe',
+    'svc:openvibe', 'key=openvibe', '```\nopenvibe login\n```', 'Open Vibe again to retry', 'x.openvibe',
+]) assert.strictEqual(L.prose(literal), literal, `literal kept: ${literal}`);
+for (const [raw, want] of [['OPENVIBE', 'OpenVibe'], ["openvibe's rooms", "OpenVibe's rooms"], ['(openvibe.video).', '(OpenVibe.Video).'], ['openvibe openvibe', 'OpenVibe OpenVibe']]) {
+    assert.strictEqual(L.prose(raw), want, raw);
+    assert.strictEqual(L.prose(want), want, 'prose casing is idempotent');
+}
+assert.strictEqual(L.prose(null), '');
+assert.ok(!/\(\?<[!=]/.test(fs.readFileSync(path.join(__dirname, '..', 'link-names.js'), 'utf8')), 'no lookbehind: older Safari would not parse the file on any page');
+
 // Exercise the actual browser mount callback with the three MutationRecord shapes the browser supplies.
 {
     const vm = require('vm');

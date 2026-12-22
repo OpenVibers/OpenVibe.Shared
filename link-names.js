@@ -7,6 +7,7 @@
  *   OVLinkNames.text('github.com/OpenVibers')    'GitHub.com/OpenVibers'; 'https://openvibe.video/x' → 'OpenVibe.Video/x'
  *   OVLinkNames.html(html)                       every <a>…</a> whose text is a bare address, renamed (server pages)
  *   OVLinkNames.mount(root)                      the same in the browser, now and for links added later (navbar.js)
+ *   OVLinkNames.prose(text)                      generated or help text: 'openvibe.chat' → 'OpenVibe.Chat', 'Openvibe' → 'OpenVibe'
  *
  * Only a link's text changes, and only when the text is an address: words people wrote stay as written, and the href is
  * never touched. An address the table does not know stays as it is.
@@ -124,6 +125,25 @@
         });
     }
 
+    // Words people did not type themselves (a generated summary, help copy): the brand reads OpenVibe and a bare
+    // first-party address reads OpenVibe.Chat. Literals stay literal: code spans, URLs and paths (https://, /, ~/.config/
+    // openvibe), packages and identifiers (openvibe-sdk, OPENVIBE_TOKEN, @openvibe, #openvibe, key=openvibe), mail
+    // addresses, file names (openvibe.js) and any openvibe.<tld> that is not ours.
+    const BRAND_WORD = /(^|[^\w.@/\\:#$=~-])((?:[a-z0-9-]+\.)*)openvibe(\.[a-z]+)?(?![\w@/\\=-]|[.:][\w-])/gi;
+    function brandCase(part) {
+        return part.replace(BRAND_WORD, (all, lead, sub, tld) => {
+            if (!tld) return sub ? all : lead + 'OpenVibe';
+            const root = tld.slice(1).toLowerCase();
+            if (!OV_ROOTS.has(root)) return all;
+            return lead + sub.toLowerCase() + 'OpenVibe.' + root.charAt(0).toUpperCase() + root.slice(1);
+        });
+    }
+    /** Plain text in, plain text out (escape it afterwards as before); idempotent. */
+    function prose(raw) {
+        const s = String(raw == null ? '' : raw);
+        return s.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((part, i) => (i % 2 ? part : brandCase(part))).join('');
+    }
+
     const labels = new WeakMap();
     const isAnchor = (n) => n && n.nodeType === 1 && n.localName === 'a';
     function fix(a) {
@@ -162,5 +182,5 @@
         });
     }
 
-    return { nameFor, domainText, text, html, mount, BRANDS, OURS };
+    return { nameFor, domainText, text, html, mount, prose, BRANDS, OURS };
 }));
