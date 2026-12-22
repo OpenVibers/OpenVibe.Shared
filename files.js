@@ -115,6 +115,7 @@ const BROWSER = Object.freeze([
     'guide.js',             // the opaque quest step guide (OpenVibeQuestGuide.startFromLocation)
     'tooltip.js',
     'player.js',            // the network's one video player look: enhances video[data-ov-player]; draw with player.css
+    'credentials.js',       // C2PA structural verifier the player loads beside itself for signed posters
     'ov-sync.js',           // one timeline for many players (seven domains B4): OVSync.attach(media, { room, socket }); no dependencies
     'vibes-pay.js',         // Vibes Pay: OpenVibe.vibes.pay() and <button data-ov-vibes-pay> (MONEY.md, D12); 4.111.0
     'release-watch.js',     // keeps open tabs on a supported release (ADR-016), loaded after first paint

@@ -37,6 +37,8 @@
 (function () {
     'use strict';
     if (typeof window === 'undefined' || window.OpenVibePlayer) return;
+    const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
+    const CREDENTIALS_REV = { 'credentials.js': '89997b85f528' };
 
     const SVG = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
     // Material Icons Round (Apache-2.0): one filled, rounded set, so every control reads at the same weight.
@@ -177,6 +179,82 @@
             video.volume = was;
             return ok;
         } catch { return false; }
+    }
+    // Content Credentials checks run separately from playback and report poster hash checks.
+    let credentialsApi = null;
+    const loadCredentials = () => {
+        if (credentialsApi) return credentialsApi;
+        credentialsApi = (async () => {
+            try {
+                if (!SCRIPT_SRC) return null;
+                const url = new URL('credentials.js', SCRIPT_SRC);
+                url.searchParams.set('v', CREDENTIALS_REV['credentials.js']);
+                await import(url.href);
+                return window.OpenVibeCredentials || null;
+            } catch { return null; }
+        })();
+        return credentialsApi;
+    };
+    const MAX_POSTER_BYTES = 4_000_000;
+    const POSTER_CHECK_TIMEOUT_MS = 3500;
+    async function readPoster(url, mediaOriginal) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), POSTER_CHECK_TIMEOUT_MS);
+        try {
+            const response = await fetch(url.href, {
+                mode: mediaOriginal ? 'cors' : 'same-origin',
+                credentials: mediaOriginal ? 'omit' : 'same-origin', redirect: 'error',
+                cache: 'force-cache', signal: controller.signal,
+            });
+            if (!response.ok || !response.body || Number(response.headers.get('content-length')) > MAX_POSTER_BYTES) return null;
+            const reader = response.body.getReader();
+            const chunks = [];
+            let size = 0;
+            try {
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    size += value.byteLength;
+                    if (size > MAX_POSTER_BYTES) return null;
+                    chunks.push(value);
+                }
+            } finally {
+                reader.releaseLock();
+            }
+
+            const bytes = new Uint8Array(size);
+            let offset = 0;
+            for (const chunk of chunks) {
+                bytes.set(chunk, offset);
+                offset += chunk.byteLength;
+            }
+            return bytes;
+        } finally {
+            clearTimeout(timer);
+            controller.abort();
+        }
+    }
+    async function posterCredentials(video, poster, thumb, isCurrent) {
+        try {
+            const url = new URL(poster, document.baseURI || SCRIPT_SRC || undefined);
+            if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+            const mediaOriginal = url.origin !== window.location.origin;
+            if (mediaOriginal) {
+                // Video's watch surfaces opt into their paired Media sizes with data-ovv-video.
+                // Only a matching pair naming a stored recording or clip JPEG authorizes the original.
+                if (window.location.origin !== 'https://openvibe.video' || !video.hasAttribute('data-ovv-video') ||
+                    url.origin !== 'https://openvibe.media' || url.hash || url.search !== '?w=1280&fmt=webp' ||
+                    !/^\/t\/(?:vod|clip)-\d+-\d+(?:-[a-f0-9]{6})?\.jpg$/.test(url.pathname) ||
+                    thumb !== `${url.origin}${url.pathname}?w=32&fmt=webp`) return null;
+                url.search = '';
+            }
+            const api = await loadCredentials();
+            if (!api || typeof fetch !== 'function' || !isCurrent()) return null;
+            const bytes = await readPoster(url, mediaOriginal);
+            if (!bytes || !isCurrent()) return null;
+            const result = await api.verifyCredentials(bytes);
+            return { status: result.status, mediaOriginal };
+        } catch { return null; } // A failed lookup leaves the playback controls available.
     }
     const captionTracks = (video) => Array.from(video.textTracks || []).filter((t) => t.kind === 'captions' || t.kind === 'subtitles');
     const captionTrack = (video) => {
@@ -579,15 +657,62 @@
         const flash = el('div', 'ov-player-flash', { 'aria-hidden': 'true' });
         // The active description, shown over the picture and given to assistive tech when this browser cannot speak.
         const adLine = el('div', 'ov-player-ad-line', { role: 'status', 'aria-live': canSpeak() ? 'off' : 'polite' });
-        root.append(spinner, big, message, unmute, flash, adLine, bar);
+        const credChip = el('div', 'ov-player-cred', { role: 'status', hidden: '' });
+        root.append(spinner, big, message, unmute, flash, adLine, credChip, bar);
         const ambient = video.hasAttribute('data-ov-ambient') || options.ambient ? glow(root, video) : null;
         const poster = video.getAttribute('poster');
-        if (poster) loadImage(poster, (img) => {
+        const posterSource = video.getAttribute('src');
+        const watchPlaylist = video.getAttribute('data-ovv-hls');
+        const videoWatch = video.hasAttribute('data-ovv-video');
+        let posterCheckEnded = false;
+        const samePosterSource = () => {
+            const src = video.getAttribute('src');
+            if (video.getAttribute('data-ovv-hls') !== watchPlaylist) return false;
+            // Video can switch from the original file to native or hls.js playback before Play.
+            // Both transport URLs still describe the same watch page and original poster.
+            return src === posterSource || (videoWatch && watchPlaylist && (src === watchPlaylist || /^blob:/.test(src || '')));
+        };
+        const samePoster = () => video.isConnected && video.getAttribute('poster') === poster;
+        const posterCheckCurrent = () => !posterCheckEnded && video.paused && samePoster() && samePosterSource() &&
+            video.getAttribute('data-ov-thumb') === thumb &&
+            video.hasAttribute('data-ovv-video') === videoWatch;
+        if (poster) loadImage(poster, async (img) => {
+            if (!samePoster()) return;
             posterLayer.style.backgroundImage = `url("${poster.replace(/"/g, '%22')}")`;
             root.classList.add('has-poster');
             if (!color && !thumb) averageColor(img, (c) => root.style.setProperty('--ovp-bg', c));
             if (ambient) ambient.still(img);
+            if (!posterCheckCurrent()) return;
+            const result = await posterCredentials(video, poster, thumb, posterCheckCurrent);
+            if (!result || !posterCheckCurrent()) return;
+            const subject = result.mediaOriginal ? 'Original poster' : 'Poster';
+            if (result.status === 'hashes-match') {
+                credChip.textContent = result.mediaOriginal ? 'Original poster hashes match · signature unchecked' : 'Hashes match · signature unchecked';
+                credChip.title = `The ${subject.toLowerCase()} and supported assertion hashes match the manifest. Signature and signer are unverified.`;
+            } else if (result.status === 'invalid') {
+                credChip.textContent = result.mediaOriginal ? 'Original poster credential check failed' : 'Credential check failed';
+                credChip.title = `The ${subject.toLowerCase()} carries a Content Credentials manifest, but its checks failed in your browser.`;
+                credChip.classList.add('is-invalid');
+            } else {
+                return;
+            }
+            credChip.setAttribute('aria-label', credChip.title);
+            credChip.hidden = false;
         });
+        function endPosterCheck() {
+            posterCheckEnded = true;
+            credChip.hidden = true;
+        }
+        video.addEventListener('play', endPosterCheck, { once: true });
+        if (poster && typeof MutationObserver === 'function') {
+            const posterObserver = new MutationObserver((changes) => {
+                if (posterCheckCurrent() && changes.every(({ attributeName }) => attributeName === 'src')) return;
+                endPosterCheck();
+                posterObserver.disconnect();
+            });
+            posterObserver.observe(video, { attributes: true, attributeFilter: ['poster', 'data-ov-thumb', 'data-ovv-video', 'data-ovv-hls', 'src'] });
+            video.addEventListener('play', () => posterObserver.disconnect(), { once: true });
+        }
 
         const pipOk = typeof document !== 'undefined' && document.pictureInPictureEnabled && !video.disablePictureInPicture;
         const comes = video.hasAttribute('data-ov-mini');
