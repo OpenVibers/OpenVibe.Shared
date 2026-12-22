@@ -13,9 +13,10 @@ const path = require('path');
 
 // Font Awesome brand name (without fa-) → Simple Icons slug.
 const FA = {
+    'reddit-alien': 'reddit', 'kickstarter-k': 'kick',
     youtube: 'youtube', 'square-youtube': 'youtube', twitch: 'twitch', discord: 'discord', github: 'github', 'square-github': 'github',
-    'x-twitter': 'x', 'square-x-twitter': 'x', twitter: 'x', kick: 'kick', 'kickstarter-k': 'kick', kickstarter: 'kickstarter',
-    google: 'google', tiktok: 'tiktok', threads: 'threads', spotify: 'spotify', soundcloud: 'soundcloud', reddit: 'reddit', 'reddit-alien': 'reddit',
+    'x-twitter': 'x', 'square-x-twitter': 'x', twitter: 'x', kick: 'kick', kickstarter: 'kickstarter',
+    google: 'google', tiktok: 'tiktok', threads: 'threads', spotify: 'spotify', soundcloud: 'soundcloud', reddit: 'reddit',
     tumblr: 'tumblr', 'hacker-news': 'ycombinator', line: 'line',
     paypal: 'paypal', patreon: 'patreon', mastodon: 'mastodon', linux: 'linux', instagram: 'instagram', facebook: 'facebook', 'facebook-f': 'facebook',
     cloudflare: 'cloudflare', brave: 'brave', bluesky: 'bluesky', bitcoin: 'bitcoin', apple: 'apple', telegram: 'telegram', whatsapp: 'whatsapp',
@@ -66,11 +67,12 @@ const out = `'use strict';
     const get = (slug) => (has(BRANDS, slug) ? BRANDS[slug] : null);
     const fromFa = (name) => { const n = String(name || '').replace(/^fa-/, ''); return has(FA, n) ? FA[n] : null; };
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    function svg(slug, { size = 24, title = '', color = 'currentColor' } = {}) {
+    function svg(slug, { size, title = '', color = 'currentColor' } = {}) {
         const b = get(slug);
         if (!b) return '';
+        const dimension = Number(size) || '1em';
         const label = title ? \` role="img" aria-label="\${esc(title)}"><title>\${esc(title)}</title>\` : ' aria-hidden="true">';
-        return \`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="\${Number(size) || 24}" height="\${Number(size) || 24}" fill="\${color === 'brand' ? b.hex : esc(color)}"\${label}<path d="\${b.path}"/></svg>\`;
+        return \`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="\${dimension}" height="\${dimension}" fill="\${color === 'brand' ? b.hex : esc(color)}"\${label}<path d="\${b.path}"/></svg>\`;
     }
     return { BRANDS, FA, get, fromFa, svg, SLUGS: Object.keys(BRANDS) };
 });
