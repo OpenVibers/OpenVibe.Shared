@@ -3,7 +3,7 @@ const serveCss = require('./helpers/serve-css');
 // An ended stream's card says its chat (12-12, the owner's phone on an ended "Alex went live" card: "live chat data + add
 // chat replay"). Network points an ended stream's card at /replay/<id> (the recording, where the chat replays beside it)
 // and sends its chat's numbers (counts.chats, counts.chatters); the card's row has a chat cell with the count that opens
-// that replay. A stream without chat numbers has no such cell. In a real headless Chrome at 390 px. Skipped without Chrome.
+// that replay. A stream without chat numbers has no such cell. In headless Chrome at 390 and 1280 px in Paper and Vibe.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -11,6 +11,7 @@ const path = require('path');
 const http = require('http');
 const ROOT = path.join(__dirname, '..');
 const h = require('../browser-harness');
+const { BUILTIN_THEMES } = require('../builtin-themes');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('menu-feed-stream-chat-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const at = (m) => new Date(Date.now() - m * 60000).toISOString();
@@ -36,7 +37,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     return realFetch(u, o);
   };
 </script>
-<script src="/shared/navbar.js" defer></script></head><body><div id="navbar-mount"></div>
+<script src="/shared/theme-loader.js"></script><script src="/shared/navbar.js" defer></script></head><body><div id="navbar-mount"></div>
 <script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: null, token: null, links: [{ label: 'Rooms', href: '/rooms' }], countViews: false, notifications: false }); });</script>
 </body></html>`;
 const server = http.createServer((req, res) => {
@@ -58,36 +59,57 @@ const server = http.createServer((req, res) => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const until = async (p, expr, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v || Date.now() > end) return v; await wait(50); } };
     try {
-        const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844, block: ['*openvibe.media*', '*jsdelivr*'] });
-        await p.goto(`${base}/`, { maxMs: 6000 });
-        assert.ok(await until(p, `!!document.getElementById('openvibe-burger')`), 'the navbar is up');
-        await p.evaluate(`document.getElementById('openvibe-burger').click(), true`);
-        assert.ok(await until(p, `!!document.querySelector('.ovs.is-open [data-tab="feed"]')`), 'the menu opened');
-        await p.evaluate(`document.querySelector('.ovs [data-tab="feed"]').click(), true`);
-        assert.ok(await until(p, `!!document.querySelector('.ovfd-list .ovfd-lives') && document.querySelectorAll('.ovfd-list .ovfd-post').length >= 4`), 'the cards');
-        const cells = await p.evaluate(`[...document.querySelectorAll('.ovfd-list .ovfd-post.ovfd-k-stream')].map((post) => { const a = post.querySelector('.ovfd-act-chat'); return { title: post.textContent.includes('Alex') ? 'Alex' : 'Ada', chat: a && { href: a.getAttribute('href'), n: a.textContent.trim(), label: a.getAttribute('aria-label'), inRow: !!a.closest('.ovfd-acts') } }; })`);
-        const alex = cells.find((c) => c.title === 'Alex'), ada = cells.find((c) => c.title === 'Ada');
-        assert.ok(alex && ada, `two stream cards of their own (${JSON.stringify(cells)})`);
-        // Two in a row fold into one card; each person's pill says their chat, and opens their replay.
-        const pills = await p.evaluate(`[...document.querySelectorAll('.ovfd-lives .ovfd-pill')].map((a) => [a.querySelector('b').textContent, (a.querySelector('span') || {}).textContent || '', a.getAttribute('href')])`);
-        assert.deepStrictEqual(pills, [['Bo', '12 chats', 'https://openvibe.live/replay/7'], ['Cy', '', 'https://openvibe.live/replay/6']], 'the folded card\'s pills');
-        assert.deepStrictEqual(alex.chat, { href: 'https://openvibe.live/replay/9', n: '83', label: '83 chat messages from 6 people: the chat replay', inRow: true }, 'its chat, opening its replay');
-        assert.strictEqual(ada.chat, null, 'no chat numbers, no chat cell');
-        const replay = await p.evaluate(`(() => {
-            const cell = document.querySelector('.ovfd-act-chat[href="https://openvibe.live/replay/5"]');
-            const range = document.createRange();
-            range.selectNode(cell.lastChild);
-            const text = range.getBoundingClientRect();
-            const box = cell.getBoundingClientRect();
-            const icon = cell.firstElementChild.getBoundingClientRect();
-            return { count: cell.textContent.trim(), label: cell.getAttribute('aria-label'),
-                fits: text.left >= icon.right && icon.left >= box.left && text.right <= box.right };
-        })()`);
-        assert.equal(replay.count, '1.2M', 'million-scale chat count uses a compact label');
-        assert.equal(replay.label, '1,234,567 chat messages from 54 people: the chat replay');
-        assert.ok(replay.fits, 'the icon and count fit their action cell');
-        assert.ok(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll');
-        console.log('  ok  an ended stream says its chat and opens its replay');
+        const themes = BUILTIN_THEMES.filter(({ id }) => id === 'paper' || id === 'vibe');
+        for (const width of [390, 1280]) {
+            for (const { id, mode, variables } of themes) {
+                const label = width + 'px ' + id;
+                const context = await browser.newContext();
+                const p = await h.openPage(browser, context, { width, height: 844, block: ['*openvibe.media*', '*jsdelivr*'] });
+                try {
+                    await p.goto(`${base}/?ov-try=${id}`, { maxMs: 6000 });
+                    const applied = await p.evaluate(`[
+                        document.documentElement.getAttribute('data-ov-trying'),
+                        document.documentElement.dataset.themeMode,
+                        getComputedStyle(document.documentElement).getPropertyValue('--bg-primary').trim(),
+                    ]`);
+                    assert.deepEqual(applied, [id, mode, variables['--bg-primary']], label + ' applies the theme');
+                    assert.ok(await until(p, `!!document.getElementById('openvibe-burger')`), 'the navbar is up');
+                    await p.evaluate(`document.getElementById('openvibe-burger').click(), true`);
+                    assert.ok(await until(p, `!!document.querySelector('.ovs.is-open [data-tab="feed"]')`), 'the menu opened');
+                    await p.evaluate(`document.querySelector('.ovs [data-tab="feed"]').click(), true`);
+                    assert.ok(await until(p, `!!document.querySelector('.ovfd-list .ovfd-lives') && document.querySelectorAll('.ovfd-list .ovfd-post').length >= 4`), 'the cards');
+                    const cells = await p.evaluate(`[...document.querySelectorAll('.ovfd-list .ovfd-post.ovfd-k-stream')].map((post) => { const a = post.querySelector('.ovfd-act-chat'); return { title: post.textContent.includes('Alex') ? 'Alex' : 'Ada', chat: a && { href: a.getAttribute('href'), n: a.textContent.trim(), label: a.getAttribute('aria-label'), inRow: !!a.closest('.ovfd-acts') } }; })`);
+                    const alex = cells.find((c) => c.title === 'Alex'), ada = cells.find((c) => c.title === 'Ada');
+                    assert.ok(alex && ada, `two stream cards of their own (${JSON.stringify(cells)})`);
+                    // Two in a row fold into one card; each person's pill says their chat, and opens their replay.
+                    const pills = await p.evaluate(`[...document.querySelectorAll('.ovfd-lives .ovfd-pill')].map((a) => [a.querySelector('b').textContent, (a.querySelector('span') || {}).textContent || '', a.getAttribute('href')])`);
+                    assert.deepStrictEqual(pills, [['Bo', '12 chats', 'https://openvibe.live/replay/7'], ['Cy', '', 'https://openvibe.live/replay/6']], 'the folded card\'s pills');
+                    assert.deepStrictEqual(alex.chat, { href: 'https://openvibe.live/replay/9', n: '83', label: '83 chat messages from 6 people: the chat replay', inRow: true }, 'its chat, opening its replay');
+                    assert.strictEqual(ada.chat, null, 'no chat numbers, no chat cell');
+                    const replay = await p.evaluate(`(() => {
+                        const cell = document.querySelector('.ovfd-act-chat[href="https://openvibe.live/replay/5"]');
+                        const range = document.createRange();
+                        range.selectNode(cell.lastChild);
+                        const text = range.getBoundingClientRect();
+                        const box = cell.getBoundingClientRect();
+                        const icon = cell.firstElementChild.getBoundingClientRect();
+                        const menu = cell.closest('.ovs').getBoundingClientRect();
+                        return { count: cell.textContent.trim(), label: cell.getAttribute('aria-label'),
+                            menuFits: menu.left >= 0 && menu.right <= innerWidth,
+                            fits: text.left >= icon.right && icon.left >= box.left && text.right <= box.right };
+                    })()`);
+                    assert.equal(replay.count, '1.2M', 'million-scale chat count uses a compact label');
+                    assert.equal(replay.label, '1,234,567 chat messages from 54 people: the chat replay');
+                    assert.ok(replay.fits, label + ' fits the icon and count inside their action cell');
+                    assert.ok(replay.menuFits, label + ' fits the menu inside the viewport');
+                    assert.ok(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), label + ' has no sideways scroll');
+                    console.log('  ok  ' + label + ' shows ended stream chat and replay');
+                } finally {
+                    await p.close();
+                    await context.dispose();
+                }
+            }
+        }
     } finally {
         await browser.close().catch(() => {});
         server.close();
