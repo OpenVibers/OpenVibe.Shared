@@ -23,7 +23,7 @@ const now = new Date().toISOString();
 const row = (id) => ({ id, created_at: now, username: 'fixture', message: 'Ordinary message ' + id });
 const ids = Array.from({ length: 501 }, (_, i) => i + 1);
 let state;
-const reset = () => { state = { gets: [], reads: [], sends: [], nextGets: [], nextReads: [], nextSends: [], rows: [], holdCss: false, dock: { open: false, tab: 'activity' } }; };
+const reset = () => { state = { gets: [], reads: [], heldReads: new Set(), sends: [], nextGets: [], nextReads: [], nextSends: [], rows: [], holdCss: false, dock: { open: false, tab: 'activity' } }; };
 
 function html(nav, theme) {
     const config = { service: 'codes', user: people[0], token: 'synthetic-dock-token', countViews: false, wallet: false, notifications: false, messages: false, auth: 'external', links };
@@ -31,7 +31,7 @@ function html(nav, theme) {
         'localStorage.setItem("ov_theme",JSON.stringify({id:' + JSON.stringify(theme) + '}));localStorage.setItem("ov_display",JSON.stringify({seasonal:"off",scheme:"manual"}));' +
         // Capture only the five-second DM poll, not auth/save/edit/paint timers. Releasing loopback responses is separate.
         'const later=setTimeout, cancel=clearTimeout; let tick=1e7; window.polls=new Map(); window.setTimeout=(fn,ms,...a)=>{if(ms!==5000 || typeof fn!=="function" || !String(fn).includes("=> pull(")) return later(fn,ms,...a); const id=tick++; polls.set(id,()=>{polls.delete(id);fn(...a);}); return id;};window.clearTimeout=(id)=>polls.delete(id)||cancel(id);' +
-        'const nativeFetch=fetch;window.completed=0;window.fetch=async (...a)=>{const u=new URL(a[0], location.href);if(u.origin!==location.origin) return new Response("{}",{status:404});const r=await nativeFetch(...a);if(/\\/api\\/dm\\/conversations\\/\\d+\\/(messages|read)/.test(u.pathname)){const json=r.json.bind(r);r.json=async()=>{const b=await json();completed++;return b;};}return r;};' +
+        'const nativeFetch=fetch;window.completed=0;window.readsSettled=0;window.fetch=async (...a)=>{const u=new URL(a[0], location.href);if(u.origin!==location.origin) return new Response("{}",{status:404});const r=await nativeFetch(...a);if(/\\/api\\/dm\\/conversations\\/\\d+\\/(messages|read)/.test(u.pathname)){const isRead=u.pathname.endsWith("/read"),json=r.json.bind(r);r.json=async()=>{try{return await json();}finally{completed++;if(isRead)later(()=>{readsSettled++;},0);}};}return r;};' +
         // Browser File and the real picker/submit UI; only replace the provider upload with a held promise.
         'window.uploads=[];window.OpenVibeComposer={uploadToMedia(file,progress,signal){return new Promise(resolve=>uploads.push({resolve,signal}));}};' +
         '</script><script src="/theme-loader.js"></script><body><style>body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:16px system-ui}</style>' +
@@ -87,7 +87,11 @@ const server = http.createServer(async (req, res) => {
         const accepted = next?.accepted || (incoming || []).slice(0, 500);
         const answer = () => json(next?.status || 200, { ok: true, accepted });
         f.reads.push({ conv: Number(dm[1]), incoming, accepted, status: next?.status || 200 });
-        if (next?.hold) { next.release = answer; return; }
+        if (next?.hold) {
+            f.heldReads.add(next);
+            next.release = () => { f.heldReads.delete(next); answer(); };
+            return;
+        }
         return answer();
     }
     if (/^\/[a-z0-9.-]+\.(js|woff2)$/.test(u.pathname)) {
@@ -113,7 +117,13 @@ const dom = (p, expression, label) => until(() => p.evaluate(expression), label)
 const selector = (s) => 'document.querySelector(' + JSON.stringify(s) + ')';
 const click = (p,s) => dom(p, '(()=>{const node=' + selector(s) + '; if(!node) return false; node.click(); return true;})()', 'control ' + s);
 const polls = (p) => dom(p, 'polls.size', 'DM polling stopped');
-const step = async (p) => { await polls(p); await p.evaluate('polls.values().next().value()'); };
+const step = async (p) => {
+    await polls(p);
+    // Listening to the server count alone advances the fake poll while the browser's last receipt is still pending.
+    // A response intentionally held for a detached view is the only one this step must not wait for.
+    await dom(p, 'readsSettled >= ' + (state.reads.length - state.heldReads.size), 'receipt settled before advancing time');
+    await p.evaluate('polls.values().next().value()');
+};
 const opened = async (p, n) => {
     await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', 'two displayed conversations');
     await p.evaluate('document.querySelectorAll(".ovdk-chat")[' + n + '].click()');
