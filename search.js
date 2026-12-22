@@ -120,31 +120,44 @@
     try { if (typeof BroadcastChannel === 'function') { feedChannel = new BroadcastChannel('openvibe-feed-seen'); feedChannel.onmessage = (e) => { const n = Number(e.data && e.data.count) || 0; paintFeedDot(n); paintFeedTabCount(n); }; } } catch { feedChannel = null; }
     if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === FEED_COUNT) { paintFeedDot(e.newValue); paintFeedTabCount(e.newValue); } if (e.key === FEED_SEEN) { paintFeedDot(0); paintFeedTabCount(0); } });
     const markFeedSeen = () => {
-        try { localStorage.setItem(FEED_SEEN, String(Date.now())); } catch { /* signed out private window */ }
+        // The mark only moves forward: an account's time from a clock ahead of this one is never taken back by a look here.
+        try { localStorage.setItem(FEED_SEEN, String(Math.max(Date.now(), feedSeen()))); } catch { /* signed out private window */ }
         try { localStorage.setItem(FEED_COUNT, '0'); } catch { /* */ }
         paintFeedDot(0); paintFeedTabCount(0);
         try { feedChannel?.postMessage({ type: 'seen', count: 0, at: feedSeen() }); } catch { /* */ }
-        // Signed in, the look is kept on the account too (at most one save in five seconds; Network allows 60 a minute).
-        if (signedIn() && Date.now() - feedSeenPut > 5000) {
-            feedSeenPut = Date.now();
-            feedSeenCall('PUT').then((j) => { if (j) adoptFeedSeen(j.seen_at); });
-        }
+        saveFeedLook();
     };
+    /**
+     * The Feed was put in front of the person: its tab pressed, or the menu opened on it. It counts as seen only once what
+     * it counts (the network's changes) is there to see; until then the look waits for them, and a load that fails marks
+     * nothing, here or on the account.
+     */
+    let feedLookWaiting = false;
+    function feedLooked() {
+        feedLookWaiting = false;
+        if (!el || !el.classList.contains('is-open') || tab !== 'feed') return;
+        if (!Array.isArray(changesData)) { feedLookWaiting = true; return; }
+        markFeedSeen();
+    }
     /**
      * The Feed's seen time follows a signed-in person to every site and device (the plan's "sync a signed-in person's Feed
      * badge across sites and devices via authoritative seen time"): Network keeps it (GET/PUT /api/v1/me/feed-seen,
      * Network #790), the later of the account's and this browser's wins, and a look at the Feed is saved there. Signed
      * out, or with Network away, this browser's own time stands, as before. Only the person's own time goes, with their
-     * token and no cookie.
+     * token and no cookie. Every call belongs to the account that made it (historyKey): a reply that comes back after
+     * another person signed in is dropped, and each account has its own read and save timing.
      */
-    let feedSeenPut = 0, feedSeenRead = null;
+    let feedSeenRead = null, feedSave = null;
     const feedSeenUrl = () => `${(ctx && ctx.apiBase) || 'https://openvibe.network'}/api/v1/me/feed-seen`;
-    async function feedSeenCall(method, retried) {
-        if (typeof fetch !== 'function') return null;
+    const feedAccount = () => (signedIn() ? historyKey() : null);
+    async function feedSeenCall(method, who, retried) {
+        if (typeof fetch !== 'function' || !who || feedAccount() !== who) return null;
         try {
             const r = await fetch(feedSeenUrl(), { method, credentials: 'omit', headers: { Authorization: `Bearer ${ctx.token}`, accept: 'application/json' } });
-            if (r.status === 401 && !retried && await freshToken()) return feedSeenCall(method, true);
-            return r.ok ? await r.json() : null;
+            if (feedAccount() !== who) return null;
+            if (r.status === 401 && !retried && await freshToken()) return feedSeenCall(method, who, true);
+            const j = r.ok ? await r.json() : null;
+            return j && feedAccount() === who ? j : null;
         } catch { return null; }
     }
     /** Takes the account's seen time when it is later than this browser's; → whether it did. */
@@ -154,13 +167,38 @@
         try { localStorage.setItem(FEED_SEEN, String(t)); } catch { return false; }
         return true;
     }
+    /**
+     * Saves a look on the account: at once, or, within five seconds of the last save (Network allows 60 a minute), once
+     * when those five seconds end, so the latest look is never lost and looks close together make one save.
+     */
+    function saveFeedLook() {
+        const who = feedAccount();
+        if (!who) return;
+        if (!feedSave || feedSave.who !== who) { if (feedSave) clearTimeout(feedSave.timer); feedSave = { who, last: 0, timer: 0, busy: false, want: false }; }
+        feedSave.want = true;
+        flushFeedSave(feedSave);
+    }
+    function flushFeedSave(s) {
+        if (s !== feedSave || !s.want || s.busy || s.timer) return;
+        if (feedAccount() !== s.who) return;
+        const wait = Math.min(5000, s.last + 5000 - Date.now());
+        if (wait > 0) { s.timer = setTimeout(() => { s.timer = 0; flushFeedSave(s); }, wait); return; }
+        s.want = false; s.busy = true; s.last = Date.now();
+        feedSeenCall('PUT', s.who).then((j) => {
+            s.busy = false;
+            if (s !== feedSave) return;
+            if (j) adoptFeedSeen(j.seen_at);
+            flushFeedSave(s);
+        });
+    }
     /** Asks Network once a minute per person (as the menu opens) and redraws the dot and the Feed tab's count. */
     function syncFeedSeen() {
-        if (!signedIn()) return;
-        const who = String(ctx.user.subject || ctx.user.id || '');
-        if (feedSeenRead && feedSeenRead.who === who && Date.now() - feedSeenRead.at < 60000) return;
+        const who = feedAccount();
+        if (!who) return;
+        const since = feedSeenRead && feedSeenRead.who === who ? Date.now() - feedSeenRead.at : -1;
+        if (since >= 0 && since < 60000) return;
         feedSeenRead = { who, at: Date.now() };
-        feedSeenCall('GET').then((j) => {
+        feedSeenCall('GET', who).then((j) => {
             if (!j || !adoptFeedSeen(j.seen_at) || !Array.isArray(changesData)) return;
             const n = tab === 'feed' && el && el.classList.contains('is-open') ? 0 : feedNew();
             try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
@@ -464,7 +502,7 @@
         tabsEl.addEventListener('click', (e) => {
             const b = e.target.closest && e.target.closest('[data-tab]'); if (!b) return;
             leaveDoor();
-            const was = tab; tab = b.getAttribute('data-tab'); if (tab !== was) shownTab = null; if (tab === 'feed') markFeedSeen(); input.value = ''; render(''); listEl.scrollTop = 0;
+            const was = tab; tab = b.getAttribute('data-tab'); if (tab !== was) shownTab = null; if (tab === 'feed') feedLooked(); input.value = ''; render(''); listEl.scrollTop = 0;
             // 12-12 (ui-note #635: You opened with the box focused and its recent searches unfolded above the profile and
             // Alerts): a tab is a place to look at, as the menu itself is since 4.391.0; focus stays on the tab, and the box
             // waits for a tap or a key.
@@ -3160,7 +3198,9 @@
         if (!catalog) loadCatalog().then((c) => { if (c) { catalog = c; if (el.classList.contains('is-open')) render(input.value); } });
         const beforePulse = pulseData;
         loadPulse().then((d) => { if (d !== beforePulse && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
-        loadChanges().then((d) => { if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
+        // Opened on the Feed (the second way to it): the look counts once the changes are there, as a press on its tab does.
+        feedLookWaiting = tab === 'feed';
+        loadChanges().then((d) => { if (feedLookWaiting) feedLooked(); if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
         if (opts.door) showDoor(opts.door);
         const jump = opts.tab === 'tools' || opts.tab === 'sites' ? opts.tab : '';
         if (jump) setTimeout(() => { const t = listEl.querySelector(`[data-sec="${jump === 'tools' ? 'tools' : 'all'}"]`); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' }); }, 60);
