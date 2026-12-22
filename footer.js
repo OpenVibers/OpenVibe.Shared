@@ -457,7 +457,8 @@
             ? `<img src="${esc(sized)}" alt="" width="${media ? 64 : 32}" height="${media ? 64 : 32}" loading="lazy" decoding="async" data-ov-initial="${esc(String(name).charAt(0).toUpperCase())}">`
             : `<span>${esc(String(name).charAt(0).toUpperCase())}</span>`;
         const quick = [
-            service !== 'live' ? { name: 'My channel', url: `https://openvibe.live/@${esc(user.username || '')}`, icon: 'channel' } : { name: 'My dashboard', url: '/dashboard', icon: 'dashboard' },
+            // Your channel by your subject (/u/<subject> follows a rename, as the navbar's does); @username only without one.
+            service !== 'live' ? { name: 'My channel', url: subject ? `https://openvibe.live/u/${subject}` : `https://openvibe.live/@${encodeURIComponent(user.username || '')}`, icon: 'channel' } : { name: 'My dashboard', url: '/dashboard', icon: 'dashboard' },
             { name: 'Account', url: `${NETWORK_URL}/my`, icon: 'account' },
             { name: 'Themes', url: `${NETWORK_URL}/themes`, icon: 'themes' },
             { name: 'Tools', url: 'https://openvibe.tools', icon: 'tools' },
@@ -1171,5 +1172,5 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
         return `<style id="ovf-css">${CSS}</style><footer id="${id}" class="ovf" data-variant="${c.variant === 'compact' ? 'compact' : 'full'}">${buildHTML(c)}</footer>${c.structuredData === false ? '' : structuredData(c)}`;
     }
 
-    return { init, ssr, setVariant, claim, buildHTML, render, structuredData, siteUrlOf, CSS, NETWORK, LEGAL, detectService, pulseHTML, onlineHTML, cleanOnline, autoFor, get config() { return { ..._cfg }; }, get variant() { return shownVariant(_cfg.variant); } };
+    return { init, ssr, setVariant, claim, buildHTML, render, structuredData, siteUrlOf, CSS, NETWORK, LEGAL, SOCIAL, detectService, pulseHTML, onlineHTML, cleanOnline, accountHTML, autoFor, get config() { return { ..._cfg }; }, get variant() { return shownVariant(_cfg.variant); } };
 });

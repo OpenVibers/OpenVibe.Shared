@@ -75,16 +75,20 @@ const KEY = { Tab: 9, Enter: 13 };
             assert.deepStrictEqual([f.text, f.href], ['Skip to content', '#main'], `the site's own skip link comes first (${JSON.stringify(f)})`);
         });
 
-        // UI note #862 (12-13, Codex's recheck in Abyss): the focused pill was white on white. Its label is the theme's
-        // --on-accent (derived for every theme), never a fixed white: Abyss's accent is white and its ink near-black.
+        // UI note #862 (12-13, Codex's recheck in Abyss): the focused pill was white on white. Test the computed
+        // contrast of the theme's filled pill, including the color(srgb ...) serialization of color-mix().
         const { BUILTIN_THEMES } = require('../builtin-themes');
         const abyss = BUILTIN_THEMES.find((t) => t.slug === 'abyss').variables;
         const dark = await open('/bare');
         await dark.page.evaluate(`(() => { const v = ${JSON.stringify(abyss)}; for (const k in v) document.documentElement.style.setProperty(k, v[k]); return 1; })()`);
         await dark.press('Tab');
         const lum = (rgb) => {
-            const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(rgb) || [];
-            const c = [m[1], m[2], m[3]].map((x) => Number(x) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+            const legacy = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(rgb);
+            const srgb = /^color\(srgb\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)(?:\s*\/\s*([\d.e+-]+))?\)$/.exec(rgb);
+            const m = legacy || srgb;
+            assert.ok(m, `expected a computed sRGB colour, got ${rgb}`);
+            assert.strictEqual(m[4] === undefined ? 1 : Number(m[4]), 1, `the computed colour is opaque: ${rgb}`);
+            const c = m.slice(1, 4).map((x) => Number(x) / (legacy ? 255 : 1)).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
             return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
         };
         await h.eventually(async () => {
@@ -92,7 +96,7 @@ const KEY = { Tab: 9, Enter: 13 };
             assert.ok(/ovnav-skip/.test(c.cls), 'the skip link has focus');
             const [a, b] = [lum(c.fg), lum(c.bg)].sort((x, y) => y - x);
             const ratio = (a + 0.05) / (b + 0.05);
-            assert.ok(ratio >= 4.5, `the label reads on Abyss's white pill: ${c.fg} on ${c.bg} is ${ratio.toFixed(2)}:1`);
+            assert.ok(ratio >= 4.5, `the label reads on Abyss's pill: ${c.fg} on ${c.bg} is ${ratio.toFixed(2)}:1`);
         });
 
         // A re-render (new links: setLinks) keeps the skip link first (4.434.0; UI note #963: the bar was prepended in
