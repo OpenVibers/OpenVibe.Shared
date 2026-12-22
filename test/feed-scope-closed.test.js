@@ -14,6 +14,8 @@ const rows = [
     ['deal', 'deals'], ['video', 'video'], ['stream', 'video'], ['clip', 'video'],
 ].map(([kind, site], i) => ({ id: 'fixture:' + i, title: 'Public paper ' + kind, text: 'paper', at: time, kind, site,
     actor: { name: 'Example' }, url: 'https://example.test/' + kind }));
+const page = (items, next_cursor = null) => ({ ok: true, json: async () => ({ items, next_cursor }) });
+const videoScope = { kinds: ['video', 'clip'], sites: ['video'], glimpse: 1 };
 const route = (url) => url.pathname.split('/').pop();
 
 function fixture(opts, state = 'legacy') {
@@ -25,13 +27,14 @@ function fixture(opts, state = 'legacy') {
     const win = {
         document, URL, URLSearchParams, AbortController, Date, navigator: {}, clearTimeout,
         location: { get href() { return href; }, set href(value) { href = new URL(value, href).href; } }, innerHeight: 900,
-        setTimeout: (fn, ms) => setTimeout(fn, ms === 15000 ? 8 : ms),
+        setTimeout: (fn, ms) => state === 'timeout' && ms === 15000 ? setImmediate(fn) : setTimeout(fn, ms),
         IntersectionObserver: class { constructor(cb) { observer = cb; } observe() {} unobserve() {} },
         fetch: async (url, init) => {
             const u = new URL(url);
             assert.equal(u.origin, 'http://127.0.0.1:49009');
             urls.push(u);
-            if (route(u) === 'examples') return { ok: true, json: async () => ({ examples: [] }) };
+            if (route(u) === 'examples') return { ok: true, json: async () => ({ examples: [{ text: 'Unrelated author' }] }) };
+            if (typeof state === 'function') return state(u);
             if (state === 'failed') return { ok: false };
             if (state === 'rejected') throw new Error('fixture backhaul failure');
             if (state === 'timeout') return new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('fixture timeout')), { once: true }));
@@ -45,8 +48,8 @@ function fixture(opts, state = 'legacy') {
     vm.runInNewContext(source, win, { filename: 'ov-home.js' });
     const handle = win.OpenVibeHome.feed(el, {
         frameBase: 'http://127.0.0.1:49009/api/frame', siteLines: false, views: false,
-        user: { id: 1, username: 'fixture' }, token: 'inert-fixture', ...opts,
-        onSearch: (q) => handle.search(q),
+        user: { id: 1, username: 'fixture' }, token: 'inert-fixture',
+        onSearch: (q) => handle.search(q), ...opts,
         feedMissing: () => { missing++; el.textContent = 'Wider host replacement'; },
         onMore: opts.onMore === false ? undefined : () => { fallback++; el.textContent = 'Wider host page'; },
     });
@@ -99,8 +102,7 @@ async function check(name, fn) {
     });
     for (const mode of ['failed', 'rejected', 'timeout']) await check('scoped failure, then scoped Retry (' + mode + ')', async () => {
         const x = fixture({ kinds: ['video'], sites: ['video'], glimpse: 1 }, mode);
-        if (mode === 'timeout') await new Promise(resolve => setTimeout(resolve, 25));
-        else await tick();
+        await tick();
         assert.equal(x.el.querySelector('.ovfd-more p').textContent, 'That did not load.');
         assert.deepEqual(x.fallbacks(), [0, 0]);
         x.mode('legacy');
@@ -169,6 +171,108 @@ async function check(name, fn) {
         assert.equal(next.searchParams.get('sites'), 'video');
         assert.equal(next.searchParams.has('kinds'), false);
         assert.ok(x.cards().length && x.cards().every(k => k !== 'deal'));
+    });
+    await check('scoped examples exclude global authors and kinds and keep search accessible', async () => {
+        let opened = 0;
+        for (const opts of [videoScope, { sites: ['video'] }]) {
+            const x = fixture({ ...opts, glimpse: 0, searchButton: () => opened++ });
+            await tick();
+            assert.doesNotMatch(x.el.querySelector('.ovfd-examples').textContent, /Unrelated author|photos|live/i);
+            assert.ok(!x.urls.some(u => route(u) === 'examples'));
+            x.click(x.el.querySelector('.ovfd-searchbtn'));
+        }
+        assert.equal(opened, 2);
+        const global = fixture({});
+        await tick();
+        assert.match(global.el.querySelector('.ovfd-examples').textContent, /Unrelated author/);
+    });
+    await check('a scoped standalone feed can search an example and clear it', async () => {
+        const x = fixture({ ...videoScope, onSearch: undefined }, () => page([rows[1]]));
+        await tick();
+        x.click(x.el.querySelector('.ovfd-glimpse-more'));
+        const example = x.el.querySelector('.ovfd-ex');
+        x.mode(() => page([]));
+        x.click(example); await tick();
+        assert.equal(x.handle.query, example.textContent);
+        assert.deepEqual(x.cards(), []);
+        x.click(x.el.querySelector('[aria-label="Clear feed search"]')); await tick();
+        assert.equal(x.handle.query, '');
+        assert.deepEqual(x.cards(), ['video']);
+    });
+    const cursors = x => x.urls.filter(u => route(u) === 'feed').map(u => u.searchParams.get('cursor'));
+    for (const [name, items] of [['success', [rows[3]]], ['empty', []], ['filtered', [rows[0]]]]) {
+        await check('Show more preserves the cards and cursor through ' + name + ', failure and Retry', async () => {
+            const x = fixture(videoScope, () => page([rows[1]], 'second'));
+            await tick();
+            const card = x.el.querySelector('.ovfd-list').firstElementChild;
+            x.mode(() => page(items, 'third'));
+            x.click(x.el.querySelector('.ovfd-glimpse-more'));
+            await tick();
+            assert.ok(x.el.querySelector('.ovfd-list').firstElementChild === card, 'keep the visible card');
+            assert.deepEqual(cursors(x), [null, 'second']);
+            const visible = items.includes(rows[3]) ? ['video', 'clip'] : ['video'];
+            assert.deepEqual(x.cards(), visible);
+            x.mode('failed');
+            x.next(); await tick();
+            assert.deepEqual(x.cards(), visible);
+            x.mode(() => page([rows[3]]));
+            x.click(x.el.querySelector('.ovfd-more button'));
+            await tick();
+            assert.deepEqual(cursors(x), [null, 'second', 'third', 'third']);
+            assert.deepEqual(x.cards(), ['video', 'clip']);
+            assert.ok(x.el.querySelector('.ovfd-list').firstElementChild === card);
+        });
+    }
+    await check('a failed Show more keeps the glimpse visible and retries its continuation', async () => {
+        const x = fixture(videoScope, () => page([rows[1]], 'second'));
+        await tick();
+        x.mode('failed');
+        x.click(x.el.querySelector('.ovfd-glimpse-more')); await tick();
+        assert.deepEqual(x.cards(), ['video']);
+        assert.deepEqual(cursors(x), [null, 'second']);
+        x.mode(() => page([rows[3]]));
+        x.click(x.el.querySelector('.ovfd-more button')); await tick();
+        assert.deepEqual(cursors(x), [null, 'second', 'second']);
+        assert.deepEqual(x.cards(), ['video', 'clip']);
+    });
+    await check('Show more reveals the rest of the last page without requesting page one again', async () => {
+        const x = fixture(videoScope, () => page([rows[1], rows[3]]));
+        await tick();
+        assert.deepEqual(x.cards(), ['video']);
+        x.click(x.el.querySelector('.ovfd-glimpse-more'));
+        await tick();
+        assert.deepEqual(x.cards(), ['video', 'clip']);
+        assert.deepEqual(cursors(x), [null]);
+        assert.match(x.el.querySelector('.ovfd-more').textContent, /caught up/);
+    });
+    await check('expanded search ignores pending pages, pauses scroll and observation, and resumes on Clear', async () => {
+        const x = fixture(videoScope, () => page([rows[1]], 'second'));
+        await tick();
+        const pending = Promise.withResolvers();
+        x.mode(() => pending.promise);
+        x.click(x.el.querySelector('.ovfd-glimpse-more'));
+        x.mode(() => page([rows[3]]));
+        await x.handle.search('clip');
+        assert.deepEqual(x.cards(), ['clip']);
+        const requests = x.urls.length;
+        pending.resolve(page([rows[1]], 'stale'));
+        await tick();
+        x.scroll(); await tick(); x.next(); await tick();
+        assert.equal(x.urls.length, requests, 'no repeat search or page request');
+        assert.deepEqual(x.cards(), ['clip']);
+        const staleSearch = Promise.withResolvers();
+        x.mode(() => staleSearch.promise);
+        const old = x.handle.search('older');
+        x.mode(() => page([rows[3]], 'third'));
+        await x.handle.search('');
+        await tick();
+        staleSearch.resolve(page([]));
+        await old;
+        assert.deepEqual(cursors(x), [null, 'second', 'second']);
+        assert.deepEqual(x.cards(), ['video', 'clip']);
+        x.mode(() => page([]));
+        x.next(); await tick();
+        assert.deepEqual(cursors(x), [null, 'second', 'second', 'third']);
     });
     await check('unscoped Show more keeps its callback or href', async () => {
         const callback = fixture({ glimpse: 1 });

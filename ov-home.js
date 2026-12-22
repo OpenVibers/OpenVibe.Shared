@@ -3100,6 +3100,10 @@
         const loaded = [];
         const feedBase = `${o.frameBase || FRAME}/feed`;
         const headers = () => Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
+        const requestSearch = (q) => {
+            if (typeof o.onSearch === 'function') o.onSearch(q);
+            else if (scope.scoped) search(q);
+        };
         const fallbackExamples = ["Who's live", 'New photos', 'Clips from today', 'Videos this week'];
         const showExamples = (values) => {
             examples.textContent = '';
@@ -3117,16 +3121,18 @@
                 s.addEventListener('click', () => { try { o.searchButton(); } catch { /* the menu's */ } });
                 examples.append(s);
             }
-            [...new Set([...values, ...fallbackExamples])].slice(0, 6).forEach((value) => {
+            [...new Set(values)].slice(0, 6).forEach((value) => {
                 const b = h('button', 'ovfd-ex', value); b.type = 'button';
-                b.addEventListener('click', () => { if (o.onSearch) o.onSearch(value); });
+                b.addEventListener('click', () => requestSearch(value));
                 examples.append(b);
             });
         };
-        showExamples(fallbackExamples);
-        fetch(`${feedBase}/examples`, { credentials: 'omit', headers: headers() }).then((r) => r.ok ? r.json() : null).then((j) => {
+        // Network's examples come from the global feed and carry no kind or site metadata.
+        const scopedExamples = scope.kinds.map((k) => k[0].toUpperCase() + k.slice(1));
+        showExamples(scope.scoped ? [...scopedExamples, 'From today'] : fallbackExamples);
+        if (!scope.scoped) fetch(`${feedBase}/examples`, { credentials: 'omit', headers: headers() }).then((r) => r.ok ? r.json() : null).then((j) => {
             const values = j && Array.isArray(j.examples) ? j.examples.map((x) => x && x.text).filter((x) => typeof x === 'string' && x.trim()) : [];
-            if (values.length) showExamples(values);
+            if (values.length) showExamples([...values, ...fallbackExamples]);
         }).catch(() => {});
         const matches = (x, q) => {
             const words = q.toLowerCase().replace(/^(new |who's |from |this )/g, '').split(/\s+/).filter((w) => !['the', 'today', 'week'].includes(w));
@@ -3138,12 +3144,27 @@
                 return hay.includes(word) || word === 'photo' && x.kind === 'pic';
             });
         };
+        let expanded = false, pausedCards = null;
         async function search(q) {
             query = String(q || '').trim(); const current = ++searchSeq;
             resultHead.textContent = '';
             resultHead.hidden = !query; chips.hidden = !!query || !!glimpse; sentinel.hidden = !!query;
             examples.hidden = !!query || !!glimpse;
-            if (!query) { cursor = null; done = false; busy = false; more(true); return; }
+            // Only the current view may consume a reply or move the feed cursor.
+            ++seq;
+            busy = false;
+            clearSkels();
+            if (!query) {
+                if (pausedCards) {
+                    list.replaceChildren(...pausedCards);
+                    pausedCards = null;
+                    more(!cursor);
+                } else {
+                    cursor = null; done = false; more(true);
+                }
+                return;
+            }
+            if (expanded && !pausedCards) pausedCards = Array.from(list.children);
             list.textContent = '';
             resultHead.append(h('span', '', 'Searching…'));
             let found = null;
@@ -3164,7 +3185,7 @@
             resultHead.textContent = '';
             resultHead.append(h('span', '', `${found.length} result${found.length === 1 ? '' : 's'}`));
             const clear = h('button', 'ovk-btn ovk-btn--quiet', '×'); clear.type = 'button'; clear.setAttribute('aria-label', 'Clear feed search');
-            clear.addEventListener('click', () => { if (o.onSearch) o.onSearch(''); }); resultHead.append(clear);
+            clear.addEventListener('click', () => requestSearch('')); resultHead.append(clear);
             list.textContent = '';
             found.forEach((x) => add(x, feedCard(x, o))); decorate();
             if (typeof o.mountIcons === 'function') o.mountIcons(list);
@@ -3177,11 +3198,14 @@
         // 12 can fold into two cards (seven updates into one, five reports into the numbers), so a glimpse reads on, a page
         // at a time, until it has its cards, at most four pages.
         let glimpsePages = 0;
+        const overflow = document.createDocumentFragment();
         async function more(first) {
-            if (busy || done) return;
+            if (query || busy || done) return;
             busy = true; const my = ++seq;
-            if (glimpse) glimpsePages++;
-            if (first) { list.textContent = ''; shownIds.clear(); lastDay = ''; skeletons(); } else skeletons();
+            if (first) {
+                list.textContent = ''; overflow.replaceChildren(); shownIds.clear(); lastDay = ''; glimpsePages = 0;
+            }
+            skeletons();
             const j = await loadFeed(o, kind, cursor, scope);
             if (my !== seq) return;
             clearSkels();
@@ -3198,7 +3222,7 @@
             }
             if (first && o.feedLive) o.feedLive();
             if (!kind) { if (first) loaded.length = 0; loaded.push(...j.items); }
-            if (query) { busy = false; search(query); return; }
+            if (glimpse) glimpsePages++;
             // Back-to-back go-lives that are over fold into one card of faces (a wall of "X went live" was the whole feed).
             const past = (x) => x && (x.kind === 'stream' || (x.kind === 'live' && !x.live_now)) && safe(x.url);
             let run = [];
@@ -3240,7 +3264,10 @@
             };
             const fresh = j.items.filter((x) => x && x.id && !shownIds.has(x.id) && shownIds.add(x.id));
             const parts = arrangeFeed(fresh, { first, kind });
-            if (parts.live.length && !glimpse) { list.append(sectionLine('Live now', 'live')); parts.live.forEach((x) => add(x, feedCard(x, o))); }
+            if (parts.live.length && (!glimpse || scope.scoped)) {
+                if (!glimpse) list.append(sectionLine('Live now', 'live'));
+                parts.live.forEach((x) => add(x, feedCard(x, o)));
+            }
             parts.rest.forEach((x) => {
                 if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); add(x.ovfdPulse[0], withActs(pulseCard(x.ovfdPulse, o), { kind: 'report', url: x.ovfdPulse[0].url, counts: {} }, safe(x.ovfdPulse[0].url) || 'https://openvibe.report', o)); return; }
                 if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); add(x.ovfdSame[0], withActs(sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), url: x.ovfdSame[0].url, counts: {}, group: { items: x.ovfdSame } }, safe(x.ovfdSame[0].url), o)); return; }
@@ -3250,8 +3277,13 @@
                 flush(); add(x, feedCard(x, o));
             });
             flush();
-            if (glimpse) { while (list.children.length > glimpse) list.lastElementChild.remove(); }
             if (typeof o.mountIcons === 'function') { try { o.mountIcons(list); } catch { /* */ } }
+            if (glimpse) {
+                while (list.children.length > glimpse) {
+                    if (scope.scoped) overflow.prepend(list.lastElementChild);
+                    else list.lastElementChild.remove();
+                }
+            }
             cursor = j.next_cursor || null;
             done = !cursor || (!!glimpse && (list.children.length >= glimpse || glimpsePages >= 4));
             busy = false;
@@ -3270,13 +3302,15 @@
                         // A site's own glimpse expands into this same feed. A generic host
                         // callback or /feed link has no guarantee of carrying the scope.
                         if (!glimpse) return;
-                        glimpse = 0;
+                        glimpse = 0; expanded = true;
+                        list.append(overflow);
                         el.classList.remove('ovfd--glimpse');
                         examples.hidden = chips.hidden = !!query;
                         if (!query) chips.querySelector('[aria-selected="true"]')?.focus();
                         sentinel.textContent = '';
-                        cursor = null; done = false; busy = false;
-                        more(true);
+                        done = !cursor;
+                        if (done) sentinel.append(h('p', 'ovh-note ovfd-caught', "You're all caught up."));
+                        else more(false);
                         startPager();
                         return;
                     }
