@@ -28,6 +28,7 @@
     "./feed-source": "./feed-source.js",
     "./analytics/pg": "./analytics/pg.js",
     "./analytics/retention": "./analytics/retention.js",
+    "./agent-check": "./agent-check.js",
     "./app-icon": "./app-icon.js",
     "./app-icons": "./app-icons.js",
     "./assets": "./assets.js",
@@ -278,6 +279,7 @@
     "htmlparser2": "10.1.0",
     "jsonwebtoken": "^9.0.0",
     "linkedom": "^0.18.13",
+    "saxes": "6.0.0",
     "structured-headers": "2.1.1",
     "terser": "^5.51.2"
   },
