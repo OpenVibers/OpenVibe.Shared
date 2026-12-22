@@ -13,12 +13,22 @@
  *   // or, when the site has its own relay:
  *   OVAnalytics.init({ transport: (payload, meta) => myRelay(payload, meta) });
  *
+ * CSP: the endpoint's origin must be in the page's connect-src, or the browser refuses the beacon and the fetch with no
+ * error the page can see. openvibe-shared/csp (policy(), connectSources()) already lists https://openvibe.network;
+ * another endpoint origin is added with policy({ sites: [origin] }) or connectSources({ sites: [origin] }).
+ *
  * create(options) builds the collector without starting it. A transport receives ({ site, events }, { beacon, endpoint });
  * with no transport, endpoint receives the JSON body with Content-Type text/plain via sendBeacon/fetch keepalive.
  *
  * Privacy: Global Privacy Control or Do Not Track disables collection completely; no cookies, tokens, account ids,
- * query strings or full URLs leave the page. Payloads are { site, events } with events
+ * query strings or full URLs leave the page. Every path that leaves (route, from, to_path, an error's source and paths
+ * inside error messages) is a route template made by routeTemplate(), a browser copy of the server's
+ * analytics/privacy.js normalisePath: /@alex -> /@:user, /verify/alex%40example.com -> /verify/:param, ids -> :id.
+ * Email addresses in error messages become [email]. Payloads are { site, events } with events
  * { id, time, site, event, route, props }, where props are flat bounded scalar values (at most 20).
+ *
+ * One page.leave (and at most one page.vitals) per view: it is sent the first time the page is hidden, unloaded or
+ * left by a route change, so active time counts until the first time the page is hidden.
  *
  * Loading the script directly in a browser auto-starts only when the script tag says data-endpoint (or the page sets
  * window.OVAnalyticsEndpoint or window.OVAnalyticsTransport); Node and bundler callers use create()/init().
@@ -38,17 +48,76 @@
     const ERROR_CAP = 10;
     const ERROR_WINDOW_MS = 5000;
     const MAX_PAGE_MS = 24 * 60 * 60 * 1000;
+    const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1)$/;
+
+    // ── Paths -> route templates: a browser copy of analytics/privacy.js normalisePath (default options) ──
+    // test/ov-analytics.test.js checks that both answer the same for every case, so the two cannot drift apart.
+    const PARAM_PREFIXES = new Set([
+        'u', 'user', 'users', 'profile', 'profiles', 'member', 'members', 'channel', 'channels', 'c',
+        'vod', 'clip', 'p', 'paste', 'recap', 'stream', 'watch', 'v', 'embed', 'video', 'videos', 'shorts',
+        'playlist', 'category', 'tag', 'tags', 'search', 'q', 's', 'invite', 'reset', 'verify', 'confirm',
+        'token', 'tokens', 'share', 'r', 'job', 'jobs', 'download', 'downloads', 'file', 'files', 'doc',
+        'recipe', 'recipes', 'place', 'places', 'room', 'rooms', 'dm', 'dms', 'thread', 'threads',
+    ]);
+    const MAX_SEGMENTS = 8;
+    const MAX_TEMPLATE_LENGTH = 200;
+    const SAFE_SEGMENT_RE = /^[A-Za-z0-9._~-]+$/;
+    const TEMPLATE_SEGMENT_RE = /^@?:[A-Za-z_][A-Za-z0-9_]*\??$|^\*$/;
+
+    function looksLikeId(s) {
+        if (!SAFE_SEGMENT_RE.test(s)) return true;
+        if (/^\d+$/.test(s)) return true;
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s)) return true;
+        if (/^[0-9a-f]{8,}$/i.test(s)) return true;
+        if (/^[A-Za-z]{2,6}_[A-Za-z0-9]{6,}$/.test(s)) return true;
+        if (/^[0-9A-HJKMNP-TV-Z]{26}$/i.test(s)) return true;
+        if (/\d/.test(s) && s.length >= 6) return true;
+        if (/[a-z]/.test(s) && /[A-Z]/.test(s) && s.length >= 8) return true;
+        if (s.length > 32) return true;
+        return false;
+    }
+
+    /** A path or full URL as a route template: no query or fragment, ids -> :id, /@name -> /@:user, names after words like u/verify/reset -> :param. */
+    function routeTemplate(raw) {
+        if (raw == null || raw === '') return '/';
+        let p = String(raw);
+        if (/^[a-z][a-z0-9+.-]*:\/\//i.test(p)) {
+            try { p = new URL(p).pathname; } catch { return '/'; }
+        }
+        p = p.split(/[?#]/)[0];
+        const segs = p.split('/').filter(Boolean);
+        const out = [];
+        let expectParam = false;
+        for (let i = 0; i < segs.length && i < MAX_SEGMENTS; i++) {
+            let s = segs[i];
+            try { s = decodeURIComponent(s); } catch { /* keep the raw segment */ }
+            if (TEMPLATE_SEGMENT_RE.test(s)) { out.push(s); expectParam = false; continue; }
+            if (s.startsWith('@')) { out.push('@:user'); expectParam = true; continue; }
+            if (expectParam) { out.push(':param'); expectParam = false; continue; }
+            if (looksLikeId(s)) { out.push(':id'); continue; }
+            out.push(s);
+            expectParam = PARAM_PREFIXES.has(s.toLowerCase());
+        }
+        if (segs.length > MAX_SEGMENTS) out.push('*');
+        if (('/' + out.join('/')).length > MAX_TEMPLATE_LENGTH) {
+            if (out[out.length - 1] === '*') out.pop();
+            while (out.length && ('/' + out.join('/')).length > MAX_TEMPLATE_LENGTH - 2) out.pop();
+            out.push('*');
+        }
+        return '/' + out.join('/');
+    }
 
     const cleanText = (value, max) => (value == null ? '' : String(value))
         .replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
-    /** Error text can embed URLs, query strings or token=value pairs; keep only paths and redact sensitive values. */
+    /** Error text can embed URLs, paths, email addresses or token=value pairs; paths become templates, the rest is redacted. */
     function redactText(value) {
         let s = value == null ? '' : String(value);
         s = s.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (raw) => {
-            try { return sanitizePath(new URL(raw).pathname); } catch { return '[url]'; }
+            try { return routeTemplate(new URL(raw).pathname); } catch { return '[url]'; }
         });
-        s = s.replace(/(^|[\s"'(])(\/[^\s"'<>?#]*)[?#][^\s"'<>]*/g, '$1$2');
+        s = s.replace(/(^|[\s"'(])(\/[^\s"'<>)]*)/g, (_m, lead, path) => lead + routeTemplate(path));
+        s = s.replace(/[^\s"'<>()@,;:]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, '[email]');
         s = s.replace(/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|apikey|authorization|session|signature|sig))\s*=\s*[^\s&"'<>]+/gi, '$1=[redacted]');
         return s;
     }
@@ -67,7 +136,7 @@
 
     function sanitizeHost(value) {
         const h = cleanText(value, 254).toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
-        return HOST.test(h) ? h : '';
+        return HOST.test(h) || LOCAL_HOST.test(h) ? h : '';
     }
 
     function sanitizeProps(props) {
@@ -112,7 +181,7 @@
             time: time.toISOString(),
             site,
             event: name,
-            route: sanitizePath(route),
+            route: routeTemplate(route),
             props: sanitizeProps(props),
         };
     }
@@ -157,7 +226,7 @@
         const transport = typeof o.transport === 'function' ? o.transport : null;
         const endpoint = typeof o.endpoint === 'string' && o.endpoint.trim() ? o.endpoint.trim() : '';
         const site = sanitizeHost(o.site || (loc && loc.hostname) || '');
-        const local = loc && /^(?:localhost|127\.0\.0\.1)$/.test(String(loc.hostname || '').toLowerCase());
+        const local = loc && LOCAL_HOST.test(String(loc.hostname || '').toLowerCase());
         const secure = !!transport || o.allowInsecure === true || (loc && loc.protocol === 'https:') || local;
         const canSend = !!site && (!!transport || (!!endpoint && secure));
         const enabled = o.enabled !== false && !isOptedOut(nav) && canSend;
@@ -167,7 +236,9 @@
         let timer = null;
         let queue = [];
         let seq = 0;
-        let currentPath = sanitizePath(loc && loc.pathname);
+        const pagePath = () => String((loc && loc.pathname) || '/');
+        let currentPath = pagePath(); // the raw path, to see route changes; only its routeTemplate() is sent
+        let left = false; // this view's page.leave was recorded
         let routePerfStart = 0;
         let visibleSince = null;
         let activeMs = 0;
@@ -267,7 +338,8 @@
         }
 
         function leavePage(reason) {
-            if (!enabled || !started) return;
+            if (!enabled || !started || left) return;
+            left = true;
             measureScroll();
             if (visibleSince != null) {
                 activeMs += Math.max(0, now() - visibleSince);
@@ -284,11 +356,12 @@
 
         function onRoute(trigger) {
             if (!started || stopped) return;
-            const next = sanitizePath(loc && loc.pathname);
+            const next = pagePath();
             if (!next || next === currentPath) return;
-            const from = currentPath;
+            const from = routeTemplate(currentPath);
             leavePage('route');
             currentPath = next;
+            left = false;
             routePerfStart = perf && typeof perf.now === 'function' ? Number(perf.now()) || 0 : 0;
             resetErrors();
             visibleSince = isVisible() ? now() : null;
@@ -381,8 +454,8 @@
             if (event && event.filename) {
                 try {
                     const u = new URL(String(event.filename), (loc && loc.href) || 'https://openvibe.invalid/');
-                    if (u.protocol === 'https:' || u.protocol === 'http:') source = sanitizePath(u.pathname);
-                } catch { source = sanitizePath(event.filename); }
+                    if (u.protocol === 'https:' || u.protocol === 'http:') source = routeTemplate(u.pathname);
+                } catch { source = routeTemplate(event.filename); }
             }
             const props = { kind: 'error', message };
             if (source) props.source = source;
@@ -419,7 +492,7 @@
             if (u.protocol !== 'https:' && u.protocol !== 'http:') return;
             const toHost = sanitizeHost(u.hostname);
             if (!toHost || !isOpenVibeHost(toHost) || toHost === site) return;
-            recordEvent('click.cross_site', { to_host: toHost, to_path: sanitizePath(u.pathname) });
+            recordEvent('click.cross_site', { to_host: toHost, to_path: routeTemplate(u.pathname) });
             flush({ beacon: true });
         }
 
@@ -504,7 +577,8 @@
         function start() {
             if (!enabled || started || stopped) return client;
             started = true;
-            currentPath = sanitizePath(loc && loc.pathname);
+            currentPath = pagePath();
+            left = false;
             routePerfStart = 0;
             visibleSince = isVisible() ? now() : null;
             measureScroll();
@@ -513,7 +587,7 @@
             addListener(doc, 'visibilitychange', () => {
                 if (!started || stopped) return;
                 if (isVisible()) {
-                    if (visibleSince == null) visibleSince = now();
+                    if (visibleSince == null && !left) visibleSince = now();
                 } else {
                     leavePage('hidden');
                     flush({ beacon: true });
@@ -575,7 +649,7 @@
         return c.start();
     }
 
-    const api = { create, init, sanitizePath, sanitizeHost, sanitizeProps, isOptedOut, isOpenVibeHost, clsOf, inpOf };
+    const api = { create, init, sanitizePath, routeTemplate, redactText, sanitizeHost, sanitizeProps, isOptedOut, isOpenVibeHost, clsOf, inpOf };
     root.OVAnalytics = api;
     if (typeof module === 'object' && module && module.exports) module.exports = api;
 

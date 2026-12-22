@@ -157,7 +157,7 @@ check('SPA route changes: pushState, popstate and ov:boost:load emit page.view w
     assert.strictEqual(s.collector.track('bad name!', {}), false);
 });
 
-check('active time on page and maximum scroll depth are sent on hidden, and timing resumes when visible', () => {
+check('active time on page and maximum scroll depth are sent on hidden, once per view', () => {
     const s = setup();
     s.collector.start();
     s.advance(4000);
@@ -174,7 +174,17 @@ check('active time on page and maximum scroll depth are sent on hidden, and timi
     s.setVisibility('visible');
     s.advance(2000);
     s.setVisibility('hidden');
-    assert.strictEqual(s.allEvents()[0].props.duration_ms, 2000, 'hidden time is not counted');
+    s.win.emit('pagehide', {});
+    s.timers.fire();
+    assert.strictEqual(s.allEvents().filter((e) => e.event === 'page.leave').length, 0, 'one view, one page.leave: hiding again or unloading adds none');
+    s.setVisibility('visible');
+    s.hist.pushState({}, '', '/after');
+    s.advance(3000);
+    s.setVisibility('hidden');
+    s.timers.fire();
+    assert.deepStrictEqual(s.allEvents().map((e) => [e.event, e.route]), [['page.view', '/after'], ['page.leave', '/after']],
+        'the next view gets its own page.leave, and the left view none');
+    assert.strictEqual(s.allEvents()[1].props.duration_ms, 3000, 'hidden time is not counted');
     // A short non-scrollable page counts as fully scrolled.
     const s2 = setup();
     s2.collector.start();
@@ -260,6 +270,103 @@ check('JS errors and unhandled rejections: sanitized, deduped and capped per rou
     for (const bad of ['secret123', 'topsecret', 'plainsecret', 'anothersecret', 'user:pass', '?token', 'a=1', '#frag']) assert.ok(!wire.includes(bad), `leaked ${bad}`);
 });
 
+check('one view counts one page.leave: hidden then pagehide, or hidden, visible and hidden again', () => {
+    const s = setup();
+    s.collector.start();
+    s.advance(1000);
+    s.setVisibility('hidden');
+    s.win.emit('pagehide', {});
+    s.timers.fire();
+    assert.deepStrictEqual(s.allEvents().map((e) => e.event), ['page.leave']);
+    assert.strictEqual(s.allEvents()[0].props.reason, 'hidden');
+    const t = setup();
+    t.collector.start();
+    t.setVisibility('hidden');
+    t.setVisibility('visible');
+    t.setVisibility('hidden');
+    t.hist.pushState({}, '', '/next');
+    t.timers.fire();
+    assert.deepStrictEqual(t.allEvents().map((e) => [e.event, e.route]), [['page.leave', '/start'], ['page.view', '/next']]);
+});
+
+check('paths leave the page as route templates: no user name, email or token in route, from, to_path or an error', () => {
+    const html = '<!doctype html><html><body><a id="u" href="https://openvibe.chat/@alex?x=1">u</a><a id="v" href="https://openvibe.network/verify/alex%40example.com">v</a><a id="r" href="https://openvibe.network/reset/Zk9aQ3xV7pLmT2bR">r</a></body></html>';
+    const s = setup({ html });
+    s.loc.pathname = '/@alex'; s.loc.href = 'https://openvibe.live/@alex';
+    s.collector.start();
+    s.collector.track('custom.here', {});
+    s.hist.pushState({}, '', '/verify/alex%40example.com');
+    s.hist.pushState({}, '', '/reset/Zk9aQ3xV7pLmT2bR');
+    s.hist.pushState({}, '', '/u/alex/settings');
+    for (const id of ['u', 'v', 'r']) s.document.getElementById(id).dispatchEvent(new s.docWindow.Event('click', { bubbles: true }));
+    s.win.emit('error', { message: 'boom', filename: 'https://openvibe.live/@alex/app.js', lineno: 1, colno: 1 });
+    s.timers.fire();
+    const evs = s.allEvents();
+    assert.strictEqual(evs[0].route, '/@:user');
+    const views = evs.filter((e) => e.event === 'page.view').map((e) => [e.props.from, e.route]);
+    assert.deepStrictEqual(views, [['/@:user', '/verify/:param'], ['/verify/:param', '/reset/:param'], ['/reset/:param', '/u/:param/settings']]);
+    const clicks = evs.filter((e) => e.event === 'click.cross_site').map((e) => e.props.to_path);
+    assert.deepStrictEqual(clicks, ['/@:user', '/verify/:param', '/reset/:param']);
+    assert.strictEqual(evs.find((e) => e.event === 'error.js').props.source, '/@:user/:param');
+    const wire = JSON.stringify(s.calls);
+    for (const bad of ['alex', 'example.com', '%40', 'Zk9aQ3xV7pLmT2bR']) assert.ok(!wire.includes(bad), `leaked ${bad}`);
+});
+
+check('routeTemplate is the server normalisePath: the same answer for every case', () => {
+    const privacy = require('../analytics/privacy');
+    const cases = [
+        '', '/', '/vods', '/vod/8a7c2f10-1b2c-4d5e-8f90-123456789abc?t=30', '/api/vods/123/comments?page=2&token=abc',
+        '/@JapaneseOldGuy', '/@alex/main-stage?stream=77', '/p/k3yF00bar', '/recap/some-words', '/u/alex/settings',
+        '/api/users/alex', '/watch/dQw4w9WgXcQ', '/files/3f786850e387550fdab836ed7e6dc881de23001b',
+        '/api/things/usr_01J8ZQ4K7M2N3P4Q5R6S7T8V9W', '/x/01J8ZQ4K7M2N3P4Q5R6S7T8V9W', '/verify/alex%40example.com',
+        '/share/alex@example.com/x', '/maps/@40.7128,-74.0060,12z', '/dashboard/settings', '/wp-login.php',
+        '/stream-2024-09-23-highlights', '/hello world', '/hello%20world', 'https://openvibe.live/@alex?x=1#y',
+        '/one/two/three/four/five/six/seven/eight/nine', '/api/info?url=https://youtube.com/watch?v=abc',
+        '/reset/Zk9aQ3xV7pLmT2bR', '/a\\b', '/bad%E0%A4%A', '/x\u0000y', '/api/vods/:id/comments', '/@:user/:param',
+        '/' + Array.from({ length: 8 }, (_, i) => 'abcdefghijklmnopqrstuvwxyzabcd' + 'xy'[i % 2]).join('/'),
+    ];
+    for (const raw of cases) assert.strictEqual(OVA.routeTemplate(raw), privacy.normalisePath(raw), JSON.stringify(raw));
+    const src = require('fs').readFileSync(require.resolve('../ov-analytics.js'), 'utf8');
+    const words = src.match(/const PARAM_PREFIXES = new Set\(\[([\s\S]*?)\]\)/)[1].match(/'([^']+)'/g).map((w) => w.slice(1, -1));
+    assert.deepStrictEqual(words, privacy.DEFAULT_PARAM_PREFIXES, 'the same parameter words as the server');
+});
+
+check('error messages: email addresses and user paths are redacted', () => {
+    assert.strictEqual(OVA.redactText('no user alex@x.com'), 'no user [email]');
+    assert.strictEqual(OVA.redactText('mailto:Alex.Smith+tag@mail.example.org failed'), 'mailto:[email] failed');
+    assert.strictEqual(OVA.redactText('GET /@alex/settings 404'), 'GET /@:user/:param 404');
+    assert.strictEqual(OVA.redactText('load (/verify/alex%40example.com) at https://openvibe.live/reset/Zk9aQ3xV7pLmT2bR?x=1'), 'load (/verify/:param) at /reset/:param');
+    const s = setup();
+    s.collector.start();
+    s.win.emit('unhandledrejection', { reason: new Error('no user alex@x.com at /@alex') });
+    s.timers.fire();
+    const wire = JSON.stringify(s.calls);
+    assert.ok(wire.includes('no user [email] at /@:user'), wire);
+    assert.ok(!wire.includes('alex'), wire);
+});
+
+check('localhost and 127.0.0.1 collect in local development when an endpoint is configured', () => {
+    for (const hostname of ['localhost', '127.0.0.1']) {
+        const c = OVA.create({
+            endpoint: 'http://localhost:3000/collect', location: { protocol: 'http:', hostname, pathname: '/', href: `http://${hostname}:3000/` },
+            navigator: {}, fetch: () => Promise.resolve({ ok: true }),
+        });
+        assert.strictEqual(c.site, hostname);
+        assert.strictEqual(c.enabled, true, hostname);
+    }
+    assert.strictEqual(OVA.sanitizeHost('localhost.'), 'localhost');
+    assert.strictEqual(OVA.sanitizeHost('localhostx'), '');
+});
+
+check('the usage notes say the endpoint origin belongs in CSP connect-src, which openvibe-shared/csp already allows for Network', () => {
+    const src = require('fs').readFileSync(require.resolve('../ov-analytics.js'), 'utf8');
+    const header = src.slice(0, src.indexOf('*/'));
+    assert.match(header, /connect-src/);
+    const endpoint = header.match(/endpoint: '([^']+)'/)[1];
+    const csp = require('../csp');
+    assert.ok(csp.connectSources().split(' ').includes(new URL(endpoint).origin), 'the documented endpoint passes the shared CSP');
+});
+
 check('cross-site clicks: another OpenVibe host flushes immediately without the query; own-site and web links are ignored', () => {
     const s = setup();
     s.collector.start();
@@ -269,7 +376,7 @@ check('cross-site clicks: another OpenVibe host flushes immediately without the 
     const ev = s.calls[0].payload.events[0];
     assert.strictEqual(ev.event, 'click.cross_site');
     assert.strictEqual(ev.route, '/start');
-    assert.deepStrictEqual(ev.props, { to_host: 'openvibe.chat', to_path: '/c/room' });
+    assert.deepStrictEqual(ev.props, { to_host: 'openvibe.chat', to_path: '/c/:param' }, 'a room name is a parameter');
     assert.ok(!JSON.stringify(s.calls).includes('secret'));
     s.calls.length = 0;
     s.document.getElementById('self').dispatchEvent(new s.docWindow.Event('click', { bubbles: true }));
