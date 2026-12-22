@@ -16,7 +16,7 @@ const navbarModule = require('./navbar');
 
 const SITES = [['Live', 'https://openvibe.live/'], ['Tools', 'https://openvibe.tools/'], ['Community', 'https://openvibe.community/'], ['Games', 'https://openvibe.games/'], ['Media', 'https://openvibe.media/'], ['Network', 'https://openvibe.network/']];
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const FRAME_CSS_REV = { 'navbar.css': '43788ddca64a', 'ov-mark.css': 'e92abb9ef4ab', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': 'eac3a98a45b1' };
+const FRAME_CSS_REV = { 'navbar.css': '1b44f26c1b72', 'ov-mark.css': 'e92abb9ef4ab', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': 'eac3a98a45b1' };
 
 function preloadTags({ base = '/shared' } = {}) {
     const dir = esc(String(base).replace(/\/+$/, ''));

@@ -108,8 +108,11 @@ const FRAME_CRITICAL_CSS = [
     ':where([data-ov-server-nav] a:focus-visible){outline-offset:-2px}',
     ':where(.ovnav-skip){position:fixed;top:8px;left:8px;z-index:10001}',
     ':where(.ovnav-skip:not(:focus-visible)){opacity:0;pointer-events:none}',
-    // Skip to content before navbar.css (12-21, plan card 50): the same solid pill, never bare text over the brand.
-    ':where(.ovnav-skip:focus-visible){padding:10px 16px;border-radius:10px;background:var(--accent-strong,#2563eb);color:var(--on-accent-strong,#fff);font:600 14px/1.2 system-ui,sans-serif;text-decoration:none;outline:2px solid var(--text-primary,#fff);outline-offset:2px}',
+    // Skip to content before navbar.css (12-21, plan card 50): the same solid pill, never bare text over the brand. Its
+    // colours are navbar.css's pair, applied together and !important so a page's own a/a:focus rules cannot split them;
+    // a theme without both strong tokens gets #fff on #1d4ed8, never a legacy --accent half.
+    ':where(.ovnav-skip:focus-visible){padding:10px 16px;border-radius:10px;background:var(--ovnav-skip-bg,#1d4ed8)!important;color:var(--ovnav-skip-fg,#fff)!important;font:600 14px/1.2 system-ui,sans-serif;text-decoration:none;outline:2px solid var(--text-primary,#fff);outline-offset:2px}',
+    '@supports (color:color-mix(in srgb,red 100%,blue)){:where(.ovnav-skip){--ovnav-skip-bg:color-mix(in srgb,var(--accent-strong) 100%,var(--on-accent-strong));--ovnav-skip-fg:color-mix(in srgb,var(--on-accent-strong) 100%,var(--accent-strong))}}',
     ':where(.ovnav-appbar){display:none}',
     ':where(.ov-mark[data-size]){display:inline-grid;place-items:center;flex:none;vertical-align:middle;line-height:0;width:32px;height:32px;width:attr(data-size px,32px);height:attr(data-size px,32px)}',
     ':where(.ov-mark[data-size][data-wide]){height:auto;aspect-ratio:94/57}',
