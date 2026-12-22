@@ -1,5 +1,90 @@
 # Changelog
 
+## 4.491.0 — 2026-12-22
+
+- Shared: verify C2PA credentials structurally in the player (#957)
+- Agent check: estate Agent Readiness checker helper (plan-agent-web 01) (#940)
+- text-policy: the house's text classifiers in one reviewed place (#1007)
+- ov-terms: bound registry terms and input length before compiling or scanning (#1001)
+- Loading: an older text timer never overwrites a failure or a Motion off update (#995)
+
+## 4.490.0 — 2026-12-22
+
+- Navbar: the band behind the bar is the page's own colour (#986)
+- Theme try bar: Escape and leaving focus tuck it back on a phone (#994)
+- Footer account row: My channel goes by the subject (#988)
+- Composer Tools: keep the chosen mode after a run and on Back (#1002)
+- Shared: re-attach ov-scroll overlay controls on list mutation (#934)
+- Chat perf probe: measure card-renderer burst appends (chat-overhaul §3, R1220-1040-3) (#942)
+- Dock agent: a Wipe button for live chatplays streams (item 31 parity) (#939)
+
+## 4.489.0 — 2026-12-22
+
+- Forge green: wait for settled Shared browser state (#1006)
+
+## 4.488.0 — 2026-12-22
+
+- OVConnectors: one card system for linked accounts and outside places, on every site (#954)
+
+## 4.487.0 — 2026-12-21
+
+- The one feed, scoped to a site's own content (kinds, sites, allLabel) (#936)
+- Shared: a drifting app row for home pages (#983)
+
+## 4.486.0 — 2026-12-21
+
+- Require both themes and a rendered replay icon in menu tests (#982)
+
+## 4.485.0 — 2026-12-21
+
+- Verify menu and feed fit across viewport widths and themes (#979)
+
+## 4.484.0 — 2026-12-21
+
+- Shared: Action Center counts are their lists' lengths (AL12) (#964)
+
+## 4.483.0 — 2026-12-21
+
+- Compact million-scale chat counts on feed replay cards (#974)
+
+## 4.482.0 — 2026-12-21
+
+- OVFloat.ui: one look for every floating player (#966)
+
+## 4.481.0 — 2026-12-21
+
+- Dock poll acks only the messages it rendered (#951)
+
+## 4.480.0 — 2026-12-21
+
+- Player: hidden or still-fading controls take no seek; the tap that shows them starts no double tap (#963)
+
+## 4.479.0 — 2026-12-21
+
+- test-runner: each child stream decodes its own bytes, so a character split across chunks stays whole in a failed file's output (Inventory #483)
+- Shared overlays, pickers and drop menus open in the top layer (#960)
+- Overlay card: the LIVE badge goes away when the embed says the channel is not live (#965)
+- Keep mobile fallback navigation labels readable (#962)
+- Keep the shared frame stable before styles load (#959)
+- View switcher: refresh disabled state when the switch moves between fieldsets (#943); remembered per place (#937)
+- agent-limits: request lockdown and byte budgets for agent surfaces (#948)
+- Show zero viewers in the Live menu chip (#952)
+- ov-terms: faster scan, and a speed test that measures the linker (#956)
+- bot-auth: document the internal signature profile (#955); bot request signing, RFC 9421 subset (#947)
+- Agent skills: discovery index generator with sha256-verified entries (#944)
+- Markdown v2: frontmatter signal and tokens agree with twin headers (#938)
+- ov-webmcp: WebMCP bridge with site reads and page-auth-gated proxy writes (#945)
+- openvibe-contracts v0.484.0 (#967, #961, #950, #902)
+
+## 4.478.0 — 2026-12-20
+
+- ov-home: sticky feed bars stay above card LIVE badges (polish F2) (#924)
+- legal: link AI at work from How OpenVibe works (network only) (#909)
+
+## 4.477.0 — 2026-12-20
+
+- menu live chip: short Live count with eye glyph (polish L8) (#926)
+
 ## 4.476.0 — 2026-12-19
 
 - seo-types: page share text with the network agents front door (#896)

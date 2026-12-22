@@ -24,6 +24,13 @@
  * (so "Live streams …" is not OpenVibe.Live) unless the term says bareStart; longer aliases match any case; the longest
  * match wins. The link carries the shared tooltip's data-ov-tip / data-ov-tip-sub (ov-tip.js), so hovering or pressing
  * shows the term's one line with no extra script.
+ *
+ * Bounds (plan 197): the registry is another service's reply, so compile() reads at most LIMITS.terms entries (the
+ * registry lists its curated terms first, so those are the ones kept), the first LIMITS.aliases names of a term, names
+ * up to LIMITS.name characters, and only short strings for id, site, kind and sameAs. Input is bounded before it is
+ * split or scanned: a text or page longer than LIMITS.input characters (or the caller's smaller `maxInput`) is
+ * returned unchanged with no links and `tooLong: true`, and linkText/find answer it as plain text. The output cap
+ * (`max` links) alone would still walk the whole input.
  */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) module.exports = factory;
@@ -42,11 +49,17 @@
     const BLOCK = new Set(['address', 'article', 'aside', 'blockquote', 'br', 'dd', 'details', 'dialog', 'div', 'dl',
         'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header',
         'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul']);
+    const LIMITS = Object.freeze({ terms: 10000, aliases: 32, name: 300, id: 200, url: 2048, field: 80, sameAs: 8, input: 500000 });
+    const inputLimit = (options) => {
+        const n = options && options.maxInput != null ? Number(options.maxInput) : NaN;
+        return Number.isFinite(n) && n >= 0 ? Math.min(n, LIMITS.input) : LIMITS.input;
+    };
+    const shortText = (v) => (typeof v === 'string' && v && v.length <= LIMITS.field ? v : null);
     const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const RELATIVE_BASE = new URL('https://openvibe.invalid/');
     function safeUrl(value) {
         const raw = String(value || '');
-        if (/[\s"<>\\\x00-\u001f\u007f]/.test(raw)) return null;
+        if (raw.length > LIMITS.url || /[\s"<>\\\x00-\u001f\u007f]/.test(raw)) return null;
         const relative = /^\/(?!\/)/.test(raw);
         if (!relative && !/^https:\/\//i.test(raw)) return null;
         try {
@@ -54,6 +67,14 @@
             return url.protocol === 'https:' && !url.username && !url.password &&
                 (!relative || url.origin === RELATIVE_BASE.origin) ? raw : null;
         } catch { return null; }
+    }
+
+    /** sameAs: one absolute HTTPS URL, or a short list of them; anything else is dropped. */
+    function sameAsOf(value) {
+        const ok = (v) => (typeof v === 'string' && /^https:\/\//i.test(v) && safeUrl(v)) || null;
+        if (!Array.isArray(value)) return ok(value);
+        const urls = value.slice(0, LIMITS.sameAs).map(ok).filter(Boolean);
+        return urls.length ? urls : null;
     }
 
     /** Build the matcher: an Aho-Corasick automaton over the lowercased aliases. */
@@ -69,22 +90,28 @@
             }
             out[s].push(pat);
         };
-        for (const t of terms || []) {
-            if (!t || !t.id || !safeUrl(t.url)) continue;
-            const names = [t.label, ...(Array.isArray(t.aliases) ? t.aliases : [])].map((x) => String(x || '').trim()).filter((x) => x.length >= 2);
+        const list = Array.isArray(terms) ? terms : [];
+        for (let i = 0; i < Math.min(list.length, LIMITS.terms); i++) {
+            const t = list[i];
+            if (!t || typeof t !== 'object' || !safeUrl(t.url)) continue;
+            const id = typeof t.id === 'string' || typeof t.id === 'number' ? String(t.id) : '';
+            if (!id || id.length > LIMITS.id) continue;
+            const aliases = Array.isArray(t.aliases) ? t.aliases.slice(0, LIMITS.aliases) : [];
+            const names = [t.label, ...aliases].filter((x) => typeof x === 'string').map((x) => x.trim()).filter((x) => x.length >= 2 && x.length <= LIMITS.name);
             if (!names.length) continue;
-            byId.set(String(t.id), { id: String(t.id), label: String(t.label || names[0]), url: safeUrl(t.url), summary: t.summary ? String(t.summary).slice(0, 200) : '',
-                site: t.site || null, kind: t.kind || null, sameAs: t.sameAs || null, bareStart: !!t.bareStart });
+            const label = typeof t.label === 'string' && t.label.trim() && t.label.trim().length <= LIMITS.name ? t.label.trim() : names[0];
+            byId.set(id, { id, label, url: safeUrl(t.url), summary: typeof t.summary === 'string' ? t.summary.slice(0, 200) : '',
+                site: shortText(t.site), kind: shortText(t.kind), sameAs: sameAsOf(t.sameAs), bareStart: !!t.bareStart });
             for (const name of new Set(names)) {
                 const oneWord = !/\s/.test(name);
-                add(name.toLowerCase(), { id: String(t.id), name, len: [...name].length, exact: oneWord });
+                add(name.toLowerCase(), { id, name, len: [...name].length, exact: oneWord });
             }
         }
-        // failure links, breadth first
+        // failure links, breadth first (an index walks the queue; shift() would make compiling a big registry quadratic)
         const queue = [];
         for (const [, s] of goto[0]) { fail[s] = 0; queue.push(s); }
-        while (queue.length) {
-            const r = queue.shift();
+        for (let head = 0; head < queue.length; head++) {
+            const r = queue[head];
             for (const [ch, s] of goto[r]) {
                 queue.push(s);
                 let f = fail[r];
@@ -98,28 +125,31 @@
     }
 
     /** Every acceptable match in a string, longest first where they overlap: [{ start, end, term }] (code-unit offsets). */
-    function find(text, matcher) {
-        if (!matcher || !matcher.size || !text) return [];
+    function find(text, matcher, options) {
+        if (!matcher || !matcher.size || !text || text.length > inputLimit(options)) return [];
         const chars = [...text];
         const offs = [];   // char index → code-unit offset
         let o = 0;
         for (const c of chars) { offs.push(o); o += c.length; }
         offs.push(o);
         const lower = chars.map((c) => c.toLowerCase());
+        const { goto, fail, out, byId } = matcher;
         const hits = [];
         let s = 0;
         for (let i = 0; i < lower.length; i++) {
             const ch = lower[i];
-            while (s && !matcher.goto[s].has(ch)) s = matcher.fail[s];
-            s = matcher.goto[s].get(ch) || 0;
-            for (const p of matcher.out[s]) {
+            // One map read per step on the common path; failure links only when the step misses.
+            let nx = goto[s].get(ch);
+            while (nx === undefined && s) { s = fail[s]; nx = goto[s].get(ch); }
+            s = nx === undefined ? 0 : nx;
+            for (const p of out[s]) {
                 const a = i - p.len + 1, b = i + 1;
                 if (a < 0) continue;
                 if (a > 0 && WORD.test(chars[a - 1])) continue;
                 if (b < chars.length && WORD.test(chars[b])) continue;
                 const got = chars.slice(a, b).join('');
                 if (p.exact && got !== p.name) continue;
-                const term = matcher.byId.get(p.id);
+                const term = byId.get(p.id);
                 if (p.exact && !term.bareStart && sentenceStart(chars, a)) continue;
                 hits.push({ a, b, term, name: got });
             }
@@ -247,10 +277,17 @@
         if (!doc || !options.matcher || !options.matcher.size) return [];
         const reader = collect(options.sectionTag || 'h2');
         const work = [{ node: fragment, close: false }];
+        const limit = inputLimit(options);
+        let seen = 0;
         while (work.length) {
             const { node, close } = work.pop();
             if (close) { reader.exit(); continue; }
-            if (node.nodeType === 3) { reader.text(node.data, node); continue; }
+            if (node.nodeType === 3) {
+                seen += node.data.length;
+                if (seen > limit) return [];   // too long: nothing is changed
+                reader.text(node.data, node);
+                continue;
+            }
             if (node.nodeType === 1) {
                 reader.enter(node.localName, node.hasAttribute('data-ov-noterms'));
                 work.push({ node, close: true });
@@ -289,6 +326,7 @@
     function linkHtml(html, options = {}) {
         const src = String(html == null ? '' : html);
         if (!options.matcher || !options.matcher.size || !src) return { html: src, mentions: [] };
+        if (src.length > inputLimit(options)) return { html: src, mentions: [], tooLong: true };
         if (createParser) return linkSource(src, options);
         if (!browserDocument) return { html: src, mentions: [] };
         const template = browserDocument.createElement('template');
@@ -303,9 +341,9 @@
     }
 
     /** Spans for a plain-text line (a chat message): each term at most once; the caller escapes and draws. */
-    function linkText(text, { matcher, self = null } = {}) {
+    function linkText(text, { matcher, self = null, maxInput } = {}) {
         const src = String(text || '');
-        const hits = find(src, matcher);
+        const hits = find(src, matcher, { maxInput });
         const parts = [];
         const seen = new Set();
         let last = 0;
@@ -337,14 +375,14 @@
     const CLICK_BASE = 'https://openvibe.network/api/v1/terms';
     function clickBeaconUrl(termId, base = CLICK_BASE) {
         const id = String(termId || '');
-        if (!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(id)) return null;
+        if (!/^(?:(?:site|tool|concept):[a-z0-9][a-z0-9._-]{0,63}|[a-z0-9][a-z0-9_-]{0,79})$/.test(id)) return null;
         const b = String(base || CLICK_BASE).replace(/\/+$/, '');
         if (!/^https:\/\//i.test(b)) return null;
-        return `${b}/${id}/click`;
+        return `${b}/${encodeURIComponent(id)}/click`;
     }
 
     /** Listen (delegated, passive) for clicks on term links and beacon each term once. Returns an uninstall fn. */
-    function installClickBeacon(doc, { base = CLICK_BASE, sendBeacon, fetchFn } = {}) {
+    function installClickBeacon(doc, { base = CLICK_BASE, sendBeacon, fetchFn, navigator: navOption } = {}) {
         const d = doc || browserDocument;
         if (!d || typeof d.addEventListener !== 'function') return () => {};
         const beacon = sendBeacon || (typeof navigator !== 'undefined' ? navigator.sendBeacon?.bind(navigator) : null);
@@ -354,16 +392,27 @@
                 ? event.target.closest('a[data-ov-term]') : null;
             if (!a || typeof a.getAttribute !== 'function') return;
             const url = clickBeaconUrl(a.getAttribute('data-ov-term'), base);
+            const nav = navOption || (typeof navigator !== 'undefined' ? navigator : null);
+            if (nav && (nav.doNotTrack === '1' || nav.globalPrivacyControl === true)) return;
             if (!url || seen.has(url)) return;
             seen.add(url);
-            try {
-                if (beacon) beacon(url);
-                else if (fetchFn || typeof fetch === 'function') (fetchFn || fetch)(url, { method: 'POST', keepalive: true, mode: 'cors' }).catch(() => {});
-            } catch { /* a failed count never breaks the click */ }
+            let queued = false;
+            if (beacon) {
+                try { queued = beacon(url) !== false; } catch { queued = false; }
+            }
+            if (!queued) {
+                const send = fetchFn || (typeof fetch === 'function' ? fetch : null);
+                if (send) {
+                    try {
+                        const pending = send(url, { method: 'POST', keepalive: true, mode: 'cors' });
+                        if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+                    } catch { /* a failed count never breaks the click */ }
+                }
+            }
         };
         d.addEventListener('click', onClick, { passive: true });
         return () => { if (typeof d.removeEventListener === 'function') d.removeEventListener('click', onClick); };
     }
 
-    return { compile, find, linkHtml, linkDom, linkText, jsonLd, clickBeaconUrl, installClickBeacon, SKIP };
+    return { compile, find, linkHtml, linkDom, linkText, jsonLd, clickBeaconUrl, installClickBeacon, SKIP, LIMITS };
 }));
