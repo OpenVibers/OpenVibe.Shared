@@ -47,7 +47,9 @@
             .ovrt-bar.is-run { opacity: 1; transform: scaleX(.88); transition: transform 3s cubic-bezier(.08, .7, .2, 1), opacity .1s; }
             .ovrt-bar.is-done { opacity: 0; transform: scaleX(1); transition: transform .2s ease, opacity .35s .15s; }
             html[data-ov-motion=off] .ovrt-bar::after{display: none}
-            .openvibe-navbar::before { content: ""; position: absolute; inset: 0 0 -28px; pointer-events: none; z-index: -1; opacity: 0; transition: opacity .45s cubic-bezier(.2,.7,.2,1); background: linear-gradient(180deg, color-mix(in srgb, var(--bg-primary, #04070e) 62%, transparent), color-mix(in srgb, var(--bg-primary, #04070e) 28%, transparent) 55%, transparent); }
+            .openvibe-navbar::before { content: ""; position: absolute; inset: 0 0 -28px; pointer-events: none; z-index: -1; opacity: 0; transition: opacity .45s cubic-bezier(.2,.7,.2,1); background: linear-gradient(180deg, rgba(4,7,14,.62), rgba(4,7,14,.28) 55%, rgba(4,7,14,0)); }
+            /* A light page: the band is the page's own colour, not a dark smear, and strong enough for dark words over a dark picture. */
+            html[data-theme-mode="light"] .openvibe-navbar::before { background: linear-gradient(180deg, color-mix(in srgb, var(--bg-primary, #fff) 80%, transparent), color-mix(in srgb, var(--bg-primary, #fff) 62%, transparent) 55%, transparent); }
             .openvibe-navbar:not(.ovnav-top) { background-color: color-mix(in srgb, var(--bg-secondary, #252530) 84%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(16px); backdrop-filter: saturate(1.5) blur(16px); box-shadow: 0 12px 32px -14px rgba(0,0,0,.6); }
             .openvibe-navbar.ovnav-top { background-color: transparent; border-bottom-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
             /* The bar is sticky, but a #navbar-mount wrapper exactly its height gave it no room to stick in: the wrapper sticks. */
