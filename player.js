@@ -826,7 +826,12 @@
             if (!cues) return;
             for (let i = 0; i < cues.length; i++) { try { cues[i].snapToLines = true; cues[i].line = up ? -4 : 'auto'; } catch { /* a cue that will not move */ } }
         }
+        // The owner, 12-21: "too easy to accidentally seek … when the controls aren't visible … make it wait": the bar takes
+        // presses only once it has finished fading in (its own transition time after shownAt); before that a press only
+        // shows it.
+        let shownAt = 0;
         function setIdle(on) {
+            if (!on && root.classList.contains('is-idle')) shownAt = performance.now();
             root.classList.toggle('is-idle', on);
             liftCaptions(!on);
         }
@@ -926,6 +931,39 @@
             return Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))) * duration();
         };
         let dragging = false;
+        // A press on the bar while it is hidden or still fading in only shows it: that one press does nothing, from its
+        // pointerdown through its release or cancel and the click it makes, however long it is held (the bar captures it).
+        // Any other press works as soon as the bar is shown, and the keyboard always does (a click with detail 0).
+        // not fully shown yet: hidden, or the bar's own opacity short of 1 (fading in, or a fade-out being reversed, which
+        // is back to full in a few frames): what the person can see, never a time since it was asked to show (the review
+        // of #963, round 3: a timer still swallowed a Play press on a bar that was already whole again)
+        const settling = () => root.classList.contains('is-idle') || !(parseFloat(getComputedStyle(bar).opacity) > 0.98);
+        // held: the rejected pointer, until it lifts; ownClick: that pointer's own click, right after its release. A new
+        // press clears both, so a release that made no click leaves nothing behind (the review of #963, round 2).
+        let heldPointer = null, ownClick = null;
+        const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+        bar.addEventListener('pointerdown', (e) => {
+            ownClick = null;
+            if (!settling()) return;
+            heldPointer = e.pointerId;
+            if (bar.setPointerCapture && e.pointerId != null) { try { bar.setPointerCapture(e.pointerId); } catch { /* */ } }
+            wake();
+            stop(e);
+        }, true);
+        const release = (e) => {
+            if (heldPointer === null || e.pointerId !== heldPointer) return;
+            heldPointer = null;
+            ownClick = e.type === 'pointerup' ? { id: e.pointerId, t: performance.now() } : null;
+            stop(e);
+        };
+        bar.addEventListener('pointerup', release, true);
+        bar.addEventListener('pointercancel', release, true);
+        bar.addEventListener('click', (e) => {
+            const own = ownClick;
+            ownClick = null;
+            if (!own || e.detail === 0) return;   // the keyboard is never a fading press
+            if ((e.pointerId == null || e.pointerId < 0 || e.pointerId === own.id) && performance.now() - own.t < 250) stop(e);
+        }, true);
         scrub.addEventListener('pointerdown', (e) => {
             if (!duration()) return;
             dragging = true;
@@ -958,9 +996,12 @@
                 lastTap = 0;
                 return;
             }
+            if (video.muted && pageMuted && !video.paused) { lastTap = 0; api.unmute(); wake(); return; }
+            // the tap that shows the hidden controls, and any tap while they fade in, starts no double tap (two or three quick
+            // taps to see them jumped 10 s); only a pair on fully shown controls skips
+            if (settling()) { lastTap = 0; wake(); return; }
             lastTap = now;
-            if (video.muted && pageMuted && !video.paused) { api.unmute(); wake(); return; }
-            if (root.classList.contains('is-idle')) wake(); else if (!video.paused) setIdle(true);
+            if (!video.paused) setIdle(true);
         });
         video.addEventListener('dblclick', () => api.toggleFullscreen());
 
