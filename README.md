@@ -283,6 +283,10 @@ never the check that turns a service `ready`, and its failure or skip never make
 `not_ready`. Its result is in the body's `synthetic` map (name → result), never in `checks`, so a reader
 of `checks` such as `ovhost status`, which judges every entry there and its freshness, cannot count it
 either. A synthetic check is always optional; `required: true` with it throws.
+The response never waits for a synthetic check, so a slow demo cannot hold the real answer past a caller's
+deadline (Host's probe gives up after 5 s). It starts with the real checks; if it has not finished when they
+have, its entry is its last finished result (status `pending` when none has finished yet) with `pending: true`
+and `pending_since`, while it finishes in the background (one run at a time per check).
 
 ### Configuration (server, WS-C task 7)
 

@@ -34,6 +34,9 @@
 // failure or skip never makes it yellow or red. Its result goes in the body's `synthetic` map, never in
 // `checks`, so a reader of `checks` (ovhost status reads every entry, for the verdict and for freshness)
 // cannot count it either. A synthetic check is optional; `required: true` with it throws.
+// The response never waits for a synthetic check: it starts with the real ones, and when it has not finished by
+// the time they have, its entry is its last finished result (or status `pending` if none) with `pending: true`
+// and `pending_since`, while the run goes on in the background (one at a time per check).
 // ═══════════════════════════════════════════════════════════════
 
 const NAME_RE = /^[a-z][a-z0-9_.-]{0,63}$/;
@@ -67,11 +70,13 @@ function createReadiness({ service, release = null, checks = [], details = null,
     for (const c of list) { if (names.has(c.name)) throw new Error(`createReadiness: duplicate check ${c.name}`); names.add(c.name); }
     const cache = new Map();   // name -> { at: ms, result }
     const inflight = new Map();
+    const startedAt = new Map();   // name -> ISO time the run now in flight started
 
     async function runOne(c) {
         const hit = cache.get(c.name);
         if (hit && c.cacheMs && Date.now() - hit.at < c.cacheMs) return hit.result;
         if (inflight.has(c.name)) return inflight.get(c.name);
+        startedAt.set(c.name, now().toISOString());
         const p = (async () => {
             const t0 = process.hrtime.bigint();
             const out = { status: 'ok', required: c.required };
@@ -103,21 +108,38 @@ function createReadiness({ service, release = null, checks = [], details = null,
         return p;
     }
 
+    /** A synthetic check's entry while a run of it is still in flight: its last finished result, marked pending. */
+    function pendingEntry(c) {
+        const last = cache.get(c.name);
+        const base = last ? last.result : { status: 'pending', required: false, synthetic: true };
+        return { ...base, pending: true, pending_since: startedAt.get(c.name) || null };
+    }
+
     async function run() {
-        const results = await Promise.all(list.map(runOne));
+        const real = list.filter((c) => !c.synthetic);
+        // Synthetic checks start with the real ones but the response never waits for them: a slow demo must not
+        // hold the service's own answer past a caller's deadline (Host's probe gives up after 5 s).
+        const demos = list.filter((c) => c.synthetic).map((c) => {
+            const d = { c, done: false, result: null };
+            runOne(c).then((r) => { d.done = true; d.result = r; });
+            return d;
+        });
+        const results = await Promise.all(real.map(runOne));
+        // One turn of the event loop lets a demo that needs no I/O or timer (a synchronous check) finish into this body.
+        if (demos.some((d) => !d.done)) await new Promise((resolve) => setImmediate(resolve));
         const out = {};
         // Synthetic results never sit in `checks`: whoever reads `checks` reads only the service's real evidence.
         const synthetic = {};
+        for (const d of demos) synthetic[d.c.name] = d.done ? d.result : pendingEntry(d.c);
         const failed = []; const degraded = []; const skipped = [];
-        list.forEach((c, i) => {
-            if (c.synthetic) { synthetic[c.name] = results[i]; return; }
+        real.forEach((c, i) => {
             out[c.name] = results[i];
             if (results[i].status === 'skipped') { skipped.push(c.name); if (c.required) degraded.push(c.name); }
             else if (results[i].status !== 'ok') (c.required ? failed : degraded).push(c.name);
         });
         const ready = failed.length === 0;
         // Green is built from real checks that passed, never from skipped or synthetic ones or from none.
-        const verified = list.some((c, i) => !c.synthetic && results[i].status === 'ok');
+        const verified = results.some((r) => r.status === 'ok');
         const body = {
             ready,
             status: !ready ? 'not_ready' : degraded.length || !verified ? 'degraded' : 'ready',

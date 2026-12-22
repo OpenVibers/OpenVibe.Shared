@@ -209,6 +209,58 @@ const { createReadiness, safeReason, skip } = require('../ready');
         assert.strictEqual(reader(withDemo, clock), reader(without, clock));
     }
 
+    // healthy/stale/failed real result with an optional demo beyond the deadline: Host's probe gives up after 5 s
+    // (OpenVibe.Host lib/readiness.js), so a demo that takes longer must not hold the real answer. The response
+    // carries the real verdict at once and reports the demo separately: pending, with its last finished result.
+    const HOST_DEADLINE_MS = 5000;
+    const withinDeadline = (p) => {
+        let t;
+        const late = new Promise((_, reject) => { t = setTimeout(() => reject(new Error('the readiness answer waited for the demo past the Host deadline')), HOST_DEADLINE_MS); });
+        return Promise.race([p, late]).finally(() => clearTimeout(t));
+    };
+    const gates = [];
+    const slowDemo = () => new Promise((resolve) => gates.push(resolve));   // answers only when the test lets it
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    for (const [kind, realCheck, expect] of [
+        ['healthy', { name: 'db', check: () => true }, { status: 'ready', code: 200, reader: 'ready' }],
+        ['failed', { name: 'db', check: () => 'SQLITE_BUSY' }, { status: 'not_ready', code: 503, reader: 'not_ready(db)' }],
+        ['stale', { name: 'db', cacheMs: 3600000, check: () => true }, { status: 'ready', code: 200, reader: 'stale(db)' }],
+    ]) {
+        clock = Date.parse('2026-12-22T10:00:00.000Z');
+        gates.length = 0;
+        const svc = createReadiness({ service: 'x', now: at, checks: [realCheck, { name: 'demo', synthetic: true, timeoutMs: 60000, check: slowDemo }] });
+        if (kind === 'stale') { await withinDeadline(svc.run()); gates.shift()(true); await settle(); clock += 16 * 60 * 1000; }
+        const started = new Date(clock).toISOString();
+        body = JSON.parse(JSON.stringify(await withinDeadline(svc.run())));
+        assert.strictEqual(gates.length, 1, `${kind}: the demo is still running`);
+        assert.strictEqual(body.status, expect.status, `${kind}: the real verdict, not held by the demo`);
+        assert.strictEqual(reader(body, clock), expect.reader, `${kind}: a reader of \`checks\` sees the real verdict`);
+        assert.deepStrictEqual(Object.keys(body.checks), ['db']);
+        assert.strictEqual(body.synthetic.demo.pending, true, `${kind}: the demo is reported as pending`);
+        assert.strictEqual(body.synthetic.demo.pending_since, started);
+        if (kind === 'stale') {
+            assert.strictEqual(body.checks.db.checked_at, '2026-12-22T10:00:00.000Z');
+            assert.deepStrictEqual([body.synthetic.demo.status, body.synthetic.demo.checked_at], ['ok', '2026-12-22T10:00:00.000Z'], 'stale: the last finished demo, with its own time');
+        } else {
+            assert.deepStrictEqual([body.synthetic.demo.status, body.synthetic.demo.synthetic, body.synthetic.demo.required], ['pending', true, false], `${kind}: no demo finished yet`);
+        }
+        const res = { setHeader() {}, end(b) { this.body = b; } };
+        await withinDeadline(svc.handler({}, res));
+        assert.strictEqual(res.statusCode, expect.code, `${kind}: Host sees the real status code in time`);
+        assert.strictEqual(gates.length, 1, `${kind}: one demo run at a time, however often the service is asked`);
+        assert.strictEqual(JSON.parse(res.body).synthetic.demo.pending, true);
+        // The demo finishes (here: it failed); the next answer reports it as its last result beside the new run.
+        gates.shift()('demo answered 502');
+        await settle();
+        clock += 60 * 1000;
+        body = await withinDeadline(svc.run());
+        assert.strictEqual(body.status, expect.status, `${kind}: a failed demo changes nothing`);
+        assert.deepStrictEqual([body.synthetic.demo.status, body.synthetic.demo.error, body.synthetic.demo.pending], ['fail', 'demo answered 502', true]);
+        assert.strictEqual(body.synthetic.demo.pending_since, new Date(clock).toISOString(), `${kind}: a new demo run started`);
+        gates.shift()(true);
+        await settle();
+    }
+
     assert.strictEqual(safeReason(Object.assign(new Error('x'), { name: 'AbortError' })), 'timeout');
     assert.strictEqual(safeReason('bad token=abc123&x=1'), 'bad token=…&x=1');
     console.log('ready: all checks passed');
