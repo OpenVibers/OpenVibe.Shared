@@ -29,10 +29,11 @@
 // `degraded`.
 //
 // Synthetic checks (plan ID-06): a check marked `synthetic: true` (a demo, QA or routing proof) runs and
-// reports like any other, with `synthetic: true` on its result and its name in `synthetic`, but it is kept
+// reports its own status, latency_ms and checked_at, with `synthetic: true` on its result, but it is kept
 // out of the service's claim: its pass never counts as the check that turns a service green, and its
-// failure or skip never makes it yellow or red. A synthetic check is optional; `required: true` with it
-// throws.
+// failure or skip never makes it yellow or red. Its result goes in the body's `synthetic` map, never in
+// `checks`, so a reader of `checks` (ovhost status reads every entry, for the verdict and for freshness)
+// cannot count it either. A synthetic check is optional; `required: true` with it throws.
 // ═══════════════════════════════════════════════════════════════
 
 const NAME_RE = /^[a-z][a-z0-9_.-]{0,63}$/;
@@ -105,11 +106,13 @@ function createReadiness({ service, release = null, checks = [], details = null,
     async function run() {
         const results = await Promise.all(list.map(runOne));
         const out = {};
-        const failed = []; const degraded = []; const skipped = []; const synthetic = [];
+        // Synthetic results never sit in `checks`: whoever reads `checks` reads only the service's real evidence.
+        const synthetic = {};
+        const failed = []; const degraded = []; const skipped = [];
         list.forEach((c, i) => {
+            if (c.synthetic) { synthetic[c.name] = results[i]; return; }
             out[c.name] = results[i];
-            if (c.synthetic) synthetic.push(c.name);
-            else if (results[i].status === 'skipped') { skipped.push(c.name); if (c.required) degraded.push(c.name); }
+            if (results[i].status === 'skipped') { skipped.push(c.name); if (c.required) degraded.push(c.name); }
             else if (results[i].status !== 'ok') (c.required ? failed : degraded).push(c.name);
         });
         const ready = failed.length === 0;
@@ -124,8 +127,8 @@ function createReadiness({ service, release = null, checks = [], details = null,
             failed,
             degraded,
             skipped,
-            synthetic,
             checks: out,
+            synthetic,
         };
         if (details) {
             try {
@@ -139,7 +142,7 @@ function createReadiness({ service, release = null, checks = [], details = null,
     async function handler(_req, res) {
         let body;
         try { body = await run(); } catch (err) {
-            body = { ready: false, status: 'not_ready', service, checked_at: now().toISOString(), failed: ['readiness'], degraded: [], skipped: [], synthetic: [], checks: {}, error: safeReason(err) };
+            body = { ready: false, status: 'not_ready', service, checked_at: now().toISOString(), failed: ['readiness'], degraded: [], skipped: [], checks: {}, synthetic: {}, error: safeReason(err) };
         }
         res.statusCode = body.ready ? 200 : 503;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');

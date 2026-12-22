@@ -120,9 +120,10 @@ const { createReadiness, safeReason, skip } = require('../ready');
     body = await onlyDemo.run();
     assert.strictEqual(body.ready, true);
     assert.strictEqual(body.status, 'degraded', 'a passing synthetic check is not evidence: still not green');
-    assert.deepStrictEqual(body.synthetic, ['demo_route']);
-    assert.deepStrictEqual([body.checks.demo_route.status, body.checks.demo_route.synthetic, body.checks.demo_route.required], ['ok', true, false]);
-    assert.ok(!Number.isNaN(Date.parse(body.checks.demo_route.checked_at)), 'a synthetic check keeps its own time');
+    assert.deepStrictEqual(Object.keys(body.synthetic), ['demo_route']);
+    assert.deepStrictEqual(Object.keys(body.checks), ['storage'], 'a synthetic result is never in `checks`');
+    assert.deepStrictEqual([body.synthetic.demo_route.status, body.synthetic.demo_route.synthetic, body.synthetic.demo_route.required], ['ok', true, false]);
+    assert.ok(!Number.isNaN(Date.parse(body.synthetic.demo_route.checked_at)), 'a synthetic check keeps its own time');
     assert.ok(!('synthetic' in body.checks.storage), 'only synthetic checks carry the mark');
 
     let probeUp = false;
@@ -134,17 +135,79 @@ const { createReadiness, safeReason, skip } = require('../ready');
     body = await realAndDemo.run();
     assert.strictEqual(body.status, 'ready', 'a failing synthetic check invents no outage');
     assert.deepStrictEqual([body.failed, body.degraded, body.skipped], [[], [], []]);
-    assert.deepStrictEqual(body.synthetic, ['qa_probe', 'qa_off']);
-    assert.deepStrictEqual([body.checks.qa_probe.status, body.checks.qa_probe.error], ['fail', 'QA route answered 502']);
-    assert.strictEqual(body.checks.qa_off.status, 'skipped');
+    assert.deepStrictEqual(Object.keys(body.synthetic), ['qa_probe', 'qa_off']);
+    assert.deepStrictEqual(Object.keys(body.checks), ['db']);
+    assert.deepStrictEqual([body.synthetic.qa_probe.status, body.synthetic.qa_probe.error], ['fail', 'QA route answered 502']);
+    assert.strictEqual(body.synthetic.qa_off.status, 'skipped');
     const res3 = { setHeader() {}, end(b) { this.body = b; } };
     await realAndDemo.handler({}, res3);
     assert.strictEqual(res3.statusCode, 200);
     probeUp = true;
     body = await realAndDemo.run();
-    assert.strictEqual(body.checks.qa_probe.status, 'ok', 'ordinary recovery shows on the check');
+    assert.strictEqual(body.synthetic.qa_probe.status, 'ok', 'ordinary recovery shows on the check');
     assert.strictEqual(body.status, 'ready');
-    assert.deepStrictEqual((await withSkips.run()).synthetic, [], 'no synthetic checks: an empty list');
+    assert.deepStrictEqual((await withSkips.run()).synthetic, {}, 'no synthetic checks: an empty map');
+
+    // End to end: a reader of the body that knows nothing about `synthetic` (as `ovhost status` reads it: every
+    // entry of `checks` by its status, required and checked_at; a required failure is not ready, an optional
+    // failure or a required skip is degraded, a required check or the body older than 15 minutes is stale, and
+    // only an `ok` check with a fresh time counts as the pass that makes it green) reaches the service's own
+    // verdict, never one a synthetic check made.
+    const STALE_MS = 900 * 1000;
+    const reader = (b, nowMs) => {
+        const fresh = (at) => nowMs - Date.parse(at) <= STALE_MS;
+        let passed = false; const failed = []; const degraded = []; const stale = [];
+        for (const [name, c] of Object.entries(b.checks)) {
+            if (c.status === 'ok' && fresh(c.checked_at)) passed = true;
+            if (c.required === false) { if (c.status !== 'ok' && c.status !== 'skipped') degraded.push(name); continue; }
+            if (!fresh(c.checked_at)) stale.push(name);
+            if (c.status === 'skipped') degraded.push(name);
+            else if (c.status !== 'ok') failed.push(name);
+        }
+        if (!b.ready || b.failed.length || failed.length) return `not_ready(${failed})`;
+        if (!fresh(b.checked_at) || stale.length) return `stale(${stale})`;
+        if (b.degraded.length || degraded.length || b.status === 'degraded' || !passed) return `degraded(${degraded})`;
+        return 'ready';
+    };
+    let clock = Date.parse('2026-12-22T10:00:00.000Z');
+    const at = () => new Date(clock);
+    const real = (name) => ({ name, check: () => true });
+    // Real DB passes; the demo fails, throws or times out: the service is ready, to Shared and to the reader.
+    for (const [kind, demo] of [
+        ['fails', () => 'demo answered 502'],
+        ['returns false', () => false],
+        ['throws', () => { throw new Error('demo route down'); }],
+        ['times out', () => new Promise(() => {})],
+        ['is skipped', () => skip('demo data off')],
+    ]) {
+        const svc = createReadiness({ service: 'x', now: at, checks: [real('db'), { name: 'demo', synthetic: true, timeoutMs: 20, check: demo }] });
+        body = JSON.parse(JSON.stringify(await svc.run()));
+        assert.notStrictEqual(body.synthetic.demo.status, 'ok', `the demo ${kind}: its own result says so`);
+        assert.strictEqual(body.status, 'ready', `the demo ${kind}: Shared says ready`);
+        assert.strictEqual(reader(body, clock), 'ready', `the demo ${kind}: a reader of \`checks\` says ready, not degraded(demo)`);
+    }
+    // A fresh demo pass beside a real optional pass that is 16 minutes old (cached): the reader's only fresh pass
+    // would be the demo, so the service is not green to it.
+    clock = Date.parse('2026-12-22T10:00:00.000Z');
+    const cachedSvc = createReadiness({ service: 'x', now: at, checks: [
+        { name: 'search', required: false, cacheMs: 3600000, check: () => true },
+        { name: 'demo', synthetic: true, check: () => true },
+    ] });
+    await cachedSvc.run();
+    clock += 16 * 60 * 1000;
+    body = JSON.parse(JSON.stringify(await cachedSvc.run()));
+    assert.strictEqual(body.checks.search.checked_at, '2026-12-22T10:00:00.000Z', 'the real pass keeps its old time');
+    assert.strictEqual(body.synthetic.demo.checked_at, '2026-12-22T10:16:00.000Z', 'the demo passed just now');
+    assert.strictEqual(reader(body, clock), 'degraded()', 'a fresh synthetic pass does not make an old real pass green');
+    // And in general: adding synthetic checks, whatever they answer, changes nothing a reader of the claim sees.
+    const claim = (b) => JSON.stringify([b.ready, b.status, b.failed, b.degraded, b.skipped, Object.keys(b.checks)]);
+    for (const demo of [() => true, () => 'down', () => skip('off')]) {
+        const base = [real('db'), { name: 'media', required: false, check: () => 'Media answered 502' }];
+        const without = await createReadiness({ service: 'x', now: at, checks: base }).run();
+        const withDemo = await createReadiness({ service: 'x', now: at, checks: [...base, { name: 'demo', synthetic: true, check: demo }, { name: 'route_proof', synthetic: true, check: demo }] }).run();
+        assert.strictEqual(claim(withDemo), claim(without));
+        assert.strictEqual(reader(withDemo, clock), reader(without, clock));
+    }
 
     assert.strictEqual(safeReason(Object.assign(new Error('x'), { name: 'AbortError' })), 'timeout');
     assert.strictEqual(safeReason('bad token=abc123&x=1'), 'bad token=…&x=1');

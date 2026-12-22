@@ -277,10 +277,12 @@ never `true`: it reports status `skipped` with the reason and is listed in `skip
 `ready` only when at least one check really passed.
 
 A demo, QA or routing proof is marked `synthetic: true`
-(`{ name: 'demo_route', synthetic: true, check: … }`). It runs and reports like any other check, with
-`synthetic: true` on its result and its name in `synthetic`, but it never makes the service's claim:
-its pass is never the check that turns a service `ready`, and its failure or skip never makes it
-`degraded` or `not_ready`. A synthetic check is always optional; `required: true` with it throws.
+(`{ name: 'demo_route', synthetic: true, check: … }`). It runs and reports its own status, latency and
+`checked_at`, with `synthetic: true` on its result, but it never makes the service's claim: its pass is
+never the check that turns a service `ready`, and its failure or skip never makes it `degraded` or
+`not_ready`. Its result is in the body's `synthetic` map (name → result), never in `checks`, so a reader
+of `checks` such as `ovhost status`, which judges every entry there and its freshness, cannot count it
+either. A synthetic check is always optional; `required: true` with it throws.
 
 ### Configuration (server, WS-C task 7)
 
