@@ -249,6 +249,50 @@ const server = http.createServer((req, res) => {
         const after = await order(p);
         assert.strictEqual(after[after.indexOf(`folder:${mine.id}`) + 1], gA, 'and back on Home after it');
         await eventually(async () => assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= 390`), 'no sideways scroll while grouping'));
+        // gesture-cancel (review of 12-22): a drag is the finger that took the app. Let go off the grid, or cancelled (the
+        // browser takes the touch), Home is as it was and nothing is saved; another finger's moves and lifts do nothing.
+        await p.evaluate(`window.addEventListener('pointerdown', (e) => { window.__pid = e.pointerId; }, true), true`);
+        const kept0 = await p.evaluate(`localStorage.getItem('ovs-home')`);
+        const order0 = await order(p);
+        const gSrc = order0.find((id) => !id.startsWith('folder:'));
+        const gDst = order0.find((id) => id.startsWith('folder:') && !id.startsWith('folder:my-') && order0.indexOf(id) > order0.indexOf(gSrc));
+        const take = async () => {
+            await wait(350);   // past the last drop's tap guard
+            await still(p, `.ovh-grid .ovh-app[data-id="${gSrc}"]`);
+            const s0 = await center(p, `.ovh-grid .ovh-app[data-id="${gSrc}"]`);
+            const d0 = await center(p, `.ovh-grid .ovh-app[data-id="${gDst}"]`);
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s0.x, y: s0.y });
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: s0.x, y: s0.y, button: 'left', clickCount: 1 });
+            for (let k = 1; k <= 6; k++) { await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s0.x + ((d0.x - s0.x) * k) / 6, y: s0.y + ((d0.y - s0.y) * k) / 6, button: 'left' }); await wait(40); }
+            assert.ok(await until(p, `!!document.querySelector('.ovh-ghost') && [...document.querySelectorAll('.ovh-grid:not(.ovh-recent) .ovh-app')].findIndex((a) => a.getAttribute('data-id') === '${gSrc}') === ${order0.indexOf(gDst)}`, 3000), 'held over a place, the grid makes room');
+            return d0;
+        };
+        const untouched = async (why) => {
+            assert.ok(await until(p, `!document.querySelector('.ovh-ghost')`, 3000), `${why}: the drag is over`);
+            assert.deepStrictEqual(await order(p), order0, `${why}: Home is as it was`);
+            assert.strictEqual(await p.evaluate(`localStorage.getItem('ovs-home')`), kept0, `${why}: nothing is saved`);
+        };
+        // Let go off the grid.
+        const d1 = await take();
+        const off = await p.evaluate(`(() => { const r = document.querySelector('.ovh-grid:not(.ovh-recent)').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.bottom + 24 < innerHeight - 4 ? r.bottom + 24 : r.top - 24) }; })()`);
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round((d1.x + off.x) / 2), y: Math.round((d1.y + off.y) / 2), button: 'left' });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: off.x, y: off.y, button: 'left' });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: off.x, y: off.y, button: 'left', clickCount: 1 });
+        await untouched('let go off the grid');
+        // A second finger moves and lifts: the held app stays held, where it was.
+        const d2 = await take();
+        const ghostAt = `(() => { const g = document.querySelector('.ovh-ghost'); return g ? g.style.left + ',' + g.style.top : ''; })()`;
+        const held = await p.evaluate(ghostAt);
+        await p.evaluate(`(() => { const o = { bubbles: true, pointerId: window.__pid + 40, pointerType: 'touch', clientX: 12, clientY: ${d2.y} }; window.dispatchEvent(new PointerEvent('pointermove', o)); window.dispatchEvent(new PointerEvent('pointerup', o)); })()`);
+        assert.strictEqual(await p.evaluate(ghostAt), held, "another finger's move does not move the held app");
+        assert.ok(await p.evaluate(`!!document.querySelector('.ovh-ghost')`), "another finger's lift does not drop it");
+        assert.strictEqual(await p.evaluate(`localStorage.getItem('ovs-home')`), kept0, 'and saves nothing');
+        // Then the browser cancels the held one.
+        await p.evaluate(`window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: window.__pid })), true`);
+        await untouched('cancelled');
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: d2.x, y: d2.y, button: 'left', clickCount: 1 });
+        await wait(350);
+        assert.strictEqual(await p.evaluate(`localStorage.getItem('ovs-home')`), kept0, 'the lift after a cancel does nothing either');
         await p.evaluate(`document.querySelector('.ovh-edit.is-done').click(), true`);
         assert.ok(await until(p, `!document.querySelector('.ovh.is-edit')`), 'Done');
 
