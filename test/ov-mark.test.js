@@ -357,6 +357,12 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         assert.strictEqual(decor.getAttribute('viewBox'), svg.getAttribute('viewBox'), 'the decor layer shares the glyph viewBox, so it paints in register');
         assert.ok(decor.querySelector('.gr') && decor.querySelector('.rp'), 'the glint and ripples are in the decor layer');
         assert.ok(!svg.querySelector('.gr') && !svg.querySelector('.rp') && !svg.querySelector('.nd'), 'no decor in the glyph svg: its geometry is the drawn mark only, centred in its box');
+        // Before ov-mark.css arrives (#959): the glyph svg keeps its own size and the decor layer takes no room and shows nothing.
+        assert.ok(Number(svg.getAttribute('width')) > 0 && svg.getAttribute('width') === svg.getAttribute('height'), 'the glyph svg is sized before styles load');
+        assert.strictEqual(decor.getAttribute('width'), '0', 'the decor layer takes no width before styles load');
+        assert.strictEqual(decor.getAttribute('height'), '0', 'nor height');
+        assert.ok([...decor.querySelectorAll('.rp, .nd')].every((e) => e.getAttribute('opacity') === '0'), 'ripples and the dot start unseen');
+        assert.ok([...decor.querySelectorAll('.gr, .sh, .sw2')].every((e) => e.getAttribute('display') === 'none'), 'the glint and the season start hidden');
         assert.ok(!/\.ov-mark stop\{/.test(css), 'only the strokes\' stops take the colour: the glint stays white');
         assert.match(css, /@supports \(color:color-mix\(in srgb,red 50%,blue\)\)/, 'the light and deep tones only where color-mix exists; flat strokes elsewhere');
         assert.match(css, /\.ov-mark\[data-tone\] \.g1,\.ov-mark\[data-tone\] \.g2\{stop-color:var\(--ovm-o\)\}/, 'tones stay flat');

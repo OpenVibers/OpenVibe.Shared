@@ -454,9 +454,12 @@ html[data-ov-motion=off] .ovc-emoji { animation: none; }
 .ovc-more { position: relative; isolation: isolate; overflow: visible; }
 .ovc-more::before { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; background: radial-gradient(120% 120% at 30% 25%, color-mix(in srgb, #fff 14%, transparent), transparent 60%); opacity: .7; pointer-events: none; transition: opacity .25s; }
 .ovc-more::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 55%, transparent); opacity: 0; }
+/* The Plus's viewBox is the cross it paints (its strokes and round caps), so the box it is given is the size it draws
+   (PR #935's review: a 26 px box painted a 15 px cross); 22 px, as large to the eye as the glyphs beside it. */
 .ovc-plus { display: block; overflow: visible; }
-.ovc-plus-x path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; transform-box: view-box; transform-origin: 12px 12px; transition: transform .28s cubic-bezier(.3, 1.5, .4, 1); }
-.ovc-plus-x { transform-box: view-box; transform-origin: 12px 12px; transition: transform .45s cubic-bezier(.3, 1.6, .4, 1); }
+.ovc .ovt-btn.ovc-more > svg.ovc-plus, .ovc-v2 .ovt-c-tools > .ovt-btn.ovc-more > svg.ovc-plus { width: 22px; height: 22px; }
+.ovc-plus-x path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform .28s cubic-bezier(.3, 1.5, .4, 1); }
+.ovc-plus-x { transform-box: fill-box; transform-origin: center; transition: transform .45s cubic-bezier(.3, 1.6, .4, 1); }
 .ovc-plus-p circle { fill: var(--ovt-accent, var(--accent-light, var(--accent, #60a5fa))); transform-box: fill-box; transform-origin: center; transform: scale(0); opacity: 0; transition: transform .3s cubic-bezier(.3, 1.6, .4, 1), opacity .2s; }
 @media (hover: hover) and (pointer: fine) {
   .ovc-more:not([aria-expanded="true"]):hover .ovc-plus-h { transform: scaleX(1.12); }
@@ -470,14 +473,14 @@ html[data-ov-motion=off] .ovc-emoji { animation: none; }
 .ovc-more[aria-expanded="true"] .ovc-plus-x { transform: rotate(135deg); }
 .ovc-more[aria-expanded="true"]::after { animation: ovc-plus-ring .6s ease-out; }
 .ovc-more[aria-expanded="true"] .ovc-plus-p circle { fill: currentColor; animation: ovc-plus-burst .55s cubic-bezier(.2, .8, .3, 1) both; }
-.ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(1) { --dx: -7px; --dy: -7px; } .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(2) { --dx: 7px; --dy: -7px; }
-.ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(3) { --dx: -7px; --dy: 7px; } .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(4) { --dx: 7px; --dy: 7px; }
+.ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(1) { --dx: -5px; --dy: -5px; } .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(2) { --dx: 5px; --dy: -5px; }
+.ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(3) { --dx: -5px; --dy: 5px; } .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(4) { --dx: 5px; --dy: 5px; }
 @keyframes ovc-plus-burst { 0% { transform: scale(1.15); opacity: 1; } 55% { opacity: .95; } 100% { transform: translate(var(--dx, 0), var(--dy, 0)) scale(.25); opacity: 0; } }
 @keyframes ovc-plus-ring { 0% { opacity: 1; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 55%, transparent); } 100% { opacity: 0; box-shadow: 0 0 0 5px color-mix(in srgb, var(--ovt-accent, var(--accent, #3b82f6)) 0%, transparent); } }
 /* Calm: the petals still burst, a third as far and slower (Calm reduces; only Off removes). */
 html[data-ov-motion=reduced] .ovc-more[aria-expanded="true"] .ovc-plus-p circle { animation-duration: .9s; }
-html[data-ov-motion=reduced] .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(1) { --dx: -2px; --dy: -2px; } html[data-ov-motion=reduced] .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(2) { --dx: 2px; --dy: -2px; }
-html[data-ov-motion=reduced] .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(3) { --dx: -2px; --dy: 2px; } html[data-ov-motion=reduced] .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(4) { --dx: 2px; --dy: 2px; }
+html[data-ov-motion=reduced] .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(1) { --dx: -1.5px; --dy: -1.5px; } html[data-ov-motion=reduced] .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(2) { --dx: 1.5px; --dy: -1.5px; }
+html[data-ov-motion=reduced] .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(3) { --dx: -1.5px; --dy: 1.5px; } html[data-ov-motion=reduced] .ovc-more[aria-expanded="true"] .ovc-plus-p circle:nth-child(4) { --dx: 1.5px; --dy: 1.5px; }
 html[data-ov-motion=reduced] :is(.ovc-plus-x),html[data-ov-motion=reduced] :is(.ovc-plus-x path) { transition-timing-function: ease-out; }
 html[data-ov-motion=off] :is(.ovc-plus-x),html[data-ov-motion=off] :is(.ovc-plus-x path),html[data-ov-motion=off] :is(.ovc-plus-p circle) { transition: none; animation: none !important; }
 html[data-ov-motion=off] .ovc-more::after { animation: none; }
@@ -603,11 +606,11 @@ html[data-ov-motion=off] .ovc-v2 .ovt-send--round, html[data-ov-motion=off] .ovc
   .ovc-v2[data-preset=chat].ovt-composer { padding: 4px 4px 4px 2px; }
   .ovc-v2[data-preset=chat] .ovt-c-row { gap: 2px; }
   .ovc-v2[data-preset=chat] .ovt-c-tools { gap: 0; }
-  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 36px; height: 36px; min-width: 36px; }
+  .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 44px; height: 44px; min-width: 44px; }
   .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn:not([aria-expanded="true"]):not([aria-pressed="true"]) { background: transparent; }
   .ovc-v2[data-preset=chat] textarea { padding: 7px 2px; }
-  /* A finger still gets 44 px (4.388.0, UI note #391): the narrow chat keeps its tight row, not its small buttons. */
-  @media (pointer: coarse) { .ovc-v2[data-preset=chat] .ovt-c-tools > .ovt-btn, .ovc-v2[data-preset=chat] .ovt-send { width: 44px; height: 44px; min-width: 44px; } }
+  /* A finger and a mouse both get 44 px (4.388.0, UI note #391; PR #935's review: a 300 px desktop chat measured 36 px):
+     the narrow chat keeps its tight row, not small buttons. */
 }
 /* 4.420.0 (the owner's phone, 12-13: "reduce space between" + and emoji): on a phone the first two tools' glyphs sit 34 px
    apart (44 before). Each button keeps its whole 44 px target, none overlaps another and none is padded: the first's glyph

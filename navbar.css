@@ -508,6 +508,9 @@
             .openvibe-navbar .ovnav-orb svg { width: 28px; height: 28px; }
             .openvibe-navbar .ovnav-featured-phone { width: 44px; height: 44px; }
             .openvibe-navbar .openvibe-navbar-avatar { width: 44px; height: 44px; box-sizing: border-box; }
+            /* The picture is the account's target: a site's own size for it (Live's .openvibe-navbar.navbar
+               .openvibe-navbar-avatar at 36 px) never makes it smaller than a finger (PR #935's review). */
+            .openvibe-navbar .ovnav-avatar-wrap > .openvibe-navbar-avatar.openvibe-navbar-avatar { width: 44px; height: 44px; box-sizing: border-box; }
             .openvibe-navbar .ovnav-chip { min-height: 44px; }
             .openvibe-navbar .openvibe-navbar-login { box-sizing: border-box; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
             @media (max-width: 400px) {

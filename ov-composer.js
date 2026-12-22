@@ -70,7 +70,7 @@
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '9818342d1117', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'fa931f814b4c', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '7bd798a9f0fd' };
+    const COMPOSER_REV = { 'ov-window.js': '9818342d1117', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'fa931f814b4c', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '9610484a5a31' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
@@ -217,7 +217,7 @@
         chevron: '<path d="M7.9 3.6l8.4 8.4l-8.4 8.4"/>',
     };
     // 4.242.0: the + as its own mark (plan §Z.1.6): two arms, four petals that peek and burst, all drawn on the 24 grid.
-    const PLUS_MARK = '<svg class="ovc-plus" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g class="ovc-plus-p"><circle cx="6.2" cy="6.2" r="1.35"/><circle cx="17.8" cy="6.2" r="1.35"/><circle cx="6.2" cy="17.8" r="1.35"/><circle cx="17.8" cy="17.8" r="1.35"/></g><g class="ovc-plus-x"><path class="ovc-plus-h" d="M5.5 12h13"/><path class="ovc-plus-v" d="M12 5.5v13"/></g></svg>';
+    const PLUS_MARK = '<svg class="ovc-plus" viewBox="4.5 4.5 15 15" width="22" height="22" aria-hidden="true"><g class="ovc-plus-p"><circle cx="6.2" cy="6.2" r="1.35"/><circle cx="17.8" cy="6.2" r="1.35"/><circle cx="6.2" cy="17.8" r="1.35"/><circle cx="17.8" cy="17.8" r="1.35"/></g><g class="ovc-plus-x"><path class="ovc-plus-h" d="M5.5 12h13"/><path class="ovc-plus-v" d="M12 5.5v13"/></g></svg>';
     const gsvg = (inner) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
     const PLUS_DEFAULT = { tiles: ['camera', 'photo', 'file'], rows: ['gif', 'emoji', 'paste', 'screenshot', 'camapp', 'share', 'timer', 'github', 'tools'], only: false };
     const CONFIG = { plus: null };
