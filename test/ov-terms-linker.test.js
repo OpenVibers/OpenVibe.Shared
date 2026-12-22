@@ -316,6 +316,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
             changed: { version: 'v1', count: 1, terms: [TERMS[1]] },
             noVersion: { count: 1, terms: [TERMS[0]] },
             noVersion2: { count: 1, terms: [TERMS[1]] },
+            allInvalid: { version: 'v3', count: 2, terms: [{ id: '', label: 'Broken' }, null] },
         };
         const warnings = [];
         const linker = createLinker({
@@ -326,7 +327,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
         const goodKey = linker.version();
         assert.strictEqual(goodKey, 'v1');
         assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/);
-        for (const bad of ['short', 'extra', 'emptyBad', 'noCount']) {
+        for (const bad of ['short', 'extra', 'emptyBad', 'noCount', 'allInvalid']) {
             mode = bad;
             at += 1001;
             const kept = await linker.refresh();
@@ -334,7 +335,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
             assert.strictEqual(linker.version(), goodKey, `${bad}: cache key stays the accepted copy's key`);
             assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/, `${bad}: pages keep their links`);
         }
-        assert.ok(warnings.some((m) => /partial|mismatched|unexpected document/.test(m)));
+        assert.ok(warnings.some((m) => /partial|mismatched|unexpected document|no usable terms/.test(m)));
         // Same registry version, different accepted terms: the matcher and page-cache key change together.
         mode = 'changed';
         at += 1001;
@@ -428,6 +429,8 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
             ['root link ending a sentence', '<p>Read /docs. OpenVibe.Wiki is useful.</p>'],
             ['handle ending a sentence', '<p>Read @OpenVibe.Wiki. OpenVibe.Wiki is useful.</p>'],
             ['bare host path', '<p>Visit openvibe.wiki/OpenVibe.Wiki now.</p>'],
+            ['plain relative path', '<p>See docs/Connect and wiki/OpenVibe.Connect now.</p>'],
+            ['email local part', '<p>Mail OpenVibe.Connect@example.test or mail@OpenVibe.Connect.</p>'],
             ['fragment token', '<p>Jump #OpenVibe.Wiki now.</p>'],
             ['raw URL with query and entities', '<p>Raw https://example.test/OpenVibe.Wiki?q=OpenVibe.Wiki&amp;x=1 and @OpenVibe.Wiki stay.</p>'],
         ]) {

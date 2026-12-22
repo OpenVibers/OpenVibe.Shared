@@ -230,7 +230,7 @@ async function fetchJson(fetchImpl, endpoint, headers, timeoutMs, controller, ma
 }
 
 // Raw URLs, root-relative links, bare hosts with a path, anchors and @handles are authored tokens, never term mentions.
-const PROTECT = /(?:[a-z][a-z0-9+.-]*:(?:\/\/|[^\s/])[^\s<>"']+|\bwww\.[^\s<>"']+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"']*|(?<![\w&])#[A-Za-z0-9_][A-Za-z0-9_.-]*|(?<![<\w])\/{1,2}[A-Za-z0-9._~%\-]+(?:\/[A-Za-z0-9._~%\-]+)*(?:[?#][^\s<>"']*)?|@[A-Za-z0-9_][A-Za-z0-9_.-]*)/gi;
+const PROTECT = /(?:[a-z][a-z0-9+.-]*:(?:\/\/|[^\s/])[^\s<>"']+|\bwww\.[^\s<>"']+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"']*|(?:[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)|(?:[A-Za-z0-9._~%-]+\/)+[A-Za-z0-9._~%\-]+(?:[?#][^\s<>"']*)?|(?<![\w&])#[A-Za-z0-9_][A-Za-z0-9_.-]*|(?<![<\w])\/{1,2}[A-Za-z0-9._~%\-]+(?:\/[A-Za-z0-9._~%\-]+)*(?:[?#][^\s<>"']*)?|@[A-Za-z0-9_][A-Za-z0-9_.-]*)/gi;
 function trailingPunctuation(token) {
     const trail = /[.,;:!?…“”‘’»)\]}]$/.exec(token);
     if (!trail) return null;
@@ -381,6 +381,9 @@ function createLinker({
                     return cache.matcher;
                 }
                 const cleaned = cleanTerms(doc.terms);
+                if (cleaned.length === 0 && doc.count > 0) {
+                    throw new Error('terms registry answered no usable terms');
+                }
                 const matcher = OVTerms.compile(cleaned, { version: version || null });
                 compilations++;
                 cache = { version, etag, raw, base: version || etag || '', key: keyFor(version, etag, raw), matcher, fetchedAt: now() };
