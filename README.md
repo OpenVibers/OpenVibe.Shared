@@ -82,6 +82,10 @@ uses `/shared`. If the scripts come from OpenVibe.Network, pass
 `openvibe-shared/agent-layer` mounts the agent manifest and public Markdown twins from
 the same server renderer as HTML. See [the three-line mount and service descriptor guide](docs/agent-layer.md).
 
+### Registry terms linker
+
+`openvibe-shared/ov-terms-linker` reads OpenVibe.Network's `/api/v1/terms` registry and links shared terms in page prose with `link(html, options)`, keeping the registry background-refreshed (ETag, timeout, last-good copy) and skipping opted-out, non-public and noindex pages without fetching. See [docs/terms-linker.md](docs/terms-linker.md).
+
 ### Server side: pin a release tarball
 
 ```json

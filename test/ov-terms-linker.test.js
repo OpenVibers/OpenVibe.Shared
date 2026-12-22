@@ -1,0 +1,304 @@
+'use strict';
+/**
+ * Server-side terms linker (plan-link-graph-1218 shared consumer module): one registry reader and one
+ * link() wrapper around ov-terms for every site. Covers the registry lifecycle (background refresh,
+ * ETag/304, timeout, last good copy on 5xx/bad JSON/bad document, retry floor, body/field bounds,
+ * close, drill) and every linking rule (opt-out/non-public/noindex gate before fetch, authored
+ * links/quotes/code/headings/URLs/@handles preserved, one link per section, density, self,
+ * data-ov-noterms, short messages capped at one, JSON-LD sameAs validation).
+ *
+ *   node test/ov-terms-linker.test.js
+ */
+const assert = require('assert');
+const { createLinker, endpointFor, safeSameAs } = require('openvibe-shared/ov-terms-linker');
+
+const TERMS = [
+    { id: 'connect', label: 'OpenVibe Connect', aliases: ['Connect'], url: 'https://connect.openvibe.link/', summary: 'Share one port', site: 'connect', kind: 'feature', sameAs: 'https://www.wikidata.org/wiki/Q1' },
+    { id: 'wiki', label: 'OpenVibe.Wiki', aliases: ['OpenVibe Wiki'], url: 'https://openvibe.wiki/', summary: 'The OpenVibe wiki', site: 'wiki', kind: 'site' },
+];
+const DOC = { version: 'v1', terms: TERMS };
+const jsonResponse = (body, { status = 200, etag = null } = {}) => ({
+    status, ok: status >= 200 && status < 300,
+    headers: etag ? { get: (name) => (name.toLowerCase() === 'etag' ? etag : null) } : {},
+    text: async () => JSON.stringify(body),
+});
+const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+(async () => {
+    assert.strictEqual(endpointFor('https://openvibe.network'), 'https://openvibe.network/api/v1/terms');
+    assert.strictEqual(endpointFor('https://openvibe.network/api/v1/terms/'), 'https://openvibe.network/api/v1/terms');
+    assert.strictEqual(endpointFor('http://127.0.0.1:4000/base'), 'http://127.0.0.1:4000/base/api/v1/terms');
+    assert.strictEqual(endpointFor('ftp://nope'), null);
+    assert.strictEqual(safeSameAs('https://www.wikidata.org/wiki/Q1'), 'https://www.wikidata.org/wiki/Q1');
+    assert.strictEqual(safeSameAs('http://www.wikidata.org/wiki/Q1'), null);
+    assert.strictEqual(safeSameAs('javascript:alert(1)'), null);
+
+    // 1. A link() call never waits for the registry: it returns plain text immediately, starts one
+    //    background read, and links once the answer arrives.
+    {
+        let calls = 0, release;
+        const requests = [];
+        const linker = createLinker({
+            url: 'http://terms.test', site: 'live', fetch: (url, init) => {
+                calls++; requests.push({ url, init });
+                return new Promise((resolve) => { release = resolve; });
+            },
+        });
+        const before = linker.link('<p>We use OpenVibe Connect here.</p>');
+        assert.deepStrictEqual(before, { html: '<p>We use OpenVibe Connect here.</p>', mentions: [] }, 'a cold page renders unlinked');
+        assert.strictEqual(calls, 1, 'the one background read starts');
+        linker.link('<p>OpenVibe Wiki</p>');
+        linker.link('<p>OpenVibe Connect</p>');
+        await tick();
+        assert.strictEqual(calls, 1, 'concurrent renders share the single-flight read');
+        assert.strictEqual(requests[0].url, 'http://terms.test/api/v1/terms', 'the fixed registry path is read');
+        assert.strictEqual(requests[0].init.headers.Accept, 'application/json');
+        assert.match(requests[0].init.headers['User-Agent'], /OpenVibe\.live terms-linker/);
+        assert.strictEqual(requests[0].init.redirect, 'manual');
+        release(jsonResponse(DOC, { etag: '"v1"' }));
+        await linker.refresh();
+        const after = linker.link('<p>We use OpenVibe Connect here.</p>');
+        assert.match(after.html, /class="ov-term" href="https:\/\/connect\.openvibe\.link\/"/);
+        assert.deepStrictEqual(after.mentions.map((t) => t.id), ['connect']);
+        assert.strictEqual(calls, 1);
+    }
+
+    // 2. ETag/304: a refresh sends If-None-Match, 304 keeps the last good matcher and extends freshness;
+    //    an identical 200 document reuses the compiled matcher (no recompile).
+    {
+        let calls = 0, clock = 1_000_000, mode = 'ok';
+        const requests = [];
+        let linker;
+        const fetch = async (url, init) => {
+            calls++; requests.push(init.headers);
+            if (mode === '304') return { status: 304, headers: { get: () => '"v1"' } };
+            return jsonResponse(DOC, { etag: '"v1"' });
+        };
+        linker = createLinker({ url: 'http://terms.test', site: 'wiki', fetch, now: () => clock, ttlMs: 1000, log: { warn() {} } });
+        await linker.refresh();
+        assert.strictEqual(linker.state().compiles, 1);
+        assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/);
+        assert.strictEqual(linker.version(), 'v1');
+        assert.strictEqual(calls, 1, 'inside the TTL no read');
+        clock += 1001;
+        mode = '304';
+        const same = await linker.refresh();
+        assert.strictEqual(calls, 2);
+        assert.strictEqual(requests[1]['If-None-Match'], '"v1"', 'the ETag goes back as If-None-Match');
+        assert.ok(same && same.size === 2, '304 keeps the last good matcher');
+        assert.strictEqual(linker.state().compiles, 1, '304 does not recompile');
+        assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/);
+        clock += 1001;
+        mode = 'ok';
+        await linker.refresh();
+        assert.strictEqual(calls, 3);
+        assert.strictEqual(linker.state().compiles, 1, 'an unchanged 200 document reuses the compiled matcher');
+        // A 304 without a cached copy is a failure, never a crash.
+        const empty = createLinker({ url: 'http://terms.test', fetch: async () => ({ status: 304, headers: {} }), log: { warn() {} } });
+        assert.strictEqual(await empty.refresh(), null);
+        assert.deepStrictEqual(empty.link('<p>We use OpenVibe Connect here.</p>'), { html: '<p>We use OpenVibe Connect here.</p>', mentions: [] });
+    }
+
+    // 3. Every registry failure keeps the last good copy (5xx, bad JSON, bad document, timeout, network
+    //    error), applies the retry floor, and logs a warning; a failed first read leaves text plain.
+    {
+        let calls = 0, clock = 2_000_000, mode = 'ok';
+        const warnings = [];
+        const fetch = async () => {
+            calls++;
+            if (mode === 'throw') throw new Error('connection refused');
+            if (mode === '503') return { status: 503, ok: false, headers: {} };
+            if (mode === 'badjson') return { status: 200, ok: true, headers: {}, text: async () => '{not json' };
+            if (mode === 'badshape') return jsonResponse({ version: 'v1' });
+            return jsonResponse(DOC, { etag: '"v1"' });
+        };
+        const linker = createLinker({ url: 'http://terms.test', fetch, now: () => clock, ttlMs: 1000, retryMs: 100, log: { warn: (m) => warnings.push(m) } });
+        const plain = linker.link('<p>We use OpenVibe Connect here.</p>');
+        assert.deepStrictEqual(plain, { html: '<p>We use OpenVibe Connect here.</p>', mentions: [] });
+        await linker.refresh();
+        assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/, 'first good read links');
+        for (const failure of ['503', 'badjson', 'badshape', 'throw']) {
+            mode = failure;
+            clock += 1001;
+            const kept = await linker.refresh();
+            assert.ok(kept && kept.size === 2, `${failure}: last good matcher kept`);
+            assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/, `${failure}: pages still linked`);
+            assert.ok(warnings.some((m) => /last good copy/.test(m)), `${failure}: logged at warn`);
+            const count = calls;
+            clock += 50;
+            linker.link('<p>We use OpenVibe Connect here.</p>');
+            await tick();
+            assert.strictEqual(calls, count, `${failure}: retry floor shares no extra fetch`);
+            mode = 'ok';
+            clock += 60;
+            linker.link('<p>We use OpenVibe Connect here.</p>');
+            await tick();
+            assert.strictEqual(calls, count + 1, `${failure}: next allowed attempt runs`);
+            assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/, `${failure}: recovered`);
+        }
+        assert.ok(calls > 4);
+        // A failed first read also waits out the retry floor, then recovers.
+        let coldCalls = 0, coldClock = 1_000, coldMode = 'throw';
+        const cold = createLinker({
+            url: 'http://terms.test', now: () => coldClock, ttlMs: 1000, retryMs: 100, log: { warn() {} },
+            fetch: async () => { coldCalls++; if (coldMode === 'throw') throw new Error('down'); return jsonResponse(DOC); },
+        });
+        assert.deepStrictEqual(cold.link('<p>We use OpenVibe Connect here.</p>').mentions, []);
+        await cold.refresh();
+        assert.strictEqual(coldCalls, 1);
+        coldClock += 50;
+        cold.link('<p>We use OpenVibe Connect here.</p>');
+        await tick();
+        assert.strictEqual(coldCalls, 1, 'retry floor holds after a failed first read');
+        coldMode = 'ok';
+        coldClock += 100;
+        cold.link('<p>We use OpenVibe Connect here.</p>');
+        await tick();
+        assert.strictEqual(coldCalls, 2);
+        assert.match(cold.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/, 'recovered after the retry floor');
+    }
+
+    // 4. Timeout and close() bound hanging fetches; a closed linker never starts another read.
+    {
+        const hanging = createLinker({ url: 'http://terms.test', timeoutMs: 25, fetch: () => new Promise(() => {}), log: { warn() {} } });
+        const started = Date.now();
+        const result = await hanging.refresh();
+        assert.strictEqual(result, null, 'a timed-out refresh resolves null');
+        assert.ok(Date.now() - started < 500, 'the request is bounded by its timeout');
+        assert.strictEqual(hanging.state().pending, false);
+
+        let calls = 0;
+        const closing = createLinker({ url: 'http://terms.test', timeoutMs: 5000, fetch: () => { calls++; return new Promise(() => {}); }, log: { warn() {} } });
+        const pending = closing.refresh();
+        closing.close();
+        closing.close();
+        const closedResult = await pending;
+        assert.strictEqual(closedResult, null, 'close aborts and settles an in-flight refresh');
+        closing.link('<p>We use OpenVibe Connect here.</p>');
+        await tick();
+        assert.strictEqual(calls, 1, 'no fetch after close');
+        assert.strictEqual(closing.state().closed, true);
+    }
+
+    // 5. Body and field bounds: oversized bodies are refused before buffering/parsing, a bad term is
+    //    skipped without rejecting the good ones, and an unsafe sameAs is dropped from JSON-LD.
+    {
+        let mode = 'ok';
+        const big = 'x'.repeat(2000);
+        const linker = createLinker({
+            url: 'http://terms.test', maxBytes: 800, log: { warn() {} },
+            fetch: async () => {
+                if (mode === 'length') return { status: 200, headers: { 'content-length': '5000' }, text: async () => big };
+                if (mode === 'long') return { status: 200, headers: {}, text: async () => JSON.stringify({ version: 'v2', terms: [{ id: 'x', label: big, url: 'https://x.test/' }] }) };
+                if (mode === 'valid') return jsonResponse({ version: 'v2', terms: [
+                    { id: 'connect', label: 'OpenVibe Connect', aliases: ['Connect'], url: 'https://connect.openvibe.link/', sameAs: 'http://insecure.test/q' },
+                    { id: 'bad', label: 'Bad', url: 'javascript:alert(1)' },
+                    { id: 'too-many-aliases', label: 'Too Many', url: 'https://too-many.test/', aliases: Array.from({ length: 33 }, (_, i) => `a${i}`) },
+                ] });
+                return jsonResponse(DOC);
+            },
+        });
+        mode = 'length';
+        assert.strictEqual(await linker.refresh(), null, 'declared oversized response is refused');
+        mode = 'long';
+        assert.strictEqual(await linker.refresh(), null, 'actual oversized body is refused');
+        assert.deepStrictEqual(linker.link('<p>Connect</p>').mentions, [], 'nothing is linked after failed oversized reads');
+        mode = 'valid';
+        const matcher = await linker.refresh();
+        assert.ok(matcher && matcher.size === 1, 'valid term kept while invalid/oversized terms are skipped');
+        const out = linker.link('<p>Try Connect here.</p>');
+        assert.match(out.html, /class="ov-term"/);
+        assert.deepStrictEqual(linker.jsonLd(out.mentions), [{ '@type': 'DefinedTerm', name: 'OpenVibe Connect', url: 'https://connect.openvibe.link/' }], 'unsafe sameAs is dropped from JSON-LD');
+        // A ReadableStream body over the cap is cancelled while reading.
+        let cancelled = false;
+        const streamed = createLinker({ url: 'http://terms.test', maxBytes: 20, log: { warn() {} }, fetch: async () => ({
+            status: 200, headers: {}, body: { getReader: () => ({ read: async () => ({ done: false, value: Buffer.alloc(40) }), cancel: async () => { cancelled = true; }, releaseLock() {} }) },
+        }) });
+        assert.strictEqual(await streamed.refresh(), null);
+        assert.strictEqual(cancelled, true, 'oversized stream is cancelled');
+    }
+
+    // 6. Opt-out, non-public and noindex pages return the exact input without even fetching; a cold
+    //    drill never fetches; an invalid URL never fetches.
+    {
+        let calls = 0;
+        const linker = createLinker({ url: 'http://terms.test', fetch: async () => { calls++; return jsonResponse(DOC); } });
+        const html = '<p>We use OpenVibe Connect here.</p>';
+        for (const opts of [{ optOut: true }, { noindex: true }, { public: false }, { isPublic: false }, { nonPublic: true }, { visibility: 'unlisted' }, { visibility: 'private' }, { optOut: () => true }]) {
+            assert.deepStrictEqual(linker.link(html, opts), { html, mentions: [] });
+        }
+        await tick();
+        assert.strictEqual(calls, 0, 'ineligible pages do not read the registry');
+        assert.strictEqual(linker.state().version, '');
+        let drillCalls = 0;
+        const drilled = createLinker({ url: 'http://terms.test', drill: true, fetch: async () => { drillCalls++; return jsonResponse(DOC); } });
+        assert.deepStrictEqual(drilled.link(html), { html, mentions: [] });
+        assert.strictEqual(await drilled.refresh(), null);
+        assert.strictEqual(drilled.version(), '');
+        await tick();
+        assert.strictEqual(drillCalls, 0, 'drill mode never fetches');
+        let invalidCalls = 0;
+        const invalid = createLinker({ url: 'notaurl', fetch: async () => { invalidCalls++; return jsonResponse(DOC); } });
+        assert.deepStrictEqual(invalid.link(html), { html, mentions: [] });
+        assert.strictEqual(await invalid.refresh(), null);
+        assert.strictEqual(invalidCalls, 0, 'a bad registry URL fetches nothing');
+    }
+
+    // 7. link() rules through the module: authored links, URLs, @handles, quotes, code and headings stay
+    //    byte-for-byte; first mention per section; self/data-ov-noterms skipped; short message links once.
+    {
+        const linker = createLinker({ url: 'http://terms.test', fetch: async () => jsonResponse(DOC) });
+        await linker.refresh();
+        const authored = [
+            '<p>See <a href="https://example.test/">OpenVibe Connect</a>, <blockquote>OpenVibe Connect quoted</blockquote>',
+            '<code>OpenVibe Connect</code> and <pre>OpenVibe Connect</pre> and <h2>OpenVibe Connect</h2>.',
+            'Raw https://openvibe.wiki/OpenVibe.Connect?a=1&amp;b=@Connect, www.openvibe.wiki/OpenVibe.Connect, /docs/OpenVibe.Connect?x=1 and @OpenVibe.Connect or mail@OpenVibe.Connect stay.</p>',
+        ].join('');
+        const protectedHtml = linker.link(authored, { density: 0 });
+        assert.strictEqual(protectedHtml.html, authored, 'protected prose is untouched byte-for-byte');
+        assert.deepStrictEqual(protectedHtml.mentions, []);
+        const handles = '<p>Reach @Connect or https://example.test/Connect or /Connect now.</p>';
+        assert.strictEqual(linker.link(handles, { density: 0 }).html, handles, 'a bare @handle or URL carrying a term name stays verbatim');
+        assert.strictEqual(linker.link(handles, { density: 0 }).mentions.length, 0);
+        const linked = linker.link('<p>First OpenVibe Connect and second OpenVibe Connect here.</p>');
+        assert.strictEqual((linked.html.match(/class="ov-term"/g) || []).length, 1, 'one link per term per section by default');
+        assert.deepStrictEqual(linked.mentions.map((t) => t.id), ['connect']);
+        const sections = linker.link('<p>First OpenVibe Connect here.</p><h2>Next</h2><p>Again OpenVibe Connect here.</p>', { density: 0 });
+        assert.strictEqual((sections.html.match(/class="ov-term"/g) || []).length, 2, 'a new section links the term again');
+        const skippedSelf = linker.link('<p>OpenVibe Connect shares a port.</p>', { self: 'connect' });
+        assert.ok(!/ov-term/.test(skippedSelf.html), 'the page subject is not linked to itself');
+        const noterms = linker.link('<div data-ov-noterms><p>OpenVibe Connect</p></div><p>OpenVibe Connect</p>');
+        assert.strictEqual((noterms.html.match(/class="ov-term"/g) || []).length, 1);
+        const short = linker.link('<p>OpenVibe Connect and OpenVibe.Wiki and OpenVibe Connect again.</p><h2>More</h2><p>OpenVibe.Wiki.</p>', { short: true });
+        assert.strictEqual((short.html.match(/class="ov-term"/g) || []).length, 1, 'a short message carries at most one link');
+        assert.strictEqual(short.mentions.length, 1);
+        const ambiguous = '<noscript>OpenVibe Connect</noscript><p>OpenVibe Connect</p>';
+        assert.strictEqual(linker.link(ambiguous).html, ambiguous, 'ambiguous markup falls back to the original bytes');
+        const dirty = linker.link('<p>Try Connect, then OpenVibe Wiki: OpenVibe.Wiki &amp; Connect.</p>', { density: 0 });
+        assert.match(dirty.html, /data-ov-term="connect"/);
+        assert.match(dirty.html, /data-ov-term="wiki"/);
+        assert.ok(dirty.html.includes('&amp;'), 'entities stay as written');
+        assert.deepStrictEqual(linker.jsonLd(dirty.mentions).map((x) => x['@type']), ['DefinedTerm', 'DefinedTerm']);
+    }
+
+    // 8. version() starts the background refresh when stale/failed so a site cache key recovers.
+    {
+        let calls = 0, clock = 5_000_000, fail = true;
+        const linker = createLinker({
+            url: 'http://terms.test', now: () => clock, ttlMs: 1000, retryMs: 100, log: { warn() {} },
+            fetch: async () => { calls++; if (fail) throw new Error('down'); return jsonResponse({ version: 'v7', terms: TERMS }, { etag: '"v7"' }); },
+        });
+        assert.strictEqual(linker.version(), '');
+        await tick();
+        assert.strictEqual(calls, 1);
+        fail = false;
+        clock += 150;
+        assert.strictEqual(linker.version(), '');
+        await tick();
+        assert.strictEqual(calls, 2);
+        assert.strictEqual(linker.version(), 'v7');
+        assert.strictEqual(linker.state().hasMatcher, true);
+    }
+
+    console.log('ov-terms-linker: background registry lifecycle, failures/ETag/bounds, opt-out gates and all ov-terms link rules passed');
+})().catch((err) => { console.error(err); process.exit(1); });
