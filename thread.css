@@ -365,7 +365,7 @@ html.ovt-sheet-open, html.ovt-sheet-open body { overflow: hidden; }
 .ovcv-media-image img { max-height: 280px; object-fit: cover; }
 .ovcv-media-video video { max-height: 320px; }
 .ovcv-media-file { max-width: 100%; }
-.ovcv-file { display: inline-flex; align-items: center; padding: 8px 12px; border: 1px solid var(--border, #1f2d47); border-radius: 10px; background: var(--bg-card, #131c2e); color: var(--text-primary, #e6edf7); font-size: .85rem; font-weight: 600; text-decoration: none; }
+.ovcv-file { display: inline-flex; align-items: center; max-width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid var(--border, #1f2d47); border-radius: 10px; background: var(--bg-card, #131c2e); color: var(--text-primary, #e6edf7); font-size: .85rem; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; word-break: break-word; }
 .ovcv-file:hover { border-color: var(--accent, #3b82f6); }
 .ovcv-media--inline { margin-top: 6px; }
 .ovcv-media--forum { margin-top: 10px; }

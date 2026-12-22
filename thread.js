@@ -519,6 +519,25 @@ ${body}</section>${pan ? `${pan}<div class="ovt-panel-scrim" data-ovt-panel-scri
 const CONTENT_VIEWS = Object.freeze(['channel', 'forum', 'media-grid', 'feed']);
 const CONTENT_VIEW_LABELS = Object.freeze({ channel: 'Channel', forum: 'Forum', 'media-grid': 'Media', feed: 'Feed' });
 function normalizeContentView(view) { return view === 'media' ? 'media-grid' : String(view == null ? '' : view); }
+// A page can render several content threads with omitted, identical or colliding ids/places. Radio groups and tab/panel
+// ids are document-wide, so never reuse a base within this process; forum post ids stay tied to the stable thread base.
+const _radioBases = new Map();
+function uniqueRadioBase(base) {
+    const key = String(base || '').slice(0, 64) || 'ovcv-thread';
+    const n = (_radioBases.get(key) || 0) + 1;
+    if (!_radioBases.has(key) && _radioBases.size >= 1000) _radioBases.delete(_radioBases.keys().next().value);
+    _radioBases.set(key, n);
+    if (n === 1) return key;
+    const suffix = `-${n}`;
+    return `${key.slice(0, Math.max(1, 64 - suffix.length))}${suffix}`;
+}
+function contentKeyPart(key, index) {
+    const raw = String(key == null || key === '' ? `item-${index + 1}` : key);
+    if (/^[A-Za-z0-9_-]{1,48}$/.test(raw)) return raw;
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return `k${(h >>> 0).toString(36)}`;
+}
 
 function contentHref(value) {
     const u = String(value == null ? '' : value).trim();
@@ -594,7 +613,7 @@ function contentRepliesHtml(replies, variant) {
 function contentHeadHtml(item) {
     return `<div class="ovcv-item-head"><span class="ovcv-author">${esc(item.author)}</span>${item.at ? `<time class="ovcv-when">${esc(item.at)}</time>` : ''}${item.url ? `<a class="ovcv-item-link" href="${esc(item.url)}">Open</a>` : ''}</div>`;
 }
-function renderContentView(view, items, idBase) {
+function renderContentView(view, items, idBase, postBase = idBase) {
     if (!items.length) {
         const empty = { channel: 'No messages yet.', forum: 'No posts yet.', 'media-grid': 'Nothing shared yet.', feed: 'Nothing here yet.' }[view];
         return `<p class="ovcv-empty">${empty}</p>`;
@@ -605,12 +624,15 @@ function renderContentView(view, items, idBase) {
             + contentRepliesHtml(it.replies, 'channel') + '</li>').join('')}</ol>`;
     }
     if (view === 'forum') {
-        return `<ol class="ovcv-forum">${items.map((it, i) => `<li class="ovcv-post" id="${esc(`${idBase}-post-${i + 1}`)}" data-item="${esc(it.key)}">`
-            + `<article class="ovcv-post-card"><header class="ovcv-post-head"><a class="ovcv-n" href="${esc(`#${idBase}-post-${i + 1}`)}">#${i + 1}</a>`
+        return `<ol class="ovcv-forum">${items.map((it, i) => {
+            const postId = `${postBase}-post-${contentKeyPart(it.key, i)}`;
+            return `<li class="ovcv-post" id="${esc(postId)}" data-item="${esc(it.key)}">`
+                + `<article class="ovcv-post-card"><header class="ovcv-post-head"><a class="ovcv-n" href="${esc(`#${postId}`)}">#${i + 1}</a>`
             + `<span class="ovcv-author">${esc(it.author)}</span>${it.at ? `<time class="ovcv-when">${esc(it.at)}</time>` : ''}`
-            + (it.url ? `<a class="ovcv-item-link" href="${esc(it.url)}">Open</a>` : '') + '</header>'
-            + (it.text ? `<p class="ovcv-text">${esc(it.text)}</p>` : '') + contentMediaHtml(it.media, 'ovcv-media ovcv-media--forum')
-            + contentRepliesHtml(it.replies, 'forum') + '</article></li>').join('')}</ol>`;
+                + (it.url ? `<a class="ovcv-item-link" href="${esc(it.url)}">Open</a>` : '') + '</header>'
+                + (it.text ? `<p class="ovcv-text">${esc(it.text)}</p>` : '') + contentMediaHtml(it.media, 'ovcv-media ovcv-media--forum')
+                + contentRepliesHtml(it.replies, 'forum') + '</article></li>';
+        }).join('')}</ol>`;
     }
     if (view === 'media-grid') {
         return `<div class="ovcv-media-grid">${items.map((it) => `<article class="ovcv-media-card" data-item="${esc(it.key)}">`
@@ -642,12 +664,13 @@ function renderContentThread(thread = {}, options = {}) {
     const wanted = normalizeContentView(wantedRaw);
     const initial = views.includes(wanted) ? wanted : views[0];
     const place = String(opts.place != null ? opts.place : data.place != null ? data.place : data.id != null ? data.id : 'thread').slice(0, 120) || 'thread';
-    const idBase = String(opts.id || `ovcv-${place}`).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'ovcv-thread';
+    const stableBase = String(opts.id || `ovcv-${place}`).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'ovcv-thread';
+    const idBase = uniqueRadioBase(stableBase);
     const name = `${idBase}-view`;
     const title = typeof data.title === 'string' && data.title.trim() ? `<h2 class="ovcv-title">${esc(data.title.trim())}</h2>` : '';
     const tabs = views.map((view) => `<input class="ovcv-radio" type="radio" name="${esc(name)}" id="${esc(`${idBase}-tab-${view}`)}" value="${view}" data-ovcv-view="${view}"${view === initial ? ' checked' : ''}>`
         + `<label class="ovcv-tab" for="${esc(`${idBase}-tab-${view}`)}">${esc(CONTENT_VIEW_LABELS[view])}</label>`).join('');
-    const panels = views.map((view) => `<section class="ovcv-panel" id="${esc(`${idBase}-panel-${view}`)}" data-ovcv-panel="${view}" aria-label="${esc(CONTENT_VIEW_LABELS[view])} view">${renderContentView(view, items, idBase)}</section>`).join('');
+    const panels = views.map((view) => `<section class="ovcv-panel" id="${esc(`${idBase}-panel-${view}`)}" data-ovcv-panel="${view}" aria-label="${esc(CONTENT_VIEW_LABELS[view])} view">${renderContentView(view, items, idBase, stableBase)}</section>`).join('');
     return `<div class="ovcv" data-ovcv data-ovcv-place="${esc(place)}" data-ovcv-current="${esc(initial)}">${title}`
         + `<fieldset class="ovcv-switch"><legend class="ovcv-sr">View</legend>${tabs}</fieldset>${panels}</div>`;
 }

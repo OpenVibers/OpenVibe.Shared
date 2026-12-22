@@ -122,4 +122,56 @@ feedRadio.checked = true;
 feedRadio.dispatchEvent(new doc2.window.Event('change'));
 assert.strictEqual(fresh.getAttribute('data-ovcv-current'), 'feed', 'switching still works when storage throws');
 
+// Distinct radio groups for every rendered thread, even omitted, identical or normalized-colliding places.
+const radioNames = (html) => [...html.matchAll(/class="ovcv-radio"[^>]*name="([^"]+)"/g)].map((m) => m[1]);
+const radioIds = (html) => [...html.matchAll(/class="ovcv-radio"[^>]*id="([^"]+)"/g)].map((m) => m[1]);
+const omitted1 = t.renderContentThread({ items: [{ id: 'a', text: 'A' }] });
+const omitted2 = t.renderContentThread({ items: [{ id: 'b', text: 'B' }] });
+assert.notStrictEqual(radioNames(omitted1)[0], radioNames(omitted2)[0], 'omitted threads get separate radio groups');
+assert.notStrictEqual(radioIds(omitted1)[0], radioIds(omitted2)[0], 'omitted threads get separate radio ids');
+const samePlace1 = t.renderContentThread(thread, { place: 'same/place' });
+const samePlace2 = t.renderContentThread(thread, { place: 'same/place' });
+assert.notStrictEqual(radioNames(samePlace1)[0], radioNames(samePlace2)[0], 'identical places still get separate radio groups');
+const collidingA = t.renderContentThread(thread, { place: 'a b' });
+const collidingB = t.renderContentThread(thread, { place: 'a-b' });
+assert.notStrictEqual(radioNames(collidingA)[0], radioNames(collidingB)[0], 'places normalizing to one id still stay separate');
+assert.ok(collidingA.includes('data-ovcv-place="a b"') && collidingB.includes('data-ovcv-place="a-b"'), 'each thread keeps its own place key');
+const dupDoc = parseHTML(`<!doctype html><body>${samePlace1}${samePlace2}</body>`);
+dupDoc.window.localStorage = { getItem: () => null, setItem: () => {} };
+delete globalThis.OVThread;
+new Function('window', 'document', 'navigator', 'location', 'setTimeout', SRC)(dupDoc.window, dupDoc.document, nav, { hash: '' }, setTimeout);
+const dupBoxes = dupDoc.document.querySelectorAll('[data-ovcv]');
+const dupPick = dupBoxes[0].querySelector('[data-ovcv-view="forum"]');
+dupPick.checked = true;
+dupPick.dispatchEvent(new dupDoc.window.Event('change'));
+assert.strictEqual(dupBoxes[0].getAttribute('data-ovcv-current'), 'forum');
+assert.strictEqual(dupBoxes[1].getAttribute('data-ovcv-current'), 'channel', 'switching one thread never unchecks another thread');
+assert.ok(dupBoxes[1].querySelector('[data-ovcv-view="channel"]').hasAttribute('checked'), 'the other thread keeps its own checked radio');
+assert.ok(!dupBoxes[1].querySelector('[data-ovcv-view="forum"]').checked, 'the other thread radio stays unchecked');
+
+// Forum post ids follow the stable item key, not the item's position, so inserting a post keeps copied links.
+const forumPostId = (html, item) => (new RegExp(`<li class="ovcv-post" id="([^"]+)" data-item="${item}"`).exec(html) || [])[1];
+const beforeInsert = t.renderContentThread({ id: 'stable/thread', items: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }] });
+const afterInsert = t.renderContentThread({ id: 'stable/thread', items: [{ id: 'x', text: 'New first' }, { id: 'a', text: 'A' }, { id: 'b', text: 'B' }] });
+assert.ok(forumPostId(beforeInsert, 'a').endsWith('-post-a'), 'the post id names the stable item key');
+assert.strictEqual(forumPostId(beforeInsert, 'a'), forumPostId(afterInsert, 'a'), 'inserting a post keeps the copied link target');
+assert.strictEqual(forumPostId(beforeInsert, 'b'), forumPostId(afterInsert, 'b'), 'later post links stay stable too');
+assert.ok(afterInsert.includes(`href="#${forumPostId(afterInsert, 'b')}"`), 'the forum permalink points at the stable post id');
+
+// A long file name in a file link wraps inside its card instead of forcing horizontal scroll.
+assert.match(css, /\.ovcv-file \{[^}]*min-width:\s*0[^}]*\}/);
+assert.match(css, /\.ovcv-file \{[^}]*overflow-wrap:\s*anywhere[^}]*\}/);
+
+// A copied forum permalink opens the forum panel even when the stored view is another skin.
+const hashHtml = t.renderContentThread(thread, { place: 'hash/place', view: 'channel' });
+const hashDoc = parseHTML(`<!doctype html><body>${hashHtml}</body>`);
+const hashTarget = hashDoc.document.querySelector('.ovcv-post[data-item="2"]').getAttribute('id');
+hashDoc.window.localStorage = { getItem: () => 'feed', setItem: () => {} };
+delete globalThis.OVThread;
+new Function('window', 'document', 'navigator', 'location', 'setTimeout', SRC)(hashDoc.window, hashDoc.document, nav, { hash: '#' + encodeURIComponent(hashTarget) }, setTimeout);
+const hashBox = hashDoc.document.querySelector('[data-ovcv]');
+assert.strictEqual(hashBox.getAttribute('data-ovcv-current'), 'forum', 'the hash target opens its panel view even when storage remembers feed');
+assert.strictEqual(hashBox.querySelector('[data-ovcv-view="forum"]').checked, true);
+assert.ok(!hashBox.querySelector('[data-ovcv-view="feed"]').checked);
+
 console.log('thread-content-views: one thread renders four skins; CSS switches without script; the view is remembered per place');

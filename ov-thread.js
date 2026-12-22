@@ -299,9 +299,10 @@
     function selectContentView(box, view, remember) {
         view = normalizeContentView(view);
         if (!box || CONTENT_VIEWS.indexOf(view) < 0) return false;
-        var radio = qa(box, '.ovcv-radio').filter(function (r) { return r.value === view; })[0];
+        var radios = qa(box, '.ovcv-radio');
+        var radio = radios.filter(function (r) { return r.value === view; })[0];
         if (!radio) return false;
-        radio.checked = true;
+        radios.forEach(function (r) { r.checked = r === radio; });
         box.setAttribute('data-ovcv-current', view);
         if (remember) {
             try {
@@ -312,6 +313,13 @@
         return true;
     }
     function applyStoredContentViews(scope) {
+        var hashId = '';
+        try {
+            var rawHash = String((typeof location !== 'undefined' && location && location.hash) || (root.location && root.location.hash) || '');
+            if (rawHash.charAt(0) === '#') {
+                try { hashId = decodeURIComponent(rawHash.slice(1)); } catch (e) { hashId = rawHash.slice(1); }
+            }
+        } catch (e) { /* location can be unavailable; no hash target */ }
         qa(scope || document, '[data-ovcv]').forEach(function (box) {
             if (!box.__ovcvBound) {
                 box.__ovcvBound = true;
@@ -320,11 +328,26 @@
                 });
             }
             var place = box.getAttribute('data-ovcv-place');
-            if (!place) return;
-            try {
-                var saved = root.localStorage.getItem(CONTENT_VIEW_STORAGE + place);
-                if (saved && CONTENT_VIEWS.indexOf(normalizeContentView(saved)) >= 0) selectContentView(box, saved, false);
-            } catch (e) { /* storage may be disabled; the server's initial view stays */ }
+            if (place) {
+                try {
+                    var saved = root.localStorage.getItem(CONTENT_VIEW_STORAGE + place);
+                    if (saved && CONTENT_VIEWS.indexOf(normalizeContentView(saved)) >= 0) selectContentView(box, saved, false);
+                } catch (e) { /* storage may be disabled; the server's initial view stays */ }
+            }
+            if (hashId) {
+                var target = null;
+                try { target = document.getElementById ? document.getElementById(hashId) : null; } catch (e) { target = null; }
+                if (target && box.contains && box.contains(target)) {
+                    var panel = target;
+                    while (panel && panel !== box && !(panel.getAttribute && panel.getAttribute('data-ovcv-panel'))) {
+                        panel = panel.parentElement || panel.parentNode;
+                    }
+                    if (panel && panel !== box) {
+                        var panelView = normalizeContentView(panel.getAttribute('data-ovcv-panel'));
+                        if (CONTENT_VIEWS.indexOf(panelView) >= 0) selectContentView(box, panelView, false);
+                    }
+                }
+            }
         });
     }
     api.contentViews = {
