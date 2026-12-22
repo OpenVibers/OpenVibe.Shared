@@ -79,7 +79,8 @@ ${gated ? '' : `document.addEventListener('DOMContentLoaded', ${mode === 'film' 
 function serverForFixture(delay) {
     const requests = [];
     const compressed = new Map();
-    const held = new Map();
+    let cssGate = null;
+    const resourceGates = new Map();
     const server = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://localhost');
         if (destinationPages.has(u.pathname)) {
@@ -90,6 +91,8 @@ function serverForFixture(delay) {
             res.setHeader('content-type', 'text/html; charset=utf-8');
             const inline = u.pathname === '/no-boot' ? '' : " 'unsafe-inline'";
             res.setHeader('content-security-policy', "default-src 'self'; script-src 'self'" + inline + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
+            // A cold host may send no Referer for its assets; the test-owned gate must still hold the stylesheet.
+            if (u.pathname === '/no-preload') res.setHeader('referrer-policy', 'no-referrer');
             return res.end(html(u.pathname.slice(1), u.searchParams.has('gate'), u.searchParams.has('chat'), u.searchParams.has('long')));
         }
         const m = /^\/shared\/([a-z0-9.-]+\.(css|js|woff2))$/.exec(u.pathname);
@@ -113,21 +116,27 @@ function serverForFixture(delay) {
             res.end(fs.readFileSync(path.join(root, file)));
         };
         requests.push({ file, search: u.search });
-        const page = new URL(req.headers.referer || 'http://localhost');
-        const gate = page.searchParams.get('gate');
         const style = cssNames.includes(file);
-        const pause = held.get(file + ':' + gate) || (style && held.get(gate));
-        // Only the cold first-paint measurement and the film fixture simulate a slow connection.
-        // Focus and fallback cases release the exact resource they are exercising.
-        if (style && (page.searchParams.has('cold') || pathname === '/film')) {
-            setTimeout(() => Promise.resolve(pause).then(send), delay);
-        } else if (pause) pause.then(send);
+        // There is only one active fixture page per hold. The server-owned gate survives no Referer
+        // and uncached navigation. The second focus test releases navbar CSS before the other styles.
+        const pause = resourceGates.get(file)?.promise || (style && cssGate?.promise);
+        const cold = /^(390|1280)-(paper|vibe)$/.test(cssGate?.id || '') || pathname === '/film';
+        if (style && cold) setTimeout(() => Promise.resolve(pause).then(send), delay);
+        else if (pause) pause.then(send);
         else send();
     });
     const hold = (id) => {
+        const file = id.includes(':') ? id.split(':', 1)[0] : null;
+        assert.equal(file ? resourceGates.has(file) : !!cssGate, false, 'a different hold is still active');
         let release;
-        held.set(id, new Promise((resolve) => { release = resolve; }));
-        return () => { held.delete(id); release(); };
+        const gate = { id, promise: new Promise((resolve) => { release = resolve; }) };
+        if (file) resourceGates.set(file, gate);
+        else cssGate = gate;
+        return () => {
+            if (file && resourceGates.get(file) === gate) resourceGates.delete(file);
+            else if (!file && cssGate === gate) cssGate = null;
+            release();
+        };
     };
     return { server, requests, hold };
 }
@@ -191,9 +200,16 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
     const context = await browser.newContext();
     const page = await h.openPage(browser, context, { width, height: 844, js: mode !== 'no-js' });
     try {
+        if (gate) await page.send('Network.setCacheDisabled', { cacheDisabled: true });
         await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}${chat ? '&chat=1' : '&long=1'}${gate ? '&gate=' + gate : ''}` });
         if (gate) await startNavbar(page);
-        await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete" && !!document.querySelector("[data-ov-server-nav]")');
+        await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete"');
+        const pending = await page.evaluate(`(() => ({
+            server: !!document.querySelector('[data-ov-server-nav]'),
+            clientCss: !!document.querySelector('#openvibe-navbar-styles')?.sheet
+        }))()`);
+        assert.equal(pending.server, true, label + ': the server scroller is mounted');
+        if (gate) assert.equal(pending.clientCss, false, label + ': the client CSS is actually held');
         await page.evaluate(`(() => {
             for (const [name, value] of Object.entries(${JSON.stringify(variables)})) {
                 document.documentElement.style.setProperty(name, value);
@@ -219,6 +235,7 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
                 const link = await page.evaluate(`(() => {
                     const nav = document.querySelector('[data-ov-server-nav]');
                     const focused = document.activeElement;
+                    if (!nav) return null;
                     const area = nav.getBoundingClientRect();
                     const rect = focused.getBoundingClientRect();
                     const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -235,6 +252,7 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
                         visible: Math.min(rect.right, area.left + nav.clientWidth, innerWidth) - Math.max(rect.left, area.left),
                         color: getComputedStyle(focused).color, background: 'rgb(' + [r, g, b].join(',') + ')' };
                 })()`);
+                assert.ok(link, label + ': the fallback remains mounted during Tab');
                 assert.equal(link.href, href, label + ': Tab reaches ' + href);
                 assert.equal(link.labelOverflow, 0, label + ': ' + href + ' shows its complete label');
                 assert.ok(link.width >= 44 && link.height >= 44 && link.visible >= link.width - 1,
@@ -256,10 +274,15 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
         const y = await page.evaluate(`document.querySelector('[data-ov-server-nav]').getBoundingClientRect().top + 24`);
         const swipeTo = async (start) => {
             const [first, ...moves] = start ? [48, 80, 135, 190, 245, 325, 365] : [365, 325, 245, 190, 135, 80, 48];
-            const distance = () => page.evaluate(`(() => {
-                const nav = document.querySelector('[data-ov-server-nav]');
-                return ${start} ? nav.scrollLeft : nav.scrollWidth - nav.clientWidth - nav.scrollLeft;
-            })()`);
+            const distance = async () => {
+                const at = await page.evaluate(`(() => {
+                    const nav = document.querySelector('[data-ov-server-nav]');
+                    return { path: location.pathname, remaining: nav && (${start} ? nav.scrollLeft : nav.scrollWidth - nav.clientWidth - nav.scrollLeft) };
+                })()`);
+                assert.equal(at.path, '/' + mode, label + ': swiping does not open the focused link');
+                assert.notEqual(at.remaining, null, label + ': the fallback remains mounted during the swipe');
+                return at.remaining;
+            };
             for (let swipe = 0; swipe < 3; swipe++) {
                 await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: first, y }] });
                 for (const x of moves) {
