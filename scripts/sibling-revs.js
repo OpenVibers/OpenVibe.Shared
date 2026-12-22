@@ -96,6 +96,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-icons.js': { name: 'CSS_REV', files: ['ov-icons.css'] },
     'ov-labels.js': { name: 'CSS_REV', files: ['ov-labels.css'] },
     'ov-linkcard.js': { name: 'CSS_REV', files: ['ov-linkcard.css'] },
+    'ov-connectors.js': { name: 'CSS_REV', files: ['ov-connectors.css'] },
     'ov-look.js': { name: 'CSS_REV', files: ['ov-look.css'] },
     'ov-mark.js': { name: 'CSS_REV', files: ['ov-mark.css'] },
     'ov-metrics.js': { name: 'CSS_REV', files: ['ov-metrics.css'] },
