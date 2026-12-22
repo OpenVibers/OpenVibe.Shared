@@ -79,6 +79,7 @@
         box.append(el);
 
         const st = { muted: o.sound ? o.sound.muted !== false : false, chatPressed: !!(o.chat && o.chat.pressed) };
+        let mutedDrawn = null;
         function paint() {
             name.textContent = o.title || '';
             av.hidden = !o.avatar; if (o.avatar && av.getAttribute('src') !== o.avatar) av.src = o.avatar;
@@ -87,7 +88,12 @@
             chip.textContent = s === 'vod' ? (o.time || '') : (CHIP[s] || '');
             chip.hidden = !chip.textContent;
             if (snd) {
-                snd.innerHTML = st.muted ? ICON.muted : ICON.sound;
+                // Leave the glyph node alone unless the sound state changed: updating the time every second otherwise
+                // replaces the pressed button's SVG between pointerdown and pointerup and the click never fires.
+                if (mutedDrawn !== st.muted) {
+                    mutedDrawn = st.muted;
+                    snd.innerHTML = st.muted ? ICON.muted : ICON.sound;
+                }
                 const l = st.muted ? 'Turn the sound on' : 'Mute';
                 snd.setAttribute('aria-label', l); snd.title = l;
             }

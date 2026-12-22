@@ -91,6 +91,10 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
             title: 'alex', chip: 'LIVE', label: 'alex, live, floating',
             btns: [['Close', 44, 44], ['Turn the sound on', 44, 44], ['Chat', 44, 44], ['Open the full page', 44, 44]],
         }, 'one header and one row, each button a named 44 px target');
+        const stable = await p.evaluate(`(() => { const b = document.querySelector('[data-ovfu="sound"]'), svg = b.querySelector('svg');
+            ui.update({ time: '0:05', muted: true }); ui.update({ title: 'alex', time: '0:06', state: 'live', muted: true });
+            return [b.querySelector('svg') === svg, b.getAttribute('aria-label')]; })()`);
+        assert.deepStrictEqual(stable, [true, 'Turn the sound on'], 'updates while the time ticks keep the sound glyph node (a press in progress still clicks)');
         const chipColors = await p.evaluate("(() => { const c = getComputedStyle(document.querySelector('.ovfu-chip')); return [c.backgroundColor, c.color]; })()");
         const ratio = (Math.max(lum(chipColors[0]), lum(chipColors[1])) + 0.05) / (Math.min(lum(chipColors[0]), lum(chipColors[1])) + 0.05);
         assert.ok(ratio >= 4.5, `the LIVE label reads at 4.5:1 or better (${ratio.toFixed(2)}:1)`);
