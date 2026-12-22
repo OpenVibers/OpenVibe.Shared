@@ -138,13 +138,24 @@
     function storeDescriptions(on) {
         try { localStorage.setItem(DESCRIPTIONS_KEY, on ? 'on' : 'off'); } catch { /* private window */ }
     }
+    // The saved choice is Off, a { lang, label } of strings, or a plain name (a track without language or label, and the
+    // legacy value). Anything else (empty, '{}', wrong types, other JSON) is no choice: the tracks keep their defaults
+    // rather than captions being turned on for a value nobody chose (AI-MEDIA-01).
     function captionLangStored() {
         try {
             const raw = localStorage.getItem(CAPTION_LANG_KEY);
-            if (!raw) return null;
+            if (typeof raw !== 'string' || !raw.trim()) return null;
             if (raw === 'off') return { off: true };
-            if (raw[0] === '{') { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : null; }
-            return { lang: raw }; // legacy plain-language value
+            if (raw[0] === '{') {
+                const v = JSON.parse(raw);
+                if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+                if (v.off === true) return { off: true };
+                const lang = typeof v.lang === 'string' ? v.lang.trim() : '', label = typeof v.label === 'string' ? v.label.trim() : '';
+                if ((v.lang != null && typeof v.lang !== 'string') || (v.label != null && typeof v.label !== 'string') || (!lang && !label)) return null;
+                return { lang, label };
+            }
+            if (/^[["]|^(?:null|undefined|true|false|-?\d+(?:\.\d+)?)$/.test(raw.trim())) return null;
+            return { lang: raw.trim() }; // a plain name
         } catch { return null; }
     }
     function storeCaptionLang(v) {
@@ -396,6 +407,9 @@
         }
         const { gapRetryMs = 1500, ...hlsOptions } = options;
         const hls = new Hls({ ...hlsOptions, ...policy.hls, autoStartLoad: policy.preload === 'auto' });
+        // The stream this video plays: hls.js gives the <video> a new blob: URL on every attach and recovery, so the
+        // caption choice tells videos apart by this instead (the same stream is the same video).
+        video._ovHlsSource = url;
         let loading = policy.preload === 'auto';
         const start = () => { if (!loading) { loading = true; hls.startLoad(); } };
         const update = () => {
@@ -454,6 +468,7 @@
             attachHls(video, Hls, url, options);
         };
         hls.on(Hls.Events.DESTROYING, () => {
+            if (video._ovHlsSource === url) video._ovHlsSource = null;
             disposed = true; if (netTimer) { clearTimeout(netTimer); netTimer = null; } video.removeEventListener('play', start); video.removeEventListener('playing', resetRetries);
             if (nav.connection && nav.connection.removeEventListener) nav.connection.removeEventListener('change', update);
             if (power) { power.removeEventListener('levelchange', update); power.removeEventListener('chargingchange', update); }
@@ -782,20 +797,34 @@
         // translations), CC opens a small sheet instead of a blind toggle; the
         // choice is remembered per viewer and applied to every player.
         let capMenu = null;
-        // A choice made in THIS player covers the tracks it was made on, and saved prefs never override it there. A page
-        // that moves to its next video in the same <video> brings new tracks: those take the saved choice again, so
-        // captions turned off stay off (and on stay on) from one video to the next (AI-MEDIA-01).
-        let pickedTracks = null;
-        const markCaptionPick = () => { pickedTracks = new Set(captionTracks(video)); };
-        function captionPickCovers() {
-            if (!pickedTracks) return false;
-            const tracks = captionTracks(video);
-            if (tracks.length && tracks.every((t) => pickedTracks.has(t))) return true;
-            if (tracks.length) pickedTracks = null; // a new video's tracks: the saved choice applies to them
-            return false;
+        // A choice made in THIS player holds for the video it was made on, and saved prefs never override it there, not
+        // even when a late track arrives. The video is its source, not its tracks: a page that moves to its next video in
+        // the same <video> (new source, new or reused tracks) gets the saved choice again, so captions turned off stay
+        // off (and on stay on) from one video to the next; a retry or an HLS recovery (a new blob: URL for the same
+        // stream) is still the same video (AI-MEDIA-01).
+        const captionItemOf = () => {
+            const attr = video.getAttribute('src');
+            const s = String((attr ? video.src || attr : video.currentSrc) || '');
+            return /^blob:/i.test(s) && video._ovHlsSource ? String(video._ovHlsSource) : s;
+        };
+        let captionItem = captionItemOf();
+        let captionPicked = false;
+        /** Notice a new video: the local pick ends and an open menu (the old video's tracks) closes. True when it moved. */
+        function syncCaptionItem() {
+            const next = captionItemOf();
+            // The source can read empty for a moment while it switches; the first source a player gets is no switch.
+            if (!next || next === captionItem) return false;
+            const first = !captionItem;
+            captionItem = next;
+            if (first) return false;
+            captionPicked = false;
+            closeCaptionMenu();
+            return true;
         }
+        const markCaptionPick = () => { syncCaptionItem(); captionPicked = true; };
         function applyCaptionPreference() {
-            if (captionPickCovers()) return;
+            syncCaptionItem();
+            if (captionPicked) return;
             // An attached overlay owns caption state (it hides/shows tracks itself):
             // restoring the saved language here would turn captions back on after
             // the overlay hid them — duplicate captions, or text left visible after Off.
@@ -823,27 +852,34 @@
         }
         function openCaptionMenu() {
             closeCaptionMenu();
+            syncCaptionItem();
             const tracks = captionTracks(video);
-            capMenu = el('div', 'ov-player-capmenu', { role: 'menu', 'aria-label': 'Caption language' });
+            const menu = capMenu = el('div', 'ov-player-capmenu', { role: 'menu', 'aria-label': 'Caption language' });
             const item = (label, active, pick) => {
                 const b = el('button', 'ov-player-capitem', { type: 'button', role: 'menuitemradio', 'aria-checked': active ? 'true' : 'false' });
                 const check = el('span', 'ov-player-capcheck'); check.textContent = active ? '\u2713' : '';
                 const text = el('span'); text.textContent = label;
                 b.append(check, text);
-                b.addEventListener('click', () => { pick(); closeCaptionMenu(); paintCaptions(); ccBtn.focus(); });
+                b.addEventListener('click', () => {
+                    // Only the open menu of the current video acts: a menu left from the previous video chooses nothing.
+                    syncCaptionItem();
+                    if (capMenu !== menu) return;
+                    pick(); closeCaptionMenu(); paintCaptions(); ccBtn.focus();
+                });
                 return b;
             };
             const showing = tracks.find((t) => t.mode === 'showing') || null;
-            capMenu.appendChild(item('Off', !showing, () => { markCaptionPick(); for (const t of tracks) t.mode = 'hidden'; storeCaptionLang('off'); }));
+            // A pick sets every caption track the video has now, a late one included.
+            menu.appendChild(item('Off', !showing, () => { markCaptionPick(); for (const t of captionTracks(video)) t.mode = 'hidden'; storeCaptionLang('off'); }));
             for (const t of tracks) {
-                capMenu.appendChild(item(captionLabel(t), t === showing, () => {
+                menu.appendChild(item(captionLabel(t), t === showing, () => {
                     markCaptionPick();
-                    for (const o of tracks) o.mode = o === t ? 'showing' : 'hidden';
+                    for (const o of captionTracks(video)) o.mode = o === t ? 'showing' : 'hidden';
                     storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
                 }));
             }
-            capMenu.appendChild(item('Close', false, () => {}));
-            root.appendChild(capMenu);
+            menu.appendChild(item('Close', false, () => {}));
+            root.appendChild(menu);
             ccBtn.setAttribute('aria-expanded', 'true');
             // Short player: above the controls there is not room for one full
             // option, so anchor from the top instead of squeezing (390x78 left a
@@ -993,6 +1029,7 @@
             /** Sound on, at the remembered level (full when that was zero). */
             unmute() { pageMuted = false; if (video.volume === 0) video.volume = 1; video.muted = false; store(video); show(ICON.volume, `${Math.round(video.volume * 100)}%`); },
             toggleCaptions() {
+                syncCaptionItem();
                 const tracks = captionTracks(video);
                 if (tracks.length > 1) { if (capMenu) closeCaptionMenu(); else openCaptionMenu(); return; }
                 const t = tracks[0]; if (t) {
@@ -1304,6 +1341,8 @@
             video.textTracks.addEventListener('addtrack', onTracks);
             video.textTracks.addEventListener('change', onTracks);
         }
+        // The next video in this <video>: the saved choice applies to it (and its tracks, new or reused) at once.
+        for (const e of ['emptied', 'loadstart', 'loadedmetadata']) video.addEventListener(e, () => { if (syncCaptionItem()) { applyCaptionPreference(); paintCaptions(); } });
         document.addEventListener('fullscreenchange', paintFull);
         document.addEventListener('webkitfullscreenchange', paintFull);
 
