@@ -31,7 +31,7 @@
  */
 (function (root) {
     'use strict';
-    const REV = { 'mini.css': '1e2bcf972e2e', 'ov-float.js': '0d76dd8e7e7c', 'ov-float-ui.js': '048fdf2cab5c' };
+    const REV = { 'mini.css': 'eac2de9c6003', 'ov-float.js': 'd485c749e443', 'ov-float-ui.js': '048fdf2cab5c' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const BASE = (/^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF) || [null, '/shared/'])[1];
@@ -58,7 +58,7 @@
             const s = document.createElement('script');
             s.id = id; s.async = true; s.src = BASE + file + (REV[file] ? '?v=' + REV[file] : '');
             s.addEventListener('load', () => resolve(), { once: true });
-            s.addEventListener('error', () => resolve(), { once: true });
+            s.addEventListener('error', () => { s.remove(); resolve(); }, { once: true });
             (document.head || document.documentElement).appendChild(s);
         });
     }
@@ -86,6 +86,12 @@
         try { const a = new URL(page, root.location.href); const b = root.location; const strip = (s) => s.replace(/([?&])t=[^&]*&?/, '$1').replace(/[?&]$/, ''); return a.origin === b.origin && a.pathname === b.pathname && strip(a.search) === strip(b.search); } catch { return false; }
     };
     const clock = (s) => { const n = Math.max(0, Math.floor(s || 0)); const h = Math.floor(n / 3600); const m = Math.floor((n % 3600) / 60); return (h ? `${h}:${String(m).padStart(2, '0')}` : String(m)) + ':' + String(n % 60).padStart(2, '0'); };
+    const ICON = {
+        sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+        muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M17 9.5l5 5M22 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+        open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    };
 
     function style() { return cssLink('ov-mini-style', 'mini.css', REV['mini.css']); }
 
@@ -120,14 +126,77 @@
         if (r.poster) video.poster = r.poster;
         frame.appendChild(el);
         const titleOf = () => r.title || 'Video';
+        let fallback = null;
+        const soundToggle = () => {
+            if (!video) return;
+            video.muted = !video.muted; r.muted = video.muted;
+            if (!video.muted) r.wantSound = false;
+            paint(); note(r);
+        };
+        const paintFallback = () => {
+            if (!fallback || !video) return;
+            const broken = el.classList.contains('is-broken');
+            if (fallback.mutedDrawn !== video.muted) {
+                fallback.mutedDrawn = video.muted;
+                fallback.sound.innerHTML = video.muted ? ICON.muted : ICON.sound;
+            }
+            const soundLabel = video.muted ? 'Turn the sound on' : 'Mute';
+            fallback.sound.setAttribute('aria-label', soundLabel); fallback.sound.title = soundLabel;
+            const openLabel = broken ? 'Open its page to keep watching' : 'Open the full page';
+            fallback.open.setAttribute('aria-label', openLabel); fallback.open.title = openLabel;
+        };
         const paint = () => {
             if (!el || !video) return;
             const broken = el.classList.contains('is-broken');
             const title = broken ? 'Open its page to keep watching' : titleOf();
             if (chrome) chrome.update({ title: title, state: broken ? '' : 'vod', time: broken ? '' : clock(video.currentTime), muted: video.muted });
+            paintFallback();
             el.setAttribute('aria-label', broken ? 'This video cannot play here; open its page to keep watching.'
                 : `Still playing: ${titleOf()}${r.by ? ' by ' + r.by : ''}. Press Space to ${video.paused ? 'play' : 'pause'}.`);
             el.title = r.by ? `${titleOf()} · ${r.by}` : titleOf();
+        };
+        const buildChrome = () => {
+            if (!el || typeof root.OVFloatUI !== 'function') return false;
+            if (chrome) { try { chrome.destroy(); } catch { /* gone */ } chrome = null; }
+            const broken = el.classList.contains('is-broken');
+            chrome = root.OVFloatUI(el, {
+                title: broken ? 'Open its page to keep watching' : titleOf(),
+                state: broken ? '' : 'vod',
+                time: broken ? '' : clock(video.currentTime),
+                // A broken card drops its dead sound action so Open stays a whole target on the 150 px card.
+                sound: broken ? undefined : { muted: video.muted, onToggle: soundToggle },
+                open: { href: back() }, close: { onClose: () => close() },
+            });
+            return true;
+        };
+        const buildFallback = () => {
+            if (!el || !video || fallback) return;
+            const bar = document.createElement('div');
+            bar.className = 'ovmini-fallback';
+            const button = (key, label, icon) => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'ovmini-fallback-btn'; b.dataset.ovMiniFallback = key;
+                b.setAttribute('aria-label', label); b.title = label; b.innerHTML = icon;
+                return b;
+            };
+            const sound = button('sound', 'Turn the sound on', ICON.muted);
+            const open = button('open', 'Open the full page', ICON.open);
+            const closeBtn = button('close', 'Close', ICON.close);
+            bar.append(sound, open, closeBtn);
+            el.append(bar);
+            fallback = { bar, sound, open, close: closeBtn, mutedDrawn: null };
+            const onSound = (e) => { e.preventDefault(); e.stopPropagation(); soundToggle(); };
+            const onOpen = (e) => { e.preventDefault(); e.stopPropagation(); note(r); root.location.href = back(); };
+            const onClose = (e) => { e.preventDefault(); e.stopPropagation(); close(); };
+            sound.addEventListener('click', onSound);
+            open.addEventListener('click', onOpen);
+            closeBtn.addEventListener('click', onClose);
+            cleanup.push(() => {
+                sound.removeEventListener('click', onSound);
+                open.removeEventListener('click', onOpen);
+                closeBtn.removeEventListener('click', onClose);
+            });
+            paint();
         };
         const toggle = () => {
             if (!video || !el || el.classList.contains('is-broken')) return;
@@ -171,8 +240,11 @@
             if (!video || !el) return;
             // The playlist failed: the file, from the same second, once.
             if (onPlaylist && r.src) { onPlaylist = false; if (live && video.currentTime > 0) r.t = video.currentTime; live = false; arm(); source(); return; }
-            live = false; forget(); el.classList.add('is-broken');
-            if (chrome) chrome.update({ state: '', time: '' });
+            live = false; forget();
+            if (!el.classList.contains('is-broken')) {
+                el.classList.add('is-broken');
+                if (chrome && typeof root.OVFloatUI === 'function') buildChrome();
+            }
             paint();
         });
         const arm = () => video.addEventListener('loadedmetadata', () => {
@@ -206,29 +278,24 @@
             new Promise((resolve) => whenLoaded(miniStyle, resolve)),
         ]).then(() => {
             if (gen !== generation || !el || !video || !frame) return;
-            if (typeof root.OVFloatUI !== 'function' || !root.OVFloat || typeof root.OVFloat.attach !== 'function') return;
-            chrome = root.OVFloatUI(el, {
-                title: titleOf(), state: 'vod', time: clock(video.currentTime),
-                sound: {
-                    muted: video.muted,
-                    onToggle: () => {
-                        if (!video) return;
-                        video.muted = !video.muted; r.muted = video.muted;
-                        if (!video.muted) r.wantSound = false;
-                        paint(); note(r);
-                    },
-                },
-                open: { href: back() }, close: { onClose: () => close() },
-            });
-            const rect = frame.getBoundingClientRect();
-            const phone = root.matchMedia && root.matchMedia('(max-width: 640px)').matches;
-            const widthPx = phone ? Math.min(280, Math.max(180, rect.width - 16)) : 340;
-            const w = Math.min(1, Math.max(0.08, widthPx / Math.max(1, rect.width || widthPx)));
-            float = root.OVFloat.attach(el, {
-                frame: frame, key: KEY + '-place', store: null, aspect: 16 / 9, minPx: 150,
-                defaults: { x: 0, y: 1, w: w, mode: 'dock' },
-                doubleTap: false,
-            });
+            const hasUI = typeof root.OVFloatUI === 'function';
+            const hasFloat = !!(root.OVFloat && typeof root.OVFloat.attach === 'function');
+            if (hasUI) buildChrome(); else buildFallback();
+            if (hasFloat) {
+                const rect = frame.getBoundingClientRect();
+                const phone = root.matchMedia && root.matchMedia('(max-width: 640px)').matches;
+                const widthPx = phone ? Math.min(280, Math.max(180, rect.width - 16)) : 340;
+                const w = Math.min(1, Math.max(0.08, widthPx / Math.max(1, rect.width || widthPx)));
+                float = root.OVFloat.attach(el, {
+                    frame: frame, key: KEY + '-place', store: null, aspect: 16 / 9, minPx: 150,
+                    defaults: { x: 0, y: 1, w: w, mode: 'dock' },
+                    doubleTap: false,
+                });
+            }
+            paint();
+        }).catch(() => {
+            if (gen !== generation || !el || !video) return;
+            buildFallback();
             paint();
         });
         return el;

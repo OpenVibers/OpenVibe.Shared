@@ -6,7 +6,9 @@ const serveCss = require('./helpers/serve-css');
 // pauses; the way back hands the second to the page's own player and draws nothing there; Close stops and forgets;
 // on a phone it is a floating card clear of the bottom bar; a page's own video starting closes it. Then the mounted
 // card matrix at 390/1280 in Paper and Vibe with phone touch and a computer mouse: theme border, 44 px controls,
-// controls shown by touch/mouse, sound and Space play/pause.
+// controls shown by touch/mouse, sound and Space play/pause; paused/playing through drag, keyboard Float and a
+// remembered float; the phone keyboard lift; the 150 px broken card keeping Open; and either helper script failing
+// leaving Close, Open and mute.
 const assert = require('node:assert/strict');
 const { eventually } = require('../browser-harness');   // a check retries until the page is there (5 s ceiling)
 const fs = require('node:fs');
@@ -20,11 +22,16 @@ const root = path.join(__dirname, '..');
 const file = (res, name, type) => { res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes' }); res.end(fs.readFileSync(path.join(root, name))); };
 const sharedFile = (res, name, type) => { res.writeHead(200, { 'content-type': type }); res.end(fs.readFileSync(path.join(require.resolve('openvibe-shared/files'), '..', name))); };
 const page0 = (body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><body style="margin:0;min-height:900px;background:#0b1120;color:#fff">${body}`;
+let failHelper = null;
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/mini.js' || u === '/player.js') return file(res, u.slice(1), 'application/javascript');
-    if (u === '/ov-float.js' || u === '/ov-float-ui.js') return sharedFile(res, u.slice(1), 'application/javascript');
+    if (u === '/ov-float.js' || u === '/ov-float-ui.js') {
+        const which = u === '/ov-float.js' ? 'float' : 'ui';
+        if (failHelper === which || failHelper === 'both') { res.writeHead(500, { 'content-type': 'text/plain' }); res.end('helper failed'); return; }
+        return sharedFile(res, u.slice(1), 'application/javascript');
+    }
     if (u === '/player.css') return file(res, 'player.css', 'text/css');
     if (u === '/clip.webm') return file(res, 'test/fixtures/ov-sync-clock.webm', 'video/webm');
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -131,6 +138,10 @@ const server = http.createServer((req, res) => {
 
         // The same card mounted at 390 and 1280, Paper and Vibe, with phone touch and a computer mouse.
         const rgb = (hex) => { const n = hex.replace('#', ''); return `rgb(${parseInt(n.slice(0, 2), 16)}, ${parseInt(n.slice(2, 4), 16)}, ${parseInt(n.slice(4, 6), 16)})`; };
+        const pressKey = async (page, key, code, vk) => {
+            await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
+            await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
+        };
         for (const width of [390, 1280]) {
             const height = width === 390 ? 844 : 900;
             for (const themeName of ['paper', 'vibe']) {
@@ -188,6 +199,115 @@ const server = http.createServer((req, res) => {
                     await m.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 });
                     await m.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 });
                     assert.ok(await untilM(`document.querySelector('.ovmini video').paused !== ${wasPaused}`), `${width}/${themeName}: Space plays or pauses the card`);
+
+                    // Paused video with sound stays paused through keyboard lift, keyboard Float/dock, drag/dock and a remembered float.
+                    await m.evaluate(`(() => { const v = document.querySelector('.ovmini video'); v.pause(); v.muted = false; document.documentElement.style.setProperty('--ovb-lift', '0px'); return true; })()`);
+                    assert.ok(await untilM(`document.querySelector('.ovmini video').paused && !document.querySelector('.ovmini video').muted`), `${width}/${themeName}: starts paused with sound`);
+                    const low = await m.evaluate(`document.querySelector('.ovmini').getBoundingClientRect().toJSON()`);
+                    await m.evaluate(`document.documentElement.style.setProperty('--ovb-lift', '120px')`);
+                    assert.ok(await untilM(`Math.abs(document.querySelector('.ovmini').getBoundingClientRect().top - (${low.top} - 120)) < 1.5 && document.querySelector('.ovmini').getBoundingClientRect().bottom <= innerHeight - 120 + 1`), `${width}/${themeName}: the phone keyboard lift carries the docked card above the keys`);
+                    await m.evaluate(`document.documentElement.style.setProperty('--ovb-lift', '0px')`);
+                    assert.ok(await untilM(`Math.abs(document.querySelector('.ovmini').getBoundingClientRect().top - ${low.top}) < 1.5`), `${width}/${themeName}: the keyboard lift resets`);
+                    await m.evaluate(`document.querySelector('.ovmini').focus()`);
+                    await pressKey(m, 'f', 'KeyF', 70);
+                    assert.ok(await untilM(`document.querySelector('.ovmini').classList.contains('is-floating') && document.querySelector('.ovmini video').paused && !document.querySelector('.ovmini video').muted`), `${width}/${themeName}: keyboard Float keeps a paused video paused and unmuted`);
+                    await m.evaluate(`document.querySelector('.ovmini').focus()`);
+                    await pressKey(m, 'f', 'KeyF', 70);
+                    assert.ok(await untilM(`!document.querySelector('.ovmini').classList.contains('is-floating') && document.querySelector('.ovmini video').paused && !document.querySelector('.ovmini video').muted`), `${width}/${themeName}: keyboard dock keeps paused state`);
+                    const beforeDrag = await m.evaluate(`document.querySelector('.ovmini').getBoundingClientRect().toJSON()`);
+                    const sx = beforeDrag.left + beforeDrag.width / 2, sy = beforeDrag.top + beforeDrag.height / 2;
+                    if (width === 1280) {
+                        await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx, y: sy });
+                        await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: sx, y: sy, button: 'left', buttons: 1, clickCount: 1 });
+                        await m.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx + 28, y: sy + 14, button: 'left', buttons: 1 });
+                        await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: sx + 28, y: sy + 14, button: 'left', buttons: 0, clickCount: 1 });
+                    } else {
+                        await m.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sx, y: sy, id: 3 }] });
+                        await m.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: sx + 24, y: sy + 12, id: 3 }] });
+                        await m.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                    }
+                    assert.ok(await untilM(`!document.querySelector('.ovmini').classList.contains('is-lifted') && document.querySelector('.ovmini video').paused && !document.querySelector('.ovmini video').muted`), `${width}/${themeName}: drag and dock keep a paused video paused and unmuted`);
+                    const afterDrag = await m.evaluate(`document.querySelector('.ovmini').getBoundingClientRect().toJSON()`);
+                    assert.ok(Math.abs(afterDrag.left - beforeDrag.left) > 3 || Math.abs(afterDrag.top - beforeDrag.top) > 3, `${width}/${themeName}: the drag moved the docked card`);
+                    await m.evaluate(`(() => { const v = document.querySelector('.ovmini video'); v.muted = true; return v.play().catch(() => {}); })()`);
+                    assert.ok(await untilM(`!document.querySelector('.ovmini video').paused`), `${width}/${themeName}: plays for the movement check`);
+                    await m.evaluate(`document.querySelector('.ovmini video').muted = false; document.querySelector('.ovmini').focus()`);
+                    await pressKey(m, 'f', 'KeyF', 70);
+                    assert.ok(await untilM(`document.querySelector('.ovmini').classList.contains('is-floating') && !document.querySelector('.ovmini video').paused && !document.querySelector('.ovmini video').muted`), `${width}/${themeName}: keyboard Float keeps a playing video playing`);
+                    await m.evaluate(`document.querySelector('.ovmini').focus()`);
+                    await pressKey(m, 'f', 'KeyF', 70);
+                    assert.ok(await untilM(`!document.querySelector('.ovmini').classList.contains('is-floating') && !document.querySelector('.ovmini video').paused && !document.querySelector('.ovmini video').muted`), `${width}/${themeName}: keyboard dock keeps playing state`);
+                    await m.evaluate(`(() => { localStorage.setItem('ov-mini-place', JSON.stringify({ x: 0.1, y: 0.1, w: 0.3, mode: 'float', at: Date.now() })); OpenVibeMini.close(); return true; })()`);
+                    assert.ok(await untilM(`!document.querySelector('.ovmini')`));
+                    await m.evaluate(`OpenVibeMini.open({ page: '/watch', src: '/clip.webm', title: 'The harbour at night', by: 'Kim', t: 0.4, dur: 4, rate: 1, vol: 0, muted: false, playing: false })`);
+                    assert.ok(await untilM(`!!document.querySelector('.ovmini.ov-float.is-floating .ovfu') && document.querySelector('.ovmini video').readyState >= 1`), `${width}/${themeName}: remembered float opens floating`);
+                    await wait(500);
+                    assert.ok(await untilM(`document.querySelector('.ovmini video').paused && !document.querySelector('.ovmini video').muted`), `${width}/${themeName}: remembered float leaves a paused video paused and unmuted`);
+                    await m.evaluate(`localStorage.removeItem('ov-mini-place'); OpenVibeMini.close(); true`);
+                    assert.ok(await untilM(`!document.querySelector('.ovmini')`));
+
+                    // Broken media on the supported 150 px card still shows Open so the viewer can reach its page.
+                    await m.evaluate(`OpenVibeMini.open({ page: '/watch', src: '/no-such-file.webm', title: 'The harbour at night', by: 'Kim', t: 3, playing: true })`);
+                    assert.ok(await untilM(`!!document.querySelector('.ovmini.is-broken .ovfu')`), `${width}/${themeName}: broken media is said`);
+                    assert.equal(await m.evaluate(`document.querySelector('.ovfu-title').textContent`), 'Open its page to keep watching');
+                    await m.evaluate(`document.querySelector('.ovmini').focus()`);
+                    let tinyWidth = 0;
+                    for (let i = 0; i < 16; i++) {
+                        await pressKey(m, '-', 'Minus', 189);
+                        await wait(40);
+                        tinyWidth = await m.evaluate(`document.querySelector('.ovmini') ? document.querySelector('.ovmini').getBoundingClientRect().width : 0`);
+                        if (tinyWidth <= 155) break;
+                    }
+                    assert.ok(tinyWidth >= 149 && tinyWidth <= 155, `${width}/${themeName}: card reaches the supported ~150 px size (width ${tinyWidth})`);
+                    await wait(250);
+                    const tiny = await m.evaluate(`(() => { const e = document.querySelector('.ovmini'), r = e.getBoundingClientRect(); const info = (sel) => { const b = e.querySelector(sel); if (!b) return null; const br = b.getBoundingClientRect(); return { w: Math.round(br.width), h: Math.round(br.height), display: getComputedStyle(b).display, dropped: b.classList.contains('is-dropped'), inside: br.left >= r.left - 1 && br.right <= r.right + 1 && br.top >= r.top - 1 && br.bottom <= r.bottom + 1, label: b.getAttribute('aria-label') }; }; return { w: Math.round(r.width), open: info('[data-ovfu="open"]'), close: info('[data-ovfu="close"]'), sound: info('[data-ovfu="sound"]') }; })()`);
+                    assert.ok(tiny.open && tiny.open.w === 44 && tiny.open.h === 44 && tiny.open.display !== 'none' && !tiny.open.dropped && tiny.open.inside && tiny.open.label === 'Open the full page', `${width}/${themeName}: the 150 px broken card keeps Open (${JSON.stringify(tiny)})`);
+                    assert.ok(tiny.close && tiny.close.w === 44 && tiny.close.h === 44 && tiny.close.display !== 'none' && tiny.close.inside, `${width}/${themeName}: the 150 px broken card keeps Close`);
+                    assert.equal(tiny.sound, null, `${width}/${themeName}: the broken card drops the dead sound action`);
+                    await m.evaluate(`document.querySelector('.ovmini [data-ovfu="open"]').click()`);
+                    assert.ok(await untilM(`location.pathname === '/watch' && !!document.getElementById('v')`), `${width}/${themeName}: Open reaches the video page`);
+
+                    // Either helper script failing still leaves Close, Open and mute (swap the failing helper across the matrix).
+                    const which = (width === 390) === (themeName === 'paper') ? 'ui' : 'float';
+                    failHelper = which;
+                    const fCtx = await browser.newContext();
+                    const fp = await h.openPage(browser, fCtx, { width, height });
+                    const untilF = async (expr) => { const end = Date.now() + 6000; while (Date.now() < end) { let v = false; try { v = await fp.evaluate(expr); } catch { v = false; } if (v) return v; await wait(60); } return false; };
+                    try {
+                        await fp.goto(`${base}/`, { maxMs: 6000 });
+                        await fp.evaluate(`(() => { document.documentElement.setAttribute('data-theme', ${JSON.stringify(theme.id)}); document.documentElement.setAttribute('data-theme-mode', ${JSON.stringify(theme.mode)}); const vars = ${JSON.stringify(theme.variables)}; for (const k of Object.keys(vars)) document.documentElement.style.setProperty(k, vars[k]); })()`);
+                        await fp.evaluate(`OpenVibeMini.open({ page: '/watch', src: '/clip.webm', title: 'The harbour at night', by: 'Kim', t: 0.4, dur: 4, rate: 1, vol: 0, muted: true, playing: true })`);
+                        if (which === 'ui') {
+                            assert.ok(await untilF(`!!document.querySelector('.ovmini .ovmini-fallback') && !document.querySelector('.ovfu')`), `${width}/${themeName}: UI helper failure shows fallback controls`);
+                            assert.ok(await untilF(`!!OpenVibeMini.record() && !document.querySelector('.ovmini video').paused`), `${width}/${themeName}: playing card with fallback records state`);
+                            const fb = await fp.evaluate(`(() => { const e = document.querySelector('.ovmini'), r = e.getBoundingClientRect(); const out = {}; for (const k of ['sound', 'open', 'close']) { const b = e.querySelector('[data-ov-mini-fallback="' + k + '"]'); const br = b && b.getBoundingClientRect(); out[k] = b ? [Math.round(br.width), Math.round(br.height), getComputedStyle(b).display !== 'none', br.left >= r.left - 1 && br.right <= r.right + 1 && br.top >= r.top - 1 && br.bottom <= r.bottom + 1, b.getAttribute('aria-label')] : null; } return out; })()`);
+                            for (const k of ['sound', 'open', 'close']) assert.deepEqual(fb[k] && fb[k].slice(0, 4), [44, 44, true, true], `${width}/${themeName}: fallback ${k} is a whole button (${JSON.stringify(fb)})`);
+                            await fp.evaluate(`document.querySelector('.ovmini [data-ov-mini-fallback="sound"]').click()`);
+                            assert.ok(await untilF(`!document.querySelector('.ovmini video').muted`), `${width}/${themeName}: fallback mute works`);
+                            if (width === 390 && themeName === 'paper') {
+                                await fp.evaluate(`document.querySelector('.ovmini [data-ov-mini-fallback="close"]').click()`);
+                                assert.ok(await untilF(`!document.querySelector('.ovmini') && OpenVibeMini.record() === null`), `${width}/${themeName}: fallback Close works`);
+                            } else {
+                                await fp.evaluate(`document.querySelector('.ovmini [data-ov-mini-fallback="open"]').click()`);
+                                assert.ok(await untilF(`location.pathname === '/watch' && !!document.getElementById('v')`), `${width}/${themeName}: fallback Open reaches the page`);
+                            }
+                        } else {
+                            assert.ok(await untilF(`!!document.querySelector('.ovmini .ovfu') && !document.querySelector('.ovmini.ov-float')`), `${width}/${themeName}: Float helper failure still shows the shared chrome`);
+                            assert.ok(await untilF(`!!OpenVibeMini.record() && !document.querySelector('.ovmini video').paused`), `${width}/${themeName}: playing card with chrome records state`);
+                            const ch = await fp.evaluate(`(() => { const e = document.querySelector('.ovmini'), r = e.getBoundingClientRect(); const out = {}; for (const k of ['sound', 'open', 'close']) { const b = e.querySelector('[data-ovfu="' + k + '"]'); const br = b && b.getBoundingClientRect(); out[k] = b ? [Math.round(br.width), Math.round(br.height), getComputedStyle(b).display !== 'none', br.left >= r.left - 1 && br.right <= r.right + 1 && br.top >= r.top - 1 && br.bottom <= r.bottom + 1] : null; } return out; })()`);
+                            for (const k of ['sound', 'open', 'close']) assert.deepEqual(ch[k], [44, 44, true, true], `${width}/${themeName}: chrome ${k} present without Float (${JSON.stringify(ch)})`);
+                            await fp.evaluate(`document.querySelector('.ovmini [data-ovfu="sound"]').click()`);
+                            assert.ok(await untilF(`!document.querySelector('.ovmini video').muted`), `${width}/${themeName}: chrome mute works without Float`);
+                            if (width === 1280 && themeName === 'paper') {
+                                await fp.evaluate(`document.querySelector('.ovmini [data-ovfu="close"]').click()`);
+                                assert.ok(await untilF(`!document.querySelector('.ovmini') && OpenVibeMini.record() === null`), `${width}/${themeName}: chrome Close works without Float`);
+                            } else {
+                                await fp.evaluate(`document.querySelector('.ovmini [data-ovfu="open"]').click()`);
+                                assert.ok(await untilF(`location.pathname === '/watch' && !!document.getElementById('v')`), `${width}/${themeName}: chrome Open reaches the page without Float`);
+                            }
+                        }
+                    } finally { await fp.close(); await fCtx.dispose(); failHelper = null; }
+
                     await m.evaluate(`OpenVibeMini.close()`);
                     assert.ok(await untilM(`!document.querySelector('.ovmini')`));
                 } finally { await m.close(); await mCtx.dispose(); }
