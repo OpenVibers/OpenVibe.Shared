@@ -50,7 +50,8 @@ assert.ok(!JSON.stringify(clean).includes('evil.example'));
 
 // ── the strip: the old facts, then who is online, then the counts and the site's own items ──
 const html = f.onlineHTML(clean);
-assert.ok(html.includes('<a class="ovf-tile is-live" href="https://openvibe.live/"><span class="ovf-dot" aria-hidden="true"></span><b>2</b><span>live now</span><small>41 watching</small></a>'), 'live is one small tile, with its dot and its way in');
+// L8 (#927): "2 Live", then the eye and the count; "watching" is read out, not shown.
+assert.match(html, /<a class="ovf-tile is-live" href="https:\/\/openvibe\.live\/"><span class="ovf-dot" aria-hidden="true"><\/span><b>2<\/b><span>Live<\/span><small class="ovf-pulse-watch" title="41 watching"><svg[^>]*aria-hidden="true"[\s\S]*?<\/svg>41<span class="ovf-sr"> watching<\/span><\/small><\/a>/, 'live is one small tile, with its dot and its way in');
 assert.ok(html.indexOf('ovf-who') < html.indexOf('is-live'), 'who is online comes first; live is among the tiles');
 assert.ok(html.includes('<b>56</b><span>sites, one account</span>') && html.includes('<b>81k</b><span>page views this week</span>'), 'the old facts are kept, as tiles');
 assert.ok(html.includes('href="https://openvibe.network/sites"') && html.includes('href="https://openvibe.report/stats"'), 'the counts open the sites list and every site\'s numbers (4.249.0)');
@@ -69,7 +70,7 @@ assert.ok(html.includes('data-icon=') === false, 'the glyph is drawn, not left f
 assert.ok(!html.includes('http://'), 'no insecure link reaches the page');
 
 // Nobody live: nothing at all about live (the owner: show it only while someone is). Nobody online: no disclosure.
-assert.ok(!f.onlineHTML(f.cleanOnline({ ...read, live: { channels: 0, watching: 0, first: [] } })).includes('live now'), 'nobody live: no live line');
+assert.ok(!f.onlineHTML(f.cleanOnline({ ...read, live: { channels: 0, watching: 0, first: [] } })).includes('is-live'), 'nobody live: no live line');
 // 12-11 (the owner: "add the number of anonymous users online … when you click it, you show a list of all of them"):
 // the head says how many guests, and what a press opens lists them by number, with where they are; nothing else.
 {
