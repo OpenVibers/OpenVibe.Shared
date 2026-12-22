@@ -57,6 +57,8 @@ function v2Wallet() {
 function fixture({ changes = false, changeNet = 5, v2 = false } = {}) {
     const calls = [], owned = new Set([definitions[1].id]);
     let slots = {}, base, readCursor = null;
+    const windowRequests = [];
+    let holdWindow = false;
     const server = http.createServer(async (req, res) => {
         const url = new URL(req.url, 'http://localhost');
         // The sheet asks Network's relay (/api/frame/wallet/…); the fixture answers as Billing and Inventory would.
@@ -91,10 +93,12 @@ function fixture({ changes = false, changeNet = 5, v2 = false } = {}) {
         const name = pathname.slice(1);
         if (/^[a-z0-9-]+\.(js|css|woff2)$/.test(name) && fs.existsSync(path.join(root, name))) {
             res.writeHead(200, { 'Content-Type': name.endsWith('.css') ? 'text/css' : name.endsWith('.woff2') ? 'font/woff2' : 'application/javascript' });
-            return res.end(fs.readFileSync(path.join(root, name)));
+            const send = () => res.end(fs.readFileSync(path.join(root, name)));
+            if (name === 'ov-window.js' && holdWindow) { windowRequests.push(send); return; }
+            return send();
         }
         res.writeHead(204); res.end();
     });
-    return { calls, wallet, server, start: async () => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${server.address().port}`; return base; }, close: () => new Promise((r) => server.close(r)) };
+    return { calls, wallet, server, windowRequests, holdWindow() { holdWindow = true; }, releaseWindow() { holdWindow = false; for (const send of windowRequests.splice(0)) send(); }, start: async () => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${server.address().port}`; return base; }, close: () => new Promise((r) => server.close(r)) };
 }
 module.exports = { avatarUrl, fixture, openWalletPage };
