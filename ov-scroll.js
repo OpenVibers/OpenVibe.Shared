@@ -114,6 +114,7 @@
             el.appendChild(endBtn);
         }
         let idle = 0, thumbH = 0, wasStart = null, wasEnd = null;
+        let rafId = 0;
         const place = () => {
             const h = el.clientHeight, sh = el.scrollHeight, max = sh - h;
             el.classList.toggle('ovs-fits', max <= 2);
@@ -160,14 +161,15 @@
         if (typeof MutationObserver === 'function') {
             mo = new MutationObserver(() => {
                 if (rail && rail.parentNode !== el) el.insertBefore(rail, el.firstChild);
-                if (endBtn && endBtn.parentNode !== el) el.appendChild(endBtn);
-                // Defer placement so layout settles after clear/replace before updating Jump availability.
-                if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { try { place(); } catch { /* */ } });
-                else setTimeout(() => { try { place(); } catch { /* */ } }, 0);
+                // Keep Jump at the very end after appends so it cannot scroll out of view.
+                if (endBtn && endBtn.parentNode === el && el.lastChild !== endBtn) el.appendChild(endBtn);
+                else if (endBtn && endBtn.parentNode !== el) el.appendChild(endBtn);
+                if (rafId) cancelAnimationFrame(rafId);
+                rafId = (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : ((fn) => setTimeout(fn, 0)))((() => { rafId = 0; try { place(); } catch { /* */ } }));
             });
             mo.observe(el, { childList: true });
         }
-        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { el.removeEventListener('scroll', moving); clearTimeout(idle); if (mo) mo.disconnect(); } };
+        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { cancelAnimationFrame(rafId); } catch { /* */ } rafId = 0; } if (mo) mo.disconnect(); } };
     }
 
     function attach(el, options) {
