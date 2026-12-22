@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.486.0 — 2026-12-21
+
+- Require both themes and a rendered replay icon in menu tests (#982)
+
+## 4.485.0 — 2026-12-21
+
+- Verify menu and feed fit across viewport widths and themes (#979)
+
 ## 4.484.0 — 2026-12-21
 
 - Shared: Action Center counts are their lists' lengths (AL12) (#964)
