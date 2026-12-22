@@ -33,7 +33,6 @@ const chatLinks = [
 const destinationPages = new Map([
     ['/start', 'Get started locally'], ['/messages', 'Messages'], ['/settings', 'Settings'], ['/references', 'References'],
 ]);
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function html(mode, gated, chat, longLabel) {
     const codesLinks = longLabel ? links : links.map((link) => link.href === '/references' ? { ...link, label: 'References' } : link);
@@ -73,7 +72,7 @@ window.startFixtureNavbar = () => OpenVibeNavbar.init({
     notifications: false, wallet: false, messages: false, networkLinks: false, appBar: true,
     auth: 'external', speculate: false
 });
-${gated ? '' : `document.addEventListener('DOMContentLoaded', () => setTimeout(window.startFixtureNavbar, ${mode === 'film' ? 450 : 700}));`}
+${gated ? '' : `document.addEventListener('DOMContentLoaded', ${mode === 'film' ? '() => setTimeout(window.startFixtureNavbar, 450)' : 'window.startFixtureNavbar'});`}
 </script></body></html>`;
 }
 
@@ -116,13 +115,15 @@ function serverForFixture(delay) {
         requests.push({ file, search: u.search });
         const page = new URL(req.headers.referer || 'http://localhost');
         const gate = page.searchParams.get('gate');
-        const pause = held.get(gate);
-        const pauseNavbar = file === 'navbar.js' && held.get('navbar:' + gate);
-        if (cssNames.includes(file)) setTimeout(() => Promise.resolve(pause).then(send), delay);
-        else if (pauseNavbar) pauseNavbar.then(send);
+        const style = cssNames.includes(file);
+        const pause = held.get(file + ':' + gate) || (style && held.get(gate));
+        // Only the cold first-paint measurement and the film fixture simulate a slow connection.
+        // Focus and fallback cases release the exact resource they are exercising.
+        if (style && (page.searchParams.has('cold') || pathname === '/film')) {
+            setTimeout(() => Promise.resolve(pause).then(send), delay);
+        } else if (pause) pause.then(send);
         else send();
     });
-    // Keep the three-second network floor even on a busy host. The test releases responses after probing the server bar.
     const hold = (id) => {
         let release;
         held.set(id, new Promise((resolve) => { release = resolve; }));
@@ -164,13 +165,7 @@ const dimensions = `(() => {
 })()`;
 
 async function until(page, expression) {
-    const deadline = Date.now() + 12000;
-    while (Date.now() < deadline) {
-        const result = await page.evaluate(expression).catch(() => null);
-        if (result) return result;
-        await sleep(25);
-    }
-    throw new Error(`Timed out waiting for ${expression}`);
+    await h.eventually(async () => assert.ok(await page.evaluate(expression), expression), { timeout: 12000, every: 25 });
 }
 
 async function startNavbar(page) {
@@ -198,7 +193,7 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
     try {
         await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}${chat ? '&chat=1' : '&long=1'}${gate ? '&gate=' + gate : ''}` });
         if (gate) await startNavbar(page);
-        await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete" && performance.now() >= 1200');
+        await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete" && !!document.querySelector("[data-ov-server-nav]")');
         await page.evaluate(`(() => {
             for (const [name, value] of Object.entries(${JSON.stringify(variables)})) {
                 document.documentElement.style.setProperty(name, value);
@@ -271,7 +266,14 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
                     await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
                 }
                 await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-                await sleep(350);
+                // Let momentum and scroll snapping finish before deciding whether another swipe is needed.
+                let previous;
+                await h.eventually(async () => {
+                    const remaining = await distance();
+                    const stopped = remaining === previous;
+                    previous = remaining;
+                    assert.ok(remaining < 2 || stopped, label + ': scroll is still moving');
+                });
                 assert.equal(await page.evaluate('location.pathname'), '/' + mode, label + ': swiping does not open the focused link');
                 if (await distance() < 2) break;
             }
@@ -331,7 +333,7 @@ async function run() {
                 const releaseStyles = hold(id);
                 const page = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
                 const firstRequest = requests.length;
-                await page.send('Page.navigate', { url: `${base}/?ov-try=${theme}&gate=${id}` });
+                await page.send('Page.navigate', { url: `${base}/?cold=1&ov-try=${theme}&gate=${id}` });
                 await until(page, 'document.querySelector("#brand svg") && document.querySelector("#hero-mark svg")');
                 await until(page, 'performance.now() >= 300');
                 const before = await page.evaluate(dimensions);
@@ -406,26 +408,29 @@ async function run() {
                 // SSR link, and desktop must not take focus from content.
                 const otherId = id + '-other-focus';
                 const releaseOther = hold(otherId);
-                const releaseNavbar = hold('navbar:' + otherId);
+                const releaseScript = hold('navbar.js:' + otherId);
+                const releaseNavbarCss = hold('navbar.css:' + otherId);
                 const other = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
                 try {
                     await other.send('Page.navigate', { url: base + '/?ov-try=' + theme + '&gate=' + otherId });
                     await until(other, 'document.querySelector("[data-ov-server-nav]") && window.startFixtureNavbar');
                     assert.equal(await other.evaluate('typeof window.OpenVibeNavbar'), 'undefined',
                         label + ': the parser has installed the inline launcher while the deferred navbar script is held');
-                    releaseNavbar();
+                    releaseScript();
                     await startNavbar(other);
                     await until(other, 'document.querySelector("#openvibe-navbar-styles")');
                     assert.equal(await other.evaluate('!!document.querySelector("[data-ov-server-nav]") && !document.querySelector("#openvibe-navbar-styles").sheet'), true);
                     const focus = width === 390 ? 'document.querySelector("[data-ov-nav-link][href=\\"/start\\"]")'
                         : 'document.querySelector("main")';
                     await other.evaluate('(() => { const e = ' + focus + '; e.tabIndex = 0; e.focus(); return true; })()');
-                    releaseOther();
+                    releaseNavbarCss();
                     await until(other, '!document.querySelector("[data-ov-server-nav]") && document.querySelector("#openvibe-navbar-styles").sheet');
+                    assert.equal(await other.evaluate('Boolean(document.querySelector("#ov-mark-css").sheet || document.querySelector("#ov-glyphs-css").sheet)'), false,
+                        label + ': navbar CSS alone completes the handoff');
                     const focused = await other.evaluate('({ id: document.activeElement.id, href: document.activeElement.getAttribute("href") })');
                     assert.ok(width === 390 ? focused.href === '/start' || focused.id === 'openvibe-burger' : focused.id === 'main',
                         label + ': cold handoff on the other focus target');
-                } finally { releaseNavbar(); releaseOther(); await other.close(); }
+                } finally { releaseScript(); releaseNavbarCss(); releaseOther(); await other.close(); }
             }
         }
 

@@ -49,7 +49,7 @@ function documentFixture() {
         closest(selector) { return this.matches(selector) ? this : this.parent?.closest(selector); }
         matches(selector) {
             if (selector === 'button[data-act]') return this.tag === 'button' && !!this.dataset.act;
-            if (selector === 'button[data-act="wipe"]') return this.tag === 'button' && this.dataset.act === 'wipe';
+            if (selector.startsWith('button[data-act="')) return selector === `button[data-act="${this.dataset.act}"]` && this.tag === 'button';
             if (selector.startsWith('.')) return this.classList.contains(selector.slice(1));
             return selector === this.tag;
         }
@@ -75,7 +75,7 @@ function documentFixture() {
 function harness({ enable = true, direct = true, storage = fakeStorage(), ownerId = owner(1) } = {}) {
     const document = documentFixture(), box = document.createElement('div');
     document.body.append(box);
-    let view = active(), response, mount, sends = 0, now = 1000, serial = 0;
+    let view = active(), response, readResponse, mount, sends = 0, now = 1000, serial = 0;
     const timers = new Map(), paths = [];
     const time = class extends Date { static now() { return now; } };
     const reply = (status, value) => ({ ok: status < 400, status, json: async () => value });
@@ -88,13 +88,14 @@ function harness({ enable = true, direct = true, storage = fakeStorage(), ownerI
             paths.push(target.pathname);
             assert.equal(options.headers.authorization, 'Bearer inert-fixture');
             if (options.method === 'POST') {
+                if (!target.pathname.endsWith('/wipe')) return response;
                 assert.equal(target.pathname, (direct ? '/api/v1/me' : '/api/frame') + '/agent-view/wipe');
                 assert.equal(JSON.parse(options.body).stream_id, view.id);
                 assert.equal(options.redirect, 'error');
                 sends++;
                 return await response;
             }
-            return reply(200, { agent: view });
+            return readResponse || reply(200, { agent: view });
         },
     };
     vm.runInNewContext(enable ? source.replace(HELD, 'const WIPE_ENABLED = true;') : source, context);
@@ -103,15 +104,27 @@ function harness({ enable = true, direct = true, storage = fakeStorage(), ownerI
             ...(direct ? { base: 'https://fixture.invalid' } : { frameBase: '/api/frame' }), wipeConfirmMs: 1000, wipeStallMs: 100 });
         await tick();
     };
-    const button = () => box.querySelector('button[data-act="wipe"]');
+    const button = (action = 'wipe') => box.querySelector(`button[data-act="${action}"]`);
     const status = () => box.querySelector('.ovda-wipe-status').textContent;
     return { open, close: () => mount.destroy(), button, status, paths, sends: () => sends,
-        async press() {
-            const b = button(); assert.ok(b); b.focus();
+        meta: () => box.querySelector('.ovda-meta').textContent,
+        async press(action) {
+            const b = button(action); assert.ok(b); b.focus();
             box.querySelector('.ovda-acts').events.get('click')({ target: b });
             await tick();
         },
         async show(data) { view = data; await mount.refresh(); await tick(); },
+        async pollLater() {
+            let release;
+            readResponse = new Promise((resolve) => { release = resolve; });
+            const polled = mount.refresh();
+            await tick();
+            return async (snapshot) => {
+                release(reply(200, { agent: snapshot }));
+                await polled;
+                readResponse = null;
+            };
+        },
         async advance(ms) {
             now += ms;
             for (const [n, t] of [...timers]) if (timers.has(n) && now >= t.at) { timers.delete(n); t.fn(); }
@@ -121,7 +134,54 @@ function harness({ enable = true, direct = true, storage = fakeStorage(), ownerI
     };
 }
 
+async function controlOrdering() {
+    const actions = [
+        ['pause', { paused: true }, 'Resume', 'Paused'],
+        ['mute', { voice_muted: true }, 'Unmute', 'Live'],
+        ['curtain', { curtain: { up: true } }, null, 'Private screen'],
+        ['end', { state: 'ended' }, null, 'Ended'],
+    ];
+    const failures = [];
+    for (const direct of [true, false]) for (const [action, change, label, status] of actions) {
+        for (const readStartedFirst of [false, true]) for (const readFinishedFirst of [true, false]) {
+            const a = harness({ direct, enable: false });
+            await a.open();
+            const acknowledge = await a.respondLater();
+            let poll;
+            if (readStartedFirst) poll = await a.pollLater();
+            await a.press(action);
+            if (!readStartedFirst) poll = await a.pollLater();
+            const base = direct ? '/api/v1/me/agent-view' : '/api/frame/agent-view';
+            assert.deepEqual(a.paths.slice(1).sort(), [base, base + '/' + action]);
+            if (readFinishedFirst) await poll(active());
+            acknowledge({ agent: { ...active(), ...change } });
+            await tick();
+            if (!readFinishedFirst) await poll(active());
+            if ((a.button(action)?.textContent ?? null) !== label || !a.meta().includes(status)) {
+                failures.push(`${direct ? 'direct' : 'Frame'} ${action}, poll started ${readStartedFirst ? 'first' : 'second'} and finished ${readFinishedFirst ? 'first' : 'second'}`);
+            }
+            await a.show(active(B));
+            assert.ok(a.button(action), 'a later poll can show a new active stream');
+            a.close();
+        }
+    }
+    assert.deepEqual(failures, [], 'a stale poll cannot discard or roll back a confirmed control');
+    for (const next of [active(B), null]) {
+        const a = harness({ enable: false });
+        await a.open();
+        const acknowledge = await a.respondLater();
+        await a.press('pause');
+        await a.show(next);
+        acknowledge({ agent: { ...active(), paused: true } });
+        await tick();
+        assert.equal(a.button('pause')?.textContent, next ? 'Pause' : undefined,
+            'a late acknowledgment cannot restore a stream that the view has left');
+        a.close();
+    }
+}
+
 (async () => {
+    await controlOrdering();
     const release = harness({ enable: false });
     await release.open(); await release.show({ ...done(receipt), wipe_supported: true });
     assert.equal(release.button(), null, 'release build cannot show Wipe');

@@ -130,8 +130,8 @@
         const frameBase = String(o.frameBase || 'https://openvibe.network/api/frame').replace(/\/+$/, '');
         const endpoint = (path) => (direct ? direct + path : frameBase + path.replace(/^\/api\/v1\/me\/agent-view/, '/agent-view'));
         let gone = false, timer = 0, busy = false, agent = null, frameUrl = null, lastFrame = '';
-        // All reads and other controls share one ordered view. A Wipe POST is a receipt, not a view.
-        let viewSent = 0, viewApplied = 0, viewRead = null;
+        // One poll at a time. A control acknowledgment fences off reads already in flight.
+        let controlSent = 0, controlApplied = 0, viewRead = null;
         const wipes = WIPE_ENABLED ? wipeBook(o.meSubject) : null;
         const attempt = () => wipes?.get(streamId(agent));
         const canWipe = () => !!wipes && WIPE_STREAM.test(streamId(agent)) && agent.state === 'live' && agent.mode === 'chatplays';
@@ -335,9 +335,8 @@
             }
         }
 
-        function updateView(doc, turn) {
-            if (gone || turn <= viewApplied || !doc || !Object.prototype.hasOwnProperty.call(doc, 'agent')) return;
-            viewApplied = turn;
+        function updateView(doc) {
+            if (gone || !doc || !Object.prototype.hasOwnProperty.call(doc, 'agent')) return;
             agent = doc.agent && typeof doc.agent === 'object' ? doc.agent : null;
             reconcileWipe();
             syncWipe();
@@ -371,14 +370,15 @@
             if (typeof o.active === 'function' && !o.active()) { schedule(); return; }
             busy = true;
             clearTimeout(timer);
-            const turn = ++viewSent;
+            const beforeRead = controlApplied;
             const read = viewRead = new AbortController();
             const budget = setTimeout(() => read.abort(), 8000);
             try {
-                updateView(await api('/api/v1/me/agent-view', { signal: read.signal }), turn);
+                const doc = await api('/api/v1/me/agent-view', { signal: read.signal });
+                if (beforeRead === controlApplied) updateView(doc);
             } catch {
                 // A temporary read failure is not a change of stream or proof that the reset failed.
-                if (!attempt()) updateView({ agent: null }, turn);
+                if (beforeRead === controlApplied && !attempt()) updateView({ agent: null });
             } finally {
                 clearTimeout(budget);
                 viewRead = null;
@@ -397,12 +397,14 @@
         async function control(what, btn, body = {}) {
             if (!btn || btn.disabled) return;
             btn.disabled = true;
-            const turn = ++viewSent;
+            const turn = ++controlSent;
+            const stream = streamId(agent);
             try {
                 const doc = await api(`/api/v1/me/agent-view/${what}`, { method: 'POST', json: true, body });
-                if (gone || turn <= viewApplied) return;
+                if (gone || turn <= controlApplied || streamId(agent) !== stream) return;
+                controlApplied = turn;
                 if (what === 'end') frameUrl = '';
-                if (doc && doc.agent) updateView(doc, turn);
+                if (doc && doc.agent) updateView(doc);
                 else paint();
             } catch (e) {
                 btn.disabled = false;
@@ -426,7 +428,7 @@
                     || stream !== streamId(agent) || (prior && prior.state !== 'refused')) return;
             const confirmMs = Number(o.wipeConfirmMs) > 0 ? Number(o.wipeConfirmMs) : 20000;
             const stallMs = Number(o.wipeStallMs) > 0 ? Number(o.wipeStallMs) : 6000;
-            viewApplied = ++viewSent; // A GET or control already in flight isn't the outcome of this request.
+            controlApplied = ++controlSent; // A GET or control already in flight isn't the outcome of this request.
             const now = Date.now();
             const a = { stream, state: 'sending', receipt: null, deadline: now + confirmMs, stallAt: now + stallMs };
             if (!wipes.save(a)) {
