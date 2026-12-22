@@ -3,6 +3,9 @@
 // tab kept, but only this opening's own answer may offer anything for sale. A checkout opened from the kept copy is drawn
 // again when the fresh answer says closed, does not say, fails or says open; the balances stay. A closed checkout says
 // so at once, before ov-payments-note.js arrives (slow) and where it never does (missing), and that file takes no focus.
+// (3) focus-on-fresh-redraw: focus on a card's control (Add Vibes, How to earn, What are Vibes?) when the fresh answer, or
+// the store after it, draws the cards again goes to the same control in the new cards, or to the Wallet heading when that
+// control is disabled now (adding paused); focus outside the cards (the window's Close) is left alone.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -17,6 +20,14 @@ const UNSURE = 'We can\u2019t check payments right now';
 const CONTROLS = `document.querySelectorAll('.ov-wallet-checkout :is(input, select, [type=submit], .ov-wallet-pack)').length`;
 const TITLE = `(document.querySelector('.ov-wallet-checkout :is(.ov-paynote-title, h3)') || {}).textContent`;
 const addVibes = `[...document.querySelectorAll('.ov-wallet-balance.is-vibes button')].find((b) => b.textContent === 'Add Vibes')`;
+const STORE = '/api/v1/store';
+const CONTROL = {
+    add: addVibes,
+    earn: `document.querySelector('.ov-wallet-balance.is-coins a.ov-wallet-button')`,
+    facts: `document.querySelector('.ov-wallet-balance.is-vibes .ov-wallet-facts summary')`,
+    // The open window's Close: a closed one stays in the page, empty, while it goes out (is-out).
+    close: `document.querySelector('.ovw:not(.is-out) .ovw-x, dialog.ov-wallet[open] .ov-wallet-close')`,
+};
 (async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-wallet-payments-'));
     const browser = await h.launch({ tmpDir });
@@ -94,7 +105,53 @@ const addVibes = `[...document.querySelectorAll('.ov-wallet-balance.is-vibes but
             assert.deepStrictEqual(await p.evaluate(`[document.querySelectorAll('.ov-wallet-checkout').length, document.activeElement.textContent]`), [0, 'Add Vibes'], `${mode}: Got it returns to Add Vibes`);
             await f.close();
         }
-        console.log('wallet-payments-fresh-chrome: a kept checkout follows the fresh answer (closed, unknown, failure, open) with the balance kept; the words at once, no focus taken');
+        // (3) focus-on-fresh-redraw. fresh: the kept cards had focus when this opening's answer drew them again; later: the
+        // fresh cards had it when the store's answer did.
+        const answer = {
+            closed: (f) => { f.freeze(false); f.setPayments({ open: false, ...words }); },
+            unknown: (f) => { f.freeze(false); f.setPayments({}); },
+            open: (f) => { f.freeze(false); f.setPayments(null); },
+            frozen: (f) => { f.freeze(true); f.setPayments(null); },
+        };
+        const rounds = {
+            390: [['fresh', 'closed', 'add'], ['fresh', 'unknown', 'facts'], ['later', 'open', 'earn'], ['later', 'closed', 'add'], ['fresh', 'open', 'close']],
+            1280: [['fresh', 'open', 'earn'], ['later', 'closed', 'facts'], ['later', 'unknown', 'add'], ['fresh', 'frozen', 'add']],
+        };
+        for (const [width, list] of Object.entries(rounds)) {
+            const f = fixture({ v2: true });
+            const p = await page(await f.start(), Number(width));
+            await openFresh(p);
+            for (const [when, said, control] of list) {
+                const name = `focus-on-fresh-redraw ${width} ${when} ${said} ${control}`;
+                await p.evaluate(`OpenVibeWallet.close(); true`);
+                answer[said](f); f.hold(WALLET); if (when === 'later') f.hold(STORE);
+                await p.evaluate(`OpenVibeNavbar.openWallet(); true`);
+                await eventually(async () => assert.ok(await p.evaluate(`!!(${addVibes}) && !document.querySelector('.ov-wallet-item')`), `${name}: the kept sheet`), { timeout: 15000 });
+                if (when === 'later') {
+                    await p.evaluate(`window._kept = ${addVibes}; true`);
+                    f.release(WALLET);
+                    await eventually(async () => assert.ok(await p.evaluate(`!window._kept.isConnected && !!(${addVibes})`), `${name}: the fresh cards`), { timeout: 15000 });
+                }
+                // The fold is open when its summary has focus, so the redraw must keep it open too.
+                await p.evaluate(`(() => { const c = ${CONTROL[control]}; if (c.tagName === 'SUMMARY') c.parentElement.open = true; c.focus(); window._was = document.activeElement; return true; })()`);
+                assert.ok(await p.evaluate(`document.activeElement === ${CONTROL[control]}`), `${name}: focus on it`);
+                f.release(when === 'later' ? STORE : WALLET);
+                await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-item')`), `${name}: the store drawn`), { timeout: 15000 });
+                if (control === 'close') {
+                    assert.strictEqual(await p.evaluate(`document.activeElement === window._was`), true, `${name}: focus outside the cards stays`);
+                } else if (said === 'frozen') {
+                    assert.strictEqual(await p.evaluate(`(${addVibes}).disabled`), true, `${name}: adding is paused`);
+                    assert.strictEqual(await p.evaluate(`document.activeElement === document.getElementById('ov-wallet-title')`), true, `${name}: the Wallet heading has focus`);
+                } else {
+                    assert.strictEqual(await p.evaluate(`window._was.isConnected`), false, `${name}: the cards were drawn again`);
+                    assert.strictEqual(await p.evaluate(`document.activeElement === ${CONTROL[control]}`), true, `${name}: focus on the same control in the new cards`);
+                    if (control === 'facts') assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet-facts').open`), true, `${name}: its fold still open`);
+                }
+                assert.ok(await p.evaluate(`document.documentElement.scrollWidth - innerWidth`) <= 0, `${name}: nothing sideways`);
+            }
+            await f.close();
+        }
+        console.log('wallet-payments-fresh-chrome: a kept checkout follows the fresh answer (closed, unknown, failure, open) with the balance kept; the words at once, no focus taken; focus kept through a redraw (focus-on-fresh-redraw)');
     } finally {
         await browser.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });

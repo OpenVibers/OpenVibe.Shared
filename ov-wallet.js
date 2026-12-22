@@ -144,7 +144,7 @@
         const dialog = W ? el('div', 'ov-wallet ov-wallet-in') : el('dialog', 'ov-wallet');
         dialog.setAttribute('aria-labelledby', 'ov-wallet-title');
         const header = el('header', 'ov-wallet-head'), heading = el('div', 'ov-wallet-name');
-        const title = el('h2', '', 'Wallet'); title.id = 'ov-wallet-title';
+        const title = el('h2', '', 'Wallet'); title.id = 'ov-wallet-title'; title.tabIndex = -1;   // where focus goes when its control is gone
         heading.append(title, el('small', '', 'Yours on every OpenVibe site'));
         header.append(glyph('wallet', 'ov-wallet-mark'));
         const exit = el('button', 'ov-wallet-close', '×'); exit.type = 'button'; exit.setAttribute('aria-label', 'Close wallet');
@@ -391,12 +391,23 @@
         function hold() { body.replaceChildren(...lead, status, wait(3, 'is-card'), wait(2, 'is-row')); status.textContent = 'Opening your wallet…'; }
         // A checkout the person opened stays open through a redraw (12-11: a tap on Add Vibes in the sheet's first moment
         // was undone when the items arrived and the sheet drew itself again; the test caught it on a busy runner).
+        // 12-22 (the review of #1012): a redraw draws every card again, so focus on one of their controls (Add Vibes, How to
+        // earn, What are Vibes?, a Buy) fell to the page. It goes to the control with the same key in the new cards (a
+        // fold it was on keeps its open state), or to the Wallet heading when there is none or it is disabled now.
         function render() {
             const keep = body.querySelector('.ov-wallet-checkout'), focused = document.activeElement;
+            const card = !!focused && focused !== body && body.contains(focused) && !(keep && keep.contains(focused));
+            const key = card ? focused.getAttribute('data-wallet-key') || '' : null;
+            const fold = card && focused.parentElement && focused.parentElement.tagName === 'DETAILS' ? focused.parentElement.open : null;
             renderSheet();
             if (keep && !body.contains(keep)) body.prepend(keep);
             reconcile(focused);   // but never with what an older answer offered (a kept copy, or payments since closed or opened)
+            if (key === null || (focused.isConnected && document.activeElement === focused)) return;
+            const next = key ? [...body.querySelectorAll('[data-wallet-key]')].find((n) => n.getAttribute('data-wallet-key') === key) : null;
+            if (next) { if (fold !== null && next.parentElement.tagName === 'DETAILS') next.parentElement.open = fold; next.focus({ preventScroll: true }); }
+            if (!next || document.activeElement !== next) title.focus({ preventScroll: true });
         }
+        const keyed = (node, key) => { node.setAttribute('data-wallet-key', key); return node; };
         function renderSheet() {
             body.replaceChildren(...lead, status); status.textContent = data.money_writes_frozen ? 'Adding Vibes and buying are paused. Your balances and items are still here.' : '';
             status.classList.remove('is-error');
@@ -436,7 +447,7 @@
                     row.append(mark, info, value);
                     // Each move, in a fold: the quests by name, the rest as they were said.
                     if (moves.length > 1 || groups.some((g) => g.items.length)) {
-                        const more = el('details', 'ov-wallet-change-more'), sum = el('summary');
+                        const more = el('details', 'ov-wallet-change-more'), sum = keyed(el('summary'), `changes:${id}`);
                         sum.append(el('span', '', `See all ${moves.length}`), glyph('chevron', 'ov-wallet-chev'));
                         const list = el('ul');
                         const signed = (v) => (v == null || !v ? null : el('b', v > 0 ? 'is-gain' : 'is-loss', `${v > 0 ? '+' : '−'}${Math.abs(v).toLocaleString()}`));
@@ -475,9 +486,9 @@
                 const perUsd = Number(data.bits_per_usd);
                 if (id === 'vibes' && perUsd > 0 && Number.isFinite(Number(b.amount))) card.append(el('p', 'ov-wallet-par', `${amount({ amount: String(Math.round(Number(b.amount) * 100 / perUsd)), scale: 2, currency: 'USD' })} of credit`));
                 card.append(el('p', 'ov-wallet-purpose', SAY[id] || b.purpose));
-                if (id === 'coins') { const link = el('a', 'ov-wallet-button', 'How to earn'); link.setAttribute('aria-label', b.action || 'How to earn OpenCoins'); link.href = 'https://openvibe.network/my#coins'; card.append(link); }
-                else { const action = button(b.action, () => checkout(id === 'vibes' ? 'vibes' : 'topup')); action.disabled = data.money_writes_frozen; card.append(action); }
-                if (id === 'vibes') card.append(vibesFacts(perUsd, Number(b.scale) || 0));
+                if (id === 'coins') { const link = keyed(el('a', 'ov-wallet-button', 'How to earn'), 'earn:coins'); link.setAttribute('aria-label', b.action || 'How to earn OpenCoins'); link.href = 'https://openvibe.network/my#coins'; card.append(link); }
+                else { const action = keyed(button(b.action, () => checkout(id === 'vibes' ? 'vibes' : 'topup')), `add:${id}`); action.disabled = data.money_writes_frozen; card.append(action); }
+                if (id === 'vibes') { const facts = vibesFacts(perUsd, Number(b.scale) || 0); keyed(facts.querySelector('summary'), 'facts:vibes'); card.append(facts); }
                 balances.append(card);
                 // The number counts in as the sheet opens; after a purchase it counts to the new amount and the currency's
                 // pieces leave (or reach) its card. The full amount is what a screen reader hears, at once.
@@ -506,7 +517,7 @@
                         if (attempt.currency !== currency) throw new Error('Retry this item in the currency you chose first.');
                         await request(`/api/v1/store/${encodeURIComponent(item.id)}/buy`, 'POST', attempt);
                         await Promise.all([refreshWallet(), refreshItems()]); render();
-                    }, 'ov-wallet-price'); buy.disabled = data.money_writes_frozen || !item.available;
+                    }, 'ov-wallet-price'); keyed(buy, `buy:${item.id}:${currency}`); buy.disabled = data.money_writes_frozen || !item.available;
                     buy.setAttribute('aria-label', `Buy ${item.name} for ${price.toLocaleString()} ${word}`); buy.title = `Buy for ${price.toLocaleString()} ${word}`;
                     const purse = root.OpenVibePurse; buy.textContent = '';
                     const ic = el('span', 'ov-wallet-price-ic'); ic.setAttribute('aria-hidden', 'true'); if (purse && purse.icon) { ic.innerHTML = purse.icon(currency === 'vibes' ? 'vibes' : 'coins', 16); ic.setAttribute('data-purse', currency === 'vibes' ? 'vibes' : 'coins'); } else ic.textContent = currency === 'vibes' ? 'V' : 'O';
@@ -527,17 +538,17 @@
                 for (const slot of kind && kind.slots || []) {
                     const worn = equipped.slots && equipped.slots[`${def.kind}:${slot}`];
                     const isWorn = worn && worn.instance_id === item.id;
-                    row.append(button(isWorn ? 'Unequip' : 'Equip', async () => {
+                    row.append(keyed(button(isWorn ? 'Unequip' : 'Equip', async () => {
                         equipped = await request('/api/v1/me/equipped', 'PUT', { kind: def.kind, slot, instance_id: isWorn ? null : item.id });
                         document.dispatchEvent(new CustomEvent('openvibe-items-changed')); render();
-                    }));
+                    }), `wear:${item.id}:${slot}`));
                 }
                 mine.append(row);
             }
-            if (allItems && allItems.next_cursor) mine.append(button('More items', async () => {
+            if (allItems && allItems.next_cursor) mine.append(keyed(button('More items', async () => {
                 const page = await request('/api/v1/me/items?limit=100&cursor=' + encodeURIComponent(allItems.next_cursor));
                 allItems = { ...page, instances: allItems.instances.concat(page.instances), definitions: { ...allItems.definitions, ...page.definitions } }; render();
-            }));
+            }), 'more-items'));
             const recent = section('Recent activity', 'Your last five balance changes.', 'list', pair);
             if (!data.recent_activity.length) recent.append(empty('list', 'No activity yet', 'What you add, spend, tip and earn shows up here.'));
             for (const event of data.recent_activity) {
@@ -548,7 +559,7 @@
                 const url = event.subject && event.subject.url;
                 if (url && /^https:\/\//.test(url)) {
                     // The link is the reason and its line together: one target of a thumb's size, no underline across the row.
-                    const a = el('a'); a.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`)); a.title = event.label;
+                    const a = keyed(el('a'), `activity:${event.id || event.at}`); a.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`)); a.title = event.label;
                     a.href = url; a.target = '_blank'; a.rel = 'noopener';
                     info.append(a);
                 } else { info.append(el('strong', '', event.label), el('small', '', `${event.site} · ${new Date(event.at).toLocaleDateString()}`)); info.title = event.label; }
