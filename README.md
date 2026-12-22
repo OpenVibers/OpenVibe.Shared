@@ -1324,7 +1324,7 @@ The Locker browser core and the arrange core are generated from the pinned SDK r
 
 <!-- versions:start -->
 - openvibe-contracts: v0.487.0
-- openvibe-sdk: v0.226.0
+- openvibe-sdk: v0.237.0
 <!-- versions:end -->
 
 ### Optional test-result reuse
