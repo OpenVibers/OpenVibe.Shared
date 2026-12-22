@@ -103,7 +103,7 @@
 
     // 4.202.0 (asks 304 and 318): the wallet sits in the one window (ov-window.js, loaded from beside this file): the
     // same motion, keys, phone sheet and window style as every other window; its own <dialog> where that is missing.
-    const WALLET_REV = { 'ov-window.js': 'bd34b9d7ddc5' };
+    const WALLET_REV = { 'ov-window.js': '9818342d1117' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function needWindow() {
         return new Promise((ok) => {
@@ -138,6 +138,17 @@
         header.append(heading, exit);
         const body = el('div', 'ov-wallet-body is-first'), status = el('p', 'ov-wallet-status', '');
         status.setAttribute('role', 'status'); body.append(status); dialog.append(header, body); if (W) exit.remove();   // the window's own × closes it
+        // 12-21 (the review of Live #1674: Donate with no Vibes opened the Wallet, and the reason stayed behind it): why the
+        // wallet was opened, when a caller says so. Plain text at the top of the body, read with the dialog's name (its
+        // description: on the <dialog>, or on the shared window's dialog, the one that has focus), never over Close.
+        const why = typeof options.note === 'string' ? options.note.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
+        const reason = why ? el('p', 'ov-wallet-reason', why) : null;   // kept first through every render below
+        if (reason) {
+            reason.id = 'ov-wallet-reason';
+            body.prepend(reason);
+            dialog.setAttribute('aria-describedby', reason.id);
+        }
+        const lead = reason ? [reason] : [];
         const previousFocus = document.activeElement, previousOverflow = document.documentElement.style.overflow;
         // A site's surfaces.js locks the page for any modal dialog and restores it on close; locking here as well would
         // make its saved state "hidden". Only a page without it needs the wallet's own lock.
@@ -320,7 +331,7 @@
             d.append(s, list); return d;
         }
         // Before anything is known (the first opening in a tab): three cards' worth of room, so nothing moves when they come.
-        function hold() { body.replaceChildren(status, wait(3, 'is-card'), wait(2, 'is-row')); status.textContent = 'Opening your wallet…'; }
+        function hold() { body.replaceChildren(...lead, status, wait(3, 'is-card'), wait(2, 'is-row')); status.textContent = 'Opening your wallet…'; }
         // A checkout the person opened stays open through a redraw (12-11: a tap on Add Vibes in the sheet's first moment
         // was undone when the items arrived and the sheet drew itself again; the test caught it on a busy runner).
         function render() {
@@ -329,7 +340,7 @@
             if (keep && !body.contains(keep)) body.prepend(keep);
         }
         function renderSheet() {
-            body.replaceChildren(status); status.textContent = data.money_writes_frozen ? 'Adding Vibes and buying are paused. Your balances and items are still here.' : '';
+            body.replaceChildren(...lead, status); status.textContent = data.money_writes_frozen ? 'Adding Vibes and buying are paused. Your balances and items are still here.' : '';
             status.classList.remove('is-error');
             // The bar keeps the last window in this tab after marking it read. A direct sheet read supplies it when
             // the bar has not yet fetched changes. Reasons are the API's plain labels, never ledger keys.
@@ -494,7 +505,7 @@
         if (!W) dialog.addEventListener('cancel', (e) => { e.preventDefault(); session.close(); });
         if (!W) dialog.addEventListener('click', (e) => { if (e.target !== dialog) return; const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) session.close(); });
         document.addEventListener('openvibe-auth-changed', session.close);
-        if (W) win = W.open({ id: 'ov-wallet', title: 'Wallet', bare: true, body: dialog, kind: 'dialog', size: 'lg', width: 860, from: previousFocus, onClose: () => { win = null; session.close(); } });
+        if (W) win = W.open({ id: 'ov-wallet', title: 'Wallet', bare: true, body: dialog, kind: 'dialog', size: 'lg', width: 860, from: previousFocus, describedBy: reason ? reason.id : '', onClose: () => { win = null; session.close(); } });
         else { document.body.append(dialog); dialog.showModal(); exit.focus(); }
         if (ownLock) document.documentElement.style.overflow = 'hidden';
         // There at once: what this tab last showed, or room held for it. Then everything is asked side by side (the

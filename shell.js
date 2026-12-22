@@ -146,12 +146,12 @@ function faviconLink(o) {
 }
 
 // The shared navbar's script is deferred and mounts into the page's #navbar-mount: the mount holds the bar's 52px from
-// the first paint so the page does not drop when it lands (layout shift), and without JavaScript it goes away. The body
+// the first paint so the page does not drop when it lands (layout shift). The body
 // has no browser margin, so the Frame's navbar and footer meet the window's edges on a page with no stylesheet of its own
 // (openvibe.events and openvibe.bot showed an 8px frame around the footer). The same page also had no font: its text fell
 // back to the browser's Times New Roman (five sites' /updates, 2026-11-01), so the body gets the network's type at zero
 // specificity, which any site's own rule beats.
-const NAVBAR_RESERVE = '<style>body{margin:0}:where(body){font-family:var(--ov-font,\'Inter\',-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,\'Helvetica Neue\',Arial,sans-serif)}#navbar-mount{min-height:52px}</style>';
+const FRAME_STYLE = `<style>body{margin:0}:where(body){font-family:var(--ov-font,'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif)}${require('./app-icon').FRAME_CRITICAL_CSS}</style>`;
 
 // One bar mount per page (4.190.0). A page whose own body has <div id="navbar-mount"></div> gets the server's bar in
 // that place; before, it got a second mount, and the empty one held 52 px under the bar on seventeen sites.
@@ -187,7 +187,8 @@ function page(o = {}) {
         o.head || '',
         faviconLink(o),
         manifestLinks(o),
-        NAVBAR_RESERVE,
+        FRAME_STYLE,
+        frame.preloadTags(),
         scripts(o),
         '</head>',
         `<body${attrs(bodyAttributes)}>`,

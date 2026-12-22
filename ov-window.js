@@ -98,8 +98,15 @@
         const foot = document.createElement('footer'); foot.className = 'ovw-f'; put(foot, o.foot);
         el.append(head, body, foot);
         if (o.title) el.setAttribute('aria-labelledby', title.id); else el.setAttribute('aria-label', o.label || 'Window');
+        // 12-21: what a screen reader reads with the window's name (an element id inside its body; the Wallet's note)
+        if (o.describedBy) el.setAttribute('aria-describedby', String(o.describedBy));
         if (modal) document.body.append(scrim, el); else document.body.append(el);
         if (modal) document.documentElement.classList.add('ovw-locked');
+        // Review 13 of #904: anything that throws after the window is mounted (placing it, the float, the first focus)
+        // takes down what was mounted (the window, its scrim, the scroll lock) before the error leaves, so a caller that
+        // falls back never adds a second card next to a half-open one.
+        let w = null, closed = false;
+        try {
 
         // Where it opens: a panel beside its opener (or where it was left), a dialog centred, a sheet at the bottom.
         let panelLeft = 0, panelTop = 0;
@@ -123,8 +130,7 @@
             el.style.setProperty('--ov-pop-y', `${Math.round(f.top + f.height / 2 - r.top)}px`);
         }
 
-        let closed = false;
-        const w = {
+        w = {
             id, el, body, foot,
             setTitle(t) { title.textContent = t || ''; },
             close(why) {
@@ -210,6 +216,18 @@
 
         const first = o.focus ? body.querySelector(o.focus) : focusables(body)[0];
         (first || x).focus({ preventScroll: true });
+        } catch (err) {
+            closed = true;   // review 15 of #904: first, so a float still on its way (withFloat) sees it and never re-attaches
+            // review 14 of #904: a teardown, not a Close: no onClose callback (the caller's own failure handling decides,
+            // following the link or falling back), no focus moves; just nothing of this window is left
+            if (w) {
+                if (w.float) { try { w.float.destroy(); } catch { /* */ } w.float = null; }
+                const i = stack.indexOf(w); if (i >= 0) stack.splice(i, 1);
+            }
+            el.remove(); scrim.remove();
+            if (!stack.some((s) => s.modal)) document.documentElement.classList.remove('ovw-locked');
+            throw err;
+        }
         return w;
     }
 
