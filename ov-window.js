@@ -98,6 +98,8 @@
         const foot = document.createElement('footer'); foot.className = 'ovw-f'; put(foot, o.foot);
         el.append(head, body, foot);
         if (o.title) el.setAttribute('aria-labelledby', title.id); else el.setAttribute('aria-label', o.label || 'Window');
+        // 12-21: what a screen reader reads with the window's name (an element id inside its body; the Wallet's note)
+        if (o.describedBy) el.setAttribute('aria-describedby', String(o.describedBy));
         if (modal) document.body.append(scrim, el); else document.body.append(el);
         if (modal) document.documentElement.classList.add('ovw-locked');
         // Review 13 of #904: anything that throws after the window is mounted (placing it, the float, the first focus)

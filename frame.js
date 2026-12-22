@@ -10,11 +10,20 @@
 //                      log is the no-JavaScript fallback)
 //   shippedScript()    the <script> tag for shipped.js (the footer loads it lazily too; a page that shows the
 //                      log should load it itself)
+//   preloadTags()      stylesheet preloads for the Frame, using the same URLs as the browser loaders
 const footerModule = require('./footer');
 const navbarModule = require('./navbar');
 
 const SITES = [['Live', 'https://openvibe.live/'], ['Tools', 'https://openvibe.tools/'], ['Community', 'https://openvibe.community/'], ['Games', 'https://openvibe.games/'], ['Media', 'https://openvibe.media/'], ['Network', 'https://openvibe.network/']];
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const FRAME_CSS_REV = { 'navbar.css': '6dd9cd3222cc', 'ov-mark.css': 'e92abb9ef4ab', 'ov-glyphs.css': 'a183c98b2164', 'bottom.css': '3f34bff93cec', 'appbar.css': 'eac3a98a45b1' };
+
+function preloadTags({ base = '/shared' } = {}) {
+    const dir = esc(String(base).replace(/\/+$/, ''));
+    return Object.entries(FRAME_CSS_REV)
+        .map(([file, rev]) => `<link rel="preload" as="style" href="${dir}/${file}?v=${rev}" data-ov-frame-css="${file}">`)
+        .join('\n');
+}
 
 function noscriptNav({ name, home = '/', links = [] } = {}) {
     const own = links.map(l => `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join('');
@@ -26,7 +35,11 @@ function noscriptNav({ name, home = '/', links = [] } = {}) {
 // mount makes the page useful to crawlers before any JavaScript runs.
 function serverNav({ name, service, home = '/', links } = {}) {
     const source = Array.isArray(links) ? links : navbarModule._defaults.linksFor(service);
-    const items = source.filter(l => l && (l.href || l.url) && (l.label || l.name));
+    // 4.480.0: a dropdown's places are links too (OpenVibe.Video's Studio holds Record, Your videos and Playlists): the bar
+    // without JavaScript lists every one, once.
+    const flat = source.flatMap(l => (l && Array.isArray(l.children) ? [l, ...l.children] : [l]));
+    const items = flat.filter((l, i) => l && (l.href || l.url) && (l.label || l.name)
+        && flat.findIndex(x => x && (x.href || x.url) === (l.href || l.url) && (x.label || x.name) === (l.label || l.name)) === i);
     const own = items.map(l => `<a data-ov-nav-link="true" href="${esc(l.href || l.url)}">${esc(l.label || l.name)}</a>`).join('');
     const brand = `<a href="${esc(home)}" style="font-weight:700;color:inherit;text-decoration:none">${esc(name || 'OpenVibe')}</a>`;
     return `<div id="navbar-mount"><nav class="openvibe-navbar" aria-label="Site" data-ov-server-nav="true" style="box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 16px;min-height:52px;font:500 14px/1.4 system-ui,sans-serif">${brand}${own}</nav></div>`;
@@ -71,4 +84,4 @@ function shippedScript({ base = NETWORK } = {}) {
     return `<script src="${esc(String(base).replace(/\/+$/, ''))}/shared/shipped.js${v ? `?v=${v}` : ''}" defer></script>`;
 }
 
-module.exports = { footer: (cfg) => footerModule.ssr(cfg), noscriptNav, serverNav, shipped, updatesBody, shippedScript };
+module.exports = { footer: (cfg) => footerModule.ssr(cfg), noscriptNav, serverNav, shipped, updatesBody, shippedScript, preloadTags };

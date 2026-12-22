@@ -3,6 +3,10 @@
 .ovip-btn:hover,.ovip-btn:focus-visible{border-color:var(--accent,#4f7cff);outline:0}
 .ovip-btn .ovip-cur{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;background:color-mix(in srgb,var(--accent,#4f7cff) 14%,transparent);color:var(--accent,#4f7cff)}
 .ovip-btn .ovip-name{color:var(--text-secondary,#96a7c2);font-weight:500}
+/* In the top layer (ov-icon-picker.js topLayer), undo the browser's popover box so the panel and scrim keep their own look. */
+.ovip[popover] { inset: auto; margin: 0; overflow: visible; }
+.ovip[popover]::backdrop, .ovip-scrim[popover]::backdrop { background: transparent; }
+.ovip-scrim[popover] { inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
 .ovip{position:fixed;z-index:2147483000;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;width:min(420px,calc(100vw - 24px));max-height:min(460px,70vh);padding:12px;border:1px solid var(--ov-glass-line,var(--border,#2a3a55));border-radius:16px;background: var(--ov-glass-surface, var(--bg-card, #131c2e)) var(--ov-glass-sheen, none);-webkit-backdrop-filter: var(--ov-glass-backdrop, none); backdrop-filter: var(--ov-glass-backdrop, none);color:var(--text-primary,#e6edf7);box-shadow:var(--ov-glass-overlay-shadow,0 24px 60px -20px rgba(0,0,0,.6));animation:ovip-in .18s cubic-bezier(.2,.8,.2,1)}
 .ovip.is-sheet{left:0;right:0;bottom:0;width:auto;max-height:72vh;border-radius:20px 20px 0 0;padding-bottom:max(12px,env(safe-area-inset-bottom));animation:ovip-up .24s cubic-bezier(.2,.8,.2,1)}
 @keyframes ovip-in{from{opacity:0;transform:translateY(calc(-6px * var(--ov-move,1)))}}
