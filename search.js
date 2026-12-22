@@ -124,7 +124,50 @@
         try { localStorage.setItem(FEED_COUNT, '0'); } catch { /* */ }
         paintFeedDot(0); paintFeedTabCount(0);
         try { feedChannel?.postMessage({ type: 'seen', count: 0, at: feedSeen() }); } catch { /* */ }
+        // Signed in, the look is kept on the account too (at most one save in five seconds; Network allows 60 a minute).
+        if (signedIn() && Date.now() - feedSeenPut > 5000) {
+            feedSeenPut = Date.now();
+            feedSeenCall('PUT').then((j) => { if (j) adoptFeedSeen(j.seen_at); });
+        }
     };
+    /**
+     * The Feed's seen time follows a signed-in person to every site and device (the plan's "sync a signed-in person's Feed
+     * badge across sites and devices via authoritative seen time"): Network keeps it (GET/PUT /api/v1/me/feed-seen,
+     * Network #790), the later of the account's and this browser's wins, and a look at the Feed is saved there. Signed
+     * out, or with Network away, this browser's own time stands, as before. Only the person's own time goes, with their
+     * token and no cookie.
+     */
+    let feedSeenPut = 0, feedSeenRead = null;
+    const feedSeenUrl = () => `${(ctx && ctx.apiBase) || 'https://openvibe.network'}/api/v1/me/feed-seen`;
+    async function feedSeenCall(method, retried) {
+        if (typeof fetch !== 'function') return null;
+        try {
+            const r = await fetch(feedSeenUrl(), { method, credentials: 'omit', headers: { Authorization: `Bearer ${ctx.token}`, accept: 'application/json' } });
+            if (r.status === 401 && !retried && await freshToken()) return feedSeenCall(method, true);
+            return r.ok ? await r.json() : null;
+        } catch { return null; }
+    }
+    /** Takes the account's seen time when it is later than this browser's; → whether it did. */
+    function adoptFeedSeen(at) {
+        const t = Date.parse(typeof at === 'string' ? at : '');
+        if (!Number.isFinite(t) || t <= feedSeen()) return false;
+        try { localStorage.setItem(FEED_SEEN, String(t)); } catch { return false; }
+        return true;
+    }
+    /** Asks Network once a minute per person (as the menu opens) and redraws the dot and the Feed tab's count. */
+    function syncFeedSeen() {
+        if (!signedIn()) return;
+        const who = String(ctx.user.subject || ctx.user.id || '');
+        if (feedSeenRead && feedSeenRead.who === who && Date.now() - feedSeenRead.at < 60000) return;
+        feedSeenRead = { who, at: Date.now() };
+        feedSeenCall('GET').then((j) => {
+            if (!j || !adoptFeedSeen(j.seen_at) || !Array.isArray(changesData)) return;
+            const n = tab === 'feed' && el && el.classList.contains('is-open') ? 0 : feedNew();
+            try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
+            paintFeedDot(n); paintFeedTabCount(n);
+            try { feedChannel?.postMessage({ type: 'count', count: n }); } catch { /* */ }
+        });
+    }
     let el = null, input = null, ghost = null, listEl = null, gansEl = null, tabsEl = null, ctx = {}, items = [], active = -1, inflight = null, timer = null, lastFocus = null;
     let tab = 'here', mine = null, catalog = null, completion = '';
     let repaintRecent = null;   // the list of recent searches under the field (4.262.0), once the account's arrive
@@ -3009,6 +3052,7 @@
         allOpen = false; hereOpen = true; leadHere = false; discoverPick = null;
         drainCards();
         syncFeeds();
+        syncFeedSeen();
         el.classList.add('is-open');
         // 4.316.0: Vibe is one press away once the menu is open; its script is read now (from the cache the navbar warmed),
         // a moment after the menu settles, so pressing Vibe draws at once instead of "Opening Vibe…".
