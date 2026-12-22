@@ -1454,6 +1454,12 @@
         // back on "Change the input" and when you go Back and pick the same tool again. In memory only, never stored.
         const kept = new Map();
         let keep = null;
+        // Review of 88593923: each view (the finder, a tool's form, its answer) has its own number. Anything that answers
+        // after the person moved on (a tool's details, a run's success, error or "still working", a search) finds a newer
+        // number and changes nothing: no second form, no answer or note on another tool. Leaving a form keeps what is in
+        // it, edits made while a run was out included.
+        let view = 0;
+        const leave = () => { if (keep) keep(); keep = null; return ++view; };
         const get = async (path) => {
             const r = await fetch(base + path, { credentials: 'omit', headers: { accept: 'application/json' } });
             const j = await r.json().catch(() => null);
@@ -1473,6 +1479,7 @@
         };
         // 1. Find a tool.
         function finder() {
+            const at = leave();
             back.hidden = true; title.textContent = 'Tools';
             body.textContent = '';
             const field = el('input', 'ovc-repo-q'); field.type = 'search'; field.placeholder = 'Find a tool: word count, dns, qr code, json…'; field.setAttribute('aria-label', 'Find a tool'); field.autocomplete = 'off';
@@ -1484,10 +1491,11 @@
                     const hit = TOOLS_CACHE.get('');
                     const tools = hit && Date.now() - hit.at < 600000 ? hit.items : ((await get('/tools/popular')).tools || []);
                     TOOLS_CACHE.set('', { at: Date.now(), items: tools });
-                    if (!field.value.trim()) { draw(tools); say2(tools.length ? 'Most used this week. What you wrote goes into the tool; its answer comes back here.' : ''); }
-                } catch { say2('What you wrote goes into the tool; its answer comes back here.'); }
+                    if (at === view && !field.value.trim()) { draw(tools); say2(tools.length ? 'Most used this week. What you wrote goes into the tool; its answer comes back here.' : ''); }
+                } catch { if (at === view) say2('What you wrote goes into the tool; its answer comes back here.'); }
             };
             const search = async () => {
+                if (at !== view) return;
                 const q = field.value.trim().replace(/\s+/g, ' ');
                 const my = ++gen;
                 if (q.length < 2) { popular(); return; }
@@ -1497,12 +1505,12 @@
                 if (!list.children.length) say2('Searching…');
                 try {
                     const j = await get(`/tools?api=true&q=${encodeURIComponent(q)}`);
-                    if (my !== gen) return;
+                    if (my !== gen || at !== view) return;
                     const items = (j.tools || []).filter((t) => t.status !== 'unavailable' && !t.files && t.auth && t.auth.anonymous);
                     TOOLS_CACHE.set(key, { at: Date.now(), items });
                     if (TOOLS_CACHE.size > 60) TOOLS_CACHE.delete(TOOLS_CACHE.keys().next().value);
                     draw(items);
-                } catch (err) { if (my === gen) { list.textContent = ''; say2((err && err.message) || 'OpenVibe Tools did not answer'); } }
+                } catch (err) { if (my === gen && at === view) { list.textContent = ''; say2((err && err.message) || 'OpenVibe Tools did not answer'); } }
             };
             field.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
             field.addEventListener('keydown', (e) => {
@@ -1521,12 +1529,13 @@
         }
         // 2. Its input, with what you wrote in its first text field.
         async function form2(t) {
+            const at = leave();
             back.hidden = false; title.textContent = String(t.name || t.id);
-            if (keep) keep(); keep = null;
             body.textContent = ''; say2('Loading…');
             let d, schema;
             try { [d, schema] = await Promise.all([get(`/tools/${encodeURIComponent(t.id)}`), get(`/tools/${encodeURIComponent(t.id)}/schema`)]); }
-            catch (err) { say2((err && err.message) || 'That tool did not load'); return; }
+            catch (err) { if (at === view) say2((err && err.message) || 'That tool did not load'); return; }
+            if (at !== view) return;
             if (!d.api || d.files || !(d.auth && d.auth.anonymous)) { say2(d.files ? 'This tool takes a file: open it on its page.' : 'This tool needs a sign-in: open it on its page.'); body.appendChild(pageLink(d)); return; }
             const input = (schema && schema.$defs && schema.$defs.input) || { properties: {} };
             const props = input.properties || {};
@@ -1594,11 +1603,12 @@
                     const r = await fetch(`${base}/tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ input: value, wait_ms: 20000 }) });
                     const j = await r.json().catch(() => null);
                     go.disabled = false; go.textContent = 'Run';
+                    if (at !== view) return;
                     if (j && j.state === 'succeeded') { answer(d, toolAnswer(j.result)); return; }
                     if (j && (j.state === 'queued' || j.state === 'running')) { say2('Still working: its page shows the answer when it is done.'); return; }
                     const er = (j && (j.error || j)) || {};
                     say2(String(er.detail || er.title || `It did not run (${r.status})`).slice(0, 300));
-                } catch { go.disabled = false; go.textContent = 'Run'; say2('OpenVibe Tools did not answer. Try again.'); }
+                } catch { go.disabled = false; go.textContent = 'Run'; if (at === view) say2('OpenVibe Tools did not answer. Try again.'); }
             });
             body.appendChild(f);
             say2(was ? 'Your last input is back.' : filled ? 'What you wrote is in. Run it, then put the answer in your message.' : '');
@@ -1611,7 +1621,7 @@
         }
         // 3. Its answer, into the box.
         function answer(d, text) {
-            keep = null;
+            leave();
             body.textContent = '';
             const out = el('pre', 'ovc-tools-out'); out.tabIndex = 0; out.textContent = text.length > 4000 ? `${text.slice(0, 4000)}…` : text || '(no answer)';
             const bar = el('p', 'ovc-tools-bar');
@@ -1624,7 +1634,7 @@
             say2(`${d.name}, on OpenVibe Tools.`);
             put.focus();
         }
-        back.addEventListener('click', () => { if (keep) keep(); keep = null; finder(); });
+        back.addEventListener('click', finder);
         panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
         document.addEventListener('pointerdown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !(button && button.contains && button.contains(e.target))) panel.hidden = true; });
         form.appendChild(panel);
