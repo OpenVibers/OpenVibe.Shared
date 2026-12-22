@@ -32,7 +32,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-connectors.css': '3af75a505b85' };
+    const CSS_REV = { 'ov-connectors.css': '70ea3130cbf3' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
         d = d || (typeof document !== 'undefined' ? document : null);
@@ -140,73 +140,87 @@
     }
 
     let openMenu = null;
-    const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-    /** Focus the next (dir 1) or previous (dir -1) focusable element after `from` in page order, skipping the menu. */
-    function focusFrom(from, dir, skip) {
-        const all = [...document.querySelectorAll(FOCUSABLE)].filter((e) => !skip.contains(e) && e.getClientRects().length);
-        const at = all.indexOf(from);
-        const next = at < 0 ? null : all[at + dir];
-        (next || from).focus({ preventScroll: false });
-    }
+    let watchFrame = 0;
+    // 12-21 review: on <body> the open menu was inert under a modal dialog (everything outside it is) and clipped by a
+    // Kit sheet (overflow hidden, a backdrop filter): it stays in its card and opens as a manual popover, in the top layer
+    // above the dialog and still inside it. A browser without popovers moves it into the open dialog, else onto <body>.
+    const POPOVER = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
     function closeMenu(focusBack) {
         if (!openMenu) return;
-        const { menu, btn, onKey, onDoc, onMove, home } = openMenu;
+        const { menu, btn, onKey, onDoc, onMove, onFocus, home } = openMenu;
         openMenu = null;
         cancelAnimationFrame(watchFrame);
+        try { if (menu.matches(':popover-open')) menu.hidePopover(); } catch { /* not a popover */ }
         menu.hidden = true;
-        // back beside its button (it lived on <body> while open)
-        if (home && home.parent && home.parent.isConnected) home.parent.insertBefore(menu, home.next && home.next.parentNode === home.parent ? home.next : null);
-        else menu.remove();
+        // back beside its button (the fallback had it on <body> or the dialog while open)
+        if (home) {
+            if (home.parent && home.parent.isConnected) home.parent.insertBefore(menu, home.next && home.next.parentNode === home.parent ? home.next : null);
+            else menu.remove();
+        }
         menu.style.position = ''; menu.style.top = ''; menu.style.left = ''; menu.style.right = ''; menu.style.bottom = ''; menu.style.maxHeight = '';
         btn.setAttribute('aria-expanded', 'false');
         window.removeEventListener('keydown', onKey, true);
         document.removeEventListener('pointerdown', onDoc, true);
+        document.removeEventListener('focusin', onFocus, true);
         window.removeEventListener('scroll', onMove, true);
         window.removeEventListener('resize', onMove);
         if (focusBack && btn.isConnected) btn.focus({ preventScroll: true });
     }
     /** Fixed to the viewport beside its button (a scrolling panel never clips it): below it, else above it, else as tall
-     *  as the screen allows with its own scroll (a long menu never runs off the screen). */
+     *  as the screen allows with its own scroll. The menu is border-box, so its measured height is the height it takes
+     *  (12-21 review: ten actions at 390×430 ran 14 px past the screen's foot). */
     function place(btn, menu) {
         const r = btn.getBoundingClientRect();
-        const room = innerHeight - 16;
         menu.style.position = 'fixed';
         menu.style.right = Math.max(8, innerWidth - r.right) + 'px';
         menu.style.left = 'auto';
-        menu.style.maxHeight = room + 'px';
-        const h = Math.min(menu.scrollHeight || 160, room);
+        menu.style.maxHeight = Math.max(0, innerHeight - 16) + 'px';
+        const h = menu.offsetHeight || Math.min(menu.scrollHeight || 160, innerHeight - 16);
         if (r.bottom + 4 + h <= innerHeight - 8) { menu.style.bottom = 'auto'; menu.style.top = (r.bottom + 4) + 'px'; }
         else if (r.top - 4 - h >= 8) { menu.style.top = 'auto'; menu.style.bottom = (innerHeight - r.top + 4) + 'px'; }
         else { menu.style.bottom = 'auto'; menu.style.top = Math.max(8, innerHeight - 8 - h) + 'px'; }
     }
-    let watchFrame = 0;
+    /** The trigger is gone from sight: removed, display none, visibility hidden, or inert (a closed dialog, a hidden panel). */
+    function triggerGone(btn) {
+        if (!btn.isConnected || !btn.getClientRects().length) return true;
+        if (typeof btn.checkVisibility === 'function' && !btn.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })) return true;
+        return !!(btn.closest && btn.closest('[inert]'));
+    }
     function toggleMenu(btn, menu) {
         const was = openMenu && openMenu.menu === menu;
         closeMenu(false);
         if (was) return;
-        // 12-20 review: a card's own transform (its entry) or a scrolling panel around it clipped the menu: while open it
-        // lives on <body>, fixed beside its button, and goes back on close
-        const home = { parent: menu.parentNode, next: menu.nextSibling };
-        document.body.appendChild(menu);
+        openMenuAt(btn, menu, 0);
+    }
+    /** Opens `menu` beside `btn`; focus goes to item `at` (a number), or stays where it is (null). */
+    function openMenuAt(btn, menu, at) {
+        let home = null;
         menu.hidden = false;
+        let shown = false;
+        if (POPOVER && menu.hasAttribute('popover')) { try { menu.showPopover(); shown = true; } catch { /* fall back */ } }
+        if (!shown) {
+            home = { parent: menu.parentNode, next: menu.nextSibling };
+            const dlg = btn.closest && btn.closest('dialog[open]');
+            (dlg || document.body).appendChild(menu);
+        }
         btn.setAttribute('aria-expanded', 'true');
         place(btn, menu);
         const items = () => [...menu.querySelectorAll('button')];
-        const first = items()[0];
-        if (first) first.focus({ preventScroll: true });
+        if (at != null) { const list = items(); const f = list[Math.min(Math.max(0, at), list.length - 1)]; if (f) f.focus({ preventScroll: false }); }
         // keys on window in the capture phase while open, so a dialog around the card never sees the menu's Escape;
-        // arrows only while focus is in the menu; Tab and Shift+Tab move on from the menu's button, as if the menu were
-        // still beside it
+        // arrows only while focus is in the menu
         const onKey = (e) => {
             const inside = menu.contains(document.activeElement);
-            if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(true); return; }
+            if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(inside || document.activeElement === btn); return; }
             if (!inside) return;
-            if (e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(false); focusFrom(btn, e.shiftKey ? -1 : 1, menu); return; }
+            // Tab and Shift+Tab: the menu closes, focus goes back to its button and the browser's own Tab moves on from
+            // there (12-21 review: a hand-made list landed on tabindex -1, hidden and inert controls, and left a dialog)
+            if (e.key === 'Tab') { closeMenu(true); return; }
             const list = items();
-            const at = list.indexOf(document.activeElement);
+            const i = list.indexOf(document.activeElement);
             let next = null;
-            if (e.key === 'ArrowDown') next = list[(at + 1) % list.length];
-            else if (e.key === 'ArrowUp') next = list[(at - 1 + list.length) % list.length];
+            if (e.key === 'ArrowDown') next = list[(i + 1) % list.length];
+            else if (e.key === 'ArrowUp') next = list[(i - 1 + list.length) % list.length];
             else if (e.key === 'Home') next = list[0];
             else if (e.key === 'End') next = list[list.length - 1];
             if (next) { e.preventDefault(); e.stopImmediatePropagation(); next.focus(); }
@@ -215,13 +229,19 @@
             if (menu.contains(e.target) || btn.contains(e.target)) return;
             closeMenu(false);
         };
+        // focus gone elsewhere (a click, a script, a screen reader's move): the menu closes
+        const onFocus = (e) => {
+            if (menu.contains(e.target) || btn === e.target) return;
+            closeMenu(false);
+        };
         const onMove = () => place(btn, menu);
         window.addEventListener('keydown', onKey, true);
-        openMenu = { menu, btn, onKey, onDoc, onMove, home };
-        // the trigger removed or hidden (its card redrawn, a panel closed): the menu goes with it
+        document.addEventListener('focusin', onFocus, true);
+        openMenu = { menu, btn, onKey, onDoc, onMove, onFocus, home };
+        // the trigger removed, hidden or made inert (its card redrawn, a panel or dialog closed): the menu goes with it
         const watch = () => {
             if (!openMenu || openMenu.menu !== menu) return;
-            if (!btn.isConnected || !btn.getClientRects().length) { closeMenu(false); return; }
+            if (triggerGone(btn)) { closeMenu(false); return; }
             watchFrame = requestAnimationFrame(watch);
         };
         watchFrame = requestAnimationFrame(watch);
@@ -232,6 +252,13 @@
             window.addEventListener('resize', onMove);
         }, 0);
     }
+
+    // 12-21 review: a redraw while a switch's call was out drew a fresh, idle switch from the caller's old `on`: a second
+    // tap wrote twice, and a call that succeeded left the new card saying Off. The call is kept here by the place (its
+    // connector and id, else the item itself) until it settles; every card drawn for that place meanwhile shows the
+    // asked-for state and stays busy, and the answer paints whichever is on the page.
+    const PENDING = new Map();
+    const placeKey = (c, item) => (item.id != null ? c.id + '\u0000' + String(item.id) : item);
 
     function card(item, opts) {
         cssLink('ov-connectors-css', 'ov-connectors.css', CSS_REV['ov-connectors.css']);
@@ -283,19 +310,29 @@
                 TONES.forEach((x) => a.classList.toggle(`ovcx-${x}`, x === t.tone));
                 stText.textContent = t.text;
             };
-            paint(item.on);
             sw.append(el('span'));
             // 12-20 review: with nothing to tell, the switch shows the state and does not pretend to change it
             if (!live) { sw.setAttribute('aria-disabled', 'true'); sw.classList.add('is-readonly'); }
+            const key = placeKey(c, item);
+            // busy, not disabled: a disabled button drops the keyboard focus to <body>
+            const view = { paint, busy: (b) => { if (b) sw.setAttribute('aria-busy', 'true'); else sw.removeAttribute('aria-busy'); } };
+            const pend = live ? PENDING.get(key) : null;
+            if (pend) { paint(pend.next); view.busy(true); pend.views.add(view); }
+            else paint(item.on);
             sw.addEventListener('click', async () => {
-                if (!live || sw.getAttribute('aria-busy') === 'true') return;
+                if (!live || sw.getAttribute('aria-busy') === 'true' || PENDING.has(key)) return;
                 const next = sw.getAttribute('aria-checked') !== 'true';
+                const call = { next, views: new Set([view]) };
+                PENDING.set(key, call);
                 paint(next);
-                // busy, not disabled: a disabled button drops the keyboard focus to <body>
-                sw.setAttribute('aria-busy', 'true');
-                try { await opts.onToggle(next, item); }
-                catch { paint(!next); }
-                finally { sw.removeAttribute('aria-busy'); }
+                view.busy(true);
+                let ok = false;
+                try { await opts.onToggle(next, item); ok = true; }
+                catch { ok = false; }
+                finally {
+                    if (PENDING.get(key) === call) PENDING.delete(key);
+                    for (const v of call.views) { v.paint(ok ? next : !next); v.busy(false); }
+                }
             });
             side.append(sw);
         }
@@ -309,6 +346,7 @@
             more.append(glyph('more', '', '⋯'));
             const menu = el('div', 'ovcx-menu');
             menu.setAttribute('role', 'menu');
+            if (POPOVER) menu.setAttribute('popover', 'manual');
             menu.hidden = true;
             for (const act of actions) {
                 const b = el('button', act.danger ? 'is-danger' : '');
@@ -362,14 +400,33 @@
         return b;
     }
 
+    /** Which card of `host` an element is in: its id, else its place in the list. */
+    function cardRef(host, node) {
+        const c = node && node.closest && node.closest('.ovcx-card');
+        if (!c || !host.contains(c)) return null;
+        return { id: c.dataset.ovcxId != null ? c.dataset.ovcxId : null, index: [...host.querySelectorAll('.ovcx-card')].indexOf(c) };
+    }
+    function findCard(host, ref) {
+        const cards = [...host.querySelectorAll('.ovcx-card')];
+        return (ref.id != null ? cards.find((c) => c.dataset.ovcxId === ref.id) : cards[ref.index]) || null;
+    }
+
     function render(host, items, o) {
         if (!host) return 0;
         o = o || {};
-        closeMenu();
+        // 12-21 review: a redraw closed every menu on the page and dropped its focus. Only a menu of this list closes, and
+        // it opens again on its redrawn card with focus on the same item; another list's redraw leaves it alone.
+        let reopen = null;
+        if (openMenu && host.contains(openMenu.btn)) {
+            const { menu, btn } = openMenu;
+            const at = [...menu.querySelectorAll('button')].indexOf(document.activeElement);
+            const ref = cardRef(host, btn);
+            if (ref) reopen = Object.assign(ref, { at: at >= 0 ? at : null, onBtn: document.activeElement === btn });
+            closeMenu(false);
+        }
         // 12-20 review: a redraw (a status poll) kept focus nowhere: remember which control of which card had it
         const had = host.contains(document.activeElement) ? document.activeElement : null;
-        const hadCard = had && had.closest('.ovcx-card');
-        const keep = had ? { id: hadCard ? hadCard.dataset.ovcxId : null, cls: ['ovcx-switch', 'ovcx-more', 'ovcx-add', 'ovcx-note-act'].find((c) => had.classList.contains(c)) } : null;
+        const keep = had ? Object.assign(cardRef(host, had) || { id: null, index: -1 }, { cls: ['ovcx-switch', 'ovcx-more', 'ovcx-add', 'ovcx-note-act'].find((c) => had.classList.contains(c)) }) : null;
         host.classList.add('ovcx-list');
         const nodes = [];
         const all = Array.isArray(items) ? items : [];
@@ -377,8 +434,20 @@
         for (const it of all) nodes.push(card(it, o));
         if (o.add) nodes.push(addTile(o.add));
         host.replaceChildren(...nodes);
-        if (keep && keep.cls) {
-            const scope = keep.id != null ? [...host.querySelectorAll('.ovcx-card')].find((c) => c.dataset.ovcxId === keep.id) : host;
+        if (reopen) {
+            const c = findCard(host, reopen);
+            const btn = c && c.querySelector('.ovcx-more');
+            const menu = c && c.querySelector('.ovcx-menu');
+            if (btn && menu && !triggerGone(btn)) {
+                if (reopen.onBtn) btn.focus({ preventScroll: true });
+                openMenuAt(btn, menu, reopen.at);
+            } else if (reopen.at != null || reopen.onBtn) {
+                // its card lost its menu or went: focus stays in the list, on that card if it is still there
+                const back = (c && (c.querySelector('.ovcx-more') || c.querySelector('button'))) || host.querySelector('button');
+                if (back) back.focus({ preventScroll: true });
+            }
+        } else if (keep && keep.cls) {
+            const scope = keep.index >= 0 ? findCard(host, keep) : host;
             const back = scope && scope.querySelector('.' + keep.cls);
             if (back) back.focus({ preventScroll: true });
         }

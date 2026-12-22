@@ -206,18 +206,10 @@ const MEASURE = `(() => {
                     const tick = () => new Promise((r) => setTimeout(r, 40));
                     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
                     const out = {};
-                    // Tab and Shift+Tab from the menu move on from its button, as if the menu were beside it
+                    // Tab and Shift+Tab (the browser's own move from the menu's button) take real keys:
+                    // test/connectors-a11y-chrome.test.js
                     const card11 = document.querySelector('#list [data-ovcx-id="11"]');
                     const more11 = card11.querySelector('.ovcx-more');
-                    more11.click(); await tick();
-                    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-                    await tick();
-                    const all = [...document.querySelectorAll('a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])')].filter((e) => e.getClientRects().length);
-                    out.tabNext = document.activeElement === all[all.indexOf(more11) + 1];
-                    more11.click(); await tick();
-                    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
-                    await tick();
-                    out.tabPrev = document.activeElement === card11.querySelector('.ovcx-switch');
                     // Escape: a dialog listening in the capture phase never sees the menu's Escape
                     more11.click(); await tick();
                     const before = window.escCapture;
@@ -254,7 +246,6 @@ const MEASURE = `(() => {
                     out.noteInside = ln.querySelector('.ovcx-note').getBoundingClientRect().right <= ln.getBoundingClientRect().right + 0.5 && ln.getBoundingClientRect().right <= innerWidth;
                     return out;
                 })()`);
-                assert.ok(r2.tabNext && r2.tabPrev, `Tab and Shift+Tab move on from the menu's button (${JSON.stringify(r2)})`);
                 assert.strictEqual(r2.escCapture, 0, 'a capturing dialog never sees the menu\'s Escape');
                 assert.ok(r2.redrawFocus, 'a redraw keeps the focus on the same switch');
                 assert.ok(r2.tenInside, 'a ten-item menu stays inside the screen');

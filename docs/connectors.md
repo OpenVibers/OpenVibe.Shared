@@ -21,13 +21,17 @@ OVConnectors.render(document.getElementById('restreams'), [
 - **The card:** the connector's mark (its logo through `data-ov-brand`, else a glyph), the place's name, the account it
   is linked as, and what it is doing now. Tones: `live`, `busy`, `bad`, `off`, `ready`, `linked`.
 - **The switch** appears when `on` is true or false. It changes at once and calls `onToggle(on, item)`; a rejected
-  promise puts it back.
-- **The ⋯ menu** holds the actions. It opens beside its button, moves with the arrow keys, closes on Escape or a tap
-  elsewhere, and gives focus back.
+  promise puts it back. While the call is out, a redraw of the same place (same connector and `id`) shows the asked-for
+  state, busy, and takes no second tap; the answer paints the card that is on the page.
+- **The ⋯ menu** holds the actions. It opens beside its button as a popover (above a modal dialog or a Kit sheet and
+  still inside it), moves with the arrow keys, closes on Escape (which stops at it), a tap elsewhere, or its button
+  hidden or removed, and gives focus back. Tab and Shift+Tab close it and move on from its button. A redraw of its own
+  list opens it again on the same item; another list's redraw leaves it alone.
 - **A note** across the card's foot says what is wrong and offers the way out (`note: { tone: 'bad', text, action }`).
 - **The add tile** ends the list: a plus, the label, the marks of what can be added.
 - **Connectors** are a registry: `OVConnectors.register('mastodon-social', { name, kind, color, brand | glyph })` adds one
   for every card on the page. Kinds: stream, social, chat, code, account, storage, ai, payment, webhook, device, custom.
 
 Everything is DOM nodes with text set as text. A connector's colour tints its card; a near-black brand (GitHub, X)
-takes the accent. Motion follows `html[data-ov-motion]`. Tested in `test/connectors-chrome.test.js`.
+takes the accent. Motion follows `html[data-ov-motion]`. Tested in `test/connectors-chrome.test.js` and
+`test/connectors-a11y-chrome.test.js` (real keys and pointer, dialogs, redraws, contrast in Paper and Vibe).
