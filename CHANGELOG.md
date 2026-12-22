@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.488.0 — 2026-12-22
+
+- OVConnectors: one card system for linked accounts and outside places, on every site (#954)
+
 ## 4.487.0 — 2026-12-21
 
 - The one feed, scoped to a site's own content (kinds, sites, allLabel) (#936)
