@@ -17,6 +17,10 @@
  *   OVCapture.screen({ audio, frameRate })                  → a MediaStream of a screen, a window or a tab.
  *   OVCapture.photo(stream, { type, quality, mirror })      → a Blob: the camera's picture now.
  *   OVCapture.record(stream, { maxSeconds, mimeType })      → { stop() → Promise<Blob>, cancel(), seconds(), mimeType }.
+ *   OVCapture.recordType(stream, mimeType?)                 → the format record() asks for this stream: a sound codec
+ *                                                            only while it has a live audio track (Firefox records
+ *                                                            nothing when asked for opus without sound). For a page's
+ *                                                            own recorder, such as Cam's trim of a soundless clip.
  *   OVCapture.devices()                                     → the browser's cameras and microphones.
  *   OVCapture.meter(stream, onLevel)                        → stop(): the microphone's level, 0 to 1, each frame.
  *   OVCapture.light(source, onLight, { everyMs, holdMs })   → stop(): how much the camera sees (12-12: a phone streamed
@@ -72,7 +76,7 @@
  */
 (function (root) {
     'use strict';
-    const VERSION = 4;   // 3 (12-11): guard(); 4 (12-12): light()
+    const VERSION = 5;   // 3 (12-11): guard(); 4 (12-12): light(); 5 (12-22): recordType(), sound codec only for live sound
     if (!root || (root.OVCapture && Number(root.OVCapture.version) >= VERSION)) return;
     const nav = () => root.navigator || {};
     const doc = () => root.document || null;
@@ -378,6 +382,19 @@
         const kept = m[2].split(',').map((c) => c.trim()).filter((c) => c && !/^(opus|vorbis|mp4a|aac|flac|pcm)/i.test(c));
         return kept.length ? `${m[1]};codecs=${kept.join(',')}` : m[1];
     }
+    /**
+     * Whether a stream still carries sound: an audio track that has not ended. A microphone unplugged, taken by another
+     * app or stopped mid-recording leaves an ended track behind, and an ended track sends no sound either (the review
+     * of #999: an ended mic still asked for opus, the soundless case above).
+     */
+    function liveSound(stream) {
+        try { return stream.getAudioTracks().some((t) => t && t.readyState !== 'ended'); } catch { return false; }
+    }
+    /** The format record() asks for this stream: its sound codec only while it has live sound (12-22). */
+    function recordType(stream, wanted) {
+        const kind = stream.getVideoTracks().length ? 'video' : 'audio';
+        return pickMime(kind, wanted, liveSound(stream));
+    }
     function pickMime(kind, wanted, sound = true) {
         const MR = root.MediaRecorder;
         const list = (wanted ? [wanted] : (parts.mimeTypes[kind] || [])).map((t) => (kind === 'video' && !sound ? soundless(t) : t));
@@ -424,7 +441,7 @@
         const kind = stream.getVideoTracks().length ? 'video' : 'audio';
         const pump = kind === 'video' ? parts.pump(stream) : null;
         const source = pump ? pump.stream : stream;
-        const mimeType = pickMime(kind, o.mimeType, source.getAudioTracks().length > 0);
+        const mimeType = pickMime(kind, o.mimeType, liveSound(source));
         const rec = parts.recorder(source, mimeType ? { mimeType } : undefined);
         const chunks = [];
         const max = Math.max(1, Number(o.maxSeconds) || 60);
@@ -675,6 +692,7 @@
         screen,
         photo: (stream, o = {}) => parts.still(stream, { mirror: false, ...o }),
         record,
+        recordType,
         devices: () => parts.enumerate(),
         meter: (stream, onLevel) => parts.meter(stream, onLevel),
         light: (source, onLight, o) => parts.light(source, onLight, o),
