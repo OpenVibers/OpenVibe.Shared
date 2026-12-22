@@ -13,10 +13,15 @@
  *       list: async ({ limit }) => [{ id: 'tool_pdf', type: 'tool', kind: 'update', title: 'PDF to text', … }],
  *   }));
  *
- *   GET /api/v1/feed/public?limit=1..100 → { site, site_name, items, generated_at }
+ *   GET /api/v1/feed/public?limit=1..100 → { site, site_name, items, complete?, generated_at }
  *     items: { id, type, kind, title, text?, url, picture?, actor?: { subject?, name }, at, counts? } — only what list()
  *     marks public (or leaves unmarked); a thing with no https address on the site's origin, no title or no time is
  *     left out, so one bad row never breaks the list. Public, CORS *, cached 60 s, an ETag (304 on If-None-Match).
+ *     complete: true — the list is whole: list() gave fewer rows than the limit it was asked for and none was dropped
+ *     as malformed (a private row or a twin is not malformed). Network then removes what a complete list no longer
+ *     holds, so a site writes only list(): no withdrawn or restored lists. Without the flag Network removes only inside
+ *     the time the list covers. The ETag covers the flag.
+ *     Stateless: GET and HEAD read no session or cookie and never answer Set-Cookie, even behind session middleware.
  *
  *   normaliseItem(x, { origin }) → the item as served, or null       (what Network expects, for a site's own tests)
  *   KINDS                                                             the feed's kinds a site may use
@@ -42,6 +47,13 @@ function httpsOn(v, origin) {
     } catch { return null; }
 }
 const anyHttps = (v) => { try { const u = new URL(String(v || '')); return u.protocol === 'https:' ? u.href : null; } catch { return null; } };
+
+// Why a row is left out: 'private' (marked so: not the site's to publish) or 'malformed' (it may be a real public thing
+// the feed cannot read, so a list that dropped one is never whole).
+function whyLeftOut(x, { origin = '' } = {}) {
+    if (x && typeof x === 'object' && x.visibility && x.visibility !== 'public') return 'private';
+    return normaliseItem(x, { origin }) ? null : 'malformed';
+}
 
 function normaliseItem(x, { origin = '' } = {}) {
     if (!x || typeof x !== 'object') return null;
@@ -72,10 +84,24 @@ function normaliseItem(x, { origin = '' } = {}) {
     return out;
 }
 
+// A public list is the same for everyone, so it never starts or refreshes a session: a Set-Cookie written by middleware
+// before or after this handler (express-session writes its own as the headers go out) is dropped.
+function noCookies(res) {
+    const isCookie = (name) => String(name).toLowerCase() === 'set-cookie';
+    const setHeader = res.setHeader;
+    res.setHeader = function setHeaderNoCookie(name, value) { return isCookie(name) ? this : setHeader.call(this, name, value); };
+    if (typeof res.appendHeader === 'function') {
+        const appendHeader = res.appendHeader;
+        res.appendHeader = function appendHeaderNoCookie(name, value) { return isCookie(name) ? this : appendHeader.call(this, name, value); };
+    }
+    res.removeHeader('Set-Cookie');
+}
+
 function createFeedSource({ site, siteName = '', origin = '', list, now = () => Date.now(), log = console } = {}) {
     if (!TYPE.test(String(site || ''))) throw new TypeError('createFeedSource: site is the site\'s id (tools, news …)');
     if (typeof list !== 'function') throw new TypeError('createFeedSource: list({ limit }) returns the newest public things');
     return async function feedSource(req, res) {
+        noCookies(res);
         res.set({ 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
         const asked = Number.parseInt(String((req.query && req.query.limit) || '50'), 10);
         const limit = Number.isFinite(asked) ? Math.min(100, Math.max(1, asked)) : 50;
@@ -87,15 +113,18 @@ function createFeedSource({ site, siteName = '', origin = '', list, now = () => 
         }
         const seen = new Set();
         const items = [];
+        let malformed = !Array.isArray(rows);
         for (const x of Array.isArray(rows) ? rows : []) {
             const it = normaliseItem(x, { origin });
+            if (!it && whyLeftOut(x, { origin }) === 'malformed') malformed = true;
             if (!it || seen.has(`${it.type}:${it.id}`)) continue;
             seen.add(`${it.type}:${it.id}`);
             items.push(it);
             if (items.length >= limit) break;
         }
         items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-        const body = JSON.stringify({ site, site_name: clean(siteName, 40) || site, items });
+        const whole = !malformed && rows.length < limit;
+        const body = JSON.stringify({ site, site_name: clean(siteName, 40) || site, items, ...(whole ? { complete: true } : {}) });
         const tag = `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 27)}"`;
         res.set({ 'Cache-Control': 'public, max-age=60', ETag: tag });
         const inm = String((req.get && req.get('if-none-match')) || '').replace(/^W\//, '');
