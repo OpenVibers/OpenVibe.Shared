@@ -38,7 +38,7 @@ let current = { opts: {}, mode: '' };
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     if (req.url === '/ov-home.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'))); }
-    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(page(current.opts, current.mode));
 });
 const q = (u) => Object.fromEntries(new URL(u).searchParams);
@@ -63,6 +63,55 @@ const q = (u) => Object.fromEntries(new URL(u).searchParams);
     const idx = (href) => parseInt(href.split('/').pop(), 10);   // a card's other links (#comments) share its number
     const kindOf = (href) => kinds[idx(href) % 5];
     const siteOf = (href) => sites[idx(href) % 5];
+    async function key(name) {
+        const event = { key: name, code: name, windowsVirtualKeyCode: name === 'Enter' ? 13 : 9 };
+        await p.send('Input.dispatchKeyEvent', { ...event, type: 'keyDown', ...(name === 'Enter' ? { text: '\r' } : {}) });
+        await p.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+    }
+    async function shortcutKeyboard() {
+        await open({ kinds: ['video', 'clip'], sites: ['video'] });
+        await p.evaluate(`window.launcher = [...document.querySelectorAll('.ovfd-ex')].find(b => b.textContent === 'Clip');
+            launcher.focus();
+            const originalFetch = window.fetch;
+            window.fetch = (url, init) => new URL(url).searchParams.get('kind') === 'clip'
+                ? new Promise(resolve => { window.reply = (data) => resolve({ ok: !!data, json: async () => data }); })
+                : originalFetch(url, init);`);
+        const clearFocused = () => p.evaluate(`document.activeElement.getAttribute('aria-label') === 'Clear feed search'`);
+        const status = () => p.evaluate(`document.querySelector('.ovfd-results [role="status"]')?.textContent`);
+        const activate = async () => {
+            await key('Enter');
+            assert.ok(await clearFocused(), 'the loading view keeps focus on Clear');
+            assert.equal(await status(), 'Searching…');
+        };
+        const answer = async (data, message) => {
+            await p.evaluate(`window.liveStatus = document.querySelector('.ovfd-results [role="status"]');
+                window.reply(${JSON.stringify(data)})`);
+            assert.ok(await p.evaluate('liveStatus.isConnected'), 'the live region stays mounted for the response');
+            assert.equal(await status(), message);
+        };
+        const action = async label => {
+            await key('Tab');
+            assert.equal(await p.evaluate('document.activeElement.textContent'), label);
+            await activate();
+        };
+        const clear = async () => {
+            assert.ok(await clearFocused(), 'the response preserves focus on Clear');
+            await key('Enter');
+            assert.ok(await p.evaluate('document.activeElement === launcher && launcher.getClientRects().length > 0'),
+                'Clear restores focus to the visible shortcut that started this search');
+        };
+
+        await activate();
+        await answer(null, 'That did not load.');
+        await action('Retry');
+        await answer({ items: [items[1]], next_cursor: 'c2' }, '1 result');
+        await action('Show more');
+        await answer({ items: [items[6]] }, '2 results');
+        await clear();
+        await activate();
+        await answer({ items: [] }, '0 results');
+        await clear();
+    }
     try {
         for (const width of [390, 1280]) {
             p = await h.openPage(browser, await browser.newContext(), { width, height: 900 });
@@ -84,6 +133,7 @@ const q = (u) => Object.fromEntries(new URL(u).searchParams);
                     expected.map(x => idx(x.url)), label + ' shows matching cards at ' + width);
                 await p.evaluate(`document.querySelector('[aria-label="Clear feed search"]').click()`);
             }
+            await shortcutKeyboard();
             if (width === 390) await p.close();
         }
         // ── a video site's feed: kinds live, video, clip, stream ──

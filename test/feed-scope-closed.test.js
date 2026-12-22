@@ -191,6 +191,18 @@ async function check(name, fn) {
         await tick();
         assert.match(global.el.querySelector('.ovfd-examples').textContent, /Unrelated author/);
     });
+    const wideKinds = ['video', 'clip', 'stream', 'pic', 'deal', 'news', 'poll', 'paste'];
+    for (const size of [6, 7, 8]) await check('From today and every kind are reachable with ' + size + ' kinds', async () => {
+        const kinds = wideKinds.slice(0, size);
+        const x = fixture({ kinds });
+        await tick();
+        const examples = [...x.el.querySelectorAll('.ovfd-ex')];
+        assert.equal(examples.length, 6);
+        assert.ok(examples.some(b => b.textContent === 'From today'), 'reserve one of six shortcuts for From today');
+        const tabs = [...x.el.querySelectorAll('[role="tab"]')].slice(2); // after All and Following
+        for (const tab of tabs) { x.click(tab); await tick(); }
+        assert.deepEqual(x.urls.map(u => u.searchParams.get('kind')).filter(Boolean).sort(), kinds.sort());
+    });
     // Mimic Network's literal title/body search. The feed fixture deliberately ignores
     // its filters, so the widget must also check kind, site and timestamp on the reply.
     const midnight = new FixtureDate(); midnight.setHours(0, 0, 0, 0);

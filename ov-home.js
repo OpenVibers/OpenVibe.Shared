@@ -3104,6 +3104,7 @@
             if (typeof o.onSearch === 'function') o.onSearch(q);
             else if (scope.scoped) search(q);
         };
+        const exampleLimit = 6;
         const fallbackExamples = ["Who's live", 'New photos', 'Clips from today', 'Videos this week'];
         const showExamples = (values, choose = requestSearch) => {
             examples.textContent = '';
@@ -3121,17 +3122,17 @@
                 s.addEventListener('click', () => { try { o.searchButton(); } catch { /* the menu's */ } });
                 examples.append(s);
             }
-            [...new Set(values)].slice(0, 6).forEach((value) => {
+            [...new Set(values)].slice(0, exampleLimit).forEach((value) => {
                 const b = h('button', 'ovfd-ex', value); b.type = 'button';
-                b.addEventListener('click', () => choose(value));
+                b.addEventListener('click', () => choose(value, b));
                 examples.append(b);
             });
         };
         // Network's examples come from the global feed and carry no kind or site metadata.
         if (scope.scoped) {
-            const shortcuts = new Map(scope.kinds.map(k => [k[0].toUpperCase() + k.slice(1), k]));
+            const shortcuts = new Map(scope.kinds.slice(0, exampleLimit - 1).map(k => [k[0].toUpperCase() + k.slice(1), k]));
             shortcuts.set('From today', '');
-            showExamples(shortcuts.keys(), label => search(label, shortcuts.get(label)));
+            showExamples(shortcuts.keys(), (label, button) => search(label, shortcuts.get(label), button));
         } else {
             showExamples(fallbackExamples);
             fetch(`${feedBase}/examples`, { credentials: 'omit', headers: headers() }).then((r) => r.ok ? r.json() : null).then((j) => {
@@ -3150,24 +3151,33 @@
             });
         };
         let expanded = false, pausedCards = null;
-        const resultCount = n => h('span', '', `${n} result${n === 1 ? '' : 's'}`);
+        const resultCount = n => `${n} result${n === 1 ? '' : 's'}`;
         // Network's /feed is paged newest first. It accepts a kind and sites, but has
         // no date parameter. Use the same local calendar day as the feed's day headings.
         function shortcutResults(shortcutKind, current, clear) {
             const start = new Date(); start.setHours(0, 0, 0, 0);
             const end = new Date(start); end.setDate(end.getDate() + 1);
             const ids = new Set();
+            const status = h('span');
+            status.setAttribute('role', 'status');
+            resultHead.append(status, clear);
+            clear.focus();
             function pageButton(label, cursor) {
                 const b = h('button', 'ovk-btn ovk-btn--quiet', label); b.type = 'button';
-                b.addEventListener('click', () => read(cursor));
+                b.addEventListener('click', () => {
+                    clear.focus();
+                    b.remove();
+                    read(cursor);
+                });
                 return b;
             }
             async function read(cursor) {
-                resultHead.replaceChildren(h('span', '', 'Searching…'), clear);
+                status.textContent = 'Searching…';
                 const page = await loadFeed(o, shortcutKind, cursor, scope);
                 if (current !== searchSeq) return;
                 if (!page) {
-                    resultHead.replaceChildren(h('span', '', 'That did not load.'), pageButton('Retry', cursor), clear);
+                    status.textContent = 'That did not load.';
+                    resultHead.append(pageButton('Retry', cursor));
                     return;
                 }
                 for (const x of page.items) {
@@ -3179,14 +3189,14 @@
                 }
                 decorate();
                 if (typeof o.mountIcons === 'function') o.mountIcons(list);
-                resultHead.replaceChildren(resultCount(ids.size), clear);
+                status.textContent = resultCount(ids.size);
                 // Live cards can lead page one even when they started before today.
                 const pastDay = !shortcutKind && page.items.some(x => x && !(x.kind === 'live' && x.live_now) && Date.parse(x.at) < start);
                 if (page.next_cursor && page.next_cursor !== cursor && !pastDay) resultHead.append(pageButton('Show more', page.next_cursor));
             }
             return read(null);
         }
-        async function search(q, shortcutKind) {
+        async function search(q, shortcutKind, shortcutButton) {
             query = String(q || '').trim(); const current = ++searchSeq;
             resultHead.textContent = '';
             resultHead.hidden = !query; chips.hidden = !!query || !!glimpse; sentinel.hidden = !!query;
@@ -3209,7 +3219,10 @@
             list.textContent = '';
             const clear = h('button', 'ovk-btn ovk-btn--quiet', '×'); clear.type = 'button'; clear.setAttribute('aria-label', 'Clear feed search');
             if (shortcutKind !== undefined) {
-                clear.addEventListener('click', () => search(''));
+                clear.addEventListener('click', () => {
+                    search('');
+                    shortcutButton.focus();
+                });
                 return shortcutResults(shortcutKind, current, clear);
             }
             clear.addEventListener('click', () => requestSearch(''));
@@ -3229,7 +3242,7 @@
             if (current !== searchSeq) return;
             if (!found) found = loaded.filter((x) => matches(x, query));
             if (scope.scoped) found = found.filter((x) => inScope(scope, x));   // a search never widens a site's own feed
-            resultHead.replaceChildren(resultCount(found.length), clear);
+            resultHead.replaceChildren(h('span', '', resultCount(found.length)), clear);
             list.textContent = '';
             found.forEach((x) => add(x, feedCard(x, o))); decorate();
             if (typeof o.mountIcons === 'function') o.mountIcons(list);
