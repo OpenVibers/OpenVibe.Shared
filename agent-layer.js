@@ -308,11 +308,11 @@ function searchExplainNotes(answer, requested = []) {
         map.set(scope, reasons);
     };
     for (const row of rows) {
-        const scope = clean(row.scope || row.provider) || 'scope';
+        const scope = clean(row.scope || row.provider);
+        if (!scope || (row.ok !== true && row.ok !== false)) continue;
         seen.add(scope.toLowerCase());
         // Searched: the scope ran, whatever it found (a count of 0 is an empty scope, not a skipped one).
         if (row.ok === true) { if (!ran.some((s) => s.toLowerCase() === scope.toLowerCase())) ran.push(scope); continue; }
-        if (row.ok !== false) continue;
         // Skipped: Search chose not to run it and said why. Failed: it ran and broke, with or without a reason.
         const why = clean(row.skipped);
         if (why) { if (!/^earlier steps answered$/i.test(why)) add(skipped, scope, why); continue; }
@@ -322,7 +322,7 @@ function searchExplainNotes(answer, requested = []) {
     // Asked for but never reported: nothing is claimed about it, least of all that it was searched.
     const unreported = (Array.isArray(requested) ? requested : []).map(clean).filter(Boolean)
         .filter((s, i, all) => all.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i)
-        .filter((s) => !seen.has(s.toLowerCase()) && (rows.length > 0 || /^mine$/i.test(s)));
+        .filter((s) => !seen.has(s.toLowerCase()));
     const list = (map) => [...map.entries()].map(([scope, reasons]) => ({ scope, reasons }));
     return { rows, ran, skipped: list(skipped), failed: list(failed), unreported };
 }
@@ -354,6 +354,9 @@ function searchMarkdown(q, results, answer = null, context = {}) {
     const needsSignIn = skipped.some((n) => n.reasons.some((r) => /signed[- ]?in|sign[- ]?in|signin/i.test(r)));
     const signInLine = needsSignIn ? ['Sign in to search scopes that need a signed-in person.', ''] : [];
     const emptyLines = () => {
+        if (!ran.length && !skipped.length && !failed.length) {
+            return ['No passages were returned. Search did not confirm which scopes ran.', '', ...noteLines];
+        }
         if (!ran.length && (skipped.length || failed.length)) {
             const parts = [
                 ...skipped.map((n) => `${n.scope} ${n.reasons.join('; ')}`),
@@ -378,7 +381,7 @@ function searchMarkdown(q, results, answer = null, context = {}) {
                 'Try fewer or different words, or search other scopes.', ''];
         }
         return ['No public passages matched this query.', '', ...noteLines, ...signInLine,
-            'Try fewer or different words; only public, published pages are searchable.', ''];
+            'Try fewer or different words.', ''];
     };
     const body = [];
     for (const r of items.slice(0, 10)) {
