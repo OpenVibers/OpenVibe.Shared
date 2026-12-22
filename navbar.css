@@ -9,14 +9,23 @@
 /* The first Tab on every page (4.388.0): "Skip to content", out of sight until it has focus. */
             .ovnav-skip {
                 position: fixed; left: 8px; top: 8px; z-index: 2147483646; padding: 10px 16px; border-radius: 10px;
-                background: var(--accent, #3b82f6); color: var(--on-accent, #fff); text-decoration: none;
+                background: var(--ovnav-skip-bg, #1d4ed8); color: var(--ovnav-skip-fg, #fff); text-decoration: none;
                 font: 600 14px/1.2 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
                 transform: translateY(calc(-100% - 16px)); opacity: 0; pointer-events: none;
+            }
+            /* Its colours are one pair, the theme's strong accent with its own ink, or #fff on #1d4ed8 (6.7:1) when either token is
+               missing: never a legacy --accent/--on-accent half (white on #3b82f6 is 3.68:1). color-mix at 100% is the first
+               colour, and it names the other token, so a theme without both leaves the variable unset (12-21, plan card 50). */
+            @supports (color: color-mix(in srgb, red 100%, blue)) {
+                .ovnav-skip { --ovnav-skip-bg: color-mix(in srgb, var(--accent-strong) 100%, var(--on-accent-strong));
+                    --ovnav-skip-fg: color-mix(in srgb, var(--on-accent-strong) 100%, var(--accent-strong)); }
             }
             /* Only a keyboard brings it out, and only then does it move (4.463.0, the owner: "buttons do weird crap like this in
                the top left"): it used to slide out of view on every page load, and showed on a mouse click's focus too. */
             .ovnav-skip:focus-visible { transform: none; opacity: 1; pointer-events: auto; transition: transform .15s ease, opacity .15s ease;
-                outline: 2px solid var(--text-primary, #fff); outline-offset: 2px; }
+                outline: 2px solid var(--text-primary, #fff); outline-offset: 2px;
+                /* Both together and ahead of a site's own link rules (Chat's .oc-skip:focus panel under this ink was unreadable). */
+                background: var(--ovnav-skip-bg, #1d4ed8) !important; color: var(--ovnav-skip-fg, #fff) !important; }
             html[data-ov-motion="off"] .ovnav-skip { transition: none; }
             /* The main the bar made focusable for the skip: no ring around the whole page when it takes focus. */
             [data-ovnav-skip-target]:focus { outline: none; }
