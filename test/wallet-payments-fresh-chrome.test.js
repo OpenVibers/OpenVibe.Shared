@@ -1,0 +1,102 @@
+'use strict';
+// The wallet sheet's checkout and Billing's payments (the review of Shared #1012): a reopened sheet starts from what the
+// tab kept, but only this opening's own answer may offer anything for sale. A checkout opened from the kept copy is drawn
+// again when the fresh answer says closed, does not say, fails or says open; the balances stay. A closed checkout says
+// so at once, before ov-payments-note.js arrives (slow) and where it never does (missing), and that file takes no focus.
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const h = require('../browser-harness');
+const { eventually } = h;
+const { fixture, openWalletPage } = require('./helpers/wallet-fixture');
+if (!h.findChrome()) { console.log('wallet-payments-fresh-chrome: skipped (Chrome unavailable)'); process.exit(0); }
+const WALLET = '/api/v1/me/wallet';
+const words = { title: 'We\u2019re not taking your money yet', message: 'Until we get it right, payments are off.' };
+const UNSURE = 'We can\u2019t check payments right now';
+const CONTROLS = `document.querySelectorAll('.ov-wallet-checkout :is(input, select, [type=submit], .ov-wallet-pack)').length`;
+const TITLE = `(document.querySelector('.ov-wallet-checkout :is(.ov-paynote-title, h3)') || {}).textContent`;
+const addVibes = `[...document.querySelectorAll('.ov-wallet-balance.is-vibes button')].find((b) => b.textContent === 'Add Vibes')`;
+(async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-wallet-payments-'));
+    const browser = await h.launch({ tmpDir });
+    const page = async (base, width) => {
+        const p = await openWalletPage(browser, await browser.newContext(), { width, height: 900 });
+        await p.goto(base, { maxMs: 5000 });
+        return p;
+    };
+    // Opens the sheet and waits for this opening's own answer (the store drawn after it); the tab keeps what it showed.
+    const openFresh = async (p) => {
+        await p.evaluate(`OpenVibeNavbar.openWallet(); true`);
+        await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-item') && !!(${addVibes})`), 'the wallet answered'), { timeout: 15000 });
+    };
+    try {
+        // (1) Kept open, then Billing's fresh answer: closed, not saying, failing, and kept closed, then open.
+        const cases = [
+            { name: 'closed', width: 390, before: null, after: (f) => f.setPayments({ open: false, ...words }), title: words.title },
+            { name: 'unknown', width: 390, before: null, after: (f) => f.setPayments({}), title: UNSURE },
+            { name: 'failure', width: 1280, before: null, after: (f) => f.failWallet(true), title: UNSURE },
+            { name: 'open', width: 1280, before: { open: false, ...words }, after: (f) => f.setPayments(null), title: null },
+        ];
+        for (const c of cases) {
+            const f = fixture({ v2: true, payments: c.before });
+            const p = await page(await f.start(), c.width);
+            await openFresh(p);
+            await p.evaluate(`OpenVibeWallet.close(); true`);
+            f.hold(WALLET); c.after(f);
+            // Reopened: the kept balances at once, the fresh answer held back.
+            await p.evaluate(`OpenVibeNavbar.openWallet(); true`);
+            await eventually(async () => assert.ok(await p.evaluate(`!!(${addVibes})`), `${c.name}: the kept sheet`), { timeout: 15000 });
+            await p.evaluate(`(${addVibes}).click()`);
+            await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout')`), `${c.name}: the checkout opened`));
+            assert.strictEqual(await p.evaluate(CONTROLS), 0, `${c.name}: nothing for sale from the kept copy`);
+            assert.strictEqual(await p.evaluate(TITLE), 'Checking payments', `${c.name}: it says it is checking`);
+            assert.ok(await p.evaluate(`document.querySelector('.ov-wallet-checkout').contains(document.activeElement)`), `${c.name}: the tap moved focus into it`);
+            f.release(WALLET);
+            if (c.title) {
+                await eventually(async () => assert.strictEqual(await p.evaluate(TITLE), c.title, `${c.name}: the fresh words`), { timeout: 15000 });
+                assert.strictEqual(await p.evaluate(CONTROLS), 0, `${c.name}: still nothing to fill in or send`);
+            } else {
+                await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout input[type=number]')`), 'open: the purchase form'), { timeout: 15000 });
+                assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ov-wallet-checkout.is-closed, .ov-wallet-checkout .ov-paynote').length`), 0, 'open: no closed note left');
+                assert.strictEqual(await p.evaluate(`document.activeElement === document.querySelector('.ov-wallet-checkout input[type=number]')`), true, 'open: focus follows into the form it was in');
+            }
+            assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ov-wallet-checkout').length`), 1, `${c.name}: one checkout`);
+            assert.ok(await p.evaluate(`(() => { const v = document.querySelector('.ov-wallet-balance.is-vibes .ov-wallet-value'); return !!v && v.getBoundingClientRect().height > 0; })()`), `${c.name}: the balance stays`);
+            if (c.name === 'failure') assert.ok(await p.evaluate(`document.querySelector('.ov-wallet-status').classList.contains('is-error')`), 'failure: the sheet says the read failed');
+            assert.ok(await p.evaluate(`document.documentElement.scrollWidth - innerWidth`) <= 0, `${c.name}: nothing sideways`);
+            await f.close();
+        }
+        // (2) The words at once while ov-payments-note.js is slow; its note later takes no focus. Missing: the words stay.
+        for (const [mode, width] of [['slow', 390], ['missing', 1280]]) {
+            const f = fixture({ v2: true, payments: { open: false, ...words } });
+            if (mode === 'slow') f.hold('ov-payments-note.js'); else f.missing('ov-payments-note.js');
+            const p = await page(await f.start(), width);
+            await openFresh(p);
+            await p.evaluate(`(${addVibes}).click()`);
+            await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout')`), `${mode}: the checkout opened`));
+            assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ov-wallet-checkout :is(h3, p)')].map((n) => n.textContent)`), [words.title, words.message], `${mode}: Billing's words at once`);
+            assert.strictEqual(await p.evaluate(CONTROLS), 0, `${mode}: nothing to fill in or send`);
+            assert.strictEqual(await p.evaluate(`document.activeElement.textContent`), 'Got it', `${mode}: the tap moved focus to its button`);
+            // The person moves on before the note's file comes.
+            await p.evaluate(`document.querySelector('.ov-wallet-facts summary').focus(); true`);
+            if (mode === 'slow') {
+                f.release('ov-payments-note.js');
+                await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout .ov-paynote')`), 'slow: the note arrives'), { timeout: 15000 });
+                assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ov-wallet-checkout :is(h3, h3 + p)')].map((n) => n.textContent)`), [words.title, words.message], 'slow: the words once, in the note');
+            } else {
+                await eventually(async () => assert.ok(await p.evaluate(`[...document.scripts].some((s) => s.src.includes('ov-payments-note.js'))`), 'missing: it was asked for'));
+                await p.evaluate(`new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))`);
+                assert.strictEqual(await p.evaluate(TITLE), words.title, 'missing: the words stay');
+            }
+            assert.strictEqual(await p.evaluate(`document.activeElement.textContent`), 'What are Vibes?', `${mode}: focus stays where the person put it`);
+            await p.evaluate(`[...document.querySelectorAll('.ov-wallet-checkout button')].at(-1).click()`);
+            assert.deepStrictEqual(await p.evaluate(`[document.querySelectorAll('.ov-wallet-checkout').length, document.activeElement.textContent]`), [0, 'Add Vibes'], `${mode}: Got it returns to Add Vibes`);
+            await f.close();
+        }
+        console.log('wallet-payments-fresh-chrome: a kept checkout follows the fresh answer (closed, unknown, failure, open) with the balance kept; the words at once, no focus taken');
+    } finally {
+        await browser.close();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+})().catch((e) => { console.error(e); process.exit(1); });
