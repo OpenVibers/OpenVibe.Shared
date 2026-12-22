@@ -123,9 +123,44 @@ async function verify(browser, base, width, mode) {
             const s = await p.evaluate(`(() => { const l = document.getElementById('list'); return { atEnd: l.scrollTop >= l.scrollHeight - l.clientHeight - 2, focused: document.activeElement === l, tabindex: l.getAttribute('tabindex') }; })()`);
             assert.deepStrictEqual(s, { atEnd: true, focused: true, tabindex: '-1' }, `${label}: Enter on Jump goes to the end and focuses the list`);
         });
+        const jumpState = () => p.evaluate(`(() => {
+            const l = document.getElementById('list'), end = l.querySelector('.ovs-end');
+            return { away: l.classList.contains('ovs-away'), tab: end?.tabIndex, disabled: end?.disabled,
+                hidden: end?.getAttribute('aria-hidden') === 'true',
+                focused: document.activeElement === end ? 'jump' : document.activeElement?.id };
+        })()`);
+        const jumpIs = (away, focused, why) => h.eventually(async () => {
+            const got = await jumpState();
+            assert.deepStrictEqual(got, { away, tab: away ? 0 : -1, disabled: !away, hidden: !away, focused }, `${label}: ${why}`);
+        });
+        await jumpIs(false, 'list', 'after Enter, an invisible Jump is not focusable');
         const endTop = await p.evaluate(`document.getElementById('list').scrollTop`);
         await press('PageUp', 33);
         await h.eventually(async () => assert.ok(await p.evaluate(`document.getElementById('list').scrollTop`) < endTop - 5, `${label}: Page Up then scrolls the list`));
+        await jumpIs(true, 'list', 'paging far enough shows Jump without moving focus from the list');
+        await pause(350); // Finish the browser's native Page Up animation before resizing.
+        await p.evaluate(`(() => {
+            const l = document.getElementById('list');
+            const marker = (id) => Object.assign(document.createElement('button'), { id, textContent: id });
+            l.before(marker('before-jump')); l.after(marker('after-jump'));
+            l.style.height = '120px'; l.focus({ preventScroll: true }); l.scrollTop = l.scrollHeight;
+        })()`);
+        await jumpIs(false, 'list', 'bottom of the short viewport has no accessible Jump');
+        const shortEnd = await p.evaluate(`(() => { const l = document.getElementById('list'); return l.scrollHeight - l.clientHeight; })()`);
+        await h.eventually(async () => assert.ok(await p.evaluate(`document.getElementById('list').scrollTop`) >= shortEnd - 2, `${label}: short viewport settles at bottom`));
+        await press('PageUp', 33);
+        await h.eventually(async () => assert.ok(await p.evaluate(`document.getElementById('list').scrollTop`) < shortEnd - 5, `${label}: Page Up works in a short viewport`));
+        await jumpIs(false, 'list', 'one Page Up in a short viewport is still too near bottom for Jump');
+        await p.evaluate(`document.getElementById('before-jump').focus()`);
+        await press('Tab', 9);
+        await jumpIs(false, 'after-jump', 'native Tab skips invisible Jump after Page Up');
+        await p.evaluate(`(() => {
+            const l = document.getElementById('list'); l.style.height = ''; l.scrollTop = 0;
+            document.getElementById('before-jump').focus();
+        })()`);
+        await jumpIs(true, 'before-jump', 'moving far from bottom restores Jump to Tab order');
+        await press('Tab', 9);
+        await jumpIs(true, 'jump', 'native Tab reaches visible Jump');
 
         // Prepended history keeps the rail first and at the top, not under the new rows.
         await p.evaluate(`(() => { const l = document.getElementById('list'); l.scrollTop = 0;
@@ -139,7 +174,14 @@ async function verify(browser, base, width, mode) {
         });
 
         // Clear, replace and append rows with Jump: one rail first and one Jump last each time.
+        await jumpIs(true, 'jump', 'prepending history preserves focus on Jump');
+        await p.evaluate(`document.getElementById('list').innerHTML = ${JSON.stringify(rows(30, 51))}`);
+        await jumpIs(true, 'jump', 'full replacement restores focus on the reattached Jump');
         await p.evaluate(`document.getElementById('list').replaceChildren()`);
+        await jumpIs(false, 'list', 'clearing a focused Jump moves focus to the list');
+        await p.evaluate(`document.getElementById('before-jump').focus()`);
+        await press('Tab', 9);
+        await jumpIs(false, 'after-jump', 'native Tab skips the invisible Jump on an empty list');
         await h.eventually(async () => assert.deepStrictEqual(await p.evaluate(`(() => { const l = document.getElementById('list');
             return [l.querySelectorAll('.ovs-rail').length, l.querySelectorAll('.ovs-end').length, l.firstElementChild && l.firstElementChild.className, l.lastElementChild && l.lastElementChild.className]; })()`), [1, 1, 'ovs-rail', 'ovs-end'], `${label}: clear reattaches rail and Jump`));
         await p.evaluate(`document.getElementById('list').insertAdjacentHTML('beforeend', ${JSON.stringify(rows(10, 101))})`);
@@ -148,6 +190,13 @@ async function verify(browser, base, width, mode) {
         await p.evaluate(`document.getElementById('list').innerHTML = ${JSON.stringify(rows(12, 201))}`);
         await h.eventually(async () => assert.deepStrictEqual(await p.evaluate(`(() => { const l = document.getElementById('list');
             return [l.querySelectorAll('.ovs-rail').length, l.querySelectorAll('.ovs-end').length, l.firstElementChild === l.querySelector('.ovs-rail'), l.lastElementChild === l.querySelector('.ovs-end'), l.querySelectorAll('.row').length]; })()`), [1, 1, true, true, 12], `${label}: replacing rows keeps one rail and one Jump`));
+
+        await jumpIs(true, 'after-jump', 'growing/replacing rows never takes focus from an outside control');
+        await p.evaluate(`(() => {
+            const l = document.getElementById('list'); l.querySelector('.ovs-end').focus();
+            l.innerHTML = ${JSON.stringify(rows(20, 210))}; document.getElementById('before-jump').focus();
+        })()`);
+        await jumpIs(true, 'before-jump', 'explicit focus elsewhere in the replacement turn wins');
 
         // The same without Jump: only the rail returns, never an end button.
         await p.evaluate(`document.getElementById('bare').replaceChildren()`);

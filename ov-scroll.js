@@ -107,17 +107,32 @@
         const cs = getComputedStyle(el);
         const gap = parseFloat(cs.rowGap) || 0;
         if (gap && /flex|grid/.test(cs.display)) rail.style.marginBottom = `${-gap}px`;
-        let endBtn = null;
+        let endBtn = null, endHadFocus = false;
+        const focusList = () => {
+            if (!el.hasAttribute('tabindex')) { el.setAttribute('tabindex', '-1'); el._ovsAddedTabindex = '-1'; }
+            try { el.focus({ preventScroll: true }); } catch { /* */ }
+        };
         if (opts.end) {
             endBtn = doc.createElement('button');
             endBtn.type = 'button'; endBtn.className = 'ovs-end';
             endBtn.innerHTML = `${ICON.end}<span>Jump to the end</span>`;
-            endBtn.addEventListener('click', () => { el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' }); if (!el.hasAttribute('tabindex')) { el.setAttribute('tabindex', '-1'); el._ovsAddedTabindex = '-1'; } try { el.focus({ preventScroll: true }); } catch { /* */ } });
+            endBtn.addEventListener('focus', () => { endHadFocus = true; });
+            endBtn.addEventListener('blur', (e) => {
+                if (e.relatedTarget) { endHadFocus = false; return; }
+                // Chrome can blur on removal before the observer runs; forget ordinary blur after delivery.
+                queueMicrotask(() => queueMicrotask(() => {
+                    if (doc.activeElement !== endBtn) endHadFocus = false;
+                }));
+            });
+            endBtn.addEventListener('click', () => {
+                el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' });
+                focusList();
+            });
             el.appendChild(endBtn);
         }
         let idle = 0, thumbH = 0, wasStart = null, wasEnd = null;
         let rafId = 0, stopped = false;
-        const place = () => {
+        const place = (restoreEndFocus = false) => {
             if (stopped) return;
             const h = el.clientHeight, sh = el.scrollHeight, max = sh - h;
             el.classList.toggle('ovs-fits', max <= 2);
@@ -127,7 +142,20 @@
             const y = max > 0 ? Math.round((h - 4 - thumbH) * (el.scrollTop / max)) : 0;
             thumb.style.transform = `translateY(${y}px)`;
             const atStart = el.scrollTop <= 2, atEnd = el.scrollTop >= max - 2;
-            if (endBtn) el.classList.toggle('ovs-away', max > 2 && el.scrollTop < max - Math.max(160, h * 0.6));
+            if (endBtn) {
+                const canJump = max > 2 && el.scrollTop < max - Math.max(160, h * 0.6);
+                if (!canJump && (restoreEndFocus || doc.activeElement === endBtn)) focusList();
+                el.classList.toggle('ovs-away', canJump);
+                if (endBtn.disabled === canJump) {
+                    endBtn.disabled = !canJump;
+                    endBtn.tabIndex = canJump ? 0 : -1;
+                    if (canJump) endBtn.removeAttribute('aria-hidden');
+                    else endBtn.setAttribute('aria-hidden', 'true');
+                }
+                if (canJump && restoreEndFocus) {
+                    try { endBtn.focus({ preventScroll: true }); } catch { /* */ }
+                }
+            }
             if (atStart && wasStart === false) emit(el, 'ovscroll:start');
             if (atEnd && wasEnd === false && max > 2) emit(el, 'ovscroll:end');
             wasStart = atStart; wasEnd = atEnd;
@@ -162,17 +190,19 @@
         el.addEventListener('scroll', moving, { passive: true });
         let mo = null;
         if (typeof MutationObserver === 'function') {
-            mo = new MutationObserver(() => {
+            mo = new MutationObserver((records) => {
                 if (stopped) return;
+                const active = doc.activeElement;
+                const moveEnd = endBtn && endBtn !== el.lastChild;
+                const removedEnd = endBtn && endHadFocus && (!active || active === doc.body || active === doc.documentElement)
+                    && records.some(r => Array.from(r.removedNodes).includes(endBtn));
+                const restoreEndFocus = !!(removedEnd || (moveEnd && active === endBtn));
                 if (rail && rail !== el.firstChild) el.insertBefore(rail, el.firstChild);
-                // Keep Jump last after appends so it cannot scroll out of view, and keep focus on it when moved.
-                if (endBtn && endBtn !== el.lastChild) {
-                    const hadFocus = doc.activeElement === endBtn || (doc.activeElement && endBtn.contains(doc.activeElement));
-                    el.appendChild(endBtn);
-                    if (hadFocus && doc.activeElement !== endBtn) { try { endBtn.focus({ preventScroll: true }); } catch { /* */ } }
-                }
+                // Keep Jump last after appends so it cannot scroll out of view.
+                if (moveEnd) el.appendChild(endBtn);
                 if (rafId) caf(rafId);
-                rafId = raf(() => { rafId = 0; if (!stopped) { try { place(); } catch { /* */ } } });
+                if (restoreEndFocus) { rafId = 0; place(true); }
+                else rafId = raf(() => { rafId = 0; if (!stopped) { try { place(); } catch { /* */ } } });
             });
             mo.observe(el, { childList: true });
         }
