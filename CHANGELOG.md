@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.492.0 — 2026-12-22
+
+- Skip to content reads in every theme, also before the bar's styles arrive (#991)
+- connectors-a11y test: press a button only once it stands still (#1021)
+- Search for agents: per-site /.well-known/search Markdown facade (plan-agent-web 04) (#946)
+- Legal: the public chat archive clause follows the state the site is in (#911)
+- Shared stream player: built-in WHEP playback tech (plan-streaming-core) (#922)
+- pin-bump: move bare-commit pins to the release tag (#1023)
+- footer pulse chip: "2 Live" + eye icon + count (polish L8) (#927)
+
 ## 4.491.0 — 2026-12-22
 
 - Shared: verify C2PA credentials structurally in the player (#957)
