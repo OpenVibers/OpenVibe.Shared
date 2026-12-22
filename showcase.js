@@ -589,6 +589,8 @@ function network({ id: sid, service, title = null, lede = null, items, icon: sec
         + `<p class="sc-net-all"><a href="https://openvibe.network/sites">Every OpenVibe site, with what each one is <span class="sc-go" aria-hidden="true">${goGlyph()}</span></a></p></section>`;
 }
 
+const appName = (name) => String(name).replace(/^OpenVibe\.(?=\S)/, '');
+
 /**
  * apps({ id, title, lede, groups: [{ name, items }], items, more: { href, label } }) — a set of apps as a launcher, the
  * way a phone's home screen shows them: each item { icon ('ov:live' or 'fa-…'), name, text, href }. Phones see icon
@@ -609,13 +611,93 @@ function apps({ id: sid, title = '', lede = '', groups = null, items = null, mor
     // 4.47x (the owner, 12-19, on the home's "61 sites" groups: "drop the prefixed open vibe dot and … make it look more
     // like apps"): a tile is named like an app, "Live", "Stream"; the full name stays in its words for readers and search
     // (the hidden line, and the link's title).
-    const appName = (name) => String(name).replace(/^OpenVibe\.(?=\S)/, '');
     const tile = (x) => `<li><a href="${esc(safeHref(x.href))}"${appName(x.name) !== x.name ? ` title="${esc(x.name)}"` : ''}>${glyph(x)}<span class="sc-app-t"><b>${nameBreaks(appName(x.name))}</b>${x.text ? `<small>${esc(x.text)}</small>` : ''}</span></a></li>`;
     // Six or nine are three a row (4.46.1): four columns left one tile alone on the last row.
     const cols = (n) => (n >= 2 && n <= 4 ? n : n % 4 === 0 ? 4 : n % 3 === 0 ? 3 : 0);
     const body = sets.map((g) => `${g.name ? `<h3 class="sc-apps-group">${esc(g.name)}</h3>` : ''}<ul class="sc-apps${cols(g.items.length) ? ` sc-apps--c${cols(g.items.length)}` : ''}">${g.items.map(tile).join('')}</ul>`).join('');
     const end = more && safeHref(more.href) ? `<p class="sc-apps-more"><a href="${esc(safeHref(more.href))}">${esc(more.label || 'See all')} <span class="sc-go" aria-hidden="true">${goGlyph()}</span></a></p>` : '';
     return `<section class="sc-sec sc-apps-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'grid')}${body}${end}</section>`;
+}
+
+// Convert the menu hue to sRGB once on the server so ink contrast can be checked before first paint.
+function menuAccent(hue) {
+    const channel = (offset) => {
+        const k = (offset + hue / 60) % 6;
+        return Math.round(255 * (.87 - .66 * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, '0');
+    };
+    return '#' + [5, 3, 1].map(channel).join('');
+}
+
+function accentHue([r, g, b]) {
+    const max = Math.max(r, g, b);
+    const delta = max - Math.min(r, g, b);
+    if (!delta) return 0;
+    const sector = max === r ? (g - b) / delta : max === g ? 2 + (b - r) / delta : 4 + (r - g) / delta;
+    return (360 + 60 * sector) % 360;
+}
+
+// Keep menu order wherever the accents allow it, including the seam back from All apps.
+function spaceAccents(apps, tail) {
+    const result = [];
+    const apart = (a, b) => Math.abs(a.hue - b.hue) >= 25 && Math.abs(a.hue - b.hue) <= 335;
+    let pending = apps;
+    while (pending.length) {
+        const postponed = [];
+        for (const app of pending) {
+            let i = result.length;
+            while (i >= 0 && !(apart(app, result[i - 1] || tail.at(-1)) && apart(app, result[i] || tail[0]))) i--;
+            if (i >= 0) result.splice(i, 0, app);
+            else postponed.push(app);
+        }
+        if (postponed.length === pending.length) return result.concat(postponed, tail);
+        pending = postponed;
+    }
+    return result.concat(tail);
+}
+
+/** A continuous, link-first version of the apps launcher. The page supplies the same frame.nav as the menu. */
+function appRow({ service, frame, extras = [], order = [] } = {}) {
+    const sites = require('./search').menuSites(frame);
+    const catalog = require('./app-icons');
+    const brands = require('./brands');
+    const icons = require('./ov-icons');
+    const glyphs = require('./glyphs');
+    const social = require('./footer').SOCIAL.map(({ icon, name, url }) => ({
+        id: icon, name, url, brand: icon, desc: icon === 'github' ? 'Explore the source code' : 'Talk with the community',
+    }));
+    const all = { id: 'all', name: 'All apps', url: 'https://openvibe.network/sites', glyph: 'grid', desc: 'Browse every OpenVibe app' };
+    const items = new Map();
+    for (const item of [...sites, ...extras, ...social, all]) {
+        if (item && item.id && item.id !== service && item.name && safeHref(item.href || item.url)) items.set(item.id, item);
+    }
+    const palette = require('./icons/product-colors.json');
+    const { SITES } = require('./app-icon');
+    const { domainOf } = require('./social');
+    const { contrast, hexToRgb, DEFAULT_VARS } = require('./builtin-themes');
+    const light = DEFAULT_VARS['--on-accent-strong'];
+    const deep = DEFAULT_VARS['--bg-primary'];
+    const apps = Array.from(items.values(), (item) => {
+        const key = String(item.icon || item.id).replace(/^ov:/, '');
+        const brand = item.brand && brands.get(item.brand);
+        const productId = { 'media-hub': 'video', expert: 'ai' }[item.id] || item.id;
+        const product = palette[productId] || palette[key];
+        const color = brand?.hex || product?.[2] || domainOf(item.id)?.accent || SITES[item.id]?.accent?.[0] || menuAccent(icons.hue(key));
+        const rgb = hexToRgb(color);
+        return { ...item, color, hue: accentHue(rgb), ink: contrast(rgb, hexToRgb(light)) >= 3 ? light : deep,
+            glyphHtml: brand ? brands.svg(item.brand) : item.glyph ? glyphs.svg(item.glyph) : appIcon(key, 64),
+            short: appName(item.name), pitch: item.text || item.tagline || item.desc || catalog.site(item.id)?.description || '' };
+    });
+    const tailIds = new Set([...social.map((item) => item.id), all.id]);
+    const ordered = spaceAccents(apps.filter((app) => !tailIds.has(app.id)), apps.filter((app) => tailIds.has(app.id)));
+    const byId = new Map(ordered.map((app) => [app.id, app]));
+    const sequence = [...new Set([...order, ...byId.keys()])].map((id) => byId.get(id)).filter(Boolean);
+    const tile = (app) => `<a class="ov-row-app" href="${esc(app.href || app.url)}" draggable="false" data-desc="${esc(app.pitch)}" style="--row-color:${app.color};--row-ink:${app.ink}"><span class="ov-row-tile" aria-hidden="true"><span class="ov-row-mark">${app.glyphHtml}</span></span><span class="ov-row-name">${esc(app.short)}</span></a>`;
+    const caption = (app, current) => `<span class="ov-row-copy"${current ? ' data-current' : ' aria-hidden="true"'}><b aria-hidden="true">${esc(app?.short || '')}</b><span>${esc(app?.pitch || '')}</span></span>`;
+    // Shown once the script runs: without it the row is a plain scroller and its links need no buttons.
+    const button = (act, label, glyph) => `<button type="button" class="ov-row-button" data-row="${act}" aria-label="${label}">${glyph}</button>`;
+    const controls = `<div class="ov-row-controls">${button('back', 'Previous app', glyphs.svg('arrow-left'))}`
+        + `${button('next', 'Next app', glyphs.svg('arrow-right'))}${button('pause', 'Pause the apps', glyphs.svg('pause') + glyphs.svg('play'))}</div>`;
+    return `<nav class="ov-app-row" aria-label="OpenVibe apps" style="--row-light:${light};--row-deep:${deep}"><div class="ov-row-halo" aria-hidden="true"></div><div class="ov-row-halo" aria-hidden="true"></div><div class="ov-row-view"><div class="ov-row-track">${sequence.map(tile).join('')}</div></div><p class="ov-row-description">${caption(sequence[0], true)}${caption(null, false)}</p>${controls}</nav>`;
 }
 
 /** The closing call to action. */
@@ -1008,4 +1090,4 @@ html[data-ov-motion=off] .sc-onenet-sky i{animation:none;opacity:.45}
 html[data-ov-motion=reduced] .sc-onenet::before{animation-duration:44s}
 `;
 
-module.exports = { NETWORK_JS, icon, room, hero, features, steps, code, demo, fold, compare, pricing, limits, stories, stats, cards, spotlight, faq, network, apps, nextSteps, parts, pick, PARTS_CSS, cta, jsonLd, faqJsonLd, RELATED, DEFAULT_RELATED, CSS, STYLESHEET: 'showcase.css', esc };
+module.exports = { NETWORK_JS, icon, room, hero, features, steps, code, demo, fold, compare, pricing, limits, stories, stats, cards, spotlight, faq, network, apps, appRow, nextSteps, parts, pick, PARTS_CSS, cta, jsonLd, faqJsonLd, RELATED, DEFAULT_RELATED, CSS, STYLESHEET: 'showcase.css', esc };

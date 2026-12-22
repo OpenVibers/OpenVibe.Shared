@@ -1,7 +1,15 @@
 'use strict';
 /**
- * Web Bot Auth: RFC 9421 message signatures over the HTTP method, target URI and Content-Type
- * when present. Shared only annotates; it does not authorize or block unsigned requests.
+ * OpenVibe's bot-request signing profile, built on RFC 9421 message signatures over the HTTP
+ * method, target URI and Content-Type when present. Shared only annotates; it does not
+ * authorize or block unsigned requests.
+ *
+ * INTERNAL PROFILE — NOT IETF WEB BOT AUTH WIRE COMPATIBILITY. The component set (@method,
+ * @target-uri, optional content-type), the sig1 label, the Signature-Agent key-id mapping,
+ * the ed25519-only signature parameters and the 300-second TTL are OpenVibe's choices. An
+ * external Web Bot Auth signer or verifier will not interoperate with this module, and this
+ * module will not verify theirs. Both ends of an OpenVibe signature must run this profile;
+ * do not wire callers on the assumption of standards-track interop.
  *
  *   const { createKeyPair, signRequest } = require('openvibe-shared/bot-auth');
  *   const { privateKey } = createKeyPair();
