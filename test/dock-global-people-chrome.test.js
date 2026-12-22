@@ -72,8 +72,8 @@ async function until(p, expr, ms = 8000) { const end = Date.now() + ms; while (D
         const nm = await p.evaluate("(() => { const b = document.querySelector('.ovdk-gl-row .ovdk-gl-h b.ovdk-person'); return b && { role: b.getAttribute('role'), text: b.textContent }; })()");
         assert.deepStrictEqual(nm, { role: 'button', text: 'Kai' });
         await p.evaluate("document.querySelector('.ovdk-gl-row .ovdk-gl-h b.ovdk-person').click()");
-        const sheet = await until(p, "(() => { const s = document.querySelector('.ovp.is-in'); return s && s.querySelectorAll('.ovp-row').length && { title: s.querySelector('.ovp-title').textContent, intro: (s.querySelector('.ovp-intro') || {}).textContent, rows: [...s.querySelectorAll('.ovp-row b')].map((b) => b.textContent) }; })()");
-        assert.deepStrictEqual(sheet, { title: 'Kai', intro: '@kai', rows: ['Profile', 'Message', 'Mention', 'Channel'] });
+        const sheet = await until(p, "(() => { const s = document.querySelector('.ovp.is-in'); return s && s.querySelectorAll('.ovp-row').length && { title: s.querySelector('.ovp-title').textContent, intro: (s.querySelector('.ovp-intro') || {}).textContent, rows: [...s.querySelectorAll('.ovp-row b')].map((b) => b.textContent), profile: (s.querySelector('.ovp-row[data-id=profile] small') || {}).textContent }; })()");
+        assert.deepStrictEqual(sheet, { title: 'Kai', intro: '@kai', rows: ['Profile', 'Message', 'Mention', 'Channel'], profile: 'openvibe.network/u/usr_01JAB2C3D4E5F6G7H8J9K0MNPQ' });
         await p.evaluate("[...document.querySelectorAll('.ovp.is-in .ovp-row')].find((r) => /Mention/.test(r.textContent)).click()");
         await until(p, "(document.querySelector('.ovdk-gl-say input') || {}).value === '@kai '");
         // Profile opens the person's page on the Network.

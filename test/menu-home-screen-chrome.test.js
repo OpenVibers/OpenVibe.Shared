@@ -78,7 +78,7 @@ const page = (signed) => `<!doctype html><html lang="en"><head><meta charset="ut
   };
 </script>
 <script src="/shared/navbar.js" defer></script></head><body><div id="navbar-mount"></div>
-<script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: ${signed ? "{ id: 'u1', username: 'ada', display_name: 'Ada' }" : 'null'}, token: ${signed ? "'tok-1'" : 'null'}, links: [{ label: 'Rooms', href: '/rooms' }], countViews: false, notifications: false }); });</script>
+<script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: ${signed ? "{ id: 'u1', subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ', username: 'ada', display_name: 'Ada' }" : 'null'}, token: ${signed ? "'tok-1'" : 'null'}, links: [{ label: 'Rooms', href: '/rooms' }], countViews: false, notifications: false }); });</script>
 </body></html>`;
 
 const server = http.createServer((req, res) => {
@@ -292,6 +292,9 @@ const server = http.createServer((req, res) => {
         // tab … put the apps more front facing … the first tab"; "waste of space"; "compact"): your row holds every round
         // button (this site's own first, as icons), one AI notice, then one row of tabs with All and Edit at its end.
         await eventually(async () => assert.strictEqual(await s.evaluate(`document.querySelector('.ovh-me .ovh-who-txt b').textContent`), 'Ada', 'your name on top'));
+        const meLink = await s.evaluate(`(() => { const a = document.querySelector('.ovh-me .ovh-who'); return { href: a.getAttribute('href'), text: a.textContent }; })()`);
+        assert.strictEqual(meLink.href, 'https://openvibe.network/u/usr_01JAB2C3D4E5F6G7H8J9K0MNPQ', 'the profile link uses the subject when known');
+        assert.match(meLink.text, /@ada/, 'the visible handle stays');
         await eventually(async () => assert.ok(await s.evaluate(`!document.querySelector('.ovs .ovh-account, .ovs .openvibe-navbar-dropdown, .ovs .ud-grid')`), 'the old account block and its grid of tiles are not in the menu'));
         // 4.237.0 (the owner, 11-13: "completely redesign this card … the buttons are below"): one slim row (you, Display,
         // your account's menu); the menu holds profile, settings, switch and Sign out; the site's own are apps in the grid.

@@ -27,6 +27,18 @@
             d.toLowerCase() === u.toLowerCase() ? d : u;
     }
     // END username helpers
+    // A person's immutable Network subject, when the data carries one: profile links prefer /u/<subject> over a handle,
+    // which can change. Never invented from a numeric site id or handle.
+    const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+    const subjectOf = (data) => {
+        if (!data) return null;
+        for (const key of ['subject', 'subject_id', 'user_subject', 'author_subject', 'owner_subject', 'sender_subject', 'sender_subject_id']) {
+            const v = data[key];
+            if (typeof v === 'string' && SUBJECT_RE.test(v)) return v;
+            if (v && typeof v === 'object' && typeof v.id === 'string' && SUBJECT_RE.test(v.id)) return v.id;
+        }
+        return null;
+    };
 
     const CSS_REV = { 'ov-home.css': '4d0aa25909de' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
@@ -339,7 +351,9 @@
         const m = o.me || {};
         const meBox = h('div', 'ovh-mebox');
         const bar = h('div', 'ovh-me');
-        const profile = u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
+        const subject = subjectOf(u);
+        const profile = subject ? `https://openvibe.network/u/${subject}`
+            : u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
         const who = h('a', 'ovh-who'); who.href = profile; who.setAttribute('data-ov-tip', 'Your profile');
         const av = h('span', 'ovh-av');
         const pic = /^https:\/\//.test(String(u.avatar_url || '')) ? u.avatar_url : '';

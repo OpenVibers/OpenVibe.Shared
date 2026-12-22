@@ -859,7 +859,7 @@
             if (!P) { window.open(profile, '_blank', 'noopener'); return; }
             const self = isMe(who);
             const rows = [
-                { id: 'profile', name: self ? 'Your profile' : 'Profile', line: `openvibe.network/@${u}`, svg: svg(G.people) },
+                { id: 'profile', name: self ? 'Your profile' : 'Profile', line: sub ? `openvibe.network/u/${sub}` : `openvibe.network/@${u}`, svg: svg(G.people) },
                 ...(!self && me() && sub ? [{ id: 'message', name: 'Message', line: `A conversation with ${name}`, svg: svg(G.chat) }] : []),
                 ...(!self ? [{ id: 'mention', name: 'Mention', line: `Put @${u} in your message`, svg: svg(G.pencil) }] : []),
                 who.live && who.url ? { id: 'watch', name: 'Watch', line: `${name} is live now`, svg: svg(G.vibe) } : { id: 'channel', name: 'Channel', line: `openvibe.live/${u}`, svg: svg(G.globe) },
