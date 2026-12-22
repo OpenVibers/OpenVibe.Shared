@@ -46,7 +46,7 @@ assert.match(f.CSS, /\.ovf-sr\{position:absolute;width:1px;height:1px;[^}]*clip:
 
 // (1) The mounted footer links footer.css (never the inline CSS the server writes): it carries the same eye rules, the
 // 5 px between the eye and its count included, and its URL changes with it (FOOTER_REV is its current hash).
-for (const sel of ['.ovf-pulse-watch', '.ovf-pulse-watch svg', '.ovf-sr', '.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>.ovf-pulse-watch']) {
+for (const sel of ['.ovf-pulse-watch', '.ovf-pulse-watch svg', '.ovf-sr', '.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>.ovf-pulse-watch']) {
     const rule = new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{[^}]*\\}`).exec(f.CSS);
     assert.ok(rule, `${sel} has a rule in footer.js`);
     assert.ok(rule && FILE_CSS.includes(rule[0].trim()), `footer.css carries ${rule ? rule[0].trim() : sel}`);
