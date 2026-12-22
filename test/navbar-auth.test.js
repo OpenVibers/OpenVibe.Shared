@@ -55,6 +55,7 @@ function loadNavbar(opts) {
     global.sessionStorage = {
         getItem: k => { if (opts.storageBlocked) throw new Error('blocked'); return tab[k] || null; },
         setItem: (k, v) => { tab[k] = String(v); },
+        removeItem: (k) => { delete tab[k]; },
     };
     global.window = { location: global.location, addEventListener() {}, removeEventListener() {} };
     global.document = {
@@ -526,6 +527,19 @@ const USER = { id: 7, username: 'vibe', display_name: 'Vibe', avatar_url: null, 
         assert.strictEqual(returned && returned.username, 'new', 'the refresh resolves to the newer account');
         assert.ok(navbar.getElement().innerHTML.includes('New') && !navbar.getElement().innerHTML.includes('>Old<'), 'the bar keeps the newer name');
         assert.strictEqual(navbar.session.user.subject, NEW.subject, 'and keeps the newer subject for subject-addressed links');
+    }
+    // ── 14. Signing out forgets a video that came along (mini.js, plan 216) ──
+    {
+        const rec = JSON.stringify({ page: 'https://openvibe.video/watch?v=1', src: 'https://openvibe.media/v/1.mp4', pub: true, from: 'openvibe.video' });
+        let { navbar } = loadNavbar({ hostname: 'openvibe.live', tab: { 'ov-mini': rec } });
+        navbar._auth.finishSignOut();
+        assert.strictEqual(global.sessionStorage.getItem('ov-mini'), null, 'no small player on the page: the record is removed');
+        ({ navbar } = loadNavbar({ hostname: 'openvibe.live', tab: { 'ov-mini': rec } }));
+        let closed = 0;
+        global.OpenVibeMini = { close: () => { closed++; global.sessionStorage.removeItem('ov-mini'); } };
+        try { navbar._auth.finishSignOut(); } finally { delete global.OpenVibeMini; }
+        assert.strictEqual(closed, 1, 'a small player on the page is stopped and forgotten');
+        assert.strictEqual(global.sessionStorage.getItem('ov-mini'), null);
     }
     console.log('navbar-auth: all tests passed');
 })().catch((err) => {

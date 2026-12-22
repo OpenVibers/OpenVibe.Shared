@@ -2000,6 +2000,8 @@
         _config.token = null;
         try { root.OpenVibeSSO && root.OpenVibeSSO.preventSilent(); } catch { /* */ }
         try { localStorage.setItem('ov_sso_hint', 'guest'); } catch { /* */ }
+        // A video that came along (mini.js, here or from another site) does not outlast the session.
+        try { if (root.OpenVibeMini) root.OpenVibeMini.close(); else sessionStorage.removeItem('ov-mini'); } catch { /* */ }
     }
 
     let networkLogoutPending = false;
@@ -3459,6 +3461,7 @@
             resolveToken,
             resolveSessionUser,
             clearAuthState,
+            finishSignOut,
             persistToken,
             fillUrl,
         },
