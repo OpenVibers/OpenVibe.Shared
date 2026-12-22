@@ -109,7 +109,9 @@ const server = http.createServer((req, res) => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const browser = await h.launch({
         tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovsp-whep-')),
-        args: ['--autoplay-policy=no-user-gesture-required'],
+        // The forge runner may have only a loopback interface: let Chrome gather a loopback host candidate so the
+        // real WHEP peer still gets the gathered-candidate offer it requires.
+        args: ['--allow-loopback-in-peer-connection', '--autoplay-policy=no-user-gesture-required'],
     });
     try {
         const ctx = await browser.newContext();
