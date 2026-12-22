@@ -11,6 +11,7 @@ const path = require('path');
 const http = require('http');
 const ROOT = path.join(__dirname, '..');
 const h = require('../browser-harness');
+const { BUILTIN_THEMES } = require('../builtin-themes');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('navbar-steady-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Steady</title><link rel="icon" href="data:,">
@@ -38,47 +39,67 @@ const server = http.createServer((req, res) => {
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const base = `http://127.0.0.1:${server.address().port}`;
-    const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ov-steady-')) });
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-steady-'));
+    const browser = await h.launch({ tmpDir });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const until = async (p, expr, what, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await wait(60); } };
+    const check = async (width, id) => {
+        const ctx = await browser.newContext();
+        const p = await h.openPage(browser, ctx, { width, height: 800, block: ['*openvibe.tools*', '*openvibe.media*', '*jsdelivr*'] });
+        const theme = BUILTIN_THEMES.find(t => t.id === id);
+        try {
+            await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+                const apply = () => {
+                    document.documentElement.dataset.theme = ${JSON.stringify(id)};
+                    for (const [k, v] of Object.entries(${JSON.stringify(theme.variables)})) document.documentElement.style.setProperty(k, v);
+                };
+                if (document.documentElement) apply(); else addEventListener('DOMContentLoaded', apply, { once: true });
+            ` });
+            await p.goto(`${base}/`, { maxMs: 6000 });
+            assert.equal(await p.evaluate('document.documentElement.dataset.theme'), id);
+            await until(p, "!!document.querySelector('#openvibe-navbar-styles')?.sheet && !!document.querySelector('.openvibe-navbar-brand .ov-mark[data-ov] svg')", 'the styled bar with its drawn mark');
+            await p.evaluate("window.__bar = document.querySelector('.openvibe-navbar'); window.__mark = document.querySelector('.openvibe-navbar-brand .ov-mark'); true");
+            // The same person again: the same bar.
+            await p.evaluate("OpenVibeNavbar.setUser({ ...window.__ada }, 'tok-1'); true");
+            // A redraw would happen at once (render is synchronous): the same element, still, after the call returns.
+            assert.strictEqual(await p.evaluate("document.querySelector('.openvibe-navbar') === window.__bar"), true, 'the same person: the bar is not drawn again');
+            const myLabel = "document.querySelector('#openvibe-user-dropdown .info .name')";
+            const meLink = await p.evaluate(`${myLabel}.getAttribute('href')`);
+            await p.evaluate("document.dispatchEvent(new CustomEvent('ov:username-changed', { detail: { subject_id: window.__ada.subject, username: 'ada', display_name: 'aDA', identity_version: 2 } })); true");
+            assert.strictEqual(await p.evaluate(`${myLabel}.textContent`), 'aDA', 'case-only edits repaint the active account name');
+            assert.strictEqual(await p.evaluate(`${myLabel}.getAttribute('href')`), meLink, 'a case-only edit preserves the profile link');
+            await p.evaluate("OpenVibeNavbar.setUser({ ...window.__ada }, 'tok-1'); true");
+            assert.strictEqual(await p.evaluate(`${myLabel}.textContent`), 'aDA', 'a delayed older session cannot revert the spelling');
+            const setOther = (display) => p.evaluate(`localStorage.setItem('openvibe_accounts', JSON.stringify([{ id: 'u3', username: 'other', display_name: ${JSON.stringify(display)} }])); OpenVibeNavbar.setUser({ ...window.__ada }, 'tok-1'); true`);
+            const otherLabel = "document.querySelector('#openvibe-user-dropdown .account-item:not(.ud-anon) span').textContent";
+            await setOther('Other');
+            assert.strictEqual(await p.evaluate(otherLabel), 'Other');
+            await setOther('oTHER');
+            assert.strictEqual(await p.evaluate(otherLabel), 'oTHER', 'a remembered account with the same ID also repaints');
+            await p.evaluate("window.__bar = document.querySelector('.openvibe-navbar'); true");
+            // Another person: a new bar, the same mark.
+            await p.evaluate("OpenVibeNavbar.setUser({ id: 'u2', username: 'grace', display_name: 'Grace' }, 'tok-2'); true");
+            await until(p, "document.querySelector('.openvibe-navbar') !== window.__bar", 'a new bar for another person');
+            assert.strictEqual(await p.evaluate("document.querySelector('.openvibe-navbar-brand .ov-mark') === window.__mark && !!window.__mark.querySelector('svg')"), true, 'the drawn mark moves into the new bar');
+            assert.strictEqual(await p.evaluate("document.querySelectorAll('.openvibe-navbar').length"), 1, 'one bar');
+            // Page hints only: delayed styling can leave valid script warmup hints in the head.
+            // A same-site link under the pointer gets one page hint; a sign-out link gets none.
+            const at = async (id) => until(p, `(() => {
+                const a = document.getElementById('${id}'), r = a.getBoundingClientRect();
+                const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+                return a.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+            })()`, id + ' is visible and hit-testable');
+            const near = await at('near'), out = await at('out');
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: near.x, y: near.y });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: near.x + 2, y: near.y });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: out.x, y: out.y });
+            await until(p, "[...document.querySelectorAll('link[rel=prefetch]:not([as=script])')].some(l => new URL(l.href).pathname === '/next')", 'the local next-page hint');
+            const hints = await p.evaluate("[...document.querySelectorAll('link[rel=prefetch]:not([as=script])')].map((l) => new URL(l.href).pathname)");
+            assert.deepStrictEqual(hints, ['/next'], 'the next page is fetched ahead once; sign-out never');
+        } finally { await ctx.dispose(); }
+    };
     try {
-        const p = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800, block: ['*openvibe.tools*', '*openvibe.media*', '*jsdelivr*'] });
-        await p.goto(`${base}/`, { maxMs: 6000 });
-        await until(p, "!!document.querySelector('.openvibe-navbar-brand .ov-mark[data-ov] svg')", 'the bar with its drawn mark');
-        await wait(400);
-        await p.evaluate("window.__bar = document.querySelector('.openvibe-navbar'); window.__mark = document.querySelector('.openvibe-navbar-brand .ov-mark'); true");
-        // The same person again: the same bar.
-        await p.evaluate("OpenVibeNavbar.setUser({ ...window.__ada }, 'tok-1'); true");
-        // A redraw would happen at once (render is synchronous): the same element, still, after the call returns.
-        assert.strictEqual(await p.evaluate("document.querySelector('.openvibe-navbar') === window.__bar"), true, 'the same person: the bar is not drawn again');
-        const myLabel = "document.querySelector('#openvibe-user-dropdown .info .name')";
-        const meLink = await p.evaluate(`${myLabel}.getAttribute('href')`);
-        await p.evaluate("document.dispatchEvent(new CustomEvent('ov:username-changed', { detail: { subject_id: window.__ada.subject, username: 'ada', display_name: 'aDA', identity_version: 2 } })); true");
-        assert.strictEqual(await p.evaluate(`${myLabel}.textContent`), 'aDA', 'case-only edits repaint the active account name');
-        assert.strictEqual(await p.evaluate(`${myLabel}.getAttribute('href')`), meLink, 'a case-only edit preserves the profile link');
-        await p.evaluate("OpenVibeNavbar.setUser({ ...window.__ada }, 'tok-1'); true");
-        assert.strictEqual(await p.evaluate(`${myLabel}.textContent`), 'aDA', 'a delayed older session cannot revert the spelling');
-        const setOther = (display) => p.evaluate(`localStorage.setItem('openvibe_accounts', JSON.stringify([{ id: 'u3', username: 'other', display_name: ${JSON.stringify(display)} }])); OpenVibeNavbar.setUser({ ...window.__ada }, 'tok-1'); true`);
-        const otherLabel = "document.querySelector('#openvibe-user-dropdown .account-item:not(.ud-anon) span').textContent";
-        await setOther('Other');
-        assert.strictEqual(await p.evaluate(otherLabel), 'Other');
-        await setOther('oTHER');
-        assert.strictEqual(await p.evaluate(otherLabel), 'oTHER', 'a remembered account with the same ID also repaints');
-        await p.evaluate("window.__bar = document.querySelector('.openvibe-navbar'); true");
-        // Another person: a new bar, the same mark.
-        await p.evaluate("OpenVibeNavbar.setUser({ id: 'u2', username: 'grace', display_name: 'Grace' }, 'tok-2'); true");
-        await until(p, "document.querySelector('.openvibe-navbar') !== window.__bar", 'a new bar for another person');
-        assert.strictEqual(await p.evaluate("document.querySelector('.openvibe-navbar-brand .ov-mark') === window.__mark && !!window.__mark.querySelector('svg')"), true, 'the drawn mark moves into the new bar');
-        assert.strictEqual(await p.evaluate("document.querySelectorAll('.openvibe-navbar').length"), 1, 'one bar');
-        // Prefetch: a same-site link under the pointer, once; a sign-out link never.
-        const at = async (id) => p.evaluate(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return { x: Math.round(r.left + 5), y: Math.round(r.top + 5) }; })()`);
-        const near = await at('near'), out = await at('out');
-        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: near.x, y: near.y });
-        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: near.x + 2, y: near.y });
-        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: out.x, y: out.y });
-        await until(p, "document.querySelectorAll('link[rel=prefetch]').length > 0", 'the prefetch hint');
-        const hints = await p.evaluate("[...document.querySelectorAll('link[rel=prefetch]')].map((l) => new URL(l.href).pathname)");
-        assert.deepStrictEqual(hints, ['/next'], 'the next page is fetched ahead once; sign-out never');
-        console.log('navbar-steady-chrome: ok');
-    } finally { await browser.close(); server.close(); }
+        for (const width of [390, 1280]) for (const id of ['paper', 'vibe']) await check(width, id);
+        console.log('navbar-steady-chrome: 390/1280 Paper/Vibe');
+    } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });

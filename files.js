@@ -63,6 +63,7 @@ const BROWSER = Object.freeze([
     'ov-locker.js',         // Locker in the browser (plan Q2): a locked item's card, making and unlocking your locker; crypto in ov-locker-core.js
     'ov-wallet.js',
     'ov-scroll.js',         // OpenVibe's scrollbars (4.454.0): ‹ › on sideways strips, an overlay thumb on lists; navbar.js loads it where a page has [data-ov-scroll]
+    'ov-view-switch.js',    // the view switcher remembered per place (R1220-0803-2): channel/forum/media/feed over ov-thread's views; a page loads it where it has [data-ov-view-switch]
     'ov-chat-embed.js',     // OpenVibe.Chat in any page (4.454.0): OpenVibeChatEmbed.mount(box, { path, shell: app|server|channel, token })
     'ov-share.js',          // the one Share sheet (plan track Q): who can open a thing, people by @name, transfer; navbar.js loads it on the first press of a [data-ov-share-sheet] button
     'ov-upload.js',         // shared file picker, upload queue and ov-progress
@@ -82,6 +83,7 @@ const BROWSER = Object.freeze([
     'ov-guest-ask.js',      // 4.330.0: OpenVibeGuestAsk, a signed-out visitor's question to Vibe (plan §V.1 guests)
     'ov-face.js',           // 4.318.0: OVFace, an agent's face on every surface (ov-run.js and ov-session.js draw with it)
     'ov-linkcard.js',
+    'ov-connectors.js',     // 12-20: OVConnectors, the cards for linked accounts and outside places (restreams, apps, keys), on every site
     'link-names.js',        // a link that shows an address shows the site's name: GitHub, PayPal, OpenVibe.Video (navbar.js loads it)
     'ov-terms.js',          // the network's term linker (plan-link-graph-1218): our terms link to our pages, server or browser
     'ov-embeds.js',         // 4.335.0: OVEmbeds, rich content in an agent's answer (link cards, charts, live HTML previews)       // 4.320.0: OVLinkCard, the card under a chat message that carries an address (Chat, Live, the menu)
@@ -94,7 +96,9 @@ const BROWSER = Object.freeze([
     'ov-window.js',         // shared dialog, sheet, and panel
     'agent-sheet.js',       // an agent's sheet in the one window (4.211.0)
     'ov-float.js',          // the move engine behind a PiP or a panel: dock/float, tuck, size, place (4.208.0)
+    'ov-float-ui.js',       // OVFloatUI: the one look of every floating player (header, state chip, sound/chat/open/close)
     'ov-icons.js',          // ring icons (also required on the server as openvibe-shared/icons)
+    'ov-app-row.js',        // optional drifting showcase launcher
     'ov-home.js',           // the menu's home screen and wall (search.js loads it for You and Feed)
     'history.js',           // cross-site history
     'sso-client.js',        // link hand-off, FedCM
@@ -111,6 +115,7 @@ const BROWSER = Object.freeze([
     'guide.js',             // the opaque quest step guide (OpenVibeQuestGuide.startFromLocation)
     'tooltip.js',
     'player.js',            // the network's one video player look: enhances video[data-ov-player]; draw with player.css
+    'credentials.js',       // C2PA structural verifier the player loads beside itself for signed posters
     'ov-sync.js',           // one timeline for many players (seven domains B4): OVSync.attach(media, { room, socket }); no dependencies
     'vibes-pay.js',         // Vibes Pay: OpenVibe.vibes.pay() and <button data-ov-vibes-pay> (MONEY.md, D12); 4.111.0
     'release-watch.js',     // keeps open tabs on a supported release (ADR-016), loaded after first paint
@@ -149,6 +154,7 @@ const STYLES = Object.freeze([
     'ov-locker.css',        // ov-locker.js's look: the locked card, the locker sheets, the recovery kit (docs/locker.md)
     'ov-wallet.css',
     'ov-ai-choice.css',     // the model chip and its choice sheet (ov-ai-choice.js)
+    'ov-connectors.css',    // ov-connectors.js's look: the cards, the switch, the ⋯ menu, the add tile
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
     'ov-share.css',         // ov-share.js's look: the sheet, the recipient's offer banner, the not-on-the-list gate (docs/share.md)
     'ov-upload.css',        // picker, queue and ov-progress states
@@ -200,10 +206,12 @@ const STYLES = Object.freeze([
     'ov-emotes.css',
     'ov-face.css',
     'ov-float.css',
+    'ov-float-ui.css',
     'ov-fx.css',
     'ov-gate.css',
     'ov-glyphs.css',
     'ov-harness.css',
+    'ov-app-row.css',
     'ov-home.css',
     'ov-captions.css',
     'ov-timeline.css',
@@ -225,6 +233,7 @@ const STYLES = Object.freeze([
     'ov-tip.css',
     'ov-trending.css',
     'ov-user.css',
+    'ov-view-switch.css',
     'ov-views.css',
     'ov-window.css',
     'overlay.css',

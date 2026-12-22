@@ -183,6 +183,15 @@ const end = Date.now() + 3000;
     assert.strictEqual(await scaled('3'), 0, 'times three');
     assert.strictEqual(await scaled('nonsense'), 1, 'not a number: as set');
     assert.strictEqual(await scaled('0.1'), 1, 'never shorter than set');
+    // A character split across two writes (and so two chunks), on stdout and stderr, passing and failing: kept whole.
+    const split = (stream, fail) => `const b = Buffer.from('é ✓ 🎉\\n'); const s = process.${stream};
+s.write(b.subarray(0, 1)); setTimeout(() => { s.write(b.subarray(1, 5)); setTimeout(() => { s.write(b.subarray(5));${fail ? ' process.exitCode = 1;' : ''} }, 30); }, 30);\n`;
+    for (const [name, stream, fail] of [['u-out-pass', 'stdout', false], ['u-err-pass', 'stderr', false], ['u-out-fail', 'stdout', true], ['u-err-fail', 'stderr', true]]) {
+        write(`${name}.test.js`, split(stream, fail));
+        r = await run({ dir, argv: [name], log: quiet });
+        assert.strictEqual(r.failed, fail ? 1 : 0, `${name}: its own exit code`);
+        assert.ok(r.results[0].output.includes('é ✓ 🎉') && !r.results[0].output.includes('\ufffd'), `${name}: split characters stay whole: ${JSON.stringify(r.results[0].output)}`);
+    }
     fs.rmSync(dir, { recursive: true, force: true });
     console.log('test-runner: all checks passed');
 })().catch((err) => { console.error(err); process.exit(1); });
