@@ -226,9 +226,13 @@
             if (!pointer || pointer.id !== e.pointerId) return;
             if (!pointer.dragged) {
                 const across = Math.abs(e.clientX - pointer.start), along = Math.abs(e.clientY - pointer.top);
-                // A finger going up or down is scrolling the page: let it go before the row moves at all.
-                if (e.pointerType !== 'mouse' && along >= 5 && along >= across) { finish(e); return; }
-                if (across < 5) return;
+                if (e.pointerType === 'mouse') { if (across < 5) return; } else {
+                    // A finger's direction is read where browsers read it (about 15 px): one that slips sideways and
+                    // then goes up or down is scrolling the page, and the row has not moved.
+                    if (Math.hypot(across, along) < 16) return;
+                    if (along >= across) { finish(e); return; }
+                    pointer.x += Math.sign(e.clientX - pointer.start) * Math.min(16, across);   // no jump, nothing lost
+                }
             }
             if (!pointer.dragged) releaseFocus();
             pointer.dragged = true;

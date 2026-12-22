@@ -276,15 +276,24 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 
             const y = await p.evaluate("track.getBoundingClientRect().top + 60");
             const finger = (type, ...points) => p.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
-            // Straight up, then a diagonal that is mostly up: the row does not move by a pixel.
-            for (const lean of [0, .7]) {
+            // Straight up, a diagonal that is mostly up, and a slip sideways that then goes up: the page scrolls and the
+            // row does not move by a pixel.
+            await p.evaluate("document.body.style.minHeight = '300vh'; frames(3)");
+            const ups = {
+                straight: [[0, 4], [0, 8], [0, 14], [0, 24], [0, 60], [0, 90]],
+                diagonal: [[3, 4], [6, 8], [10, 14], [17, 24], [40, 60], [60, 90]],
+                'sideways first': [[6, 0], [10, 1], [10, 8], [10, 14], [11, 24], [12, 60], [12, 90]],
+            };
+            for (const [name, path] of Object.entries(ups)) {
                 const before = await place();
                 await finger('touchStart', [width / 2, y]);
-                for (const d of [4, 8, 14, 24, 40]) {
-                    await finger('touchMove', [width / 2 - d * lean, y - d]);
-                    assert.equal(await place(), before, at + ': a scroll leaning ' + lean + ' moves the page only');
+                for (const [dx, dy] of path) {
+                    await finger('touchMove', [width / 2 - dx, y - dy]);
+                    assert.equal(await place(), before, at + ': ' + name + ' leaves the row alone at ' + dx + ', ' + dy);
                 }
+                await h.eventually(async () => assert.ok(await p.evaluate('scrollY') > 20, at + ': ' + name + ' scrolls the page'));
                 await finger('touchEnd');
+                assert.equal(await place(), before, at + ': ' + name + ' leaves the row alone when the finger lifts');
                 await p.evaluate('scrollTo(0, 0); frames(3)');
             }
             // Across: the row follows the finger.

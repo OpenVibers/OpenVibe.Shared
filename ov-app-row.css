@@ -22,6 +22,7 @@
 .ov-app-row[data-mounted] .ov-row-halo { will-change: opacity }
 .ov-row-view {
     overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
     overscroll-behavior-x: contain;
 }
