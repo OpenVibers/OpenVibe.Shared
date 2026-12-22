@@ -3,10 +3,11 @@
 // offer with a real RTCPeerConnection peer that refuses offers without gathered ICE candidates. The answer is a real
 // peer answer carrying a Location resource, real media reaches the video (loadeddata resolves playback), and stop()
 // DELETEs the Location and removes the video.
-const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const assert = require('assert'), dgram = require('dgram'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const h = require('../browser-harness');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('stream-player-whep-chrome: skipped (no Chrome)'); process.exit(0); }
 const ROOT = path.join(__dirname, '..');
+let stunPort = 0;
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>WHEP</title></head><body><div id="box"></div>
 <script src="/ov-stream-player.js"></script>
 <script>
@@ -38,6 +39,13 @@ const cleanupPeer = () => {
     window.__localStream = null;
     window.__painter = null;
 };
+// The forge runner may have only a loopback interface, so Chrome gathers no host candidate. A fixed local
+// STUN echo gives both real peers an srflx candidate on loopback, keeping the gathered-candidate requirement real.
+const NativePC = window.RTCPeerConnection;
+window.RTCPeerConnection = function (config = {}) {
+    return new NativePC({ ...config, iceServers: [{ urls: 'stun:127.0.0.1:__STUN_PORT__' }] });
+};
+window.RTCPeerConnection.prototype = NativePC.prototype;
 window.fetch = async (url, opts = {}) => {
     const target = String(url);
     const method = opts.method || 'GET';
@@ -101,11 +109,29 @@ window.__start = () => {
 };
 </script></body></html>`;
 const server = http.createServer((req, res) => {
-    if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE); }
+    if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(PAGE.replace(/__STUN_PORT__/g, String(stunPort))); }
     if (req.url === '/ov-stream-player.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-stream-player.js'))); }
     res.writeHead(404); res.end();
 });
+async function createStunEcho() {
+    const sock = dgram.createSocket('udp4');
+    sock.on('message', (msg, rinfo) => {
+        if (!msg || msg.length < 20 || msg.readUInt16BE(0) !== 0x0001 || msg.readUInt32BE(4) !== 0x2112A442) return;
+        const tx = msg.subarray(8, 20);
+        const hdr = Buffer.alloc(20);
+        hdr.writeUInt16BE(0x0101, 0); hdr.writeUInt16BE(12, 2); hdr.writeUInt32BE(0x2112A442, 4); tx.copy(hdr, 8);
+        const port = rinfo.port ^ 0x2112;
+        const ip = rinfo.address.split('.').map(Number);
+        const attr = Buffer.from([0x00, 0x20, 0x00, 0x08, 0x00, 0x01, (port >> 8) & 255, port & 255,
+            ip[0] ^ 0x21, ip[1] ^ 0x12, ip[2] ^ 0xa4, ip[3] ^ 0x42]);
+        sock.send(Buffer.concat([hdr, attr]), rinfo.port, rinfo.address);
+    });
+    await new Promise((ok) => sock.bind(0, '127.0.0.1', ok));
+    return { sock, port: sock.address().port };
+}
 (async () => {
+    const stun = await createStunEcho();
+    stunPort = stun.port;
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const browser = await h.launch({
         tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovsp-whep-')),
@@ -163,6 +189,7 @@ const server = http.createServer((req, res) => {
         console.log('stream-player-whep-chrome: real peer requires gathered candidates; one-shot offer answers, plays media and DELETEs Location');
     } finally {
         await browser.close().catch(() => {});
+        stun.sock.close();
         server.closeAllConnections();
         server.close();
     }
