@@ -190,7 +190,9 @@ function privacy(site) {
         'Security': [['password hashes and sessions', 'OpenVibe.Network/blob/main/server/auth/routes.js'], ['media storage', 'OpenVibe.Media']],
         'Your choices and rights': [['export and deletion', 'OpenVibe.Network/blob/main/server/identity/account-data.js']],
         'Who we share with': [['email delivery', 'OpenVibe.Network/blob/main/server/notifications/email-service.js'], ['payments', 'OpenVibe.Billing']],
-        'The public chat archive': [['the archive rules', 'OpenVibe.Chat/blob/main/server/archive/archive.js'], ['the opt-out switch in Chat settings', 'OpenVibe.Chat/blob/main/server/web/pages.js'], ['the removal requests', 'OpenVibe.Chat/blob/main/server/archive/removal.js']],
+        'The public chat archive': [['the archive rules', 'OpenVibe.Chat/blob/main/server/archive/archive.js'], ...(archiveLive
+            ? [['the opt-out switch in Chat settings', 'OpenVibe.Chat/blob/main/server/web/pages.js'], ['the removal requests', 'OpenVibe.Chat/blob/main/server/archive/removal.js']]
+            : [['the proposed settings switch', 'OpenVibe.Chat/pull/924']])],
     };
     for (const section of S) {
         const links = CODE[section[0]];
