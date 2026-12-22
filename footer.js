@@ -637,6 +637,7 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>b{font-size:1.3rem;line-height:1.1}
 .ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>span{line-height:1.25;color:var(--text-primary,#f1f4fb);font-weight:600}
 .ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>small{line-height:1.25}
+.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>.ovf-pulse-watch{display:inline-flex}
 .ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile .ovf-ic{font-size:22px}
 .ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile.is-channel{grid-template-columns:minmax(0,1fr)}
 .ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile.is-channel>span{grid-column:1}
@@ -658,8 +659,9 @@ a.ovf-tile:active{transform:scale(.96)}
 .ovf-pulse a:hover{color:var(--accent,#60a5fa)}
 .ovf-pulse .ovf-sep{color:var(--text-muted,#8b93ad)}
 .ovf-pulse-live{display:inline-flex;align-items:center;gap:7px;color:var(--text-primary,#f1f4fb)!important}
-.ovf-pulse-watch{display:inline-flex;align-items:center;gap:5px}
+.ovf-pulse-watch{position:relative;display:inline-flex;align-items:center;gap:5px}
 .ovf-pulse-watch svg{flex:none;vertical-align:middle}
+.ovf-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .ovf-dot{width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 0 rgba(239,68,68,.6);animation:ovfLive 1.8s ease-out infinite}
 @keyframes ovfLive{0%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}70%{box-shadow:0 0 0 7px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
 .ovf-pulse-quiet{font-weight:500!important;color:var(--text-secondary,#b6bdd2)!important}
@@ -815,8 +817,10 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
     let _pulseObserver = null;
     let _pulseTimer = null;
     const fmtN = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
-    // The watching eye (L8 polish): the chip says "2 Live" then this icon + the count, no words.
+    // The watching eye (L8 polish): the chip says "2 Live" then this icon + the count. "watching" is not shown, but a
+    // screen reader still hears it (a tooltip alone is not read): "8 watching", never a bare "8".
     const EYE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const watchHTML = (tag, n) => `<${tag} class="ovf-pulse-watch" title="${fmtN(n)} watching">${EYE_SVG}${fmtN(n)}<span class="ovf-sr"> watching</span></${tag}>`;
     function pulseHTML(p) {
         const bits = [];
         if (p.live_now != null) {
@@ -824,7 +828,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
                 ? `<a class="ovf-pulse-live" href="https://openvibe.live/"><span class="ovf-dot" aria-hidden="true"></span>${fmtN(p.live_now)} Live</a>`
                 : '<a class="ovf-pulse-quiet" href="https://openvibe.live/">Nobody live right now · go live</a>');
         }
-        if (p.watching > 0) bits.push(`<span class="ovf-pulse-watch" title="${fmtN(p.watching)} watching">${EYE_SVG}${fmtN(p.watching)}</span>`);
+        if (p.watching > 0) bits.push(watchHTML('span', p.watching));
         if (p.sites > 0) bits.push(`<a href="${NETWORK_URL}/sites">${fmtN(p.sites)} sites, one account</a>`);
         if (p.views_7d > 0) bits.push(`<a href="${STATS_URL}">${fmtN(p.views_7d)} page views this week</a>`);
         return bits.join('<span class="ovf-sep" aria-hidden="true">·</span>');
@@ -912,7 +916,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
         const tiles = [];
         const live = o.live;
         if (live && live.channels > 0) {
-            tiles.push(tile('https://openvibe.live/', ' is-live', `<span class="ovf-dot" aria-hidden="true"></span><b>${fmtN(live.channels)}</b><span>live now</span>${live.watching > 0 ? `<small>${fmtN(live.watching)} watching</small>` : ''}`));
+            tiles.push(tile('https://openvibe.live/', ' is-live', `<span class="ovf-dot" aria-hidden="true"></span><b>${fmtN(live.channels)}</b><span>Live</span>${live.watching > 0 ? watchHTML('small', live.watching) : ''}`));
             // A channel whose streamer is in the list already says so on their own row (LIVE, red ring): not twice
             // (11-14, the owner: "it shows Maticus twice").
             const named = new Set(o.people.filter((p) => p.live && p.liveUrl).map((p) => p.liveUrl.toLowerCase()));
@@ -925,6 +929,8 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
         if (o.sites > 0) tiles.push(tile(`${NETWORK_URL}/sites`, '', `${icon('sites')}<b>${fmtN(o.sites)}</b><span>sites, one account</span>`));
         if (o.views_7d > 0) tiles.push(tile(STATS_URL, '', `${icon('chart')}<b>${fmtN(o.views_7d)}</b><span>page views this week</span>`));
         const more = o.counts.length || o.items.length;
+        // A read that knows nothing draws nothing (not an empty strip): the old line is asked instead.
+        if (!who && !tiles.length) return '';
         return `<div class="ovf-now">${who}${tiles.length ? `<div class="ovf-tiles${more ? ' ovf-online-actions' : ''}">${tiles.join('')}</div>` : ''}</div>`;
     }
     // The strip at the footer's top was hidden until its read came back, and the read starts only when the footer nears
@@ -943,10 +949,16 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
         if (!_mounted || _online || _pulse) return;
         for (const el of _mounted.querySelectorAll('[data-ovf-pulse]')) { el.classList.remove('is-waiting'); el.removeAttribute('aria-busy'); el.hidden = true; }
     }
+    /** What the strip shows: the newer of the two reads (a fresh fallback is not covered by an old answer), else the other. */
+    function pulseNow() {
+        const online = _online ? onlineHTML(_online) : '', line = _pulse ? pulseHTML(_pulse) : '';
+        return _pulse && _pulseAt > _onlineAt ? (line || online) : (online || line);
+    }
     function paintPulse() {
         if (!_mounted) return;
-        const html = _online ? onlineHTML(_online) : (_pulse ? pulseHTML(_pulse) : '');
-        if (!html) return;
+        const html = pulseNow();
+        // Answered, but nothing known (every count null): the waiting box is not left busy; it goes, as on a failure.
+        if (!html) { for (const el of _mounted.querySelectorAll('[data-ovf-pulse].is-waiting')) { el.classList.remove('is-waiting'); el.removeAttribute('aria-busy'); el.hidden = true; } return; }
         for (const el of _mounted.querySelectorAll('[data-ovf-pulse]')) {
             // Keep an open box open across the 60 s repaint (it used to snap shut under a reading finger).
             const wasOpen = !!el.querySelector('details.ovf-who[open]');
@@ -1008,7 +1020,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
         const url = site ? `${ONLINE_URL}?site=${encodeURIComponent(site)}` : ONLINE_URL;
         fetch(url, { credentials: 'omit' }).then(r => (r.ok ? r.json() : null)).then((o) => {
             const clean = cleanOnline(o);
-            if (!clean) { readPulse(); return; }
+            if (!clean || !onlineHTML(clean)) { readPulse(); return; }
             _online = clean;
             _onlineAt = Date.now();
             paintPulse();
@@ -1040,7 +1052,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': 'b98bae7fc82b', 'footer.css': 'c88118629c6d' };
+    const FOOTER_REV = { 'shipped.js': 'b98bae7fc82b', 'footer.css': '7f1ae46177dd' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }
