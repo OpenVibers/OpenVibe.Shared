@@ -276,6 +276,12 @@ never `true`: it reports status `skipped` with the reason and is listed in `skip
 (roadmap WS-Q task 7): a skipped required check makes the service `degraded`, and a service is
 `ready` only when at least one check really passed.
 
+A demo, QA or routing proof is marked `synthetic: true`
+(`{ name: 'demo_route', synthetic: true, check: … }`). It runs and reports like any other check, with
+`synthetic: true` on its result and its name in `synthetic`, but it never makes the service's claim:
+its pass is never the check that turns a service `ready`, and its failure or skip never makes it
+`degraded` or `not_ready`. A synthetic check is always optional; `required: true` with it throws.
+
 ### Configuration (server, WS-C task 7)
 
 `openvibe-shared/config` keeps one namespace of a service's configuration as immutable revisions

@@ -27,6 +27,12 @@
 // A skipped REQUIRED check is also `degraded` (yellow: the service cannot say it serves that), and a
 // service is `ready` (green) only when at least one check really passed: none, or all skipped, is
 // `degraded`.
+//
+// Synthetic checks (plan ID-06): a check marked `synthetic: true` (a demo, QA or routing proof) runs and
+// reports like any other, with `synthetic: true` on its result and its name in `synthetic`, but it is kept
+// out of the service's claim: its pass never counts as the check that turns a service green, and its
+// failure or skip never makes it yellow or red. A synthetic check is optional; `required: true` with it
+// throws.
 // ═══════════════════════════════════════════════════════════════
 
 const NAME_RE = /^[a-z][a-z0-9_.-]{0,63}$/;
@@ -52,7 +58,9 @@ function createReadiness({ service, release = null, checks = [], details = null,
     const list = checks.map((c) => {
         if (!NAME_RE.test(String(c.name || ''))) throw new TypeError(`createReadiness: bad check name ${c.name}`);
         if (typeof c.check !== 'function') throw new TypeError(`createReadiness: check ${c.name} needs a function`);
-        return { name: c.name, required: c.required !== false, check: c.check, timeoutMs: c.timeoutMs || timeoutMs, cacheMs: Math.max(0, c.cacheMs || 0), description: c.description || null };
+        const synthetic = c.synthetic === true;
+        if (synthetic && c.required === true) throw new TypeError(`createReadiness: synthetic check ${c.name} cannot be required`);
+        return { name: c.name, required: !synthetic && c.required !== false, synthetic, check: c.check, timeoutMs: c.timeoutMs || timeoutMs, cacheMs: Math.max(0, c.cacheMs || 0), description: c.description || null };
     });
     const names = new Set();
     for (const c of list) { if (names.has(c.name)) throw new Error(`createReadiness: duplicate check ${c.name}`); names.add(c.name); }
@@ -66,6 +74,7 @@ function createReadiness({ service, release = null, checks = [], details = null,
         const p = (async () => {
             const t0 = process.hrtime.bigint();
             const out = { status: 'ok', required: c.required };
+            if (c.synthetic) out.synthetic = true;
             try {
                 const v = await withTimeout(Promise.resolve().then(() => c.check()), c.timeoutMs);
                 if (v === false) { out.status = 'fail'; out.error = 'check returned false'; }
@@ -96,15 +105,16 @@ function createReadiness({ service, release = null, checks = [], details = null,
     async function run() {
         const results = await Promise.all(list.map(runOne));
         const out = {};
-        const failed = []; const degraded = []; const skipped = [];
+        const failed = []; const degraded = []; const skipped = []; const synthetic = [];
         list.forEach((c, i) => {
             out[c.name] = results[i];
-            if (results[i].status === 'skipped') { skipped.push(c.name); if (c.required) degraded.push(c.name); }
+            if (c.synthetic) synthetic.push(c.name);
+            else if (results[i].status === 'skipped') { skipped.push(c.name); if (c.required) degraded.push(c.name); }
             else if (results[i].status !== 'ok') (c.required ? failed : degraded).push(c.name);
         });
         const ready = failed.length === 0;
-        // Green is built from checks that passed, never from skipped ones or from none.
-        const verified = results.some((r) => r.status === 'ok');
+        // Green is built from real checks that passed, never from skipped or synthetic ones or from none.
+        const verified = list.some((c, i) => !c.synthetic && results[i].status === 'ok');
         const body = {
             ready,
             status: !ready ? 'not_ready' : degraded.length || !verified ? 'degraded' : 'ready',
@@ -114,6 +124,7 @@ function createReadiness({ service, release = null, checks = [], details = null,
             failed,
             degraded,
             skipped,
+            synthetic,
             checks: out,
         };
         if (details) {
@@ -128,7 +139,7 @@ function createReadiness({ service, release = null, checks = [], details = null,
     async function handler(_req, res) {
         let body;
         try { body = await run(); } catch (err) {
-            body = { ready: false, status: 'not_ready', service, checked_at: now().toISOString(), failed: ['readiness'], degraded: [], skipped: [], checks: {}, error: safeReason(err) };
+            body = { ready: false, status: 'not_ready', service, checked_at: now().toISOString(), failed: ['readiness'], degraded: [], skipped: [], synthetic: [], checks: {}, error: safeReason(err) };
         }
         res.statusCode = body.ready ? 200 : 503;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -136,7 +147,7 @@ function createReadiness({ service, release = null, checks = [], details = null,
         res.end(JSON.stringify(body));
     }
 
-    return { run, handler, checks: list.map((c) => ({ name: c.name, required: c.required })) };
+    return { run, handler, checks: list.map((c) => ({ name: c.name, required: c.required, synthetic: c.synthetic })) };
 }
 
 /** What a check returns when it verified nothing: status `skipped` with this reason, never `ok`. */

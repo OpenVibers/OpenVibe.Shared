@@ -109,6 +109,43 @@ const { createReadiness, safeReason, skip } = require('../ready');
     assert.strictEqual(body.status, 'degraded', 'every check skipped: not green');
     assert.deepStrictEqual(skip(), { skipped: 'not checked' });
 
+    // Synthetic checks (demo, QA, routing proofs): reported with their own status and time, listed in
+    // `synthetic`, but never the evidence that turns a service green and never a reason for yellow or red.
+    assert.throws(() => createReadiness({ service: 's', checks: [{ name: 'demo', synthetic: true, required: true, check: () => true }] }), /synthetic.*required/);
+    const onlyDemo = createReadiness({ service: 'x', checks: [
+        { name: 'demo_route', synthetic: true, check: () => true },
+        { name: 'storage', required: false, check: () => skip('bucket not configured') },
+    ] });
+    assert.deepStrictEqual(onlyDemo.checks, [{ name: 'demo_route', required: false, synthetic: true }, { name: 'storage', required: false, synthetic: false }]);
+    body = await onlyDemo.run();
+    assert.strictEqual(body.ready, true);
+    assert.strictEqual(body.status, 'degraded', 'a passing synthetic check is not evidence: still not green');
+    assert.deepStrictEqual(body.synthetic, ['demo_route']);
+    assert.deepStrictEqual([body.checks.demo_route.status, body.checks.demo_route.synthetic, body.checks.demo_route.required], ['ok', true, false]);
+    assert.ok(!Number.isNaN(Date.parse(body.checks.demo_route.checked_at)), 'a synthetic check keeps its own time');
+    assert.ok(!('synthetic' in body.checks.storage), 'only synthetic checks carry the mark');
+
+    let probeUp = false;
+    const realAndDemo = createReadiness({ service: 'x', checks: [
+        { name: 'db', check: () => true },
+        { name: 'qa_probe', synthetic: true, check: () => (probeUp ? true : 'QA route answered 502') },
+        { name: 'qa_off', synthetic: true, check: () => skip('demo data off') },
+    ] });
+    body = await realAndDemo.run();
+    assert.strictEqual(body.status, 'ready', 'a failing synthetic check invents no outage');
+    assert.deepStrictEqual([body.failed, body.degraded, body.skipped], [[], [], []]);
+    assert.deepStrictEqual(body.synthetic, ['qa_probe', 'qa_off']);
+    assert.deepStrictEqual([body.checks.qa_probe.status, body.checks.qa_probe.error], ['fail', 'QA route answered 502']);
+    assert.strictEqual(body.checks.qa_off.status, 'skipped');
+    const res3 = { setHeader() {}, end(b) { this.body = b; } };
+    await realAndDemo.handler({}, res3);
+    assert.strictEqual(res3.statusCode, 200);
+    probeUp = true;
+    body = await realAndDemo.run();
+    assert.strictEqual(body.checks.qa_probe.status, 'ok', 'ordinary recovery shows on the check');
+    assert.strictEqual(body.status, 'ready');
+    assert.deepStrictEqual((await withSkips.run()).synthetic, [], 'no synthetic checks: an empty list');
+
     assert.strictEqual(safeReason(Object.assign(new Error('x'), { name: 'AbortError' })), 'timeout');
     assert.strictEqual(safeReason('bad token=abc123&x=1'), 'bad token=…&x=1');
     console.log('ready: all checks passed');
