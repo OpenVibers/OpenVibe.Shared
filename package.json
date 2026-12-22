@@ -98,6 +98,7 @@
     "./notifications": "./notifications.js",
     "./openvibe-sw": "./openvibe-sw.js",
     "./ov-icons": "./ov-icons.js",
+    "./ov-app-row": "./ov-app-row.js",
     "./ov-home": "./ov-home.js",
     "./ov-glyphs": "./ov-glyphs.js",
     "./ov-webmcp": "./ov-webmcp.js",

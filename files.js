@@ -98,6 +98,7 @@ const BROWSER = Object.freeze([
     'ov-float.js',          // the move engine behind a PiP or a panel: dock/float, tuck, size, place (4.208.0)
     'ov-float-ui.js',       // OVFloatUI: the one look of every floating player (header, state chip, sound/chat/open/close)
     'ov-icons.js',          // ring icons (also required on the server as openvibe-shared/icons)
+    'ov-app-row.js',        // optional drifting showcase launcher
     'ov-home.js',           // the menu's home screen and wall (search.js loads it for You and Feed)
     'history.js',           // cross-site history
     'sso-client.js',        // link hand-off, FedCM
@@ -208,6 +209,7 @@ const STYLES = Object.freeze([
     'ov-gate.css',
     'ov-glyphs.css',
     'ov-harness.css',
+    'ov-app-row.css',
     'ov-home.css',
     'ov-captions.css',
     'ov-timeline.css',
