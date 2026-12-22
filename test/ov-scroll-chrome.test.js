@@ -115,7 +115,7 @@ async function verify(browser, base, width, mode) {
         });
         const press = async (key, vk, text) => {
             const k = { key, code: key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk };
-            await p.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...k, ...(text ? { text } : {}) });
+            await p.send('Input.dispatchKeyEvent', { type: 'keyDown', ...k, ...(text ? { text } : {}) });
             await p.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
         };
         await press('Enter', 13, '\r');
