@@ -13,16 +13,18 @@
  *   OVConnectors.card(item, { onToggle })    one card (an <article>)
  *   OVConnectors.addTile({ label, hint, connectors, run })   the "add one" tile (a <button>)
  *   OVConnectors.render(host, items, { add, empty, onToggle, asOf })   replaces host's cards; returns the count
- *     asOf     Date.now() when the poll behind `items` was sent: an older one does not undo a write that succeeded
+ *     asOf     Date.now() when the poll behind `items` was sent: a poll older than a write that succeeded, or than one
+ *              already drawn, does not undo it
  *   OVConnectors.KINDS, OVConnectors.TONES
  *
  *   item: { id, connector, title?, account?, state?: { tone, text } | tone, on?, chips?: [{ text, glyph?, title? }],
- *           actions?: [{ label, glyph?, danger?, run }], note?: { tone?, text, action?: { label, run } } }
+ *           actions?: [{ id?, label, glyph?, danger?, run }], note?: { tone?, text, action?: { label, run } } }
  *     title    the place's own name ("Main channel"); the connector's name when missing
  *     account  who it is linked as ("@OpenVibeLive", "Kick · key ••••IC2A"): the line under the name
  *     state    tone: live | busy | bad | off | ready | linked, and its words ("Live · 1h 12m · 40 watching")
  *     on       true or false draws the switch (onToggle(on, item) is called; a rejection puts it back), undefined none
- *     actions  the ⋯ menu (Edit, Remove …); none, no menu
+ *     actions  the ⋯ menu (Edit, Remove …); none, no menu. An action's `id` keeps the focus on it through a redraw when
+ *              two actions share their words; give the item an `id` too, or a redraw gives the focus to its ⋯ button
  *     note     a line across the card's foot (a problem and the way out: "YouTube has not enabled live … Retry")
  *
  * Everything is built as DOM nodes; text goes in as text. Marks are drawn by ov-glyphs.js (data-ov-brand for a brand's
@@ -226,10 +228,17 @@
         menu.style.right = (want.right - dx) + 'px';
         menu.style.top = (want.top - dy) + 'px';
     }
-    /** The trigger is gone from sight: removed, display none, visibility hidden, or inert (a closed dialog, a hidden panel). */
+    /** The trigger is gone from sight: removed, display none, visibility hidden, or inert (a closed dialog, a hidden panel).
+     *  12-21 review, round 5: a browser without checkVisibility (Safari before 17.4, older Firefox) kept the menu of a
+     *  trigger hidden by visibility or content-visibility open, focused and clickable: the computed style says it there. */
     function triggerGone(btn) {
         if (!btn.isConnected || !btn.getClientRects().length) return true;
-        if (typeof btn.checkVisibility === 'function' && !btn.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })) return true;
+        if (typeof btn.checkVisibility === 'function') {
+            if (!btn.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })) return true;
+        } else {
+            if (getComputedStyle(btn).visibility !== 'visible') return true;
+            for (let n = btn.parentElement; n; n = n.parentElement) if (getComputedStyle(n).contentVisibility === 'hidden') return true;
+        }
         return !!(btn.closest && btn.closest('[inert]'));
     }
     function toggleMenu(btn, menu) {
@@ -316,17 +325,35 @@
     const PENDING = new Map();
     const placeKey = (c, item) => (item.id != null ? c.id + '\u0000' + String(item.id) : item);
     // 12-21 review, round 4: a status poll sent before a write succeeded and answered after it drew the old state again
-    // (On went back to Off, and a tap wrote the same enable twice). What a write set holds for its place until a draw
-    // agrees, a draw stamped after it (render's `asOf`, Date.now() when the poll was sent) says otherwise, or HOLD_MS
-    // pass; a poll older than that is superseded and its `on` is not drawn.
-    const SETTLED = new Map();
+    // (On went back to Off, and a tap wrote the same enable twice). Round 5: the hold ended when a newer poll agreed,
+    // after ten seconds, or when a later write failed, and the older poll answered after that still drew Off. Each place
+    // now keeps a fence: the newest thing known about it and when (a write that succeeded: the moment it did; a draw
+    // stamped with render's `asOf`: when its poll was sent). A stamped draw older than the fence is superseded whatever
+    // came between (an agreeing poll, any time, a refused write) and draws the fence's state; a newer one moves it. A
+    // draw without `asOf` cannot be ordered: for HOLD_MS after a write it draws the written state, agreeing or not, and
+    // after that what it says. A place without an id is known only by its item, so its fence lives as long as that item.
+    const FENCE = new Map();
+    const FENCE_OBJ = new WeakMap();
+    const FENCE_MAX = 2000;
     const HOLD_MS = 10000;
-    function settledOn(key, on, asOf) {
-        const s = SETTLED.get(key);
-        if (!s) return on;
-        const fresh = typeof asOf === 'number' && Number.isFinite(asOf) && asOf >= s.at;
-        if (on === s.on || fresh || Date.now() - s.at > HOLD_MS) { SETTLED.delete(key); return on; }
-        return s.on;
+    const fenceOf = (key) => (typeof key === 'string' ? FENCE.get(key) : FENCE_OBJ.get(key));
+    function setFence(key, f) {
+        if (typeof key !== 'string') { FENCE_OBJ.set(key, f); return; }
+        FENCE.delete(key);
+        FENCE.set(key, f);
+        if (FENCE.size > FENCE_MAX) FENCE.delete(FENCE.keys().next().value);
+    }
+    function fencedOn(key, on, asOf) {
+        let f = fenceOf(key);
+        // a clock set back (more than a second behind the fence) would freeze the place: the fence starts again
+        if (f && f.at > Date.now() + 1000) f = null;
+        if (typeof asOf === 'number' && Number.isFinite(asOf)) {
+            if (f && asOf < f.at) return f.on;
+            setFence(key, { at: asOf, on, until: f ? f.until : 0 });
+            return on;
+        }
+        if (f && on !== f.on && Date.now() <= f.until) return f.on;
+        return on;
     }
 
     function card(item, opts) {
@@ -387,13 +414,12 @@
             const view = { paint, busy: (b) => { if (b) sw.setAttribute('aria-busy', 'true'); else sw.removeAttribute('aria-busy'); } };
             const pend = live ? PENDING.get(key) : null;
             if (pend) { paint(pend.next); view.busy(true); pend.views.add(view); }
-            else paint(live ? settledOn(key, item.on, opts.asOf) : item.on);
+            else paint(live ? fencedOn(key, item.on, opts.asOf) : item.on);
             sw.addEventListener('click', async () => {
                 if (!live || sw.getAttribute('aria-busy') === 'true' || PENDING.has(key)) return;
                 const next = sw.getAttribute('aria-checked') !== 'true';
                 const call = { next, views: new Set([view]) };
                 PENDING.set(key, call);
-                SETTLED.delete(key);
                 paint(next);
                 view.busy(true);
                 let ok = false;
@@ -402,7 +428,8 @@
                 finally {
                     if (PENDING.get(key) === call) {
                         PENDING.delete(key);
-                        if (ok) SETTLED.set(key, { on: next, at: Date.now() }); else SETTLED.delete(key);
+                        // a refused write changes nothing known: the fence before it still orders the polls
+                        if (ok) { const t = Date.now(); setFence(key, { at: t, on: next, until: t + HOLD_MS }); }
                     }
                     for (const v of call.views) { v.paint(ok ? next : !next); v.busy(false); }
                 }
@@ -425,6 +452,7 @@
                 const b = el('button', act.danger ? 'is-danger' : '');
                 b.type = 'button';
                 b.setAttribute('role', 'menuitem');
+                if (act.id != null) b.dataset.ovcxAction = String(act.id);
                 if (act.glyph) b.append(glyph(act.glyph));
                 b.append(document.createTextNode(String(act.label)));
                 b.addEventListener('click', () => {
@@ -479,27 +507,39 @@
         return b;
     }
 
-    /** Which card of `host` an element is in: its connector and id, else its connector and place in the list. */
+    /** What a card without an id looks like: its connector, name and account line. */
+    const lookOf = (c) => [c.dataset.ovcxConnector, (c.querySelector('.ovcx-name') || {}).textContent || '', (c.querySelector('.ovcx-acct') || {}).textContent || ''].join('\u0000');
+    const idless = (host, look) => [...host.querySelectorAll('.ovcx-card')].filter((c) => c.dataset.ovcxId == null && lookOf(c) === look);
+    /** Which card of `host` an element is in: its connector and id, else how it looks and whether that is unique. */
     function cardRef(host, node) {
         const c = node && node.closest && node.closest('.ovcx-card');
         if (!c || !host.contains(c)) return null;
-        return { id: c.dataset.ovcxId != null ? c.dataset.ovcxId : null, connector: c.dataset.ovcxConnector, index: [...host.querySelectorAll('.ovcx-card')].indexOf(c) };
+        if (c.dataset.ovcxId != null) return { id: c.dataset.ovcxId, connector: c.dataset.ovcxConnector };
+        const look = lookOf(c);
+        return { id: null, look, unique: idless(host, look).length === 1 };
     }
     /** The same card after a redraw: same connector and id (12-21 review, round 4: two connectors can share an id, and
-     *  the first card with the id took the focus), or, without an id, the same connector at the same place. */
+     *  the first card with the id took the focus). Round 5: a card without an id was the same connector at the same
+     *  place, so a reordered list gave another place's Remove the focus. It is now the one card that looks the same
+     *  (connector, name, account), and only when it was the one before too; it is never `sure` (its actions and switch
+     *  are not given the focus back, only its ⋯ button). */
     function findCard(host, ref) {
-        const cards = [...host.querySelectorAll('.ovcx-card')];
-        if (ref.id != null) return cards.find((c) => c.dataset.ovcxId === ref.id && c.dataset.ovcxConnector === ref.connector) || null;
-        const c = cards[ref.index];
-        return c && c.dataset.ovcxId == null && c.dataset.ovcxConnector === ref.connector ? c : null;
+        if (ref.id != null) return [...host.querySelectorAll('.ovcx-card')].find((c) => c.dataset.ovcxId === ref.id && c.dataset.ovcxConnector === ref.connector) || null;
+        if (!ref.unique) return null;
+        const same = idless(host, ref.look);
+        return same.length === 1 ? same[0] : null;
     }
-    /** A control's identity among its kind: its words and which of the same words it is (Retry is never Remove). */
+    /** A control's identity among its kind: its id (an action's `id`), else its words, which must be the only such words
+     *  (Retry is never Remove; round 5: of two Removes, the one left is not the one that had the focus). */
     function nameOf(node, among) {
+        const id = node.dataset.ovcxAction != null ? node.dataset.ovcxAction : null;
         const label = node.textContent;
-        return { label, nth: among.filter((x) => x.textContent === label).indexOf(node) };
+        return { id, label, unique: among.filter((x) => x.dataset.ovcxAction == null && x.textContent === label).length === 1 };
     }
     function byName(among, name) {
-        return among.filter((x) => x.textContent === name.label)[name.nth] || null;
+        const same = name.id != null ? among.filter((x) => x.dataset.ovcxAction === name.id)
+            : name.unique ? among.filter((x) => x.dataset.ovcxAction == null && x.textContent === name.label) : [];
+        return same.length === 1 ? same[0] : null;
     }
     /** Somewhere for focus that runs nothing on Enter: the card's ⋯ button, else the card itself, else the list. */
     function safeFocus(host, c) {
@@ -516,6 +556,8 @@
         // it opens again on its redrawn card with focus on the same item; another list's redraw leaves it alone.
         // Round 4: the same item is the same card (connector and id) and the same action (its words), never the one now at
         // its place: Retry gone, Enter landed on Remove. Without it the menu stays shut and focus goes to its ⋯ button.
+        // Round 5: an action is its `id`, else its words only when no other action has them; a card is its id (one
+        // without is never sure: no menu reopens on it).
         let reopen = null;
         if (openMenu && host.contains(openMenu.btn)) {
             const { menu, btn } = openMenu;
@@ -528,8 +570,8 @@
         // 12-20 review: a redraw (a status poll) kept focus nowhere: remember which control of which card had it
         const had = host.contains(document.activeElement) ? document.activeElement : null;
         const CLS = ['ovcx-switch', 'ovcx-more', 'ovcx-add', 'ovcx-note-act'];
-        const keep = had ? Object.assign(cardRef(host, had) || { id: null, index: -1 }, { cls: CLS.find((c) => had.classList.contains(c)) }) : null;
-        if (keep && keep.cls) keep.name = nameOf(had, [...(had.closest('.ovcx-card') || host).querySelectorAll('.' + keep.cls)]);
+        const keep = had ? { ref: cardRef(host, had), cls: CLS.find((c) => had.classList.contains(c)) } : null;
+        if (keep && keep.cls) keep.name = nameOf(had, [...(keep.ref ? had.closest('.ovcx-card') : host).querySelectorAll('.' + keep.cls)]);
         host.classList.add('ovcx-list');
         const nodes = [];
         const all = Array.isArray(items) ? items : [];
@@ -539,21 +581,27 @@
         host.replaceChildren(...nodes);
         if (reopen) {
             const c = findCard(host, reopen);
+            // round 5: only a card with an id is surely the same place; one without opens no menu, its ⋯ button has focus
+            const sure = !!c && reopen.id != null;
             const btn = c && c.querySelector('.ovcx-more');
             const menu = c && c.querySelector('.ovcx-menu');
             if (btn && menu && !triggerGone(btn)) {
                 const list = [...menu.querySelectorAll('button')];
-                if (reopen.item && !byName(list, reopen.item)) btn.focus({ preventScroll: true });
+                const back = sure && reopen.item ? byName(list, reopen.item) : null;
+                if (!sure || (reopen.item && !back)) { if (reopen.item || reopen.onBtn) btn.focus({ preventScroll: true }); }
                 else {
                     if (reopen.onBtn) btn.focus({ preventScroll: true });
-                    openMenuAt(btn, menu, reopen.item ? list.indexOf(byName(list, reopen.item)) : null);
+                    openMenuAt(btn, menu, back ? list.indexOf(back) : null);
                 }
             } else if (reopen.item || reopen.onBtn) safeFocus(host, c);
         } else if (keep && keep.cls) {
-            const scope = keep.index >= 0 ? findCard(host, keep) : host;
-            const back = scope && byName([...scope.querySelectorAll('.' + keep.cls)], keep.name);
+            const c = keep.ref ? findCard(host, keep.ref) : null;
+            const scope = keep.ref ? c : host;
+            // a card without an id gives the focus back only to its ⋯ button (Enter on its switch or note would act)
+            const sure = !keep.ref || keep.ref.id != null || keep.cls === 'ovcx-more';
+            const back = scope && sure ? byName([...scope.querySelectorAll('.' + keep.cls)], keep.name) : null;
             if (back) back.focus({ preventScroll: true });
-            else safeFocus(host, scope === host ? null : scope);
+            else safeFocus(host, c);
         }
         return all.length;
     }

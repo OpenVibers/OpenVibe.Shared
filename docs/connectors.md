@@ -22,17 +22,22 @@ OVConnectors.render(document.getElementById('restreams'), [
   is linked as, and what it is doing now. Tones: `live`, `busy`, `bad`, `off`, `ready`, `linked`.
 - **The switch** appears when `on` is true or false. It changes at once and calls `onToggle(on, item)`; a rejected
   promise puts it back. While the call is out, a redraw of the same place (same connector and `id`) shows the asked-for
-  state, busy, and takes no second tap; the answer paints the card that is on the page. After a write succeeds, a
-  redraw that still says the old state is a poll sent before it and is ignored, until a redraw agrees with the write,
-  one stamped later says otherwise (`render(host, items, { asOf: Date.now() at the poll's request })`), or ten seconds
-  pass. A poll loop should pass `asOf`.
+  state, busy, and takes no second tap; the answer paints the card that is on the page. A poll loop should stamp each
+  redraw with when its request was sent (`render(host, items, { asOf: Date.now() at the poll's request })`): a place
+  then keeps a fence, the newest thing known about it (a write that succeeded, or a stamped poll), and a poll older
+  than the fence draws the fence's state, however late it comes back and whatever came between (a poll that agreed, a
+  refused write). A redraw without `asOf` cannot be ordered: for ten seconds after a write it draws the written state,
+  agreeing or not, and after that what it says.
 - **The ⋯ menu** holds the actions. It opens beside its button as a popover (above a modal dialog or a Kit sheet and
   still inside it), moves with the arrow keys, closes on Escape (which stops at it), a tap elsewhere, or its button
   hidden or removed, and gives focus back. Tab and Shift+Tab close it and move on from its button. A redraw of its own
   list opens it again on the same item; another list's redraw leaves it alone. The same item is the same card (connector
-  and `id`) and the same action (its words): when that action is gone, focus goes to the ⋯ button, when the card is
-  gone, to the list, never to whatever now stands in its place. A hidden, inert or removed button closes its menu at
-  once, and its items run nothing.
+  and `id`) and the same action (its `id`, else its words when no other action has them): when that action is gone or
+  cannot be told apart, focus goes to the ⋯ button, when the card is gone, to the list, never to whatever now stands in
+  its place. A card without an `id` is never surely the same place: a redraw opens no menu on it and gives its switch's
+  or action's focus to its ⋯ button (the one card that looks the same), else to the list. A hidden (by `hidden`,
+  `display`, `visibility` or `content-visibility`, with or without `checkVisibility`), inert or removed button closes
+  its menu at once, and its items run nothing.
 - **A note** across the card's foot says what is wrong and offers the way out (`note: { tone: 'bad', text, action }`).
 - **The add tile** ends the list: a plus, the label, the marks of what can be added.
 - **Connectors** are a registry: `OVConnectors.register('mastodon-social', { name, kind, color, brand | glyph })` adds one
