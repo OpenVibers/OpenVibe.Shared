@@ -18,13 +18,18 @@ const seg = T.segments(timeline);
 function fakeVideo({ frames = true } = {}) {
     const ls = {};
     let cbs = new Map(), id = 0;
+    let time = 0;
     const v = {
-        currentTime: 0, seeking: false, paused: true, cancelled: 0,
+        // Like a browser: assigning currentTime starts a seek (seeking is true at once, then a 'seeking' event).
+        get currentTime() { return time; },
+        set currentTime(sec) { v.startSeek(sec); },
+        seeking: false, paused: true, cancelled: 0,
         addEventListener: (t, f) => { (ls[t] = ls[t] || []).push(f); },
         removeEventListener: (t, f) => { ls[t] = (ls[t] || []).filter((x) => x !== f); },
         listeners: (t) => (ls[t] || []).length,
         fire: (t) => { for (const f of (ls[t] || []).slice()) f(); },
-        startSeek(sec) { v.seeking = true; v.currentTime = sec; },
+        startSeek(sec) { time = sec; v.seeking = true; v.fire('seeking'); },
+        play(sec) { time = sec; },            // playback moving on: no seek
         endSeek() { v.seeking = false; v.fire('seeked'); },
         present(mediaTime) { const now = cbs; cbs = new Map(); for (const f of now.values()) f(0, { mediaTime }); },
         pending: () => cbs.size,
@@ -110,6 +115,49 @@ const sec = (at) => (at - S) / 1000;
     }
     assert.strictEqual(typeof T.measureLanding(null, { target: S }), 'function', 'no video: a no-op');
 
+    // A frame the video was playing at the old position (2 s) while an 8 s seek is armed but not yet started is not the
+    // landing: the 8.12 s frame after the seek is (the old head reported 2 s and dropped it).
+    {
+        const v = fakeVideo(); const got = [];
+        T.measureLanding(v, { target: S + 8000, base: S, seg, onResult: (r) => got.push(r) });
+        v.play(2); v.present(2);
+        assert.strictEqual(got.length, 0, 'a playing frame before the seek started is ignored');
+        v.startSeek(8); v.endSeek(); v.present(8.12);
+        assert.deepStrictEqual(got.map((r) => [r.status, r.how, r.landed, r.errorMs]), [['ok', 'frame', S + 8120, 120]]);
+    }
+    // The same without frame callbacks: a 'seeked' this measurement never saw start (a stale one) is not the landing.
+    {
+        const v = fakeVideo({ frames: false }); const got = [];
+        T.measureLanding(v, { target: S + 8000, base: S, seg, onResult: (r) => got.push(r) });
+        v.play(2); v.fire('seeked');
+        assert.strictEqual(got.length, 0, 'a seeked before this seek started is ignored');
+        v.startSeek(8); v.endSeek();
+        assert.deepStrictEqual(got.map((r) => [r.status, r.landed]), [['ok', S + 8000]]);
+    }
+    // A seek the host aborts with a newer one: the aborted seek's frame wait does not report the newer position early.
+    {
+        const v = fakeVideo(); const got = [];
+        T.measureLanding(v, { target: S + 8000, base: S, seg, onResult: (r) => got.push(r) });
+        v.startSeek(8); v.startSeek(9); v.present(8);
+        assert.strictEqual(got.length, 0, 'still seeking');
+    }
+    // Geometry: an explicit empty `ranges` has nowhere watchable (every frame is in a gap); a `seg` that gives no ranges
+    // at all (or none) is geometry unknown, never judged.
+    {
+        const empty = T.segments({ start: S, liveEdge: S + 20 * MIN, ranges: [] });
+        assert.deepStrictEqual(empty.ranges, []);
+        const v = fakeVideo(); let r;
+        T.measureLanding(v, { target: S + 5 * MIN, base: S, seg: empty, onResult: (x) => { r = x; } });
+        v.startSeek(300); v.endSeek(); v.present(300);
+        assert.strictEqual(r.status, 'gap', 'explicit empty ranges are not a free pass');
+        for (const unknown of [null, undefined, {}, { gaps: [] }]) {
+            const w = fakeVideo(); let q;
+            T.measureLanding(w, { target: S + 5 * MIN, base: S, seg: unknown, onResult: (x) => { q = x; } });
+            w.startSeek(300); w.endSeek(); w.present(300);
+            assert.strictEqual(q.status, 'ok', `no geometry given (${JSON.stringify(unknown)}): not judged`);
+        }
+    }
+
     // The bar: bindVideo measures only when the host asks, and a newer seek supersedes the older one.
     const { parseHTML } = require('linkedom');
     const { window } = parseHTML('<!doctype html><html><head></head><body><div id="h"></div></body></html>');
@@ -133,7 +181,7 @@ const sec = (at) => (at - S) / 1000;
         const detach = tl.bindVideo(v, { startMs: S, onLanded: (r) => got.push(r) });
         tl.seek(S + 2 * MIN);
         tl.seek(S + 6 * MIN);                  // supersedes the first before it landed
-        v.seeking = false; v.endSeek(); v.present(359.9);
+        v.endSeek(); v.present(359.9);
         assert.strictEqual(got.length, 1, 'only the newest seek reports');
         assert.deepStrictEqual([got[0].target, got[0].status, got[0].errorMs], [S + 6 * MIN, 'ok', -100]);
         assert.strictEqual(tl.landing(), got[0]);
@@ -142,6 +190,26 @@ const sec = (at) => (at - S) / 1000;
         detach();
         assert.strictEqual(v.listeners('seeked'), 0, 'detach releases a pending measurement');
         tl.destroy();
+    }
+    // Destroying the bar while a seek is being measured cancels the frame wait, the listeners and the timer: a frame or
+    // 'seeked' that comes later reports nothing, and a seek after destroy arms nothing.
+    {
+        const got = [];
+        const tl = T.create(host, { mode: 'vod', timeline, position: S });
+        const v = fakeVideo();
+        tl.bindVideo(v, { startMs: S, onLanded: (r) => got.push(r) });
+        tl.seek(S + 5 * MIN);
+        assert.strictEqual(v.listeners('seeked'), 1);
+        assert.strictEqual(v.pending(), 1);
+        const bar = host.querySelector('.ovtl');
+        tl.destroy();
+        assert.strictEqual(v.listeners('seeked') + v.listeners('seeking'), 0, 'destroy releases the listeners');
+        assert.strictEqual(v.pending(), 0, 'and the frame wait');
+        v.endSeek(); v.present(300);
+        assert.deepStrictEqual(got, [], 'no late onLanded from a removed bar');
+        assert.strictEqual(bar.dataset.landing, undefined);
+        tl.seek(S + 6 * MIN);
+        assert.strictEqual(v.listeners('seeked'), 0, 'nothing is armed after destroy');
     }
     console.log('ov-timeline-landing: ok');
     process.exit(0);
