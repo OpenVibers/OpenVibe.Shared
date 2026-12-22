@@ -185,6 +185,25 @@ assert.strictEqual(shipCommand('/tools', { repo: 'OpenVibe.New', number: 1 }).ru
 
 fs.rmSync(bdir, { recursive: true, force: true });
 fs.rmSync(dir, { recursive: true, force: true });
+// A pin to a bare commit (GitHub tar.gz/<sha> or forge archive/<sha>.tar.gz) is stale as soon as a tag exists,
+// is moved to the tag in its own host's form, and keeps the commit name for the PR title/body.
+{
+    const { PIN_RE, movePin, stalePins } = require('../scripts/pin-bump');
+    const sha = 'd'.repeat(40);
+    const text = `{ "openvibe-contracts": "https://codeload.github.com/OpenVibers/OpenVibe.Contracts/tar.gz/${sha}",\n  "openvibe-shared": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.shared/archive/${sha}.tar.gz" }`;
+    assert.deepStrictEqual([...text.matchAll(PIN_RE('openvibe-contracts'))].map((m) => m[1]), [sha], 'GitHub bare-commit pin is seen');
+    assert.deepStrictEqual([...text.matchAll(PIN_RE('openvibe-shared'))].map((m) => m[1]), [sha], 'forge bare-commit pin is seen');
+    const moved = text.replace(PIN_RE('openvibe-contracts'), movePin('openvibe-contracts', 'v0.112.0')).replace(PIN_RE('openvibe-shared'), movePin('openvibe-shared', 'v2.13.0'));
+    assert.ok(moved.includes('https://codeload.github.com/OpenVibers/OpenVibe.Contracts/tar.gz/refs/tags/v0.112.0'), 'GitHub commit pin moves to its tag in codeload form');
+    assert.ok(moved.includes('https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.shared/archive/v2.13.0.tar.gz'), 'forge commit pin moves to its tag in forge form');
+    const cdir = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-commit-'));
+    fs.writeFileSync(path.join(cdir, 'package.json'), text);
+    cp.execFileSync('git', ['init', '-q', cdir]);
+    cp.execFileSync('git', ['-C', cdir, 'add', 'package.json']);
+    assert.deepStrictEqual(stalePins(cdir, 'openvibe-contracts', 'v0.112.0').map((x) => x.from), [[sha]], 'commit pin counts stale below the tag');
+    assert.deepStrictEqual(stalePins(cdir, 'openvibe-shared', 'v2.13.0').map((x) => x.from), [[sha]], 'forge commit pin counts stale below the tag');
+    fs.rmSync(cdir, { recursive: true, force: true });
+}
 // Our own forge (4.284.0): a codeload pin moves to git.openvibe.codes in a forge round, keeps codeload with --github,
 // and a forge pin stays on the forge either way.
 {
