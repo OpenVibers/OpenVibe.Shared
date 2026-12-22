@@ -9,7 +9,12 @@ const vm = require('node:vm');
 const { parseHTML } = require('linkedom');
 const source = fs.readFileSync(path.join(__dirname, '..', 'ov-home.js'), 'utf8');
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-const time = new Date().toISOString();
+const instant = new Date(2026, 2, 8, 12).getTime();
+class FixtureDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [instant])); }
+    static now() { return instant; }
+}
+const time = new FixtureDate().toISOString();
 const rows = [
     ['deal', 'deals'], ['video', 'video'], ['stream', 'video'], ['clip', 'video'],
 ].map(([kind, site], i) => ({ id: 'fixture:' + i, title: 'Public paper ' + kind, text: 'paper', at: time, kind, site,
@@ -25,7 +30,7 @@ function fixture(opts, state = 'legacy') {
     HTMLElement.prototype.focus = function () { focus = this; };
     HTMLElement.prototype.getBoundingClientRect = () => ({ top: 1200 });
     const win = {
-        document, URL, URLSearchParams, AbortController, Date, navigator: {}, clearTimeout,
+        document, URL, URLSearchParams, AbortController, Date: FixtureDate, navigator: {}, clearTimeout,
         location: { get href() { return href; }, set href(value) { href = new URL(value, href).href; } }, innerHeight: 900,
         setTimeout: (fn, ms) => state === 'timeout' && ms === 15000 ? setImmediate(fn) : setTimeout(fn, ms),
         IntersectionObserver: class { constructor(cb) { observer = cb; } observe() {} unobserve() {} },
@@ -185,6 +190,94 @@ async function check(name, fn) {
         const global = fixture({});
         await tick();
         assert.match(global.el.querySelector('.ovfd-examples').textContent, /Unrelated author/);
+    });
+    // Mimic Network's literal title/body search. The feed fixture deliberately ignores
+    // its filters, so the widget must also check kind, site and timestamp on the reply.
+    const midnight = new FixtureDate(); midnight.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(midnight); tomorrow.setDate(tomorrow.getDate() + 1);
+    const card = (name, kind, at, site = 'video', text = '') => ({ id: name, title: name, text, kind, site,
+        at: new Date(at).toISOString(), url: 'https://example.test/' + name });
+    const papers = [
+        card('Harbour', 'video', midnight),
+        card('Encore', 'clip', tomorrow.getTime() - 1),
+        card('Archives', 'video', midnight.getTime() - 1, 'video', 'From today'),
+        card('Trailer', 'clip', tomorrow, 'video', 'Video'),
+        card('Offer', 'deal', midnight, 'video', 'Clip'),
+        card('Elsewhere', 'clip', midnight, 'other', 'Video'),
+    ];
+    const literal = u => route(u) === 'search'
+        ? page(papers.filter(x => (x.title + ' ' + x.text).toLowerCase().includes(u.searchParams.get('q').toLowerCase())))
+        : page(papers);
+    const shortcut = (x, label) => x.click([...x.el.querySelectorAll('.ovfd-ex')].find(b => b.textContent === label));
+    for (const [label, expected] of [
+        ['Video', ['Harbour', 'Archives']], ['Clip', ['Encore', 'Trailer']], ['From today', ['Harbour', 'Encore']],
+    ]) await check(label + ' shortcut uses scoped card metadata', async () => {
+        const x = fixture({ ...videoScope, glimpse: 0 }, literal);
+        await tick();
+        shortcut(x, label); await tick();
+        assert.deepEqual(x.cards(), expected);
+        const u = x.urls.at(-1);
+        assert.equal(route(u), 'feed');
+        assert.equal(u.searchParams.has('q'), false);
+        assert.equal(u.searchParams.get('sites'), 'video');
+        if (label === 'From today') assert.equal(u.searchParams.get('kinds'), 'video,clip');
+        else assert.equal(u.searchParams.get('kind'), label.toLowerCase());
+        // Typing the same label is still a literal search (including the decoys).
+        await x.handle.search(label);
+        assert.equal(x.urls.at(-1).searchParams.get('q'), label);
+        assert.equal(route(x.urls.at(-1)), 'search');
+        assert.deepEqual(x.cards(), label === 'Video' ? ['Trailer'] : label === 'Clip' ? [] : ['Archives']);
+    });
+    await check('shortcut paging and Retry keep their own filter and cursor', async () => {
+        const x = fixture(videoScope, () => page([papers[0]]));
+        await tick(); x.click(x.el.querySelector('.ovfd-glimpse-more'));
+        x.mode(() => page([papers[1]], 'next-clip'));
+        shortcut(x, 'Clip'); await tick();
+        const action = label => [...x.el.querySelectorAll('button')].find(b => b.textContent === label);
+        assert.deepEqual(x.cards(), ['Encore']);
+        x.mode('failed');
+        assert.ok(action('Show more'), 'there is another page of clips');
+        x.click(action('Show more')); await tick();
+        assert.deepEqual(x.cards(), ['Encore']);
+        assert.ok(action('Retry'));
+        const failed = x.urls.at(-1);
+        assert.equal(failed.searchParams.get('kind'), 'clip');
+        assert.equal(failed.searchParams.get('sites'), 'video');
+        assert.equal(failed.searchParams.get('cursor'), 'next-clip');
+        x.mode(() => page([papers[1], papers[3], papers[5]]));
+        x.click(action('Retry')); await tick();
+        assert.equal(x.urls.at(-1).href, failed.href);
+        assert.deepEqual(x.cards(), ['Encore', 'Trailer']);
+        assert.equal(x.el.querySelectorAll('.ovfd-card').length, 2, 'a repeated clip is drawn only once');
+        x.click(x.el.querySelector('[aria-label="Clear feed search"]')); await tick();
+        assert.deepEqual(x.cards(), ['Harbour']);
+        x.mode('failed');
+        shortcut(x, 'From today'); await tick();
+        assert.ok(action('Retry'), 'a failed first page offers Retry');
+        x.mode(() => page([papers[2], papers[3], papers[4], papers[5]]));
+        x.click(action('Retry')); await tick();
+        assert.deepEqual(x.cards(), []);
+        assert.match(x.el.querySelector('.ovfd-results').textContent, /0 results/);
+        assert.equal(action('Retry'), undefined, 'a successful empty result is final');
+    });
+    await check('From today can page past an older live card and discard a late shortcut reply', async () => {
+        const x = fixture({ sites: ['video'] }, () => page([]));
+        await tick();
+        const oldLive = { ...card('Broadcast', 'live', midnight.getTime() - 1), live_now: true };
+        x.mode(() => page([oldLive, papers[0]], 'more-today'));
+        shortcut(x, 'From today'); await tick();
+        assert.deepEqual(x.cards(), ['Harbour']);
+        const pending = Promise.withResolvers();
+        x.mode(() => pending.promise);
+        x.click([...x.el.querySelectorAll('.ovfd-results button')].find(b => b.textContent === 'Show more'));
+        const u = x.urls.at(-1);
+        assert.equal(u.searchParams.get('cursor'), 'more-today');
+        assert.equal(u.searchParams.get('sites'), 'video');
+        assert.equal(u.searchParams.has('kinds'), false);
+        x.mode(literal);
+        await x.handle.search('video');
+        pending.resolve(page([papers[1]])); await tick();
+        assert.deepEqual(x.cards(), ['Trailer'], 'late shortcut reply cannot replace typed results');
     });
     await check('a scoped standalone feed can search an example and clear it', async () => {
         const x = fixture({ ...videoScope, onSearch: undefined }, () => page([rows[1]]));

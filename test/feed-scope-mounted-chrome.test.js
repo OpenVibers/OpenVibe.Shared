@@ -21,7 +21,7 @@ const at = (m) => new Date(Date.now() - m * 60e3).toISOString();
 const kinds = ['video', 'clip', 'stream', 'pic', 'deal'];
 const sites = ['video', 'video', 'video', 'pics', 'deals'];
 const items = Array.from({ length: 15 }, (_, i) => ({ id: `f:${sites[i % 5]}:${kinds[i % 5]}:${i}`, kind: kinds[i % 5], url: `https://example.test/${i}`,
-    title: `Thing ${i} ${kinds[i % 5]}`, text: 'cats', at: at(i * 30), site: sites[i % 5], site_name: sites[i % 5], actor: { name: `P${i}` }, media: null }));
+    title: `Thing ${i}`, text: 'cats', at: at(i === 1 ? 2880 : i * 30), site: sites[i % 5], site_name: sites[i % 5], actor: { name: `P${i}` }, media: null }));
 const page = (opts, mode) => `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="feed"></div><div style="height:3000px"></div><script>
     window.__asked = []; window.__missing = 0; window.__more = 0; window.__fail = ${mode === 'down' ? 'true' : 'false'};
     const J = (data, ok = true) => Promise.resolve({ ok, json: async () => data });
@@ -46,8 +46,16 @@ const q = (u) => Object.fromEntries(new URL(u).searchParams);
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const base = `http://127.0.0.1:${server.address().port}/`;
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ov-feed-scope-')) });
-    const p = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
-    const wait = async (expr, tries = 100) => { for (let n = 0; n < tries; n++) { if (await p.evaluate(expr)) return true; await new Promise((ok) => setTimeout(ok, 50)); } return false; };
+    let p;
+    const wait = expr => p.evaluate(`new Promise(resolve => {
+        const deadline = performance.now() + 5000;
+        function check() {
+            if (${expr}) resolve(true);
+            else if (performance.now() >= deadline) resolve(false);
+            else requestAnimationFrame(check);
+        }
+        check();
+    })`);
     const open = async (opts, mode = '') => { current = { opts, mode }; await p.goto(`${base}?${Date.now()}`, { maxMs: 6000 }); };
     // feed pages and searches (the example searches are not the feed)
     const asked = async () => (await p.evaluate('window.__asked')).filter((u) => /\/api\/frame\/feed(\?|\/search\?)/.test(u));
@@ -56,6 +64,28 @@ const q = (u) => Object.fromEntries(new URL(u).searchParams);
     const kindOf = (href) => kinds[idx(href) % 5];
     const siteOf = (href) => sites[idx(href) % 5];
     try {
+        for (const width of [390, 1280]) {
+            p = await h.openPage(browser, await browser.newContext(), { width, height: 900 });
+            await open({ kinds: ['video', 'clip'], sites: ['video'] });
+            for (const label of ['Video', 'Clip', 'From today']) {
+                const visible = await p.evaluate(`(() => {
+                    const b = [...document.querySelectorAll('.ovfd-ex')].find(x => x.textContent === ${JSON.stringify(label)});
+                    const r = b.getBoundingClientRect();
+                    const fits = r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= ${width};
+                    b.click();
+                    return fits;
+                })()`);
+                assert.ok(visible, label + ' fits at ' + width);
+                assert.ok(await wait("document.querySelector('.ovfd-results').textContent.includes('result')"));
+                const today = await p.evaluate('new Date().toDateString()');
+                const expected = items.filter(x => x.site === 'video' && ['clip', 'video'].includes(x.kind)
+                    && (label === 'From today' ? new Date(x.at).toDateString() === today : x.kind === label.toLowerCase()));
+                assert.deepStrictEqual([...new Set((await drawn()).map(idx))].sort((a, b) => a - b),
+                    expected.map(x => idx(x.url)), label + ' shows matching cards at ' + width);
+                await p.evaluate(`document.querySelector('[aria-label="Clear feed search"]').click()`);
+            }
+            if (width === 390) await p.close();
+        }
         // ── a video site's feed: kinds live, video, clip, stream ──
         await open({ kinds: ['live', 'video', 'clip', 'stream'], allLabel: 'All videos' });
         assert.ok(await wait("document.querySelectorAll('.ovfd-list [href]').length > 0"), 'the first page draws');
