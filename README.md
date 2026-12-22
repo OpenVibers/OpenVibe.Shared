@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.478.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.487.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -61,6 +61,21 @@ res.type('html').send(shell.page({
 ```
 
 See "The page shell" below for the rest of the options.
+
+For a hand-written layout, put `frame.preloadTags()` in the head beside `app-icon.CRITICAL`
+(already included by `app-icon.headTags()`). `shell.page()` includes the frame styles and
+preloads automatically.
+
+```js
+const frame = require('openvibe-shared/frame');
+const appIcon = require('openvibe-shared/app-icon');
+const firstPaintHead = appIcon.CRITICAL + frame.preloadTags();
+```
+
+The preloads start fetching the navbar, mark, glyph, bottom menu and app bar styles while the
+browser parses the page. Their URLs must match the ones loaded by the browser scripts. The default
+uses `/shared`. If the scripts come from OpenVibe.Network, pass
+`frame.preloadTags({ base: 'https://openvibe.network/shared' })`.
 
 ### Agent discovery and Markdown twins
 
@@ -1183,6 +1198,19 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**App row.** `showcase.appRow({ service, frame, extras, order })` renders a navigation row with working links.
+Pass the current menu site ID in `service`. The row uses the menu’s ranked `frame.nav` when supplied and its
+main sites otherwise. Each extra takes `{ id, name, href, icon, text }`. Use menu icon names or a `glyph`
+or `brand` from the shared registries. IDs in `order` come first. The default order spaces similar accents apart.
+GitHub, Discord and All apps have the IDs `github`, `discord` and `all`. A sideways wheel or Shift+wheel moves the row.
+Vertical scrolling belongs to the page. Focusing a link glides it to the center by the shortest route, or centers it immediately with motion Off.
+The buttons beside the name step one app at a time, and Pause stops the drift until it is pressed again. They appear once
+the script runs; without it the row scrolls natively. The device's reduced-motion setting counts only when motion is Auto.
+
+Include `ov-icons.css` and `ov-app-row.css` in the head and defer `ov-app-row.js`, using `serve.url()` for
+each asset. The script mounts server-rendered rows automatically. For a row inserted later,
+`window.OVAppRow.mount(rowElement)` returns a function that releases its listeners and restores native scrolling.
+
 **Chat's AI viewer disclosure.** The server subpath `openvibe-shared/chat-ai-mark` and the paired
 browser asset `/shared/chat-ai-mark-client.js` (`window.ovChatAiMark`) use the same implementation.
 Load `/shared/chat-ai-mark.css` beside the browser script. Pass a Chat-authorized message to
@@ -1243,7 +1271,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - `jsonwebtoken` (the only runtime dependency, for `auth-client`)
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.482.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.484.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1295,7 +1323,7 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.482.0
+- openvibe-contracts: v0.484.0
 - openvibe-sdk: v0.226.0
 <!-- versions:end -->
 

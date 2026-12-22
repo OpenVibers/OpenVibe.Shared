@@ -60,6 +60,7 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         for (const m of document.querySelectorAll('.ov-mark')) m.getBoundingClientRect = rect([20, 12, 28, 28]);
         for (const b of document.querySelectorAll('.openvibe-navbar')) b.getBoundingClientRect = rect([0, 0, 390, 53]);
     }
+    window.getComputedStyle = () => ({ getPropertyValue: (name) => name === '--ovm-styles-ready' ? '1' : '' });
     const run = new Function('window', 'document', 'IntersectionObserver', 'MutationObserver', 'setTimeout', 'clearTimeout', 'Date', 'sessionStorage', SRC);
     run(window, document, IO, MutationObserver, setT, clearT, FakeDate, session);
     const io = observers[0];
@@ -282,7 +283,9 @@ function setup({ reduce = false, session = memoryStorage(), start = 1000000, roo
         const svg = t.mark.querySelector('svg').outerHTML;
         assert.match(svg, /<mask id="ovm\d+_h"[^>]*>[\s\S]*class="ha"/, 'the gap around the V is a mask, so the mark sits on any ground');
         assert.match(svg, /<g mask="url\(#ovm\d+_h\)"><g class="og"/, 'it cuts the O');
-        assert.match(svg, /class="o" d="M[\d.]+ [\d.]+A20 20 0 1 1[^"]*" pathLength="100"/, 'the O is a ring drawn from its top, so a page load can draw it round');
+        const ring = t.mark.querySelector('.o');
+        assert.match(ring.getAttribute('d'), /^M[\d.]+ [\d.]+A20 20 0 1 1/, 'the O is a ring drawn from its top');
+        assert.strictEqual(ring.getAttribute('pathLength'), '100', 'the intro can draw the ring round');
         assert.strictEqual(t.mark.querySelector('svg').getAttribute('viewBox'), G.pair.box, 'a square box centred on the mark');
         assert.strictEqual($('wide').querySelector('svg').getAttribute('viewBox'), G.pair.wideBox, 'data-wide: the box hugs the mark');
         assert.strictEqual($('wide').style.height, '', 'and its height follows the mark (aspect-ratio), not the size');

@@ -53,7 +53,7 @@
  */
 (function () {
     'use strict';
-    const CSS_REV = { 'ov-mark.css': '119dd4350b15' };
+    const CSS_REV = { 'ov-mark.css': '15b6b1d313c4' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -96,28 +96,29 @@
     const FORMS = { pair: pair(20, 13, 13), heavy: pair(19, 15.5, 15) };
     const formOf = (v) => (v === 'heavy' || v === 'solid' ? 'heavy' : 'pair');
     const seg = (p, i) => `M${f(p[i])} ${f(p[i + 1])}L${f(p[i + 2])} ${f(p[i + 3])}`;
-    function svg(id, G, wide) {
+    function svg(id, G, wide, size) {
         const p = G.shapes.v, oc = `transform-origin:${G.cx}px ${G.cy}px`, vc = `transform-origin:${G.T[0]}px ${G.T[1]}px`;
         const ri = G.r - G.sw / 2, top = G.cy - G.R;
         // The season: a pumpkin's stem and leaf on the O; snow on the O and on the V's caps.
         const stem = `M${f(G.cx + 0.6)} ${f(top + 2.5)}c.3-4.6 1.6-8 5-10.6`, leaf = `M${f(G.cx + 5.2)} ${f(top - 7.4)}c4.4-4.8 11-5.2 15.8-2.4-3.6 5.2-10.4 6.8-15.8 2.4z`;
         const capR = f(G.r + G.sw / 2 - 1.6), at = (deg) => [f(G.cx + capR * Math.cos(deg * Math.PI / 180)), f(G.cy + capR * Math.sin(deg * Math.PI / 180))];
         const c0 = at(-150), c1 = at(-40);
-        return `<svg viewBox="${wide ? G.wideBox : G.box}" aria-hidden="true"><defs>
-<mask id="${id}h" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><rect x="-20" y="-20" width="140" height="140" fill="#fff"/><g class="vg" style="${vc}"><path class="ha" d="${seg(p, 0)}" stroke-width="${G.halo}"/><path class="hb" d="${seg(p, 4)}" stroke-width="${G.halo}"/></g></mask>
-<linearGradient id="${id}go" gradientUnits="userSpaceOnUse" x1="${f(G.cx - G.R)}" y1="${f(G.cy - G.R)}" x2="${f(G.cx + G.R)}" y2="${f(G.cy + G.R)}"><stop class="g1" offset="0"/><stop class="g2" offset="1"/></linearGradient>
-<linearGradient id="${id}gv" gradientUnits="userSpaceOnUse" x1="0" y1="${G.A[1]}" x2="0" y2="${G.T[1]}"><stop class="g3" offset="0"/><stop class="g4" offset="1"/></linearGradient>
+        const height = wide ? f(size * 57 / 94) : size;
+        return `<svg viewBox="${wide ? G.wideBox : G.box}" width="${size}" height="${height}" aria-hidden="true"><defs>
+<mask id="${id}h" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><rect x="-20" y="-20" width="140" height="140" fill="#fff"/><g class="vg" style="${vc}"><path class="ha" fill="none" stroke="#000" stroke-linecap="round" d="${seg(p, 0)}" stroke-width="${G.halo}"/><path class="hb" fill="none" stroke="#000" stroke-linecap="round" d="${seg(p, 4)}" stroke-width="${G.halo}"/></g></mask>
+<linearGradient id="${id}go" gradientUnits="userSpaceOnUse" x1="${f(G.cx - G.R)}" y1="${f(G.cy - G.R)}" x2="${f(G.cx + G.R)}" y2="${f(G.cy + G.R)}"><stop class="g1" offset="0" stop-color="#87a6ff"/><stop class="g2" offset="1" stop-color="#4268d6"/></linearGradient>
+<linearGradient id="${id}gv" gradientUnits="userSpaceOnUse" x1="0" y1="${G.A[1]}" x2="0" y2="${G.T[1]}"><stop class="g3" offset="0" stop-color="#ae8df9"/><stop class="g4" offset="1" stop-color="#784fd4"/></linearGradient>
 <linearGradient id="${id}gg"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <mask id="${id}s" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><g mask="url(#${id}h)"><g class="og" style="${oc}"><path d="${G.ring}" fill="none" stroke="#fff" stroke-width="${G.sw}"/></g></g><g class="vg" style="${vc}"><path class="ma" d="${seg(p, 0)}" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="${G.vsw}"/><path class="mb" d="${seg(p, 4)}" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="${G.vsw}"/></g></mask></defs>
 <g class="m">
-<g mask="url(#${id}h)"><g class="og" style="${oc}"><path class="ot" d="${G.ring}" pathLength="100" stroke-width="${G.sw}"/><path class="o" d="${G.ring}" pathLength="100" stroke-width="${G.sw}" style="stroke:url(#${id}go)"/><circle class="cd" cx="${G.cx}" cy="${G.cy}" r="${f(ri * 0.62)}"/>${[-1, 0, 1].map((k, n) => `<circle class="td${n ? ` td${n + 1}` : ''}" cx="${f(G.cx + k * ri * 0.52)}" cy="${G.cy}" r="${f(ri * 0.21)}"/>`).join('')}</g></g>
-<g class="vg" style="${vc}"><path class="va" d="${seg(p, 0)}" stroke-width="${G.vsw}" style="stroke:url(#${id}gv)"/><path class="vb" d="${seg(p, 4)}" stroke-width="${G.vsw}" style="stroke:url(#${id}gv)"/></g></g></svg><svg class="ovm-decor" viewBox="${wide ? G.wideBox : G.box}" aria-hidden="true"><g class="m"><circle class="rp" cx="${G.cx}" cy="${G.cy}" r="${G.R}"/><circle class="rp rp2" cx="${G.cx}" cy="${G.cy}" r="${G.R}"/>
-<g class="sw2"><path class="sc" d="M${c0[0]} ${c0[1]}A${capR} ${capR} 0 0 1 ${c1[0]} ${c1[1]}"/></g>
-<g class="sw2"><circle class="sd" cx="${G.A[0]}" cy="${f(G.A[1] - G.vsw * 0.18)}" r="${f(G.vsw * 0.36)}"/><circle class="sd" cx="${G.B[0]}" cy="${f(G.B[1] - G.vsw * 0.18)}" r="${f(G.vsw * 0.36)}"/></g>
-<g mask="url(#${id}s)"><rect class="gr" x="38" y="-10" width="24" height="120" fill="url(#${id}gg)"/></g>
-<circle class="nd" cx="${f(G.B[0] + 5.5)}" cy="${f(G.B[1] - 9)}" r="${f(G.vsw * 0.55)}"/>
-<g class="sh"><path class="ss" d="${stem}"/><path class="sl" d="${leaf}"/></g>
-<g class="sw2"><circle class="sd" cx="${f(G.cx - 12)}" cy="${f(top - 6)}" r="1.8"/><circle class="sd" cx="${f(G.B[0] - 6)}" cy="${f(G.B[1] - 12)}" r="1.5"/></g></g></svg>`;
+<g mask="url(#${id}h)"><g class="og" style="${oc}"><path class="ot" opacity="0" d="${G.ring}" pathLength="100" stroke-width="${G.sw}"/><path class="o" fill="none" d="${G.ring}" pathLength="100" stroke-width="${G.sw}" style="stroke:url(#${id}go)"/><circle class="cd" display="none" cx="${G.cx}" cy="${G.cy}" r="${f(ri * 0.62)}"/>${[-1, 0, 1].map((k, n) => `<circle class="td${n ? ` td${n + 1}` : ''}" display="none" cx="${f(G.cx + k * ri * 0.52)}" cy="${G.cy}" r="${f(ri * 0.21)}"/>`).join('')}</g></g>
+<g class="vg" style="${vc}"><path class="va" fill="none" stroke-linecap="round" d="${seg(p, 0)}" stroke-width="${G.vsw}" style="stroke:url(#${id}gv)"/><path class="vb" fill="none" stroke-linecap="round" d="${seg(p, 4)}" stroke-width="${G.vsw}" style="stroke:url(#${id}gv)"/></g></g></svg><svg class="ovm-decor" viewBox="${wide ? G.wideBox : G.box}" width="0" height="0" aria-hidden="true"><g class="m"><circle class="rp" opacity="0" cx="${G.cx}" cy="${G.cy}" r="${G.R}"/><circle class="rp rp2" opacity="0" cx="${G.cx}" cy="${G.cy}" r="${G.R}"/>
+<g class="sw2" display="none"><path class="sc" d="M${c0[0]} ${c0[1]}A${capR} ${capR} 0 0 1 ${c1[0]} ${c1[1]}"/></g>
+<g class="sw2" display="none"><circle class="sd" cx="${G.A[0]}" cy="${f(G.A[1] - G.vsw * 0.18)}" r="${f(G.vsw * 0.36)}"/><circle class="sd" cx="${G.B[0]}" cy="${f(G.B[1] - G.vsw * 0.18)}" r="${f(G.vsw * 0.36)}"/></g>
+<g mask="url(#${id}s)"><rect class="gr" display="none" x="38" y="-10" width="24" height="120" fill="url(#${id}gg)"/></g>
+<circle class="nd" opacity="0" cx="${f(G.B[0] + 5.5)}" cy="${f(G.B[1] - 9)}" r="${f(G.vsw * 0.55)}"/>
+<g class="sh" display="none"><path class="ss" d="${stem}"/><path class="sl" d="${leaf}"/></g>
+<g class="sw2" display="none"><circle class="sd" cx="${f(G.cx - 12)}" cy="${f(top - 6)}" r="1.8"/><circle class="sd" cx="${f(G.B[0] - 6)}" cy="${f(G.B[1] - 12)}" r="1.5"/></g></g></svg>`;
     }
 
     // ── The V's shapes: a state turns it into a tick, a cross or "!" and back, the gap in the ring following it ──
@@ -144,8 +145,10 @@
     }
 
     const INTRO_MS = 8000, LINGER_MS = 1200;
-    const state = new WeakMap(); // mark → { introEnd, lingerEnd, hover, focus, onScreen, timer }
+    const state = new WeakMap();
     let io = null, rm = null;
+    let introOnPage;
+    const stylesReady = (el) => window.getComputedStyle?.(el).getPropertyValue('--ovm-styles-ready').trim() === '1';
     // One intro per visit (tab): the deadline is kept in sessionStorage so the next page of a
     // multi-page site finishes the same intro instead of starting another.
     const INTRO_KEY = 'ov-mark-intro-end';
@@ -171,7 +174,11 @@
         if (!el.isConnected || !svgEl) { forget(el); return; }
         const now = Date.now();
         const may = !el.hasAttribute('data-static') && !document.hidden && st.onScreen === true;
-        if (may && !off(el) && !st.introEnd) { st.introEnd = introDeadline(now); if (season()) setTimeout(() => fallOnce(el), 900); }
+        if (may && !off(el) && !st.firstVisible) {
+            st.firstVisible = true;
+            if (introOnPage) st.introEnd = introDeadline(now);
+            if (season()) setTimeout(() => { if (stylesReady(el)) fallOnce(el); }, 900);
+        }
         const s = el.getAttribute('data-state');
         // Anything the mark is showing keeps it moving: a state, a page on its way, a known progress.
         const showing = (s && s !== 'idle') || el.hasAttribute('data-nav') || el.hasAttribute('data-progress');
@@ -241,7 +248,9 @@
     }
     const bound = new WeakSet();
     function track(el) {
-        state.set(el, { introEnd: 0, lingerEnd: 0, hover: false, focus: false, onScreen: io ? null : true, timer: 0 });
+        // Decide when the first mark can paint. A late stylesheet must never restart the page with a partial mark.
+        if (introOnPage === undefined) introOnPage = stylesReady(el);
+        state.set(el, { firstVisible: false, introEnd: 0, lingerEnd: 0, hover: false, focus: false, onScreen: io ? null : true, timer: 0 });
         if (!bound.has(el)) {
             bound.add(el);
             const host = el.closest('a,button') || el;
@@ -260,7 +269,7 @@
         (root || document).querySelectorAll('.ov-mark').forEach(el => {
             if (!el.hasAttribute('data-ov')) {
                 el.setAttribute('data-ov', '1');
-                const size = parseInt(el.getAttribute('data-size'), 10);
+                const size = Math.max(0, parseInt(el.getAttribute('data-size'), 10) || 0);
                 if (size) { el.style.width = size + 'px'; if (!el.hasAttribute('data-wide')) el.style.height = size + 'px'; }
                 // The form follows the size unless the page names one: under 22px the pair's gap closes, the heavy holds.
                 if (!el.hasAttribute('data-form')) {
@@ -269,7 +278,7 @@
                     el.setAttribute('data-form', px && px <= 22 ? 'heavy' : 'pair');
                 }
                 const form = formOf(el.getAttribute('data-form'));
-                el.innerHTML = svg('ovm' + (++n) + '_', FORMS[form], el.hasAttribute('data-wide'));
+                el.innerHTML = svg('ovm' + (++n) + '_', FORMS[form], el.hasAttribute('data-wide'), size || 32);
                 const pick = (c) => el.querySelector(c);
                 el.__ovm = { form, name: 'v', pts: FORMS[form].shapes.v.slice(), raf: 0, va: pick('.va'), vb: pick('.vb'), ha: pick('.ha'), hb: pick('.hb'), ma: pick('.ma'), mb: pick('.mb') };
             }
@@ -381,7 +390,7 @@
     }
     /** Replay the intro on one mark (a brand page, a splash): the O draws itself round, the V drops in, a glint crosses. */
     function intro(el) {
-        const st = el && state.get(el); if (!st) return;
+        const st = el && state.get(el); if (!st || !introOnPage || !stylesReady(el)) return;
         el.removeAttribute('data-ovm-intro');
         try { void el.getBoundingClientRect(); } catch { /* */ }
         st.introEnd = Date.now() + 2000; update(el);
