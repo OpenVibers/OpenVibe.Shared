@@ -69,7 +69,7 @@ const server = http.createServer((req, res) => {
     if (/^\/[a-z0-9-]+\.(?:js|css)$/.test(p) && fs.existsSync(path.join(root, p.slice(1)))) { res.writeHead(200, { 'content-type': p.endsWith('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(path.join(root, p.slice(1)))); }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(page);
 });
-const KEY = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
+const KEY = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, Home: 36 };
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -81,9 +81,9 @@ const KEY = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
         await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
         const until = async (expr) => { const end = Date.now() + 6000; while (Date.now() < end) { const v = await p.evaluate(expr); if (v) return v; await wait(40); } return false; };
-        const press = async (key) => {
-            await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: KEY[key], ...(key === 'Enter' ? { text: '\r' } : {}) });
-            await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: KEY[key] });
+        const press = async (key, modifiers = 0) => {
+            await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, modifiers, windowsVirtualKeyCode: KEY[key], ...(key === 'Enter' ? { text: '\r' } : {}) });
+            await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, modifiers, windowsVirtualKeyCode: KEY[key] });
         };
         const type = async (text) => { await p.send('Input.insertText', { text }); await wait(60); };
         assert.ok(await until(`!!window.box && matchMedia('(pointer: coarse)').matches`), 'the composer mounts on a touch screen');
@@ -283,15 +283,65 @@ const KEY = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
                 assert.equal(await p.evaluate('window.box.text.value'), '@latest ', 'the current result becomes selectable');
             }
         }
-        await enterText('@alpha');
-        assert.ok(await until(firstMention));
-        await p.evaluate(`window.box.text.setSelectionRange(0, window.box.text.value.length)`);
-        await press('Enter');
-        assert.equal(await p.evaluate('window.box.text.value'), '@alpha', 'a selected range is not an active mention');
-        await press('Escape');
         assert.equal(await p.evaluate('window.popSubmits || 0'), submitsBefore, 'pending Enter never submits the draft');
+        // A selected range is not an active mention: the list closes, and Enter is the box's own (it replaces the range),
+        // never the old choice.
+        await enterText('@alpha');
+        assert.ok(await until(`${firstMention} && window.box.text.getAttribute('aria-expanded') === 'true'`));
+        await p.evaluate(`window.box.text.setSelectionRange(0, window.box.text.value.length)`);
+        assert.ok(await until(`window.box.text.getAttribute('aria-expanded') === 'false'`), 'a selected range closes the list');
+        await press('Enter');
+        assert.ok(!(await p.evaluate('window.box.text.value')).includes('@alpha'), 'a selected range does not take the old choice');
 
-        console.log('composer-pop-chrome: one diffed list, stale query and selected-range rejection, Escape/choose, floating 44px row, Post icon, fitted placeholder');
+        // The caret leaves the mention without typing (review of 4.463.0, 12-22: Ctrl+Home left the list standing and it
+        // swallowed every Enter after it). A move off the word closes the list; a move within it asks again, and the old
+        // rows never insert. At a phone's width and a desktop's.
+        await p.evaluate(`window.__enters = 0; document.addEventListener('keydown', (e) => { if (e.key === 'Enter') window.__enters++; }); 1`);
+        const listOpen = `window.box.text.getAttribute('aria-expanded') === 'true' && !document.querySelector('#a .ovc-pop').hidden`;
+        const listGone = `window.box.text.getAttribute('aria-expanded') === 'false' && !window.box.text.hasAttribute('aria-activedescendant')`;
+        for (const width of [390, 1280]) {
+            await p.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 700 });
+            await enterText('Hi @alpha');
+            assert.ok(await until(`${firstMention} && ${listOpen}`), `${width}: the mention list opens`);
+            await press('Home', 2);
+            assert.equal(await p.evaluate('window.box.text.selectionStart'), 0, `${width}: Ctrl+Home moved the caret to the start`);
+            assert.ok(await until(listGone), `${width}: moving the caret off the mention closes the list`);
+            assert.ok(await until(`document.querySelector('#a .ovc-pop').hidden`), `${width}: …and it leaves the screen`);
+            const enters = await p.evaluate('window.__enters');
+            await press('Enter');
+            assert.equal(await p.evaluate('window.__enters'), enters + 1, `${width}: Enter after the move is the box's own again, not the old list's`);
+            assert.ok(!(await p.evaluate('window.box.text.value')).includes('@alpha '), `${width}: the old choice was not inserted`);
+
+            // The key comes before the caret's selectionchange: that one Enter closes the list and nothing else.
+            await enterText('Hi @alpha');
+            assert.ok(await until(`${firstMention} && ${listOpen}`));
+            const early = await p.evaluate(`(() => { const t = window.box.text; t.setSelectionRange(0, 0);
+                const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }); t.dispatchEvent(e);
+                return { prevented: e.defaultPrevented, expanded: t.getAttribute('aria-expanded'), value: t.value }; })()`);
+            assert.deepEqual(early, { prevented: true, expanded: 'false', value: 'Hi @alpha' }, `${width}: an Enter ahead of the caret's event only closes the stale list`);
+            await press('Enter');
+            assert.equal(await p.evaluate('window.__enters'), enters + 2, `${width}: the next Enter is the box's own`);
+
+            // A move within the word: the list asks again for what is before the caret; until it answers, the old rows
+            // are disabled and Enter inserts nothing; the new answer is the one that inserts.
+            await enterText('@alpha');
+            assert.ok(await until(`${firstMention} && ${listOpen}`));
+            await p.evaluate('window.releaseMention = null');
+            await press('ArrowLeft');
+            assert.ok(await until(`typeof window.releaseMention === 'function'`), `${width}: a caret moved within the mention searches again`);
+            assert.equal(await p.evaluate(`document.querySelector('#a .ovc-pop-i').getAttribute('aria-disabled')`), 'true', `${width}: the old rows are disabled`);
+            const submits = await p.evaluate('window.popSubmits || 0');
+            await press('Enter');
+            assert.equal(await p.evaluate('window.box.text.value'), '@alpha', `${width}: the old result does not insert`);
+            assert.equal(await p.evaluate('window.popSubmits || 0'), submits, `${width}: nor does that Enter send`);
+            await p.evaluate(`window.releaseMention('alph')`);
+            assert.ok(await until(`document.querySelector('#a .ovc-pop-i b')?.textContent === 'Late Person' && ${listOpen}`));
+            await press('Enter');
+            assert.equal(await p.evaluate('window.box.text.value'), '@alph a', `${width}: the new answer inserts at the word before the caret`);
+            await enterText('');
+        }
+
+        console.log('composer-pop-chrome: caret moves close or refresh the list; one diffed list, stale query and selected-range rejection, Escape/choose, floating 44px row, Post icon, fitted placeholder');
     } finally {
         await browser.close().catch(() => {});
         server.closeAllConnections();

@@ -417,7 +417,10 @@
             if (written !== now) text.placeholder = written;
         };
         new ResizeObserver(fit).observe(text);
-        if (typeof MutationObserver === 'function') new MutationObserver(fit).observe(text, { attributes: true, attributeFilter: ['placeholder', 'data-ovc-short'] });
+        // The change is fitted at once, and again at the next frame: a width read between frames (a box resized in
+        // the same task) is one the ResizeObserver may never report, and the cut words would then stay at full width.
+        const refit = () => { fit(); if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fit); };
+        if (typeof MutationObserver === 'function') new MutationObserver(refit).observe(text, { attributes: true, attributeFilter: ['placeholder', 'data-ovc-short'] });
         fit();
     }
 
@@ -718,7 +721,7 @@
         // disappear"): one list element for the box's life, its rows diffed by key and reused while typing — never
         // rebuilt per keystroke — the arrowed selection kept (clamped) across updates, a search in flight leaves
         // the current list standing, and it closes only on Escape, choosing, blur, or the trigger going away.
-        let popRows = [], lastAt = -1, lastTrig = '', closeT = 0;
+        let popRows = [], lastAt = -1, lastTrig = '', lastQ = null, closeT = 0;
         // Two mods (or the site's commands and a mod) may use the same name.
         function keyItems(list, keyOf) {
             const occurrences = new Map();
@@ -744,7 +747,7 @@
         }
         function closePop() {
             cancelLook();
-            items = []; trig = null; lastTrig = ''; lastAt = -1;
+            items = []; trig = null; lastTrig = ''; lastQ = null; lastAt = -1;
             pop.removeAttribute('aria-busy');
             text.removeAttribute('aria-activedescendant'); text.setAttribute('aria-expanded', 'false');
             if (pop.hidden || pop.classList.contains('is-out')) return;
@@ -826,7 +829,7 @@
             if (!w || composing || document.activeElement !== text) { closePop(); return; }
             const key = `${w.kind}:${w.from}`;
             const fresh = pop.hidden || !items.length || key !== lastTrig;
-            lastTrig = key; const mineSeq = ++seq;
+            lastTrig = key; lastQ = w.q; const mineSeq = ++seq;
             if (w.kind === 'slash') {
                 const q = w.q.toLowerCase();
                 items = keyItems(commands().filter((c) => c && typeof c.name === 'string'), (c) => ['slash', c.name, c.hint, c.insert, !!c.mine])
@@ -872,6 +875,20 @@
         text.addEventListener('compositionstart', () => { composing = true; cancelLook(); });
         text.addEventListener('compositionend', () => { composing = false; scheduleLook(); });
         text.addEventListener('blur', () => { cancelLook(); setTimeout(() => { if (document.activeElement !== text) closePop(); }, 120); });
+        // 12-22 (review of 4.463.0): a caret moved without typing (Ctrl+Home, a click, an arrow, a selected range) left
+        // the list standing for a word the caret had left, and every Enter after it went to that list and was dropped.
+        // A move off the word, or a range, closes the list; a move within the word asks again for what is now before
+        // the caret (cancelLook first, so the old rows cannot insert while the new answer is on its way).
+        function caretMoved() {
+            if (composing || document.activeElement !== text || (!items.length && !pending && !lookT)) return;
+            const w = caretWord();
+            if (!w || text.selectionStart !== text.selectionEnd) { closePop(); return; }
+            if (lookT) return;   // a look is already due, and it reads the caret when it runs
+            if (`${w.kind}:${w.from}` !== lastTrig) { closePop(); return; }
+            if (w.q !== lastQ) scheduleLook();
+        }
+        document.addEventListener('selectionchange', caretMoved);
+        text.addEventListener('selectionchange', caretMoved);
         text.setAttribute('aria-autocomplete', 'list');
 
         // Keys, before the thread's own: the list's arrows and Enter, what sends, and the marks.
@@ -880,6 +897,12 @@
             if (e.key === 'Escape' && (items.length || pending || lookT)) { e.preventDefault(); e.stopPropagation(); close(); return; }
             // Enter right after the last letter: the slash list is read now, so "/settings" + Enter picks it.
             if (e.key === 'Enter' && lookT && caretWord()?.kind === 'slash') { clearTimeout(lookT); lookT = 0; look(); }
+            // A key before the caret's selectionchange has run: the list on screen is for a word the caret has left.
+            // That Enter only closes it, as a list's Enter always has; it neither inserts the old choice nor sends.
+            if (!pop.hidden && items.length && selectable && !choicesMatchCaret()) {
+                caretMoved();
+                if (!items.length && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); return; }
+            }
             if (!pop.hidden && items.length) {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.preventDefault(); e.stopPropagation();
@@ -1173,7 +1196,7 @@
                 if (draftKey) store.set(draftKey, text.value.trim() ? { t: text.value, at: Date.now() } : null);
                 fire();
             },
-            destroy() { live.delete(api); pop.remove(); strip.remove(); if (mic) mic.remove(); if (more) more.remove(); closeSheet(); modTools.forEach((b) => b.remove()); form.__ovc = null; },
+            destroy() { live.delete(api); document.removeEventListener('selectionchange', caretMoved); pop.remove(); strip.remove(); if (mic) mic.remove(); if (more) more.remove(); closeSheet(); modTools.forEach((b) => b.remove()); form.__ovc = null; },
         };
         form.__ovc = api;
         form.addEventListener('reset', () => setTimeout(() => api.clear(), 0));
