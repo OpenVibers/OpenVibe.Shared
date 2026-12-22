@@ -28,7 +28,8 @@
  * { id, time, site, event, route, props }, where props are flat bounded scalar values (at most 20).
  *
  * One page.leave (and at most one page.vitals) per view: it is sent the first time the page is hidden, unloaded or
- * left by a route change, so active time counts until the first time the page is hidden.
+ * left by a route change, so active time counts until the first time the page is hidden. Same-pathname hash or query
+ * changes are not separate page views; only the pathname defines a route here.
  *
  * Loading the script directly in a browser auto-starts only when the script tag says data-endpoint (or the page sets
  * window.OVAnalyticsEndpoint or window.OVAnalyticsTransport); Node and bundler callers use create()/init().
@@ -110,15 +111,17 @@
     const cleanText = (value, max) => (value == null ? '' : String(value))
         .replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
-    /** Error text can embed URLs, paths, email addresses or token=value pairs; paths become templates, the rest is redacted. */
+    /** Error text can embed URLs, paths, email addresses or secrets in key=value, key: value or key value form; paths become templates, the rest is redacted. */
     function redactText(value) {
         let s = value == null ? '' : String(value);
         s = s.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (raw) => {
             try { return routeTemplate(new URL(raw).pathname); } catch { return '[url]'; }
         });
-        s = s.replace(/(^|[\s"'(])(\/[^\s"'<>)]*)/g, (_m, lead, path) => lead + routeTemplate(path));
+        // A bare path after any common separator or delimiter: =, :, `, [, ;, ,, -> and quotes/brackets.
+        s = s.replace(/(^|[\s"'`=:;,\[\]{}()<>])(\/[^\s"'`()\[\],;]*)/g, (_m, lead, path) => lead + routeTemplate(path));
         s = s.replace(/[^\s"'<>()@,;:]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, '[email]');
-        s = s.replace(/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|apikey|authorization|session|signature|sig))\s*=\s*[^\s&"'<>]+/gi, '$1=[redacted]');
+        // Secrets after equals, a colon or a space, including a scheme word such as Bearer before the value.
+        s = s.replace(/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|apikey|authorization|session|signature|sig))(\s*(?:[:=]\s*|\s+))((?:(?:bearer|basic|token)\s+)?[^\s,;]+)/gi, '$1$2[redacted]');
         return s;
     }
 
@@ -146,8 +149,12 @@
             if (Object.keys(out).length >= MAX_PROPS) break;
             if (!PROP_KEY.test(key)) continue;
             if (typeof value === 'string') {
-                const s = cleanText(value, 160);
-                if (s) out[key] = s;
+                if (/(?:token|secret|password|passwd|api[_-]?key|apikey|authorization|session|signature|sig)/i.test(key)) {
+                    if (cleanText(value, 160)) out[key] = '[redacted]';
+                } else {
+                    const s = cleanText(redactText(value), 160);
+                    if (s) out[key] = s;
+                }
             } else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value;
             else if (typeof value === 'boolean' || value === null) out[key] = value;
         }

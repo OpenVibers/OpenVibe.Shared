@@ -336,6 +336,24 @@ check('error messages: email addresses and user paths are redacted', () => {
     assert.strictEqual(OVA.redactText('mailto:Alex.Smith+tag@mail.example.org failed'), 'mailto:[email] failed');
     assert.strictEqual(OVA.redactText('GET /@alex/settings 404'), 'GET /@:user/:param 404');
     assert.strictEqual(OVA.redactText('load (/verify/alex%40example.com) at https://openvibe.live/reset/Zk9aQ3xV7pLmT2bR?x=1'), 'load (/verify/:param) at /reset/:param');
+    // Separators and delimiters before a bare path, and non-equals secret forms, must redact too.
+    const redactedCases = [
+        ['url=/@alex/settings', 'url=/@:user/:param'],
+        ['url=/verify/<token>', 'url=/verify/:param'],
+        ['path:/@alex/settings', 'path:/@:user/:param'],
+        ['`/@alex/settings`', '`/@:user/:param`'],
+        ['[/@alex/settings]', '[/@:user/:param]'],
+        ['a;/@alex/settings,b->/verify/alex%40example.com', 'a;/@:user/:param,b->/verify/:param'],
+        ['password: hunter2', 'password: [redacted]'],
+        ['token <abc123>', 'token [redacted]'],
+        ['Authorization=Bearer abc123', 'Authorization=[redacted]'],
+        ['api_key: topsecret', 'api_key: [redacted]'],
+    ];
+    for (const [input, expected] of redactedCases) {
+        const out = OVA.redactText(input);
+        assert.strictEqual(out, expected, `${input} -> ${out}`);
+        for (const secret of ['alex', 'hunter2', 'abc123', 'topsecret', 'example.com']) assert.ok(!out.includes(secret), `${input} leaked ${secret}`);
+    }
     const s = setup();
     s.collector.start();
     s.win.emit('unhandledrejection', { reason: new Error('no user alex@x.com at /@alex') });
@@ -400,6 +418,12 @@ checkAsync('batching, prop bounds, beacon fallback to fetch keepalive and failed
     assert.deepStrictEqual(first, { ok: 1, flag: true, str: 'x'.repeat(160) });
     assert.strictEqual(s.collector.stats().sent, 25);
     assert.strictEqual(s.collector.pending(), 0);
+
+    // A track property that carries a URL or a secret is redacted before transport too.
+    assert.strictEqual(s.collector.track('custom.event', { url: 'https://openvibe.live/@alex/settings', token: 'plain-secret' }), true);
+    s.timers.fire();
+    const tracked = batches[batches.length - 1].events[0].props;
+    assert.deepStrictEqual(tracked, { url: '/@:user/:param', token: '[redacted]' });
 
     // Endpoint path: sendBeacon is preferred with a text/plain JSON body; false falls back to fetch keepalive.
     const beaconCalls = [];
