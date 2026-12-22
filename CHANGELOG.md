@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.491.0 — 2026-12-22
+
+- Shared: verify C2PA credentials structurally in the player (#957)
+- Agent check: estate Agent Readiness checker helper (plan-agent-web 01) (#940)
+- text-policy: the house's text classifiers in one reviewed place (#1007)
+- ov-terms: bound registry terms and input length before compiling or scanning (#1001)
+- Loading: an older text timer never overwrites a failure or a Motion off update (#995)
+
+## 4.490.0 — 2026-12-22
+
+- Navbar: the band behind the bar is the page's own colour (#986)
+- Theme try bar: Escape and leaving focus tuck it back on a phone (#994)
+- Footer account row: My channel goes by the subject (#988)
+- Composer Tools: keep the chosen mode after a run and on Back (#1002)
+- Shared: re-attach ov-scroll overlay controls on list mutation (#934)
+- Chat perf probe: measure card-renderer burst appends (chat-overhaul §3, R1220-1040-3) (#942)
+- Dock agent: a Wipe button for live chatplays streams (item 31 parity) (#939)
+
 ## 4.489.0 — 2026-12-22
 
 - Forge green: wait for settled Shared browser state (#1006)
