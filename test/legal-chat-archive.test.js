@@ -47,6 +47,13 @@ const net = (extra) => Object.assign({ id: 'network', host: 'openvibe.network', 
     assert.doesNotMatch(p, /OpenVibe.Chat\/pull\/\d+/, 'no pull request stands in for shipped code');
 }
 
+// Before the archive opens, the page points at no removal form or finished switch: its links are the launch ones.
+{
+    const p = text('privacy', chat());
+    assert.match(p, /the proposed settings switch/, 'the switch is still called proposed');
+    assert.doesNotMatch(p, /the removal requests|server\/archive\/removal\.js/, 'no link to a form nobody can use yet');
+}
+
 // Network links the archive briefly, in the same state as Chat's own page.
 {
     assert.match(text('privacy', net()), /is preparing a public archive/, 'network keeps the launch wording before the launch');
