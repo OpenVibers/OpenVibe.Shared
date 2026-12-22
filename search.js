@@ -79,6 +79,11 @@
         { id: 'community', name: 'Community', desc: 'Forum, pastes and posts', icon: 'community', url: 'https://openvibe.community/' },
         { id: 'network', name: 'Network', desc: 'Your account and themes', icon: 'network', url: 'https://openvibe.network/' },
     ];
+    // The home row renders the same menu data before a browser is present.
+    function menuSites(frame) {
+        return frame && Array.isArray(frame.nav) && frame.nav.length ? frame.nav : FALLBACK_SITES;
+    }
+    if (typeof document === 'undefined' && typeof module === 'object') { module.exports = { menuSites }; return; }
     const FALLBACK_FAMILIES = [
         { name: 'Media Tools', icon: 'youtube', url: 'https://yt.openvibe.tools/' },
         { name: 'Image Tools', icon: 'image', url: 'https://img.openvibe.tools/' },
@@ -192,9 +197,9 @@
     // ── What the panel knows ─────────────────────────────────
     /** Every open site from the Frame (most used across OpenVibe first), else the main ones. */
     function sites() {
-        const f = ctx.frame;
-        if (f && Array.isArray(f.nav) && f.nav.length) return f.nav.map((n) => ({ id: n.id, name: n.name, desc: String(n.tagline || '').replace(/\.\s*$/, ''), icon: n.icon || n.id, url: safeUrl(n.url), group: n.group })).filter((s) => s.url);
-        return FALLBACK_SITES;
+        const menu = menuSites(ctx.frame);
+        if (menu === FALLBACK_SITES) return menu;
+        return menu.map((n) => ({ id: n.id, name: n.name, desc: String(n.tagline || '').replace(/\.\s*$/, ''), icon: n.icon || n.id, url: safeUrl(n.url), group: n.group })).filter((s) => s.url);
     }
     /** The site this page belongs to: the longest matching host (play.openvibe.network is Play, not Network). */
     // The site this page is on: the longest matching address, and a site that lives under a path (openvibe.my/inventory)
@@ -3342,7 +3347,7 @@
         pendingAsk = t; runFilter = 'all';
         return showDoor('vibe');
     }
-    const api = { open, close, door: (id) => showDoor(id), prefill, suggest, siteOf, registerCard, mode, _state: () => ({ tab, door, from: ctx.from, place: ctxKey() }) };
+    const api = { menuSites, open, close, door: (id) => showDoor(id), prefill, suggest, siteOf, registerCard, mode, _state: () => ({ tab, door, from: ctx.from, place: ctxKey() }) };
     api.provide = provide;
     // 4.288.0: start a session in Vibe from anywhere on the page (the agent button, OVAgent.spawn).
     //   OpenVibeSearch.ask(words, { agent, model, context: { site, url, title, kind }, files, prefill })
