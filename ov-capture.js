@@ -366,9 +366,21 @@
     }
 
     // ── Recording ─────────────────────────────────────────────────────────────────────────────────────────────
-    function pickMime(kind, wanted) {
+    /**
+     * A video format without its sound codec, for a stream with no sound ("video/webm;codecs=vp8,opus" becomes
+     * "video/webm;codecs=vp8"). Firefox shares a screen or a window with no sound track, and its recorder, asked for
+     * vp8 with opus, writes nothing and never sends 'stop' (12-21, Firefox 162 sharing a screen: 0 bytes with
+     * "vp8,opus", a playable clip with "vp8"): the "No video was recorded" QA kept seeing on openvibe.video/record.
+     */
+    function soundless(type) {
+        const m = /^([^;]+);\s*codecs="?([^"]*)"?\s*$/i.exec(type);
+        if (!m) return type;
+        const kept = m[2].split(',').map((c) => c.trim()).filter((c) => c && !/^(opus|vorbis|mp4a|aac|flac|pcm)/i.test(c));
+        return kept.length ? `${m[1]};codecs=${kept.join(',')}` : m[1];
+    }
+    function pickMime(kind, wanted, sound = true) {
         const MR = root.MediaRecorder;
-        const list = wanted ? [wanted] : (parts.mimeTypes[kind] || []);
+        const list = (wanted ? [wanted] : (parts.mimeTypes[kind] || [])).map((t) => (kind === 'video' && !sound ? soundless(t) : t));
         if (!MR || typeof MR.isTypeSupported !== 'function') return '';
         return list.find((t) => { try { return MR.isTypeSupported(t); } catch { return false; } }) || '';
     }
@@ -410,9 +422,10 @@
     function record(stream, o = {}) {
         if (!root.MediaRecorder) throw noApi('recorder');
         const kind = stream.getVideoTracks().length ? 'video' : 'audio';
-        const mimeType = pickMime(kind, o.mimeType);
         const pump = kind === 'video' ? parts.pump(stream) : null;
-        const rec = parts.recorder(pump ? pump.stream : stream, mimeType ? { mimeType } : undefined);
+        const source = pump ? pump.stream : stream;
+        const mimeType = pickMime(kind, o.mimeType, source.getAudioTracks().length > 0);
+        const rec = parts.recorder(source, mimeType ? { mimeType } : undefined);
         const chunks = [];
         const max = Math.max(1, Number(o.maxSeconds) || 60);
         const started = Date.now();

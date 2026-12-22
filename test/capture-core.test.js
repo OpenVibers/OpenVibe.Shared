@@ -218,6 +218,39 @@ const tick = () => new Promise((r) => setImmediate(r));
         assert.strictEqual(made.length, 1, 'Chrome records the tab as it is');
     }
 
+    // ── A soundless video is recorded without a sound codec (12-21, measured in Firefox 162 sharing a screen: no sound
+    //    track, and "video/webm;codecs=vp8,opus" wrote 0 bytes and never stopped, while "vp8" gave a clip) ──
+    {
+        class FirefoxRecorder extends FakeRecorder {
+            static isTypeSupported(t) { return /^video\/webm(;codecs=vp8(,opus)?)?$|^audio\/webm/.test(t); }
+            start() { this.state = 'recording'; this.mute = /opus/.test(this.mimeType) && !this.stream.getAudioTracks().length; }
+            requestData() { if (!this.mute) this.ondataavailable({ data: { size: 4 } }); }
+            stop() { this.state = 'inactive'; if (!this.mute) { this.ondataavailable({ data: { size: 4 } }); this.onstop(); } }
+        }
+        // A shared window: Firefox names it by its title and reports no displaySurface, so no pump runs either.
+        const ff = load({ ua: 'Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0', extra: { MediaRecorder: FirefoxRecorder } });
+        const win = new FakeTrack('video'); win.label = 'OpenVibe.Help — Mozilla Firefox'; win.getSettings = () => ({ width: 1280, height: 800 });
+        const shot = ff.capture.record(new FakeStream([win]), { maxSeconds: 30 });
+        assert.strictEqual(shot.mimeType, 'video/webm;codecs=vp8', 'no opus asked of a stream with no sound');
+        const t1 = Date.now();
+        const clip2 = await shot.stop();
+        assert.ok(clip2 && clip2.size > 0, 'Stop gives a clip to review, not "No video was recorded"');
+        assert.ok(Date.now() - t1 < 1000, 'at once: the recorder stopped by itself');
+        // With a microphone the sound codec stays.
+        const voiced = ff.capture.record(new FakeStream([new FakeTrack('video'), new FakeTrack('audio')]), { maxSeconds: 30 });
+        assert.strictEqual(voiced.mimeType, 'video/webm;codecs=vp8,opus');
+        voiced.cancel();
+        // A named format loses only its sound codec; one with nothing else left is the bare container.
+        class Mp4Recorder extends FakeRecorder { static isTypeSupported(t) { return t === 'video/mp4;codecs=avc1' || t === 'video/webm'; } }
+        const mp4 = load({ extra: { MediaRecorder: Mp4Recorder } });
+        const quietMp4 = mp4.capture.record(new FakeStream([new FakeTrack('video')]), { maxSeconds: 5 });
+        assert.strictEqual(quietMp4.mimeType, 'video/mp4;codecs=avc1');
+        quietMp4.cancel();
+        const named = mp4.capture.record(new FakeStream([new FakeTrack('video')]), { maxSeconds: 5, mimeType: 'video/webm;codecs="opus"' });
+        assert.strictEqual(named.mimeType, 'video/webm');
+        named.cancel();
+    }
+
     // ── Settings: this device, then the person ──
     t = load({ gum: async (c) => both(c) });
     let saved = null;
