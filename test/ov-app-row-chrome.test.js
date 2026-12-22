@@ -83,9 +83,15 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 
         await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
         await evalPage('frames(3)');
-        const systemStill = await evalPage('position()');
-        await evalPage('frames(6)');
-        assert.equal(await evalPage('position()'), systemStill);
+        // Auto follows the device (Calm: a smaller center app); Full and Calm chosen by the person stay what they are.
+        const centerScale = () => evalPage(`(() => { const near = [...track.children].sort((a, b) => Math.abs(x(a) - center()) - Math.abs(x(b) - center()))[0];
+            const d = (x(near) - center()) / near.offsetWidth;
+            return (near.querySelector('.ov-row-tile').getBoundingClientRect().width / 64 - .92) / Math.exp(-d * d); })()`);
+        for (const [level, grown] of [['', .21], ['full', .42], ['reduced', .21]]) {
+            await evalPage(level ? `mode('${level}')` : `delete document.documentElement.dataset.ovMotion; frames(3)`);
+            assert.ok(Math.abs(await centerScale() - grown) < .015, (level || 'auto') + ' on a device that prefers less motion');
+        }
+        await evalPage(`delete document.documentElement.dataset.ovMotion; frames(2)`);
         await page.send('Emulation.setEmulatedMedia', { features: [] });
 
         await evalPage(`document.body.style.minHeight = '220vh'; scrollTo(0,innerHeight); frames(5)`);
@@ -197,7 +203,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         await mouse('mouseMoved', point.x - 75, point.y, { buttons: 1 });
         await mouse('mouseReleased', point.x - 75, point.y, { button: 'left', clickCount: 1 });
         assert.equal(await evalPage('location.pathname'), '/');
-        assert.ok(await evalPage("pitch() !== studio.dataset.desc"));
+        await h.eventually(async () => assert.ok(await evalPage("pitch() !== studio.dataset.desc")));
         assert.deepEqual(await evalPage('box()'), bounds);
         const touch = (type, x, y) => page.send('Input.dispatchTouchEvent', {
             type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
@@ -207,7 +213,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         await touch('touchMove', point.x + 85, point.y);
         await touch('touchEnd');
         assert.equal(await evalPage('location.pathname'), '/');
-        assert.ok(await evalPage("pitch() !== studio.dataset.desc"));
+        await h.eventually(async () => assert.ok(await evalPage("pitch() !== studio.dataset.desc")));   // Chrome delivers a move with the next frame
         await evalPage('studio.focus(); true');
         await mouse('mousePressed', point.x, point.y, { button: 'middle', buttons: 4, clickCount: 1 });
         await mouse('mouseReleased', point.x, point.y, { button: 'middle', clickCount: 1 });
@@ -234,12 +240,95 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         await touch('touchEnd');
         await h.eventually(async () => assert.equal(await evalPage('location.pathname'), '/studio'));
         assert.deepEqual(page.state.errors, []);
+        // Fingers, buttons and Pause on a phone and a desktop, in a light and a dark theme.
+        for (const width of [390, 1280]) for (const path of ['/', '/paper']) {
+            const at = width + 'px ' + path;
+            const p = await h.openPage(browser, context, { width, height: 700, block: ['https://*'] });
+            await p.goto(url + path);
+            await p.evaluate(`window.row = document.querySelector('.ov-app-row[data-mounted]'); window.track = row.querySelector('.ov-row-track');
+                window.frames = n => new Promise(ok => { const next = () => --n > 0 ? requestAnimationFrame(next) : ok(); requestAnimationFrame(next); });
+                window.press = act => row.querySelector('[data-row="' + act + '"]');
+                window.title = () => row.querySelector('.ov-row-copy[data-current] b');
+                window.place = () => getComputedStyle(track).transform;
+                document.body.style.minHeight = '220vh'; document.documentElement.dataset.ovMotion = 'off'; frames(3)`);
+            const names = await p.evaluate("[...track.querySelectorAll('a:not([aria-hidden])')].map(a => a.textContent)");
+            const title = () => p.evaluate('title().textContent');
+            const place = () => p.evaluate('frames(2).then(place)');   // Chrome delivers a move with the next frame
+            const seen = await p.evaluate(`['back', 'next', 'pause'].map(act => {
+                const b = press(act), r = b.getBoundingClientRect(), name = title().getBoundingClientRect();
+                return { w: r.width, h: r.height, on: r.width ? b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) : null,
+                    clear: !r.width || r.right <= name.left + 1 || r.left >= name.right - 1 };
+            })`);
+            assert.deepEqual(seen.slice(0, 2), [1, 2].map(() => ({ w: 44, h: 44, on: true, clear: true })), at + ': the buttons are there with motion Off');
+            assert.equal(seen[2].w, 0, at + ': nothing moves, so there is nothing to pause');
+            assert.ok(await p.evaluate("document.documentElement.scrollWidth") <= width, at);
+            const click = async (act) => {
+                const c = await p.evaluate(`(() => { const r = press('${act}').getBoundingClientRect(); return { x: r.x + 22, y: r.y + 22 }; })()`);
+                await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...c, button: 'left', buttons: 1, clickCount: 1 });
+                await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...c, button: 'left', clickCount: 1 });
+            };
+            assert.equal(await title(), names[0]);
+            await click('next');
+            assert.equal(await title(), names[1], at + ': next');
+            await click('back');
+            await click('back');
+            assert.equal(await title(), names.at(-1), at + ': back goes round');
+
+            const y = await p.evaluate("track.getBoundingClientRect().top + 60");
+            const finger = (type, ...points) => p.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
+            // Straight up, then a diagonal that is mostly up: the row does not move by a pixel.
+            for (const lean of [0, .7]) {
+                const before = await place();
+                await finger('touchStart', [width / 2, y]);
+                for (const d of [4, 8, 14, 24, 40]) {
+                    await finger('touchMove', [width / 2 - d * lean, y - d]);
+                    assert.equal(await place(), before, at + ': a scroll leaning ' + lean + ' moves the page only');
+                }
+                await finger('touchEnd');
+                await p.evaluate('scrollTo(0, 0); frames(3)');
+            }
+            // Across: the row follows the finger.
+            const parked = await place();
+            await finger('touchStart', [width / 2, y]);
+            await finger('touchMove', [width / 2 - 45, y - 6]);
+            await finger('touchMove', [width / 2 - 82, y - 8]);
+            assert.notEqual(await place(), parked, at + ': a sideways finger moves the row');
+            await finger('touchEnd');
+
+            // Pause holds for good, and the buttons still work under it.
+            await p.evaluate("document.documentElement.dataset.ovMotion = 'full'; frames(3)");
+            await click('pause');
+            assert.equal(await p.evaluate("press('pause').getAttribute('aria-pressed')"), 'true');
+            await p.evaluate('frames(20)');
+            const held = await place();
+            await p.evaluate('new Promise(ok => setTimeout(ok, 4600))');   // longer than the rest after a touch
+            assert.equal(await place(), held, at + ': paused stays paused');
+            const from = names.indexOf(await title());
+            await click('next');
+            await h.eventually(async () => assert.equal(await title(), names[(from + 1) % names.length]));
+            await p.evaluate("track.querySelector('a:not([aria-hidden])').focus(); press('pause').focus(); true");
+            await click('pause');
+            const playing = await place();
+            await h.eventually(async () => assert.notEqual(await place(), playing, at + ': it goes on when asked'), { timeout: 8000 });
+            // Last, a pinch, which leaves the page zoomed: the second finger lets go of the row.
+            await p.evaluate("document.documentElement.dataset.ovMotion = 'off'; frames(3)");
+            await finger('touchStart', [width / 2, y]);
+            await finger('touchStart', [width / 2, y], [width / 2 + 60, y]);
+            const pinched = await place();
+            await finger('touchMove', [width / 2 - 40, y], [width / 2 + 100, y]);
+            assert.equal(await place(), pinched, at + ': a pinch leaves the row alone');
+            await finger('touchEnd');
+            assert.deepEqual(p.state.errors, []);
+            await p.close();
+        }
         const plain = await h.openPage(browser, context, { width: 360, js: false, block: ['https://*'] });
         await plain.goto(url);
         const plainTree = await plain.send('Accessibility.getFullAXTree');
         assert.deepEqual(plainTree.nodes.filter((n) => !n.ignored && n.role.value === 'link').map((n) => n.name.value), names);
         assert.equal(await plain.evaluate("document.querySelector('.ov-app-row').hasAttribute('data-mounted')"), false);
         assert.equal(await plain.evaluate('document.documentElement.scrollWidth'), 360);
+        assert.equal(await plain.evaluate("getComputedStyle(document.querySelector('.ov-row-controls')).display"), 'none');
+        assert.equal(await plain.evaluate("getComputedStyle(document.querySelector('.ov-row-view')).overflowX"), 'auto');
         await plain.close();
         console.log('ov-app-row-chrome: SSR links, loop seam, center scale, captions, motion, wheel, focus, keys, drag, tap and middle click');
     } finally {

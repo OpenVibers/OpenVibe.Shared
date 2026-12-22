@@ -19,7 +19,8 @@
         const scope = new AbortController();
         const on = (node, event, fn, options) => node.addEventListener(event, fn, { ...options, signal: scope.signal });
         const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-        let off, calm, visible = false, focused = false;
+        const pause = row.querySelector('[data-row="pause"]');
+        let off, calm, paused = false, visible = false, focused = false;
         let step = 0, width = 0, padding = 0, cells = [], lit = [];
         let drift = null, position = 0, target = null, pointer = null, blockClick = false;
         let resume = 0, raf = 0, timer = 0, wheelTimer = 0, last = 0, active = -1;
@@ -152,7 +153,7 @@
         function schedule() {
             if (raf || drift || pointer || !visible || document.hidden || !step) return;
             if (target === null) {
-                if (off || focused) return;
+                if (off || paused || focused) return;
                 const wait = resume - performance.now();
                 if (wait > 0) {
                     clearTimeout(timer);
@@ -195,8 +196,9 @@
         }
         function settings() {
             const level = document.documentElement.dataset.ovMotion;
-            off = motion.matches || level === 'off';
-            calm = !off && level === 'reduced';
+            // The device's own setting decides for Auto only: a person who chose Full or Calm gets it.
+            off = level === 'off';
+            calm = level === 'reduced' || (level !== 'full' && !off && motion.matches);
             row.toggleAttribute('data-fade', !off);
             if ((off || calm) && arrival) arrival.removeAttribute('data-arriving');
             stop();
@@ -209,19 +211,25 @@
             if (focused && row.contains(document.activeElement)) document.activeElement.blur();
         }
         on(view, 'pointerdown', (e) => {
+            if (pointer && !e.isPrimary) finish({ pointerId: pointer.id, type: 'pinch' });   // a second finger: this is a pinch
             if (pointer || !e.isPrimary || e.button !== 0) return;
             clearTimeout(wheelTimer);
             hold();
             target = null;
             blockClick = false;
-            pointer = { id: e.pointerId, start: e.clientX, x: e.clientX, time: e.timeStamp, speed: 0, dragged: false };
+            pointer = { id: e.pointerId, start: e.clientX, top: e.clientY, x: e.clientX, time: e.timeStamp, speed: 0, dragged: false };
             // Capture on the original link so a tap retains the browser's native link activation.
             e.target.setPointerCapture(e.pointerId);
             e.preventDefault();
         });
         on(view, 'pointermove', (e) => {
             if (!pointer || pointer.id !== e.pointerId) return;
-            if (!pointer.dragged && Math.abs(e.clientX - pointer.start) < 5) return;
+            if (!pointer.dragged) {
+                const across = Math.abs(e.clientX - pointer.start), along = Math.abs(e.clientY - pointer.top);
+                // A finger going up or down is scrolling the page: let it go before the row moves at all.
+                if (e.pointerType !== 'mouse' && along >= 5 && along >= across) { finish(e); return; }
+                if (across < 5) return;
+            }
             if (!pointer.dragged) releaseFocus();
             pointer.dragged = true;
             const distance = pointer.x - e.clientX;
@@ -269,6 +277,22 @@
             clearTimeout(wheelTimer);
             wheelTimer = setTimeout(() => snap(position), 120);
         }, { passive: false });
+        on(row, 'click', (e) => {
+            const button = e.target.closest('.ov-row-button');
+            if (!button) return;
+            if (button === pause) {
+                paused = !paused;
+                pause.setAttribute('aria-pressed', String(paused));
+                stop();
+                resume = 0;
+                schedule();
+                return;
+            }
+            const from = target === null ? position : target;
+            hold();
+            // One whole app from the one in the middle, however far between two the drift has come.
+            snap(Math.round(from) + (button.dataset.row === 'back' ? -1 : 1));
+        });
         on(row, 'focusin', (e) => {
             const link = e.target.closest('.ov-row-app');
             if (!link) return;
@@ -280,13 +304,13 @@
             snap(position + wrap(index - position + count / 2, count) - count / 2);
         });
         on(row, 'focusout', (e) => {
-            if (row.contains(e.relatedTarget)) return;
+            if (row.contains(e.relatedTarget) && e.relatedTarget.closest('.ov-row-app')) return;
             focused = false;
             hold();
             schedule();
         });
         on(row, 'keydown', (e) => {
-            if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey) return;
+            if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey || !apps.includes(document.activeElement)) return;
             e.preventDefault();
             apps[wrap(apps.indexOf(document.activeElement) + (e.key === 'ArrowLeft' ? -1 : 1), count)].focus({ preventScroll: true });
         });
@@ -327,6 +351,7 @@
             currentCaption = 1; // Restore the server's first slot for a subsequent mount.
             words(0);
             row.removeAttribute('data-fade');
+            if (pause) pause.removeAttribute('aria-pressed');
             delete row.dataset.mounted;
             mounted.delete(row);
         }

@@ -147,7 +147,44 @@
 .ov-row-copy b, .ov-row-copy span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .ov-row-copy b { font-size: 1.25rem; font-weight: 700; line-height: 1.25; letter-spacing: -.025em; color: var(--text-primary) }
 .ov-app-row:not([data-mounted]) .ov-row-copy b { visibility: hidden }
-.ov-app-row[data-mounted] .ov-row-description { margin-top: -9px }
+.ov-app-row[data-mounted] .ov-row-description { margin-top: -2px }
+.ov-app-row[data-mounted] .ov-row-copy b { justify-self: center; max-width: calc(100% - 176px) }
+/* The buttons sit on the name's line, either side of it: 44px to press, and no line of their own. */
+.ov-row-controls {
+    position: absolute;
+    inset: auto 0 calc(.88rem * 1.4 - 9px);
+    height: 44px;
+    display: grid;
+    grid-template-columns: 44px 44px minmax(0, 200px) 44px 44px;
+    justify-content: center;
+    pointer-events: none;
+}
+.ov-app-row:not([data-mounted]) .ov-row-controls { display: none }
+.ov-row-button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text-secondary);
+    font-size: 16px;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+.ov-row-button[data-row="back"] { grid-column: 2 }
+.ov-row-button[data-row="next"] { grid-column: 4 }
+.ov-row-button > svg { width: 1em; height: 1em; transition: transform .16s ease-out }
+.ov-row-button:hover { color: var(--text-primary) }
+.ov-row-button:active > svg { transform: scale(.84) }
+.ov-row-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px }
+.ov-row-button[aria-pressed="true"] > svg:first-child, .ov-row-button[data-row="pause"]:not([aria-pressed="true"]) > svg:last-child { display: none }
+:root[data-ov-motion="off"] .ov-row-button[data-row="pause"] { display: none }
+:root[data-ov-motion="off"] .ov-row-button > svg { transition: none }
 .ov-app-row[data-fade] .ov-row-copy { transition: opacity .11s ease-out }
 .ov-app-row[data-fade] .ov-row-copy[data-current] { transition: opacity .16s ease-in-out .04s }
 @media (min-width: 700px) {
