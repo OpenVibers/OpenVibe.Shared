@@ -126,6 +126,37 @@ const click = (el) => el.dispatchEvent(new window.Event('click'));
     f.fireTracks('change');
     assert.strictEqual(solo.mode, 'showing', 'track-change re-application does not undo the click');
 
+    // The next video in the SAME player (AI-MEDIA-01): a page that swaps the source and its tracks in place keeps the
+    // viewer's saved on/off choice. Off stays off even when the next video's track arrives showing (a `default`
+    // track); on stays on when the next video lacks the saved language.
+    const swapTo = (tracks, next, fireTracks) => { tracks.splice(0, tracks.length, ...next); fireTracks('addtrack'); fireTracks('change'); };
+    delete store['ov-player-caption-lang'];
+    const nA = capTrack('en');
+    nA.mode = 'showing';
+    const nTracks = [nA];
+    const n = makeVideo(nTracks);
+    click(n.cc);
+    assert.strictEqual(store['ov-player-caption-lang'], 'off', 'captions turned off in this player');
+    const nB = capTrack('en');
+    nB.mode = 'showing'; // the next video's default track
+    swapTo(nTracks, [nB], n.fireTracks);
+    assert.strictEqual(nB.mode, 'hidden', 'saved Off holds on the next video in the same player');
+    assert.strictEqual(n.cc.getAttribute('aria-pressed'), 'false', 'CC reads off on the next video');
+    click(n.cc);
+    assert.strictEqual(nB.mode, 'showing', 'captions turned back on');
+    const nC = capTrack('en'), nCes = capTrack('es');
+    swapTo(nTracks, [nC, nCes], n.fireTracks);
+    assert.strictEqual(nC.mode, 'showing', 'saved On (English) holds on the next video');
+    assert.strictEqual(nCes.mode, 'hidden');
+    const nD = capTrack('ja');
+    swapTo(nTracks, [nD], n.fireTracks);
+    assert.strictEqual(nD.mode, 'showing', 'saved On holds when the next video has only another language');
+    assert.strictEqual(n.cc.getAttribute('aria-pressed'), 'true', 'CC reads on there');
+    assert.deepStrictEqual(JSON.parse(store['ov-player-caption-lang']), { lang: 'en', label: '' }, 'the fallback does not overwrite the saved language');
+    n.fireTracks('change');
+    assert.strictEqual(nD.mode, 'showing', 'a later track change on the same video changes nothing');
+    delete store['ov-player-caption-lang'];
+
     // Overlay owns captions: a saved preference (initial or on track change)
     // must never rewrite modes the overlay set — no duplicate captions, and
     // saved Off must not hide what the overlay shows (and vice versa).

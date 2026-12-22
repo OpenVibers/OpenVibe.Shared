@@ -782,9 +782,20 @@
         // translations), CC opens a small sheet instead of a blind toggle; the
         // choice is remembered per viewer and applied to every player.
         let capMenu = null;
-        let captionUserPicked = false; // once the viewer chooses in THIS player, saved prefs never override
+        // A choice made in THIS player covers the tracks it was made on, and saved prefs never override it there. A page
+        // that moves to its next video in the same <video> brings new tracks: those take the saved choice again, so
+        // captions turned off stay off (and on stay on) from one video to the next (AI-MEDIA-01).
+        let pickedTracks = null;
+        const markCaptionPick = () => { pickedTracks = new Set(captionTracks(video)); };
+        function captionPickCovers() {
+            if (!pickedTracks) return false;
+            const tracks = captionTracks(video);
+            if (tracks.length && tracks.every((t) => pickedTracks.has(t))) return true;
+            if (tracks.length) pickedTracks = null; // a new video's tracks: the saved choice applies to them
+            return false;
+        }
         function applyCaptionPreference() {
-            if (captionUserPicked) return;
+            if (captionPickCovers()) return;
             // An attached overlay owns caption state (it hides/shows tracks itself):
             // restoring the saved language here would turn captions back on after
             // the overlay hid them — duplicate captions, or text left visible after Off.
@@ -800,8 +811,10 @@
                 || tracks.find((t) => langEq(t))
                 || tracks.find((t) => labelEq(t))
                 || tracks.find((t) => pref.lang && t.label && t.label.toLowerCase() === String(pref.lang).toLowerCase())
-                || null;
-            if (!match) return;
+                // Captions were left on in a language this video lacks: on is kept, with the track already showing
+                // or the first one, rather than dropping to off.
+                || tracks.find((t) => t.mode === 'showing')
+                || tracks[0];
             for (const t of tracks) t.mode = t === match ? 'showing' : 'hidden';
         }
         function closeCaptionMenu() {
@@ -821,10 +834,10 @@
                 return b;
             };
             const showing = tracks.find((t) => t.mode === 'showing') || null;
-            capMenu.appendChild(item('Off', !showing, () => { captionUserPicked = true; for (const t of tracks) t.mode = 'hidden'; storeCaptionLang('off'); }));
+            capMenu.appendChild(item('Off', !showing, () => { markCaptionPick(); for (const t of tracks) t.mode = 'hidden'; storeCaptionLang('off'); }));
             for (const t of tracks) {
                 capMenu.appendChild(item(captionLabel(t), t === showing, () => {
-                    captionUserPicked = true;
+                    markCaptionPick();
                     for (const o of tracks) o.mode = o === t ? 'showing' : 'hidden';
                     storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
                 }));
@@ -983,7 +996,7 @@
                 const tracks = captionTracks(video);
                 if (tracks.length > 1) { if (capMenu) closeCaptionMenu(); else openCaptionMenu(); return; }
                 const t = tracks[0]; if (t) {
-                    captionUserPicked = true;
+                    markCaptionPick();
                     t.mode = t.mode === 'showing' ? 'hidden' : 'showing';
                     if (t.mode === 'showing') storeCaptionLang(t.language || t.label ? { lang: t.language || '', label: t.label || '' } : captionLabel(t));
                     else storeCaptionLang('off');
