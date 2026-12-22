@@ -8,6 +8,9 @@ const h = require('../browser-harness');
 const { appRow } = require('../showcase');
 const { menuSites } = require('../search');
 const demoServer = require('./fixtures/app-row');
+const { parseHTML } = require('linkedom');
+const { sites } = require('../crawl-sites.json');
+const { hexToRgb, contrast } = require('../builtin-themes');
 
 const html = appRow({ service: 'live', order: ['tools'], extras: [
     { id: 'unsafe', name: 'Unsafe', href: 'javascript:alert(1)' },
@@ -15,6 +18,28 @@ const html = appRow({ service: 'live', order: ['tools'], extras: [
 assert.equal((html.match(/class="ov-row-app"/g) || []).length, menuSites().length - 1 + 3);
 assert.match(html, /class="ov-row-app" href="https:\/\/openvibe.tools\//);
 assert.doesNotMatch(html, /openvibe\.live\/|javascript:|aria-live=/);
+// Check both menu sources, including the wrap from All apps to the first product.
+for (const nav of [menuSites(), sites]) {
+    const rendered = parseHTML(appRow({ frame: { nav } })).document.querySelectorAll('.ov-row-app');
+    const known = { Video: '#ff8a5c', Games: '#ffb347', Live: '#ff4d6d', Community: '#4ade80' };
+    const hues = Array.from(rendered, (link) => {
+        const color = link.style.getPropertyValue('--row-color');
+        if (known[link.textContent]) assert.equal(color, known[link.textContent], link.textContent);
+        const rgb = hexToRgb(color);
+        const ink = link.style.getPropertyValue('--row-ink');
+        assert.equal(ink === '#ffffff', contrast(rgb, [255, 255, 255]) >= 3);
+        assert.ok(contrast(rgb, hexToRgb(ink)) >= 3);
+        const [r, g, b] = rgb;
+        const peak = Math.max(...rgb), chroma = peak - Math.min(...rgb);
+        if (!chroma) return 0;
+        const sector = peak === r ? (g - b) / chroma : peak === g ? 2 + (b - r) / chroma : 4 + (r - g) / chroma;
+        return (360 + sector * 60) % 360;
+    });
+    for (const [i, hue] of hues.entries()) {
+        const gap = Math.abs(hue - hues[(i + 1) % hues.length]);
+        assert.ok(Math.min(gap, 360 - gap) >= 25, rendered[i].textContent + ' has a distinct neighbour');
+    }
+}
 for (const [file, budget] of [['ov-app-row.js', 6000], ['ov-app-row.css', 3000]]) {
     const bytes = brotliCompressSync(fs.readFileSync(path.join(__dirname, '..', file))).length;
     assert.ok(bytes < budget, file + ' Brotli bytes ' + bytes);
@@ -37,12 +62,13 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         await page.evaluate(`window.row = document.querySelector('.ov-app-row[data-mounted]');
             window.links = [...row.querySelectorAll('a:not([aria-hidden])')];
             window.line = row.querySelector('.ov-row-description');
+            window.pitch = () => line.querySelector('[data-current] > span').textContent;
             window.track = row.querySelector('.ov-row-track');
             window.center = () => row.getBoundingClientRect().x + row.clientWidth / 2;
             window.x = a => {const r = a.getBoundingClientRect(); return r.x + r.width/2};
             window.frames = n => new Promise(ok => {function next(){if (--n) requestAnimationFrame(next); else ok()} requestAnimationFrame(next)});
             window.mode = async v => {document.documentElement.dataset.ovMotion = v; await frames(2)};
-            window.position = () => track.style.transform;
+            window.position = () => getComputedStyle(track).transform;
             window.box = () => [row.offsetHeight, line.offsetTop, line.offsetHeight];
             true`);
         const evalPage = (code) => page.evaluate(code);
@@ -78,20 +104,51 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         assert.ok(await evalPage('document.activeElement === links.at(-1) && Math.abs(x(document.activeElement)-center()) < 1'));
         await keys('ArrowRight');
         assert.equal(await evalPage('document.activeElement.textContent'), 'Video');
-        assert.equal(await evalPage('line.textContent'), 'Clips and past streams');
+        assert.equal(await evalPage('pitch()'), 'Clips and past streams');
         assert.deepEqual(await evalPage('box()'), bounds);
         const size = await evalPage("links[0].querySelector('.ov-row-tile').getBoundingClientRect().width");
-        assert.ok(Math.abs(size / 64 - 1.28) < .01);
+        assert.ok(Math.abs(size / 64 - 1.34) < .01);
+        const neighbours = await evalPage("links.slice(1,3).map(a => a.firstElementChild.getBoundingClientRect().width / 64)");
+        assert.ok(Math.abs(neighbours[0] - 1.08) < .015 && Math.abs(neighbours[1] - .92) < .015);
+        assert.equal(await evalPage(`[...track.querySelectorAll('.ov-row-tile')].filter(tile => {
+            const r = tile.getBoundingClientRect(); return r.right > 0 && r.left < innerWidth;
+        }).length`), 5);
+        assert.ok(await evalPage("getComputedStyle(links[0].lastElementChild).opacity === '0'"));
+        assert.equal(await evalPage("line.querySelector('[data-current] b').textContent"), 'Video');
         await evalPage("mode('reduced')");
-        assert.ok(await evalPage("Math.abs(links[0].querySelector('.ov-row-tile').getBoundingClientRect().width / 64 - 1.12) < .01"));
+        assert.ok(await evalPage("Math.abs(links[0].querySelector('.ov-row-tile').getBoundingClientRect().width / 64 - 1.13) < .01"));
         await evalPage("mode('full')");
-        await evalPage("links.at(-1).focus(); frames(5)");
-        assert.ok(await evalPage('Math.abs(x(links.at(-1)) - center()) < .01'));
+        const glide = await evalPage(`(async () => {
+            const visibleLast = () => [...track.children].filter(a => a.textContent === links.at(-1).textContent)
+                .map(a => x(a) - center()).sort((a,b) => Math.abs(a) - Math.abs(b))[0];
+            const start = visibleLast();
+            links.at(-1).focus();
+            const immediate = visibleLast();
+            let previous = start, intermediate = false;
+            for (let i = 0; i < 180 && Math.abs(previous) > .01; i++) {
+                await frames(1);
+                const next = visibleLast();
+                if (next < previous - .01 || next > .01) throw Error('focus took the long way');
+                if (Math.abs(next) > 1 && next > start + 1) intermediate = true;
+                previous = next;
+            }
+            return { start, immediate, intermediate, final:previous };
+        })()`);
+        assert.ok(glide.start < -80 && glide.start === glide.immediate && glide.intermediate && Math.abs(glide.final) < .01, JSON.stringify(glide));
+        await evalPage(`document.addEventListener('keydown', () => {
+            window.arrowStartedAway = document.activeElement === links[0] && Math.abs(x(links[0])-center()) > 1;
+        }, {once:true}); true`);
+        await keys('ArrowRight');
+        assert.ok(await evalPage('arrowStartedAway'));
+        await h.eventually(async () => assert.ok(await evalPage('Math.abs(x(links[0])-center()) < .01')));
+        await keys('ArrowLeft');
+        await h.eventually(async () => assert.ok(await evalPage('Math.abs(x(links.at(-1))-center()) < .01')));
 
         // Follow the same visible app through the automatic handoff from the tail copy to the original.
         const seam = await page.evaluate(`(async () => {
             document.activeElement.blur();
-            let previous, previousTrack, maxDelta = 0, maxSizeDelta = 0, previousSize;
+            let previous, previousTrack, previousTime, jump = 0, sizeError = 0;
+            const step = links[0].offsetWidth;
             const start = performance.now();
             while (performance.now() - start < 14000) {
                 await frames(1);
@@ -99,23 +156,40 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
                 const nearest = tiles.sort((a,b) => Math.abs(x(a)-center()) - Math.abs(x(b)-center()))[0];
                 const here = x(nearest), w = nearest.querySelector('.ov-row-tile').getBoundingClientRect().width;
                 const tx = track.getBoundingClientRect().x;
+                const time = document.timeline.currentTime;
+                const distance = (here - center()) / step;
+                const expectedWidth = 64 * (.92 + .42 * Math.exp(-distance * distance));
+                sizeError = Math.max(sizeError, Math.abs(w - expectedWidth));
                 if (previous !== undefined) {
-                    maxDelta = Math.max(maxDelta, Math.abs(here-previous));
-                    maxSizeDelta = Math.max(maxSizeDelta, Math.abs(w-previousSize));
-                    if (tx-previousTrack > 500) return { maxDelta, maxSizeDelta, elapsed:performance.now()-start, name:line.textContent };
+                    // A dropped sample covers more ground. A seam jump exceeds the distance
+                    // possible at 24 px/s, or moves the visible app backwards.
+                    const moved = previous - here;
+                    jump = Math.max(jump, -moved, moved - (time - previousTime) * .024);
+                    if (tx - previousTrack > 500) return { jump, sizeError, elapsed:performance.now()-start, name:pitch() };
                 }
-                previous = here; previousSize = w; previousTrack = tx;
+                previous = here; previousTime = time; previousTrack = tx;
             }
             throw Error('drift never crossed its seam');
         })()`, 17000);
-        assert.ok(seam.maxDelta < 3 && seam.maxSizeDelta < 1, JSON.stringify(seam));
-        assert.ok(seam.elapsed > 7900, 'four seconds of rest followed by a full tile of drift');
+        assert.ok(seam.jump < 1 && seam.sizeError < .5, JSON.stringify(seam));
+        assert.ok(seam.elapsed > 7200, 'four seconds of rest followed by a full tile of drift');
         assert.equal(seam.name, 'Clips and past streams');
 
         await evalPage("mode('off')");
-        // Wheel still works with motion off. Its snap keeps the caption and the largest app together.
+        // A vertical gesture over the row belongs to the page, including a diagonal with mostly vertical travel.
+        const wheelStart = await evalPage('position()');
+        for (const deltaX of [0, 8]) {
+            await mouse('mouseWheel', 180, 123, { deltaX, deltaY: 96 });
+            await h.eventually(async () => assert.ok(await evalPage('scrollY > 0')));
+            assert.equal(await evalPage('position()'), wheelStart);
+            await evalPage('scrollTo(0,0); frames(3)');
+        }
+        // Horizontal and Shift+wheel navigate the row without moving the page.
         await mouse('mouseWheel', 180, 123, { deltaX: 104, deltaY: 0 });
-        await h.eventually(async () => assert.ok(await evalPage('line.textContent === links[1].dataset.desc && Math.abs(x(links[1])-center()) < 1')));
+        await h.eventually(async () => assert.ok(await evalPage('pitch() === links[1].dataset.desc && Math.abs(x(links[1])-center()) < 1')));
+        await mouse('mouseWheel', 180, 123, { deltaX: 0, deltaY: -82, modifiers: 8 });
+        await h.eventually(async () => assert.ok(await evalPage('pitch() === links[0].dataset.desc && Math.abs(x(links[0])-center()) < 1')));
+        assert.equal(await evalPage('scrollY'), 0);
         // Use Chrome's real hit testing, pointer capture, generated click and default navigation.
         const point = await evalPage(`window.studio = links.find(a => a.textContent === 'Studio');
             studio.focus(); window.point = () => ({x:x(studio), y:studio.getBoundingClientRect().top+25}); point()`);
@@ -123,7 +197,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         await mouse('mouseMoved', point.x - 75, point.y, { buttons: 1 });
         await mouse('mouseReleased', point.x - 75, point.y, { button: 'left', clickCount: 1 });
         assert.equal(await evalPage('location.pathname'), '/');
-        assert.ok(await evalPage("line.textContent !== studio.dataset.desc"));
+        assert.ok(await evalPage("pitch() !== studio.dataset.desc"));
         assert.deepEqual(await evalPage('box()'), bounds);
         const touch = (type, x, y) => page.send('Input.dispatchTouchEvent', {
             type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
@@ -133,16 +207,30 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         await touch('touchMove', point.x + 85, point.y);
         await touch('touchEnd');
         assert.equal(await evalPage('location.pathname'), '/');
-        assert.ok(await evalPage("line.textContent !== studio.dataset.desc"));
+        assert.ok(await evalPage("pitch() !== studio.dataset.desc"));
         await evalPage('studio.focus(); true');
         await mouse('mousePressed', point.x, point.y, { button: 'middle', buttons: 4, clickCount: 1 });
         await mouse('mouseReleased', point.x, point.y, { button: 'middle', clickCount: 1 });
-        await h.eventually(async () => {
+        const opened = await h.eventually(async () => {
             const { targetInfos } = await browser.send('Target.getTargets');
-            assert.ok(targetInfos.some((t) => t.url === url + '/studio'));
+            const tab = targetInfos.find((t) => t.url === url + '/studio');
+            assert.ok(tab);
+            return tab.targetId;
         });
         assert.equal(await evalPage('location.pathname'), '/');
-        await touch('touchStart', point.x, point.y);
+        await browser.send('Target.closeTarget', { targetId: opened });
+        await page.send('Page.bringToFront');
+        // Test a first tap on the row in its own navigation. Chrome can consume the
+        // next tap when a previous touch fling or a tab switch is still settling.
+        await page.goto(url);
+        const tapPoint = await evalPage(`(async () => {
+            const link = document.querySelector('.ov-row-app[href="/studio"]:not([aria-hidden])');
+            link.focus();
+            const midpoint = () => { const r = link.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 25 }; };
+            while (Math.abs(midpoint().x - innerWidth / 2) > .1) await new Promise(requestAnimationFrame);
+            return midpoint();
+        })()`);
+        await touch('touchStart', tapPoint.x, tapPoint.y);
         await touch('touchEnd');
         await h.eventually(async () => assert.equal(await evalPage('location.pathname'), '/studio'));
         assert.deepEqual(page.state.errors, []);

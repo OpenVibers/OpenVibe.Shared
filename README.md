@@ -1201,8 +1201,9 @@ tag's tree either way.
 **App row.** `showcase.appRow({ service, frame, extras, order })` renders a navigation row with working links.
 Pass the current menu site ID in `service`. The row uses the menu’s ranked `frame.nav` when supplied and its
 main sites otherwise. Each extra takes `{ id, name, href, icon, text }`. Use menu icon names or a `glyph`
-or `brand` from the shared registries. IDs in `order` come first, followed by the remaining apps in menu order.
-GitHub, Discord and All apps have the IDs `github`, `discord` and `all`.
+or `brand` from the shared registries. IDs in `order` come first. The default order spaces similar accents apart.
+GitHub, Discord and All apps have the IDs `github`, `discord` and `all`. A sideways wheel or Shift+wheel moves the row.
+Vertical scrolling belongs to the page. Focusing a link glides it to the center by the shortest route, or centers it immediately with motion Off.
 
 Include `ov-icons.css` and `ov-app-row.css` in the head and defer `ov-app-row.js`, using `serve.url()` for
 each asset. The script mounts server-rendered rows automatically. For a row inserted later,

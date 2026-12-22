@@ -18,8 +18,8 @@ function demo(theme) {
 <link rel="stylesheet" href="${url('ov-icons.css')}"><link rel="stylesheet" href="${url('ov-app-row.css')}">
 <style>@font-face{font-family:OV;src:url("${url('ov-brand.woff2')}");font-weight:700 900}
 :root{${vars}}body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:1rem system-ui,sans-serif}
-main{max-width:1100px;margin:clamp(22px,5vw,60px) auto;padding:0 clamp(8px,3vw,32px)}
-h1{font:800 clamp(24px,3vw,36px)/1.2 OV,system-ui,sans-serif;letter-spacing:-.035em;margin:0 0 10px;padding-left:12px}
+main{margin:clamp(22px,5vw,60px) 0}
+h1{font:800 clamp(24px,3vw,36px)/1.2 OV,system-ui,sans-serif;letter-spacing:-.035em;margin:0 0 10px;padding-inline:clamp(18px,7vw,100px)}
 </style><script src="${url('ov-app-row.js')}" defer></script></head><body><main><h1>Explore OpenVibe</h1>${row}</main></body></html>`;
 }
 

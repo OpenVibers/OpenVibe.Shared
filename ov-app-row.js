@@ -8,42 +8,100 @@
         if (mounted.has(row)) return mounted.get(row);
         const view = row.querySelector('.ov-row-view');
         const track = row.querySelector('.ov-row-track');
-        const caption = row.querySelector('.ov-row-description span');
+        const captions = Array.from(row.querySelectorAll('.ov-row-copy'));
+        const halos = Array.from(row.querySelectorAll('.ov-row-halo'));
+        let currentCaption = 0, arrival = null;
         const apps = Array.from(track.children);
         const count = apps.length;
+        const colors = apps.map((app) => app.style.getPropertyValue('--row-color'));
+        const haloColors = [];
         if (!count) return;
         const scope = new AbortController();
         const on = (node, event, fn, options) => node.addEventListener(event, fn, { ...options, signal: scope.signal });
         const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
         let off, calm, visible = false, focused = false;
         let step = 0, width = 0, padding = 0, cells = [], lit = [];
-        let position = 0, target = null, pointer = null, blockClick = false;
+        let drift = null, position = 0, target = null, pointer = null, blockClick = false;
         let resume = 0, raf = 0, timer = 0, wheelTimer = 0, last = 0, active = -1;
 
-        // Position is measured in apps. Only the two nearest tiles change size or cast light.
-        // The physical strip has enough tail and head copies to cover the view at both ends.
-        function paint() {
+        function resetCell(cell) {
+            cell.link.removeAttribute('data-near');
+            cell.tile.style.transform = '';
+            cell.tile.style.opacity = '';
+            cell.name.style.opacity = '';
+        }
+
+        function words(index) {
+            const previous = captions[currentCaption];
+            currentCaption = 1 - currentCaption;
+            const next = captions[currentCaption];
+            next.firstElementChild.textContent = apps[index].textContent;
+            next.lastElementChild.textContent = apps[index].dataset.desc;
+            previous.removeAttribute('data-current');
+            previous.setAttribute('aria-hidden', 'true');
+            next.removeAttribute('aria-hidden');
+            next.setAttribute('data-current', '');
+        }
+
+        // Recolour a stationary light only when it changes app. Between apps the two
+        // prepainted gradients crossfade. Use unwrapped indices for parity across the seam.
+        function light(index, opacity, change) {
+            const slot = wrap(index, 2);
+            const halo = halos[slot];
+            const color = colors[wrap(index, count)];
+            if (haloColors[slot] !== color) {
+                haloColors[slot] = color;
+                halo.style.setProperty('--row-color', color);
+            }
+            draw(halo, (t) => ({ opacity: opacity + change * t }));
+        }
+
+        // Drag and snap draw the current frame. Free drift gives Chrome the next half-step
+        // as compositor keyframes, so it can draw between crossings without running JS.
+        function draw(node, sample, segments = 1) {
+            if (!drift) { Object.assign(node.style, sample(0)); return; }
+            const frames = Array.from({ length: segments + 1 }, (_, i) => sample(i / segments));
+            const animation = node.animate(frames, { duration: drift.duration, fill: 'both' });
+            drift.animations.push(animation);
+        }
+
+        function paint(travel = 0) {
             if (!step) return;
             const center = padding + wrap(position, count);
-            track.style.transform = 'translate3d(' + (width / 2 - (center + .5) * step) + 'px,0,0)';
-            const left = Math.floor(center);
-            const near = [left, left + 1];
-            for (const index of lit) {
-                if (!near.includes(index)) {
-                    cells[index].tile.style.transform = '';
-                    cells[index].glow.style.opacity = '';
-                }
+            draw(track, (t) => ({ transform: 'translate3d(' + (width / 2 - (center + travel * t + .5) * step) + 'px,0,0)' }));
+            const near = [];
+            for (let i = Math.max(0, Math.ceil(center - 2.5)); i <= Math.min(cells.length - 1, center + travel + 2.5); i++) {
+                const cell = cells[i];
+                if (!lit.includes(i)) cell.link.setAttribute('data-near', '');
+                const distance = (t) => Math.abs(center + t * travel - i);
+                draw(cell.tile, (t) => {
+                    const d = distance(t);
+                    const weight = Math.exp(-d * d);
+                    const scale = .92 + weight * (calm ? .21 : .42);
+                    // A projected scale keeps the SVG on its painted layer during a manual snap too.
+                    const depth = 400 - 400 / scale;
+                    return { transform: 'translateY(' + (-weight * (calm ? 3 : 8)) + 'px) perspective(400px) translateZ(' + depth + 'px)',
+                        opacity: .89 + .11 * weight };
+                }, 8);
+                draw(cell.name, (t) => ({ opacity: Math.min(1, Math.max(0, (distance(t) - .5) * 2.5)) }), 8);
+                near.push(i);
             }
-            for (const index of near) {
-                const weight = 1 - Math.abs(center - index);
-                cells[index].tile.style.transform = 'scale(' + (1 + weight * (calm ? .12 : .28)) + ')';
-                cells[index].glow.style.opacity = weight;
-            }
+            for (const i of lit) if (!near.includes(i)) resetCell(cells[i]);
             lit = near;
+            const floor = Math.floor(position);
+            const fraction = position - floor;
+            light(floor, 1 - fraction, -travel);
+            light(floor + 1, fraction, travel);
+
             const next = wrap(Math.round(position), count);
             if (next !== active) {
+                if (arrival) arrival.removeAttribute('data-arriving');
+                if (active >= 0 && !calm && !off) {
+                    arrival = cells[Math.round(center)].link;
+                    arrival.setAttribute('data-arriving', '');
+                }
+                if (active >= 0 || next !== 0) words(next);
                 active = next;
-                caption.textContent = apps[next].dataset.desc;
             }
         }
 
@@ -51,18 +109,17 @@
             const newWidth = view.clientWidth;
             const newStep = apps[0].offsetWidth;
             if (!newStep || (newStep === step && newWidth === width)) return;
+            stop();
             width = newWidth;
             step = newStep;
             const needed = Math.ceil(width / (2 * step)) + 1;
             if (needed !== padding) {
-                for (const index of lit) {
-                    cells[index].tile.style.transform = '';
-                    cells[index].glow.style.opacity = '';
-                }
+                lit.forEach((i) => resetCell(cells[i]));
                 lit = [];
                 track.querySelectorAll('a[aria-hidden]').forEach((a) => a.remove());
                 const copy = (index) => {
                     const link = apps[wrap(index, count)].cloneNode(true);
+                    link.removeAttribute('data-arriving');
                     link.setAttribute('aria-hidden', 'true');
                     link.tabIndex = -1;
                     return link;
@@ -73,19 +130,27 @@
                 }
                 padding = needed;
                 cells = Array.from(track.children, (a) => ({
-                    tile: a.querySelector('.ov-row-tile'), glow: a.querySelector('.ov-row-glow'),
+                    link: a, tile: a.querySelector('.ov-row-tile'), name: a.querySelector('.ov-row-name'),
                 }));
             }
             paint();
         }
 
         function stop() {
+            if (drift) {
+                const { animations, travel, duration } = drift;
+                position += travel * Math.min(1, animations[0].currentTime / duration);
+                drift = null;
+                animations[0].onfinish = null;
+                animations.forEach((animation) => animation.cancel());
+                paint();
+            }
             cancelAnimationFrame(raf);
             clearTimeout(timer);
             last = raf = timer = 0;
         }
         function schedule() {
-            if (raf || pointer || !visible || document.hidden || !step) return;
+            if (raf || drift || pointer || !visible || document.hidden || !step) return;
             if (target === null) {
                 if (off || focused) return;
                 const wait = resume - performance.now();
@@ -94,6 +159,11 @@
                     timer = setTimeout(schedule, wait + 1);
                     return;
                 }
+                const travel = (Math.floor(position * 2) + 1) / 2 - position;
+                drift = { travel, duration: travel * step / (calm ? .009 : .024), animations: [] };
+                paint(travel);
+                drift.animations[0].onfinish = () => { stop(); schedule(); };
+                return;
             }
             raf = requestAnimationFrame(tick);
         }
@@ -101,14 +171,10 @@
             raf = 0;
             const elapsed = last ? Math.min(time - last, 48) : 0;
             last = time;
-            if (target !== null) {
-                position += (target - position) * (1 - Math.exp(-elapsed / 105));
-                if (Math.abs(target - position) * step < .35) {
-                    position = target;
-                    target = null;
-                }
-            } else {
-                position += elapsed * (calm ? .009 : .024) / step;
+            position += (target - position) * (1 - Math.exp(-elapsed / 105));
+            if (Math.abs(target - position) * step < .35) {
+                position = target;
+                target = null;
             }
             paint();
             schedule();
@@ -131,6 +197,8 @@
             const level = document.documentElement.dataset.ovMotion;
             off = motion.matches || level === 'off';
             calm = !off && level === 'reduced';
+            row.toggleAttribute('data-fade', !off);
+            if ((off || calm) && arrival) arrival.removeAttribute('data-arriving');
             stop();
             if (off && target !== null) position = target;
             if (off) target = null;
@@ -188,7 +256,9 @@
         on(view, 'dragstart', (e) => e.preventDefault());
         on(view, 'wheel', (e) => {
             if (e.ctrlKey || pointer) return;
-            const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+            const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+            if (!sideways && !e.shiftKey) return;
+            const delta = sideways ? e.deltaX : e.deltaY;
             if (!delta) return;
             e.preventDefault();
             releaseFocus();
@@ -207,9 +277,7 @@
             clearTimeout(wheelTimer);
             stop();
             focused = true;
-            position = index;
-            target = null;
-            paint();
+            snap(position + wrap(index - position + count / 2, count) - count / 2);
         });
         on(row, 'focusout', (e) => {
             if (row.contains(e.relatedTarget)) return;
@@ -220,7 +288,7 @@
         on(row, 'keydown', (e) => {
             if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey) return;
             e.preventDefault();
-            apps[wrap(active + (e.key === 'ArrowLeft' ? -1 : 1), count)].focus({ preventScroll: true });
+            apps[wrap(apps.indexOf(document.activeElement) + (e.key === 'ArrowLeft' ? -1 : 1), count)].focus({ preventScroll: true });
         });
         const resize = new ResizeObserver(() => { size(); schedule(); });
         const intersection = new IntersectionObserver(([entry]) => {
@@ -252,12 +320,13 @@
             intersection.disconnect();
             preferences.disconnect();
             track.querySelectorAll('a[aria-hidden]').forEach((a) => a.remove());
-            apps.forEach((a) => {
-                a.querySelector('.ov-row-tile').style.transform = '';
-                a.querySelector('.ov-row-glow').style.opacity = '';
-            });
+            lit.forEach((i) => resetCell(cells[i]));
+            if (arrival) arrival.removeAttribute('data-arriving');
             track.style.transform = '';
-            caption.textContent = apps[0].dataset.desc;
+            halos.forEach((halo) => { halo.style.opacity = ''; });
+            currentCaption = 1; // Restore the server's first slot for a subsequent mount.
+            words(0);
+            row.removeAttribute('data-fade');
             delete row.dataset.mounted;
             mounted.delete(row);
         }
