@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.491.0 — 2026-12-22
+
+- Shared: verify C2PA credentials structurally in the player (#957)
+- Agent check: estate Agent Readiness checker helper (plan-agent-web 01) (#940)
+- text-policy: the house's text classifiers in one reviewed place (#1007)
+- ov-terms: bound registry terms and input length before compiling or scanning (#1001)
+- Loading: an older text timer never overwrites a failure or a Motion off update (#995)
+
 ## 4.490.0 — 2026-12-22
 
 - Navbar: the band behind the bar is the page's own colour (#986)
