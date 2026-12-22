@@ -88,6 +88,18 @@
         chip.addEventListener('click', function () { tuck(false); later(); try { use.focus({ preventScroll: true }); } catch { /* */ } });
         bar.addEventListener('pointerdown', later);
         bar.addEventListener('focusin', later);
+        // Plan 53 (UX-04): opened again from the tab, the bar stayed open over the page once a tap or Tab took focus
+        // away from its buttons after the tuck time, and Escape did nothing. Focus leaving re-arms the tuck; Escape
+        // tucks it now and gives focus back to the tab it was opened from.
+        bar.addEventListener('focusout', function (e) { if (!bar.contains(e.relatedTarget)) later(); });
+        bar.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape' || bar.hasAttribute('data-tucked') || bar.getAttribute('data-place') !== 'float') return;
+            e.preventDefault();
+            e.stopPropagation();
+            clearTimeout(tuckT);
+            tuck(true);
+            try { chip.focus({ preventScroll: true }); } catch { /* */ }
+        });
         placeTry(bar, LOOK, null);
         later();
         // Kept in place while trying: a resize, or a navbar drawn again (sign-in), moves it where it fits.
