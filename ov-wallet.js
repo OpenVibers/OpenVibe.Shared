@@ -12,7 +12,7 @@
         const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
         return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
     };
-    let active = null;
+    let active = null, openAttempt = 0;
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     function amount(b) {
         const value = Number(b.amount) / Math.pow(10, b.scale || 0);
@@ -20,7 +20,7 @@
         return b.currency === 'USD' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value)
             : value.toLocaleString(undefined, { minimumFractionDigits: b.scale || 0, maximumFractionDigits: b.scale || 0 });
     }
-    function close() { if (active) active.close(); }
+    function close() { openAttempt++; if (active) active.close(); }
     // 4.221.0: the sheet's marks are the network's glyphs (openvibe-shared/glyphs, openvibe.design/icons);
     // test/wallet-glyphs.test.js keeps them equal to the registry.
     const GLYPHS = {
@@ -118,6 +118,7 @@
     }
     async function open(options) {
         close();
+        const attempt = openAttempt;
         const token = (options.getToken ? options.getToken() : options.token) || null;
         // cookieSession: no token for the page (httpOnlyAccess sites): ask with the person's Network cookie instead.
         const cookie = !token && options.cookieSession === true;
@@ -127,6 +128,9 @@
         const walletApi = `${(options.frameBase || 'https://openvibe.network/api/frame').replace(/\/+$/, '')}/wallet`;
         const controller = new AbortController();
         const W = await needWindow();
+        // A second click or a close can overtake the first while the window code loads. Only the latest
+        // open gets to mount a dialog or set its description and focus.
+        if (attempt !== openAttempt) return null;
         let win = null;
         const dialog = W ? el('div', 'ov-wallet ov-wallet-in') : el('dialog', 'ov-wallet');
         dialog.setAttribute('aria-labelledby', 'ov-wallet-title');
