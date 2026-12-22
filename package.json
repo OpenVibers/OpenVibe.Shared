@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.487.0",
+  "version": "4.488.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -73,6 +73,10 @@
     "./linkcard": "./ov-linkcard.js",
     "./embeds": "./ov-embeds.js",
     "./linkcard.css": "./ov-linkcard.css",
+    "./connectors": "./ov-connectors.js",
+    "./connectors.css": "./ov-connectors.css",
+    "./ov-connectors": "./ov-connectors.js",
+    "./ov-connectors.css": "./ov-connectors.css",
     "./agent": "./ov-agent.js",
     "./tabs": "./ov-tabs.js",
     "./save": "./ov-save.js",
