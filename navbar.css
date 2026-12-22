@@ -9,14 +9,23 @@
 /* The first Tab on every page (4.388.0): "Skip to content", out of sight until it has focus. */
             .ovnav-skip {
                 position: fixed; left: 8px; top: 8px; z-index: 2147483646; padding: 10px 16px; border-radius: 10px;
-                background: var(--accent, #3b82f6); color: var(--on-accent, #fff); text-decoration: none;
+                background: var(--ovnav-skip-bg, #1d4ed8); color: var(--ovnav-skip-fg, #fff); text-decoration: none;
                 font: 600 14px/1.2 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
                 transform: translateY(calc(-100% - 16px)); opacity: 0; pointer-events: none;
+            }
+            /* Its colours are one pair, the theme's strong accent with its own ink, or #fff on #1d4ed8 (6.7:1) when either token is
+               missing: never a legacy --accent/--on-accent half (white on #3b82f6 is 3.68:1). color-mix at 100% is the first
+               colour, and it names the other token, so a theme without both leaves the variable unset (12-21, plan card 50). */
+            @supports (color: color-mix(in srgb, red 100%, blue)) {
+                .ovnav-skip { --ovnav-skip-bg: color-mix(in srgb, var(--accent-strong) 100%, var(--on-accent-strong));
+                    --ovnav-skip-fg: color-mix(in srgb, var(--on-accent-strong) 100%, var(--accent-strong)); }
             }
             /* Only a keyboard brings it out, and only then does it move (4.463.0, the owner: "buttons do weird crap like this in
                the top left"): it used to slide out of view on every page load, and showed on a mouse click's focus too. */
             .ovnav-skip:focus-visible { transform: none; opacity: 1; pointer-events: auto; transition: transform .15s ease, opacity .15s ease;
-                outline: 2px solid var(--text-primary, #fff); outline-offset: 2px; }
+                outline: 2px solid var(--text-primary, #fff); outline-offset: 2px;
+                /* Both together and ahead of a site's own link rules (Chat's .oc-skip:focus panel under this ink was unreadable). */
+                background: var(--ovnav-skip-bg, #1d4ed8) !important; color: var(--ovnav-skip-fg, #fff) !important; }
             html[data-ov-motion="off"] .ovnav-skip { transition: none; }
             /* The main the bar made focusable for the skip: no ring around the whole page when it takes focus. */
             [data-ovnav-skip-target]:focus { outline: none; }
@@ -38,7 +47,7 @@
                the owner, 2026-10-28: the bar's at-the-top effect "doesn't work on mobile… the whole thing needs to be
                improved"). Never while one of its menus is open. A site turns it off with autoHide: false. */
             .openvibe-navbar.ovnav-hide { transform: translateY(calc(-100% - 10px)); box-shadow: none; }
-            #navbar-mount:has(> .ovnav-hide) { pointer-events: none; }
+            html.ov-nav-hidden #navbar-mount { pointer-events: none; }
             /* The top bar while a page changes (4.159.0): the OpenVibe gradient with a soft glow and a bright head that runs. */
             .ovrt-bar { position: fixed; left: 0; top: 0; height: 3px; width: 100%; z-index: 2147483000; pointer-events: none; transform-origin: 0 50%; transform: scaleX(0); opacity: 0;
                 background: linear-gradient(90deg, var(--accent, #3b82f6), var(--accent-light, #60a5fa) 60%, var(--accent-2, #a78bfa));
@@ -47,15 +56,22 @@
             .ovrt-bar.is-run { opacity: 1; transform: scaleX(.88); transition: transform 3s cubic-bezier(.08, .7, .2, 1), opacity .1s; }
             .ovrt-bar.is-done { opacity: 0; transform: scaleX(1); transition: transform .2s ease, opacity .35s .15s; }
             html[data-ov-motion=off] .ovrt-bar::after{display: none}
-            .openvibe-navbar::before { content: ""; position: absolute; inset: 0 0 -28px; pointer-events: none; z-index: -1; opacity: 0; transition: opacity .45s cubic-bezier(.2,.7,.2,1); background: linear-gradient(180deg, rgba(4,7,14,.62), rgba(4,7,14,.28) 55%, rgba(4,7,14,0)); }
-            .openvibe-navbar:not(.ovnav-top) { background-color: color-mix(in srgb, var(--bg-secondary, #252530) 84%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(16px); backdrop-filter: saturate(1.5) blur(16px); box-shadow: 0 12px 32px -14px rgba(0,0,0,.6); }
+            /* Over a page's picture (12-21): one even band behind the whole bar, then a fade. It is near-black on a dark page and the
+               page's own colour on a light one, and strong enough for the names (4.5:1) and controls (3:1) over any picture in
+               every built-in theme: test/navbar-band-theme-chrome.test.js. */
+            .openvibe-navbar::before { content: ""; position: absolute; inset: 0 0 -28px; pointer-events: none; z-index: -1; opacity: 0; transition: opacity .45s cubic-bezier(.2,.7,.2,1); background: linear-gradient(180deg, rgba(4,7,14,.8) 50%, rgba(4,7,14,.3) 78%, rgba(4,7,14,0)); }
+            html[data-theme-mode="light"] .openvibe-navbar::before { background: linear-gradient(180deg, color-mix(in srgb, var(--bg-primary, #fff) 88%, transparent) 50%, color-mix(in srgb, var(--bg-primary, #fff) 34%, transparent) 78%, transparent); }
+            /* The name's quieter parts take some of the text colour while the page shows through the bar. */
+            .openvibe-navbar { --ovn-tld: var(--accent-light, var(--accent, #60a5fa)); --ovn-core: var(--text-secondary, #a8b3c4); }
+            body.ov-nav-overlay .openvibe-navbar, .openvibe-navbar:not(.ovnav-top) { --ovn-tld: color-mix(in srgb, var(--accent-light, var(--accent, #60a5fa)) 60%, var(--text-primary, #e6edf7)); --ovn-core: color-mix(in srgb, var(--text-secondary, #a8b3c4) 50%, var(--text-primary, #e6edf7)); }
+            .openvibe-navbar:not(.ovnav-top) { background-color: color-mix(in srgb, var(--bg-secondary, #252530) 90%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(16px); backdrop-filter: saturate(1.5) blur(16px); box-shadow: 0 12px 32px -14px rgba(0,0,0,.6); }
             .openvibe-navbar.ovnav-top { background-color: transparent; border-bottom-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
             /* The bar is sticky, but a #navbar-mount wrapper exactly its height gave it no room to stick in: the wrapper sticks. */
             #navbar-mount { position: sticky; top: 0; z-index: 10000; }
             /* An anchored menu panel starts under the bar; keep the bar and its dropdowns above the panel's scrim while it
                is open on a computer, so More, chips and the account menu draw above it and stay clickable. Phones use a full sheet. */
             @media (min-width: 641px) {
-                body:has(.ovs.is-open.ovs-anchored) .openvibe-navbar, body:has(.ovs.is-open.ovs-anchored) #navbar-mount { z-index: 10021; }
+                html.ovs-on.ovs-on.ovs-on-anchored body .openvibe-navbar, html.ovs-on.ovs-on-anchored body #navbar-mount { z-index: 10021; }
             }
             body.ov-nav-overlay .openvibe-navbar.ovnav-top::before { opacity: 1; }
             /* In-page links stop below the bar (4.429.0, note #758); a site's own value wins. */
@@ -64,10 +80,13 @@
             body.ov-panel-open .openvibe-navbar.ovnav-top { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
             /* While one of the bar's menus is open the bar is solid (4.436.0, the owner on Live with the OpenVibe menu open:
                "weird overly clear transparency bg"): at the top of a page the bar is clear, and the page's words showed
-               through it beside the open menu. The OpenVibe menu (.ovs) hangs off <body>; the bar's own menus mark their
-               button aria-expanded. */
-            body:has(.ovs.is-open) .openvibe-navbar, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"]) { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
-            body:has(.ovs.is-open) .openvibe-navbar::before, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"])::before { opacity: 0; }
+               through it beside the open menu. The OpenVibe menu (.ovs) hangs off <body> and says so on html
+               (search.js, .ovs-on); the bar's own menus mark their button aria-expanded.
+               Never body:has() or html:has() here: Chrome then restyles the page after every change anywhere in it. With the
+               footer's :has() rules ending in span and b, one changed word on Live's home cost 21 ms on a fast laptop, 0.2 ms
+               without (2026-12-22; test/has-rules-cost.test.js). */
+            html.ovs-on.ovs-on body .openvibe-navbar, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"]) { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
+            html.ovs-on.ovs-on body .openvibe-navbar::before, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"])::before { opacity: 0; }
             /* Names: the brand face (ov-brand.woff2: Nunito, Latin, 700-900). */
             @font-face { font-family: 'OV Brand'; src: url(ov-brand.woff2?v=3b4e6a8a5878) format('woff2'); font-weight: 700 900; font-style: normal; font-display: swap; unicode-range: U+0020-007E, U+00A0, U+00B7, U+00E9, U+2013-2014, U+2018-2019, U+201C-201D, U+2026; }
             .openvibe-navbar-brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; margin-right: 8px; min-width: 0; }
@@ -85,14 +104,14 @@
             .openvibe-navbar .openvibe-navbar-brand .name a { padding: 3px 1px; border-radius: 6px; transition: color .15s, background .15s; }
             .openvibe-navbar .openvibe-navbar-brand .name a.b-sub { color: var(--text-primary, #e6edf7); font-weight: 900; }
             .openvibe-navbar .openvibe-navbar-brand .name a.b-core { color: var(--text-primary, #e6edf7); font-weight: 800; }
-            .openvibe-navbar .openvibe-navbar-brand .name a.b-tld { color: var(--accent-light, var(--accent, #60a5fa)); font-weight: 800; }
+            .openvibe-navbar .openvibe-navbar-brand .name a.b-tld { color: var(--ovn-tld); font-weight: 800; }
             .openvibe-navbar .openvibe-navbar-brand .name a.has-drop::after { content: ""; flex: none; display: inline-block; width: 5px; height: 5px; margin: 0 2px 3px 6px; border: solid currentColor; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); opacity: .65; transition: transform .2s; }
             .openvibe-navbar .openvibe-navbar-brand .name { overflow-clip-margin: 8px; }
             .openvibe-navbar .openvibe-navbar-brand .name a.has-drop { border-radius: 8px; transition: color .15s, background .15s, box-shadow .26s cubic-bezier(.2,1.4,.3,1); }
             .openvibe-navbar .openvibe-navbar-brand .name a.has-drop:hover { --ovn-t: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); background: var(--ovn-t); box-shadow: 0 0 0 6px var(--ovn-t); }
             .openvibe-navbar .openvibe-navbar-brand .name a.has-drop[aria-expanded="true"] { --ovn-t: color-mix(in srgb, var(--accent, #3b82f6) 17%, transparent); background: var(--ovn-t); box-shadow: 0 0 0 6px var(--ovn-t), 0 0 0 7px color-mix(in srgb, var(--accent, #3b82f6) 32%, transparent); }
             .openvibe-navbar .openvibe-navbar-brand .name a.has-drop[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
-            .openvibe-navbar .openvibe-navbar-brand.has-sub .name a.b-core, .openvibe-navbar .openvibe-navbar-brand.has-sub .name a.b-tld { color: var(--text-secondary, #a8b3c4); font-weight: 700; }
+            .openvibe-navbar .openvibe-navbar-brand.has-sub .name a.b-core, .openvibe-navbar .openvibe-navbar-brand.has-sub .name a.b-tld { color: var(--ovn-core); font-weight: 700; }
             .openvibe-navbar .ovnav-brand { all: unset; box-sizing: border-box; position: relative; display: inline-flex; align-items: center; gap: 10px; min-width: 0; height: 44px; padding: 0 12px 0 4px; border-radius: 12px; cursor: pointer; color: inherit; transition: background-color .15s, box-shadow .26s cubic-bezier(.2,1.4,.3,1); }
             .openvibe-navbar .ovnav-brand::before { content: ""; position: absolute; inset: -3px 0; }
             .openvibe-navbar .ovnav-brand::after { content: ""; flex: none; width: 6px; height: 6px; margin: 0 0 3px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); opacity: .6; transition: transform .2s; }
@@ -103,8 +122,8 @@
             .openvibe-navbar .ovnav-brand .flame, .openvibe-navbar .ovnav-brand .flame:hover { background: none; }
             .openvibe-navbar .openvibe-navbar-brand .name .b-sub { color: var(--text-primary, #e6edf7); font-weight: 900; }
             .openvibe-navbar .openvibe-navbar-brand .name .b-core { color: var(--text-primary, #e6edf7); font-weight: 800; }
-            .openvibe-navbar .openvibe-navbar-brand .name .b-tld { color: var(--accent-light, var(--accent, #60a5fa)); font-weight: 800; }
-            .openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-core, .openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-tld { color: var(--text-secondary, #a8b3c4); font-weight: 700; }
+            .openvibe-navbar .openvibe-navbar-brand .name .b-tld { color: var(--ovn-tld); font-weight: 800; }
+            .openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-core, .openvibe-navbar .openvibe-navbar-brand.has-sub .name .b-tld { color: var(--ovn-core); font-weight: 700; }
             .openvibe-navbar .openvibe-navbar-brand .name a:hover { color: var(--accent-light, var(--accent, #60a5fa)); background: var(--accent-glow, rgba(59,130,246,.12)); }
             .openvibe-navbar .openvibe-navbar-brand .b-dot { margin: 0; padding: 0; opacity: .5; }
             .openvibe-navbar .openvibe-navbar-brand.joined .name .b-core { padding-right: 0; }
