@@ -39,6 +39,20 @@
         }
         return null;
     };
+    // Network's public profile route accepts /u/<subject> only for a public profile; a private profile's stable profile
+    // page is the minimal /@handle one (no private fields are shown there). Unknown privacy keeps the stable subject.
+    const profileIsPublic = (data) => {
+        if (!data || typeof data !== 'object') return false;
+        const v = data.profile_public !== undefined ? data.profile_public
+            : data.public_profile !== undefined ? data.public_profile
+            : data.profile && typeof data.profile === 'object' ? data.profile.profile_public : undefined;
+        if (v !== undefined && v !== null && v !== '') return v === true || v === 1 || v === '1' || v === 't' || String(v).toLowerCase() === 'true';
+        if (typeof data.profile_private === 'boolean') return !data.profile_private;
+        if (typeof data.private === 'boolean') return !data.private;
+        if (typeof data.is_private === 'boolean') return !data.is_private;
+        if (data.profile && typeof data.profile === 'object' && typeof data.profile.private === 'boolean') return !data.profile.private;
+        return true;
+    };
 
     const CSS_REV = { 'ov-home.css': '4d0aa25909de' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
@@ -352,7 +366,7 @@
         const meBox = h('div', 'ovh-mebox');
         const bar = h('div', 'ovh-me');
         const subject = subjectOf(u);
-        const profile = subject ? `https://openvibe.network/u/${subject}`
+        const profile = subject && profileIsPublic(u) ? `https://openvibe.network/u/${subject}`
             : u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
         const who = h('a', 'ovh-who'); who.href = profile; who.setAttribute('data-ov-tip', 'Your profile');
         const av = h('span', 'ovh-av');
