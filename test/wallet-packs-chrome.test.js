@@ -50,7 +50,24 @@ if (!h.findChrome()) { console.log('wallet-packs-chrome: skipped (Chrome unavail
         const p = await open(await par.start(), 390);
         assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ov-wallet-pack').length`), 0, 'no packs at par');
         await par.close();
-        console.log('wallet-packs-chrome: six packs with one price each, a pack fills the box, what is in the price; none at par');
+        // Billing takes no payments for now: its words in place of the form, nothing to pay with, and focus comes back.
+        const words = { title: 'We\u2019re not taking your money yet', message: 'Until we get it right, payments are off.', note: 'No one has bought any Vibes yet, so nothing changes for you.' };
+        const shut = fixture({ v2: true, payments: { open: false, ...words } });
+        const shutBase = await shut.start();
+        for (const width of [390, 1280]) {
+            const c = await open(shutBase, width);
+            assert.deepStrictEqual(await c.evaluate(`[...document.querySelectorAll('.ov-wallet-checkout > *')].map((n) => n.textContent)`), [words.title, words.message, words.note, 'Got it'], `the words, at ${width}`);
+            assert.strictEqual(await c.evaluate(`document.querySelectorAll('.ov-wallet-checkout :is(input, select, [type=submit])').length`), 0, 'nothing to fill in or send');
+            assert.ok(await c.evaluate(`document.documentElement.scrollWidth - innerWidth`) <= 0, 'nothing sideways');
+            if (process.env.WALLET_SCREENSHOT_DIR) {
+                const shot = await c.send('Page.captureScreenshot', { format: 'png' });
+                fs.writeFileSync(path.join(process.env.WALLET_SCREENSHOT_DIR, `wallet-closed-${width}.png`), Buffer.from(shot.data, 'base64'));
+            }
+            await c.evaluate(`document.querySelector('.ov-wallet-checkout button').click()`);
+            assert.deepStrictEqual(await c.evaluate(`[document.querySelectorAll('.ov-wallet-checkout').length, document.activeElement.textContent]`), [0, 'Add Vibes'], 'it closes back to the button');
+        }
+        await shut.close();
+        console.log('wallet-packs-chrome: six packs with one price each, a pack fills the box, what is in the price; none at par; Billing\'s words when it takes no payments');
     } finally {
         await browser.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });

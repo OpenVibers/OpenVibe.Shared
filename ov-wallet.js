@@ -229,8 +229,19 @@
         function checkout(kind) {
             const old = body.querySelector('.ov-wallet-checkout'); if (old) old.remove();
             const form = el('form', 'ov-wallet-checkout');
-            form.append(el('h3', '', kind === 'vibes' ? 'Buy Vibes' : 'Get Vibes'));
             const offers = data.checkout || {}, topup = offers.topup || {};
+            // Billing takes no payments for now (its checkout.payments): its own words, and nothing to fill in.
+            const closed = offers.payments && offers.payments.open === false ? offers.payments : null;
+            if (closed) {
+                form.classList.add('is-closed');
+                form.append(el('h3', '', closed.title || 'Not for sale right now'), el('p', '', closed.message || 'We are not taking payments right now.'));
+                if (closed.note) form.append(el('p', 'ov-wallet-muted', closed.note));
+                // Back to the card's own button (Safari does not focus a button that is clicked, so it is looked up).
+                const done = button('Got it', () => { form.remove(); const opener = body.querySelector(`.ov-wallet-balance.is-${kind === 'vibes' ? 'vibes' : 'balance'} .ov-wallet-button`); if (opener) opener.focus(); }, 'ov-wallet-button');
+                form.append(done); body.prepend(form); form.scrollIntoView({ block: 'start' }); done.focus({ preventScroll: true });
+                return;
+            }
+            form.append(el('h3', '', kind === 'vibes' ? 'Buy Vibes' : 'Get Vibes'));
             // Billing names each provider and the hosts its hosted checkout may use; an older answer (plain names)
             // still lists the provider but allows no checkout host, so the sheet fails closed rather than guess.
             const providers = (offers.providers || []).map((p) => (typeof p === 'string' ? { name: p, hosts: [] } : p)).filter((p) => p && p.name);

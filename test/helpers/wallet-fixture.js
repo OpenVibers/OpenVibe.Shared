@@ -54,7 +54,7 @@ function v2Wallet() {
     w.checkout.vibes = { minimum: 500, maximum: 10000000, bits_per_usd: 100, scale: 0, price_tiers: V2_TIERS, creator_receives_pct: 100, processing_fee: { pct: 0, cents: 0 } };
     return w;
 }
-function fixture({ changes = false, changeNet = 5, v2 = false } = {}) {
+function fixture({ changes = false, changeNet = 5, v2 = false, payments = null } = {}) {
     const calls = [], owned = new Set([definitions[1].id]);
     let slots = {}, base, readCursor = null;
     const server = http.createServer(async (req, res) => {
@@ -76,7 +76,11 @@ function fixture({ changes = false, changeNet = 5, v2 = false } = {}) {
                 }
                 return json({ opencoins: { currency: 'opencoins', net: readCursor ? 0 : changeNet, cursor: 42, moves: readCursor ? [] : [{ id: 42, at: '2026-11-11T12:00:00Z', delta: changeNet, label: 'For a quest' }] }, vibes: null, channel_points: null });
             }
-            if (pathname === '/api/v1/me/wallet') return json(v2 ? v2Wallet() : wallet);
+            if (pathname === '/api/v1/me/wallet') {
+                const w = v2 ? v2Wallet() : wallet;
+                // Closed, Billing names no provider and says why (checkout.payments).
+                return json(payments ? { ...w, checkout: { ...w.checkout, payments, providers: [] } } : w);
+            }
             if (pathname === '/api/v1/store') return json({ items: definitions.map((d, i) => ({ ...d, preview: d.art, prices: { vibes: (i + 1) * 50, coins: (i + 1) * 250 }, available: true, owned: owned.has(d.id), slots: [d.kind.split('.')[1]], surfaces: [{ surface: 'chat' }, { surface: 'profile' }] })) });
             if (pathname === '/api/v1/me/items') return json({ subject, instances: definitions.filter((d) => owned.has(d.id)).map((d) => ({ id: d.id.replace('itd_', 'inv_'), definition_id: d.id, state: 'owned' })), definitions: Object.fromEntries(definitions.map((d) => [d.id, d])), next_cursor: null });
             if (pathname.endsWith('/equipped')) { if (body) slots = { ...slots, [`${body.kind}:${body.slot}`]: body.instance_id ? { instance_id: body.instance_id } : null }; return json({ subject, slots }); }
