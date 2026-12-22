@@ -9,6 +9,9 @@ const serveCss = require('./helpers/serve-css');
 //   - destroy() with focus in the chat, and the fallback of a silent frame, give focus back to the opener;
 //   - (12-22 review) a sign-in step that says hello and never opens a room still gives way at the deadline, on the first
 //     page and on a page open(path) put in its place, and focus goes back to the opener;
+//   - (12-22 review) an old room's hello still in flight when open(path) put a new page in its place (another path, or the
+//     same path) shows nothing, keeps the new deadline and leaves focus on the words; the new page's own bootstrap and
+//     room hellos then show it and hand focus over, and a stuck replacement still gives way;
 //   - (12-22 review) a click outside while it opens keeps focus outside: the chat takes focus only from the words.
 const assert = require('assert');
 const fs = require('fs');
@@ -24,7 +27,10 @@ let hostPort = 0;
 let chatPort = 0;
 // The stand-in Chat: /embed/app says hello late (the sign-in step), then opens the path; its page says hello, has a text
 // field, and tells the host when Escape is pressed in it. For path=/quick the sign-in step says hello at once; for
-// path=/stuck it says hello at once and never gets further (a sign-in that does not finish).
+// path=/stuck it says hello at once and never gets further (a sign-in that does not finish). Paths that start with /slow
+// arrive 700 ms late, so the page open(path) replaces is still there meanwhile; /slow-stuck is slow and stuck, and
+// /slow-… opens a room of that very path. A room answers { type: 'poke' } with its hello again, as a hello still in
+// flight from the old page would arrive.
 const chat = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
@@ -32,28 +38,34 @@ const chat = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html' });
     if (u.pathname === '/embed/app') {
         const want = u.searchParams.get('path') || '/';
-        const stuck = want === '/stuck';
-        const late = stuck || want === '/quick' ? 0 : 900;
-        return res.end(`<!doctype html><script>
-window.addEventListener('message', (e) => { if (!${stuck} && e.data && e.data.type === 'ov-chat-token') location.replace('/'); });
+        const stuck = want === '/stuck' || want === '/slow-stuck';
+        const slow = /^\/slow/.test(want);
+        const late = stuck || want === '/quick' || slow ? 0 : 900;
+        const to = slow ? want : '/';
+        const body = `<!doctype html><script>
+window.addEventListener('message', (e) => { if (!${stuck} && e.data && e.data.type === 'ov-chat-token') location.replace('${to}'); });
 setTimeout(() => parent.postMessage({ type: 'ov-chat-hello', path: '/embed/app' }, '${host}'), ${late});
-</script>`);
+</script>`;
+        return slow ? setTimeout(() => res.end(body), 700) : res.end(body);
     }
     if (u.pathname === '/silent') return res.end('<!doctype html><button>inside</button>');
     return res.end(`<!doctype html><input id="say" autofocus><script>
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ type: 'ov-chat-escape' }, '${host}'); });
+window.addEventListener('message', (e) => { if (e.data && e.data.type === 'poke') parent.postMessage({ type: 'ov-chat-hello', path: location.pathname }, '${host}'); });
 parent.postMessage({ type: 'ov-chat-hello', path: location.pathname }, '${host}');
 </script>`);
 });
 const page = () => `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,">
-<style>#box{width:600px;height:300px}#box2{width:300px;height:200px}#box3,#box4,#box5{width:200px;height:60px}#away{width:200px;height:40px;margin:0}</style>
+<style>#box{width:600px;height:300px}#box2{width:300px;height:200px}#box3,#box4,#box5,#box6{width:200px;height:60px}#away{width:200px;height:40px;margin:0}</style>
 <p id="away">Elsewhere on the page</p>
 <button id="open">Chat</button><div id="box"></div><button id="after">After</button>
 <button id="open2">Chat 2</button><div id="box2"></div>
 <button id="open3">Chat 3</button><div id="box3"></div>
 <button id="open4">Chat 4</button><div id="box4"></div>
 <button id="open5">Chat 5</button><div id="box5"></div>
-<script>window.__esc = 0; window.__fallback = []; window.__fb3 = []; window.__fb4 = []; window.__ready4 = 0;</script>
+<button id="open6">Chat 6</button><div id="box6"></div>
+<script>window.__esc = 0; window.__fallback = []; window.__fb3 = []; window.__fb4 = []; window.__ready4 = 0; window.__fb6 = []; window.__ready6 = 0; window.__hellos = [];
+window.addEventListener('message', (e) => { if (e.data && e.data.type === 'ov-chat-hello') window.__hellos.push(e.data.path); });</script>
 <script src="/ov-chat-embed.js"></script>
 <script>
 window.go = () => { document.getElementById('open').focus();
@@ -70,6 +82,9 @@ window.go4 = () => { window.__h4 = OpenVibeChatEmbed.mount(document.getElementBy
 window.go5 = () => { window.__h5 = OpenVibeChatEmbed.mount(document.getElementById('box5'), { base: 'http://127.0.0.1:${chatPort}',
     opener: document.getElementById('open5'), token: async () => 'tok.5' });
     window.__h5.focus(); };
+window.go6 = (path, ms) => { if (window.__h6) window.__h6.destroy(); window.__fb6 = []; window.__ready6 = 0; document.getElementById('open6').focus();
+    window.__h6 = OpenVibeChatEmbed.mount(document.getElementById('box6'), { base: 'http://127.0.0.1:${chatPort}', path, opener: document.getElementById('open6'),
+        token: async () => 'tok.6', timeoutMs: ms, onReady: () => { window.__ready6++; }, onFallback: (why) => window.__fb6.push(why) }); };
 </script>`;
 const host = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
@@ -149,6 +164,41 @@ const KEY = { Tab: 9, Escape: 27 };
         assert.strictEqual(await p.evaluate(where), 'ov-chat-embed-wait', 'the replacement keeps focus with the chat');
         await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('window.__fb4'), ['no answer'], 'a stuck replacement gives way'), { timeout: 8000 });
         assert.strictEqual(await p.evaluate(where), 'open4', 'and focus is back on the opener');
+
+        // An old room's hello still in flight when open(path) replaced its page: it is not the new page. Another path, and
+        // the same path; the new page's own hellos then show it and hand focus over.
+        const shown6 = `document.querySelector('#box6 .ov-chat-embed').classList.contains('is-ready')`;
+        const staleThenGenuine = async (first, next) => {
+            await p.evaluate(`window.go6(${JSON.stringify(first)}, 5000); 1`);
+            await h.eventually(async () => assert.strictEqual(await p.evaluate('window.__ready6'), 1), { timeout: 6000 });
+            await p.evaluate('window.__h6.focus(); 1');
+            assert.strictEqual(await p.evaluate(where), 'frame');
+            const seen = await p.evaluate('window.__hellos.length');
+            await p.evaluate(`window.__h6.open(${JSON.stringify(next)}); window.__h6.frame.contentWindow.postMessage({ type: 'poke' }, 'http://127.0.0.1:${chatPort}'); 1`);
+            await h.eventually(async () => assert.ok((await p.evaluate('window.__hellos.length')) > seen, 'the old room said hello again'), { timeout: 3000 });
+            assert.strictEqual(await p.evaluate(shown6), false, 'the old room\'s hello does not show the replacement');
+            assert.strictEqual(await p.evaluate(`window.__h6.frame.hasAttribute('inert')`), true, 'still inert');
+            assert.strictEqual(await p.evaluate('window.__ready6'), 1, 'onReady not called again for it');
+            assert.strictEqual(await p.evaluate(where), 'ov-chat-embed-wait', 'focus stays on the words');
+            // The new page: its bootstrap, then its room, show it and hand focus over.
+            await h.eventually(async () => assert.strictEqual(await p.evaluate(shown6), true), { timeout: 8000 });
+            assert.strictEqual(await p.evaluate('window.__ready6'), 2);
+            await h.eventually(async () => assert.strictEqual(await p.evaluate(where), 'frame', 'into the new page'));
+            assert.deepStrictEqual(await p.evaluate('window.__fb6'), [], 'no fallback once it is up');
+        };
+        await staleThenGenuine('/quick', '/slow-other');
+        await staleThenGenuine('/slow-same', '/slow-same');
+
+        // Its stale hello does not stop the new deadline either: a stuck replacement still gives way.
+        await p.evaluate(`window.go6('/quick', 2000); 1`);
+        await h.eventually(async () => assert.strictEqual(await p.evaluate('window.__ready6'), 1), { timeout: 6000 });
+        await p.evaluate('window.__h6.focus(); 1');
+        const seen6 = await p.evaluate('window.__hellos.length');
+        await p.evaluate(`window.__h6.open('/slow-stuck'); window.__h6.frame.contentWindow.postMessage({ type: 'poke' }, 'http://127.0.0.1:${chatPort}'); 1`);
+        await h.eventually(async () => assert.ok((await p.evaluate('window.__hellos.length')) > seen6), { timeout: 3000 });
+        assert.strictEqual(await p.evaluate(shown6), false);
+        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('window.__fb6'), ['no answer'], 'the stuck replacement gives way'), { timeout: 8000 });
+        assert.strictEqual(await p.evaluate(where), 'open6', 'and focus is back on the opener');
 
         // Asked for focus, then a click elsewhere while it opens: once it is up, Chat does not take focus back.
         await p.evaluate('window.go5(); 1');
