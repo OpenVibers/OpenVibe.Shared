@@ -9,7 +9,7 @@
 /* The first Tab on every page (4.388.0): "Skip to content", out of sight until it has focus. */
             .ovnav-skip {
                 position: fixed; left: 8px; top: 8px; z-index: 2147483646; padding: 10px 16px; border-radius: 10px;
-                background: var(--accent, #3b82f6); color: var(--on-accent, #fff); text-decoration: none;
+                background: var(--accent-strong, var(--accent, #2563eb)); color: var(--on-accent-strong, var(--on-accent, #fff)); text-decoration: none;
                 font: 600 14px/1.2 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
                 transform: translateY(calc(-100% - 16px)); opacity: 0; pointer-events: none;
             }

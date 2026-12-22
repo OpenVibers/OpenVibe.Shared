@@ -106,8 +106,10 @@ const FRAME_CRITICAL_CSS = [
         + ':where([data-ov-server-nav] a){flex:none;max-width:60%;white-space:normal;overflow-wrap:anywhere}'
         + ':where([data-ov-server-nav] a:focus-visible){animation:ov-server-nav-reveal 120ms step-end both}}',
     ':where([data-ov-server-nav] a:focus-visible){outline-offset:-2px}',
-    ':where(.ovnav-skip){position:fixed;top:0;left:0;z-index:10001}',
+    ':where(.ovnav-skip){position:fixed;top:8px;left:8px;z-index:10001}',
     ':where(.ovnav-skip:not(:focus-visible)){opacity:0;pointer-events:none}',
+    // Skip to content before navbar.css (12-21, plan card 50): the same solid pill, never bare text over the brand.
+    ':where(.ovnav-skip:focus-visible){padding:10px 16px;border-radius:10px;background:var(--accent-strong,#2563eb);color:var(--on-accent-strong,#fff);font:600 14px/1.2 system-ui,sans-serif;text-decoration:none;outline:2px solid var(--text-primary,#fff);outline-offset:2px}',
     ':where(.ovnav-appbar){display:none}',
     ':where(.ov-mark[data-size]){display:inline-grid;place-items:center;flex:none;vertical-align:middle;line-height:0;width:32px;height:32px;width:attr(data-size px,32px);height:attr(data-size px,32px)}',
     ':where(.ov-mark[data-size][data-wide]){height:auto;aspect-ratio:94/57}',
