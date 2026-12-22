@@ -9,6 +9,9 @@
 - Shared stream player: built-in WHEP playback tech (plan-streaming-core) (#922)
 - pin-bump: move bare-commit pins to the release tag (#1023)
 - footer pulse chip: "2 Live" + eye icon + count (polish L8) (#927)
+- Every site: one changed word restyles that word, not the page (#1031)
+- Legal: the archive section's source links follow the same state as its words (#1033)
+- crawlable: llms.txt can carry the term glossary (#907)
 
 ## 4.491.0 — 2026-12-22
 
