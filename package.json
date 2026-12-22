@@ -170,6 +170,7 @@
     "./test-runner": "./test-runner.js",
     "./test-cache": "./test-cache.js",
     "./test-trace": "./test-trace.js",
+    "./text-policy": "./text-policy.js",
     "./theme-loader": "./theme-loader.js",
     "./theme-try": "./theme-try.js",
     "./theme-sync": "./theme-sync.js",
