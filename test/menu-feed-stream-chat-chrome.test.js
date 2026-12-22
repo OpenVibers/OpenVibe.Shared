@@ -60,6 +60,7 @@ const server = http.createServer((req, res) => {
     const until = async (p, expr, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v || Date.now() > end) return v; await wait(50); } };
     try {
         const themes = BUILTIN_THEMES.filter(({ id }) => id === 'paper' || id === 'vibe');
+        assert.deepEqual(themes.map(({ id }) => id).sort(), ['paper', 'vibe'], 'both review themes are available');
         for (const width of [390, 1280]) {
             for (const { id, mode, variables } of themes) {
                 const label = width + 'px ' + id;
@@ -96,10 +97,12 @@ const server = http.createServer((req, res) => {
                         const menu = cell.closest('.ovs').getBoundingClientRect();
                         return { count: cell.textContent.trim(), label: cell.getAttribute('aria-label'),
                             menuFits: menu.left >= 0 && menu.right <= innerWidth,
+                            iconVisible: icon.width > 0 && icon.height > 0,
                             fits: text.left >= icon.right && icon.left >= box.left && text.right <= box.right };
                     })()`);
                     assert.equal(replay.count, '1.2M', 'million-scale chat count uses a compact label');
                     assert.equal(replay.label, '1,234,567 chat messages from 54 people: the chat replay');
+                    assert.ok(replay.iconVisible, label + ' gives the replay icon a nonzero box');
                     assert.ok(replay.fits, label + ' fits the icon and count inside their action cell');
                     assert.ok(replay.menuFits, label + ' fits the menu inside the viewport');
                     assert.ok(await p.evaluate('document.documentElement.scrollWidth <= innerWidth'), label + ' has no sideways scroll');
