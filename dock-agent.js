@@ -130,8 +130,21 @@
         const frameBase = String(o.frameBase || 'https://openvibe.network/api/frame').replace(/\/+$/, '');
         const endpoint = (path) => (direct ? direct + path : frameBase + path.replace(/^\/api\/v1\/me\/agent-view/, '/agent-view'));
         let gone = false, timer = 0, busy = false, agent = null, frameUrl = null, lastFrame = '';
-        // One poll at a time. A control acknowledgment fences off reads already in flight.
-        let controlSent = 0, controlApplied = 0, viewRead = null;
+        // One poll at a time. Full control replies can include stale values for other controls.
+        const controls = {
+            pause: { keys: ['paused', 'paused_by', 'paused_by_role'], known: (a) => typeof a.paused === 'boolean' },
+            mute: { keys: ['voice_muted'], known: (a) => typeof a.voice_muted === 'boolean' },
+            curtain: { keys: ['curtain'], known: (a) => typeof a.curtain?.up === 'boolean' },
+        };
+        const pending = new Set(), errors = new Map(), acknowledged = new Map();
+        let generation = 0, revision = 0, viewRead = null, needsRead = true;
+        let controlSent = 0, controlApplied = 0; // Keep the disabled reset path's existing read fence.
+        const dataOf = (doc) => {
+            const value = doc?.agent;
+            if (value === null) return null;
+            if (typeof value?.id === 'string' && value.id && typeof value.state === 'string' && value.state) return value;
+            return undefined;
+        };
         const wipes = WIPE_ENABLED ? wipeBook(o.meSubject) : null;
         const attempt = () => wipes?.get(streamId(agent));
         const canWipe = () => !!wipes && WIPE_STREAM.test(streamId(agent)) && agent.state === 'live' && agent.mode === 'chatplays';
@@ -156,6 +169,7 @@
         async function api(path, init = {}) {
             const t = typeof o.token === 'function' ? await o.token() : o.token;
             if (!t) throw Object.assign(new Error('Sign in to see your agent'), { status: 401 });
+            init.signal?.throwIfAborted();
             const headers = { accept: 'application/json', ...(init.json ? { 'content-type': 'application/json' } : {}), authorization: `Bearer ${t}` };
             const r = await fetch(endpoint(path), { ...init, headers, credentials: 'omit', body: init.json ? JSON.stringify(init.body || {}) : undefined });
             const b = await r.json().catch(() => ({}));
@@ -203,11 +217,18 @@
             }
             const restoreFocus = () => {
                 if (!focus || (d.activeElement && d.activeElement !== d.body && d.activeElement !== d.documentElement)) return;
-                const replacement = focusedAction && [...acts.querySelectorAll('button[data-act]')].find((b) =>
-                    b.dataset.act === focusedAction && (focusedAction !== 'wipe' || b.dataset.stream === focus.dataset.stream));
+                const replacement = focusedAction && [...acts.querySelectorAll('[data-act]')].find((b) =>
+                    b.dataset.act === focusedAction && b.dataset.stream === focus.dataset.stream);
                 if (replacement) replacement.focus({ preventScroll: true });
                 else if (notice) wipeStatus.focus({ preventScroll: true });
                 else if (has) meta.focus({ preventScroll: true });
+                else {
+                    const panel = container.closest('[role="region"]');
+                    if (panel) {
+                        if (!panel.hasAttribute('tabindex')) panel.tabIndex = -1;
+                        panel.focus({ preventScroll: true });
+                    }
+                }
             };
             if (!has) { stage.innerHTML = ''; stage.hidden = true; line.innerHTML = ''; meta.textContent = ''; step.hidden = true; acts.innerHTML = ''; restoreFocus(); return; }
 
@@ -266,7 +287,13 @@
             const keepWipe = canWipe() && existingWipe && existingWipe.dataset.stream === streamId(agent)
                 ? existingWipe : null;
             for (const child of [...acts.children]) if (child !== keepWipe) child.remove();
-            const beforeWipe = (b) => acts.insertBefore(b, keepWipe);
+            const addAction = (b, before = null) => {
+                b.dataset.stream = streamId(agent);
+                if (pending.has(b.dataset.act)) b.setAttribute('aria-disabled', 'true');
+                if (errors.has(b.dataset.act)) b.title = errors.get(b.dataset.act);
+                acts.insertBefore(b, before);
+            };
+            const beforeWipe = (b) => addAction(b, keepWipe);
             if (!ended) {
                 const pause = h('button', null);
                 pause.type = 'button';
@@ -321,7 +348,7 @@
                 b.dataset.act = 'float';
                 b.innerHTML = `${svg(G.float)}Float`;
                 b.title = 'Keep watching in a small window that follows you';
-                acts.append(b);
+                addAction(b);
             }
             if (agent.page_url && /^https:\/\/openvibe\.live\//.test(agent.page_url)) {
                 const a = h('a');
@@ -331,13 +358,32 @@
                 a.setAttribute('aria-label', 'Open the stream on OpenVibe.Live');
                 a.title = 'Open the stream on OpenVibe.Live';
                 a.innerHTML = svg(G.open);
-                acts.append(a);
+                a.dataset.act = 'open-stream';
+                addAction(a);
             }
+            restoreFocus();
         }
 
-        function updateView(doc) {
-            if (gone || !doc || !Object.prototype.hasOwnProperty.call(doc, 'agent')) return;
-            agent = doc.agent && typeof doc.agent === 'object' ? doc.agent : null;
+        function updateView(next, beforeRead = revision) {
+            if (gone || next === undefined) return;
+            const sameRun = next && agent && streamId(next) === streamId(agent)
+                && (next.state === 'ended') === (agent.state === 'ended');
+            if (sameRun) {
+                next = { ...next };
+                for (const [action, { keys, known }] of Object.entries(controls)) {
+                    // Keep changes acknowledged since this read started; a later read can report a new state.
+                    if ((acknowledged.get(action) || 0) > beforeRead || (!known(next) && known(agent))) {
+                        for (const key of keys) next[key] = agent[key];
+                    }
+                }
+            } else {
+                generation++;
+                pending.clear();
+                errors.clear();
+                acknowledged.clear();
+            }
+            agent = next;
+            needsRead = false;
             reconcileWipe();
             syncWipe();
         }
@@ -370,15 +416,22 @@
             if (typeof o.active === 'function' && !o.active()) { schedule(); return; }
             busy = true;
             clearTimeout(timer);
-            const beforeRead = controlApplied;
+            const beforeRead = revision, run = generation, priorReset = controlApplied;
             const read = viewRead = new AbortController();
-            const budget = setTimeout(() => read.abort(), 8000);
+            let budget;
             try {
-                const doc = await api('/api/v1/me/agent-view', { signal: read.signal });
-                if (beforeRead === controlApplied) updateView(doc);
-            } catch {
-                // A temporary read failure is not a change of stream or proof that the reset failed.
-                if (beforeRead === controlApplied && !attempt()) updateView({ agent: null });
+                const timeout = new Promise((_, reject) => {
+                    budget = setTimeout(() => { read.abort(); reject(new Error('Agent status timed out')); }, 8000);
+                });
+                const doc = await Promise.race([api('/api/v1/me/agent-view', { signal: read.signal }), timeout]);
+                if (gone || read.signal.aborted || run !== generation || priorReset !== controlApplied) return;
+                const next = dataOf(doc);
+                if (next === undefined) needsRead = true;
+                else updateView(next, beforeRead);
+            } catch (e) {
+                if (gone || run !== generation || priorReset !== controlApplied) return;
+                if (e?.status === 401 || e?.status === 403) updateView(null);
+                else needsRead = true; // A temporary failure is not proof the active stream went away.
             } finally {
                 clearTimeout(budget);
                 viewRead = null;
@@ -389,29 +442,47 @@
         function schedule() {
             clearTimeout(timer);
             const a = attempt();
-            if (!gone && agent && (agent.state !== 'ended' || tracking(a) || (a?.state === 'unknown' && a.receipt))) {
+            if (!gone && (needsRead || (agent && (agent.state !== 'ended' || tracking(a) || (a?.state === 'unknown' && a.receipt))))) {
                 timer = setTimeout(refresh, tracking(a) ? WIPE_POLL_MS : POLL_MS);
             }
         }
 
         async function control(what, btn, body = {}) {
-            if (!btn || btn.disabled) return;
-            btn.disabled = true;
-            const turn = ++controlSent;
-            const stream = streamId(agent);
+            if (!agent || agent.state === 'ended' || !btn || btn.disabled
+                    || btn.dataset.stream !== streamId(agent) || pending.has(what)) return;
+            const run = generation, priorReset = controlApplied;
+            pending.add(what);
+            errors.delete(what);
+            btn.setAttribute('aria-disabled', 'true');
             try {
                 const doc = await api(`/api/v1/me/agent-view/${what}`, { method: 'POST', json: true, body });
-                if (gone || turn <= controlApplied || streamId(agent) !== stream) return;
-                controlApplied = turn;
-                if (what === 'end') frameUrl = '';
-                if (doc && doc.agent) updateView(doc);
-                else paint();
+                if (gone || run !== generation || priorReset !== controlApplied) return;
+                const next = dataOf(doc);
+                if (next && streamId(next) === streamId(agent)) {
+                    if (what === 'end' && next.state === 'ended') {
+                        frameUrl = '';
+                        updateView(next);
+                        return;
+                    }
+                    const fields = controls[what];
+                    if (fields && next.state !== 'ended' && fields.known(next)) {
+                        for (const key of fields.keys) agent[key] = next[key];
+                        acknowledged.set(what, ++revision);
+                        return;
+                    }
+                }
+                // An empty, mismatched or partial action reply cannot retire or replace this view.
+                // Let the next status read settle it rather than borrowing another snapshot.
+                needsRead = true;
             } catch (e) {
-                btn.disabled = false;
-                btn.title = e.message || 'That did not work. Try again.';
-                return;
+                if (!gone && run === generation) errors.set(what, e?.message || 'That did not work. Try again.');
+            } finally {
+                if (!gone && run === generation) {
+                    pending.delete(what);
+                    paint();
+                    schedule();
+                }
             }
-            if (agent && agent.state !== 'ended') schedule();
         }
 
         function finishWipe(a, state, message) {
