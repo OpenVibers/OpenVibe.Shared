@@ -1,0 +1,13 @@
+{
+    "ai": ["AI", "#d9c8ff", "#a77bff"],
+    "actor": ["Agents", "#c7d2ff", "#7c8cff"],
+    "bot": ["Bots", "#bff3ff", "#38bdf8"],
+    "codes": ["Code", "#b6fff0", "#2dd4bf"],
+    "community": ["Community", "#c8ffd4", "#4ade80"],
+    "compare": ["Compare", "#f5ffb5", "#d4e157"],
+    "games": ["Games", "#ffe7ad", "#ffb347"],
+    "live": ["Live", "#ffc2cf", "#ff4d6d"],
+    "video": ["Video", "#ffd9c2", "#ff8a5c"],
+    "services": ["Services", "#ffc8f0", "#f472b6"],
+    "exchange": ["Exchange", "#e5ccff", "#c084fc"]
+}

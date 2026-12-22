@@ -51,7 +51,8 @@ const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', '
     // 12-16: the navbar's look as a file beside it, so no script creates a <style> element.
     'navbar.css'];
 // The files dock.js and notification-ui.js load from beside themselves: their own tables, in their own files.
-const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css'] },
+const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] },
+    'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css'] },
     'notification-ui.js': { name: 'NOTIFY_REV', files: ['notification-live.js', 'notification-ui.css'] },
     'ov-feed.js': { name: 'FEED_REV', files: ['ov-feed.css'] },
     'ov-arrange.js': { name: 'ARRANGE_CORE_REV', files: ['ov-arrange-core.js', 'ov-arrange.css'] },
@@ -62,6 +63,7 @@ const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'the
     'agent-sheet.js': { name: 'CSS_REV', files: ['agent-sheet.css'] },
     'appbar.js': { name: 'CSS_REV', files: ['appbar.css'] },
     'bottom.js': { name: 'CSS_REV', files: ['bottom.css'] },
+    'frame.js': { name: 'FRAME_CSS_REV', files: ['navbar.css', 'ov-mark.css', 'ov-glyphs.css', 'bottom.css', 'appbar.css'] },
     'dock-agent.js': { name: 'CSS_REV', files: ['dock-agent.css'] },
     'dock-card.js': { name: 'CSS_REV', files: ['dock-card.css'] },
     'dock-code.js': { name: 'CSS_REV', files: ['dock-code.css'] },
@@ -94,6 +96,7 @@ const OWN = { 'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'the
     'ov-icons.js': { name: 'CSS_REV', files: ['ov-icons.css'] },
     'ov-labels.js': { name: 'CSS_REV', files: ['ov-labels.css'] },
     'ov-linkcard.js': { name: 'CSS_REV', files: ['ov-linkcard.css'] },
+    'ov-connectors.js': { name: 'CSS_REV', files: ['ov-connectors.css'] },
     'ov-look.js': { name: 'CSS_REV', files: ['ov-look.css'] },
     'ov-mark.js': { name: 'CSS_REV', files: ['ov-mark.css'] },
     'ov-metrics.js': { name: 'CSS_REV', files: ['ov-metrics.css'] },
@@ -138,7 +141,6 @@ const revs = () => Object.fromEntries(FILES.map((f) => [f, hashAsset(fs.readFile
 const line = (r) => `    const SIBLING_REV = { ${FILES.map((f) => `'${f}': '${r[f]}'`).join(', ')} };`;
 
 if (require.main === module) {
-    writeOwn();
     // navbar.css names the brand face with the same content hash as SIBLING_REV.
     const fontRev = hashAsset(fs.readFileSync(path.join(ROOT, 'ov-brand.woff2')));
     const cssPath = path.join(ROOT, 'navbar.css');
@@ -147,6 +149,7 @@ if (require.main === module) {
         const nextCss = navCss.replace(/ov-brand\.woff2\?v=[0-9a-f]{12}/g, 'ov-brand.woff2?v=' + fontRev);
         if (nextCss !== navCss) fs.writeFileSync(cssPath, nextCss);
     }
+    writeOwn();
     const p = path.join(ROOT, 'navbar.js');
     const src = fs.readFileSync(p, 'utf8');
     const next = src.replace(/^ {4}const SIBLING_REV = \{[^\n]*\};$/m, line(revs()));
