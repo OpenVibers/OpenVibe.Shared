@@ -1,0 +1,140 @@
+.ov-app-row {
+    --row-size: 64px;
+    --row-step: 100px;
+    --row-light: var(--on-accent-strong);
+    --row-ink: var(--row-light);
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    overflow: clip;
+    width: 100%;
+    min-width: 0;
+    padding: 0 0 20px;
+    border-radius: var(--ov-radius-lg, 20px);
+    background: linear-gradient(180deg, var(--bg-primary), var(--bg-secondary));
+    color: var(--text-primary);
+}
+
+.ov-row-view {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+}
+.ov-row-view::-webkit-scrollbar { display: none }
+.ov-app-row[data-mounted] .ov-row-view {
+    overflow: clip;
+    touch-action: pan-y pinch-zoom;
+    mask-image: linear-gradient(to right, transparent, currentColor 6%, currentColor 94%, transparent);
+}
+.ov-row-track {
+    position: relative;
+    display: flex;
+    direction: ltr;
+    width: max-content;
+    padding: 40px 0 17px;
+}
+.ov-app-row[data-mounted] .ov-row-track { will-change: transform }
+.ov-row-app {
+    position: relative;
+    box-sizing: border-box;
+    flex: none;
+    width: var(--row-step);
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 13px;
+    color: inherit;
+    text-decoration: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.ov-row-app:focus-visible { outline: none }
+.ov-row-app:focus-visible .ov-row-tile {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+}
+.ov-row-tile {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--row-size);
+    height: var(--row-size);
+    border-radius: var(--ov-app-corner, 22.5%);
+    transform-origin: 50% 78%;
+    background:
+        radial-gradient(115% 95% at 24% 0%, color-mix(in srgb, var(--row-light) 36%, transparent), transparent 67%),
+        linear-gradient(158deg, var(--row-color), color-mix(in srgb, var(--row-color) 54%, var(--bg-primary)));
+    color: var(--row-ink);
+    box-shadow: inset 0 1px 1px color-mix(in srgb, var(--row-light) 58%, transparent),
+        inset 0 -2px 3px color-mix(in srgb, var(--bg-primary) 36%, transparent), var(--shadow);
+}
+/* Paper keeps the same hue and light direction with ink on a lighter face. */
+:root[data-theme-mode="light"] .ov-app-row {
+    --row-ink: var(--text-primary);
+}
+:root[data-theme-mode="light"] .ov-row-tile {
+    background:
+        radial-gradient(115% 95% at 24% 0%, color-mix(in srgb, var(--row-light) 74%, transparent), transparent 67%),
+        linear-gradient(158deg, color-mix(in srgb, var(--row-color) 29%, var(--bg-card)),
+            color-mix(in srgb, var(--row-color) 58%, var(--bg-card)));
+    box-shadow: inset 0 1px 1px var(--row-light),
+        inset 0 -2px 3px color-mix(in srgb, var(--text-primary) 14%, transparent), var(--shadow);
+}
+.ov-app-row .ov-row-tile .ov-appicon {
+    width: 100%;
+    height: 100%;
+    box-shadow: none;
+    background: none;
+}
+.ov-app-row .ov-row-tile .ov-appicon > .ov-icon {
+    --ovi-glyph: var(--row-ink);
+    color: var(--row-ink);
+}
+.ov-row-tile > svg { width: 49%; height: 49% }
+.ov-row-glow {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    top: -42px;
+    width: calc(var(--row-size) * 4.8);
+    height: calc(var(--row-size) * 2.7);
+    background: radial-gradient(ellipse, color-mix(in srgb, var(--row-color) 38%, transparent), transparent 69%);
+    opacity: 0;
+}
+.ov-row-name {
+    box-sizing: border-box;
+    max-width: 100%;
+    padding-inline: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .85rem;
+    font-weight: 650;
+    line-height: 1.35;
+}
+.ov-row-description {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .75em;
+    box-sizing: border-box;
+    height: 1.5em;
+    margin: 0;
+    padding-inline: 12px;
+    color: var(--text-secondary);
+    font-size: .85rem;
+    line-height: 1.5;
+}
+.ov-row-description span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.ov-row-description::before, .ov-row-description::after {
+    content: '';
+    flex: 0 1 32px;
+    height: 1px;
+    background: var(--border-light);
+}
+@media (min-width: 700px) {
+    .ov-app-row { --row-size: 76px; --row-step: 122px; padding-bottom: 26px }
+    .ov-row-track { padding-block: 52px 22px }
+    .ov-row-name, .ov-row-description { font-size: .9375rem }
+}

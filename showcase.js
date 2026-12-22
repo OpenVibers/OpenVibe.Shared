@@ -589,6 +589,8 @@ function network({ id: sid, service, title = null, lede = null, items, icon: sec
         + `<p class="sc-net-all"><a href="https://openvibe.network/sites">Every OpenVibe site, with what each one is <span class="sc-go" aria-hidden="true">${goGlyph()}</span></a></p></section>`;
 }
 
+const appName = (name) => String(name).replace(/^OpenVibe\.(?=\S)/, '');
+
 /**
  * apps({ id, title, lede, groups: [{ name, items }], items, more: { href, label } }) — a set of apps as a launcher, the
  * way a phone's home screen shows them: each item { icon ('ov:live' or 'fa-…'), name, text, href }. Phones see icon
@@ -609,13 +611,39 @@ function apps({ id: sid, title = '', lede = '', groups = null, items = null, mor
     // 4.47x (the owner, 12-19, on the home's "61 sites" groups: "drop the prefixed open vibe dot and … make it look more
     // like apps"): a tile is named like an app, "Live", "Stream"; the full name stays in its words for readers and search
     // (the hidden line, and the link's title).
-    const appName = (name) => String(name).replace(/^OpenVibe\.(?=\S)/, '');
     const tile = (x) => `<li><a href="${esc(safeHref(x.href))}"${appName(x.name) !== x.name ? ` title="${esc(x.name)}"` : ''}>${glyph(x)}<span class="sc-app-t"><b>${nameBreaks(appName(x.name))}</b>${x.text ? `<small>${esc(x.text)}</small>` : ''}</span></a></li>`;
     // Six or nine are three a row (4.46.1): four columns left one tile alone on the last row.
     const cols = (n) => (n >= 2 && n <= 4 ? n : n % 4 === 0 ? 4 : n % 3 === 0 ? 3 : 0);
     const body = sets.map((g) => `${g.name ? `<h3 class="sc-apps-group">${esc(g.name)}</h3>` : ''}<ul class="sc-apps${cols(g.items.length) ? ` sc-apps--c${cols(g.items.length)}` : ''}">${g.items.map(tile).join('')}</ul>`).join('');
     const end = more && safeHref(more.href) ? `<p class="sc-apps-more"><a href="${esc(safeHref(more.href))}">${esc(more.label || 'See all')} <span class="sc-go" aria-hidden="true">${goGlyph()}</span></a></p>` : '';
     return `<section class="sc-sec sc-apps-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'grid')}${body}${end}</section>`;
+}
+
+/** A continuous, link-first version of the apps launcher. The page supplies the same frame.nav as the menu. */
+function appRow({ service, frame, extras = [], order = [] } = {}) {
+    const sites = require('./search').menuSites(frame);
+    const catalog = require('./app-icons');
+    const brands = require('./brands');
+    const icons = require('./ov-icons');
+    const glyphs = require('./glyphs');
+    const social = require('./footer').SOCIAL.map(({ icon, name, url }) => ({
+        id: icon, name, url, brand: icon, desc: icon === 'github' ? 'Explore the source code' : 'Talk with the community',
+    }));
+    const all = { id: 'all', name: 'All apps', url: 'https://openvibe.network/sites', glyph: 'grid', desc: 'Browse every OpenVibe app' };
+    const items = new Map();
+    for (const item of [...sites, ...extras, ...social, all]) {
+        if (item && item.id && item.id !== service && item.name && safeHref(item.href || item.url)) items.set(item.id, item);
+    }
+    const ordered = [...new Set([...order, ...items.keys()])].map((key) => items.get(key)).filter(Boolean);
+    const describe = (item) => item.text || item.tagline || item.desc || catalog.site(item.id)?.description || '';
+    const tile = (item) => {
+        const key = String(item.icon || item.id).replace(/^ov:/, '');
+        const brand = item.brand && brands.get(item.brand);
+        const color = brand ? brand.hex : item.glyph ? 'var(--accent)' : `hsl(${icons.hue(key)} 64% 48%)`;
+        const glyph = brand ? brands.svg(item.brand) : item.glyph ? glyphs.svg(item.glyph) : appIcon(key, 64);
+        return `<a class="ov-row-app" href="${esc(item.href || item.url)}" draggable="false" data-desc="${esc(describe(item))}" style="--row-color:${color}"><span class="ov-row-glow" aria-hidden="true"></span><span class="ov-row-tile" aria-hidden="true">${glyph}</span><span class="ov-row-name">${esc(appName(item.name))}</span></a>`;
+    };
+    return `<nav class="ov-app-row" aria-label="OpenVibe apps"><div class="ov-row-view"><div class="ov-row-track">${ordered.map(tile).join('')}</div></div><p class="ov-row-description"><span>${esc(describe(ordered[0]))}</span></p></nav>`;
 }
 
 /** The closing call to action. */
@@ -1008,4 +1036,4 @@ html[data-ov-motion=off] .sc-onenet-sky i{animation:none;opacity:.45}
 html[data-ov-motion=reduced] .sc-onenet::before{animation-duration:44s}
 `;
 
-module.exports = { NETWORK_JS, icon, room, hero, features, steps, code, demo, fold, compare, pricing, limits, stories, stats, cards, spotlight, faq, network, apps, nextSteps, parts, pick, PARTS_CSS, cta, jsonLd, faqJsonLd, RELATED, DEFAULT_RELATED, CSS, STYLESHEET: 'showcase.css', esc };
+module.exports = { NETWORK_JS, icon, room, hero, features, steps, code, demo, fold, compare, pricing, limits, stories, stats, cards, spotlight, faq, network, apps, appRow, nextSteps, parts, pick, PARTS_CSS, cta, jsonLd, faqJsonLd, RELATED, DEFAULT_RELATED, CSS, STYLESHEET: 'showcase.css', esc };

@@ -1198,6 +1198,16 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**App row.** `showcase.appRow({ service, frame, extras, order })` renders a navigation row with working links.
+Pass the current menu site ID in `service`. The row uses the menu’s ranked `frame.nav` when supplied and its
+main sites otherwise. Each extra takes `{ id, name, href, icon, text }`. Use menu icon names or a `glyph`
+or `brand` from the shared registries. IDs in `order` come first, followed by the remaining apps in menu order.
+GitHub, Discord and All apps have the IDs `github`, `discord` and `all`.
+
+Include `ov-icons.css` and `ov-app-row.css` in the head and defer `ov-app-row.js`, using `serve.url()` for
+each asset. The script mounts server-rendered rows automatically. For a row inserted later,
+`window.OVAppRow.mount(rowElement)` returns a function that releases its listeners and restores native scrolling.
+
 **Chat's AI viewer disclosure.** The server subpath `openvibe-shared/chat-ai-mark` and the paired
 browser asset `/shared/chat-ai-mark-client.js` (`window.ovChatAiMark`) use the same implementation.
 Load `/shared/chat-ai-mark.css` beside the browser script. Pass a Chat-authorized message to
