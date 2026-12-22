@@ -14,7 +14,7 @@
  */
 (function () {
     'use strict';
-    const CSS_REV = { 'ov-icon-picker.css': 'f8cba2a3150e' };
+    const CSS_REV = { 'ov-icon-picker.css': 'a96262d2f588' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -36,7 +36,27 @@
     const narrow = () => window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
 
     let current = null;
-    function close() { if (current) { current.panel.remove(); if (current.scrim) current.scrim.remove(); document.removeEventListener('keydown', current.onKey, true); const back = current.back; current = null; if (back && back.focus) back.focus(); } }
+    const TOP_LAYER = typeof window.HTMLElement === 'function' && typeof window.HTMLElement.prototype.showPopover === 'function';
+    /** Put the sheet/popover and its scrim in the browser's top layer (nothing can cover their buttons). */
+    function topLayer(node, open) {
+        if (!TOP_LAYER || !node) return;
+        if (open) {
+            if (!node.hasAttribute('popover')) node.setAttribute('popover', 'manual');
+            try { if (!node.matches(':popover-open')) node.showPopover(); } catch { node.removeAttribute('popover'); }
+        } else if (node.hasAttribute('popover')) {
+            try { if (node.matches(':popover-open')) node.hidePopover(); } catch { /* closed */ }
+            node.removeAttribute('popover');
+        }
+    }
+    function close() {
+        if (!current) return;
+        const { panel, scrim, onKey, back } = current;
+        current = null;
+        topLayer(panel, false); if (scrim) topLayer(scrim, false);
+        panel.remove(); if (scrim) scrim.remove();
+        document.removeEventListener('keydown', onKey, true);
+        if (back && back.focus) back.focus();
+    }
 
     function open({ value = '', onPick, anchor = null } = {}) {
         close(); css();
@@ -66,6 +86,8 @@
         let scrim = null;
         if (sheet) { scrim = document.createElement('div'); scrim.className = 'ovip-scrim'; scrim.addEventListener('click', close); document.body.append(scrim); }
         document.body.append(panel);
+        if (scrim) topLayer(scrim, true);
+        topLayer(panel, true);
         if (!sheet && anchor) {
             const r = anchor.getBoundingClientRect();
             const w = panel.offsetWidth, h = panel.offsetHeight;
