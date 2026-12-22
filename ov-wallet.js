@@ -103,19 +103,21 @@
 
     // 4.202.0 (asks 304 and 318): the wallet sits in the one window (ov-window.js, loaded from beside this file): the
     // same motion, keys, phone sheet and window style as every other window; its own <dialog> where that is missing.
-    const WALLET_REV = { 'ov-window.js': '9818342d1117' };
+    const WALLET_REV = { 'ov-window.js': '9818342d1117', 'ov-payments-note.js': '16e3508ed041' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
-    function needWindow() {
+    /** A script from beside this file, once; null where it cannot load. */
+    function beside(file, name) {
         return new Promise((ok) => {
-            if (root.OVWindow) return ok(root.OVWindow);
+            if (root[name]) return ok(root[name]);
             const m = /^(https?:\/\/[^?#]*\/)ov-wallet(?:\.[0-9a-f]{6,})?\.js(?:[?#]|$)/.exec(selfSrc);
             if (!m) return ok(null);
             const sc = document.createElement('script');
-            sc.src = m[1] + 'ov-window.js' + (WALLET_REV['ov-window.js'] ? '?v=' + WALLET_REV['ov-window.js'] : '');
-            sc.onload = () => ok(root.OVWindow || null); sc.onerror = () => ok(null);
+            sc.src = m[1] + file + (WALLET_REV[file] ? '?v=' + WALLET_REV[file] : '');
+            sc.onload = () => ok(root[name] || null); sc.onerror = () => ok(null);
             document.head.appendChild(sc);
         });
     }
+    const needWindow = () => beside('ov-window.js', 'OVWindow');
     async function open(options) {
         close();
         const attempt = openAttempt;
@@ -234,15 +236,18 @@
             const old = body.querySelector('.ov-wallet-checkout'); if (old) old.remove();
             const form = el('form', 'ov-wallet-checkout');
             const offers = data.checkout || {}, topup = offers.topup || {};
-            // Billing takes no payments for now (its checkout.payments): its own words, and nothing to fill in.
-            const closed = offers.payments && offers.payments.open === false ? offers.payments : null;
-            if (closed) {
+            // Billing takes no payments for now, or did not say that it does: its words (ov-payments-note.js), nothing to fill in.
+            const pay = offers.payments;
+            if (!pay || pay.open !== true) {
                 form.classList.add('is-closed');
-                form.append(el('h3', '', closed.title || 'Not for sale right now'), el('p', '', closed.message || 'We are not taking payments right now.'));
-                if (closed.note) form.append(el('p', 'ov-wallet-muted', closed.note));
                 // Back to the card's own button (Safari does not focus a button that is clicked, so it is looked up).
                 const done = button('Got it', () => { form.remove(); const opener = body.querySelector(`.ov-wallet-balance.is-${kind === 'vibes' ? 'vibes' : 'balance'} .ov-wallet-button`); if (opener) opener.focus(); }, 'ov-wallet-button');
-                form.append(done); body.prepend(form); form.scrollIntoView({ block: 'start' }); done.focus({ preventScroll: true });
+                form.append(done); body.prepend(form);
+                beside('ov-payments-note.js', 'OVPayments').then((P) => {
+                    const p = P ? P.closed(offers) : null;
+                    form.prepend(...(p ? [P.note(p)] : [el('h3', '', (pay && pay.title) || 'Not for sale right now'), el('p', '', (pay && pay.message) || 'We are not taking payments right now.')]));
+                    form.scrollIntoView({ block: 'start' }); done.focus({ preventScroll: true });   // once its words are in it
+                });
                 return;
             }
             form.append(el('h3', '', kind === 'vibes' ? 'Buy Vibes' : 'Get Vibes'));

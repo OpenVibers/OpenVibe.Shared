@@ -38,7 +38,7 @@ const wallet = {
         vibes: { label: 'Vibes', amount: '400', currency: 'vibes-bits', scale: 2, purpose: 'Your credit balance on OpenVibe: AI, desktops, items and tips for creators. Prepaid credits, not a bank account.', action: 'Add Vibes' },
         balance: { label: 'Balance', amount: '0', currency: 'USD', scale: 9, held: '0', purpose: 'Real money for AI and paid features.', action: 'Top up' },
     },
-    checkout: { providers: [{ name: 'stripe', hosts: ['checkout.stripe.com'] }], vibes: { minimum: 100, maximum: 100000, price_tiers: [{ min: 100, usd_per_bit: 0.012 }] }, topup: { enabled: true, amounts_cents: [1000, 2500], fee_bps: 0 } },
+    checkout: { payments: { open: true }, providers: [{ name: 'stripe', hosts: ['checkout.stripe.com'] }], vibes: { minimum: 100, maximum: 100000, price_tiers: [{ min: 100, usd_per_bit: 0.012 }] }, topup: { enabled: true, amounts_cents: [1000, 2500], fee_bps: 0 } },
     recent_activity: [
         { id: 'a', at: '2026-11-08T12:00:00Z', kind: 'coins', amount: '50', label: 'for the quest Publish a video', subject: { name: 'Publish a video', url: 'https://openvibe.quest/quests/publish-a-video' }, site: 'OpenVibe.Quest', detail: '' },
         { id: 'c', at: '2026-11-08T11:00:00Z', kind: 'balance', amount: '-4200000', label: 'for an AI answer', subject: null, site: 'OpenVibe', detail: '' },
