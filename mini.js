@@ -25,12 +25,17 @@
  * Across sites (plan 216, a pilot, off unless a site names its partners): <script src="/shared/mini.js"
  * data-across="openvibe.live openvibe.video"> on both sites, and a public video says so with data-ov-mini-public. A
  * plain click on a link to a named site, while that small player is open, takes the video along in the link's
- * fragment (#ov-mini=…, never sent to a server): the second, the speed, the volume, whether it was playing. The other
- * site takes it only when the page that sent it is a named site (its referrer), it is under a minute old and every
- * address is a plain public one (no signed file, no token); it removes the fragment at once. The record left behind is
- * forgotten: one copy. The small player says where it came from, starts where it was, paused if it was paused, and
- * says "Press play to go on" when the browser will not start it. It is a new page, so there is a gap: it never says
- * "still playing". Signing out forgets the record (navbar.js).
+ * fragment (#ov-mini=…, never sent to a server): the second, the speed, the volume, whether it was playing. Only a
+ * video that plays here now (not a broken one), at plain public addresses of its own site (no signed file, no token),
+ * goes, and only between its own site and the other one: both must name each other, on the way there and on the way
+ * back; a video of a third site never goes on. The other site takes it only when the page that sent it is a named site
+ * (its referrer), the video's page is that site's or its own and it is under a minute old; it removes the fragment at
+ * once, also when it takes nothing (a site that names no other). The record left behind is kept only for Back: Back
+ * to the page it left (the other site refused it, could not be reached, or the person changed their mind) brings the
+ * small player back as it was; any other visit forgets it: one copy. The small player says where it came from, starts
+ * where it was, paused if it was paused, and says "Press play to go on" when the browser will not start it. It is a
+ * new page, so there is a gap: it never says "still playing". The video's own page takes back its second, speed,
+ * volume and sound, playing or paused. Signing out forgets the record (navbar.js).
  *
  *   OpenVibeMini.carry(video, { to })   → true when the video was taken along
  *   OpenVibeMini.open(record)           draw the small player for a record
@@ -66,6 +71,7 @@
     let el = null, video = null, saved = 0;
     let live = false;                 // true once the record's second, speed and state have been given to the element
     let current = null, gone = false; // the record drawn now; true once it has gone on to another site
+    let unhook = null;                // removes the drawn player's page listeners when it is closed or replaced
 
     const store = () => { try { return root.sessionStorage; } catch { return null; } };
     const record = () => { try { const r = JSON.parse(store().getItem(KEY) || 'null'); return r && r.src && r.page ? r : null; } catch { return null; } };
@@ -77,7 +83,12 @@
     // A public file at a plain address: http(s), no user name, nothing that signs or unlocks it.
     const SIGNED = /[?&](?:sig|signature|token|expires|expiry|policy|key|auth|vt|x-amz-[a-z-]+|x-goog-[a-z-]+)=/i;
     const plain = (u) => { try { const x = new URL(u); return (x.protocol === 'https:' || x.protocol === root.location.protocol) && /^https?:$/.test(x.protocol) && !x.username && !x.password && !SIGNED.test(x.search); } catch { return false; } };
-    const publicVideo = (r) => !!(r && r.pub === true && r.src && plain(r.src) && (!r.hls || plain(r.hls)) && (!r.poster || plain(r.poster)));
+    // Of the video's own site (its page's host or under it) or of a site named here: never a third party's address.
+    const ours = (u, home) => { try { const h = new URL(u).hostname; return [home, ...ACROSS].some((s) => s && (h === s || h.endsWith('.' + s))); } catch { return false; } };
+    const host = (u) => { try { return new URL(u, root.location.href).hostname; } catch { return ''; } };
+    const publicVideo = (r) => { const home = r && host(r.page); return !!(r && r.pub === true && home && r.src && [r.src, r.hls, r.poster].every((u) => !u || (plain(u) && ours(u, home)))); };
+    const sameUrl = (a, b) => { try { return !!a && new URL(a, root.location.href).href === new URL(b, root.location.href).href; } catch { return false; } };
+    const backForward = () => { try { const n = root.performance.getEntriesByType('navigation')[0]; return !!n && n.type === 'back_forward'; } catch { return false; } };
     const siteName = (host) => { const L = root.OVLinkNames; const n = host && L && L.nameFor(host); return n && !Object.values(L.BRANDS || {}).includes(n) ? n : ''; };
     const clock = (s) => { const n = Math.max(0, Math.floor(s || 0)); const h = Math.floor(n / 3600); const m = Math.floor((n % 3600) / 60); return (h ? `${h}:${String(m).padStart(2, '0')}` : String(m)) + ':' + String(n % 60).padStart(2, '0'); };
     const I = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="${d}" fill="currentColor"/></svg>`;
@@ -91,14 +102,15 @@
 
     function style() { cssLink('ov-mini-style', 'mini.css', CSS_REV['mini.css']); }
 
-    function note(r) {
+    function note(r, v) {
         // Not before the element has taken the record's second: its first events (a volume set, a duration known) would
-        // write second 0 and "paused" over what came along.
-        if (!video || !live || gone) return;
-        r.t = video.currentTime || 0;
-        r.playing = !video.paused && !video.ended;
-        r.vol = video.volume; r.muted = video.muted; r.rate = video.playbackRate;
-        if (isFinite(video.duration)) r.dur = video.duration;
+        // write second 0 and "paused" over what came along. Only the element drawn now: a closed or replaced one's late
+        // events never write over its replacement.
+        if (!v || v !== video || !live || gone) return;
+        r.t = v.currentTime || 0;
+        r.playing = !v.paused && !v.ended;
+        r.vol = v.volume; r.muted = v.muted; r.rate = v.playbackRate;
+        if (isFinite(v.duration)) r.dur = v.duration;
         r.at = Date.now();
         save(r);
     }
@@ -112,7 +124,7 @@
         const back = () => { const u = new URL(r.page, root.location.href); return u.origin === root.location.origin ? u.pathname + u.search + u.hash : u.href; };
         const from = r.from ? siteName(r.from) : '';
         let blocked = false;          // the browser would not start it here: it says so
-        el = document.createElement('aside');
+        const box = el = document.createElement('aside');
         el.className = 'ovmini';
         el.setAttribute('aria-label', r.from ? `${from ? `From ${from}` : 'Brought along'}: ${r.title || 'a video'}` : `Still playing: ${r.title || 'a video'}`);
         el.innerHTML = `<a class="ovmini-pic" data-m="back" aria-label="Back to the video"><video playsinline preload="auto"></video><span class="ovmini-back">${ICON.back}Back to the video</span><button type="button" class="ovmini-sound" data-m="sound" hidden>${ICON.sound}<span>Turn the sound on</span></button><span class="ovmini-bar"><i></i></span></a>`
@@ -120,67 +132,71 @@
             + `<button type="button" class="ovmini-btn" data-m="play" aria-label="Play">${ICON.play}</button><button type="button" class="ovmini-btn" data-m="close" aria-label="Close the video">${ICON.close}</button><span class="ovmini-bar"><i></i></span>`;
         el.querySelector('.ovmini-title').textContent = r.title || 'Video';
         const by = el.querySelector('.ovmini-by');
-        video = el.querySelector('video');
-        if (r.poster) video.poster = r.poster;
+        const v = video = el.querySelector('video');
+        // A player that was closed or replaced changes nothing: its late events and its pending start are its own.
+        const mine = () => video === v;
+        if (r.poster) v.poster = r.poster;
         const playBtn = el.querySelector('[data-m="play"]'); const soundBtn = el.querySelector('[data-m="sound"]');
         const bars = el.querySelectorAll('.ovmini-bar i');
         const paint = () => {
-            if (!video) return;
-            const on = !video.paused && !video.ended;
+            if (!mine()) return;
+            const on = !v.paused && !v.ended;
             playBtn.innerHTML = on ? ICON.pause : ICON.play;
             playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play');
-            const d = isFinite(video.duration) && video.duration > 0 ? video.duration : (r.dur || 0);
-            const pct = d ? Math.min(100, (video.currentTime / d) * 100) : 0;
+            const d = isFinite(v.duration) && v.duration > 0 ? v.duration : (r.dur || 0);
+            const pct = d ? Math.min(100, (v.currentTime / d) * 100) : 0;
             bars.forEach((b) => { b.style.width = pct.toFixed(2) + '%'; });
-            if (!el.classList.contains('is-broken')) by.textContent = blocked && video.paused ? 'Press play to go on' : [r.by, from && `from ${from}`, d ? `${clock(video.currentTime)} / ${clock(d)}` : clock(video.currentTime)].filter(Boolean).join(' · ');
-            soundBtn.hidden = !(video.muted && on && r.wantSound);
+            if (!box.classList.contains('is-broken')) by.textContent = blocked && v.paused ? 'Press play to go on' : [r.by, from && `from ${from}`, d ? `${clock(v.currentTime)} / ${clock(d)}` : clock(v.currentTime)].filter(Boolean).join(' · ');
+            soundBtn.hidden = !(v.muted && on && r.wantSound);
         };
         el.querySelectorAll('[data-m="back"]').forEach((a) => { a.href = back(); });
         el.addEventListener('click', (e) => {
-            const t = e.target.closest('[data-m]'); if (!t) return;
+            const t = e.target.closest('[data-m]'); if (!t || !mine()) return;
             const m = t.getAttribute('data-m');
-            if (m === 'play') { if (video.paused) video.play().catch(() => {}); else video.pause(); }
-            else if (m === 'sound') { e.preventDefault(); e.stopPropagation(); video.muted = false; r.wantSound = false; paint(); }
+            if (m === 'play') { if (v.paused) v.play().catch(() => {}); else v.pause(); }
+            else if (m === 'sound') { e.preventDefault(); e.stopPropagation(); v.muted = false; r.wantSound = false; paint(); }
             else if (m === 'close') close();
-            else if (m === 'back') note(r);       // the page it came from takes the second back (resume())
+            else if (m === 'back') note(r, v);    // the page it came from takes the second back (resume())
         });
-        video.addEventListener('timeupdate', () => { paint(); if (Date.now() - saved > 1000) { saved = Date.now(); note(r); } });
-        video.addEventListener('play', () => { blocked = false; });
-        ['play', 'pause', 'ended', 'volumechange', 'ratechange', 'durationchange'].forEach((t) => video.addEventListener(t, () => { paint(); note(r); }));
+        v.addEventListener('timeupdate', () => { if (!mine()) return; paint(); if (Date.now() - saved > 1000) { saved = Date.now(); note(r, v); } });
+        v.addEventListener('play', () => { if (mine()) blocked = false; });
+        ['play', 'pause', 'ended', 'volumechange', 'ratechange', 'durationchange'].forEach((t) => v.addEventListener(t, () => { if (!mine()) return; paint(); note(r, v); }));
         // A file that cannot be played here: say so, keep the way back, and do not follow the person to the next page.
-        video.addEventListener('error', () => {
-            if (!video) return;
+        v.addEventListener('error', () => {
+            if (!mine()) return;
             // The playlist failed: the file, from the same second, once.
-            if (onPlaylist && r.src) { onPlaylist = false; if (live && video.currentTime > 0) r.t = video.currentTime; live = false; arm(); source(); return; }
-            live = false; forget(); playBtn.hidden = true; soundBtn.hidden = true; by.textContent = 'Open its page to keep watching'; el.classList.add('is-broken');
+            if (onPlaylist && r.src) { onPlaylist = false; if (live && v.currentTime > 0) r.t = v.currentTime; live = false; arm(); source(); return; }
+            live = false; forget(); playBtn.hidden = true; soundBtn.hidden = true; by.textContent = 'Open its page to keep watching'; box.classList.add('is-broken');
         });
-        const arm = () => video.addEventListener('loadedmetadata', () => {
-            try { if (r.t > 0 && (!isFinite(video.duration) || r.t < video.duration - 0.25)) video.currentTime = r.t; } catch { /* not seekable yet: it starts where it can */ }
-            video.playbackRate = r.rate || 1;
+        const arm = () => v.addEventListener('loadedmetadata', () => {
+            if (!mine()) return;
+            try { if (r.t > 0 && (!isFinite(v.duration) || r.t < v.duration - 0.25)) v.currentTime = r.t; } catch { /* not seekable yet: it starts where it can */ }
+            v.playbackRate = r.rate || 1;
             const was = r.playing;
             live = true;
             if (!was) { paint(); return; }
             // With its sound where the browser lets a new page make sound; else silent, with the way to turn it on.
-            video.play().catch(() => { r.wantSound = !r.muted; video.muted = true; return video.play(); }).catch(() => { blocked = true; }).then(paint);
+            v.play().catch(() => { if (!mine()) return; r.wantSound = !r.muted; v.muted = true; return v.play(); }).catch(() => { if (mine()) blocked = true; }).then(paint);
         }, { once: true });
         // What the page plays: its playlist where the browser plays one by itself (a signed playlist is served without
         // CORS, as on the page), else the file.
-        let onPlaylist = !!(r.hls && video.canPlayType && video.canPlayType('application/vnd.apple.mpegurl'));
+        let onPlaylist = !!(r.hls && v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl'));
         const source = () => {
-            if (onPlaylist) { if (!/[?&]sig=/.test(r.hls)) video.crossOrigin = 'anonymous'; video.src = r.hls; }
-            else { video.removeAttribute('crossorigin'); video.src = r.src; }
+            if (onPlaylist) { if (!/[?&]sig=/.test(r.hls)) v.crossOrigin = 'anonymous'; v.src = r.hls; }
+            else { v.removeAttribute('crossorigin'); v.src = r.src; }
         };
-        video.volume = typeof r.vol === 'number' ? r.vol : 1;
-        video.muted = !!r.muted;
+        v.volume = typeof r.vol === 'number' ? r.vol : 1;
+        v.muted = !!r.muted;
         arm(); source();
         document.body.appendChild(el);
         if (root.OpenVibeBottom) root.OpenVibeBottom.refresh();
+        const leave = () => note(r, v);
+        const other = (e) => { if (mine() && e.target !== v && e.target && e.target.matches && e.target.matches('video[data-ov-player], audio[data-ov-player]')) close(); };
         root.addEventListener('pagehide', leave);
         document.addEventListener('play', other, true);
+        unhook = () => { root.removeEventListener('pagehide', leave); document.removeEventListener('play', other, true); };
         paint();
         return el;
-        function leave() { note(r); }
-        function other(e) { if (e.target !== video && e.target && e.target.matches && e.target.matches('video[data-ov-player], audio[data-ov-player]')) close(); }
     }
 
     /** Stop and forget. `quiet` keeps the record (a redraw). */
@@ -188,6 +204,7 @@
         if (!el) { if (!quiet) forget(); return; }
         const node = el; const v = video;
         el = null; video = null; live = false; current = null;
+        if (unhook) { unhook(); unhook = null; }
         if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch { /* already gone */ } }
         if (!quiet) forget();
         const off = () => { node.remove(); if (root.OpenVibeBottom) root.OpenVibeBottom.refresh(); };
@@ -214,20 +231,32 @@
         return true;
     }
 
+    /** The small player plays this record now: loaded, not broken, its own address, still written down here. */
+    function playing(r) {
+        const v = video; const kept = record();
+        return !!(v && el && live && !el.classList.contains('is-broken') && !v.error && v.readyState >= 1
+            && (sameUrl(v.currentSrc, r.src) || sameUrl(v.currentSrc, r.hls)) && kept && kept.src === r.src && kept.page === r.page);
+    }
+
     /** A plain click on a link to a site named in data-across, with a public video open: it goes along in the fragment. */
     function send(e) {
-        if (!ACROSS.size || !el || !current || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (!ACROSS.size || !el || !video || !current || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const a = e.target && e.target.closest && e.target.closest('a[href]');
         if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
         let u; try { u = new URL(a.href, root.location.href); } catch { return; }
         if (u.hash || u.protocol !== root.location.protocol || u.hostname === root.location.hostname || !ACROSS.has(u.hostname)) return;
-        note(current);
+        note(current, video);
         const r = current;
-        if (!publicVideo(r)) return;
+        // What plays here now, public, and only between its own site and the one it goes to (each names the other there):
+        // a video of a third site never goes on. Anything else: the link just opens and the small player stays here.
+        const home = host(r.page);
+        if (!playing(r) || !publicVideo(r) || !(home === root.location.hostname || home === u.hostname)) return;
         const out = { v: 1, page: new URL(r.page, root.location.href).href, src: r.src, hls: r.hls || '', title: r.title || '', by: r.by || '', poster: r.poster || '',
-            t: r.t || 0, dur: r.dur || 0, rate: r.rate || 1, vol: typeof r.vol === 'number' ? r.vol : 1, muted: !!r.muted, playing: !!r.playing, at: Date.now() };
+            t: r.t || 0, dur: r.dur || 0, rate: r.rate || 1, vol: typeof r.vol === 'number' ? r.vol : 1, muted: !!r.muted && !r.wantSound, playing: !!r.playing, at: Date.now() };
         e.preventDefault();
-        gone = true; forget();        // one copy: the record goes with the video
+        // Kept only for Back: the other site may refuse it or be down (resume() and pageshow bring it back); any other
+        // visit to this site forgets it: one copy.
+        gone = true; save(Object.assign({}, r, { sent: Date.now() }));
         try { video.pause(); } catch { /* it stops with the page */ }
         u.hash = HASH + encodeURIComponent(JSON.stringify(out));
         root.location.assign(u.href);
@@ -236,12 +265,15 @@
     /** A video sent from a named site: checked, written down here, and the fragment removed. */
     function arrive() {
         const h = root.location.hash || '';
-        if (!ACROSS.size || !h.startsWith('#' + HASH)) return;
+        if (!h.startsWith('#' + HASH)) return;
+        // Taken or refused, it never stays in the address: also on a site that names no other (it takes nothing).
         try { root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search); } catch { /* the address keeps it; it is read once */ }
+        if (!ACROSS.size) return;
         let x, ref, page;
         try { x = JSON.parse(decodeURIComponent(h.slice(HASH.length + 1))); ref = new URL(document.referrer); page = new URL(x.page); } catch { return; }
         if (!x || x.v !== 1 || ref.hostname === root.location.hostname || !ACROSS.has(ref.hostname)) return;
-        if (!/^https?:$/.test(page.protocol) || !(page.hostname === root.location.hostname || ACROSS.has(page.hostname))) return;
+        // The video's own page is the sending site's or this one's (the way back): both named each other.
+        if (!/^https?:$/.test(page.protocol) || !(page.hostname === root.location.hostname || page.hostname === ref.hostname)) return;
         if (!(typeof x.at === 'number' && Math.abs(Date.now() - x.at) <= FRESH)) return;
         const s = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
         const num = (v, d) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : d);
@@ -257,11 +289,22 @@
         const r = record();
         if (!r) return null;
         if (Date.now() - (r.at || 0) > OLD) { forget(); return null; }
+        if (r.sent) {
+            // It went on to another site from here. Back to this page brings it back as it was; any other visit forgets it.
+            if (!backForward()) { forget(); return null; }
+            delete r.sent; save(r);
+        }
         if (samePage(r.page)) {
             forget();
             const v = document.querySelector('video[data-ov-mini]');
             if (v) {
-                const go = () => { try { v.currentTime = r.t || 0; } catch { /* it starts at the beginning */ } if (r.playing) v.play().catch(() => {}); };
+                // Its second, speed, volume and sound, and playing or paused as it was (a page that starts by itself waits).
+                const go = () => {
+                    try { v.currentTime = r.t || 0; } catch { /* it starts at the beginning */ }
+                    try { v.playbackRate = r.rate || 1; if (typeof r.vol === 'number') v.volume = Math.min(1, Math.max(0, r.vol)); v.muted = !!r.muted && !r.wantSound; } catch { /* the page's own */ }
+                    if (r.playing) v.play().catch(() => { if (!v.muted) { v.muted = true; return v.play(); } return null; }).catch(() => {});
+                    else v.pause();
+                };
                 if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, { once: true });
             }
             return null;
@@ -271,7 +314,13 @@
 
     root.OpenVibeMini = { carry, open, resume, close, record };
     root.addEventListener('click', send);             // after the page's own handlers: one that takes the click wins
-    // Back to a page kept in memory after the video went on: its small player went with it.
-    root.addEventListener('pageshow', (e) => { if (e.persisted && gone) { close(true); gone = false; } });
+    // Back to a page kept in memory after the video went on (the other site refused it, was down, or the person came
+    // back): the small player is here again, as it was.
+    root.addEventListener('pageshow', (e) => {
+        if (!e.persisted || !gone) return;
+        gone = false;
+        const r = record();
+        if (r && r.sent) { delete r.sent; save(r); open(r); } else close(true);
+    });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', resume, { once: true }); else resume();
 }(typeof window !== 'undefined' ? window : globalThis));

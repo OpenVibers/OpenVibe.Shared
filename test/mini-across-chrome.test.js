@@ -6,34 +6,51 @@ const serveCss = require('./helpers/serve-css');
 // and forgets the copy left behind; the way back hands the second to the video's own page; a private or signed video,
 // a link nobody clicked here (no referrer) and a site that is not named take nothing; a browser that will not start
 // the video says "Press play to go on".
+// Then, at 390 and 1280 px in Paper and in Vibe (the review of b30ffb27): a site that names no other, or a page that is
+// down, takes nothing, leaves no handoff in the address, and Back brings the small player back as it was (playing, or
+// paused); a broken clip and a third party's file never go on; only the video's own site and the other one, each
+// naming the other, pass it on (a third site does not, also when it names both); the way back to the video's own page
+// keeps paused, the speed and the volume; and a replaced player's late start, pause or error, in either order, never
+// changes the player that replaced it.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const h = require('../browser-harness');
+const { BUILTIN_THEMES } = require('../builtin-themes');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('mini-across-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 const root = path.join(__dirname, '..');
 const file = (res, name, type) => { res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes' }); res.end(fs.readFileSync(path.join(root, name))); };
-const page0 = (body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title><body style="margin:0;min-height:900px;background:#0b1120;color:#fff">${body}`;
+// Paper where the page is asked for light, Vibe where it is asked for dark (each matrix page emulates one).
+const VARS = (id) => Object.entries(BUILTIN_THEMES.find((t) => t.id === id).variables).map(([k, v]) => `${k}:${v}`).join(';');
+const THEMES = `<style>:root{${VARS('paper')}}@media (prefers-color-scheme: dark){:root{${VARS('vibe')}}}</style>`;
+const page0 = (body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test</title>${THEMES}<body style="margin:0;min-height:900px;background:var(--bg-primary);color:var(--text-primary)">${body}`;
 let port = 0;
 const ACROSS = 'openvibe.video openvibe.live';
+const media = [];       // every file asked for: [its host, its path, the host of the page that asked]
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const host = String(req.headers.host || '').split(':')[0];
     if (u.pathname === '/mini.js' || u.pathname === '/player.js' || u.pathname === '/link-names.js') return file(res, u.pathname.slice(1), 'application/javascript');
     if (u.pathname === '/player.css') return file(res, 'player.css', 'text/css');
+    if (/\.webm$/.test(u.pathname)) media.push([host, u.pathname, (() => { try { return new URL(req.headers.referer).hostname; } catch { return ''; } })()]);
     if (u.pathname === '/clip.webm') return file(res, 'test/fixtures/ov-sync-clock.webm', 'video/webm');
+    if (u.pathname === '/missing.webm') { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('gone'); }
+    // A site that is down: no page of ours, so nothing there can read the address.
+    if (u.pathname === '/down') { res.writeHead(503, { 'content-type': 'text/plain' }); return res.end('down for a moment'); }
     res.writeHead(200, { 'content-type': 'text/html' });
-    // ?across=off: this page's mini.js names no other site (the default).
-    const mini = `<script src="/link-names.js"></script><script src="/mini.js"${u.searchParams.get('across') === 'off' ? '' : ` data-across="${ACROSS}"`}></script>`;
+    // ?across=off: this page's mini.js names no other site (the default); ?across=a b: it names these.
+    const named = u.searchParams.get('across');
+    const mini = `<script src="/link-names.js"></script><script src="/mini.js"${named === 'off' ? '' : ` data-across="${named || ACROSS}"`}></script>`;
     const other = host === 'openvibe.video' ? 'openvibe.live' : 'openvibe.video';
     const links = `<p><a id="go" href="http://${other}:${port}/">To the other site</a> <a id="far" href="http://elsewhere.test:${port}/">Elsewhere</a></p>`;
     if (u.pathname === '/watch') {
         const kind = u.searchParams.get('kind');
         const src = kind === 'signed' ? '/clip.webm?sig=abc' : '/clip.webm';
-        return res.end(page0(`<div style="width:640px"><video id="v" data-ov-player data-ov-mini ${kind === 'private' ? '' : 'data-ov-mini-public'} ${u.searchParams.get('across') === 'off' ? 'data-ov-mini-to="/?across=off"' : ''} data-ov-mini-title="The harbour at night" data-ov-mini-by="Kim" muted playsinline preload="auto" src="${src}"></video></div>${links}${mini}`));
+        // ?kind=auto: the page starts its video by itself (autoplay).
+        return res.end(page0(`<div style="width:640px"><video id="v" data-ov-player data-ov-mini ${kind === 'private' ? '' : 'data-ov-mini-public'} ${kind === 'auto' ? 'autoplay' : ''} ${named === 'off' ? 'data-ov-mini-to="/?across=off"' : ''} data-ov-mini-title="The harbour at night" data-ov-mini-by="Kim" muted playsinline preload="auto" src="${src}"></video></div>${links}${mini}`));
     }
     return res.end(page0(`<h1>${host} front page</h1>${links}${mini}`));
 });
@@ -42,12 +59,15 @@ const server = http.createServer((req, res) => {
     port = server.address().port;
     const V = `http://openvibe.video:${port}`, L = `http://openvibe.live:${port}`;
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-mini-across-'));
-    const browser = await h.launch({ tmpDir, args: ['--no-proxy-server', '--host-resolver-rules=MAP openvibe.video 127.0.0.1, MAP openvibe.live 127.0.0.1, MAP elsewhere.test 127.0.0.1'] });
+    const TV = `http://openvibe.tv:${port}`;
+    const browser = await h.launch({ tmpDir, args: ['--no-proxy-server', '--host-resolver-rules=MAP openvibe.video 127.0.0.1, MAP openvibe.live 127.0.0.1, MAP openvibe.tv 127.0.0.1, MAP elsewhere.test 127.0.0.1'] });
     try {
         const page = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800 });
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         const until = async (expr, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { let v = false; try { v = await page.evaluate(expr); } catch { v = false; } if (v) return v; await wait(60); } return false; };
-        const settled = async (expr) => { await wait(500); return page.evaluate(expr); };
+        // A page has decided: it is loaded and mini.js has read its record (resume() draws synchronously), so what is not
+        // there now is not coming.
+        const settled = async (expr) => { assert.ok(await until(`document.readyState === 'complete' && !!window.OpenVibeMini`), 'the page has loaded'); return page.evaluate(expr); };
         // A video on OpenVibe.Video, playing at about a second, taken along to that site's front page.
         const take = async (q = '') => {
             await page.goto(`${V}/watch${q}`, { maxMs: 6000 });
@@ -131,9 +151,129 @@ const server = http.createServer((req, res) => {
             OpenVibeMini.open({ page: '${V}/watch', src: '${V}/clip.webm', title: 'The harbour at night', by: 'Kim', t: 1, playing: true, from: 'openvibe.video', pub: true }); })()`);
         const untilP = async (expr) => { const end = Date.now() + 6000; while (Date.now() < end) { let v = false; try { v = await phone.evaluate(expr); } catch { v = false; } if (v) return v; await wait(60); } return false; };
         assert.ok(await untilP(`document.querySelector('.ovmini-by') && document.querySelector('.ovmini-by').textContent === 'Press play to go on'`), 'the browser would not start it: it says so');
-        await wait(450);      // its entrance is over: it is measured where it rests
+        assert.ok(await untilP(`document.querySelector('.ovmini').getAnimations().every((a) => a.playState === 'finished')`), 'its entrance is over: it is measured where it rests');
         const p = await phone.evaluate(`({ play: document.querySelector('.ovmini [data-m="play"]').getAttribute('aria-label'), btn: document.querySelector('.ovmini [data-m="play"]').getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth })`);
         assert.deepEqual(p, { play: 'Play', btn: 44, over: 0 }, 'its button says Play, a thumb can press it, nothing scrolls sideways');
-        console.log('mini-across-chrome: off by default; a public video goes on to a named site at its second, playing or paused, says where it came from, leaves no copy, hands the second back; private, signed, unnamed, made-up and old links take nothing; a refused start says so');
+        // ── The review of b30ffb27, at 390 and 1280 px, in Paper and in Vibe ──
+        for (const width of [390, 1280]) for (const theme of ['paper', 'vibe']) {
+            const at0 = `${width}px ${theme}`;
+            const pg = await h.openPage(browser, await browser.newContext(), { width, height: 800 });
+            await pg.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme === 'paper' ? 'light' : 'dark' }] });
+            const on = async (expr, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { let v = false; try { v = await pg.evaluate(expr); } catch { v = false; } if (v) return v; await wait(60); } return false; };
+            const MV = `document.querySelector('.ovmini video')`;
+            const loaded = (host) => on(`location.host === '${host}:${port}' && document.readyState === 'complete' && !!window.OpenVibeMini`);
+            // A plain click on a link to href (a link the page has, made here).
+            const follow = (href) => pg.evaluate(`(() => { const a = document.createElement('a'); a.href = ${JSON.stringify(href)}; a.textContent = 'Go'; document.body.appendChild(a); a.click(); })()`);
+            const nothing = `({ hash: location.hash, mini: !!document.querySelector('.ovmini'), rec: OpenVibeMini.record() })`;
+            const none = { hash: '', mini: false, rec: null };
+            const carried = async (q = '') => {
+                await pg.goto(`${V}/watch${q}`, { maxMs: 6000 });
+                assert.ok(await on(`document.getElementById('v').readyState >= 1`), `${at0}: the watch page has its video`);
+                await pg.evaluate(`(() => { const v = document.getElementById('v'); v.currentTime = 1.2; return v.play().catch(() => {}); })()`);
+                assert.ok(await on(`document.getElementById('v').currentTime >= 1.2`), `${at0}: it plays`);
+                assert.ok(await pg.evaluate(`OpenVibeMini.carry(document.getElementById('v'))`));
+                assert.ok(await on(`location.pathname === '/' && !!${MV} && ${MV}.readyState >= 2 && !${MV}.paused`), `${at0}: the small player plays on OpenVibe.Video`);
+            };
+            // Back to the site it left: the small player is there again, at its second, playing or paused as it was.
+            const backAgain = async (label, playing, second) => {
+                await pg.evaluate('history.back()');
+                assert.ok(await on(`location.href === '${V}/' && !!${MV} && ${MV}.readyState >= 1 && ${MV}.currentTime >= ${second - 0.3} && ${MV}.paused === ${!playing}`), `${at0}: ${label}: Back brings the small player back, ${playing ? 'playing' : 'paused'}, at its second`);
+                assert.equal(await pg.evaluate(`OpenVibeMini.record().sent`), undefined, `${at0}: ${label}: it is this page's again`);
+            };
+
+            // Mutual opt-in. A site that names no other takes nothing, and the handoff does not stay in its address.
+            await carried();
+            let second = await pg.evaluate(`${MV}.currentTime`);
+            await follow(`${L}/?across=off`);
+            assert.ok(await loaded('openvibe.live'), `${at0}: the site that names no other opens`);
+            assert.deepEqual(await pg.evaluate(nothing), none, `${at0}: a site that names no other: nothing taken, nothing left in the address`);
+            await backAgain('refused', true, second);
+            // In its place on the page, nothing scrolling sideways, in this theme.
+            assert.ok(await on(`document.querySelector('.ovmini').getAnimations().every((a) => a.playState === 'finished')`), `${at0}: its entrance is over`);
+            const box = await pg.evaluate(`(() => { const r = document.querySelector('.ovmini').getBoundingClientRect(); return { inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.width > 0, over: document.documentElement.scrollWidth - document.documentElement.clientWidth, bg: getComputedStyle(document.documentElement).getPropertyValue('--bg-primary').trim() }; })()`);
+            assert.deepEqual(box, { inside: true, over: 0, bg: BUILTIN_THEMES.find((t) => t.id === theme).variables['--bg-primary'] }, `${at0}: the small player back in its place`);
+
+            // A site that names others but not this one takes nothing either.
+            second = await pg.evaluate(`${MV}.currentTime`);
+            await follow(`${L}/?across=openvibe.tv`);
+            assert.ok(await loaded('openvibe.live'));
+            assert.deepEqual(await pg.evaluate(nothing), none, `${at0}: a site that does not name the sender takes nothing`);
+            await backAgain('not named there', true, second);
+
+            // A site that is down: Back brings it back, paused as it was paused.
+            await pg.evaluate(`document.querySelector('.ovmini [data-m="play"]').click()`);
+            assert.ok(await on(`${MV}.paused && OpenVibeMini.record().playing === false`), `${at0}: paused, and written down`);
+            second = await pg.evaluate(`OpenVibeMini.record().t`);
+            await follow(`${L}/down`);
+            // No page of ours there to read the fragment; it holds only public addresses and goes stale in a minute.
+            assert.ok(await on(`location.host === 'openvibe.live:${port}' && location.pathname === '/down' && document.readyState === 'complete'`), `${at0}: the other site is down`);
+            await backAgain('down', false, second);
+
+            // Only between the video's own site and the other one: OpenVibe.Live takes it (it names OpenVibe.Video and
+            // OpenVibe.TV), but never passes OpenVibe.Video's video on to OpenVibe.TV, even though OpenVibe.TV names both.
+            await pg.evaluate(`document.querySelector('.ovmini [data-m="play"]').click()`);
+            assert.ok(await on(`!${MV}.paused`));
+            await follow(`${L}/?across=${encodeURIComponent('openvibe.video openvibe.tv')}`);
+            assert.ok(await on(`location.host === 'openvibe.live:${port}' && !!${MV} && ${MV}.readyState >= 2 && !${MV}.paused`), `${at0}: OpenVibe.Live takes it`);
+            await follow(`${TV}/?across=${encodeURIComponent('openvibe.live openvibe.video')}`);
+            assert.ok(await loaded('openvibe.tv'), `${at0}: the link to a third site just opens`);
+            assert.deepEqual(await pg.evaluate(nothing), none, `${at0}: OpenVibe.Video's video never reaches a site OpenVibe.Video did not name`);
+            await pg.evaluate('history.back()');
+            assert.ok(await on(`location.host === 'openvibe.live:${port}' && !!${MV} && ${MV}.readyState >= 1`), `${at0}: and OpenVibe.Live still has it`);
+
+            // The way back to the video's own page keeps paused, the speed, the volume (and a page that starts by itself waits).
+            await carried('?kind=auto');
+            await pg.evaluate(`document.getElementById('go').click()`);
+            assert.ok(await on(`location.host === 'openvibe.live:${port}' && !!${MV} && ${MV}.readyState >= 2 && !${MV}.paused`), `${at0}: on OpenVibe.Live`);
+            await pg.evaluate(`(() => { const v = ${MV}; v.playbackRate = 1.5; v.volume = 0.4; document.querySelector('.ovmini [data-m="play"]').click(); })()`);
+            assert.ok(await on(`(() => { const r = OpenVibeMini.record(); return ${MV}.paused && r.playing === false && r.rate === 1.5 && Math.abs(r.vol - 0.4) < 0.001; })()`), `${at0}: paused at 1.5×, volume 0.4, written down`);
+            second = await pg.evaluate(`OpenVibeMini.record().t`);
+            await pg.evaluate(`document.querySelector('.ovmini-text').click()`);
+            assert.ok(await on(`location.href === '${V}/watch?kind=auto' && document.getElementById('v').readyState === 4`), `${at0}: its own page, loaded`);
+            const own = await pg.evaluate(`(() => { const v = document.getElementById('v'); return { paused: v.paused, near: Math.abs(v.currentTime - ${second}) < 0.3, rate: v.playbackRate, vol: Math.round(v.volume * 100) / 100, mini: !!document.querySelector('.ovmini'), rec: OpenVibeMini.record() }; })()`);
+            assert.deepEqual(own, { paused: true, near: true, rate: 1.5, vol: 0.4, mini: false, rec: null }, `${at0}: paused at its second, with its speed and volume`);
+
+            // A broken clip, or a file at a third party's address, never goes on.
+            for (const [label, src] of [['broken', `${V}/missing.webm`], ['third party', `http://elsewhere.test:${port}/clip.webm`]]) {
+                await pg.goto(`${V}/`, { maxMs: 6000 });
+                const from = media.length;
+                await pg.evaluate(`OpenVibeMini.open({ page: '${V}/watch', src: '${src}', title: 'The harbour at night', by: 'Kim', t: 0, playing: true, pub: true })`);
+                assert.ok(await on(label === 'broken' ? `document.querySelector('.ovmini').classList.contains('is-broken')` : `${MV}.readyState >= 2 && !${MV}.paused`), `${at0}: ${label}: drawn here`);
+                await pg.evaluate(`document.getElementById('go').click()`);
+                assert.ok(await loaded('openvibe.live'), `${at0}: ${label}: the link opens`);
+                assert.deepEqual(await pg.evaluate(nothing), none, `${at0}: ${label}: nothing taken`);
+                assert.deepEqual(media.slice(from).filter(([, , asker]) => asker === 'openvibe.live'), [], `${at0}: ${label}: the other site never asks for it`);
+            }
+
+            // A replaced player's late start, pause and error, in either order, never change the player that replaced it.
+            await pg.goto(`${L}/`, { maxMs: 6000 });
+            for (const order of ['retired first', 'replacement first']) {
+                const late = await pg.evaluate(`(async () => {
+                    const tick = () => new Promise((ok) => setTimeout(ok, 0));
+                    const plays = [];
+                    const last = () => [...document.querySelectorAll('.ovmini:not(.is-leaving) video')].pop();   // the one closed before may still be leaving
+                    HTMLMediaElement.prototype.play = function () { let ok, no; const p = new Promise((a, b) => { ok = a; no = b; }); plays.push({ v: this, ok, no }); return p; };
+                    OpenVibeMini.open({ page: '/a', src: '${V}/clip.webm', title: 'A', t: 0, playing: true, muted: false, pub: true });
+                    const a = last(); a.dispatchEvent(new Event('loadedmetadata'));
+                    const B = { page: '/b', src: '${L}/clip.webm', title: 'B', t: 0, playing: true, muted: false, pub: true, at: Date.now() };
+                    sessionStorage.setItem('ov-mini', JSON.stringify(B));      // B's record, as resume() finds one
+                    OpenVibeMini.open(B);
+                    const b = last(); b.dispatchEvent(new Event('loadedmetadata'));
+                    const no = () => plays[0].no(new DOMException('not allowed', 'NotAllowedError'));
+                    if (${JSON.stringify(order)} === 'retired first') { no(); await tick(); plays[1].ok(); } else { plays[1].ok(); await tick(); no(); }
+                    await tick(); await tick();
+                    a.dispatchEvent(new Event('pause')); a.dispatchEvent(new Event('volumechange')); a.dispatchEvent(new Event('error'));
+                    await tick();
+                    const r = OpenVibeMini.record(), box = b.closest('.ovmini');
+                    const out = { one: document.querySelectorAll('.ovmini:not(.is-leaving)').length, title: box.querySelector('.ovmini-title').textContent, muted: b.muted, startsOnB: plays.filter((p) => p.v === b).length,
+                        broken: box.classList.contains('is-broken'), said: /Press play|Open its page/.test(box.querySelector('.ovmini-by').textContent), page: r && r.page, recMuted: r && r.muted };
+                    OpenVibeMini.close();
+                    return out;
+                })()`);
+                assert.deepEqual(late, { one: 1, title: 'B', muted: false, startsOnB: 1, broken: false, said: false, page: '/b', recMuted: false }, `${at0}: ${order}: the replacement is its own`);
+            }
+            await pg.close();
+        }
+        console.log('mini-across-chrome: off by default; a public video goes on to a named site at its second, playing or paused, says where it came from, leaves no copy, hands the second back; private, signed, unnamed, made-up and old links take nothing; a refused start says so; at 390/1280 in Paper and Vibe: a site that names no other, or is down, takes nothing and Back brings it back as it was; broken and third-party files and third sites take nothing; the way back keeps paused, speed and volume; a replaced player\'s late start never changes its replacement');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
