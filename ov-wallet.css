@@ -157,3 +157,5 @@ html[data-ov-motion=off] .ov-wallet-facts[open] ul,html[data-ov-motion=off] .ov-
 .ov-wallet-pack[aria-pressed="true"]{background:color-mix(in srgb,var(--ov-accent,#3d63dd) 20%,transparent);border-color:var(--ov-accent,#3d63dd)}
 .ov-wallet-pack:focus-visible{outline:2px solid var(--ov-accent,#3d63dd);outline-offset:2px}
 @media (max-width:420px){.ov-wallet-packs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 12-21: why the wallet opened (OpenVibeWallet.open({ note }); Live's Donate with no Vibes) */
+.ov-wallet-reason{margin:0 0 16px;padding:12px 14px;border:1px solid var(--wallet-line);border-left:3px solid currentColor;border-radius:10px;background:var(--wallet-card);color:var(--wallet-text);font-size:14px;line-height:1.45}
