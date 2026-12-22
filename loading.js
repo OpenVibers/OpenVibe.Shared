@@ -146,12 +146,25 @@
             img.onload = () => { if (gone) return; poster.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`; poster.classList.add('is-in'); };
             img.src = url;
         }
-        function setText(l, s) {
-            const change = (l != null && l !== label.textContent) || (s != null && s !== sub.textContent);
-            if (!change) return;
-            if (reduced()) { if (l != null) label.textContent = l; if (s != null) sub.textContent = s; return; }
+        // The words it means (want) are kept apart from the words on screen: a change fades the old words out and writes
+        // the latest wanted ones 160 ms later. Each write starts a new generation, and a timer from an older one does
+        // nothing: under Motion off and for a failure the words are written at once, so a timer queued before can never put
+        // "Rendering" back under an alert, and going back to the words already shown drops the queued ones.
+        const want = { l: label.textContent, s: sub.textContent };
+        let gen = 0, swap = null;
+        function show() {
+            gen++; clearTimeout(swap); swap = null;
+            label.textContent = want.l; sub.textContent = want.s;
+            core.classList.remove('ovld-swap');
+        }
+        function setText(l, s, now) {
+            if (l != null) want.l = String(l);
+            if (s != null) want.s = String(s);
+            if (now || reduced() || (want.l === label.textContent && want.s === sub.textContent)) { show(); return; }
             core.classList.add('ovld-swap');
-            setTimeout(() => { if (l != null) label.textContent = l; if (s != null) sub.textContent = s; core.classList.remove('ovld-swap'); }, 160);
+            if (swap) return;   // the fade already queued writes these newest words
+            const g = gen;
+            swap = setTimeout(() => { if (!gone && g === gen) show(); }, 160);
         }
         function setActions(list) {
             acts.textContent = '';
@@ -196,13 +209,14 @@
                 box.setAttribute('role', 'alert');
                 ring.querySelectorAll('.va, .ha').forEach((p) => p.setAttribute('d', BANG[0]));
                 ring.querySelectorAll('.vb, .hb').forEach((p) => p.setAttribute('d', BANG[1]));
-                setText(title, detail);
+                setText(title, detail, true);
                 hint.textContent = '';
                 setActions(actions);
                 return api;
             },
             done() {
                 if (gone) return;
+                if (swap) show();   // the last words it was given, not a half-faded swap, stay while it fades
                 gone = true;
                 box.style.setProperty('--ovld-p', '100%');
                 // The V becomes a tick and turns green, then the screen fades (Calm keeps it short).
@@ -213,7 +227,7 @@
                 }
                 setTimeout(() => { box.classList.add('is-done'); setTimeout(() => box.remove(), 400); }, reduced() ? 160 : 420);
             },
-            destroy() { gone = true; box.remove(); },
+            destroy() { gone = true; clearTimeout(swap); swap = null; box.remove(); },
             get element() { return box; },
         };
         return api;
