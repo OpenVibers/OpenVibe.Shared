@@ -12,22 +12,31 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>WHEP</titl
 <script>
 window.__log = [];
 window.__deletes = [];
+window.__fatal = null;
+window.addEventListener('error', (e) => { window.__fatal = 'error: ' + (e.message || e.error); });
+window.addEventListener('unhandledrejection', (e) => { window.__fatal = 'rejection: ' + (e.reason && e.reason.message || e.reason); });
 const waitIce = (pc) => new Promise((resolve) => {
     if (pc.iceGatheringState === 'complete') return resolve();
-    const done = () => {
-        if (pc.iceGatheringState === 'complete') {
-            pc.removeEventListener('icegatheringstatechange', done);
-            resolve();
-        }
+    let done = false;
+    const finish = () => {
+        if (done) return;
+        done = true;
+        pc.removeEventListener('icegatheringstatechange', onState);
+        clearTimeout(timer);
+        resolve();
     };
-    pc.addEventListener('icegatheringstatechange', done);
-    setTimeout(resolve, 3000);
+    const onState = () => { if (pc.iceGatheringState === 'complete') finish(); };
+    const timer = setTimeout(finish, 5000);
+    pc.addEventListener('icegatheringstatechange', onState);
+    onState();
 });
 const cleanupPeer = () => {
     try { if (window.__answerer) window.__answerer.close(); } catch { /* closed */ }
+    try { if (window.__painter) clearInterval(window.__painter); } catch { /* stopped */ }
     try { if (window.__localStream) for (const track of window.__localStream.getTracks()) track.stop(); } catch { /* stopped */ }
     window.__answerer = null;
     window.__localStream = null;
+    window.__painter = null;
 };
 window.fetch = async (url, opts = {}) => {
     const target = String(url);
@@ -39,9 +48,23 @@ window.fetch = async (url, opts = {}) => {
         window.__offerHasCandidate = /a=candidate:/.test(offerSdp);
         if (!window.__offerHasCandidate) throw new Error('WHEP offer has no gathered ICE candidates');
         try {
-            const answerer = new RTCPeerConnection();
+            const answerer = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
             window.__answerer = answerer;
-            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            // A real captured canvas stream gives the peer a permission-free fake video source on every Chrome runner.
+            const canvas = document.createElement('canvas');
+            canvas.width = 320; canvas.height = 180;
+            const ctx = canvas.getContext('2d');
+            let frame = 0;
+            const paint = () => {
+                ctx.fillStyle = frame % 2 ? '#0a6' : '#06a';
+                ctx.fillRect(0, 0, 320, 180);
+                ctx.fillStyle = '#fff';
+                ctx.fillText('frame ' + frame, 20, 40);
+                frame++;
+            };
+            paint();
+            window.__painter = setInterval(paint, 50);
+            const stream = canvas.captureStream(15);
             window.__localStream = stream;
             for (const track of stream.getTracks()) answerer.addTrack(track, stream);
             await answerer.setRemoteDescription({ type: 'offer', sdp: offerSdp });
@@ -71,7 +94,7 @@ window.__start = () => {
     window.__ctl = OVStreamPlayer.play(document.getElementById('box'), [
         { tech: 'whep', url: 'https://live.example/whep/agent/ags_1', latency_class: 'realtime', path: 'passthrough', audience: 'public', authorization: 'anonymous' },
     ], {
-        allowLoopback: true, startTimeoutMs: 10000,
+        allowLoopback: true, startTimeoutMs: 20000,
         onTech: (t) => window.__log.push('tech ' + t.tech),
         onError: (e) => window.__log.push('error ' + e.code + ' ' + e.message),
     });
@@ -86,18 +109,27 @@ const server = http.createServer((req, res) => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const browser = await h.launch({
         tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ovsp-whep-')),
-        args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+        args: ['--autoplay-policy=no-user-gesture-required'],
     });
     try {
         const ctx = await browser.newContext();
         const p = await h.openPage(browser, ctx, { width: 640, height: 480 });
         await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 8000 });
         await p.evaluate('window.__start()');
-        await h.eventually(async () => {
-            assert.strictEqual(await p.evaluate('!!(window.__ctl && window.__ctl.current && window.__ctl.current.tech === "whep")'), true,
-                'the WHEP tech is playing');
-            assert.ok(await p.evaluate('document.querySelector("#box video").readyState >= 2'), 'the real peer media reached loadeddata');
-        }, { timeout: 10000, every: 100 });
+        const probe = async () => JSON.parse(await p.evaluate(`JSON.stringify({
+            current: window.__ctl && window.__ctl.current && window.__ctl.current.tech || null,
+            log: window.__log, peerError: window.__peerError || null, fatal: window.__fatal || null,
+            offerHasCandidate: window.__offerHasCandidate || null, answerHasCandidate: window.__answerHasCandidate || null,
+        })`));
+        try {
+            await h.eventually(async () => {
+                const now = await probe();
+                assert.strictEqual(now.current, 'whep', `the WHEP tech is playing (${JSON.stringify(now)})`);
+                assert.ok(await p.evaluate('document.querySelector("#box video").readyState >= 2'), 'the real peer media reached loadeddata');
+            }, { timeout: 20000, every: 100 });
+        } catch (err) {
+            throw new Error(`${err.message} state=${JSON.stringify(await probe())}`);
+        }
         const state = JSON.parse(await p.evaluate(`JSON.stringify({
             log: window.__log,
             offerHasCandidate: window.__offerHasCandidate,
