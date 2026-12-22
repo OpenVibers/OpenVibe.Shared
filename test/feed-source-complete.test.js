@@ -5,6 +5,10 @@
 // legacy, continued, malformed and complete apart, and unavailable is a 503, never an empty list. One thing is one
 // type:id: a private twin withholds it whatever the order, and twins that disagree are malformed. The answer is
 // stateless (no session read, never Set-Cookie, also for HEAD) and its ETag covers coverage and the flag.
+// The wire is the contract the feed's reader keys on (review of 6698e670): a whole list carries total (Network #1600 believes
+// complete only with total equal to its items), any continuation (next, cursor, more: 'yes' …) or a disagreeing total
+// defeats the claim, continued and malformed answers say complete: false (the reader removes nothing by silence on it), and
+// a bare array is inert: the same keys as before, so the reader's rules for today's sites are unchanged.
 const assert = require('assert');
 const express = require('express');
 const { createFeedSource, FEED_PATH } = require('../feed-source');
@@ -39,9 +43,32 @@ const { createFeedSource, FEED_PATH } = require('../feed-source');
         return r;
     };
     const read = async (q) => { const r = await get(q); assert.strictEqual(r.status, 200, q); return r.json(); };
+    // The paired reader, as Network server/feed/site-feeds.js reads an answer: a whole list (#1600) and a list that says
+    // it is not whole (markedPartial, SRC-01: nothing is removed by silence on it).
+    const CONTINUED = ['next', 'next_cursor', 'cursor', 'more', 'has_more', 'partial', 'truncated'];
+    const readerWhole = (d) => d.complete === true && Number.isSafeInteger(d.total) && d.total === d.items.length && d.items.length < 50
+        && !CONTINUED.some((k) => d[k] !== undefined && d[k] !== null && d[k] !== false) && !(Array.isArray(d.restored) && d.restored.length);
+    const readerPartial = (d) => d.partial === true || d.complete === false || d.truncated === true
+        || !!(d.sources && typeof d.sources === 'object' && Object.values(d.sources).some((v) => v !== 'ok'));
+    const LEGACY_KEYS = ['site', 'site_name', 'items', 'coverage', 'generated_at'];
     const notWhole = (d, coverage, why) => {
         assert.strictEqual(d.coverage, coverage, why);
-        assert.ok(!('complete' in d), `${why}: no complete flag`);
+        assert.ok(!readerWhole(d), `${why}: the reader never takes it as whole`);
+        if (coverage === 'legacy' || answerIsArray()) {
+            // Inert: a bare array answers what it always did, so neither reader changes what it does for it.
+            assert.deepStrictEqual(Object.keys(d), LEGACY_KEYS, `${why}: a bare array keeps today's answer`);
+        } else {
+            assert.strictEqual(d.complete, false, `${why}: says it is not whole`);
+            assert.ok(readerPartial(d), `${why}: the reader removes nothing by silence`);
+            assert.ok(!('total' in d), `${why}: no total`);
+        }
+    };
+    const answerIsArray = () => Array.isArray(answer);
+    const whole = (d, n, why) => {
+        assert.deepStrictEqual([d.coverage, d.complete, d.total, d.items.length], ['complete', true, n, n], why);
+        assert.deepStrictEqual(Object.keys(d), ['site', 'site_name', 'items', 'coverage', 'complete', 'total', 'generated_at'], `${why}: nothing beside the claim`);
+        assert.ok(readerWhole(d), `${why}: the reader believes it`);
+        assert.ok(!readerPartial(d), why);
     };
     try {
         // Legacy: a bare array says nothing about what is missing, however short (a filtered query is short too).
@@ -62,6 +89,16 @@ const { createFeedSource, FEED_PATH } = require('../feed-source');
         notWhole(await read('?limit=5'), 'continued', 'more: true beats complete');
         answer = { items: [row('a')], complete: 'yes' };
         notWhole(await read('?limit=5'), 'continued', 'only complete: true is a claim');
+        // Any continuation beside the claim, affirmative or invalid, defeats it; so does a total other than the rows given.
+        for (const goesOn of [{ more: 'yes' }, { more: 1 }, { more: 0 }, { more: 'false' }, { has_more: true }, { next: '/api/v1/feed/public?page=2' },
+            { next_cursor: 'c2' }, { cursor: '' }, { partial: true }, { truncated: true }, { total: 5 }, { total: 0 }, { total: '1' }, { total: 1.5 }]) {
+            answer = { items: [row('a')], complete: true, ...goesOn };
+            notWhole(await read('?limit=5'), 'continued', `complete with ${JSON.stringify(goesOn)}`);
+        }
+        for (const ends of [{ more: false }, { more: null }, { next: null }, { has_more: false }, { total: 1 }, { total: null }]) {
+            answer = { items: [row('a')], complete: true, ...ends };
+            whole(await read('?limit=5'), 1, `complete with ${JSON.stringify(ends)}`);
+        }
         answer = { items: [row('a'), row('b')], complete: true };
         notWhole(await read('?limit=2'), 'continued', 'a claimed list cut at the limit proves nothing');
         answer = { items: [row('a'), row('b'), row('c')], complete: true };
@@ -71,11 +108,11 @@ const { createFeedSource, FEED_PATH } = require('../feed-source');
 
         // Complete: the site's claim, fewer rows than the limit, every row read whole. Truly empty is only this.
         answer = { items: [row('a'), row('b')], complete: true };
-        d = await read('?limit=3');
-        assert.deepStrictEqual([d.coverage, d.complete, d.items.length], ['complete', true, 2]);
+        whole(await read('?limit=3'), 2, 'a whole list carries its total');
         answer = { items: [], complete: true };
         d = await read('');
-        assert.deepStrictEqual([d.coverage, d.complete, d.items], ['complete', true, []], 'truly empty');
+        whole(d, 0, 'truly empty carries total 0');
+        assert.deepStrictEqual(d.items, []);
 
         // Malformed: a dropped row may be a real public thing, so a claim does not make the list whole.
         answer = { items: [row('a'), { id: 'b', type: 'tool', title: 'No address', at }], complete: true };
@@ -89,7 +126,9 @@ const { createFeedSource, FEED_PATH } = require('../feed-source');
             notWhole(await read('?limit=5'), 'malformed', `malformed ${JSON.stringify(bad)}`);
         }
         answer = [row('a'), null];
-        notWhole(await read('?limit=5'), 'malformed', 'a legacy list with a malformed row says so');
+        notWhole(await read('?limit=5'), 'malformed', 'a legacy list with a malformed row says so, on today\'s wire');
+        answer = [row('a'), row('a', { title: 'Renamed' })];
+        notWhole(await read('?limit=5'), 'malformed', 'legacy twins that disagree, on today\'s wire');
 
         // Unavailable: a failing list() or one that gives no list is a 503, never an empty list that looks real.
         for (const gone of [new Error('db down'), 'not a list', null, { items: 'x' }, { complete: true }]) {
@@ -104,7 +143,7 @@ const { createFeedSource, FEED_PATH } = require('../feed-source');
         answer = { items: [row('a'), row('p'), row('p', { visibility: 'private' })], complete: true };
         d = await read('?limit=5');
         assert.deepStrictEqual(d.items.map((x) => x.id), ['a'], 'a public copy of a private thing is withheld');
-        assert.strictEqual(d.complete, true, 'a withheld private thing does not stop a whole list');
+        whole(d, 1, 'a withheld private thing does not stop a whole list; total counts what is served');
         answer = [row('p', { visibility: 'private' }), row('p'), row('a')];
         assert.deepStrictEqual((await read('?limit=5')).items.map((x) => x.id), ['a'], 'private first, public twin after');
         answer = [row('p', { at: '2026-12-21T11:00:00.000Z' }), row('a'), row('p', { visibility: 'private' })];
@@ -112,7 +151,8 @@ const { createFeedSource, FEED_PATH } = require('../feed-source');
         // Twins that agree are one thing; twins that disagree make the list contradict itself.
         answer = { items: [row('a'), row('a')], complete: true };
         d = await read('?limit=5');
-        assert.deepStrictEqual([d.items.map((x) => x.id), d.coverage], [['a'], 'complete'], 'identical twins are one thing');
+        assert.deepStrictEqual(d.items.map((x) => x.id), ['a'], 'identical twins are one thing');
+        whole(d, 1, 'identical twins count once in total');
         answer = { items: [row('a'), row('a', { title: 'Renamed' })], complete: true };
         d = await read('?limit=5');
         assert.deepStrictEqual(d.items.map((x) => x.title), ['Tool a'], 'the first copy is served');
@@ -135,6 +175,31 @@ const { createFeedSource, FEED_PATH } = require('../feed-source');
         assert.strictEqual(r.status, 200);
         assert.strictEqual(r.headers.get('etag'), tagWith);
         assert.strictEqual(await r.text(), '');
+
+        // 200 → 304: a validator stands for one answer, coverage and total included. The same items with other coverage,
+        // or an outage, never answer 304 for the whole list the reader last took.
+        assert.strictEqual((await get('?limit=5', { method: 'HEAD', headers: { 'If-None-Match': tagWith } })).status, 304, 'HEAD revalidates too');
+        r = await get('?limit=5', { headers: { 'If-None-Match': `W/${tagWith}` } });
+        assert.strictEqual(r.status, 304);
+        assert.strictEqual(await r.text(), '', 'a 304 carries no body');
+        assert.strictEqual(r.headers.get('etag'), tagWith);
+        for (const [other, coverage] of [[{ items: [row('a')], complete: true, more: 'yes' }, 'continued'], [{ items: [row('a')] }, 'continued'],
+            [{ items: [row('a'), null], complete: true }, 'malformed'], [[row('a')], 'legacy']]) {
+            answer = other;
+            r = await get('?limit=5', { headers: { 'If-None-Match': tagWith } });
+            assert.strictEqual(r.status, 200, `the whole list's tag does not stand for ${coverage}`);
+            d = await r.json();
+            assert.deepStrictEqual(d.items.map((x) => x.id), ['a']);
+            notWhole(d, coverage, `after a 304, ${JSON.stringify(other)}`);
+        }
+        answer = { items: [row('a'), row('b')], complete: true };
+        r = await get('?limit=5', { headers: { 'If-None-Match': tagWith } });
+        assert.strictEqual(r.status, 200, 'a new total is a new answer');
+        whole(await r.json(), 2, 'the new whole list');
+        answer = new Error('db down');
+        r = await get('?limit=5', { headers: { 'If-None-Match': tagWith } });
+        assert.strictEqual(r.status, 503, 'an outage never answers 304 for the last whole list');
+        assert.strictEqual(r.headers.get('cache-control'), 'no-store');
 
         assert.strictEqual(sessionRead, false, 'the handler never reads a session or cookies');
     } finally { server.close(); }

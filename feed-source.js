@@ -13,20 +13,27 @@
  *       list: async ({ limit }) => [{ id: 'tool_pdf', type: 'tool', kind: 'update', title: 'PDF to text', … }],
  *   }));
  *
- *   GET /api/v1/feed/public?limit=1..100 → { site, site_name, items, coverage, complete?, generated_at }
+ *   GET /api/v1/feed/public?limit=1..100 → { site, site_name, items, coverage, complete?, total?, generated_at }
  *     items: { id, type, kind, title, text?, url, picture?, actor?: { subject?, name }, at, counts? } — only what list()
  *     marks public (or leaves unmarked); a thing with no https address on the site's origin, no title or no time is
  *     left out, so one bad row never breaks the list. Public, CORS *, cached 60 s, an ETag (304 on If-None-Match).
- *     list() gives a bare array (legacy), or { items, complete?, more? }. A short list never proves it is whole (a site's
- *     query may filter), so coverage says what the answer can prove:
- *       legacy     a bare array: says nothing about what is missing
- *       continued  { items } without complete: true, with more: true, or cut at the limit (as many rows as asked for)
+ *     list() gives a bare array (legacy), or { items, complete?, total?, more? }. A short list never proves it is whole
+ *     (a site's query may filter), so coverage says what the answer can prove, and the wire says it the way the reader
+ *     of the one feed (Network server/feed/site-feeds.js) reads it:
+ *       legacy     a bare array: no complete field at all, the answer every site sends today (inert: the reader's
+ *                  rules for it are the ones it has always had; a malformed bare array is coverage malformed, same wire)
+ *       continued  { items } without complete: true; with a continuation (next, next_cursor, cursor, more, has_more,
+ *                  partial, truncated) set to anything but false or null, even an invalid one; with a total that is not
+ *                  the number of rows given; or cut at the limit → complete: false (the reader removes nothing by silence)
  *       malformed  a row was dropped as unreadable, or two twins (one type:id) disagree: it may hide a public thing
- *       complete   the site said complete: true, gave fewer rows than the limit, and every row was read whole; an
- *                  empty list is truly empty only so. Only then does the answer carry complete: true.
+ *                  → complete: false
+ *       complete   the site said complete: true with no continuation, gave fewer rows than the limit, and every row was
+ *                  read whole → complete: true and total, the number of items served (the reader believes a whole list
+ *                  only with total equal to its items); an empty list is truly empty only so.
  *     A failing list(), or one that gives no list, answers 503 feed.unavailable (no-store), never an empty list.
  *     Twins: one thing is one type:id. A private twin withholds the thing whatever the order; else the first copy is
- *     served. Network may remove what a list no longer holds only on complete. The ETag covers coverage and the flag.
+ *     served. Network may remove what a list no longer holds only on complete. The ETag covers coverage, complete and
+ *     total, so a 304 never stands for an answer with other coverage.
  *     Stateless: GET and HEAD read no session or cookie and never answer Set-Cookie, even behind session middleware.
  *
  *   normaliseItem(x, { origin }) → the item as served, or null       (what Network expects, for a site's own tests)
@@ -39,6 +46,9 @@ const KINDS = Object.freeze(['post', 'pic', 'clip', 'video', 'live', 'meme', 'de
 const ID = /^[A-Za-z0-9._:~-]{1,160}$/;
 const TYPE = /^[a-z][a-z0-9_-]{0,39}$/;
 const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+// The words that say a list goes on, the same the feed's reader reads: any of them set to anything but false or null (an
+// invalid value too) is a continuation, whatever complete says.
+const CONTINUED = Object.freeze(['next', 'next_cursor', 'cursor', 'more', 'has_more', 'partial', 'truncated']);
 
 const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 function httpsOn(v, origin) {
@@ -131,7 +141,11 @@ function createFeedSource({ site, siteName = '', origin = '', list, now = () => 
             if (log && log.warn) log.warn(`[feed-source] ${site}: list() gave no list`);
             return unavailable(res);
         }
-        const claimed = !legacy && answer.complete === true && answer.more !== true;
+        // The site's claim: complete: true, no continuation of any kind, and a total (when it states one) that is the
+        // number of rows it gave. A claim beside a next page, a cursor, more: 'yes' or a larger total is no claim.
+        const goesOn = !legacy && CONTINUED.some((k) => answer[k] !== undefined && answer[k] !== null && answer[k] !== false);
+        const totalAgrees = legacy || answer.total === undefined || answer.total === null || (Number.isSafeInteger(answer.total) && answer.total === rows.length);
+        const claimed = !legacy && answer.complete === true && !goesOn && totalAgrees;
         // Twins share one identity (type:id). A private twin withholds the thing (privacy wins whatever the order); the
         // first public copy is the one served; twins that disagree make the list contradict itself.
         const privateIds = new Set();
@@ -158,7 +172,11 @@ function createFeedSource({ site, siteName = '', origin = '', list, now = () => 
         else if (legacy) coverage = 'legacy';
         else if (claimed && rows.length < limit) coverage = 'complete';
         else coverage = 'continued';
-        const body = JSON.stringify({ site, site_name: clean(siteName, 40) || site, items, coverage, ...(coverage === 'complete' ? { complete: true } : {}) });
+        // On the wire: complete gives complete: true and total (the reader believes a whole list only with a total equal
+        // to its items); continued or malformed coverage of a list that used the object shape gives complete: false, which
+        // the reader takes as removing nothing by silence; a bare array keeps today's answer, with no complete field.
+        const flags = coverage === 'complete' ? { complete: true, total: items.length } : (legacy ? {} : { complete: false });
+        const body = JSON.stringify({ site, site_name: clean(siteName, 40) || site, items, coverage, ...flags });
         const tag = `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 27)}"`;
         res.set({ 'Cache-Control': 'public, max-age=60', ETag: tag });
         const inm = String((req.get && req.get('if-none-match')) || '').replace(/^W\//, '');
