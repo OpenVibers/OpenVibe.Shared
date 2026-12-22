@@ -1,6 +1,6 @@
 {
   "name": "openvibe-shared",
-  "version": "4.478.0",
+  "version": "4.487.0",
   "description": "Shared navbar, footer, themes, icons, legal pages, SEO, auth and analytics for every OpenVibe site",
   "main": "index.js",
   "bin": {
@@ -98,6 +98,7 @@
     "./notifications": "./notifications.js",
     "./openvibe-sw": "./openvibe-sw.js",
     "./ov-icons": "./ov-icons.js",
+    "./ov-app-row": "./ov-app-row.js",
     "./ov-home": "./ov-home.js",
     "./ov-glyphs": "./ov-glyphs.js",
     "./ov-webmcp": "./ov-webmcp.js",
@@ -196,6 +197,8 @@
     "./ov-window": "./ov-window.js",
     "./agent-sheet": "./agent-sheet.js",
     "./ov-float": "./ov-float.js",
+    "./ov-float-ui": "./ov-float-ui.js",
+    "./ov-float-ui.css": "./ov-float-ui.css",
     "./ov-combo": "./ov-combo.js",
     "./ov-searchbox": "./ov-searchbox.js",
     "./ov-composer": "./ov-composer.js",
@@ -277,7 +280,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "express": "^4.22.3",
-    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.483.0.tar.gz",
+    "openvibe-contracts": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.contracts/archive/v0.484.0.tar.gz",
     "openvibe-sdk": "https://git.openvibe.codes/api/v1/repos/openvibers/openvibe.sdk/archive/v0.226.0.tar.gz"
   },
   "pinBump": {
