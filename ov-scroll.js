@@ -22,7 +22,7 @@
    smooth paging into jumps. Never throws: an element it cannot handle stays a plain scroller. */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-scroll.css': '9c92625dad60' };
+    const CSS_REV = { 'ov-scroll.css': 'd0d268152de4' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -42,9 +42,11 @@
     if (!doc) return;
     const STRIP_SELECTOR = '[data-ov-scroll~="strip"], .ov-scroll-x, .ov-rail, .ovk-tabs';
     const handles = new WeakMap();
+    const detached = new WeakSet();
     const motionOff = () => doc.documentElement.getAttribute('data-ov-motion') === 'off';
     const coarse = () => !!(root.matchMedia && root.matchMedia('(hover: none), (pointer: coarse)').matches);
     const raf = root.requestAnimationFrame ? root.requestAnimationFrame.bind(root) : (fn) => setTimeout(fn, 16);
+    const caf = root.cancelAnimationFrame ? root.cancelAnimationFrame.bind(root) : (id) => clearTimeout(id);
 
     function styles() { cssLink('ov-scroll-css', 'ov-scroll.css', CSS_REV['ov-scroll.css'], doc); }
     const ICON = {
@@ -110,12 +112,13 @@
             endBtn = doc.createElement('button');
             endBtn.type = 'button'; endBtn.className = 'ovs-end';
             endBtn.innerHTML = `${ICON.end}<span>Jump to the end</span>`;
-            endBtn.addEventListener('click', () => { el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' }); if (!el.hasAttribute('tabindex')) { el.setAttribute('tabindex', '-1'); el._ovsAddedTabindex = true; } try { el.focus({ preventScroll: true }); } catch { /* */ } });
+            endBtn.addEventListener('click', () => { el.scrollTo({ top: el.scrollHeight, behavior: motionOff() ? 'auto' : 'smooth' }); if (!el.hasAttribute('tabindex')) { el.setAttribute('tabindex', '-1'); el._ovsAddedTabindex = '-1'; } try { el.focus({ preventScroll: true }); } catch { /* */ } });
             el.appendChild(endBtn);
         }
         let idle = 0, thumbH = 0, wasStart = null, wasEnd = null;
-        let rafId = 0;
+        let rafId = 0, stopped = false;
         const place = () => {
+            if (stopped) return;
             const h = el.clientHeight, sh = el.scrollHeight, max = sh - h;
             el.classList.toggle('ovs-fits', max <= 2);
             track.style.height = `${Math.max(0, h - 4)}px`;
@@ -160,29 +163,34 @@
         let mo = null;
         if (typeof MutationObserver === 'function') {
             mo = new MutationObserver(() => {
-                if (rail && rail.parentNode !== el) el.insertBefore(rail, el.firstChild);
-                // Keep Jump at the very end after appends so it cannot scroll out of view.
-                if (endBtn && endBtn.parentNode === el && el.lastChild !== endBtn) el.appendChild(endBtn);
-                else if (endBtn && endBtn.parentNode !== el) el.appendChild(endBtn);
-                if (rafId) cancelAnimationFrame(rafId);
-                rafId = (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : ((fn) => setTimeout(fn, 0)))((() => { rafId = 0; try { place(); } catch { /* */ } }));
+                if (stopped) return;
+                if (rail && rail !== el.firstChild) el.insertBefore(rail, el.firstChild);
+                // Keep Jump last after appends so it cannot scroll out of view, and keep focus on it when moved.
+                if (endBtn && endBtn !== el.lastChild) {
+                    const hadFocus = doc.activeElement === endBtn || (doc.activeElement && endBtn.contains(doc.activeElement));
+                    el.appendChild(endBtn);
+                    if (hadFocus && doc.activeElement !== endBtn) { try { endBtn.focus({ preventScroll: true }); } catch { /* */ } }
+                }
+                if (rafId) caf(rafId);
+                rafId = raf(() => { rafId = 0; if (!stopped) { try { place(); } catch { /* */ } } });
             });
             mo.observe(el, { childList: true });
         }
-        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { cancelAnimationFrame(rafId); } catch { /* */ } rafId = 0; } if (mo) mo.disconnect(); } };
+        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { stopped = true; el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
     }
 
     function attach(el, options) {
         if (!el || el.nodeType !== 1) return null;
         if (handles.has(el)) return handles.get(el);
+        detached.delete(el);
         const said = String(el.getAttribute('data-ov-scroll') || '');
         const opts = Object.assign({ mode: /overlay/.test(said) ? 'overlay' : 'strip', end: /\bend\b/.test(said) }, options || {});
         try {
             styles();
             el.classList.add('ovs-host');
             const part = opts.mode === 'overlay' ? overlay(el, opts) : strip(el);
-            let queued = 0;
-            const update = () => { if (queued) return; queued = raf(() => { queued = 0; part.update(); }); };
+            let queued = 0, live = true;
+            const update = () => { if (!live || queued) return; queued = raf(() => { queued = 0; if (live) part.update(); }); };
             el.addEventListener('scroll', update, { passive: true });
             let ro = null;
             if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(update); ro.observe(el); }
@@ -192,14 +200,20 @@
             const handle = {
                 el, mode: opts.mode, update,
                 detach() {
+                    live = false;
+                    if (queued) { try { caf(queued); } catch { /* */ } queued = 0; }
                     el.removeEventListener('scroll', update);
                     if (ro) ro.disconnect();
                     if (mo) mo.disconnect();
                     if (typeof part.stop === 'function') part.stop();
                     part.parts.forEach((p) => p && p.remove());
-                    if (el._ovsAddedTabindex) { el.removeAttribute('tabindex'); delete el._ovsAddedTabindex; }
+                    if (el._ovsAddedTabindex !== undefined) {
+                        if (el.getAttribute('tabindex') === el._ovsAddedTabindex) el.removeAttribute('tabindex');
+                        delete el._ovsAddedTabindex;
+                    }
                     el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-thin', 'ovs-hidden', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
                     handles.delete(el);
+                    detached.add(el);
                 },
             };
             handles.set(el, handle);
@@ -213,7 +227,7 @@
         if (!r.querySelectorAll) return 0;
         let n = 0;
         r.querySelectorAll(o && o.strips ? `[data-ov-scroll], ${STRIP_SELECTOR}` : '[data-ov-scroll]').forEach((el) => {
-            if (el.getAttribute('data-ov-scroll') === 'off' || handles.has(el)) return;
+            if (el.getAttribute('data-ov-scroll') === 'off' || handles.has(el) || detached.has(el)) return;
             if (attach(el)) n++;
         });
         return n;
