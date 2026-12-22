@@ -175,6 +175,7 @@
     "./theme-sync": "./theme-sync.js",
     "./tooltip": "./tooltip.js",
     "./player": "./player.js",
+    "./credentials": "./credentials.js",
     "./vibes-pay": "./vibes-pay.js",
     "./trace": "./trace.js",
     "./csp": "./csp.js",
