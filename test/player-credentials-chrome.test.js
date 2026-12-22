@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const h = require('../browser-harness');
+const { BUILTIN_THEMES } = require('../builtin-themes');
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('player-credentials-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
@@ -29,9 +30,9 @@ const tampered = Buffer.from(signed);
 tampered[tampered.length - 50] ^= 0xFF;
 const posters = { signed, unsigned: stripJumbf(signed), tampered };
 
-const PAGE = (poster, posterAttrs = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Player</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+const PAGE = (poster, posterAttrs = '', { src = '/missing.mp4', preload = 'none', html = '' } = {}) => `<!doctype html><html lang="en" ${html}><head><meta charset="utf-8"><title>Player</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <link rel="stylesheet" href="/player.css"></head><body style="margin:0;background:#0b0f19;color:#fff">
-<video data-ov-player controls preload="none" playsinline poster="${poster}" ${posterAttrs} src="/missing.mp4" style="width:100%;aspect-ratio:16/9"></video>
+<video data-ov-player controls preload="${preload}" playsinline poster="${poster}" ${posterAttrs} src="${src}" style="width:100%;aspect-ratio:16/9"></video>
 <script src="/player.js"></script></body></html>`;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
@@ -183,6 +184,86 @@ async function testWatchPoster(browser, { name, width = 390, mode = 'watch', rac
     }
 }
 
+// A real sound file: one second of 8 kHz mono PCM, so the browser reads metadata with no picture track.
+function silentWav(seconds = 1, rate = 8000) {
+    const size = rate * seconds * 2;
+    const b = Buffer.alloc(44 + size);
+    b.write('RIFF', 0); b.writeUInt32LE(36 + size, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16);
+    b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28);
+    b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(size, 40);
+    return b;
+}
+const MEDIA = {
+    audio: { path: '/recording.wav', type: 'audio/wav', body: silentWav() },
+    picture: { path: '/recording.webm', type: 'video/webm', body: fs.readFileSync(path.join(__dirname, 'fixtures', 'ov-sync-clock.webm')) },
+};
+const THEMES = Object.fromEntries(BUILTIN_THEMES.filter(({ slug }) => ['paper', 'vibe'].includes(slug)).map((t) => [t.slug,
+    `data-theme="${t.slug}" data-theme-mode="${t.mode}" style="color-scheme:${t.mode};${Object.entries(t.variables).map(([k, v]) => `${k}:${v}`).join(';')}"`]));
+const LAYOUT = `(() => { const r = document.querySelector('.ov-player'); const v = r.querySelector('video');
+    const box = (e) => { if (!e || e.hidden) return null; const b = e.getBoundingClientRect(); return b.width && b.height ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
+    const chip = r.querySelector('.ov-player-cred'), tag = r.querySelector('.ov-player-audio-tag'), big = r.querySelector('.ov-player-big');
+    const p = big.getBoundingClientRect(), hit = document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2);
+    return { audio: r.classList.contains('is-audio'), meta: [v.readyState, v.videoWidth, v.videoHeight], poster: r.classList.contains('has-poster'),
+        player: box(r), chip: box(chip), tag: box(tag), big: box(big), words: chip.textContent, tagWords: tag ? tag.textContent : '',
+        chipClipped: chip.scrollWidth > chip.clientWidth || chip.scrollHeight > chip.clientHeight, tagClipped: !!tag && tag.scrollWidth > tag.clientWidth,
+        tagLines: tag ? Math.round(tag.getBoundingClientRect().height / parseFloat(getComputedStyle(tag).lineHeight)) : 0,
+        playShown: getComputedStyle(big).opacity === '1', playHit: !!hit && big.contains(hit) }; })()`;
+const overlaps = (a, b) => !!(a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b);
+const inside = (a, outer) => !!(a && outer && a.l >= outer.l && a.r <= outer.r && a.t >= outer.t && a.b <= outer.b);
+
+// Video's recording, clip and upload players with a signed poster: the status, "Audio only" and Play stay apart.
+async function testLabels(browser, { width, theme, media, kind }) {
+    const context = await browser.newContext();
+    const page = await h.openPage(browser, context, { width, height: 800 });
+    const origin = 'https://openvibe.video';
+    const name = kind === 'clip' ? 'clip-21-123456-af9f10' : 'vod-21-123456';
+    const original = `https://openvibe.media/t/${name}.jpg`;
+    const poster = kind === 'upload' ? '/poster.jpg' : `${original}?w=1280&amp;fmt=webp`;
+    const attrs = `data-ovv-video data-ovv-hls="/playlist.m3u8" data-ov-thumb="${original}?w=32&amp;fmt=webp"`;
+    const file = MEDIA[media];
+    const where = `${kind} ${media} ${theme} ${width}px`;
+    let interceptError;
+    try {
+        page.on('Fetch.requestPaused', ({ requestId, request }) => {
+            const url = new URL(request.url);
+            const reply = (body, contentType, responseCode = 200) => page.send('Fetch.fulfillRequest', { requestId, responseCode,
+                body: Buffer.from(body).toString('base64'),
+                responseHeaders: [{ name: 'Content-Type', value: contentType }, { name: 'Access-Control-Allow-Origin', value: '*' }],
+            }).catch((err) => { interceptError = err; });
+            if (url.href === original || (url.origin === origin && url.pathname === '/poster.jpg')) void reply(signed, 'image/jpeg');
+            else if (url.origin === 'https://openvibe.media' && url.pathname === `/t/${name}.jpg`) void reply(posters.unsigned, 'image/jpeg');
+            else if (url.origin === origin && url.pathname === '/') void reply(PAGE(poster, attrs, { src: file.path, preload: 'metadata', html: THEMES[theme] }), 'text/html');
+            else if (url.origin === origin && url.pathname === file.path) void reply(file.body, file.type);
+            else if (url.origin === origin && /^\/(player|credentials)\.(js|css)$/.test(url.pathname)) {
+                void reply(fs.readFileSync(path.join(ROOT, url.pathname.slice(1))), url.pathname.endsWith('.js') ? 'application/javascript' : 'text/css');
+            } else void reply('', 'text/plain', 404);
+        });
+        await page.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] });
+        await page.goto(`${origin}/`, { maxMs: 2500 });
+        const x = await h.eventually(async () => {
+            assert.ifError(interceptError);
+            const state = await page.evaluate(LAYOUT);
+            assert.ok(state.poster && state.chip && state.meta[0] >= 1, `${where}: signed poster status and metadata (${JSON.stringify(state)})`);
+            assert.strictEqual(state.audio, media === 'audio', `${where}: the metadata decides the audio cover (${JSON.stringify(state.meta)})`);
+            return state;
+        }, { timeout: 8000 });
+        assert.strictEqual(x.words, kind === 'upload' ? 'Hashes match · signature unchecked' : 'Original poster hashes match · signature unchecked', where);
+        assert.ok(inside(x.chip, x.player) && !x.chipClipped, `${where}: the status is whole and inside the player (${JSON.stringify(x)})`);
+        assert.ok(x.playShown && x.playHit && !overlaps(x.chip, x.big), `${where}: Play is clear (${JSON.stringify(x)})`);
+        if (media === 'audio') {
+            assert.strictEqual(x.tagWords, 'Audio only');
+            assert.ok(inside(x.tag, x.player) && !x.tagClipped && x.tagLines === 1, `${where}: "Audio only" is whole (${JSON.stringify(x)})`);
+            assert.ok(!overlaps(x.chip, x.tag) && x.chip.r + 8 <= x.tag.l, `${where}: the status leaves "Audio only" uncovered (chip ${JSON.stringify(x.chip)}, tag ${JSON.stringify(x.tag)})`);
+            assert.ok(!overlaps(x.tag, x.big), `${where}: "Audio only" stays off Play`);
+        } else {
+            assert.ok(!x.tag && x.meta[1] > 0, `${where}: a picture track shows no audio cover`);
+        }
+    } finally {
+        await page.close();
+        await context.dispose();
+    }
+}
+
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-player-cred-'));
@@ -270,7 +351,11 @@ async function testWatchPoster(browser, { name, width = 390, mode = 'watch', rac
             { name: 'vod-14-123456', mode: 'wrong-site' },
             { name: 'stream-live-123456', mode: 'watch-disallowed' },
         ]) await testWatchPoster(browser, test);
-        console.log('player-credentials: scoped Media originals, stale results, playback, invalid and unsigned fixtures, size cap and timeout');
+        for (const width of [390, 1280]) for (const theme of ['paper', 'vibe']) {
+            for (const kind of ['vod', 'clip', 'upload']) await testLabels(browser, { width, theme, media: 'audio', kind });
+            for (const kind of ['vod', 'upload']) await testLabels(browser, { width, theme, media: 'picture', kind });
+        }
+        console.log('player-credentials: scoped Media originals, stale results, playback, invalid and unsigned fixtures, size cap and timeout, labels beside Audio only and Play');
     } finally {
         await browser.close().catch(() => {});
         server.close();
