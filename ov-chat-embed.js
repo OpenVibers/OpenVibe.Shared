@@ -23,11 +23,12 @@
    What it does, the same way everywhere: the frame with no box of its own; the mark while it opens; the token to Chat's
    origin only and only to that frame (Chat keeps it as a Partitioned cookie) when each Chat page says hello, renewed every
    half hour; this page's look (its theme's colours, light or dark, blend, shell) before the token and again when the
-   theme changes; the frame shown once Chat's own page (not its sign-in step) is up; onFallback after 12 s of silence or
-   when the browser kept no sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js.
+   theme changes; the frame shown once Chat's own page (not its sign-in step) is up; onFallback when no room is shown
+   within 12 s (the sign-in step's hello does not stop that clock; open(path) starts it again) or when the browser kept no
+   sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js.
    Focus (12-21, plan W3-CHAT-03: "return to the originating trigger on Escape … do not strand focus behind player or
    iframe"): while the frame is not shown it is inert, so Tab and a screen reader never enter an invisible page; focus()
-   before it shows waits on the "Opening chat" words and enters the chat once it is up, unless the person moved on;
+   before it shows waits on the "Opening chat" words and enters the chat once it is up only if the words still hold focus;
    Chat's { type: 'ov-chat-escape' }, Escape on the words, and destroy() or the fallback while focus is in the chat all
    put focus back on the opener (when it is still in the page). */
 (function (root) {
@@ -91,7 +92,7 @@
         wait.append(mark, words);
         wrap.append(frame, wait);
         box.appendChild(wrap);
-        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0, want: false };
+        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0, want: false, gone: false };
         const inside = () => { const a = doc.activeElement; return !!a && (a === frame || wrap.contains(a)); };
         const restore = () => {
             if (!opener || !opener.isConnected || opener.disabled || typeof opener.focus !== 'function') return false;
@@ -117,14 +118,18 @@
         const onMessage = (e) => {
             if (st.failed || e.origin !== origin || e.source !== frame.contentWindow || !e.data || typeof e.data !== 'object') return;
             if (e.data.type === 'ov-chat-hello') {
-                clearTimeout(st.timer);
                 sendLook(e.source);
                 sendToken(e.source);
+                // 12-22 review: the bootstrap's hello (/embed/…, the sign-in step) is not the chat; the deadline keeps
+                // running until a room is shown, else a sign-in that never finishes leaves "Opening chat" for good.
                 if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && !wrap.classList.contains('is-ready')) {
+                    clearTimeout(st.timer);
+                    // Asked for focus while it opened and the words still hold it: into the chat. Focus anywhere else
+                    // (a click outside leaves it on the page's body) is the person's, and Chat does not take it.
+                    const hand = st.want && doc.activeElement === wait;
                     wrap.classList.add('is-ready');
                     hide(false);
-                    // Asked for focus while it opened, and still waiting on the words (not moved on): into the chat.
-                    if (st.want && (doc.activeElement === wait || doc.activeElement === doc.body)) frame.focus();
+                    if (hand) frame.focus();
                     st.want = false;
                     if (typeof o.onReady === 'function') { try { o.onReady(); } catch { /* */ } }
                 }
@@ -137,7 +142,8 @@
             }
         };
         root.addEventListener('message', onMessage);
-        st.timer = setTimeout(() => fallback('no answer'), o.timeoutMs);
+        const arm = () => { clearTimeout(st.timer); st.timer = setTimeout(() => fallback('no answer'), o.timeoutMs); };
+        arm();
         st.refresh = setInterval(() => sendToken(), 30 * 60 * 1000);
         // Another theme picked here: the frame takes it too.
         if (typeof MutationObserver === 'function') {
@@ -147,8 +153,10 @@
         const api = {
             frame, wrap,
             open(path) {
+                if (st.gone) return;
                 const had = inside();
                 wrap.classList.remove('is-ready'); hide(true); frame.src = src(path);
+                arm();   // the replacement gets its own deadline, as the first page did
                 if (had) api.focus();
             },
             /** Focus into the chat: now when it is shown, else on the words while it opens and into it once it is up. */
@@ -164,7 +172,7 @@
             sendLook: () => sendLook(),
             destroy() {
                 const had = inside();
-                st.want = false;
+                st.want = false; st.gone = true;
                 clearTimeout(st.timer); clearInterval(st.refresh); clearTimeout(st.soon);
                 if (st.mo) st.mo.disconnect();
                 root.removeEventListener('message', onMessage);

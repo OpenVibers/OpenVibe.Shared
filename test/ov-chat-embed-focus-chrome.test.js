@@ -6,7 +6,10 @@ const serveCss = require('./helpers/serve-css');
 //   - focus() before it shows waits on the "Opening chat" words, then enters the chat when it is up;
 //   - Escape in Chat (ov-chat-escape) puts focus back on the opener and calls onEscape; the same message from
 //     another window does nothing;
-//   - destroy() with focus in the chat, and the fallback of a silent frame, give focus back to the opener.
+//   - destroy() with focus in the chat, and the fallback of a silent frame, give focus back to the opener;
+//   - (12-22 review) a sign-in step that says hello and never opens a room still gives way at the deadline, on the first
+//     page and on a page open(path) put in its place, and focus goes back to the opener;
+//   - (12-22 review) a click outside while it opens keeps focus outside: the chat takes focus only from the words.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -20,16 +23,20 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-ch
 let hostPort = 0;
 let chatPort = 0;
 // The stand-in Chat: /embed/app says hello late (the sign-in step), then opens the path; its page says hello, has a text
-// field, and tells the host when Escape is pressed in it.
+// field, and tells the host when Escape is pressed in it. For path=/quick the sign-in step says hello at once; for
+// path=/stuck it says hello at once and never gets further (a sign-in that does not finish).
 const chat = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const host = `http://127.0.0.1:${hostPort}`;
     res.writeHead(200, { 'content-type': 'text/html' });
     if (u.pathname === '/embed/app') {
+        const want = u.searchParams.get('path') || '/';
+        const stuck = want === '/stuck';
+        const late = stuck || want === '/quick' ? 0 : 900;
         return res.end(`<!doctype html><script>
-window.addEventListener('message', (e) => { if (e.data && e.data.type === 'ov-chat-token') location.replace('/'); });
-setTimeout(() => parent.postMessage({ type: 'ov-chat-hello', path: '/embed/app' }, '${host}'), 900);
+window.addEventListener('message', (e) => { if (!${stuck} && e.data && e.data.type === 'ov-chat-token') location.replace('/'); });
+setTimeout(() => parent.postMessage({ type: 'ov-chat-hello', path: '/embed/app' }, '${host}'), ${late});
 </script>`);
     }
     if (u.pathname === '/silent') return res.end('<!doctype html><button>inside</button>');
@@ -39,10 +46,14 @@ parent.postMessage({ type: 'ov-chat-hello', path: location.pathname }, '${host}'
 </script>`);
 });
 const page = () => `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,">
-<style>#box{width:600px;height:300px}#box2{width:300px;height:200px}</style>
+<style>#box{width:600px;height:300px}#box2{width:300px;height:200px}#box3,#box4,#box5{width:200px;height:60px}#away{width:200px;height:40px;margin:0}</style>
+<p id="away">Elsewhere on the page</p>
 <button id="open">Chat</button><div id="box"></div><button id="after">After</button>
 <button id="open2">Chat 2</button><div id="box2"></div>
-<script>window.__esc = 0; window.__fallback = [];</script>
+<button id="open3">Chat 3</button><div id="box3"></div>
+<button id="open4">Chat 4</button><div id="box4"></div>
+<button id="open5">Chat 5</button><div id="box5"></div>
+<script>window.__esc = 0; window.__fallback = []; window.__fb3 = []; window.__fb4 = []; window.__ready4 = 0;</script>
 <script src="/ov-chat-embed.js"></script>
 <script>
 window.go = () => { document.getElementById('open').focus();
@@ -50,6 +61,15 @@ window.go = () => { document.getElementById('open').focus();
 window.go2 = () => { window.__h2 = OpenVibeChatEmbed.mount(document.getElementById('box2'), { base: 'http://127.0.0.1:${chatPort}', opener: document.getElementById('open2'),
     timeoutMs: 700, onFallback: (why) => window.__fallback.push(why) });
     window.__h2.frame.src = 'http://127.0.0.1:${chatPort}/silent'; window.__h2.focus(); };
+window.go3 = () => { window.__h3 = OpenVibeChatEmbed.mount(document.getElementById('box3'), { base: 'http://127.0.0.1:${chatPort}', path: '/stuck',
+    opener: document.getElementById('open3'), token: async () => 'tok.3', timeoutMs: 900, onFallback: (why) => window.__fb3.push(why) });
+    window.__h3.focus(); };
+window.go4 = () => { window.__h4 = OpenVibeChatEmbed.mount(document.getElementById('box4'), { base: 'http://127.0.0.1:${chatPort}', path: '/quick',
+    opener: document.getElementById('open4'), token: async () => 'tok.4', timeoutMs: 2500, onReady: () => { window.__ready4++; },
+    onFallback: (why) => window.__fb4.push(why) }); };
+window.go5 = () => { window.__h5 = OpenVibeChatEmbed.mount(document.getElementById('box5'), { base: 'http://127.0.0.1:${chatPort}',
+    opener: document.getElementById('open5'), token: async () => 'tok.5' });
+    window.__h5.focus(); };
 </script>`;
 const host = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
@@ -113,7 +133,38 @@ const KEY = { Tab: 9, Escape: 27 };
         assert.strictEqual(await p.evaluate(where), 'ov-chat-embed-wait');
         await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('window.__fallback'), ['no answer']), { timeout: 4000 });
         assert.strictEqual(await p.evaluate(where), 'open2', 'the fallback gives focus back');
+
+        // A sign-in step that says hello and never opens a room: its hello does not stop the deadline.
+        await p.evaluate('window.go3(); 1');
+        assert.strictEqual(await p.evaluate(where), 'ov-chat-embed-wait');
+        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('window.__fb3'), ['no answer'], 'a stuck sign-in step gives way'), { timeout: 6000 });
+        assert.strictEqual(await p.evaluate(where), 'open3', 'and focus is back on the opener, not left on "Opening chat"');
+
+        // A page open(path) puts in place of a shown one gets the deadline again.
+        await p.evaluate('window.go4(); 1');
+        await h.eventually(async () => assert.strictEqual(await p.evaluate('window.__ready4'), 1), { timeout: 6000 });
+        await p.evaluate('window.__h4.focus(); 1');
+        assert.strictEqual(await p.evaluate(where), 'frame');
+        await p.evaluate(`window.__h4.open('/stuck'); 1`);
+        assert.strictEqual(await p.evaluate(where), 'ov-chat-embed-wait', 'the replacement keeps focus with the chat');
+        await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('window.__fb4'), ['no answer'], 'a stuck replacement gives way'), { timeout: 8000 });
+        assert.strictEqual(await p.evaluate(where), 'open4', 'and focus is back on the opener');
+
+        // Asked for focus, then a click elsewhere while it opens: once it is up, Chat does not take focus back.
+        await p.evaluate('window.go5(); 1');
+        assert.strictEqual(await p.evaluate(where), 'ov-chat-embed-wait');
+        const at = await p.evaluate(`(() => { const r = document.getElementById('away').getBoundingClientRect(); return { x: r.left + 20, y: r.top + 10 }; })()`);
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+        await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x, y: at.y, button: 'left', clickCount: 1 });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x, y: at.y, button: 'left', clickCount: 1 });
+        assert.strictEqual(await p.evaluate(where), 'BODY', 'the click moved focus off the words');
+        assert.strictEqual(await p.evaluate(`document.querySelector('#box5 .ov-chat-embed').classList.contains('is-ready')`), false, 'still opening when clicked');
+        await h.eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelector('#box5 .ov-chat-embed').classList.contains('is-ready')`), true), { timeout: 6000 });
+        assert.strictEqual(await p.evaluate(where), 'BODY', 'the chat does not steal focus after a click outside');
+        assert.strictEqual(await p.evaluate(`window.__h5.frame.hasAttribute('inert')`), false);
+        await p.evaluate('window.__h5.destroy(); 1');
+        assert.strictEqual(await p.evaluate(where), 'BODY', 'destroy leaves focus where the person put it');
         assert.deepStrictEqual(errors, []);
-        console.log('ov-chat-embed-focus-chrome: inert while it opens, focus waits then enters, Escape and fallback return to the opener');
+        console.log('ov-chat-embed-focus-chrome: inert while it opens, focus waits then enters, Escape and fallback return to the opener, a stuck sign-in gives way, a click outside keeps focus');
     } finally { await browser.close(); host.close(); chat.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
