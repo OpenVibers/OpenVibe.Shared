@@ -40,6 +40,17 @@ const flooded = crawlable.render({
     glossary: Array.from({ length: 600 }, (_, i) => ({ label: `Term ${i}`, url: `https://openvibe.network/t/${i}` })),
 });
 assert.strictEqual((flooded.llmsTxt.match(/^- \[Term \d+\]/gm) || []).length, 500, 'glossary section is capped at 500 terms');
+// One term cannot make llms.txt unbounded through an oversized label or summary: each field is capped.
+const huge = crawlable.render({
+    name: 'OpenVibe.Test', service: 'live', url: 'https://openvibe.test/',
+    glossary: [{ label: 'L'.repeat(10000), url: 'https://openvibe.network/t/huge', summary: 'S'.repeat(10000) }],
+});
+const hugeLine = glossaryLines(huge.llmsTxt).find((l) => l.includes('https://openvibe.network/t/huge')) || '';
+assert.ok(hugeLine, 'the huge term still appears, bounded');
+assert.ok(hugeLine.length <= 400, `one glossary line stays bounded (${hugeLine.length} chars)`);
+assert.ok(hugeLine.includes('L'.repeat(120)) && !hugeLine.includes('L'.repeat(121)), 'label is capped at 120 chars');
+assert.ok(hugeLine.includes('S'.repeat(240)) && !hugeLine.includes('S'.repeat(241)), 'summary is capped at 240 chars');
+assert.ok(huge.llmsTxt.length < 12000, `huge input does not inflate llms.txt (${huge.llmsTxt.length} chars)`);
 // The emitted glossary must parse back to exactly the intended terms: read each "- [text](dest)" line
 // the way a Markdown reader would (backslash escapes in text and bare destinations, <angle>
 // destinations), instead of matching literal emitted bytes — a label carrying ] or a URL carrying )

@@ -6,6 +6,13 @@ const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c
 const absolute = (url, base) => new URL(url, base).href;
 
 const GLOSSARY_MAX = 500;
+// A capped list of capped fields: one term cannot inflate every site's llms.txt past the flood bound.
+const GLOSSARY_LABEL_MAX = 120;
+const GLOSSARY_SUMMARY_MAX = 240;
+const glossaryText = (value, max) => {
+    const raw = String(value == null ? '' : value).slice(0, max * 4).replace(/\s+/g, ' ').trim();
+    return raw.length > max ? raw.slice(0, max).trimEnd() : raw;
+};
 
 /**
  * Static navigation, network links and discovery metadata for HTML sent before JavaScript runs.
@@ -42,13 +49,14 @@ function render({ name, service, url, description = '', links, pages = [], searc
     };
     for (const term of Array.isArray(glossary) ? glossary : []) {
         if (glossaryLinks.length >= GLOSSARY_MAX) break;
-        const label = term && term.label != null ? String(term.label).replace(/\s+/g, ' ').trim() : '';
+        const label = glossaryText(term && term.label, GLOSSARY_LABEL_MAX);
         if (!label || !term.url) continue;
         let u;
         try { u = new URL(term.url); } catch { continue; }
         if (u.protocol !== 'https:' || !openVibeHost(u.hostname) || seenUrls.has(u.href)) continue;
         seenUrls.add(u.href);
-        glossaryLinks.push({ title: label, url: u.href, note: term.summary ? String(term.summary) : undefined });
+        const summary = glossaryText(term.summary, GLOSSARY_SUMMARY_MAX);
+        glossaryLinks.push({ title: label, url: u.href, note: summary || undefined });
     }
     const llmsTxt = seo.llmsTxt({ name, summary: description || name, sections: [
         { title: 'Main pages', links: [{ title: 'Home', url: base + '/' }, ...pages.map((page) => ({ title: page.title || page.name, url: absolute(page.url || page.href, base) }))] },
