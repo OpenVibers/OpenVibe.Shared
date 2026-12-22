@@ -14,7 +14,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-look.css': '7013087f8952' };
+    const CSS_REV = { 'ov-look.css': '559dfd945071' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -94,6 +94,12 @@
             panel.append(row('text', 'Text size', [[100, 'Default'], [112, 'Large'], [125, 'Largest']]));
             // Motion (4.183.0): Auto follows the device; Calm keeps every effect, smaller and slower; only Off stops them.
             panel.append(row('motion', 'Motion', [['auto', 'Auto'], ['full', 'Full'], ['reduced', 'Calm'], ['off', 'Off']]));
+            // Data (plan 215): Saver shows still pictures, not previews, and loads no video before a tap; Full plays them
+            // even under the browser's data saver; Auto follows the browser. Kept in this browser until the account knows it.
+            if (L.display.options.data) {
+                panel.append(row('data', 'Data', [['auto', 'Auto'], ['full', 'Full'], ['saver', 'Saver']]));
+                if (d.data === 'saver') panel.append(el('div', { class: 'ovlk-why ovlk-note', role: 'note' }, ['Still pictures, no previews. A video plays when you tap it.']));
+            }
             // Windows (4.202.0, asks 304 and 318): every window at once (ov-window.js), glass, solid or outlined.
             panel.append(row('window', 'Windows', [['glass', 'Glass'], ['solid', 'Solid'], ['outline', 'Outline']]));
             // Time (4.248.0; the owner, 11-14): every time on every site in this zone and clock. Auto is this device's.

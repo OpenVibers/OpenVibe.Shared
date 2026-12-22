@@ -253,7 +253,7 @@
      */
     function glow(root, video) {
         const reduce = document.documentElement.getAttribute('data-ov-motion') === 'off';   // a slow colour fade moves nothing: Calm keeps it
-        const saver = typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData;
+        const saver = dataSaver(typeof navigator !== 'undefined' && navigator.connection);
         const probe = document.createElement('canvas');
         if (reduce || saver || typeof probe.getContext !== 'function' || !probe.getContext('2d')) return null;
         const wrap = el('div', 'ov-player-ambient', { 'aria-hidden': 'true' });
@@ -296,8 +296,13 @@
     const nav = typeof navigator === 'undefined' ? {} : navigator;
     let battery = null;
     if (nav.getBattery) Promise.resolve().then(() => nav.getBattery()).then((b) => { battery = b; }).catch(() => {});
+    // The person's Data choice (html[data-ov-data], theme-loader.js; plan 215): Saver acts as Save-Data, Full ignores it.
+    function dataSaver(connection) {
+        const pick = typeof document !== 'undefined' && document.documentElement ? document.documentElement.getAttribute('data-ov-data') : '';
+        return pick === 'saver' || (pick !== 'full' && !!(connection && connection.saveData));
+    }
     function playbackPolicy(connection = nav.connection || {}, power = battery) {
-        const slow = connection.saveData || /^(slow-)?2g$/.test(connection.effectiveType || '');
+        const slow = dataSaver(connection) || /^(slow-)?2g$/.test(connection.effectiveType || '');
         const limited = slow || connection.effectiveType === '3g';
         const lowBattery = !!power && !power.charging && power.level <= 0.2;
         return {
