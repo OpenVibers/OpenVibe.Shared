@@ -33,7 +33,6 @@ const chatLinks = [
 const destinationPages = new Map([
     ['/start', 'Get started locally'], ['/messages', 'Messages'], ['/settings', 'Settings'], ['/references', 'References'],
 ]);
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function html(mode, gated, chat, longLabel) {
     const codesLinks = longLabel ? links : links.map((link) => link.href === '/references' ? { ...link, label: 'References' } : link);
@@ -73,7 +72,7 @@ window.startFixtureNavbar = () => OpenVibeNavbar.init({
     notifications: false, wallet: false, messages: false, networkLinks: false, appBar: true,
     auth: 'external', speculate: false
 });
-${gated ? '' : `document.addEventListener('DOMContentLoaded', () => setTimeout(window.startFixtureNavbar, ${mode === 'film' ? 450 : 700}));`}
+${gated ? '' : `document.addEventListener('DOMContentLoaded', ${mode === 'film' ? '() => setTimeout(window.startFixtureNavbar, 450)' : 'window.startFixtureNavbar'});`}
 </script></body></html>`;
 }
 
@@ -81,6 +80,7 @@ function serverForFixture(delay) {
     const requests = [];
     const compressed = new Map();
     let cssGate = null;
+    const resourceGates = new Map();
     const server = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://localhost');
         if (destinationPages.has(u.pathname)) {
@@ -116,19 +116,27 @@ function serverForFixture(delay) {
             res.end(fs.readFileSync(path.join(root, file)));
         };
         requests.push({ file, search: u.search });
-        const pause = cssGate;
-        if (cssNames.includes(file)) setTimeout(() => Promise.resolve(pause?.promise).then(send), delay);
+        const style = cssNames.includes(file);
+        // There is only one active fixture page per hold. The server-owned gate survives no Referer
+        // and uncached navigation. The second focus test releases navbar CSS before the other styles.
+        const pause = resourceGates.get(file)?.promise || (style && cssGate?.promise);
+        const cold = /^(390|1280)-(paper|vibe)$/.test(cssGate?.id || '') || pathname === '/film';
+        if (style && cold) setTimeout(() => Promise.resolve(pause).then(send), delay);
+        else if (pause) pause.then(send);
         else send();
     });
-    // Keep the three-second network floor even on a busy host. The test releases responses after probing the server bar.
-    // There is only one active fixture page per hold. Bind it on the server before navigation, not to the browser's
-    // Referer (or the cache): every relevant CSS response must await the same release.
     const hold = (id) => {
-        assert.equal(cssGate, null, 'a different cold-paint hold is still active');
+        const file = id.includes(':') ? id.split(':', 1)[0] : null;
+        assert.equal(file ? resourceGates.has(file) : !!cssGate, false, 'a different hold is still active');
         let release;
         const gate = { id, promise: new Promise((resolve) => { release = resolve; }) };
-        cssGate = gate;
-        return () => { if (cssGate === gate) cssGate = null; release(); };
+        if (file) resourceGates.set(file, gate);
+        else cssGate = gate;
+        return () => {
+            if (file && resourceGates.get(file) === gate) resourceGates.delete(file);
+            else if (!file && cssGate === gate) cssGate = null;
+            release();
+        };
     };
     return { server, requests, hold };
 }
@@ -166,13 +174,14 @@ const dimensions = `(() => {
 })()`;
 
 async function until(page, expression) {
-    const deadline = Date.now() + 12000;
-    while (Date.now() < deadline) {
-        const result = await page.evaluate(expression).catch(() => null);
-        if (result) return result;
-        await sleep(25);
-    }
-    throw new Error(`Timed out waiting for ${expression}`);
+    await h.eventually(async () => assert.ok(await page.evaluate(expression), expression), { timeout: 12000, every: 25 });
+}
+
+async function startNavbar(page) {
+    // The inline launcher is parsed before the deferred navbar.js, and earlier deferred
+    // mark/glyph scripts can finish first. Wait for the actual API, not for the CSS under test.
+    await until(page, 'typeof window.startFixtureNavbar === "function" && typeof window.OpenVibeNavbar?.init === "function"');
+    await page.evaluate('window.startFixtureNavbar(); true');
 }
 
 function contrast(foreground, background) {
@@ -193,10 +202,7 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
     try {
         if (gate) await page.send('Network.setCacheDisabled', { cacheDisabled: true });
         await page.send('Page.navigate', { url: `${base}/${mode}?ov-try=${id}${chat ? '&chat=1' : '&long=1'}${gate ? '&gate=' + gate : ''}` });
-        if (gate) {
-            await until(page, 'typeof window.startFixtureNavbar === "function" && typeof OpenVibeNavbar !== "undefined"');
-            await page.evaluate('window.startFixtureNavbar(); true');
-        }
+        if (gate) await startNavbar(page);
         await until(page, gate ? 'document.querySelector("#openvibe-navbar-styles")' : 'document.readyState === "complete"');
         const pending = await page.evaluate(`(() => ({
             server: !!document.querySelector('[data-ov-server-nav]'),
@@ -283,7 +289,15 @@ async function checkFallback(browser, base, hold, mode, { id, variables }, chat 
                     await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
                 }
                 await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-                await sleep(350);
+                // Let momentum and scroll snapping finish before deciding whether another swipe is needed.
+                let previous;
+                await h.eventually(async () => {
+                    const remaining = await distance();
+                    const stopped = remaining === previous;
+                    previous = remaining;
+                    assert.ok(remaining < 2 || stopped, label + ': scroll is still moving');
+                });
+                assert.equal(await page.evaluate('location.pathname'), '/' + mode, label + ': swiping does not open the focused link');
                 if (await distance() < 2) break;
             }
             const remaining = await distance();
@@ -342,7 +356,7 @@ async function run() {
                 const releaseStyles = hold(id);
                 const page = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
                 const firstRequest = requests.length;
-                await page.send('Page.navigate', { url: `${base}/?ov-try=${theme}&gate=${id}` });
+                await page.send('Page.navigate', { url: `${base}/?cold=1&ov-try=${theme}&gate=${id}` });
                 await until(page, 'document.querySelector("#brand svg") && document.querySelector("#hero-mark svg")');
                 await until(page, 'performance.now() >= 300');
                 const before = await page.evaluate(dimensions);
@@ -370,7 +384,7 @@ async function run() {
 
                 const preloadUrls = await page.evaluate(`[...document.querySelectorAll('link[rel=preload][as=style]')].map(l => new URL(l.href).pathname + new URL(l.href).search)`);
                 assert.deepEqual(preloadUrls, cssNames.map((name) => serve.url(name)));
-                await page.evaluate('window.startFixtureNavbar(); true');
+                await startNavbar(page);
                 await until(page, 'document.querySelector("#openvibe-navbar-styles")');
                 assert.equal(await page.evaluate(`Boolean(document.querySelector('[data-ov-server-nav]') &&
                     !document.querySelector('#openvibe-navbar-styles').sheet)`), true,
@@ -412,6 +426,34 @@ async function run() {
                     assert.ok(Math.abs(value - normalGlyphWidth) < 0.04, `${label}: full CSS still sets normal and 2x sizes (${value}px)`);
                 }
                 await page.close();
+
+                // Start on the other focus target in a cold document too: phone can hand off an
+                // SSR link, and desktop must not take focus from content.
+                const otherId = id + '-other-focus';
+                const releaseOther = hold(otherId);
+                const releaseScript = hold('navbar.js:' + otherId);
+                const releaseNavbarCss = hold('navbar.css:' + otherId);
+                const other = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
+                try {
+                    await other.send('Page.navigate', { url: base + '/?ov-try=' + theme + '&gate=' + otherId });
+                    await until(other, 'document.querySelector("[data-ov-server-nav]") && window.startFixtureNavbar');
+                    assert.equal(await other.evaluate('typeof window.OpenVibeNavbar'), 'undefined',
+                        label + ': the parser has installed the inline launcher while the deferred navbar script is held');
+                    releaseScript();
+                    await startNavbar(other);
+                    await until(other, 'document.querySelector("#openvibe-navbar-styles")');
+                    assert.equal(await other.evaluate('!!document.querySelector("[data-ov-server-nav]") && !document.querySelector("#openvibe-navbar-styles").sheet'), true);
+                    const focus = width === 390 ? 'document.querySelector("[data-ov-nav-link][href=\\"/start\\"]")'
+                        : 'document.querySelector("main")';
+                    await other.evaluate('(() => { const e = ' + focus + '; e.tabIndex = 0; e.focus(); return true; })()');
+                    releaseNavbarCss();
+                    await until(other, '!document.querySelector("[data-ov-server-nav]") && document.querySelector("#openvibe-navbar-styles").sheet');
+                    assert.equal(await other.evaluate('Boolean(document.querySelector("#ov-mark-css").sheet || document.querySelector("#ov-glyphs-css").sheet)'), false,
+                        label + ': navbar CSS alone completes the handoff');
+                    const focused = await other.evaluate('({ id: document.activeElement.id, href: document.activeElement.getAttribute("href") })');
+                    assert.ok(width === 390 ? focused.href === '/start' || focused.id === 'openvibe-burger' : focused.id === 'main',
+                        label + ': cold handoff on the other focus target');
+                } finally { releaseScript(); releaseNavbarCss(); releaseOther(); await other.close(); }
             }
         }
 
