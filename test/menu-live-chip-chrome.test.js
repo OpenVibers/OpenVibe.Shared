@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const h = require('../browser-harness');
 const { BUILTIN_THEMES } = require('../builtin-themes');
-const serve = require('../serve').handler();
+const assets = require('../serve');
+const serve = assets.handler();
 
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
     console.log('menu-live-chip-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0);
@@ -51,12 +52,16 @@ const fixture = [
     "window.fetch = (u,o) => {",
     "  const url = new URL(String(u),location.href);",
     "  if (url.hostname === 'openvibe.network' && url.pathname === '/api/frame/pulse') {",
-    "    return localFetch('/fixture/pulse?case=' + encodeURIComponent(window.pulseCase),o).finally(() => { window.pulses++; });",
+    "    return localFetch('/fixture/pulse?case=' + encodeURIComponent(window.pulseCase),o).then(async res => {",
+    "      const body = await res.text(); window.pulses++;",
+    "      return new Response(body, { status: res.status, headers: res.headers });",
+    "    });",
     "  }",
     "  if (url.origin === location.origin) return localFetch(u,o);",
     "  return Promise.resolve(new Response('{}',{status:404,headers:{'content-type':'application/json'}}));",
     "};",
-    "OpenVibeNavbar.init({service:'live', user:null, links:[{label:'Home',href:'/home'}]});",
+    "OpenVibeNavbar.init({service:'live', user:null, auth:'external', speculate:false, links:[{label:'Home',href:'/home'}]});",
+    "window.menuFixtureReady = true;",
 ].join('\n');
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
@@ -97,6 +102,9 @@ function measure() {
 const invoke = fn => '(' + fn.toString() + ')()';
 
 (async () => {
+    // The browser still loads the menu lazily. Build the exact served bytes before it opens, rather than charging
+    // first-use JS/CSS minification on a shared CPU to the button or the Pulse service.
+    for (const name of ['navbar.js', 'navbar.css', 'search.js', 'search.css']) await assets._bodyFor(name);
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-live-chip-'));
     const browser = await h.launch({ tmpDir, args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] });
@@ -116,17 +124,30 @@ const invoke = fn => '(' + fn.toString() + ')()';
             const context = await browser.newContext();
             const p = await h.openPage(browser, context, { width, height: 844 });
             const open = async () => {
-                const pt = await p.evaluate('(() => {const r = document.getElementById("open-' + tab + '").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+                const pt = await h.eventually(async () => {
+                    const hit = await p.evaluate(`(() => {
+                        const b = document.getElementById('open-${tab}');
+                        if (!window.menuFixtureReady || !b || !document.querySelector('#openvibe-navbar-styles')?.sheet ||
+                            document.querySelector('.ovs.is-open') || history.state?.ovsMenu) return null;
+                        const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+                        return b.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+                    })()`);
+                    assert.ok(hit, `${width} ${theme} ${tab}: initialized, visible menu opener`);
+                    return hit;
+                });
                 await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
                 await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
             };
             const check = async (which, load) => {
                 const f = cases[which];
                 const detail = which + ' at ' + width + ' ' + theme + ' ' + tab;
-                await h.eventually(async () => assert.ok(await p.evaluate('window.pulses >= ' + load + ' && !!document.querySelector(".ovs.is-open")'), detail + ' pulse answered, menu open'));
+                await h.eventually(async () => assert.ok(await p.evaluate('!!document.querySelector(".ovs.is-open")'),
+                    detail + ': the single pointer click opened the menu'));
+                await h.eventually(async () => assert.ok(await p.evaluate('window.pulses >= ' + load),
+                    detail + ': the requested Pulse body was received'));
                 if (!f.meta) {
-                    // A negative assertion waits for the synchronous click and then for network settlement and paint.
-                    await p.evaluate('new Promise(r => setTimeout(r, 160))');
+                    // The fixture has consumed the whole response; cross two paint boundaries for the menu to apply it.
+                    await p.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
                     assert.equal(await p.evaluate(invoke(measure)), null, detail + ': no chip');
                     assert.equal(await p.evaluate('!!document.querySelector(".ovs.is-open .ovs-tabdot")'), false, detail + ': no live dot');
                 } else {
