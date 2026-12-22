@@ -126,9 +126,10 @@
     }
 
     // Words people did not type themselves (a generated summary, help copy): the brand reads OpenVibe and a bare
-    // first-party address reads OpenVibe.Chat. Literals stay literal: code spans, URLs and paths (https://, /, ~/.config/
-    // openvibe), packages and identifiers (openvibe-sdk, OPENVIBE_TOKEN, @openvibe, #openvibe, key=openvibe), mail
-    // addresses, file names (openvibe.js) and any openvibe.<tld> that is not ours.
+    // first-party address reads OpenVibe.Chat. Literals stay literal: code spans and fenced blocks, complete URLs
+    // (scheme, www. or host with a path, query or fragment), Markdown link destinations, paths (/, ~/.config/openvibe),
+    // packages and identifiers (openvibe-sdk, OPENVIBE_TOKEN, @openvibe, #openvibe, key=openvibe), mail addresses,
+    // file names (openvibe.js) and any openvibe.<tld> that is not ours.
     const BRAND_WORD = /(^|[^\w.@/\\:#$=~-])((?:[a-z0-9-]+\.)*)openvibe(\.[a-z]+)?(?![\w@/\\=-]|[.:][\w-])/gi;
     function brandCase(part) {
         return part.replace(BRAND_WORD, (all, lead, sub, tld) => {
@@ -138,10 +139,64 @@
             return lead + sub.toLowerCase() + 'OpenVibe.' + root.charAt(0).toUpperCase() + root.slice(1);
         });
     }
+    // A complete URL is one literal up to the next space, so nothing in its query, fragment or path is cased; so is a
+    // Markdown link destination (with its title) and a reference definition. A URL starts only after a non-word
+    // character (the lead, kept in the prose), so a long word is tried once, not at every letter.
+    const URL_LITERAL = new RegExp('(^|[^\\w+.-])((?:[a-z][a-z0-9+.-]*:\\/\\/[^\\s<>]*|mailto:[^\\s<>]+|www\\.[^\\s<>]+|' +
+        '(?:[a-z0-9-]+\\.)+[a-z]{2,24}(?::\\d+)?(?:\\/[^\\s<>]*|[?#][^\\s<>]+)))|' +
+        '\\]\\([ \\t]*\\n?[ \\t]*(?:<[^<>\\n]*>|(?:[^\\s()\\\\]|\\\\.|\\((?:[^\\s()\\\\]|\\\\.)*\\))*)' +
+        '(?:\\s+(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|\\((?:[^()\\\\]|\\\\.)*\\)))?[ \\t]*\\n?[ \\t]*\\)|' +
+        '(?:^|\\n)[ ]{0,3}\\[(?:[^\\]\\\\\\n]|\\\\.)+\\]:[ \\t]*\\n?[ \\t]*(?:<[^<>\\n]*>|\\S+)', 'gi');
+    function caseText(part) {
+        let out = '', at = 0, m;
+        URL_LITERAL.lastIndex = 0;
+        while ((m = URL_LITERAL.exec(part))) {
+            const start = m.index + (m[2] ? m[1].length : 0);
+            out += brandCase(part.slice(at, start)) + part.slice(start, URL_LITERAL.lastIndex);
+            at = URL_LITERAL.lastIndex;
+        }
+        return out + brandCase(part.slice(at));
+    }
+    // Code as CommonMark reads it: a fence (``` or ~~~, three or more, up to four spaces in) runs to a closing line of
+    // the same character at least as long, so shorter markers inside it stay code; an inline span opened by n backticks
+    // closes at the next run of exactly n, across lines. An unclosed fence, or an unclosed run of three or more, keeps the
+    // rest literal; an unclosed run of one or two is just backticks in the prose.
+    const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})/;
+    function codeEnd(s, i) {
+        const lineStart = i === 0 || s[i - 1] === '\n';
+        if (lineStart) {
+            const f = FENCE_OPEN.exec(s.slice(i, s.indexOf('\n', i) < 0 ? s.length : s.indexOf('\n', i)));
+            if (f) {
+                const close = new RegExp('\\n {0,3}' + (f[1][0] === '`' ? '`' : '~') + '{' + f[1].length + ',}[ \\t]*(?=\\n|$)', 'g');
+                close.lastIndex = i;
+                const c = close.exec(s);
+                return c ? close.lastIndex : s.length;
+            }
+        }
+        if (s[i] !== '`') return -1;
+        let n = 0;
+        while (s[i + n] === '`') n++;
+        const run = /`+/g;
+        run.lastIndex = i + n;
+        for (let r; (r = run.exec(s));) if (r[0].length === n) return run.lastIndex;
+        return n >= 3 ? s.length : i + n;
+    }
     /** Plain text in, plain text out (escape it afterwards as before); idempotent. */
     function prose(raw) {
         const s = String(raw == null ? '' : raw);
-        return s.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((part, i) => (i % 2 ? part : brandCase(part))).join('');
+        let out = '', from = 0;
+        for (let i = 0; i < s.length;) {
+            if (s[i] === '\\' && s[i + 1] === '`') { i += 2; continue; }
+            const atLine = i === 0 || s[i - 1] === '\n';
+            if (s[i] !== '`' && !(atLine && (s[i] === ' ' || s[i] === '~'))) { i++; continue; }
+            const end = codeEnd(s, i);
+            if (end < 0) { i++; continue; }
+            const code = s.slice(i, end);
+            if (/^`{1,2}$/.test(code)) { i = end; continue; }   // an unclosed short run: backticks in the prose
+            out += caseText(s.slice(from, i)) + code;
+            from = i = end;
+        }
+        return out + caseText(s.slice(from));
     }
 
     const labels = new WeakMap();

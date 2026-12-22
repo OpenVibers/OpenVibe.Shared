@@ -88,6 +88,42 @@ for (const [raw, want] of [['OPENVIBE', 'OpenVibe'], ["openvibe's rooms", "OpenV
     assert.strictEqual(L.prose(want), want, 'prose casing is idempotent');
 }
 assert.strictEqual(L.prose(null), '');
+
+// markdown-delimiters-and-complete-url: code is read as CommonMark reads it and a URL is literal to its end. Each code or
+// URL keeps its bytes, and the prose after its terminator is still cased.
+for (const [raw, want] of [
+    ['``openvibe ` x`` then openvibe', '``openvibe ` x`` then OpenVibe'],                       // double-backtick span holding a single
+    ['`openvibe\nlogin` then openvibe', '`openvibe\nlogin` then OpenVibe'],                     // a span across lines
+    ['````\n```\nopenvibe\n```\n````\nopenvibe', '````\n```\nopenvibe\n```\n````\nOpenVibe'],   // shorter fence nested in a longer one
+    ['~~~sh\nopenvibe login\n```\nopenvibe\n~~~\nopenvibe', '~~~sh\nopenvibe login\n```\nopenvibe\n~~~\nOpenVibe'],
+    ['  ```js\nopenvibe()\n  ```\nopenvibe', '  ```js\nopenvibe()\n  ```\nOpenVibe'],
+    ['a `b openvibe', 'a `b OpenVibe'],                                                         // an unclosed single backtick is prose
+    ['run ```openvibe', 'run ```openvibe'],                                                     // an unfinished fence stays literal
+    ['https://example.com/a?openvibe&b=openvibe#openvibe then openvibe', 'https://example.com/a?openvibe&b=openvibe#openvibe then OpenVibe'],
+    ['https://x.com/a?x=1&openvibe', 'https://x.com/a?x=1&openvibe'],
+    ['www.example.com/?openvibe', 'www.example.com/?openvibe'],
+    ['example.com/search?q=1&openvibe', 'example.com/search?q=1&openvibe'],
+    ['see openvibe.codes/docs?q=openvibe#openvibe, then openvibe.chat.', 'see openvibe.codes/docs?q=openvibe#openvibe, then OpenVibe.Chat.'],
+    ['openvibe.chat?ref=openvibe', 'openvibe.chat?ref=openvibe'],
+    ['openvibe.chat#openvibe', 'openvibe.chat#openvibe'],
+    ['Have you tried openvibe.chat? openvibe', 'Have you tried OpenVibe.Chat? OpenVibe'],      // a question mark is not a query
+    ['(https://x.com/q?openvibe), openvibe', '(https://x.com/q?openvibe), OpenVibe'],
+    ['mailto:openvibe@x.com openvibe', 'mailto:openvibe@x.com OpenVibe'],
+    ['[openvibe](openvibe)', '[OpenVibe](openvibe)'],                                         // link text cased, destination kept
+    ['[openvibe.chat](openvibe.chat "openvibe") openvibe', '[OpenVibe.Chat](openvibe.chat "openvibe") OpenVibe'],
+    ['[a]( <openvibe x> ) openvibe', '[a]( <openvibe x> ) OpenVibe'],
+    ['[a](x?(openvibe)) openvibe', '[a](x?(openvibe)) OpenVibe'],
+    ['[ref]: openvibe\nopenvibe', '[ref]: openvibe\nOpenVibe'],
+]) {
+    assert.strictEqual(L.prose(raw), want, JSON.stringify(raw));
+    assert.strictEqual(L.prose(want), want, 'idempotent: ' + JSON.stringify(want));
+}
+// The literal scans stay linear: a long word, a long dotted run or a pile of markers is read once, not once per letter.
+for (const big of ['a'.repeat(60000), 'a.'.repeat(30000), 'aaa.'.repeat(15000) + 'x', '` '.repeat(30000), '](a'.repeat(20000), '\n```\n'.repeat(12000)]) {
+    const t = process.hrtime.bigint();
+    L.prose(big);
+    assert.ok(process.hrtime.bigint() - t < 1500000000n, 'prose stays linear on ' + JSON.stringify(big.slice(0, 6)));
+}
 assert.ok(!/\(\?<[!=]/.test(fs.readFileSync(path.join(__dirname, '..', 'link-names.js'), 'utf8')), 'no lookbehind: older Safari would not parse the file on any page');
 
 // Exercise the actual browser mount callback with the three MutationRecord shapes the browser supplies.
