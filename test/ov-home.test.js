@@ -37,6 +37,34 @@ const apps = [
 // Ten popular singles (one left in every group for its folder), then the menu's eight groups in its order.
 assert.deepStrictEqual(H._defaultHome({ apps, yours: [] }), ['live', 'video', 'pics', 'stream', 'community', 'chat', 'tips', 'games', 'quest', 'surf', 'folder:g-watch', 'folder:g-talk', 'folder:g-play', 'folder:g-read', 'folder:g-shop', 'folder:g-tools', 'folder:g-make', 'folder:build', 'folder:tools'], 'signed out: ten popular places and one folder per group, in the menu\'s order');
 assert.deepStrictEqual(H._defaultHome({ apps, yours: [{ id: 'you:vibe' }, { id: 'you:files' }, { id: 'you:account' }] }).slice(0, 3), ['you:vibe', 'you:files', 'live'], 'signed in: their own places first');
+// Your own groups (plan 214): an app dropped on an app makes a named group in its place; on your group it joins it; an
+// app taken out goes back after the group, and an empty group goes. Network's groups take no drops.
+{
+    const G = H._groups;
+    const l = { home: ['live', 'video', 'pics', 'folder:g-watch'], folders: [{ id: 'g-watch', name: 'Watch & stream', apps: ['cam'] }] };
+    assert.strictEqual(G.groupInto(l, 'live', 'live', 1), null, 'not onto itself');
+    assert.strictEqual(G.groupInto(l, 'live', 'folder:g-watch', 1), null, "not into the network's own groups");
+    assert.strictEqual(G.groupInto(l, 'folder:g-watch', 'pics', 1), null, 'a folder does not go into a group');
+    const made = G.groupInto(l, 'live', 'pics', 36);
+    assert.deepStrictEqual(made, { id: 'my-10', made: true });
+    assert.deepStrictEqual(l.home, ['video', 'folder:my-10', 'folder:g-watch'], 'the new group takes the place it was dropped on');
+    assert.deepStrictEqual(l.folders[1], { id: 'my-10', name: 'New group', apps: ['pics', 'live'], mine: true, glyph: 'grid' });
+    assert.deepStrictEqual(G.groupInto(l, 'video', 'folder:my-10', 36), { id: 'my-10', made: false }, 'held over your group, it joins it');
+    assert.deepStrictEqual(l.home, ['folder:my-10', 'folder:g-watch']);
+    assert.deepStrictEqual(l.folders[1].apps, ['pics', 'live', 'video']);
+    l.home.push('cam', 'news');
+    assert.strictEqual(G.groupInto(l, 'cam', 'news', 36).id, 'my-10-1', 'two groups made in one moment keep their own ids');
+    assert.strictEqual(l.folders[2].name, 'New group 2', 'and their own names');
+    assert.ok(G.takeOut(l, 'my-10', 'live') && l.home.join() === 'folder:my-10,live,folder:g-watch,folder:my-10-1', 'taken out, it is back on Home after the group');
+    G.takeOut(l, 'my-10', 'pics'); G.takeOut(l, 'my-10', 'video');
+    assert.ok(!l.folders.some((f) => f.id === 'my-10') && !l.home.includes('folder:my-10') && l.home.includes('pics') && l.home.includes('video'), 'an empty group goes');
+    assert.strictEqual(G.takeOut(l, 'g-watch', 'cam'), false, "the network's groups are not changed");
+    const byId = new Map(['live', 'pics'].map((id) => [id, { id }]));
+    assert.deepStrictEqual(G.mineOf([{ id: 'my-1', name: '  Daily  ', apps: ['live', 'gone', 'live', 'pics'] }, { id: 'g-watch', name: 'x', apps: ['live'] }, { id: 'my-2', name: 'Empty', apps: ['gone'] }, { id: 'my-3', name: '', apps: ['pics'] }, null], byId),
+        [{ id: 'my-1', name: 'Daily', mine: true, glyph: 'grid', apps: ['live', 'pics'] }, { id: 'my-3', name: 'Group', mine: true, glyph: 'grid', apps: ['pics'] }], 'a saved group is read back: yours only, known apps once, never empty or nameless');
+    assert.ok(/const folders = folderDefs\(o\)\.concat\(mineOf\(l && l\.folders, byId\)\)/.test(src), 'your groups come back when the menu opens again');
+    assert.ok(/e\.shiftKey\) \{ grouped\(groupInto\(/.test(src) && /MERGE_MS = 450/.test(src) && /data-merge/.test(src), 'a drag holds to preview the group; Shift and an arrow does it from the keys');
+}
 // The old and new feed displays (including history) use one minute/half-minute ticker and show the reader's clock.
 const { parseHTML } = require('linkedom');
 const { document } = parseHTML('<html><body></body></html>');
@@ -107,4 +135,4 @@ const remounted = timeEl('2026-12-18T23:08:20Z');
 document.body.append(remounted);
 assert.strictEqual(timers.size, 1, 'a newly mounted surface restarts the same ticker');
 assert.strictEqual(remounted.getAttribute('data-ov-tip'), 'full Tokyo 2026-12-18T23:08:20.000Z');
-console.log('ov-home: text only, safe links, kept here and on Network, no cookies, the composer and wall, long-press and keys, the default Home');
+console.log('ov-home: text only, safe links, kept here and on Network, no cookies, the composer and wall, long-press and keys, the default Home, your own groups');

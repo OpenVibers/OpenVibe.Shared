@@ -28,7 +28,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'ov-home.css': '4d0aa25909de' };
+    const CSS_REV = { 'ov-home.css': '54644f1a91b9' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -160,11 +160,59 @@
         const groupFolders = folderDefs(o).filter((f) => f.group).map((f) => `folder:${f.id}`);
         return mineFirst.concat(topSites(o), groupFolders, ['folder:tools']);
     }
+    // ── Your own groups (plan 214; the owner, 11-13: "create and name personal launcher groups by deliberate drag/drop
+    // with a visible preview … and an equivalent keyboard route"). In Edit, an app held over another app's middle shows
+    // "New group" and dropped there makes one (named in its own view); held over one of your groups it joins it.
+    // Shift and an arrow does the same from the keys. Ids are my-…, kept with the arrangement (network.home-screen@1).
+    const MINE = /^my-[a-z0-9-]{1,37}$/;
+    const GROUP_MAX = 40;
+    const MERGE_MS = 450;   // the hold over an app's middle before it offers to group (a pass over it only moves)
+    const SHIFT_MS = 150;   // beside an app that can group, the hold before the grid makes room
+    function mineOf(saved, byId) {
+        return (Array.isArray(saved) ? saved : []).filter((f) => f && MINE.test(String(f.id)))
+            .map((f) => ({ id: f.id, name: String(f.name || '').trim().slice(0, 60) || 'Group', mine: true, glyph: 'grid',
+                apps: (Array.isArray(f.apps) ? f.apps : []).filter((x, i, a) => typeof x === 'string' && byId.has(x) && a.indexOf(x) === i).slice(0, GROUP_MAX) }))
+            .filter((f) => f.apps.length);
+    }
+    /** Puts app `id` with `onto` (an app: a new group of the two in onto's place; one of your groups: id joins it).
+     *  Changes l ({ home, folders }) in place; returns { id, made } of the group, or null when they cannot group. */
+    function groupInto(l, id, onto, now) {
+        if (!id || !onto || id === onto || id.startsWith('folder:') || !l.home.includes(id) || !l.home.includes(onto)) return null;
+        let f, made = false;
+        if (onto.startsWith('folder:')) {
+            f = l.folders.find((x) => `folder:${x.id}` === onto);
+            if (!f || !f.mine || f.apps.length >= GROUP_MAX) return null;
+            if (!f.apps.includes(id)) f.apps.push(id);
+        } else {
+            const names = new Set(l.folders.map((x) => x.name));
+            let name = 'New group', n = 1;
+            while (names.has(name)) name = `New group ${++n}`;
+            const base = `my-${Math.max(0, Math.floor(now)).toString(36)}`;
+            let fid = base, k = 1;
+            while (l.folders.some((x) => x.id === fid)) fid = `${base}-${k++}`;
+            f = { id: fid, name, apps: [onto, id], mine: true, glyph: 'grid' };
+            l.folders.push(f);
+            l.home[l.home.indexOf(onto)] = `folder:${f.id}`;
+            made = true;
+        }
+        l.home.splice(l.home.indexOf(id), 1);
+        return { id: f.id, made };
+    }
+    /** Takes app `id` out of your group `fid`: back on Home after the group; a group left empty goes. */
+    function takeOut(l, fid, id) {
+        const f = l.folders.find((x) => x.id === fid && x.mine);
+        if (!f || !f.apps.includes(id)) return false;
+        f.apps = f.apps.filter((x) => x !== id);
+        const at = l.home.indexOf(`folder:${fid}`);
+        if (!l.home.includes(id)) l.home.splice(at < 0 ? l.home.length : at + 1, 0, id);
+        if (!f.apps.length) { l.folders.splice(l.folders.indexOf(f), 1); const k = l.home.indexOf(`folder:${fid}`); if (k >= 0) l.home.splice(k, 1); }
+        return true;
+    }
     function layoutOf(o) {
         const byId = universe(o);
-        const folders = folderDefs(o);
-        const known = (id) => byId.has(id) || (id.startsWith('folder:') && folders.some((f) => `folder:${f.id}` === id));
         const l = readLocal();
+        const folders = folderDefs(o).concat(mineOf(l && l.folders, byId));
+        const known = (id) => byId.has(id) || (id.startsWith('folder:') && folders.some((f) => `folder:${f.id}` === id));
         const home = (l ? l.home : defaultHome(o)).map(normalizeFolder).filter((id, i, a) => known(id) && a.indexOf(id) === i).slice(0, HOME_MAX);
         return { home, folders, arranged: !!l, byId };
     }
@@ -856,7 +904,7 @@
             el.append(grid);
             if (signedIn(o) && o.plans !== false && !state.edit) el.append(plansSlot(o));
             if (state.edit) {
-                el.append(h('p', 'ovh-hint', 'Hold an app, then drag it (a quick swipe scrolls), or use the arrow keys. − takes it off Home; All puts it back.'));
+                el.append(h('p', 'ovh-hint', 'Hold an app, then drag it (a quick swipe scrolls), or use the arrow keys. Hold it over another app to make a group (Shift and an arrow). − takes it off Home; All puts it back.'));
             }
             // Signed out there are no tabs: what you use most and where you were stay under the apps.
             if (!signedIn(o)) { const u = usage(); if (u) el.append(calm(u)); const b = backRail(); if (b) el.append(calm(b)); }
@@ -868,14 +916,15 @@
             if (id.startsWith('folder:')) {
                 const f = L.folders.find((x) => `folder:${x.id}` === id);
                 t = folderTile(o, f, L.byId, state.edit ? 'button' : 'a');
-                if (!state.edit) t.addEventListener('click', (e) => { e.preventDefault(); if (Date.now() < state.suppress) return; state.view = 'folder'; state.folder = f.id; paint(); });
+                // In Edit too: a tap opens the group, where your own are named and their apps taken out.
+                t.addEventListener('click', (e) => { e.preventDefault(); if (Date.now() < state.suppress) return; state.view = 'folder'; state.folder = f.id; paint(); });
             } else {
                 const a = L.byId.get(id);
                 t = appTile(o, a, { tag: state.edit ? 'button' : 'a' });
             }
             const name = t.querySelector('.ovh-name').textContent;
             if (state.edit) {
-                t.setAttribute('aria-label', `${name}, ${i + 1} of ${L.home.length}. Arrow keys move it; Delete takes it off Home.`);
+                t.setAttribute('aria-label', `${name}, ${i + 1} of ${L.home.length}. Arrow keys move it; Shift and an arrow groups it with the one beside it; Delete takes it off Home.`);
                 const rm = h('button', 'ovh-badge', '−'); rm.type = 'button'; rm.setAttribute('aria-label', `Take ${name} off Home`);
                 rm.addEventListener('click', (e) => { e.stopPropagation(); L.home.splice(L.home.indexOf(id), 1); save(); paint(); });
                 rm.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -896,6 +945,8 @@
             e.preventDefault(); e.stopPropagation();
             j = Math.max(0, Math.min(L.home.length - 1, j));
             if (j === i) return;
+            // Shift and an arrow: the keys' way to drop an app on the one beside it (the drag's "New group").
+            if (e.shiftKey) { grouped(groupInto(L, id, L.home[j], Date.now()), id); return; }
             L.home.splice(i, 1); L.home.splice(j, 0, id); save(); paint();
             const n = el.querySelector(`.ovh-grid:not(.ovh-recent) [data-id="${CSS.escape(id)}"]`); if (n) n.focus();
         }
@@ -976,23 +1027,34 @@
             // Near the top or bottom of the menu's list, the list scrolls under the finger (one page of apps can be longer
             // than the screen); nothing else scrolls while an app is held.
             const scroller = (() => { let n = el.parentElement; while (n && n !== document.body) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight) return n; n = n.parentElement; } return null; })();
-            const move = (m) => {
-                if (m.cancelable) m.preventDefault();
-                if (scroller) { const r = scroller.getBoundingClientRect(); if (m.clientY < r.top + 56) scroller.scrollTop -= 12; else if (m.clientY > r.bottom - 56) scroller.scrollTop += 12; }
-                at(m);
-                // Which place the finger is over, by the grid's slots (offsetLeft/offsetTop: where each place IS, not where
-                // a sliding app is drawn this frame; the old hit test read the slide in progress, so an app passing under
-                // the finger took the drop and it landed one place off), and only well inside it (the middle 70% by 80%),
-                // so the grid never flickers between two places.
+            // Which place a point is over, by the grid's slots (offsetLeft/offsetTop: where each place IS, not where a
+            // sliding app is drawn this frame; the old hit test read the slide in progress, so an app passing under the
+            // finger took the drop and it landed one place off). `band`: well inside it (the middle 70% by 80%), so the grid
+            // never flickers between two places; `core`: its middle, where a held app offers to group.
+            const slotAt = (x, y) => {
                 const grid = el.querySelector('.ovh-grid:not(.ovh-recent)');
-                if (!grid) return;
+                if (!grid) return null;
                 const gr = grid.getBoundingClientRect();
                 const kids = [...grid.children];
-                const to = kids.findIndex((n) => { const x = gr.left + n.offsetLeft, y = gr.top + n.offsetTop; return m.clientX >= x && m.clientX < x + n.offsetWidth && m.clientY >= y && m.clientY < y + n.offsetHeight; });
-                const from = L.home.indexOf(id);
-                if (to < 0 || to >= L.home.length || to === from) return;
-                const sn = kids[to], cx = gr.left + sn.offsetLeft + sn.offsetWidth / 2, cy = gr.top + sn.offsetTop + sn.offsetHeight / 2;
-                if (Math.abs(m.clientX - cx) > sn.offsetWidth * 0.35 || Math.abs(m.clientY - cy) > sn.offsetHeight * 0.4) return;
+                const to = kids.findIndex((n) => { const nx = gr.left + n.offsetLeft, ny = gr.top + n.offsetTop; return x >= nx && x < nx + n.offsetWidth && y >= ny && y < ny + n.offsetHeight; });
+                if (to < 0 || to >= L.home.length) return null;
+                const sn = kids[to], dx = Math.abs(x - (gr.left + sn.offsetLeft + sn.offsetWidth / 2)), dy = Math.abs(y - (gr.top + sn.offsetTop + sn.offsetHeight / 2));
+                return { to, tid: sn.getAttribute('data-id'), grid, band: dx <= sn.offsetWidth * 0.35 && dy <= sn.offsetHeight * 0.4, core: dx <= sn.offsetWidth * 0.28 && dy <= sn.offsetHeight * 0.3 };
+            };
+            const canGroup = (tid) => !!tid && tid !== id && !id.startsWith('folder:') && (!tid.startsWith('folder:') || !!(L.folders.find((f) => `folder:${f.id}` === tid) || {}).mine);
+            // The preview: the app it would group with is ringed and grows, and the held icon says what a drop does.
+            const preview = (tid) => {
+                el.querySelectorAll('.ovh-app.is-merge').forEach((n) => n.classList.remove('is-merge'));
+                state.drag.merge = tid || null;
+                ghost.removeAttribute('data-merge');
+                if (!tid) return;
+                const n = el.querySelector(`.ovh-grid:not(.ovh-recent) [data-id="${CSS.escape(tid)}"]`); if (n) n.classList.add('is-merge');
+                const f = tid.startsWith('folder:') && L.folders.find((x) => `folder:${x.id}` === tid);
+                ghost.setAttribute('data-merge', f ? `Add to ${f.name}` : 'New group');
+            };
+            const shift = (to) => {
+                const from = L.home.indexOf(id), grid = el.querySelector('.ovh-grid:not(.ovh-recent)');
+                if (!grid || to === from) return;
                 const before = new Map([...grid.children].map((n) => [n.getAttribute('data-id'), n.getBoundingClientRect()]));
                 L.home.splice(from, 1); L.home.splice(to, 0, id);
                 grid.textContent = ''; L.home.forEach((x, i) => grid.append(homeTile(x, i)));
@@ -1006,9 +1068,44 @@
                     requestAnimationFrame(() => { n.style.transition = 'transform .26s cubic-bezier(.2, .9, .3, 1)'; n.style.transform = ''; });
                 });
             };
-            const end = () => {
+            let last = e, timer = 0, pending = '';
+            const settle = () => { clearTimeout(timer); timer = 0; pending = ''; };
+            const move = (m) => {
+                if (m.cancelable) m.preventDefault();
+                if (scroller) { const r = scroller.getBoundingClientRect(); if (m.clientY < r.top + 56) scroller.scrollTop -= 12; else if (m.clientY > r.bottom - 56) scroller.scrollTop += 12; }
+                at(m); last = m;
+                const sl = slotAt(m.clientX, m.clientY);
+                const tid = sl && sl.tid;
+                // Held over the middle of an app (or one of your groups): after a moment, the preview; nothing moves.
+                if (sl && sl.core && canGroup(tid)) {
+                    if (state.drag.merge === tid || pending === `m:${tid}`) return;
+                    settle(); preview(null); pending = `m:${tid}`;
+                    timer = setTimeout(() => { pending = ''; if (state.drag) preview(tid); }, MERGE_MS);
+                    return;
+                }
+                if (state.drag.merge || pending.startsWith('m:')) { settle(); preview(null); }
+                if (!sl || !sl.band || sl.to === L.home.indexOf(id)) { if (pending) settle(); return; }
+                // Beside an app that can group, the grid waits a moment before it makes room (else the app slides away
+                // from under a finger on its way to its middle); beside anything else it moves at once.
+                if (!canGroup(tid)) { settle(); shift(sl.to); return; }
+                if (pending === `s:${sl.to}`) return;
+                settle(); pending = `s:${sl.to}`;
+                timer = setTimeout(() => {
+                    pending = '';
+                    const now = state.drag && slotAt(last.clientX, last.clientY);
+                    if (now && now.to === sl.to && now.band && !now.core) shift(now.to);
+                }, SHIFT_MS);
+            };
+            const end = (u) => {
                 window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
-                ghost.remove(); state.drag = null; state.suppress = Date.now() + 300; save(); paint();
+                settle();
+                const merge = state.drag.merge;
+                ghost.remove(); state.drag = null; state.suppress = Date.now() + 300;
+                if (merge && u && u.type === 'pointerup') return grouped(groupInto(L, id, merge, Date.now()), id);
+                // A drop lands where it is dropped, even if the grid had not made room yet.
+                const sl = u && u.type === 'pointerup' ? slotAt(u.clientX, u.clientY) : null;
+                if (sl && sl.band) { const from = L.home.indexOf(id); L.home.splice(from, 1); L.home.splice(sl.to, 0, id); }
+                save(); paint();
             };
             window.addEventListener('pointermove', move);
             window.addEventListener('pointerup', end);
@@ -1032,6 +1129,16 @@
             all.addEventListener('click', () => { state.view = 'drawer'; paint(); });
             const tools = h('div', 'ovh-headtools'); tools.append(all, edit);
             return tools;
+        }
+        /** After a grouping (a drop or Shift and an arrow): a new group opens with its name ready to type; joining one says so. */
+        function grouped(r, id) {
+            if (!r) { save(); paint(); libToast('Only apps go in your own groups'); return; }
+            save();
+            if (r.made) { state.view = 'folder'; state.folder = r.id; state.naming = true; paint(); return; }
+            const f = L.folders.find((x) => x.id === r.id), a = L.byId.get(id);
+            paint();
+            const n = el.querySelector(`.ovh-grid:not(.ovh-recent) [data-id="${CSS.escape(`folder:${r.id}`)}"]`); if (n) n.focus();
+            libToast(`${a ? a.title : 'It'} is in ${f ? f.name : 'the group'}`);
         }
         function setEdit(on) { state.edit = on; paint(); const b = el.querySelector('.ovh-edit:not(.ovh-set)'); if (b && !on) b.focus(); }
         /** The gear: Settings inside the menu (paintSettings), the same button as Edit beside it. */
@@ -1112,12 +1219,40 @@
             const f = L.folders.find((x) => x.id === state.folder);
             if (!f) { state.view = 'home'; return paintHome(); }
             el.textContent = '';
-            el.append(backHead(f.name));
+            const head = backHead(f.name);
+            el.append(head);
+            // Your own group: its name is yours to type, and each app can be taken out (back onto Home, after the group).
+            if (f.mine) {
+                const inp = h('input', 'ovh-filter ovh-gname'); inp.type = 'text'; inp.value = f.name; inp.maxLength = 60;
+                inp.setAttribute('aria-label', 'Group name'); inp.setAttribute('enterkeyhint', 'done'); inp.autocomplete = 'off';
+                // By id, not this f: the menu may hand over a new catalogue (and a new layout) while the name is typed.
+                const mine = () => L.folders.find((x) => x.id === f.id);
+                const keep = () => { const g = mine(), v = inp.value.trim().slice(0, 60); if (!g || !v || v === g.name) return; g.name = v; head.querySelector('.ovh-head-t b').textContent = v; grid.setAttribute('aria-label', v); save(); };
+                inp.addEventListener('input', keep);
+                inp.addEventListener('change', () => { keep(); const g = mine(); if (g) inp.value = g.name; });
+                inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+                el.append(inp);
+            }
             const grid = h('div', 'ovh-grid'); grid.setAttribute('aria-label', f.name);
             const ranked = f.apps.map((id) => L.byId.get(id) || (o.tools || []).find((t) => t.id === id)).filter(Boolean);
             const shown = f.id === 'tools' ? ranked.slice(0, 24) : ranked;
-            shown.forEach((a) => grid.append(appTile(o, a)));
+            shown.forEach((a) => {
+                const t = appTile(o, a);
+                if (f.mine) {
+                    const out = h('button', 'ovh-badge', '−'); out.type = 'button';
+                    out.setAttribute('aria-label', `Take ${a.title} out of the group`);
+                    out.addEventListener('click', (e) => {
+                        e.preventDefault(); e.stopPropagation();
+                        takeOut(L, f.id, a.id); save();
+                        if (!L.folders.some((x) => x.id === f.id)) { state.view = 'home'; state.folder = null; }
+                        paint(); libToast(`${a.title} is back on Home`);
+                    });
+                    t.append(out);
+                }
+                grid.append(t);
+            });
             el.append(grid);
+            if (state.naming && f.mine) { state.naming = false; const n = el.querySelector('.ovh-gname'); if (n) { n.focus({ preventScroll: true }); n.select(); } }
             if (f.more) { const m = h('a', 'ovh-all', f.more.label); m.append(svgIcon('go')); m.href = f.more.href; el.append(m); }
             icons();
         }
@@ -1316,7 +1451,8 @@
         pullRemote(o).then((r) => {
             if (!r) return;
             const now = JSON.stringify(L.home);
-            const known = r.home.filter((id) => L.byId.has(id) || (id.startsWith('folder:') && L.folders.some((f) => `folder:${f.id}` === id)));
+            const theirs = mineOf(r.folders, L.byId);
+            const known = r.home.filter((id) => L.byId.has(id) || (id.startsWith('folder:') && L.folders.concat(theirs).some((f) => `folder:${f.id}` === id)));
             if (!known.length || JSON.stringify(known) === now) return;
             writeLocal({ home: known, folders: r.folders });
             L = layoutOf(o);
@@ -3426,5 +3562,5 @@
         if (typeof o.look === 'function') { try { o.look(box); } catch { /* the Display button stays a link */ } }
     }
     // glimpse: true says feed() takes { glimpse } (4.329.0); a page checks it before asking for one.
-    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
+    root.OpenVibeHome = { home, wallTop, timeline, feed, loadPulse, youCard, actorCard: (box, o) => actor(box, o), _defaultHome: defaultHome, _groups: { mineOf, groupInto, takeOut }, _plans: { rows: plansRows, in: plansIn }, glimpse: true };
 })(typeof window !== 'undefined' ? window : globalThis);

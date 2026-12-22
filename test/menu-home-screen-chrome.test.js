@@ -5,7 +5,7 @@ const serveCss = require('./helpers/serve-css');
 //   long-press starts Edit and the same press drags an app to a new place; in Edit the arrow keys move the focused
 //   app and − takes it off Home; All apps (N), an app library of group cards, puts it back with a long press (+ only
 //   while arranging); the Tools folder shows tools with their own icons
-//   and the count of all; the arrangement is kept on the device and sent to Network (PUT /api/v1/me/home-screen);
+//   and the count of all; your own groups (hold an app over another, name it; Shift and an arrow; − takes one out); the arrangement is kept on the device and sent to Network (PUT /api/v1/me/home-screen);
 //   signed in, the Actor strip is on top (or the invitation) and Recent shows the last places opened.
 //   Feed: today's numbers when Network answers, the wall from Community's pulse with back-to-back "went live" items in
 //   one row of names, Show more when there is more, and the composer only when Community says the person can post.
@@ -203,6 +203,54 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`document.querySelector('.ovh-back').click(), true`);
         assert.ok((await order(p)).includes(keyed[0]), 'All apps put it back on Home');
         assert.doesNotMatch(await p.evaluate(`document.querySelector('.ovs-input').placeholder`), /^Find among/, 'back on Home, the pill searches OpenVibe again');
+
+        // Your own groups (plan 214): in Edit, an app held over another's middle shows "New group"; dropped there the two
+        // become a group in that place, which opens with its name ready to type. Shift and an arrow puts the focused app
+        // in the group beside it; − in the group takes an app back out.
+        await p.evaluate(`document.querySelector('.ovh-edit:not(.ovh-set)').click(), true`);
+        assert.ok(await until(p, `!!document.querySelector('.ovh.is-edit')`), 'Edit is on');
+        await wait(300);
+        const pre = (await order(p)).filter((id) => !id.startsWith('folder:'));
+        const [gA, gB] = pre;
+        await still(p, `.ovh-grid .ovh-app[data-id="${gA}"]`);
+        const pA = await center(p, `.ovh-grid .ovh-app[data-id="${gA}"]`);
+        const pB = await center(p, `.ovh-grid .ovh-app[data-id="${gB}"]`);
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pA.x, y: pA.y });
+        await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pA.x, y: pA.y, button: 'left', clickCount: 1 });
+        for (let k = 1; k <= 6; k++) { await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pA.x + ((pB.x - pA.x) * k) / 6, y: pA.y + ((pB.y - pA.y) * k) / 6, button: 'left' }); await wait(40); }
+        assert.ok(await until(p, `!!document.querySelector('.ovh-app.is-merge[data-id="${gB}"]') && document.querySelector('.ovh-ghost').getAttribute('data-merge') === 'New group'`, 3000), 'held over an app, the preview: it is ringed and the held icon says New group');
+        assert.deepStrictEqual((await order(p)).filter((id) => !id.startsWith('folder:')).slice(0, 2), [gA, gB], 'and nothing moved under it');
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pB.x, y: pB.y, button: 'left', clickCount: 1 });
+        await wait(450);   // a person's pause after a drop (a tap within 300 ms of it is taken as part of the drag)
+        assert.ok(await until(p, `document.activeElement && document.activeElement.classList.contains('ovh-gname') && document.activeElement.value === 'New group'`), 'the new group opens with its name ready to type');
+        assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ovh-grid .ovh-app')].map((a) => a.getAttribute('data-id'))`), [gB, gA], 'both apps are in it');
+        await p.evaluate(`(() => { const i = document.activeElement; i.value = 'Daily'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+        assert.strictEqual(await p.evaluate(`document.querySelector('.ovh-head-t b').textContent`), 'Daily', 'the head takes the name as it is typed');
+        const kept = await p.evaluate(`JSON.parse(localStorage.getItem('ovs-home'))`);
+        const mine = kept.folders.find((f) => f.name === 'Daily');
+        assert.ok(mine && /^my-[a-z0-9-]+$/.test(mine.id) && mine.apps.join() === [gB, gA].join(), `the named group is kept (${JSON.stringify(kept.folders.slice(-1))})`);
+        assert.ok(kept.home.includes(`folder:${mine.id}`) && !kept.home.includes(gA) && !kept.home.includes(gB), 'it took their place on Home');
+        await p.evaluate(`document.querySelector('.ovh-back').click(), true`);
+        const fsel = `.ovh-grid .ovh-app[data-id="folder:${mine.id}"]`;
+        assert.ok(await until(p, `!!document.querySelector('${fsel}') && document.querySelector('${fsel} .ovh-name').textContent === 'Daily'`), 'Home shows the group by its name');
+        // The keys: Shift and ArrowLeft on the app after the group puts it in.
+        const withG = await order(p);
+        const gC = withG[withG.indexOf(`folder:${mine.id}`) + 1];
+        assert.ok(gC && !gC.startsWith('folder:'), `an app follows the group (${withG})`);
+        await p.evaluate(`(() => { const t = document.querySelector('.ovh-grid .ovh-app[data-id="${gC}"]'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true })); })()`);
+        assert.ok(await until(p, `!document.querySelector('.ovh-grid .ovh-app[data-id="${gC}"]') && document.activeElement && document.activeElement.getAttribute('data-id') === 'folder:${mine.id}'`), 'Shift and an arrow put it in the group, and the group has the focus');
+        assert.match(await p.evaluate(`document.querySelector('.ovh-toast').textContent`), /is in Daily$/, 'and says so');
+        // − in the group takes an app back out, onto Home after the group.
+        await p.evaluate(`document.querySelector('${fsel}').click(), true`);
+        assert.ok(await until(p, `!!document.querySelector('.ovh-gname')`), 'in Edit, a tap opens the group');
+        await p.evaluate(`document.querySelector('.ovh-grid .ovh-app[data-id="${gA}"] .ovh-badge').click(), true`);
+        assert.deepStrictEqual(await p.evaluate(`JSON.parse(localStorage.getItem('ovs-home')).folders.find((f) => f.id === '${mine.id}').apps`), [gB, gC], 'taken out of the group');
+        await p.evaluate(`document.querySelector('.ovh-back').click(), true`);
+        const after = await order(p);
+        assert.strictEqual(after[after.indexOf(`folder:${mine.id}`) + 1], gA, 'and back on Home after it');
+        await eventually(async () => assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= 390`), 'no sideways scroll while grouping'));
+        await p.evaluate(`document.querySelector('.ovh-edit.is-done').click(), true`);
+        assert.ok(await until(p, `!document.querySelector('.ovh.is-edit')`), 'Done');
 
         // The Tools folder: tools with their own icons, and the count of all.
         await p.evaluate(`document.querySelector('.ovh-grid .ovh-app[data-id="folder:tools"]').click(), true`);
