@@ -16,7 +16,7 @@ const TERMS = [
     { id: 'connect', label: 'OpenVibe Connect', aliases: ['Connect'], url: 'https://connect.openvibe.link/', summary: 'Share one port', site: 'connect', kind: 'feature', sameAs: 'https://www.wikidata.org/wiki/Q1' },
     { id: 'wiki', label: 'OpenVibe.Wiki', aliases: ['OpenVibe Wiki'], url: 'https://openvibe.wiki/', summary: 'The OpenVibe wiki', site: 'wiki', kind: 'site' },
 ];
-const DOC = { version: 'v1', terms: TERMS };
+const DOC = { version: 'v1', count: TERMS.length, terms: TERMS };
 const jsonResponse = (body, { status = 200, etag = null } = {}) => ({
     status, ok: status >= 200 && status < 300,
     headers: etag ? { get: (name) => (name.toLowerCase() === 'etag' ? etag : null) } : {},
@@ -190,7 +190,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
             fetch: async () => {
                 if (mode === 'length') return { status: 200, headers: { 'content-length': '5000' }, text: async () => big };
                 if (mode === 'long') return { status: 200, headers: {}, text: async () => JSON.stringify({ version: 'v2', terms: [{ id: 'x', label: big, url: 'https://x.test/' }] }) };
-                if (mode === 'valid') return jsonResponse({ version: 'v2', terms: [
+                if (mode === 'valid') return jsonResponse({ version: 'v2', count: 3, terms: [
                     { id: 'connect', label: 'OpenVibe Connect', aliases: ['Connect'], url: 'https://connect.openvibe.link/', sameAs: 'http://insecure.test/q' },
                     { id: 'bad', label: 'Bad', url: 'javascript:alert(1)' },
                     { id: 'too-many-aliases', label: 'Too Many', url: 'https://too-many.test/', aliases: Array.from({ length: 33 }, (_, i) => `a${i}`) },
@@ -286,7 +286,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
         let calls = 0, clock = 5_000_000, fail = true;
         const linker = createLinker({
             url: 'http://terms.test', now: () => clock, ttlMs: 1000, retryMs: 100, log: { warn() {} },
-            fetch: async () => { calls++; if (fail) throw new Error('down'); return jsonResponse({ version: 'v7', terms: TERMS }, { etag: '"v7"' }); },
+            fetch: async () => { calls++; if (fail) throw new Error('down'); return jsonResponse({ version: 'v7', count: TERMS.length, terms: TERMS }, { etag: '"v7"' }); },
         });
         assert.strictEqual(linker.version(), '');
         await tick();
@@ -298,6 +298,145 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
         assert.strictEqual(calls, 2);
         assert.strictEqual(linker.version(), 'v7');
         assert.strictEqual(linker.state().hasMatcher, true);
+    }
+
+    // 9. Registry documents are complete: count must match the terms list, a mismatched/partial or
+    //    count-less reply never replaces the last good links, and a genuine count 0 empty list is accepted.
+    //    The page-cache version stays coherent when accepted content changes under the same/absent version.
+    {
+        const clock = 6_000_000;
+        let at = clock, mode = 'v1';
+        const docs = {
+            v1: { version: 'v1', count: 2, terms: TERMS },
+            short: { version: 'v2', count: 2, terms: [TERMS[0]] },
+            extra: { version: 'v2', count: 1, terms: TERMS },
+            emptyBad: { version: 'v2', count: 1, terms: [] },
+            noCount: { version: 'v2', terms: TERMS },
+            empty: { version: 'v2', count: 0, terms: [] },
+            changed: { version: 'v1', count: 1, terms: [TERMS[1]] },
+            noVersion: { count: 1, terms: [TERMS[0]] },
+            noVersion2: { count: 1, terms: [TERMS[1]] },
+        };
+        const warnings = [];
+        const linker = createLinker({
+            url: 'http://terms.test', now: () => at, ttlMs: 1000, retryMs: 1_000_000, log: { warn: (m) => warnings.push(m) },
+            fetch: async () => jsonResponse(docs[mode], { etag: `"${mode}"` }),
+        });
+        assert.ok(await linker.refresh());
+        const goodKey = linker.version();
+        assert.strictEqual(goodKey, 'v1');
+        assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/);
+        for (const bad of ['short', 'extra', 'emptyBad', 'noCount']) {
+            mode = bad;
+            at += 1001;
+            const kept = await linker.refresh();
+            assert.ok(kept && kept.size === 2, `${bad}: a partial/mismatched/count-less document keeps the last good matcher`);
+            assert.strictEqual(linker.version(), goodKey, `${bad}: cache key stays the accepted copy's key`);
+            assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/, `${bad}: pages keep their links`);
+        }
+        assert.ok(warnings.some((m) => /partial|mismatched|unexpected document/.test(m)));
+        // Same registry version, different accepted terms: the matcher and page-cache key change together.
+        mode = 'changed';
+        at += 1001;
+        const changed = await linker.refresh();
+        assert.ok(changed && changed.size === 1, 'new accepted terms replace the matcher');
+        const changedKey = linker.version();
+        assert.notStrictEqual(changedKey, goodKey, 'changed content under the same version gets a distinct page-cache key');
+        assert.match(changedKey, /^v1:/, 'the version stays readable while the content key disambiguates');
+        assert.match(linker.link('<p>We use OpenVibe.Wiki here.</p>').html, /data-ov-term="wiki"/);
+        assert.ok(!/ov-term/.test(linker.link('<p>We use OpenVibe Connect here.</p>').html), 'old terms are no longer linked');
+        // Genuine empty: count 0 and an empty list replaces the old links and changes the cache key.
+        mode = 'empty';
+        at += 1001;
+        const emptied = await linker.refresh();
+        assert.ok(emptied && emptied.size === 0, 'a genuine empty registry (count 0) is accepted');
+        assert.notStrictEqual(linker.version(), changedKey);
+        assert.ok(!/ov-term/.test(linker.link('<p>We use OpenVibe.Wiki here.</p>').html), 'empty registry leaves prose plain');
+        // No version and no ETag: accepted content still has a non-empty, changing page-cache key.
+        let nm = 'noVersion';
+        const bare = createLinker({
+            url: 'http://terms.test', ttlMs: 100000, retryMs: 100000, log: { warn() {} },
+            fetch: async () => jsonResponse(docs[nm]),
+        });
+        assert.ok(await bare.refresh());
+        const bareKey = bare.version();
+        assert.ok(bareKey && bareKey.length > 0, 'content without version/ETag still has a cache key');
+        assert.match(bare.link('<p>We use OpenVibe Connect here.</p>').html, /data-ov-term="connect"/);
+        nm = 'noVersion2';
+        assert.ok(await bare.refresh());
+        assert.notStrictEqual(bare.version(), bareKey, 'changed content without version/ETag changes the cache key');
+        assert.match(bare.link('<p>We use OpenVibe.Wiki here.</p>').html, /data-ov-term="wiki"/);
+    }
+
+    // 10. Every response body path is bounded and rejected/error/abandoned response streams are released.
+    {
+        let cancelled = false;
+        const streamed = (read, max = 20) => ({ status: 200, headers: {}, body: {
+            getReader: () => ({ read, cancel: async () => { cancelled = true; }, releaseLock() {} }),
+        } });
+        const linker = createLinker({ url: 'http://terms.test', maxBytes: 20, log: { warn() {} }, fetch: async () => ({
+            status: 200, headers: { 'content-length': '100' }, body: {
+                getReader: () => ({ read: async () => ({ done: true }), cancel: async () => { cancelled = true; }, releaseLock() {} }),
+            },
+        }) });
+        assert.strictEqual(await linker.refresh(), null);
+        assert.strictEqual(cancelled, true, 'declared oversized response cancels its body stream');
+
+        cancelled = false;
+        const failed = createLinker({ url: 'http://terms.test', maxBytes: 20, log: { warn() {} }, fetch: async () => ({
+            status: 503, ok: false, headers: {}, body: { cancel: async () => { cancelled = true; } },
+        }) });
+        assert.strictEqual(await failed.refresh(), null);
+        assert.strictEqual(cancelled, true, 'an error response releases its body stream');
+
+        // text/arrayBuffer/json fallbacks still enforce maxBytes and release any stream they were handed.
+        for (const [name, res, max] of [
+            ['text', { status: 200, headers: {}, body: { cancel: async () => { cancelled = true; } }, text: async () => 'x'.repeat(100) }, 20],
+            ['arrayBuffer', { status: 200, headers: {}, body: { cancel: async () => { cancelled = true; } }, arrayBuffer: async () => new Uint8Array(100) }, 20],
+            ['json', { status: 200, headers: {}, body: { cancel: async () => { cancelled = true; } }, json: async () => DOC }, 20],
+        ]) {
+            cancelled = false;
+            const l = createLinker({ url: 'http://terms.test', maxBytes: max, log: { warn() {} }, fetch: async () => res });
+            assert.strictEqual(await l.refresh(), null, `${name}: oversized body is rejected`);
+            assert.strictEqual(cancelled, true, `${name}: rejected response releases its body`);
+        }
+
+        // Timeout and close cancel a stream that never finishes reading.
+        for (const how of ['timeout', 'close']) {
+            cancelled = false;
+            let finish;
+            const fetch = async () => {
+                const res = streamed(() => new Promise(() => {}));
+                if (finish) finish();
+                return res;
+            };
+            const l = createLinker({ url: 'http://terms.test', timeoutMs: how === 'timeout' ? 25 : 5000, log: { warn() {} }, fetch });
+            const p = l.refresh();
+            await tick();
+            if (how === 'timeout') assert.strictEqual(await p, null);
+            else { l.close(); assert.strictEqual(await p, null); }
+            assert.strictEqual(cancelled, true, `${how}: abandoned stream is cancelled`);
+        }
+    }
+
+    // 11. Authored link tokens and sentence context survive masking, with no unintended autolinks.
+    {
+        const linker = createLinker({ url: 'http://terms.test', fetch: async () => jsonResponse(DOC) });
+        await linker.refresh();
+        for (const [name, html] of [
+            ['raw URL ending a sentence', '<p>Read https://example.test/docs. OpenVibe.Wiki is useful.</p>'],
+            ['root link ending a sentence', '<p>Read /docs. OpenVibe.Wiki is useful.</p>'],
+            ['handle ending a sentence', '<p>Read @OpenVibe.Wiki. OpenVibe.Wiki is useful.</p>'],
+            ['bare host path', '<p>Visit openvibe.wiki/OpenVibe.Wiki now.</p>'],
+            ['fragment token', '<p>Jump #OpenVibe.Wiki now.</p>'],
+            ['raw URL with query and entities', '<p>Raw https://example.test/OpenVibe.Wiki?q=OpenVibe.Wiki&amp;x=1 and @OpenVibe.Wiki stay.</p>'],
+        ]) {
+            assert.strictEqual(linker.link(html, { density: 0 }).html, html, `${name}: authored tokens and sentence-start terms stay untouched`);
+        }
+        const after = linker.link('<p>Read https://example.test/docs. Connect is useful. We use Connect now.</p>', { density: 0 });
+        assert.strictEqual((after.html.match(/class="ov-term"/g) || []).length, 1, 'only the later Connect is linked');
+        assert.ok(after.html.startsWith('<p>Read https://example.test/docs. Connect is useful. We use <a'), `the sentence-start Connect is skipped (${after.html})`);
+        assert.ok(after.html.endsWith('>Connect</a> now.</p>'));
     }
 
     console.log('ov-terms-linker: background registry lifecycle, failures/ETag/bounds, opt-out gates and all ov-terms link rules passed');

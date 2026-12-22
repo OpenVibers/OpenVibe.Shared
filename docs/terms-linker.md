@@ -28,13 +28,19 @@ const cacheKey = terms.version();            // registry version for page cache 
 
 `link` is synchronous and never waits on the network. The first eligible call starts one bounded
 background refresh (single flight, ETag/If-None-Match, 5 s timeout by default, 2 MiB body cap, 30 s retry
-floor after a failure). A 304, 5xx, bad JSON/document or timeout keeps the last good compiled matcher;
-an unchanged 200 document reuses it. Call `refresh()` for an explicit (test/manual) refresh and `close()`
-on shutdown to abort any in-flight request and stop future reads.
+floor after a failure). A 304, 5xx, bad JSON/document, partial/count-mismatched reply (the document's
+`count` must match `terms.length`; only an explicit `count: 0` empty list is accepted as empty) or timeout
+keeps the last good compiled matcher, releases the rejected response body, and leaves it untouched; an
+unchanged 200 document reuses the matcher. `version()` names the accepted content for page-cache keys and
+changes whenever accepted terms change, even under the same or absent registry version/ETag. Call
+`refresh()` for an explicit (test/manual) refresh and `close()` on shutdown to abort any in-flight request
+and stop future reads.
 
 `link(html, options)` returns the input unchanged (`mentions: []`) for an opted-out, non-public or
 noindex page without fetching the registry. Otherwise `ov-terms`' rules decide where a term links
 (first mention per section, density, authored links/quotes/code/headings/`data-ov-noterms`/`self`
-skipped), and this module additionally preserves raw URLs, root-relative links and `@handles`
-byte-for-byte. `short: true` caps the whole fragment at one link. Invalid registry terms are skipped
-individually and a non-HTTPS `sameAs` is dropped from JSON-LD. `drill` disables all registry reads.
+skipped), and this module additionally preserves raw URLs, bare host paths, root-relative links,
+`#` tokens and `@handles` byte-for-byte while keeping sentence punctuation visible to the matcher so no
+unintended autolinks appear. `short: true` caps the whole fragment at one link. Invalid registry terms
+are skipped individually and a non-HTTPS `sameAs` is dropped from JSON-LD. `drill` disables all
+registry reads.

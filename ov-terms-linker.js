@@ -18,6 +18,7 @@
  * and allows at most one link when `short` is set.
  */
 const OVTerms = require('./ov-terms-server');
+const crypto = require('node:crypto');
 
 const DEFAULT_URL = 'https://openvibe.network/api/v1/terms';
 const DEFAULT_TTL_MS = 5 * 60_000;
@@ -96,47 +97,89 @@ function cleanTerms(rawTerms) {
     return terms;
 }
 
-function readLimited(res, maxBytes) {
-    const declared = Number(headerOf(res, 'content-length'));
-    if (Number.isFinite(declared) && declared > maxBytes) return Promise.reject(new Error(`terms registry answered more than ${maxBytes} bytes`));
-    const tooLarge = () => new Error(`terms registry answered more than ${maxBytes} bytes`);
-    if (res && res.body && typeof res.body.getReader === 'function') {
-        const reader = res.body.getReader();
-        const chunks = []; let total = 0;
-        const read = (async () => {
-            try {
-                for (;;) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-                    if (!value || !value.byteLength) continue;
-                    total += value.byteLength;
-                    if (total > maxBytes) { try { await reader.cancel(); } catch { /* closed */ } throw tooLarge(); }
-                    chunks.push(Buffer.from(value));
-                }
-            } finally { try { reader.releaseLock(); } catch { /* released */ } }
-        })();
-        return read.then(() => Buffer.concat(chunks, total));
-    }
-    if (res && typeof res.arrayBuffer === 'function') {
-        return res.arrayBuffer().then((buf) => {
-            const out = Buffer.from(buf);
-            if (out.length > maxBytes) throw tooLarge();
-            return out;
-        });
-    }
-    if (res && typeof res.text === 'function') {
-        return res.text().then((text) => {
-            const buf = Buffer.from(String(text), 'utf8');
-            if (buf.length > maxBytes) throw tooLarge();
-            return buf;
-        });
-    }
-    if (res && typeof res.json === 'function') return res.json().then((body) => ({ body }));
-    return Promise.reject(new Error('terms registry returned no readable body'));
+function tooLarge(maxBytes) {
+    return new Error(`terms registry answered more than ${maxBytes} bytes`);
 }
 
-async function readJsonBounded(res, maxBytes) {
-    const out = await readLimited(res, maxBytes);
+/** Release a response body we are not going to read (or rejected before/after reading). */
+async function releaseBody(res) {
+    const body = res && res.body;
+    if (!body) return;
+    try {
+        if (typeof body.cancel === 'function') { await body.cancel(); return; }
+        if (typeof body.getReader === 'function') {
+            const reader = body.getReader();
+            try { await reader.cancel(); } catch { /* closed */ }
+            try { reader.releaseLock(); } catch { /* released */ }
+            return;
+        }
+        if (typeof body.destroy === 'function') body.destroy();
+    } catch { /* already locked, closed or consumed */ }
+}
+
+async function readLimited(res, maxBytes, signal) {
+    const declaredHeader = headerOf(res, 'content-length');
+    const declared = declaredHeader == null || declaredHeader === '' ? NaN : Number(declaredHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+        await releaseBody(res);
+        throw tooLarge(maxBytes);
+    }
+    const failLarge = () => tooLarge(maxBytes);
+    if (res && res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const onAbort = () => { try { const p = reader.cancel(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch { /* closed */ } };
+        if (signal) {
+            if (signal.aborted) onAbort();
+            else signal.addEventListener('abort', onAbort, { once: true });
+        }
+        const chunks = [];
+        let total = 0;
+        try {
+            for (;;) {
+                if (signal && signal.aborted) throw new Error('aborted');
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (signal && signal.aborted) throw new Error('aborted');
+                if (!value || !value.byteLength) continue;
+                total += value.byteLength;
+                if (total > maxBytes) {
+                    try { await reader.cancel(); } catch { /* closed */ }
+                    throw failLarge();
+                }
+                chunks.push(Buffer.from(value));
+            }
+            return Buffer.concat(chunks, total);
+        } catch (err) {
+            try { await reader.cancel(); } catch { /* closed */ }
+            throw err;
+        } finally {
+            if (signal) signal.removeEventListener('abort', onAbort);
+            try { reader.releaseLock(); } catch { /* released */ }
+        }
+    }
+    if (res && typeof res.arrayBuffer === 'function') {
+        const out = Buffer.from(await res.arrayBuffer());
+        if (out.length > maxBytes) { await releaseBody(res); throw failLarge(); }
+        return out;
+    }
+    if (res && typeof res.text === 'function') {
+        const out = Buffer.from(String(await res.text()), 'utf8');
+        if (out.length > maxBytes) { await releaseBody(res); throw failLarge(); }
+        return out;
+    }
+    if (res && typeof res.json === 'function') {
+        const body = await res.json();
+        let raw;
+        try { raw = JSON.stringify(body); } catch { raw = ''; }
+        if (Buffer.byteLength(raw || '', 'utf8') > maxBytes) { await releaseBody(res); throw failLarge(); }
+        return { body, raw };
+    }
+    await releaseBody(res);
+    throw new Error('terms registry returned no readable body');
+}
+
+async function readJsonBounded(res, maxBytes, signal) {
+    const out = await readLimited(res, maxBytes, signal);
     if (out && !Buffer.isBuffer(out)) return out;
     const raw = out.toString('utf8');
     let body;
@@ -147,8 +190,13 @@ async function readJsonBounded(res, maxBytes) {
 async function fetchJson(fetchImpl, endpoint, headers, timeoutMs, controller, maxBytes) {
     let timer;
     let reason = '';
+    let activeRes = null;
+    let onAbort = null;
     const abort = new Promise((_, reject) => {
-        const onAbort = () => reject(new Error(reason || 'aborted'));
+        onAbort = () => {
+            if (activeRes) releaseBody(activeRes);
+            reject(new Error(reason || 'aborted'));
+        };
         if (controller.signal.aborted) onAbort();
         else controller.signal.addEventListener('abort', onAbort, { once: true });
     });
@@ -157,35 +205,64 @@ async function fetchJson(fetchImpl, endpoint, headers, timeoutMs, controller, ma
         try { controller.abort(); } catch { /* gone */ }
     }, timeoutMs);
     const work = (async () => {
-        const res = await fetchImpl(endpoint, { method: 'GET', headers, redirect: 'manual', signal: controller.signal });
-        if (!res) throw new Error('terms registry answered nothing');
-        const status = res.status != null ? Number(res.status) : (res.ok === false ? 0 : 200);
-        if (status === 304) return { status: 304, etag: headerOf(res, 'etag') };
-        if (status !== 200 || res.ok === false) throw new Error(`terms registry answered ${status}`);
-        const parsed = await readJsonBounded(res, maxBytes);
-        return { status: 200, etag: headerOf(res, 'etag'), ...parsed };
+        try {
+            const res = await fetchImpl(endpoint, { method: 'GET', headers, redirect: 'manual', signal: controller.signal });
+            activeRes = res;
+            if (controller.signal.aborted) { await releaseBody(res); throw new Error(reason || 'aborted'); }
+            if (!res) throw new Error('terms registry answered nothing');
+            const status = res.status != null ? Number(res.status) : (res.ok === false ? 0 : 200);
+            if (status === 304) { await releaseBody(res); return { status: 304, etag: headerOf(res, 'etag') }; }
+            if (status !== 200 || res.ok === false) { await releaseBody(res); throw new Error(`terms registry answered ${status}`); }
+            const parsed = await readJsonBounded(res, maxBytes, controller.signal);
+            return { status: 200, etag: headerOf(res, 'etag'), ...parsed };
+        } catch (err) {
+            if (activeRes) await releaseBody(activeRes);
+            throw err;
+        }
     })();
     work.catch(() => { /* raced out; ignore late failure */ });
     try {
         return await Promise.race([work, abort]);
     } finally {
         clearTimeout(timer);
+        if (onAbort) controller.signal.removeEventListener('abort', onAbort);
     }
 }
 
-// Raw URLs, root-relative links and @handles are authored tokens, never term mentions.
-const PROTECT = /(?:[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\bmailto:)[^\s<>"']+|(?<![<\w])\/{1,2}[A-Za-z0-9._~%\-]+(?:\/[A-Za-z0-9._~%\-]+)*(?:[?#][^\s<>"']*)?|@[A-Za-z0-9_][A-Za-z0-9_.-]*/gi;
+// Raw URLs, root-relative links, bare hosts with a path, anchors and @handles are authored tokens, never term mentions.
+const PROTECT = /(?:[a-z][a-z0-9+.-]*:(?:\/\/|[^\s/])[^\s<>"']+|\bwww\.[^\s<>"']+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"']*|(?<![\w&])#[A-Za-z0-9_][A-Za-z0-9_.-]*|(?<![<\w])\/{1,2}[A-Za-z0-9._~%\-]+(?:\/[A-Za-z0-9._~%\-]+)*(?:[?#][^\s<>"']*)?|@[A-Za-z0-9_][A-Za-z0-9_.-]*)/gi;
+function trailingPunctuation(token) {
+    const trail = /[.,;:!?…“”‘’»)\]}]$/.exec(token);
+    if (!trail) return null;
+    let i = token.length - trail[0].length;
+    while (i > 0 && /[.,;:!?…“”‘’»)\]}]/.test(token[i - 1])) i--;
+    return token.slice(0, i);
+}
 function maskHtml(src) {
     const originals = new Map();
+    const byToken = new Map();
+    const present = new Set(src);
     let next = 0xE000;
+    let exhausted = false;
     const alloc = (text) => {
-        while (next <= 0xF8FF && (src.includes(String.fromCharCode(next)) || originals.has(String.fromCharCode(next)))) next++;
-        if (next > 0xF8FF) return text;
-        const ch = String.fromCharCode(next++);
-        originals.set(ch, text);
-        return ch;
+        if (byToken.has(text)) return byToken.get(text);
+        while (next <= 0xF8FF) {
+            const ch = String.fromCharCode(next++);
+            if (present.has(ch) || originals.has(ch)) continue;
+            originals.set(ch, text);
+            byToken.set(text, ch);
+            return ch;
+        }
+        exhausted = true;
+        return text;
     };
-    const maskChunk = (text) => text.replace(PROTECT, (m) => alloc(m));
+    const maskToken = (m) => {
+        const head = trailingPunctuation(m);
+        if (head == null) return alloc(m);
+        const trail = m.slice(head.length);
+        return (head ? alloc(head) : '') + trail;
+    };
+    const maskChunk = (text) => (exhausted ? text : text.replace(PROTECT, maskToken));
     let out = '', i = 0;
     while (i < src.length) {
         if (src[i] === '<' && /[A-Za-z!/?]/.test(src[i + 1] || '')) {
@@ -207,7 +284,8 @@ function maskHtml(src) {
         out += maskChunk(src.slice(i, j));
         i = j;
     }
-    return { html: out, originals };
+    if (exhausted) return { html: src, originals: new Map(), complete: false };
+    return { html: out, originals, complete: true };
 }
 function restoreHtml(html, originals) {
     if (!originals || !originals.size) return html;
@@ -228,6 +306,10 @@ function linkOptions(options = {}) {
     return false;
 }
 
+function contentFingerprint(raw) {
+    return crypto.createHash('sha256').update(String(raw), 'utf8').digest('base64url').slice(0, 12);
+}
+
 function createLinker({
     url = DEFAULT_URL, site = 'shared', fetch: fetchOption, fetchImpl: fetchAlias,
     log = console, drill = false, ttlMs = DEFAULT_TTL_MS, retryMs = DEFAULT_RETRY_MS,
@@ -237,16 +319,30 @@ function createLinker({
     const fetchImpl = fetchOption || fetchAlias || globalThis.fetch;
     const label = String(site || 'shared').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'shared';
     const userAgent = `OpenVibe.${label} terms-linker`;
-    let cache = null;       // { version, etag, raw, matcher, fetchedAt }
+    let cache = null;       // { version, etag, raw, base, key, matcher, fetchedAt }
     let pending = null;
     let inFlight = null;
     let failedAt = null;
     let closed = false;
     let compilations = 0;
+    const seen = new Map();  // version/ETag base → first content fingerprint keyed under that base
 
     const isDrill = () => (typeof drill === 'function' ? !!drill() : !!drill);
     const warn = (message) => { try { if (log && typeof log.warn === 'function') log.warn(message); } catch { /* logging never breaks a page */ } };
     const isFresh = () => !!cache && now() - cache.fetchedAt < ttlMs;
+    /** Page-cache key: the registry version/ETag, plus a content fingerprint when that base names different content. */
+    function keyFor(version, etag, raw) {
+        const fp = contentFingerprint(raw);
+        const base = version || etag || '';
+        if (!base) return `sha:${fp}`;
+        const first = seen.get(base);
+        if (first == null) {
+            seen.set(base, fp);
+            if (seen.size > 500) seen.delete(seen.keys().next().value);
+            return base;
+        }
+        return first === fp ? base : `${base}:${fp}`;
+    }
 
     function startRefresh() {
         if (closed || isDrill() || !endpoint || typeof fetchImpl !== 'function') return Promise.resolve(null);
@@ -262,6 +358,8 @@ function createLinker({
                 if (res.status === 304) {
                     if (!cache) throw new Error('terms registry answered 304 without a cached copy');
                     if (res.etag) cache.etag = res.etag;
+                    cache.base = cache.version || cache.etag || '';
+                    cache.key = keyFor(cache.version, cache.etag, cache.raw);
                     cache.fetchedAt = now();
                     failedAt = null;
                     return cache.matcher;
@@ -269,6 +367,9 @@ function createLinker({
                 const doc = res.body;
                 if (!doc || typeof doc !== 'object' || Array.isArray(doc) || !Array.isArray(doc.terms) || doc.terms.length > MAX_TERMS) {
                     throw new Error('terms registry answered an unexpected document');
+                }
+                if (typeof doc.count !== 'number' || !Number.isInteger(doc.count) || doc.count < 0 || doc.count !== doc.terms.length) {
+                    throw new Error('terms registry answered a partial or count-mismatched document');
                 }
                 const version = doc.version == null ? '' : String(doc.version).slice(0, LIMITS.id);
                 const raw = res.raw != null ? res.raw : JSON.stringify(doc);
@@ -279,9 +380,10 @@ function createLinker({
                     failedAt = null;
                     return cache.matcher;
                 }
-                const matcher = OVTerms.compile(cleanTerms(doc.terms), { version: version || null });
+                const cleaned = cleanTerms(doc.terms);
+                const matcher = OVTerms.compile(cleaned, { version: version || null });
                 compilations++;
-                cache = { version, etag, raw, matcher, fetchedAt: now() };
+                cache = { version, etag, raw, base: version || etag || '', key: keyFor(version, etag, raw), matcher, fetchedAt: now() };
                 failedAt = null;
                 return matcher;
             } catch (err) {
@@ -308,7 +410,7 @@ function createLinker({
 
     function version() {
         maybeRefresh();
-        return cache ? cache.version || cache.etag || '' : '';
+        return cache ? cache.key || '' : '';
     }
 
     function refresh() {
@@ -323,6 +425,7 @@ function createLinker({
         if (!cache || !cache.matcher || !cache.matcher.size) return { html: src, mentions: [] };
         try {
             const masked = maskHtml(src);
+            if (!masked.complete) return { html: src, mentions: [] };
             const result = OVTerms.linkHtml(masked.html, {
                 matcher: cache.matcher,
                 self: options.self == null ? null : options.self,
@@ -354,6 +457,7 @@ function createLinker({
     function state() {
         return {
             version: cache ? cache.version : '',
+            key: cache ? cache.key : '',
             etag: cache ? cache.etag : null,
             hasMatcher: !!(cache && cache.matcher && cache.matcher.size),
             fetchedAt: cache ? cache.fetchedAt : null,
