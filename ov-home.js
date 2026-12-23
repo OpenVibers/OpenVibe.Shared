@@ -195,10 +195,13 @@
      *  it last had, for this person) at a time (`at`); Network's copy is newer when it is another revision, written after
      *  that change (another device's, while this one's PUT failed: the older copy must not overwrite it, 12-22). */
     function remoteNewer(o, r, asked) {
-        if (!r || !r.home.length || asked !== edits) return null;
+        if (!r || asked !== edits) return null;
         const l = readLocal(), me = who(o), base = r.updated_at ? `${me} ${r.updated_at}` : '';
         const ahead = !!(l && l.dirty && l.dirty === me);
+        // Asked before the empty answer is set aside: Network has no copy at all for a person it never took one from
+        // ({ home: [], updated_at: null }), and the change here that waits for it is sent again (12-23).
         if (ahead && (!base || base === l.base || !(Date.parse(r.updated_at) > l.at))) { pushRemote(o, l); return null; }
+        if (!r.home.length) return null;
         const next = { home: r.home, folders: r.folders, base };
         if (ownOf(next) !== ownOf(l)) return next;
         // The same arrangement: the copy here now stands on Network's revision.

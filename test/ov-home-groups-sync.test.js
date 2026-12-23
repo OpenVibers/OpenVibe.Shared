@@ -3,6 +3,7 @@
 // answers, the clock, the timers and the grid's geometry held by the test.
 //   stale-unsent-copy: a copy that never reached Network (its PUT answered 5xx) does not overwrite a newer arrangement
 //     another device saved after it; it is still sent when Network has nothing newer, even on a slow device clock.
+//   empty-network-copy: an unsent copy is sent again when Network has none at all (a person with no copy yet).
 //   drag-keeps-remote: Network's copy that answers while an app is held comes in when the drop changes nothing.
 //   many-groups-wire: with more folders than network.home-screen@1 holds (40), the ones on Home go up first, so none
 //     of the groups on Home is cut from Network's copy.
@@ -136,6 +137,54 @@ function page(store, { apps, tools = [], clock }) {
         C.debounce();
         assert.deepStrictEqual(C.kept().home, ['folder:my-a', 'live'], 'an unsent copy without a time stays');
         assert.deepStrictEqual(JSON.parse(C.home('PUT')[0].body).home, ['folder:my-a', 'live'], 'and is sent');
+    }
+
+    // ── empty-network-copy ──
+    // Network answers { home: [], folders: [], updated_at: null } to a person it has no copy for (server/home-screen
+    // read()). A change made here that never reached it (its PUT answered 503, or the page was left inside the PUT's
+    // 600 ms) is sent again when the menu opens next; before, the empty answer returned before the unsent copy was
+    // looked at, so the group stayed on this device until some other change was made.
+    {
+        const clock = { now: T('2026-12-22T10:00:00Z') };
+        const none = { home: [], folders: [], updated_at: null };
+        const dev = new Map([['ovs-home', JSON.stringify(start)]]);
+        const G = page(dev, { apps: APPS, clock });
+        G.home('GET')[0].answer(none);
+        await settle();
+        G.click('[data-id="folder:my-a"]');
+        G.rename('Morning');
+        G.debounce();
+        G.home('PUT')[0].answer({ error: 'home-screen.error' }, 503);
+        await settle();
+        assert.strictEqual(G.kept().dirty, 'u1', 'the 503 left Morning unsent');
+        const G2 = page(dev, { apps: APPS, clock });
+        G2.home('GET')[0].answer(none);
+        await settle();
+        G2.debounce();
+        assert.strictEqual(G2.home('PUT').length, 1, 'Network has no copy: the unsent one is sent again');
+        assert.strictEqual(sentName(G2.home('PUT')[0]), 'Morning');
+        G2.home('PUT')[0].answer(Object.assign({}, JSON.parse(G2.home('PUT')[0].body), { updated_at: '2026-12-22T10:05:00.000Z' }));
+        await settle();
+        assert.ok(!('dirty' in G2.kept()), 'and once Network has it, it is no longer waiting');
+        // Left inside the 600 ms: the PUT never left this page (its timer died with it).
+        const H = page(dev, { apps: APPS, clock });
+        H.home('GET')[0].answer(none);
+        await settle();
+        H.click('[data-id="folder:my-a"]');
+        H.rename('Noon');
+        const H2 = page(dev, { apps: APPS, clock });
+        H2.home('GET')[0].answer(none);
+        await settle();
+        H2.debounce();
+        assert.strictEqual(H2.home('PUT').length, 1, 'a change whose PUT never left is sent when the menu opens next');
+        assert.strictEqual(sentName(H2.home('PUT')[0]), 'Noon');
+        // Nothing waits here (no change was made): an empty Network copy sends nothing and replaces nothing.
+        const K = page(new Map([['ovs-home', JSON.stringify(start)]]), { apps: APPS, clock });
+        K.home('GET')[0].answer(none);
+        await settle();
+        K.debounce();
+        assert.strictEqual(K.home('PUT').length, 0, 'an arrangement nobody changed here is not sent');
+        assert.deepStrictEqual(K.kept(), start, 'nor replaced by the empty copy');
     }
 
     // ── drag-keeps-remote ──
