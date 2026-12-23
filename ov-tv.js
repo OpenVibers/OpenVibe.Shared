@@ -16,7 +16,7 @@
     else if (!root.OVTv) { root.OVTv = api; api.boot(root); }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
-    const CSS_REV = { 'ov-tv.css': '78acc0d4cd95' };
+    const CSS_REV = { 'ov-tv.css': 'eafdf5956e74' };
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const STORE = 'ov_tv';
     const DIRS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
