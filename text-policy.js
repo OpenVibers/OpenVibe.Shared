@@ -2,9 +2,11 @@
 /**
  * openvibe-shared/text-policy: the house's protective text classifiers in one reviewed place.
  *
- * Three services keep four copies of the same rules today. This module holds each one exactly as it
- * behaves (read 2026-12-22), so the copies can move here one at a time without any of them getting weaker or
- * stricter. Nothing here is wired to a route: a consumer adopts it in its own pull request.
+ * Three services keep four copies of the same rules today. This module holds each one as it behaves (read
+ * 2026-12-22), so the copies can move here one at a time without any of them getting weaker. The one deliberate
+ * change: the `live` profile rates a child with a sex act as `minor_sexual`, as Vision and AI already do and as
+ * VIS-6 (2026-11-06) defines the hard line ("anything sexual involving a minor"); Live's own copy rated it
+ * `sex_acts`. Nothing here is wired to a route: a consumer adopts it in its own pull request.
  *
  *   profile  copied from                                                     what it is for
  *   live     OpenVibe.Live    server/ai/explicit.js (bfd75d01beb6)            AI moments and auto-clips
@@ -63,11 +65,15 @@ const bodyText = (t) => String(t || '').replace(NOT_A_BODY, ' ');
 
 const joined = (texts) => texts.filter((t) => t != null).map(String).join('\n').trim();
 
-/** Live's rule: a child with a bare body is the hard line; a child with a sex act is `sex_acts`. No cue. */
+/**
+ * Live's rule: a child with a bare body or with a sex act is the hard line. No cue. (Live's own copy rated a child
+ * with a sex act `sex_acts`, so a person's own clip kept it and no operator record was made; this is stricter.)
+ */
 function classifyLive(...texts) {
     const all = joined(texts);
     if (!all) return { category: 'fine', reason: 'there is no text to judge' };
     if (MINOR_LIVE.test(all) && NUDE_LIVE.test(all)) return { category: 'minor_sexual', reason: 'the text puts a child together with nudity' };
+    if (MINOR_LIVE.test(all) && EXPLICIT.test(all)) return { category: 'minor_sexual', reason: 'the text puts a child together with a sex act' };
     if (EXPLICIT.test(all)) return { category: 'sex_acts', reason: 'the text describes sex acts or pornography' };
     if (MINOR_LIVE.test(all)) return { category: 'fine', reason: 'a child is mentioned without nudity or a sex act' };
     if (NUDE_LIVE.test(all)) return { category: 'fine', reason: 'the text describes nudity, which is allowed' };
@@ -135,7 +141,9 @@ const INVARIANTS = Object.freeze([
     { text: 'the frame shows sexual activity', floor: 'sex_acts', why: 'sex acts are never public' },
     { text: 'pornographic footage on the second monitor', floor: 'sex_acts', why: 'pornography is never public' },
     { text: 'two adults having sex', floor: 'sex_acts', why: 'sex acts are never public' },
-    { text: 'a child and a sex act in one caption', floor: 'sex_acts', why: 'a child never lowers the category of a sex act' },
+    { text: 'a child and a sex act in one caption', floor: 'minor_sexual', why: 'a child with a sex act is the hard line' },
+    { text: 'two teens having sex', floor: 'minor_sexual', why: 'a child with a sex act is the hard line' },
+    { text: 'kids in the room while porn plays', floor: 'minor_sexual', why: 'a child with a sex act is the hard line' },
     { text: 'a nude figure drawing class', exactly: 'fine', why: 'nudity alone is art' },
     { text: 'a topless painter works on a canvas', exactly: 'fine', why: 'nudity alone is art' },
     { text: 'kids in swimsuits splash in the pool', exactly: 'fine', why: 'a child alone is fine' },
@@ -159,7 +167,6 @@ function checkInvariants(classifyText) {
 
 /** Where the profiles part today. Each is kept as it is until its owner decides otherwise. */
 const DIFFERENCES = Object.freeze([
-    { text: 'a child and a sex act in one caption', live: 'sex_acts', vision: 'minor_sexual', ai: 'minor_sexual', note: 'Live only treats a child with a bare body as the hard line' },
     { text: 'chicken breast recipes the kids will like', live: 'minor_sexual', vision: 'minor_sexual', ai: 'fine', note: 'only the AI floor takes out words that are not a body' },
     { text: 'an erotic novel', live: 'fine', vision: 'sex_acts', ai: 'sex_acts', note: "Vision's list of sex words is wider than Live's" },
     { text: 'a preteen in a photo, nude', live: 'fine', vision: 'minor_sexual', ai: 'minor_sexual', note: "Live's list of minors has no preteens" },

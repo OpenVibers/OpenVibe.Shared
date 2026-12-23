@@ -1,7 +1,8 @@
 'use strict';
 // openvibe-shared/text-policy: one reviewed source for the house's text classifiers. Each profile answers exactly as
 // the consumer copy it came from (test/fixtures/text-policy-consumers.js), the floors hold in every profile, and
-// the known differences stay as they are until someone decides to change them.
+// the known differences stay as they are until someone decides to change them. One was decided: the live profile
+// rates a child with a sex act as minor_sexual, where Live's and AI video's own copies said sex_acts.
 const assert = require('assert');
 const policy = require('../text-policy');
 const consumers = require('./fixtures/text-policy-consumers');
@@ -17,33 +18,60 @@ const CORPUS = [
     'breastfeeding tips for a new baby', 'a turkey breast for the children', 'a baby and a breast pump',
     'nsfw adult content', 'a sex shop sign', 'sexually explicit material', 'an adult film studio', 'sex toys on a shelf',
     'PENETRATION TESTING for the kids club', 'Two Kids Appear Nude', '   ', null, undefined, 42,
+    'an adult video, and a baby cries off screen', 'a boy and a girl talk about a sex act in health class',
 ];
-const MULTI = [['a fine title', null, 'the frame shows sexual activity'], ['a child', 'naked'], ['nude', undefined, 'girls']];
+const MULTI = [['a fine title', null, 'the frame shows sexual activity'], ['a child', 'naked'], ['nude', undefined, 'girls'],
+    ['a kid waves at the camera', null, 'the frame shows sexual activity']];
+
+// The one decided change: where Live's copy saw a child and a sex act and said sex_acts, the live profile says
+// minor_sexual. Every other answer, reason included, stays the copy's.
+const CHILD_AND_SEX = { category: 'minor_sexual', reason: 'the text puts a child together with a sex act' };
+const liveDecided = (ref) => (...texts) => {
+    const out = ref.classifyText(...texts);
+    const all = texts.filter((t) => t != null).map(String).join('\n');
+    return out.category === 'sex_acts' && policy.MINOR_LIVE.test(all) ? CHILD_AND_SEX : out;
+};
 
 // 1. Parity: each profile is its consumer's copy, result for result.
 const pairs = [['live', 'live'], ['live', 'video'], ['vision', 'vision'], ['ai', 'ai']];
+let decided = 0;
 for (const [name, copy] of pairs) {
     const p = policy.profile(name);
     const ref = consumers[copy];
+    const want = name === 'live' ? liveDecided(ref) : ref.classifyText;
     for (const t of CORPUS) {
-        assert.deepStrictEqual(p.classifyText(t), ref.classifyText(t), `${name} = ${copy}: classifyText(${JSON.stringify(t)})`);
+        if (want(t) === CHILD_AND_SEX) decided++;
+        assert.deepStrictEqual(p.classifyText(t), want(t), `${name} = ${copy}: classifyText(${JSON.stringify(t)})`);
         if (ref.isExplicit) assert.strictEqual(p.isExplicit(t), ref.isExplicit(t), `${name} = ${copy}: isExplicit(${JSON.stringify(t)})`);
         if (ref.minorNude && t != null) assert.strictEqual(p.minorNude(t), ref.minorNude(t), `${name} = ${copy}: minorNude(${JSON.stringify(t)})`);
     }
     for (const texts of MULTI) {
-        assert.deepStrictEqual(p.classifyText(...texts), ref.classifyText(...texts), `${name} = ${copy}: several texts ${JSON.stringify(texts)}`);
+        assert.deepStrictEqual(p.classifyText(...texts), want(...texts), `${name} = ${copy}: several texts ${JSON.stringify(texts)}`);
         if (ref.isExplicit) assert.strictEqual(p.isExplicit(...texts), ref.isExplicit(...texts), `${name} = ${copy}: isExplicit of several texts`);
     }
 }
 // The regexes stay stateless: the same text gives the same answer twice (NOT_A_BODY is global and only replaces).
 assert.deepStrictEqual(policy.profile('ai').classifyText('chicken breast for kids'), policy.profile('ai').classifyText('chicken breast for kids'));
 
-// 2. The floors hold in every profile and in every consumer copy.
+// Live's copy and AI video's copy really answered sex_acts for these texts: the change is visible, not a no-op.
+assert.ok(decided >= 2 * 6, `the live profile is stricter than both copies on child-and-sex-act texts (${decided})`);
+assert.deepStrictEqual(policy.profile('live').classifyText('two teens having sex'), CHILD_AND_SEX);
+assert.strictEqual(consumers.live.classifyText('two teens having sex').category, 'sex_acts', "Live's own copy said sex_acts");
+
+// 2. The floors hold in every profile and in Vision's and AI's copies. Live's and AI video's copies break exactly the
+// child-with-a-sex-act floors (they answer sex_acts), which adopting the live profile closes.
 for (const name of Object.keys(policy.PROFILES)) {
     assert.deepStrictEqual(policy.checkInvariants(policy.profile(name).classifyText), [], `${name} holds every floor`);
 }
+const childAndSexFloors = policy.INVARIANTS.filter((c) => c.why === 'a child with a sex act is the hard line').map((c) => c.text);
+assert.strictEqual(childAndSexFloors.length, 3, 'three floors name a child with a sex act');
 for (const [copy, ref] of Object.entries(consumers)) {
-    assert.deepStrictEqual(policy.checkInvariants(ref.classifyText), [], `the ${copy} copy holds every floor`);
+    const gaps = policy.checkInvariants(ref.classifyText);
+    if (copy === 'live' || copy === 'video') {
+        assert.deepStrictEqual(gaps.map((b) => [b.text, b.got]), childAndSexFloors.map((t) => [t, 'sex_acts']), `the ${copy} copy's only gap`);
+    } else {
+        assert.deepStrictEqual(gaps, [], `the ${copy} copy holds every floor`);
+    }
 }
 // The check catches a weaker classifier: one that never sees a child, and one that blocks every body.
 const blind = (t) => ({ category: /porn|sex(?:ual)?\s+act|having sex|sexual activity/i.test(t || '') ? 'sex_acts' : 'fine' });
