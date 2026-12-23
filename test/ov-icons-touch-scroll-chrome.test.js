@@ -1,0 +1,171 @@
+'use strict';
+// Plan 148 (ring rules, shared-chrome): on 2026-10-10 the owner's phone showed the Tools section's ring icons unpainted
+// while scrolling. Software-rastered headless Chrome never showed it; the parts that failed were CSS transforms on the
+// SVG's own children (transform-box/transform-origin on the glyph, rotated comet and progress circles, a scaled pulse),
+// set off by a thumb's sticky :hover. This walks the same path in a real Chrome with a touch screen: a page of ring
+// icons inside links (drawn on the server like a showcase section, and filled later by ov-icons.js), a tap that leaves
+// the link hovered, then a finger scroll. While it scrolls and after it, nothing inside a ring carries a CSS transform,
+// transform origin or transform animation (only the glyph group's own SVG transform attribute, which places it), the
+// hovered icon is not lifted on a coarse pointer, and every ring in view still paints its glyph, in dark and light.
+// A mouse at 1280 px still lifts the whole <svg> on hover, so the rule is checked, not just a missing effect.
+// Headless paint cannot prove a phone's GPU: after a change to ring icons, still ask the owner to look on the phone.
+const serveCss = require('./helpers/serve-css');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const h = require('../browser-harness');
+const showcase = require('../showcase');
+
+if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-icons-touch-scroll-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
+
+const ROOT = path.join(__dirname, '..');
+const NAMES = ['tools', 'live', 'media', 'games', 'chat', 'codes', 'community', 'blog', 'network', 'bot'];
+const rows = [];
+for (let i = 0; i < 36; i++) {
+    const name = NAMES[i % NAMES.length];
+    // Half drawn on the server (showcase.icon, as Network's Tools section), half filled by ov-icons.js; one busy, one in progress.
+    const extra = i === 3 ? ' data-state="busy"' : i === 4 ? ' data-progress=".6"' : '';
+    const ring = i % 2 ? `<span class="ov-icon" data-icon="${name}" data-size="40"${extra}></span>` : showcase.icon(`ov:${name}`, 40);
+    rows.push(`<a class="row" href="/go/${name}">${ring}<span>${name} ${i + 1}</span></a>`);
+}
+const PAGE = `<!doctype html><html data-theme-mode="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/shared/showcase.css">
+<style>
+:root{--bg-primary:#0b1220;--text-primary:#e6edf7;--accent:#3b82f6}
+:root[data-theme-mode="light"]{--bg-primary:#f8fafc;--text-primary:#0f172a;--accent:#2563eb}
+body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:16px/1.3 system-ui,sans-serif}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:4px 16px;color:inherit;text-decoration:none}
+</style>
+<body><main id="list">${rows.join('')}</main>
+<script src="/shared/ov-icons.js"></script>
+<script>document.addEventListener('click', (e) => { if (e.target.closest('a.row')) { e.preventDefault(); window.__taps = (window.__taps || 0) + 1; } });</script>`;
+
+const server = http.createServer((req, res) => {
+    if (serveCss(req, res)) return;
+    const u = req.url.split('?')[0];
+    if (u === '/shared/ov-icons.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-icons.js'))); }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(PAGE);
+});
+
+// Everything inside every ring: a CSS transform, a moved origin or a transform animation is a fault. The glyph group's
+// own transform="translate() scale()" attribute is how ov-icons.svg() places the glyph, so the computed transform of an
+// element may only be what its attribute says.
+const INSIDE = `(() => {
+    const bad = [];
+    const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-3);
+    const nums = (t) => (t === 'none' ? [1, 0, 0, 1, 0, 0] : (t.match(/-?[\\d.]+(e-?\\d+)?/g) || []).map(Number));
+    const rings = [...document.querySelectorAll('.ov-icon > svg')];
+    for (const svg of rings) {
+        const name = svg.parentElement.getAttribute('data-icon');
+        for (const el of svg.querySelectorAll('*')) {
+            const cs = getComputedStyle(el);
+            const list = el.transform && el.transform.baseVal;
+            const m = list && list.numberOfItems ? list.consolidate().matrix : null;
+            const want = m ? [m.a, m.b, m.c, m.d, m.e, m.f] : [1, 0, 0, 1, 0, 0];
+            const tag = name + ' ' + el.tagName + (el.getAttribute('class') ? '.' + el.getAttribute('class').replace(/ /g, '.') : '');
+            if (!near(nums(cs.transform), want)) bad.push(tag + ' transform ' + cs.transform);
+            if (cs.rotate !== 'none' || cs.scale !== 'none' || cs.translate !== 'none') bad.push(tag + ' ' + [cs.rotate, cs.scale, cs.translate].join('/'));
+            if (cs.transformOrigin !== '0px 0px') bad.push(tag + ' transform-origin ' + cs.transformOrigin);
+        }
+    }
+    for (const a of document.getAnimations()) {
+        const t = a.effect && a.effect.target;
+        if (!t || !t.closest || !t.closest('.ov-icon svg') || t.tagName.toLowerCase() === 'svg') continue;
+        const props = a.effect.getKeyframes().flatMap((k) => Object.keys(k));
+        if (props.some((p) => /^(transform|rotate|scale|translate|transformOrigin|transformBox)$/.test(p))) bad.push(t.tagName + ' animates ' + props.join(','));
+    }
+    return { rings: rings.length, busy: document.querySelectorAll('.ov-icon[data-state=busy] .ovi-comet').length, bad };
+})()`;
+
+// Painted: each ring in view, shot with its glyph and again with every glyph hidden, must differ where the glyph is.
+// With `must`, the ring under that point (the hovered one) has to be among them.
+async function painted(p, label, must) {
+    const boxes = await p.evaluate(`[...document.querySelectorAll('.ov-icon > svg')].map((s) => s.getBoundingClientRect()).filter((b) => b.top >= 0 && b.bottom <= innerHeight).map((b) => [b.left, b.top, b.width, b.height].map(Math.round))`);
+    assert.ok(boxes.length >= 8, `${label}: rings in view (${boxes.length})`);
+    if (must) assert.ok(boxes.some(([l, t, w, hh]) => must.x >= l && must.x <= l + w && must.y >= t && must.y <= t + hh), `${label}: the hovered ring is in view`);
+    const shot = async () => (await p.send('Page.captureScreenshot', { format: 'png' })).data;
+    // Two still pictures: the busy comet held where it is, so only the glyph differs between them.
+    await p.evaluate('document.getAnimations().forEach((a) => a.pause()), true');
+    const withGlyph = await shot();
+    await p.evaluate("document.querySelectorAll('.ov-icon .ovi-glyph').forEach((g) => g.style.setProperty('visibility', 'hidden')), true");
+    const without = await shot();
+    await p.evaluate("document.querySelectorAll('.ov-icon .ovi-glyph').forEach((g) => g.style.removeProperty('visibility')), document.getAnimations().forEach((a) => a.play()), true");
+    const ink = await p.evaluate(`(async () => {
+        const load = async (d) => { const i = new Image(); i.src = 'data:image/png;base64,' + d; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0); return x; };
+        const a = await load(${JSON.stringify(withGlyph)}), b = await load(${JSON.stringify(without)});
+        return ${JSON.stringify(boxes)}.map(([l, t, w, hh]) => { const pa = a.getImageData(l, t, w, hh).data, pb = b.getImageData(l, t, w, hh).data; let n = 0;
+            for (let k = 0; k < pa.length; k += 4) if (Math.abs(pa[k] - pb[k]) + Math.abs(pa[k + 1] - pb[k + 1]) + Math.abs(pa[k + 2] - pb[k + 2]) > 60) n++;
+            return n; });
+    })()`);
+    if (process.env.OV_ICON_INK) console.log(label, ink.join(','));
+    assert.deepEqual(ink.map((n, i) => [i, n]).filter(([, n]) => n < 40), [], `${label}: every ring in view paints its glyph (pixels per ring: ${ink.join(',')})`);
+}
+
+(async () => {
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-icons-touch-'));
+    // Headless Chrome has no hovering pointer of its own: give it a desktop's mouse, so the phone below is coarse and
+    // unable to hover only because its touch screen says so (as a real phone), and the desktop can hover.
+    const browser = await h.launch({ tmpDir, args: ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    try {
+        // A phone: openPage turns on touch emulation below 700 px, so the only pointer is a coarse one that cannot hover.
+        const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+        await p.goto(`${base}/`, { maxMs: 6000 });
+        await h.eventually(async () => assert.deepEqual(await p.evaluate("[matchMedia('(pointer: coarse)').matches, matchMedia('(hover: hover)').matches]"), [true, false], 'a touch screen that cannot hover'));
+        await h.eventually(async () => assert.equal(await p.evaluate("document.querySelectorAll('.ov-icon > svg .ovi-glyph').length"), 36, 'every ring has its glyph (server drawn and filled later)'));
+        const at = await p.evaluate("(() => { const r = document.querySelectorAll('a.row')[2].getBoundingClientRect(); return { x: Math.round(r.left + 36), y: Math.round(r.top + r.height / 2) }; })()");
+
+        for (const mode of ['dark', 'light']) {
+            await p.evaluate(`document.documentElement.setAttribute('data-theme-mode', '${mode}'), scrollTo(0, 0), true`);
+            await wait(150);
+            // A thumb taps a link: Chrome leaves it :hover after the tap, as a phone does (the sticky hover).
+            await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] });
+            await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await h.eventually(async () => assert.equal(await p.evaluate("!!document.querySelectorAll('a.row')[2].matches(':hover')"), true, `${mode}: the tapped link stays hovered`));
+            assert.ok(await p.evaluate('window.__taps >= 1'), `${mode}: the tap reached the link`);
+            const lift = await p.evaluate("getComputedStyle(document.querySelectorAll('a.row')[2].querySelector('.ov-icon > svg')).transform");
+            assert.equal(lift, 'none', `${mode}: a sticky hover does not lift the icon on a coarse pointer`);
+            let r = await p.evaluate(INSIDE);
+            assert.equal(r.rings, 36);
+            assert.ok(r.busy >= 1, 'a busy ring shows its comet');
+            assert.deepEqual(r.bad, [], `${mode}, after the tap: nothing inside a ring is transformed`);
+            await wait(700);   // the tap's highlight fades first (it is not the icon)
+            assert.equal(await p.evaluate("document.querySelectorAll('a.row')[2].matches(':hover')"), true, `${mode}: still hovered`);
+            await painted(p, `${mode}, the tapped ring under its sticky hover`, at);
+            // A finger scrolls the list from on top of a ring, checked part way and at its end.
+            await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: 700 }] });
+            for (let i = 1; i <= 16; i++) {
+                await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: Math.round(700 - 560 * i / 16) }] });
+                await wait(16);
+                if (i === 8) assert.deepEqual((await p.evaluate(INSIDE)).bad, [], `${mode}, while scrolling: nothing inside a ring is transformed`);
+            }
+            await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await wait(600);
+            assert.ok(await p.evaluate('scrollY') > 300, `${mode}: the finger scrolled the page`);
+            r = await p.evaluate(INSIDE);
+            assert.deepEqual(r.bad, [], `${mode}, after scrolling: nothing inside a ring is transformed`);
+            await painted(p, `${mode}, after the sticky hover and the scroll`);
+        }
+        await p.close();
+
+        // A mouse on a desktop still lifts the whole <svg> on hover, and still nothing inside it moves.
+        const d = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
+        await d.goto(`${base}/`, { maxMs: 6000 });
+        await h.eventually(async () => assert.equal(await d.evaluate("matchMedia('(hover: hover)').matches && document.querySelectorAll('.ov-icon > svg .ovi-glyph').length === 36"), true, 'a desktop with a mouse, every ring drawn'));
+        const m = await d.evaluate("(() => { const r = document.querySelectorAll('a.row')[2].querySelector('.ov-icon').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
+        await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: m.x, y: m.y });
+        await h.eventually(async () => assert.match(await d.evaluate("getComputedStyle(document.querySelectorAll('a.row')[2].querySelector('.ov-icon > svg')).transform"), /^matrix\(1\.0[1-6]/, 'a mouse hover lifts the whole icon'), { timeout: 3000 });
+        assert.deepEqual((await d.evaluate(INSIDE)).bad, [], 'a mouse hover moves nothing inside the ring');
+        await d.close();
+        console.log('ov-icons-touch-scroll-chrome: a coarse pointer, sticky hover and a finger scroll leave no transform inside a ring and every ring painted, dark and light; a mouse still lifts the whole icon');
+    } finally {
+        await browser.close();
+        server.close();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+})().catch((e) => { console.error(e); process.exit(1); });
