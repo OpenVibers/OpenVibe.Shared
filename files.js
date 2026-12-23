@@ -56,6 +56,7 @@ const BROWSER = Object.freeze([
     'ov-captions.js',       // captions drawn the same way in every player (M25): two-line rolling cards, speaker colours, sound descriptions, the CC language menu (OVCaptions)
     'ov-labels.js',         // content labels (L1): each viewer's show / blur / hide; navbar.js loads it when a page has [data-ov-labels]
     'ov-related.js',        // an item's relatives on the other OpenVibe sites (4.419.0, plan 10r c); navbar.js loads it when a page has [data-ov-related]
+    'ov-analytics.js',      // the browser half of the shared analytics system (plan-analytics-1219): SPA routes, time/scroll, Web Vitals, JS errors, cross-site clicks; a site supplies endpoint or transport
     'ov-forms.js',          // OpenVibe's own select (a menu on a computer, a sheet on a phone); navbar.js loads it when a page has a form control
     'ov-qr.js',             // a QR code from a link, on the device: the Share sheet's QR code (ov-share.js loads it on first use)
     'ov-arrange.js',        // the Arrange editor (make your own controls, 2026-11-11): a person moves and resizes a surface's parts; a product loads it when Arrange is pressed
@@ -63,6 +64,7 @@ const BROWSER = Object.freeze([
     'ov-locker-core.js',    // openvibe-sdk/locker for the browser, generated (scripts/build-locker-core.js): WebCrypto only, the SDK's own vectors
     'ov-locker.js',         // Locker in the browser (plan Q2): a locked item's card, making and unlocking your locker; crypto in ov-locker-core.js
     'ov-wallet.js',
+    'ov-tv.js',             // TV mode (plan 178): a remote's arrows move focus, distance text; navbar.js loads it where a site said tv: true and the browser opted in with ?tv=1
     'ov-scroll.js',         // OpenVibe's scrollbars (4.454.0): ‹ › on sideways strips, an overlay thumb on lists; navbar.js loads it where a page has [data-ov-scroll]
     'ov-view-switch.js',    // the view switcher remembered per place (R1220-0803-2): channel/forum/media/feed over ov-thread's views; a page loads it where it has [data-ov-view-switch]
     'ov-chat-embed.js',     // OpenVibe.Chat in any page (4.454.0): OpenVibeChatEmbed.mount(box, { path, shell: app|server|channel, token })
@@ -228,6 +230,7 @@ const STYLES = Object.freeze([
     'ov-run.css',
     'ov-save.css',
     'ov-scroll.css',
+    'ov-tv.css',
     'ov-searchbox.css',
     'ov-session.css',
     'ov-stage.css',
