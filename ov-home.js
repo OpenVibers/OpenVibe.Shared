@@ -29,7 +29,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'ov-home.css': '54644f1a91b9' };
+    const CSS_REV = { 'ov-home.css': '4d0aa25909de' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -2223,7 +2223,7 @@
      * (a video, a picture, a post) stays a card; a busy room, people joining, a badge, a calendar entry, a wiki edit
      * and a stream that is over read better as a line.
      */
-    function actRow(c, { tile, title, what, icon, mark, text, site = true }) {
+    function actRow(c, { tile, title, what, icon, mark, text, site = true, siteC = null }) {
         const a = h('a', `ovfd-act ovfd-k-${String(c.kind || '').replace(/[^a-z]/g, '')}`); a.href = safe(c.url);
         const body = h('span', 'ovfd-act-txt');
         body.append(h('b', '', String(title || c.title || '').slice(0, 200)));
@@ -2234,7 +2234,7 @@
         // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting), and the
         // time apart from them (the owner: "put time separate from the streamed text").
         const words = h('span', 'ovfd-act-mt');
-        joinMeta(words, [what, site ? brandOf(c) : '']);
+        joinMeta(words, [what, site ? brandOf(siteC || c) : '']);
         meta.append(words);
         const time = cardTime(c, 'ovfd-act-when');
         if (time) meta.append(time);
@@ -2253,7 +2253,8 @@
         if (kind === 'member') {
             const n = (/^(\d[\d,]*)\s/.exec(title) || [])[1];
             const tile = h('span', 'ovfd-tile ovfd-tile-num'); tile.append(h('b', '', n ? `+${n}` : '+'), glyph('people'));
-            return actRow(c, { tile, what: 'New on OpenVibe', icon: 'people', text: c.text, site: false });
+            const memberC = { ...c, site: 'report', site_name: 'Report', url: 'https://openvibe.report/' };
+            return actRow(c, { tile, what: 'New on OpenVibe', icon: 'people', text: c.text, siteC: memberC });
         }
         if (kind === 'chat') {
             const m = /^#(\S{1,64}):\s*(\d+) messages this hour$/.exec(title);
