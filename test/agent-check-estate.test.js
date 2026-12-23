@@ -52,6 +52,18 @@ test('a long title the head shortens still matches the twin that keeps it whole'
     assert.deepEqual((await host({ html: other, title })).missing, ['markdown'], 'a different shortened title is still not this twin');
 });
 
+test('a short title that ends in an ellipsis is not the start of every longer twin title', async () => {
+    // seo.headTags never cuts a title this short, so "Fixture…" is the whole title, not "Fixture of another kind" shortened.
+    const main = '<main><h1>Fixture home</h1>' + about + '</main>';
+    for (const [own, twin] of [['Fixture…', 'Fixture of another kind'], ['F…', 'Fun with replays'], ['Fixture home | Replays…', 'Replays of another kind']]) {
+        const html = page(main).replace(/<title>[^<]*<\/title>/, '<title>' + own + '</title>');
+        assert.ok(html.includes('<title>' + own + '</title>'));
+        assert.deepEqual((await host({ html, title: twin })).missing, ['markdown'], own + ' is not ' + twin);
+    }
+    const html = page(main).replace(/<title>[^<]*<\/title>/, '<title>Fixture…</title>');
+    assert.deepEqual(await flagged({ html, title: 'Fixture…' }), [], 'the same title, ellipsis and all, is still the twin');
+});
+
 test('text above the h1 and numbered steps are page text, as the twin carries them', async () => {
     const html = page('<main><p class="eyebrow">Open source · no account needed</p><h1>Use free browser tools</h1>' +
         '<ol><li>Convert a file</li><li>Merge a PDF</li><li>Format JSON</li></ol>' + about + '</main>');

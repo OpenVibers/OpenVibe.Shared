@@ -21,6 +21,8 @@
 // is not proof that an unauthenticated visitor saw the actual public page.
 const { parseHTML } = require('linkedom');
 const { SaxesParser } = require('saxes');
+// The very cut seo.headTags makes to a long <title>.
+const { clip } = require('./seo');
 
 const FILES = [
     { item: 'robots', path: '/robots.txt' },
@@ -314,12 +316,12 @@ function markdownEvidence(found, home, origin) {
         } else canonicals.push(value.replace(/^'([^']*)'$/, '$1'));
     }
     if (!canonicals.every((url) => isRoot(url, origin))) return false;
-    const normal = (value) => textOf(value.replace(/\\([!-/:-@[-\x60{-~])/g, '$1')).normalize('NFKC').toLowerCase();
+    const unescaped = (value) => value.replace(/\\([!-/:-@[-\x60{-~])/g, '$1');
+    const normal = (value) => textOf(unescaped(value)).normalize('NFKC').toLowerCase();
     const titles = [home.title, home.heading, ...home.title.split(/\s+[|·—–]\s+/)].map(normal);
-    const twinTitle = normal(doc.title);
-    // seo.headTags shortens a long <title> to 60 characters and an ellipsis (NFKC: "..."); the twin keeps it whole.
-    const shortened = (t) => t.endsWith('...') && t.length > 3 && twinTitle.startsWith(t.slice(0, -3).trim());
-    if (!titles.includes(twinTitle) && !titles.some(shortened)) return false;
+    // seo.headTags shortens a long <title> to 60 characters and an ellipsis; the twin keeps it whole. Only that very
+    // cut counts: a short title that happens to end in an ellipsis is not the start of every longer one.
+    if (!titles.includes(normal(doc.title)) && normal(clip(unescaped(doc.title), 60)) !== normal(home.title)) return false;
     // Actual public content: the home's own text after its heading, before the Shared "For AI agents" notes
     // (a stub or a maintenance twin under the right title carries none of it).
     // The lead leaves out the page's h1, so the twin's copy of that heading goes too, and the numbers the
