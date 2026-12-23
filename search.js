@@ -102,7 +102,16 @@
     // since last time you've looked… a badge").
     const FEED_SEEN = 'ovs-feed-seen';
     const FEED_COUNT = 'ovs-feed-count';
-    const feedSeen = () => { try { return Number(localStorage.getItem(FEED_SEEN)) || 0; } catch { return 0; } };
+    // The signed-in person's own seen time from Network ({ who, at }), apart from this browser's looks (FEED_SEEN): it
+    // counts only while that person is the one signed in, so a visitor or another person here never has their Feed counted
+    // from someone else's account, and it is dropped when the menu opens for anyone else.
+    const FEED_SEEN_ACCOUNT = 'ovs-feed-seen-account';
+    const feedSeenHere = () => { try { return Number(localStorage.getItem(FEED_SEEN)) || 0; } catch { return 0; } };
+    function feedSeenOf(who) {
+        if (!who) return 0;
+        try { const a = JSON.parse(localStorage.getItem(FEED_SEEN_ACCOUNT) || 'null'); return a && a.who === who ? Number(a.at) || 0 : 0; } catch { return 0; }
+    }
+    const feedSeen = () => Math.max(feedSeenHere(), feedSeenOf(feedAccount()));
     function paintFeedDot(count) {
         const orb = document.getElementById('openvibe-burger'); if (!orb) return;
         let dot = orb.querySelector('.ovs-feed-dot');
@@ -120,8 +129,8 @@
     try { if (typeof BroadcastChannel === 'function') { feedChannel = new BroadcastChannel('openvibe-feed-seen'); feedChannel.onmessage = (e) => { const n = Number(e.data && e.data.count) || 0; paintFeedDot(n); paintFeedTabCount(n); }; } } catch { feedChannel = null; }
     if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === FEED_COUNT) { paintFeedDot(e.newValue); paintFeedTabCount(e.newValue); } if (e.key === FEED_SEEN) { paintFeedDot(0); paintFeedTabCount(0); } });
     const markFeedSeen = () => {
-        // The mark only moves forward: an account's time from a clock ahead of this one is never taken back by a look here.
-        try { localStorage.setItem(FEED_SEEN, String(Math.max(Date.now(), feedSeen()))); } catch { /* signed out private window */ }
+        // The mark only moves forward (the account's own time stands beside it, feedSeenOf).
+        try { localStorage.setItem(FEED_SEEN, String(Math.max(Date.now(), feedSeenHere()))); } catch { /* signed out private window */ }
         try { localStorage.setItem(FEED_COUNT, '0'); } catch { /* */ }
         paintFeedDot(0); paintFeedTabCount(0);
         try { feedChannel?.postMessage({ type: 'seen', count: 0, at: feedSeen() }); } catch { /* */ }
@@ -152,20 +161,24 @@
     const feedAccount = () => (signedIn() ? historyKey() : null);
     async function feedSeenCall(method, who, retried) {
         if (typeof fetch !== 'function' || !who || feedAccount() !== who) return null;
+        // A call Network never answers ends after ten seconds: a save left waiting would hold back every later look's save.
+        const stop = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = stop ? setTimeout(() => stop.abort(), 10000) : 0;
         try {
-            const r = await fetch(feedSeenUrl(), { method, credentials: 'omit', headers: { Authorization: `Bearer ${ctx.token}`, accept: 'application/json' } });
+            const r = await fetch(feedSeenUrl(), { method, credentials: 'omit', signal: stop ? stop.signal : undefined, headers: { Authorization: `Bearer ${ctx.token}`, accept: 'application/json' } });
             if (feedAccount() !== who) return null;
             if (r.status === 401 && !retried && await freshToken()) return feedSeenCall(method, who, true);
             const j = r.ok ? await r.json() : null;
             return j && feedAccount() === who ? j : null;
-        } catch { return null; }
+        } catch { return null; } finally { clearTimeout(timer); }
     }
-    /** Takes the account's seen time when it is later than this browser's; → whether it did. */
-    function adoptFeedSeen(at) {
+    /** Keeps the account's seen time for that account (who) when it is later than its last; → whether the Feed's mark moved. */
+    function adoptFeedSeen(at, who) {
         const t = Date.parse(typeof at === 'string' ? at : '');
-        if (!Number.isFinite(t) || t <= feedSeen()) return false;
-        try { localStorage.setItem(FEED_SEEN, String(t)); } catch { return false; }
-        return true;
+        if (!Number.isFinite(t) || !who || feedAccount() !== who || t <= feedSeenOf(who)) return false;
+        const moved = t > feedSeen();
+        try { localStorage.setItem(FEED_SEEN_ACCOUNT, JSON.stringify({ who, at: t })); } catch { return false; }
+        return moved;
     }
     /**
      * Saves a look on the account: at once, or, within five seconds of the last save (Network allows 60 a minute), once
@@ -187,19 +200,20 @@
         feedSeenCall('PUT', s.who).then((j) => {
             s.busy = false;
             if (s !== feedSave) return;
-            if (j) adoptFeedSeen(j.seen_at);
+            if (j) adoptFeedSeen(j.seen_at, s.who);
             flushFeedSave(s);
         });
     }
     /** Asks Network once a minute per person (as the menu opens) and redraws the dot and the Feed tab's count. */
     function syncFeedSeen() {
         const who = feedAccount();
+        try { const a = JSON.parse(localStorage.getItem(FEED_SEEN_ACCOUNT) || 'null'); if (a && a.who !== who) localStorage.removeItem(FEED_SEEN_ACCOUNT); } catch { /* */ }
         if (!who) return;
         const since = feedSeenRead && feedSeenRead.who === who ? Date.now() - feedSeenRead.at : -1;
         if (since >= 0 && since < 60000) return;
         feedSeenRead = { who, at: Date.now() };
         feedSeenCall('GET', who).then((j) => {
-            if (!j || !adoptFeedSeen(j.seen_at) || !Array.isArray(changesData)) return;
+            if (!j || !adoptFeedSeen(j.seen_at, who) || !Array.isArray(changesData)) return;
             const n = tab === 'feed' && el && el.classList.contains('is-open') ? 0 : feedNew();
             try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
             paintFeedDot(n); paintFeedTabCount(n);

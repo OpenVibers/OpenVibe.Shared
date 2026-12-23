@@ -19,7 +19,7 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('menu-
 const root = path.join(__dirname, '..');
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chat</title><link rel="icon" href="data:,"></head>
 <body style="margin:0;min-height:100vh"><script>
-  window.calls = []; window.remote = null; window.putAnswer = null; window.changesFail = false; window.gate = null;
+  window.calls = []; window.remote = null; window.putAnswer = null; window.putHang = false; window.changesFail = false; window.gate = null;
   // The test's clock: skew moves Date.now ahead; while hold is on, a timer of half a second or more waits for release().
   window.skew = 0; const realNow = Date.now.bind(Date); Date.now = () => realNow() + window.skew;
   window.hold = false; window.held = []; const realSet = window.setTimeout.bind(window);
@@ -33,6 +33,8 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
         window.calls.push({ url, method: o.method || 'GET', auth: hd.Authorization || null, credentials: o.credentials || null });
         const at = (o.method === 'PUT') ? window.putAnswer : window.remote;
         if (window.gate) await window.gate;
+        // A save that never answers (putHang): only the caller's own signal ends it, as a real fetch's would.
+        if (o.method === 'PUT' && window.putHang) await new Promise((ok, no) => { if (o.signal) o.signal.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))); });
         return new Response(JSON.stringify({ seen_at: at }), { status: 200 });
     }
     return new Response('{}', { status: 404 });
@@ -56,7 +58,8 @@ const PUTS = "window.calls.filter((c) => c.method === 'PUT')";
 const FEED = "document.querySelector('.ovs-starttabs [data-tab=feed]').click(); true";
 const HERE = "document.querySelector('.ovs-starttabs [data-tab=here]').click(); true";
 const BADGE = "(document.querySelector('.ovs.is-open .ovs-starttabs [data-tab=feed] .ovs-tabnew') || {}).textContent || ''";
-const SEEN = "Number(localStorage.getItem('ovs-feed-seen'))";
+// The Feed's mark: the later of this browser's looks and the account's own time (kept apart, for that account only).
+const SEEN = "Math.max(Number(localStorage.getItem('ovs-feed-seen')) || 0, Number((JSON.parse(localStorage.getItem('ovs-feed-seen-account') || 'null') || {}).at) || 0)";
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -140,6 +143,41 @@ const SEEN = "Number(localStorage.getItem('ovs-feed-seen'))";
             await page.close();
         }
 
+        // The account's time is the account's alone: once Maya has gone, a visitor or Sam on this browser counts from this
+        // browser's own looks, never from when Maya looked on another device (Network keeps it visibility: subject).
+        {
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = new Date(Date.now() - 2000).toISOString(); true`);
+            await page.evaluate(OPEN(true));
+            await eventually(async () => assert.equal(await page.evaluate(BADGE), '', 'Maya\'s own later time clears her count'));
+            await page.evaluate('OpenVibeSearch.close(); true');
+            await page.goto(base, { maxMs: 6000 });
+            await page.evaluate('window.remote = null; true');
+            await page.evaluate(OPEN(false));
+            await eventually(async () => assert.equal(await page.evaluate(BADGE), '1', 'after Maya signed out, a visitor still sees the change as new'));
+            await page.evaluate('OpenVibeSearch.close(); true');
+            await page.evaluate(OPEN({ id: 8, token: 'tok8', name: 'sam' }));
+            await eventually(async () => assert.equal(await page.evaluate("window.calls.filter((c) => c.auth === 'Bearer tok8').length"), 1, 'Sam\'s own read'));
+            await eventually(async () => assert.equal(await page.evaluate(BADGE), '1', 'and so does Sam, who never looked'));
+            await page.evaluate('OpenVibeSearch.close(); true');
+            await page.evaluate("window.remote = new Date(Date.now() - 2000).toISOString(); true");
+            await page.evaluate(OPEN(true));
+            await eventually(async () => assert.equal(await page.evaluate(BADGE), '', 'Maya back: her time counts again'));
+            await page.close();
+        }
+
+        // A save that never answers is given up after a while, so the person's later looks are still saved.
+        {
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = null; window.putAnswer = new Date().toISOString(); true`);
+            await page.evaluate(OPEN(true));
+            await eventually(async () => assert.equal(await page.evaluate('window.calls.length'), 1));
+            await page.evaluate(`window.putHang = true; window.hold = true; ${FEED}`);
+            assert.equal(await page.evaluate(`${PUTS}.length`), 1, 'the first save is out and does not answer');
+            await page.evaluate('window.putHang = false; window.skew = 30000; window.hold = false; window.release(); true');
+            await page.evaluate(`${HERE}; ${FEED}`);
+            await eventually(async () => assert.equal(await page.evaluate(`${PUTS}.length`), 2, 'a later look is saved although the first save never answered'));
+            await page.close();
+        }
+
         // The second way to the Feed: the menu opened on it. The look counts once the changes are there, here and on the account.
         {
             const page = await fresh(1280, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = null; window.putAnswer = new Date().toISOString(); true`);
@@ -171,6 +209,6 @@ const SEEN = "Number(localStorage.getItem('ovs-feed-seen'))";
             assert.deepEqual(await page.evaluate('window.calls'), [], 'signed out, the menu never reads or writes the account\'s seen time');
             await page.close();
         }
-        console.log('menu-feed-seen-chrome: the account\'s later Feed seen time clears the count at 390/1280; an older one never does; looks are saved once per five seconds, the latest never lost; the mark never moves back; replies stay with their account; opening on the Feed counts, a Feed that failed does not; visitors stay local');
+        console.log('menu-feed-seen-chrome: the account\'s later Feed seen time clears the count at 390/1280; an older one never does; looks are saved once per five seconds, the latest never lost; the mark never moves back; replies stay with their account; the account\'s time never counts for a visitor or another person after; a save that never answers is given up; opening on the Feed counts, a Feed that failed does not; visitors stay local');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
