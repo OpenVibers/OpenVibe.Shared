@@ -113,6 +113,12 @@
         return span;
     }
     const DAY = 24 * 3600 * 1000;
+    /** Ends a recording or speech recognition in progress. Its view's generation has moved on, so what it heard is dropped. */
+    function hush() {
+        const r = vibe.rec; vibe.rec = null;
+        if (!r) return;
+        try { if (typeof r.abort === 'function') r.abort(); else if (r.state !== 'inactive') r.stop(); } catch { /* already ended */ }
+    }
     /** One thing Vibe did (Chat's results on its answer): what, when, and Undo / Open. */
     function resultChip(m, r, i) {
         const set = r.action === 'set';
@@ -129,13 +135,17 @@
             undo.setAttribute('aria-label', `Undo: ${what} ${r.title || ''}`.trim());
             undo.addEventListener('click', async () => {
                 undo.disabled = true;
-                try {
-                    const out = await ctx.chatCall('/api/vibe/undo', { method: 'POST', body: JSON.stringify({ message_id: Number(m.id), index: i }) });
+                const stopped = (out) => {
                     m.results = (out && out.results) || m.results.map((x, k) => (k === i ? { ...x, action: 'stopped' } : x));
                     c.replaceWith(resultChip(m, m.results[i], i));
                     if (r.kind === 'timer' && ctx.refresh) ctx.refresh();
+                };
+                try {
+                    stopped(await ctx.chatCall('/api/vibe/undo', { method: 'POST', body: JSON.stringify({ message_id: Number(m.id), index: i }) }));
                 } catch (e) {
-                    undo.disabled = false; undo.textContent = e && e.status === 410 ? 'Too old to undo' : 'Try again';
+                    // Undone already (another tab, Chat's own page): it is stopped, and the Dock's timer is read again.
+                    if (e && e.code === 'vibe.undo_already') return stopped(null);
+                    undo.disabled = false; undo.textContent = e && e.status === 410 ? 'Too old to undo' : e && e.status === 409 ? 'Cannot undo' : 'Try again';
                     if (e && (e.status === 409 || e.status === 410)) undo.disabled = true;
                 }
             });
@@ -186,7 +196,7 @@
     const age = (iso) => { const n = Date.parse(iso || ''); if (!Number.isFinite(n)) return ''; const m = Math.max(0, Math.floor((Date.now() - n) / 60000)); return m < 1 ? 'now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`; };
     async function openList() {
         const generation = ++vibe.generation;
-        clearTimeout(vibe.timer); vibe.view = 'list'; vibe.chat = null;
+        hush(); clearTimeout(vibe.timer); vibe.view = 'list'; vibe.chat = null;
         const panel = vibe.panel; if (!panel) return;
         panel.textContent = '';
         // No heading (ask 335, the owner: "remove the text … new conversation … an icon plus button … open in Chat a
@@ -220,7 +230,7 @@
     }
     async function openVibe() {
         const generation = ++vibe.generation;
-        clearTimeout(vibe.timer);
+        hush(); clearTimeout(vibe.timer);
         vibe.view = 'conversation';
         const panel = vibe.panel; if (!panel) return;
         vibe.msgs = []; vibe.last = 0; vibe.sentId = 0; vibe.cmpUntil = 0;
@@ -392,25 +402,31 @@
 
         // The mic: hold to talk (or a click to start and another to stop), Alt+V from anywhere while the Dock is open.
         if (mic) {
-            let said = '', heard = false;
+            let said = '', heard = false, opening = false;
             const stop = () => { if (vibe.rec) { try { vibe.rec.stop(); } catch { /* */ } } };
             const on = (yes) => { mic.classList.toggle('is-on', yes); mic.setAttribute('aria-pressed', yes ? 'true' : 'false'); };
             const fail = (text) => { err.textContent = text; err.hidden = false; };
-            // No speech recognition in this browser: record, then Chat's /api/vibe/listen says what was said.
+            // No speech recognition in this browser: record, then Chat's /api/vibe/listen says what was said. One recording
+            // at a time, and only for this view: leaving it (the Dock closed, another tab, Back, a new chat) ends the
+            // recording and drops it, unheard and unsent, even when the leaving came while the mic or the answer was on its way.
             const record = async () => {
+                if (opening) return;
                 const type = REC_TYPES.find((t) => { try { return MR.isTypeSupported(t); } catch { return false; } }) || '';
                 let stream;
+                opening = true;
                 try { stream = await root.navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) {
                     return fail(e && e.name === 'NotAllowedError' ? 'The microphone is off for this site: allow it in the browser to talk to Vibe.' : 'No microphone was found.');
-                }
+                } finally { opening = false; }
+                if (generation !== vibe.generation) { stream.getTracks().forEach((t) => t.stop()); return; }
                 const chunks = [];
                 let r;
                 try { r = new MR(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 }); } catch { stream.getTracks().forEach((t) => t.stop()); return fail('This browser cannot record here.'); }
                 const cap = setTimeout(stop, REC_MAX_MS);
                 r.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
                 r.onstop = async () => {
-                    clearTimeout(cap); vibe.rec = null; on(false);
+                    clearTimeout(cap); if (vibe.rec === r) vibe.rec = null; on(false);
                     stream.getTracks().forEach((t) => t.stop());
+                    if (generation !== vibe.generation) return;
                     const kind = String(r.mimeType || type || 'audio/webm').split(';')[0];
                     const blob = new Blob(chunks, { type: kind });
                     if (blob.size < 800) { box.placeholder = 'Ask Vibe, or hold the mic'; return; }
@@ -418,10 +434,11 @@
                     try {
                         const lang = String(document.documentElement.lang || root.navigator.language || 'en').slice(0, 2).toLowerCase();
                         const out = await ctx.chatCall(`/api/vibe/listen?lang=${encodeURIComponent(/^[a-z]{2}$/.test(lang) ? lang : 'en')}`, { method: 'POST', body: blob, type: kind });
+                        if (generation !== vibe.generation) return;
                         const said = String((out && out.text) || '').trim();
                         if (said) { box.value = said; fit(); send(said); } else fail('I could not hear that. Try again, a little closer.');
                     } catch (e) {
-                        fail(e && e.status === 429 ? 'That is a lot of talking for one minute: type it, or try again shortly.' : e && e.status === 413 ? 'Keep it under 30 seconds.' : 'I could not hear that just now. Try again, or type it.');
+                        if (generation === vibe.generation) fail(e && e.status === 429 ? 'That is a lot of talking for one minute: type it, or try again shortly.' : e && e.status === 413 ? 'Keep it under 30 seconds.' : 'I could not hear that just now. Try again, or type it.');
                     } finally { mic.disabled = false; box.placeholder = 'Ask Vibe, or hold the mic'; }
                 };
                 vibe.rec = r; err.hidden = true; on(true); box.placeholder = 'Listening… let go or tap to send';
@@ -443,8 +460,9 @@
                     if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { err.textContent = 'The microphone is off for this site: allow it in the browser to talk to Vibe.'; err.hidden = false; }
                 };
                 r.onend = () => {
-                    vibe.rec = null; mic.classList.remove('is-on'); mic.setAttribute('aria-pressed', 'false');
-                    if (heard && said) send(said);
+                    if (vibe.rec === r) vibe.rec = null;
+                    mic.classList.remove('is-on'); mic.setAttribute('aria-pressed', 'false');
+                    if (heard && said && generation === vibe.generation) send(said);
                 };
                 vibe.rec = r;
                 mic.classList.add('is-on'); mic.setAttribute('aria-pressed', 'true');
@@ -453,7 +471,7 @@
             let held = 0;
             mic.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; held = Date.now(); start(); });
             mic.addEventListener('pointerup', () => { if (held && Date.now() - held > 400) stop(); held = 0; });
-            mic.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(); } });
+            mic.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) start(); } });
             vibe.talk = start;
         }
         list.append(h('li', 'ovdk-wait', null));
@@ -477,7 +495,7 @@
         return {
             refresh: () => { vibe.panel = panel; const list = ctx.wantList ? ctx.wantList() : false; if (list) return openList(); return vibe.view === 'list' ? openList() : openVibe(); },
             list: () => { vibe.panel = panel; return openList(); },
-            pause: () => { vibe.generation++; clearTimeout(vibe.timer); if (vibe.rec) { try { vibe.rec.abort(); } catch { /* */ } } },
+            pause: () => { vibe.generation++; clearTimeout(vibe.timer); hush(); },
             talk: () => { if (vibe.talk) vibe.talk(); },
             // A page's "Ask your agent" (4.135.0): the question waits in the box, with its context, for the person to send.
             ask: (text) => { if (vibe.view === 'list') { vibe.pendingAsk = text; vibe.fresh = true; openVibe(); } else if (vibe.fill) vibe.fill(text); else vibe.pendingAsk = text; },
