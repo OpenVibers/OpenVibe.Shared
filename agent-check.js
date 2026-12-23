@@ -24,7 +24,8 @@ const { SaxesParser } = require('saxes');
 
 const FILES = [
     { item: 'robots', path: '/robots.txt' },
-    { item: 'sitemap', path: '/sitemap.xml' },
+    // The sitemap protocol allows 50 MB uncompressed; a large site's sitemap is not a failure.
+    { item: 'sitemap', path: '/sitemap.xml', maxBody: 50 * 1024 * 1024 },
     { item: 'llms', path: '/llms.txt' },
     { item: 'agent-json', path: '/.well-known/agent.json' },
 ];
@@ -108,7 +109,7 @@ const isPing = (message) => object(message) && message.jsonrpc === '2.0' && mess
     && !Object.hasOwn(message, 'result') && !Object.hasOwn(message, 'error');
 
 // sse = { id, answerPing }: reads events until the response to `id`, answering each ping on the way.
-async function readBody(res, signal, sse) {
+async function readBody(res, signal, sse, maxBody = MAX_BODY) {
     const parse = sse ? sseParser() : null;
     let pings = 0;
     const take = async (events) => {
@@ -128,7 +129,7 @@ async function readBody(res, signal, sse) {
     };
     if (!res.body || typeof res.body.getReader !== 'function') {
         const text = typeof res.text === 'function' ? String(await res.text()) : String(res.body || '');
-        if (Buffer.byteLength(text) > MAX_BODY) throw new Error('response body is too large');
+        if (Buffer.byteLength(text) > maxBody) throw new Error('response body is too large');
         return parse ? take(parse(text)) : text;
     }
     const reader = res.body.getReader();
@@ -144,7 +145,7 @@ async function readBody(res, signal, sse) {
                 return parse ? take(parse(last)) : text + last;
             }
             bytes += value.byteLength;
-            if (bytes > MAX_BODY) throw new Error('response body is too large');
+            if (bytes > maxBody) throw new Error('response body is too large');
             const input = decoder.decode(value, { stream: true });
             if (parse) {
                 const reply = await take(parse(input));
@@ -205,7 +206,8 @@ function headerCanonicals(res) {
         }).map(([, href]) => href);
 }
 
-// A home whose main content asks for credentials is a sign-in page, however it is branded. A link or a
+// A home whose main content asks for a password or a code is a sign-in page, however it is branded. A form that
+// posts to sign-in or is labelled so is one only when little else is there (homeEvidence); a link or a
 // button-only form ("Sign in with ...") leads to sign-in and is ordinary navigation.
 const CREDENTIAL = /(?:^|\s)(?:username|current-password|new-password|one-time-code|webauthn)(?=$|\s)/i;
 const SIGN_IN_ACTION = /(?:^|\/)(?:log[-_]?in|sign[-_]?in|auth|authenticate|session|sso|oauth2?)(?=$|[/.])/i;
@@ -213,10 +215,12 @@ const SIGN_IN_LABEL = /^(?:(?:sign|log)[ -]?in|continue with)\b/i;
 const NOT_ENTRY = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'checkbox', 'radio', 'file', 'range', 'color']);
 const typeOf = (input) => String(input.getAttribute('type') || 'text').trim().toLowerCase();
 
-function signInForm(main, origin) {
-    const inputs = Array.from(main.querySelectorAll('input'));
-    if (inputs.some((input) => typeOf(input) === 'password' || CREDENTIAL.test(input.getAttribute('autocomplete') || ''))) return true;
-    return Array.from(main.querySelectorAll('form')).some((form) => {
+function asksCredentials(main) {
+    return Array.from(main.querySelectorAll('input')).some((input) => typeOf(input) === 'password' || CREDENTIAL.test(input.getAttribute('autocomplete') || ''));
+}
+
+function signInForms(main, origin) {
+    return Array.from(main.querySelectorAll('form')).filter((form) => {
         if (!Array.from(form.querySelectorAll('input,textarea')).some((input) => !NOT_ENTRY.has(typeOf(input)))) return false;
         let action = '';
         try { action = new URL(form.getAttribute('action') || '', origin + '/').pathname; } catch { /* no action path */ }
@@ -231,6 +235,7 @@ const plain = (value) => String(value || '').normalize('NFKC').toLowerCase().rep
 const LEAD = 120;
 // What the Shared Markdown producer leaves out of a page; the lead is compared without it.
 const CONTROLS = 'button,svg,select,input,textarea,video,audio,details.ovk-more';
+const SIGN_IN_MARK = 'data-agent-check-sign-in';
 
 function homeEvidence(res, text, origin) {
     if (res.status !== 200 || !['text/html', 'application/xhtml+xml'].includes(mediaType(res))) return null;
@@ -244,21 +249,32 @@ function homeEvidence(res, text, origin) {
         if (robots.some((v) => NOINDEX.test(v))) return null;
         for (const node of document.body.querySelectorAll('nav,footer,script,style,template,dialog,[hidden],[aria-hidden="true"]')) node.remove();
         const main = document.body.querySelector('main,[role="main"]') || document.body;
-        if (signInForm(main, origin)) return null;
+        if (asksCredentials(main)) return null;
         const title = textOf(document.title);
         const heading = textOf(main.querySelector('h1')?.textContent);
         const body = textOf(main.textContent);
-        if (!title || !body || temporary(title) || temporary(heading)
-            || temporary(textOf(main.querySelector('p')?.textContent))) return null;
+        const first = main.querySelector('p');
+        const opening = textOf(first?.textContent);
+        if (!title || !body || temporary(title) || temporary(heading) || STATUS_PAGE.test(opening)) return null;
+        // A signed-out home often opens with "Sign in to write" or offers a box that posts to sign-in. That is a
+        // sign-in page only when it is all there is: less public text than a lead beside it.
+        const toSignIn = [...signInForms(main, origin), ...(AUTH_PAGE.test(opening) ? [first] : [])];
+        for (const node of toSignIn) node.setAttribute(SIGN_IN_MARK, '');
         // The public content after the heading: a Markdown twin has to carry it too.
         const rest = main.cloneNode(true);
         for (const node of rest.querySelectorAll(CONTROLS)) node.remove();
         rest.querySelector('h1')?.remove();
+        if (toSignIn.length) {
+            const beside = rest.cloneNode(true);
+            for (const node of beside.querySelectorAll('[' + SIGN_IN_MARK + ']')) node.remove();
+            if (plain(beside.textContent).length < LEAD) return null;
+        }
         return { title, heading, body, lead: plain(rest.textContent).slice(0, LEAD) };
     } catch { return null; }
 }
 
-function markdownDocument(text) {
+// `opening` tests the first text: a home's twin may open with a sign-in prompt the home check already weighed.
+function markdownDocument(text, opening = temporary) {
     if (!nonempty(text)) return null;
     let body = text.trim(), metadata = '';
     const front = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n/.exec(body);
@@ -274,7 +290,7 @@ function markdownDocument(text) {
     const firstHeading = lines.find((line) => /^#{1,6}[ \t]/.test(line));
     const firstText = lines.find((line) => !/^#{1,6}[ \t]/.test(line));
     const words = (line) => textOf(String(line || '').replace(/^#{1,6}[ \t]+/, '').replace(/^>\s*/, ''));
-    if (temporary(words(firstHeading)) || temporary(words(firstText))) return null;
+    if (temporary(words(firstHeading)) || opening(words(firstText))) return null;
     return { title, metadata, content };
 }
 
@@ -288,7 +304,7 @@ function llmsEvidence(body) {
 
 function markdownEvidence(found, home, origin) {
     if (!home || found.error || found.res.status !== 200 || mediaType(found.res) !== 'text/markdown') return false;
-    const doc = markdownDocument(found.text);
+    const doc = markdownDocument(found.text, (text) => STATUS_PAGE.test(text));
     if (!doc?.content) return false;
     const canonicals = headerCanonicals(found.res);
     for (const match of doc.metadata.matchAll(/^canonical:[ \t]*(.*?)\r?$/gmi)) {
@@ -300,11 +316,24 @@ function markdownEvidence(found, home, origin) {
     if (!canonicals.every((url) => isRoot(url, origin))) return false;
     const normal = (value) => textOf(value.replace(/\\([!-/:-@[-\x60{-~])/g, '$1')).normalize('NFKC').toLowerCase();
     const titles = [home.title, home.heading, ...home.title.split(/\s+[|·—–]\s+/)].map(normal);
-    if (!titles.includes(normal(doc.title))) return false;
+    const twinTitle = normal(doc.title);
+    // seo.headTags shortens a long <title> to 60 characters and an ellipsis (NFKC: "..."); the twin keeps it whole.
+    const shortened = (t) => t.endsWith('...') && t.length > 3 && twinTitle.startsWith(t.slice(0, -3).trim());
+    if (!titles.includes(twinTitle) && !titles.some(shortened)) return false;
     // Actual public content: the home's own text after its heading, before the Shared "For AI agents" notes
     // (a stub or a maintenance twin under the right title carries none of it).
+    // The lead leaves out the page's h1, so the twin's copy of that heading goes too, and the numbers the
+    // twin puts on an ordered list are not page text.
+    const h1 = plain(home.heading);
+    let dropped = false;
     const page = doc.content.split(/^ {0,3}## For AI agents[ \t]*$/m, 1)[0]
-        .replace(/!\[(?:\\.|[^\\\]])*\]\([^)]*\)/g, '').replace(/\]\([^)]*\)/g, ']').replace(/<br\s*\/?>/gi, ' ');
+        .replace(/!\[(?:\\.|[^\\\]])*\]\([^)]*\)/g, '').replace(/\]\([^)]*\)/g, ']').replace(/<br\s*\/?>/gi, ' ')
+        .split('\n').filter((line) => {
+            const heading = /^ {0,3}#{1,6}[ \t]+(.*)$/.exec(line);
+            if (dropped || !h1 || !heading || plain(heading[1]) !== h1) return true;
+            dropped = true;
+            return false;
+        }).join('\n').replace(/^([ \t]*)\d{1,9}[.)](?=[ \t])/gm, '$1');
     return !!home.lead && plain(page).includes(home.lead);
 }
 
@@ -379,7 +408,7 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
         trusted.add(item.origin);
     }
 
-    const request = (first, { method = 'GET', headers = {}, body, redirects = false, httpUpgrade = false, wantId, pinnedOrigin } = {}) =>
+    const request = (first, { method = 'GET', headers = {}, body, redirects = false, httpUpgrade = false, wantId, pinnedOrigin, maxBody } = {}) =>
         limited(async (signal) => {
             let url = first;
             for (let hop = 0; hop <= 3; hop++) {
@@ -421,11 +450,11 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
                 }
                 const readsText = (res.status === 200 && method === 'GET') || (method === 'POST' && wantId === undefined && res.status === 202);
                 if (!readsText) cancelBody(res);
-                return { res, url, text: readsText ? await readBody(res, signal) : '' };
+                return { res, url, text: readsText ? await readBody(res, signal, null, maxBody) : '' };
             }
         }, timeoutMs).catch((error) => ({ error }));
 
-    const get = (path, headers, redirects) => request(new URL(path, base), { headers, redirects });
+    const get = (path, headers, redirects, maxBody) => request(new URL(path, base), { headers, redirects, maxBody });
     const rows = [];
     const fileEvidence = (item, { error, res, text }) => {
         if (error) return { ok: false, detail: 'unreachable or unreadable: ' + error.message };
@@ -442,7 +471,7 @@ async function checkHost(host, { fetch: fetchImpl, mcp = true, approvedOrigins =
     };
     let llms;
     for (const f of FILES) {
-        const found = await get(f.path);
+        const found = await get(f.path, undefined, false, f.maxBody);
         const ev = fileEvidence(f.item, found);
         if (f.item === 'llms' && ev.ok) llms = found.text.trim().replace(/\r\n/g, '\n');
         rows.push(row(f.item, ev.ok, f.path + ' ' + ev.detail));
