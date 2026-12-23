@@ -65,6 +65,25 @@ const handoff = (o = {}) => '#ov-mini=' + encodeURIComponent(JSON.stringify(Obje
     }
 }
 {
+    // The keys OpenVibe's own links use, and the usual longer names: an unlisted stream's ?k= (OpenVibe.Live,
+    // OpenVibe.Chat), a share key in the fragment (ov-share.js #k=), access_token, share_token, api_key, CloudFront's
+    // Key-Pair-Id. In the page or in the file: never taken.
+    const K = 'AbCdEfGhIjKlMnOpQrStUv';
+    const pages = [`https://openvibe.video/watch?v=1&k=${K}`, `https://openvibe.video/watch?v=1#k=${K}`, 'https://openvibe.video/watch?v=1&access_token=s3cret',
+        'https://openvibe.video/watch?v=1&share_token=s3cret', 'https://openvibe.video/watch?api_key=s3cret', 'https://openvibe.video/watch?v=1#access_token=s3cret'];
+    const files = [`https://openvibe.video/v/1.webm?k=${K}`, 'https://openvibe.video/v/1.webm?Key-Pair-Id=APK&Expires=1', 'https://openvibe.video/v/1.webm?access_token=s3cret'];
+    for (const o of [...pages.map((page) => ({ page })), ...files.map((src) => ({ src })), ...files.map((poster) => ({ poster }))]) {
+        const { win, tab } = load({ across: 'openvibe.video openvibe.live', referrer: 'https://openvibe.video/', hash: handoff(o) });
+        assert.strictEqual(win.location.hash, '', `${JSON.stringify(o)}: the fragment is off`);
+        assert.strictEqual(tab['ov-mini'], undefined, `${JSON.stringify(o)}: nothing is taken`);
+    }
+    // Plain addresses that only look alike still go: ?v=, ?kind=, ?t=, ?s=.
+    for (const page of ['https://openvibe.video/watch?v=1&kind=talk', 'https://openvibe.video/watch?v=1&t=30&s=64']) {
+        const { tab } = load({ across: 'openvibe.video openvibe.live', referrer: 'https://openvibe.video/', hash: handoff({ page }) });
+        assert.ok(tab['ov-mini'], `${page}: taken`);
+    }
+}
+{
     // Any other fragment is the page's own: left alone.
     const { win } = load({ across: 'openvibe.video', referrer: 'https://openvibe.video/', hash: '#comments' });
     assert.strictEqual(win.location.hash, '#comments', 'a page fragment stays');

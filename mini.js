@@ -81,8 +81,10 @@
         try { const a = new URL(page, root.location.href); const b = root.location; const strip = (s) => s.replace(/([?&])t=[^&]*&?/, '$1').replace(/[?&]$/, ''); return a.origin === b.origin && a.pathname === b.pathname && strip(a.search) === strip(b.search); } catch { return false; }
     };
     // A public file at a plain address: http(s), no user name, nothing that signs or unlocks it.
-    const SIGNED = /[?&](?:sig|signature|token|expires|expiry|policy|key|auth|vt|x-amz-[a-z-]+|x-goog-[a-z-]+)=/i;
-    const plain = (u) => { try { const x = new URL(u); return (x.protocol === 'https:' || x.protocol === root.location.protocol) && /^https?:$/.test(x.protocol) && !x.username && !x.password && !SIGNED.test(x.search); } catch { return false; } };
+    // Named alone (an unlisted link's ?k= on OpenVibe.Live and OpenVibe.Chat, ov-share.js's #k=) or in a longer name
+    // (access_token, share_token, api_key, Key-Pair-Id), in the query or in the fragment.
+    const SIGNED = /(?:^|[?&#;])(?:k|sig|signature|code|share|invite|expires|expiry|policy|auth|vt|jwt|hdnts|[\w.-]*(?:token|secret|key|password|credential)[\w.-]*|x-amz-[\w-]+|x-goog-[\w-]+)=/i;
+    const plain = (u) => { try { const x = new URL(u); return (x.protocol === 'https:' || x.protocol === root.location.protocol) && /^https?:$/.test(x.protocol) && !x.username && !x.password && !SIGNED.test(x.search + (x.hash ? '&' + x.hash.slice(1) : '')); } catch { return false; } };
     // Of the video's own site (its page's host or under it) or of a site named here: never a third party's address.
     const ours = (u, home) => { try { const h = new URL(u).hostname; return [home, ...ACROSS].some((s) => s && (h === s || h.endsWith('.' + s))); } catch { return false; } };
     const host = (u) => { try { return new URL(u, root.location.href).hostname; } catch { return ''; } };
