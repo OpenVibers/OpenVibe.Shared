@@ -1516,7 +1516,11 @@
                         if (/^image\//.test(f.type)) {
                             const prepared = await preparePicture(f);
                             const media_id = await upload(`${o.frameBase || FRAME}/attachments`, prepared.file);
-                            pictures.push({ media_id, alt: ((pics.get(f) && pics.get(f).value) || '').trim().slice(0, 300) });
+                            const alt = ((pics.get(f) && pics.get(f).value) || '').trim().slice(0, 300);
+                            // Who wrote it (plan 115): 'ai' when it is Caption it's words, unchanged, so Community can say
+                            // an AI description is AI's; 'person' when they are the poster's; none without a description.
+                            const source = api.ctx.altSource ? api.ctx.altSource(f, alt) : '';
+                            pictures.push(source ? { media_id, alt, alt_source: source } : { media_id, alt });
                         } else attachments.push(await upload('https://openvibe.media/api/v1/attachments', f));
                     }
                     c.send.textContent = 'Posting';

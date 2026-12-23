@@ -21,7 +21,8 @@
  *   mentions: { search(q) → Promise<[{ label, handle, sub, avatar, insert }]> },
  *   upload(file, onProgress) → Promise<{ id }>,      files go to the site's store before the send
  *   beforeSend(ctx) → false to hold the send })
- * ctx: { form, text, value, set(v), insert(s), files(), alt(file), caption(file), add(files), note(s), send() }.
+ * ctx: { form, text, value, set(v), insert(s), files(), alt(file), altSource(file, written), caption(file), add(files), note(s),
+ *   send() }. altSource says who wrote a picture's description: 'ai' (what Caption it gave), 'person', or '' (none).
  * A box its page sends by script (a chat, an agent's run): form.__ovc.files() → the files (File objects), uploads(): the
  * ids a mod's upload gave, clear() after the send (the text, the chips, the draft); a form 'reset' clears the same.
  * A site without script says the same in data: data-ovt-commands='[{"name","hint","insert"}]', data-ovc-max-files,
@@ -452,6 +453,7 @@
             insert(s) { const a = text.selectionStart, b = text.selectionEnd; text.setRangeText(s, a, b, 'end'); fire(); text.focus(); },
             files: () => files.map((f) => f.file),
             alt: (file) => { const f = files.find((x) => x.file === file); return f ? f.alt || '' : ''; },
+            altSource: (file, written) => { const f = files.find((x) => x.file === file); return altSource(written, f ? f.aiAlts : []); },
             caption: (file) => { const f = files.find((x) => x.file === file); return f ? caption(f) : Promise.resolve(); },
             add: (list) => add(list),
             note: say,
@@ -490,12 +492,16 @@
             chip.classList.toggle('is-up', f.progress != null && f.progress < 1 && !f.error);
             chip.style.setProperty('--p', String(f.progress == null ? 1 : f.progress));
             const ext = ((f.file.name || '').split('.').pop() || 'file').slice(0, 4).toUpperCase();
+            // What a page put in the chip (the Feed's description field) stays through a repaint (plan 115: ✨ redrew
+            // the chip and the field went with it, so AI's description went out unseen and could not be changed).
+            const kept = [...chip.children].filter((n) => !n.matches('.ovc-file-th, .ovc-file-t, [data-ovc-back], [data-ovc-retry], [data-ovc-caption], [data-ovc-x]'));
             const thumb = f.url && kind === 'image' ? `<img class="ovc-file-th" src="${f.url}" alt="">` : f.url && kind === 'video' ? `<video class="ovc-file-th" src="${f.url}#t=0.1" muted playsinline preload="metadata"></video>` : `<span class="ovc-file-th ovc-file-ic">${f.pasted ? svg(IC.file) : ext}</span>`;
             chip.innerHTML = `${thumb}<span class="ovc-file-t"><span class="ovc-file-n"></span><span class="ovc-file-s"></span></span>`
                 + (f.pasted ? `<button type="button" class="ovc-file-b" data-ovc-back aria-label="Put the text back in the box" title="Put it back in the box">${svg(IC.back)}</button>` : '')
                 + (f.error && uploader() ? `<button type="button" class="ovc-file-r" data-ovc-retry aria-label="Try the upload again" title="Try again">${svg(IC.retry)}<span class="ovc-file-r-t">Try again</span></button>` : '')
                 + (kind === 'image' && !f.pasted && !f.error && captionOn() ? `<button type="button" class="ovc-file-ai${f.captioning ? ' is-busy' : ''}" data-ovc-caption aria-label="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}" title="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}"${f.captioning ? ' aria-busy="true"' : ''}>${svg(IC.spark)}</button>` : '')
                 + `<button type="button" class="ovc-file-x" data-ovc-x aria-label="Remove">${svg(IC.x)}</button>`;
+            chip.append(...kept);
             chip.querySelector('.ovc-file-n').textContent = f.pasted ? 'Pasted text' : f.file.name || 'File';
             // 4.311.0 (the owner's phone, 11-18: a broken picture in the chip): a page whose policy refuses blob: pictures gets
             // the same thumbnail read from the file as a data: address.
@@ -550,6 +556,7 @@
                 if (!r.ok) throw new Error(j.error || 'The AI could not caption it just now.');
                 if (!files.includes(f)) return;
                 f.alt = String(j.alt || ''); f.caption = String(j.caption || '');
+                if (f.alt) (f.aiAlts || (f.aiAlts = [])).push(f.alt);
                 form.dispatchEvent(new CustomEvent('ovc:caption', { detail: { file: f.file, chip: f.chip, alt: f.alt, caption: f.caption, tags: Array.isArray(j.tags) ? j.tags : [] } }));
                 if (f.caption && !text.value.trim()) { ctx.set(f.caption); text.focus(); say('Caption written by AI: change it as you like.'); }
                 else if (f.alt) say('Described by AI.');
@@ -2406,10 +2413,20 @@
     }
     function scan(scope) { (scope || document).querySelectorAll('[data-ovt-composer], [data-ovc]').forEach((f) => enhance(f)); }
 
+    // Who wrote a picture's description (plan 115: an AI description that was wrong read as the poster's own words):
+    // 'ai' when it is what Caption it gave for that picture (any of its taps), 'person' when it is other words (theirs,
+    // or AI's that they changed), '' when there is none. Compared as a post sends it: one line, at most 300 characters.
+    const saidAlt = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 300);
+    function altSource(written, ai) {
+        const w = saidAlt(written);
+        if (!w) return '';
+        return [].concat(ai || []).some((a) => saidAlt(a) === w) ? 'ai' : 'person';
+    }
+
     // 4.267.0: a file to Media's composer attachments as the signed-in person (the menu's DMs send their files this way):
     // uploadToMedia(file, onProgress, signal) → { id: 'att_…', attachment }.
-    root.OpenVibeComposer = { uploadToMedia: (file, onProgress, signal) => mediaUpload(file, onProgress, signal), enhance, mount, tool, mod, scan, configure, presets: () => Object.keys(PRESET), tools: () => Object.keys(TOOL), settings: openSettings, get prefs() { return Object.assign({}, prefs); }, setPrefs };
-    if (typeof module === 'object' && module.exports) module.exports = { enhance, mount, tool, mod, scan, configure };
+    root.OpenVibeComposer = { uploadToMedia: (file, onProgress, signal) => mediaUpload(file, onProgress, signal), enhance, mount, tool, mod, scan, configure, presets: () => Object.keys(PRESET), tools: () => Object.keys(TOOL), settings: openSettings, altSource, get prefs() { return Object.assign({}, prefs); }, setPrefs };
+    if (typeof module === 'object' && module.exports) module.exports = { enhance, mount, tool, mod, scan, configure, altSource };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => scan(), { once: true }); else scan();
     document.addEventListener('ov:boost:load', () => { live.forEach((c) => { if (!c.form.isConnected) c.destroy(); }); scan(); });
     pull();
