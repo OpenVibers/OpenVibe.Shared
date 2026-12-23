@@ -1577,9 +1577,17 @@
             } catch (err) {
                 if (!current() || (err && err.code === 'guest.cancelled')) return;
                 show((err && err.message) || 'Vibe could not answer right now. Try again in a moment.');
-                const limited = !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported');
-                if (limited) foot.append(signIn('Sign in (free)'));
-                else foot.append(again(), signIn('Sign in'));
+                // Plan #329 (12-22): a refusal or an empty reply is not an answer, and Network's words say whether it counted.
+                // A refusal counted, and the same words would count again for the same refusal: no Try again. An empty
+                // reply goes back to the box to be asked another way. Nothing left today: only the sign-in.
+                const G = root.OpenVibeGuestAsk;
+                const kind = G && typeof G.kind === 'function' ? G.kind(err)
+                    : !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported') ? 'limited' : 'failed';
+                if (kind !== 'failed') body.classList.add('is-none');
+                if (kind === 'empty' && input && !input.value) { input.value = words; paintGhost(); syncTools(); schedule(words); }
+                if (kind === 'limited') foot.append(signIn('Sign in (free)'));
+                else if (kind === 'failed') foot.append(again(), signIn('Sign in'));
+                else foot.append(signIn('Sign in'));
             }
             foot.hidden = false;
         })();
