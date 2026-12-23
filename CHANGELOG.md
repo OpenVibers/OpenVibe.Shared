@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.493.0 — 2026-12-22
+
+- devblog: a post's parts follow a light theme (#1029)
+- Dock: show a Vibe question's side-by-side model answers, as Chat does (#1035)
+- Menu: Feed closes by Close, Escape and Back from the menu and from #ov-menu=feed (#1038)
+
 ## 4.492.0 — 2026-12-22
 
 - Skip to content reads in every theme, also before the bar's styles arrive (#991)
