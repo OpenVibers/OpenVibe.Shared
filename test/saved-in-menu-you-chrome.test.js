@@ -6,13 +6,16 @@ const serveCss = require('./helpers/serve-css');
 //   - Your workspace has one Saved link to openvibe.network/saved, right after Files, drawn, on screen, 44 px tall;
 //   - the page never scrolls sideways;
 //   - a frame whose own You list already has Saved shows it once;
-//   - an anonymous visitor has no Saved: nothing of theirs is kept.
+//   - an anonymous visitor has no Saved: nothing of theirs is kept;
+//   - Saved's ring icon is a star (ov-icons.js), not the fallback "V" that Vibe's tile wears.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
 const h = require('../browser-harness');
+// The tile asks ov-icons.js for 'star'; a name it does not have draws the OV mark "V", the same as Vibe's.
+assert.strictEqual(require('../ov-icons').resolve('star'), 'star', "ov-icons draws a star, not the fallback mark");
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('saved-in-menu-you-chrome: skipped'); process.exit(0); }
 const ROOT = path.join(__dirname, '..');
 const server = http.createServer((req, res) => {
@@ -34,9 +37,9 @@ const server = http.createServer((req, res) => {
       if (s.startsWith('https://openvibe.network/api/history?')) return J({ items: [], services: [] });
       return J({}, 404);
     };
-    </script><script src="/shared/search.js"></script><script>
+    </script><script src="/shared/ov-icons.js"></script><script src="/shared/search.js"></script><script>
     const frame = ${framed ? "{ you: [{ name: 'Files', url: 'https://openvibe.download/files', icon: 'drive' }, { name: 'Saved', url: 'https://openvibe.network/saved/', icon: 'star' }] }" : 'null'};
-    OpenVibeSearch.open(Object.assign({ service: 'site', tab: 'you', token: 'tok', user, apiBase: 'https://openvibe.network', me: { own: [] } }, frame ? { frame } : {}));
+    OpenVibeSearch.open(Object.assign({ service: 'site', tab: 'you', token: 'tok', user, apiBase: 'https://openvibe.network', me: { own: [] }, icons: (scope) => OpenVibeIcons.mount(scope) }, frame ? { frame } : {}));
     </script>`);
 });
 (async () => {
@@ -51,12 +54,13 @@ const server = http.createServer((req, res) => {
             await page.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
             assert.ok(await wait(`${text}.includes('Your workspace')`), `${width}: You drew its own list (${(await page.evaluate(text)).slice(0, 200)})`);
             assert.strictEqual(await page.evaluate('!!window.OpenVibeHome'), false, `${width}: ov-home is not there`);
-            const got = await page.evaluate(`(() => { const all = ${SAVED}; if (all.length !== 1) return { n: all.length }; const a = all[0]; const r = a.getBoundingClientRect(); const prev = a.previousElementSibling;
-                return { n: 1, w: r.width, h: r.height, top: r.top, left: r.left, right: r.right, name: a.textContent.trim(), prev: prev ? prev.textContent.trim() : '', inWork: !!a.closest('.ovs-apps') }; })()`);
+            const got = await page.evaluate(`(() => { const all = ${SAVED}; if (all.length !== 1) return { n: all.length }; const a = all[0]; const r = a.getBoundingClientRect(); const prev = a.previousElementSibling; const ic = a.querySelector('.ov-icon');
+                return { n: 1, ovi: ic ? ic.getAttribute('data-ovi') : null, w: r.width, h: r.height, top: r.top, left: r.left, right: r.right, name: a.textContent.trim(), prev: prev ? prev.textContent.trim() : '', inWork: !!a.closest('.ovs-apps') }; })()`);
             assert.strictEqual(got.n, 1, `${width}: one Saved link (${JSON.stringify(got)})`);
             assert.strictEqual(got.name, 'Saved', `${width}: named Saved`);
             assert.ok(got.inWork, `${width}: in Your workspace`);
             assert.strictEqual(got.prev, 'Files', `${width}: right after Files`);
+            assert.strictEqual(got.ovi, 'star', `${width}: Saved wears the star, not the fallback mark (${JSON.stringify(got)})`);
             assert.ok(got.w > 0 && got.h >= 44 && got.top >= 0 && got.top < height && got.left >= 0 && got.right <= width, `${width}: drawn, tappable and on screen (${JSON.stringify(got)})`);
             assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), `${width}: no sideways scroll`);
             await page.close();

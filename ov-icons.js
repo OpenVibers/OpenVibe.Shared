@@ -150,6 +150,8 @@
         studio: '<circle cx="15.5" cy="7.1" r="2.2"/><circle cx="8.3" cy="12" r="2.2"/><circle cx="16.8" cy="16.9" r="2.2"/><path d="M3.4 7.1h10M17.8 7.1H20.5M3.4 12h2.7M10.5 12H20.5M3.4 16.9h11.2M19 16.9H20.5"/>',
         home: '<path d="M3.5 11.3L12 4.1l8.5 7.3M5.9 10.1V19.2h12.1v-9.1M10.2 19.2v-4.9h3.6v4.9"/>',
         heart: '<path d="M12 20.7s-8.5-5.2-8.5-11.8a4.7 4.7 0 0 1 8.5-2.9a4.7 4.7 0 0 1 8.5 2.9c0 6.5-8.5 11.8-8.5 11.8Z"/>',
+        // Saved (plan 83): the menu's own You draws it as a ring tile; ov-home's star, so both You lists agree.
+        star: '<path d="M12 4l2.6 5.3l5.7 0.6l-4.3 3.9l1.2 5.7L12 16.8l-5.2 2.9l1.2-5.7l-4.3-3.9l5.7-0.6Z"/>',
         calendar: '<rect x="3.8" y="5.9" width="16.4" height="14.7" rx="2.3"/><path d="M3.8 10.5h16.4M8.5 3.5v4.1M15.5 3.5v4.1"/>',
         camera: '<circle cx="12" cy="12.9" r="3.4"/><path d="M3.5 7.4h3.6l1.8-2.8h6.1L16.9 7.4h3.6v11.5H3.5Z"/>',
         shoe: '<path d="M3.6 14.8v-4.8l3.5-0.5l2.6-3.5l2.8 1.2l-0.8 2.3l3.5 1.9l4.1 0.9a1.8 1.8 0 0 1 1.3 1.7v0.8ZM3.6 17.3h17"/>',
@@ -161,7 +163,7 @@
         clip: '<path d="M3.5 3.5l17 17M3.5 20.5L20.5 3.5"/>' ,
     };
     // [dx, dy] in glyph units that move each glyph's drawn bounds onto the centre of the ring. Generated.
-    const OFFSETS = {"ov":[0,-0.05],"logo":[0.15,0.05],"computer":[0,-0.15],"mail":[0,-0.05],"lock":[0.05,0.2],"git":[-0.35,-0.05],"barcode":[0.1,0],"party":[0,-0.1],"studio":[0.05,0],"home":[0,0.35],"heart":[0,-0.38],"calendar":[0,-0.05],"camera":[0,0.25],"shoe":[-0.1,0.35]};
+    const OFFSETS = {"ov":[0,-0.05],"logo":[0.15,0.05],"computer":[0,-0.15],"mail":[0,-0.05],"lock":[0.05,0.2],"git":[-0.35,-0.05],"barcode":[0.1,0],"party":[0,-0.1],"studio":[0.05,0],"home":[0,0.35],"heart":[0,-0.38],"star":[0,0.15],"calendar":[0,-0.05],"camera":[0,0.25],"shoe":[-0.1,0.35]};
     const ALIASES = { yt: 'youtube', net: 'dns', dev: 'code', img: 'image', sound: 'audio', document: 'pdf', pastes: 'paste', openre: 'stream', maps: 'map', directory: 'docs', compare: 'bench', user: 'account', notifications: 'bell', 'media-hub': 'drive', mediahub: 'drive', sources: 'feeds', agent: 'actor', jobs: 'work', homes: 'homes', page: 'docs', db: 'zone', database: 'zone', location: 'ip', gamepad: 'games', robot: 'bot', deploy: 'upload', copy: 'paste', activity: 'ping',
         // The 2026-10-28 rooms, on the nearest glyph until each has its own (rooms.js): never the fallback mark.
         domains: 'dns', design: 'theme', today: 'history', report: 'gauge', surf: 'games', casino: 'games', fun: 'quest', meme: 'image', exchange: 'trade', cam: 'video', tours: 'map', vision: 'ai', shoes: 'deals',
