@@ -1530,7 +1530,8 @@
                         const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(body) });
                         const j = await r.json().catch(() => ({}));
                         if (!r.ok) throw new Error(j.detail || 'It did not post. Try again in a moment.');
-                        pics.clear();
+                        // The composer takes the sent pictures away (ovc:file-removed drops their fields); a picture
+                        // added while this one went keeps its description for the next post.
                         api.ctx.note('Posted. It is on your profile and in the Feed.');
                         if (o.onPosted) o.onPosted(j);
                     } finally { c.send.textContent = 'Post'; }

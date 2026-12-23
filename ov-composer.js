@@ -497,15 +497,18 @@
             chip.style.setProperty('--p', String(f.progress == null ? 1 : f.progress));
             const ext = ((f.file.name || '').split('.').pop() || 'file').slice(0, 4).toUpperCase();
             // What a page put in the chip (the Feed's description field) stays through a repaint (plan 115: ✨ redrew
-            // the chip and the field went with it, so AI's description went out unseen and could not be changed).
-            const kept = [...chip.children].filter((n) => !n.matches('.ovc-file-th, .ovc-file-t, [data-ovc-back], [data-ovc-retry], [data-ovc-caption], [data-ovc-x]'));
+            // the chip and the field went with it, so AI's description went out unseen and could not be changed). It is
+            // never taken out: only the composer's own parts are redrawn, so a field the person is typing in keeps its
+            // focus and caret when ✨ answers or a smaller copy takes the picture's place.
+            [...chip.childNodes].forEach((n) => { if (n.nodeType !== 1 || n.matches('.ovc-file-th, .ovc-file-t, [data-ovc-back], [data-ovc-retry], [data-ovc-caption], [data-ovc-x]')) n.remove(); });
             const thumb = f.url && kind === 'image' ? `<img class="ovc-file-th" src="${f.url}" alt="">` : f.url && kind === 'video' ? `<video class="ovc-file-th" src="${f.url}#t=0.1" muted playsinline preload="metadata"></video>` : `<span class="ovc-file-th ovc-file-ic">${f.pasted ? svg(IC.file) : ext}</span>`;
-            chip.innerHTML = `${thumb}<span class="ovc-file-t"><span class="ovc-file-n"></span><span class="ovc-file-s"></span></span>`
+            const own = document.createElement('template');
+            own.innerHTML = `${thumb}<span class="ovc-file-t"><span class="ovc-file-n"></span><span class="ovc-file-s"></span></span>`
                 + (f.pasted ? `<button type="button" class="ovc-file-b" data-ovc-back aria-label="Put the text back in the box" title="Put it back in the box">${svg(IC.back)}</button>` : '')
                 + (f.error && uploader() ? `<button type="button" class="ovc-file-r" data-ovc-retry aria-label="Try the upload again" title="Try again">${svg(IC.retry)}<span class="ovc-file-r-t">Try again</span></button>` : '')
                 + (kind === 'image' && !f.pasted && !f.error && captionOn() ? `<button type="button" class="ovc-file-ai${f.captioning ? ' is-busy' : ''}" data-ovc-caption aria-label="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}" title="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}"${f.captioning ? ' aria-busy="true"' : ''}>${svg(IC.spark)}</button>` : '')
                 + `<button type="button" class="ovc-file-x" data-ovc-x aria-label="Remove">${svg(IC.x)}</button>`;
-            chip.append(...kept);
+            chip.prepend(own.content);
             chip.querySelector('.ovc-file-n').textContent = f.pasted ? 'Pasted text' : f.file.name || 'File';
             // 4.311.0 (the owner's phone, 11-18: a broken picture in the chip): a page whose policy refuses blob: pictures gets
             // the same thumbnail read from the file as a data: address.
@@ -1050,7 +1053,9 @@
             uploads: () => files.map((f) => f.id).filter(Boolean),
             clear(sent) {
                 // A completed send owns its original files and unchanged words; typing and new files remain a draft.
-                (sent ? files.filter((f) => sent.files.includes(f.file)) : files.slice()).forEach(remove);
+                // A picture the send took as it was added, and that a smaller copy replaced while it went (data-ovc-resize), was
+                // sent too: it goes, or a second Post sends it again.
+                (sent ? files.filter((f) => sent.files.includes(f.file) || (f.was && sent.files.includes(f.was))) : files.slice()).forEach(remove);
                 if (!sent || (sent.text !== null && text.value === sent.text)) text.value = '';
                 if (draftKey) store.set(draftKey, text.value.trim() ? { t: text.value, at: Date.now() } : null);
                 fire();
