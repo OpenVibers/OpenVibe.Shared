@@ -218,10 +218,13 @@
     // on top wherever it is in the page. Guessing first put the remote in an inert dialog under the top one, where
     // every arrow went nowhere.
     // The player in full screen holds the remote too: the page lies hidden behind it, and the arrows went to the chat
-    // and links there, out of sight. A layer counts over it when it is inside it or a modal in the top layer.
+    // and links there, out of sight. A layer counts over it when it is inside it or a modal in the top layer. A browser
+    // without :modal (an older TV's) has every open <dialog> taken as modal (modal()), so over the player too: taking
+    // that error as "behind" sent the arrows from a confirm dialog to the player under it, which the dialog makes inert.
     function scopeOf(doc, active) {
         const fs = fullscreenOf(doc);
-        const over = (d) => !fs || fs.contains(d) || (() => { try { return d.matches(':modal'); } catch { return false; } })();
+        const isDialog = (d) => String(d.tagName || '').toUpperCase() === 'DIALOG';
+        const over = (d) => !fs || fs.contains(d) || (() => { try { return d.matches(':modal'); } catch { return isDialog(d); } })();
         const open = [...doc.querySelectorAll('dialog[open], [aria-modal="true"]')].filter((d) => d.getBoundingClientRect().width > 0 && modal(d) && over(d));
         const holding = active ? open.filter((d) => d === active || (d.contains && d.contains(active))) : [];
         const from = holding.length ? holding : open;

@@ -138,6 +138,25 @@ check('full screen: Back leaves full screen and stays on the page; a second Back
     assert.ok(behind.exits === 1 && !sheet.escaped && !behind.wentBack);
 });
 
+check('full screen in a browser without :modal (an older TV\'s): a dialog opened over the player keeps the remote', () => {
+    const rects = { ...bar, ok: box(800, 500), cancel: box(900, 500) };
+    const doc = fullscreen(rects, ['play', 'mute'], 'ok');
+    const els = doc.querySelectorAll('*'), mine = els.filter((x) => ['ok', 'cancel'].includes(x.id));
+    const dialog = {
+        tagName: 'DIALOG', getAttribute: () => null, hasAttribute: () => false, getBoundingClientRect: () => box(700, 400, 400, 200),
+        matches: () => { throw new SyntaxError("':modal' is not a valid selector"); },
+        contains: (x) => mine.includes(x), querySelectorAll: () => mine,
+        close() { dialog.closed = true; }, requestClose() { dialog.closed = true; },
+    };
+    doc.querySelectorAll = (sel) => (/dialog/.test(sel) ? (dialog.closed ? [] : [dialog]) : /popover/.test(sel) ? [] : els);
+    tv.onKey(key('ArrowRight'), doc);
+    assert.strictEqual(doc.activeElement.id, 'cancel', 'Right stays in the dialog, not the player it makes inert');
+    tv.onKey(key('ArrowLeft'), doc);
+    assert.strictEqual(doc.activeElement.id, 'ok');
+    const back = key('GoBack'); tv.onKey(back, doc);
+    assert.ok(back.prevented && dialog.closed && doc.exits === 0, 'Back closes the dialog first, and the player stays full screen');
+});
+
 check('Enter presses a custom role="button" (and switches, tabs …); a disabled control never activates', () => {
     const grid = { a: box(0, 0), b: box(120, 0) };
     const pen = page(grid, 'a', { a: { tagName: 'SPAN', attrs: { role: 'button', tabindex: '0' } } });
