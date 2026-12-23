@@ -16,6 +16,9 @@ const ROOT = path.join(__dirname, '..');
 // owner still saw the old menu hours after the new one shipped (11-07).
 const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
     'search.js', 'dock.js', 'presence.js', 'panels.js', 'surfaces.js', 'notification-ui.js', 'history.js', 'bottom.js', 'appbar.js', 'release-watch.js', 'ov-icons.js', 'sso-client.js', 'overlay.js', 'ov-home.js', 'nav-slots.js',
+    // The scrollbars the navbar itself loads (review #918 (1)): without its own revision the loader
+    // served a stale ov-scroll.js from edge caches.
+    'ov-scroll.js',
     // 4.173.0: the wallet sheet (4.170.0) went out without ?v=, so a fix to it reached phones up to a day late.
     'ov-wallet.js', 'ov-wallet.css',
     // 4.189.0: the balances pill's icons and effects.
@@ -110,6 +113,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-save.js': { name: 'CSS_REV', files: ['ov-save.css'] },
     'ov-scroll.js': { name: 'CSS_REV', files: ['ov-scroll.css'] },
     'ov-tv.js': { name: 'CSS_REV', files: ['ov-tv.css'] },
+    'kit-web.js': { name: 'KITWEB_REV', files: ['ov-scroll.js'] },
     'ov-session.js': { name: 'CSS_REV', files: ['ov-session.css'] },
     'ov-stage.js': { name: 'CSS_REV', files: ['ov-stage.css'] },
     'ov-tabs.js': { name: 'CSS_REV', files: ['ov-tabs.css'] },

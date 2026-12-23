@@ -48,7 +48,8 @@
     if (!doc) return;
     const STRIP_SELECTOR = '[data-ov-scroll~="strip"], .ov-scroll-x, .ov-rail, .ovk-tabs';
     const handles = new WeakMap();
-    const detached = new WeakSet();
+    const detached = new WeakSet();   // detach() is final: the page-wide observer must not resurrect it (review #918 (3))
+    let stripsWanted = false;         // a scan with strips was asked for: late implicit scrollers attach too
     const motionOff = () => doc.documentElement.getAttribute('data-ov-motion') === 'off';
     const coarse = () => !!(root.matchMedia && root.matchMedia('(hover: none), (pointer: coarse)').matches);
     const raf = root.requestAnimationFrame ? root.requestAnimationFrame.bind(root) : (fn) => setTimeout(fn, 16);
@@ -72,6 +73,8 @@
             b.tabIndex = -1;   // the row's own items are the way through for the keyboard; these are for the pointer
             b.setAttribute('aria-hidden', 'true');
             b.innerHTML = ICON[dir];
+            // A pointer press must never focus this aria-hidden button (review #918 (4)); the click still fires.
+            b.addEventListener('mousedown', (e) => e.preventDefault());
             b.addEventListener('click', (e) => {
                 e.preventDefault(); e.stopPropagation();
                 const by = Math.max(80, el.clientWidth * 0.8) * (dir === 'next' ? 1 : -1) * (getComputedStyle(el).direction === 'rtl' ? -1 : 1);
@@ -84,7 +87,21 @@
         el.appendChild(next);
         // The buttons float over the ends: each takes back its own width and the row's gap, so no item moves.
         const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
-        if (gap && /flex|grid/.test(getComputedStyle(el).display)) { prev.style.marginRight = `${-(34 + gap)}px`; next.style.marginLeft = `${-(34 + gap)}px`; }
+        if (/flex|grid/.test(getComputedStyle(el).display)) {
+            if (gap) { prev.style.marginRight = `${-(34 + gap)}px`; next.style.marginLeft = `${-(34 + gap)}px`; }
+        } else {
+            // A plain block scroller (review #918 (2), r3): the buttons stay in flow but take back their
+            // own 34px (their CSS size), so the scroller grows by nothing — and they are sticky on both
+            // axes, so each rides the scroll position instead of scrolling away with the content
+            // (absolute buttons vanished mid-scroll).
+            prev.style.position = 'sticky'; next.style.position = 'sticky';
+            prev.style.left = '0'; next.style.right = '0';
+            prev.style.top = '0'; next.style.bottom = '0';
+            // next is a block box on its own line, at that line's left: margin-left:auto puts it at the
+            // content's far end, where sticky right:0 can pin it (margin-left:-34px left it stranded).
+            prev.style.marginRight = '-34px'; next.style.marginLeft = 'auto';
+            prev.style.marginBottom = '-34px'; next.style.marginTop = '-34px';
+        }
         let wasStart = null, wasEnd = null;
         const update = () => {
             const max = el.scrollWidth - el.clientWidth;
@@ -103,7 +120,9 @@
     // ── overlay: a thin thumb over a list's edge ──────────────────────────────────
     function overlay(el, opts) {
         el.classList.add('ovs-host', 'ovs-overlay');
-        if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+        // A static list is made the rail's containing block; detach takes back only what this set (review #918 (3)).
+        const setPosition = getComputedStyle(el).position === 'static';
+        if (setPosition) el.style.position = 'relative';
         const rail = doc.createElement('div'); rail.className = 'ovs-rail'; rail.setAttribute('aria-hidden', 'true');
         const track = doc.createElement('div'); track.className = 'ovs-track';
         const thumb = doc.createElement('div'); thumb.className = 'ovs-thumb';
@@ -212,7 +231,7 @@
             });
             mo.observe(el, { childList: true });
         }
-        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { stopped = true; el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
+        return { update: place, parts: [rail, endBtn].filter(Boolean), setPosition, stop() { stopped = true; el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
     }
 
     // ── thin / hidden: the plain element, styled only ───────────────────────────
@@ -256,14 +275,15 @@
                     if (ro) ro.disconnect();
                     if (mo) mo.disconnect();
                     if (typeof part.stop === 'function') part.stop();
+                    detached.add(el);
                     part.parts.forEach((p) => p && p.remove());
+                    if (part.setPosition && el.style.position === 'relative') el.style.position = '';
                     if (el._ovsAddedTabindex !== undefined) {
                         if (el.getAttribute('tabindex') === el._ovsAddedTabindex) el.removeAttribute('tabindex');
                         delete el._ovsAddedTabindex;
                     }
                     el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-thin', 'ovs-hidden', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
                     handles.delete(el);
-                    detached.add(el);
                 },
             };
             handles.set(el, handle);
@@ -275,11 +295,23 @@
     function scan(scope, o) {
         const r = scope || doc;
         if (!r.querySelectorAll) return 0;
+        if (o && o.strips) stripsWanted = true;
+        const sel = o && o.strips ? `[data-ov-scroll], ${STRIP_SELECTOR}` : '[data-ov-scroll]';
+        const found = [];
+        // Direct-root enhancement (review #918 (3)): the scope itself may be the scroller.
+        if (r !== doc && typeof r.matches === 'function' && r.matches(sel)) found.push(r);
+        r.querySelectorAll(sel).forEach((el) => { if (!found.includes(el)) found.push(el); });
         let n = 0;
-        r.querySelectorAll(o && o.strips ? `[data-ov-scroll], ${STRIP_SELECTOR}` : '[data-ov-scroll]').forEach((el) => {
-            if (el.getAttribute('data-ov-scroll') === 'off' || handles.has(el) || detached.has(el)) return;
+        for (const el of found) {
+            if (el.getAttribute('data-ov-scroll') === 'off' || handles.has(el) || detached.has(el)) continue;
+            // Implicit strips only (review #918 (2)): a class-matched wrapper that cannot scroll sideways
+            // (computed overflow-x visible — Live's rail wrapper) is not a scroller; buttons would only
+            // grow it in flow. An explicit data-ov-scroll always attaches.
+            if (!el.hasAttribute('data-ov-scroll')) {
+                try { if (getComputedStyle(el).overflowX === 'visible') continue; } catch { /* attach anyway */ }
+            }
             if (attach(el)) n++;
-        });
+        }
         return n;
     }
     root.OpenVibeScroll = { attach, scan, detach: (el) => { const h = handles.get(el); if (h) h.detach(); }, handleOf: (el) => handles.get(el) || null, version: 1 };
@@ -289,8 +321,16 @@
         let soon = 0;
         new MutationObserver((records) => {
             if (soon) return;
-            if (!records.some((r) => r.addedNodes && r.addedNodes.length)) return;
-            soon = setTimeout(() => { soon = 0; scan(); }, 250);
-        }).observe(doc.documentElement, { childList: true, subtree: true });
+            // New nodes, or an unhandled element gaining a scroller class / data-ov-scroll (review #918
+            // (3): late implicit scrollers). Scroll-driven class toggles on handled elements and
+            // detach's own removals never retrigger a scan.
+            const sel = `[data-ov-scroll], ${STRIP_SELECTOR}`;
+            const relevant = records.some((r) =>
+                (r.addedNodes && r.addedNodes.length)
+                || (r.type === 'attributes' && r.target.nodeType === 1 && !handles.has(r.target) && !detached.has(r.target)
+                    && typeof r.target.matches === 'function' && r.target.matches(sel)));
+            if (!relevant) return;
+            soon = setTimeout(() => { soon = 0; scan(doc, stripsWanted ? { strips: true } : undefined); }, 250);
+        }).observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-ov-scroll'] });
     }
 })(typeof window !== 'undefined' ? window : globalThis);
