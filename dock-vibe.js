@@ -46,7 +46,7 @@
     // 4.203.0 (ask 349, "a better composer system unified across all sites"): Vibe's box is the one composer too, for
     // drafts, "/" commands and your own, the marks, what sends and your settings; its picture keeps its own upload.
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
-    const VIBE_REV = { 'ov-composer.js': 'ac2e3e1f9b41', 'dock-vibe.css': 'f31b9c728030' };
+    const VIBE_REV = { 'ov-composer.js': '97b10c29573e', 'dock-vibe.css': 'f31b9c728030' };
     function joinComposer(form) {
         if (!form || form.ownerDocument !== document) return;   // a popped-out Dock keeps its plain box
         form.setAttribute('data-ovc-no-files', '');

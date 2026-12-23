@@ -70,7 +70,7 @@
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '9818342d1117', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'fa931f814b4c', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '57c87620992f' };
+    const COMPOSER_REV = { 'ov-window.js': '9818342d1117', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'fa931f814b4c', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '59f4fd6440f6' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
@@ -385,8 +385,7 @@
     function fitPlaceholder(text) {
         if (typeof ResizeObserver !== 'function' || text.__ovcFit) return;
         text.__ovcFit = true;
-        let full = text.placeholder || '';
-        const shortOf = () => text.getAttribute('data-ovc-short') || (full.length > 12 ? 'Message…' : full);
+        let full = text.placeholder || '', written = full;
         let ctx = null;
         const width = (s) => {
             try {
@@ -396,15 +395,32 @@
                 return ctx.measureText(s).width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + 4;
             } catch { return 0; }
         };
+        // 4.463.0 (the owner, 12-17: the placeholder "buggy" — it jumped between the full example and a generic
+        // short form as the examples turned): the words on show are always this box's own, measured to fit and
+        // cut with an ellipsis when they do not (a site's data-ovc-short still wins when it fits). One owner:
+        // a placeholder set from outside is adopted as the new full text at once, not on the next resize.
+        const fitted = (str, w) => {
+            if (!str || width(str) <= w) return str;
+            const short = text.getAttribute('data-ovc-short');
+            if (short && width(short) <= w) return short;
+            const letters = Array.from(str);
+            const cut = (n) => `${letters.slice(0, n).join('')}…`;
+            let lo = 0, hi = letters.length;
+            while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (width(cut(mid)) <= w) lo = mid; else hi = mid - 1; }
+            return cut(lo);
+        };
         const fit = () => {
             const now = text.placeholder || '';
-            if (now !== full && now !== shortOf()) full = now;
-            const w = text.clientWidth;
-            if (!w || !full) return;
-            const next = width(full) > w ? shortOf() : full;
-            if (next !== now) text.placeholder = next;
+            // Compare with what we actually wrote at the previous width, not a fresh fit at this width.
+            if (now !== written) full = now;
+            written = text.clientWidth ? fitted(full, text.clientWidth) : full;
+            if (written !== now) text.placeholder = written;
         };
         new ResizeObserver(fit).observe(text);
+        // The change is fitted at once, and again at the next frame: a width read between frames (a box resized in
+        // the same task) is one the ResizeObserver may never report, and the cut words would then stay at full width.
+        const refit = () => { fit(); if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fit); };
+        if (typeof MutationObserver === 'function') new MutationObserver(refit).observe(text, { attributes: true, attributeFilter: ['placeholder', 'data-ovc-short'] });
         fit();
     }
 
@@ -681,7 +697,7 @@
         pop.hidden = true;
         form.appendChild(pop);
         text.setAttribute('aria-controls', pop.id);
-        let items = [], at = 0, trig = null, seq = 0;
+        let items = [], at = 0, trig = null, seq = 0, lookT = 0, pending = false, composing = false, selectable = false;
         function siteCommands() {
             let list = [];
             try { list = JSON.parse(form.getAttribute('data-ovt-commands') || '[]'); } catch { /* none */ }
@@ -701,49 +717,146 @@
             if (m && mine().some((x) => x.mentions && typeof x.mentions.search === 'function')) return { kind: 'at', q: m[1], from: upto.length - m[1].length - 1 };
             return null;
         }
-        function close() { pop.hidden = true; items = []; trig = null; text.removeAttribute('aria-activedescendant'); text.setAttribute('aria-expanded', 'false'); }
-        function paintPop() {
-            if (!items.length) { close(); return; }
-            pop.innerHTML = '';
-            items.forEach((it, i) => {
-                const b = el('button', 'ovc-pop-i');
-                b.type = 'button'; b.id = `${pop.id}-${i}`;
-                b.setAttribute('role', 'option');
-                b.setAttribute('aria-selected', i === at ? 'true' : 'false');
-                const lead = it.avatar ? el('img', 'ovc-pop-av') : el('span', 'ovc-pop-ic', svg(trig && trig.kind === 'at' ? IC.at : it.name === 'settings' ? IC.gear : IC.slash));
-                if (it.avatar) { lead.src = it.avatar; lead.alt = ''; }
-                const t = el('span', 'ovc-pop-t');
-                const n = el('b'); n.textContent = trig && trig.kind === 'at' ? it.label : `/${it.name}`;
-                const h = el('span'); h.textContent = trig && trig.kind === 'at' ? (it.sub || (it.handle ? `@${it.handle}` : '')) : it.hint || '';
-                t.append(n, h);
-                b.append(lead, t);
-                if (it.mine) b.appendChild(el('span', 'ovc-pop-tag', 'Yours'));
-                b.addEventListener('mousedown', (e) => e.preventDefault());
-                b.addEventListener('click', () => choose(i));
-                pop.appendChild(b);
+        // 4.463.0 (the owner, 12-17: "these composer autocompletes do not transition smoothly and often flicker or
+        // disappear"): one list element for the box's life, its rows diffed by key and reused while typing — never
+        // rebuilt per keystroke — the arrowed selection kept (clamped) across updates, a search in flight leaves
+        // the current list standing, and it closes only on Escape, choosing, blur, or the trigger going away.
+        let popRows = [], lastAt = -1, lastTrig = '', lastQ = null, closeT = 0;
+        // Two mods (or the site's commands and a mod) may use the same name.
+        function keyItems(list, keyOf) {
+            const occurrences = new Map();
+            return list.map((item) => {
+                const key = JSON.stringify(keyOf(item));
+                const n = occurrences.get(key) || 0;
+                occurrences.set(key, n + 1);
+                return { ...item, popKey: `${key}:${n}` };
             });
-            pop.hidden = false;
+        }
+        function popDur() {
+            if ((document.documentElement.getAttribute('data-ov-motion') || '') === 'off') return 0;
+            return Math.max(...getComputedStyle(pop).transitionDuration.split(',').map((d) => (parseFloat(d) || 0) * (d.trim().endsWith('ms') ? 1 : 1000)));
+        }
+        function cancelLook() {
+            clearTimeout(lookT); lookT = 0; seq++; pending = false;
+            // Keep the last layout while searching, without exposing a stale choice to pointer or keyboard.
+            if (!selectable) return;
+            selectable = false;
+            pop.setAttribute('aria-busy', 'true');
+            text.removeAttribute('aria-activedescendant');
+            for (const row of popRows) row.btn.setAttribute('aria-disabled', 'true');
+        }
+        function closePop() {
+            cancelLook();
+            items = []; trig = null; lastTrig = ''; lastQ = null; lastAt = -1;
+            pop.removeAttribute('aria-busy');
+            text.removeAttribute('aria-activedescendant'); text.setAttribute('aria-expanded', 'false');
+            if (pop.hidden || pop.classList.contains('is-out')) return;
+            pop.inert = true;
+            pop.classList.remove('is-in');
+            const done = () => { pop.hidden = true; pop.classList.remove('is-out', 'is-in'); };
+            const d = popDur();
+            if (!d) { done(); return; }
+            pop.classList.add('is-out');
+            clearTimeout(closeT); closeT = setTimeout(done, d);
+        }
+        const close = closePop;
+        function buildRow(it) {
+            const b = el('button', 'ovc-pop-i');
+            b.type = 'button';
+            b.setAttribute('role', 'option');
+            const lead = el('span', 'ovc-pop-ic', svg(trig && trig.kind === 'at' ? IC.at : it.name === 'settings' ? IC.gear : IC.slash));
+            const t = el('span', 'ovc-pop-t');
+            const n = el('b'), h = el('span');
+            t.append(n, h);
+            b.append(lead, t);
+            b.addEventListener('mousedown', (e) => e.preventDefault());
+            b.addEventListener('pointerdown', (e) => e.preventDefault());
+            const row = { btn: b, lead, name: n, sub: h, tag: null, key: it.popKey };
+            b.addEventListener('click', () => choose(popRows.indexOf(row)));
+            return row;
+        }
+        function paintRow(row, it) {
+            const wantImg = !!it.avatar, isImg = row.lead.tagName === 'IMG';
+            if (wantImg !== isImg) {
+                const lead = wantImg ? el('img', 'ovc-pop-av') : el('span', 'ovc-pop-ic', svg(trig && trig.kind === 'at' ? IC.at : it.name === 'settings' ? IC.gear : IC.slash));
+                if (wantImg) { lead.src = it.avatar; lead.alt = ''; }
+                row.btn.replaceChild(lead, row.lead);
+                row.lead = lead;
+            } else if (wantImg) { if (row.lead.getAttribute('src') !== it.avatar) row.lead.src = it.avatar; }
+            else {
+                const glyph = svg(trig && trig.kind === 'at' ? IC.at : it.name === 'settings' ? IC.gear : IC.slash);
+                if (row.lead.innerHTML !== glyph) row.lead.innerHTML = glyph;
+            }
+            row.name.textContent = trig && trig.kind === 'at' ? it.label : `/${it.name}`;
+            row.sub.textContent = trig && trig.kind === 'at' ? (it.sub || (it.handle ? `@${it.handle}` : '')) : it.hint || '';
+            if (it.mine && !row.tag) { row.tag = el('span', 'ovc-pop-tag', 'Yours'); row.btn.appendChild(row.tag); }
+            if (!it.mine && row.tag) { row.tag.remove(); row.tag = null; }
+        }
+        function paintPop() {
+            if (!items.length) { closePop(); return; }
+            clearTimeout(closeT);
+            at = Math.max(0, Math.min(at, items.length - 1));
+            const wasHidden = pop.hidden;
+            const byKey = new Map(popRows.map((r) => [r.key, r]));
+            const next = items.map((it, i) => {
+                const row = byKey.get(it.popKey) || buildRow(it);
+                paintRow(row, it);
+                row.btn.id = `${pop.id}-${i}`;
+                if (pop.children[i] !== row.btn) pop.insertBefore(row.btn, pop.children[i] || null);
+                return row;
+            });
+            for (const r of popRows) if (!next.includes(r)) r.btn.remove();
+            popRows = next;
+            pop.inert = false;
+            selectable = true;
+            pop.removeAttribute('aria-busy');
+            popRows.forEach((r, i) => {
+                r.btn.removeAttribute('aria-disabled');
+                r.btn.setAttribute('aria-selected', i === at ? 'true' : 'false');
+            });
+            if (wasHidden) { pop.hidden = false; pop.classList.remove('is-out'); pop.classList.add('is-in'); }
+            else if (pop.classList.contains('is-out')) pop.classList.remove('is-out');
             text.setAttribute('aria-expanded', 'true');
             text.setAttribute('aria-activedescendant', `${pop.id}-${at}`);
-            const cur = pop.children[at]; if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+            if (at !== lastAt) {
+                lastAt = at;
+                const cur = popRows[at] && popRows[at].btn;
+                if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+            }
         }
         async function look() {
             const w = caretWord();
-            if (!w) { close(); return; }
-            trig = w; const mineSeq = ++seq;
+            if (!w || composing || document.activeElement !== text) { closePop(); return; }
+            const key = `${w.kind}:${w.from}`;
+            const fresh = pop.hidden || !items.length || key !== lastTrig;
+            lastTrig = key; lastQ = w.q; const mineSeq = ++seq;
             if (w.kind === 'slash') {
                 const q = w.q.toLowerCase();
-                items = commands().filter((c) => !q || c.name.toLowerCase().startsWith(q) || (c.hint || '').toLowerCase().includes(q)).slice(0, 12);
-                at = 0; paintPop(); return;
+                items = keyItems(commands().filter((c) => c && typeof c.name === 'string'), (c) => ['slash', c.name, c.hint, c.insert, !!c.mine])
+                    .filter((c) => !q || c.name.toLowerCase().startsWith(q) || String(c.hint || '').toLowerCase().includes(q)).slice(0, 12);
+                trig = w;
+                if (fresh) at = 0;
+                paintPop(); return;
             }
             const srcs = mine().filter((m) => m.mentions && typeof m.mentions.search === 'function');
-            const lists = await Promise.all(srcs.map((m) => Promise.resolve(m.mentions.search(w.q)).catch(() => [])));
+            pending = true;
+            const lists = await Promise.all(srcs.map((m) => Promise.resolve().then(() => m.mentions.search(w.q)).catch(() => [])));
             if (mineSeq !== seq) return;
-            items = lists.flat().filter((x) => x && x.label).slice(0, 8);
-            at = 0; paintPop();
+            pending = false;
+            const now = caretWord();
+            if (composing || document.activeElement !== text || !now || now.kind !== w.kind || now.from !== w.from || now.q !== w.q) { closePop(); return; }
+            items = keyItems(lists.flat().filter((x) => x && x.label).slice(0, 8), (m) => ['at', m.handle, m.label, m.insert]);
+            trig = w;
+            if (fresh) at = 0;
+            paintPop();
+        }
+        function choicesMatchCaret() {
+            if (!selectable || !trig || composing || document.activeElement !== text || text.selectionStart !== text.selectionEnd) return false;
+            const w = caretWord();
+            return !!w && w.kind === trig.kind && w.from === trig.from && w.q === trig.q;
         }
         function choose(i) {
-            const it = items[i]; if (!it || !trig) return;
+            const it = items[i]; if (!it || !choicesMatchCaret()) return;
             const end = text.selectionStart;
             const from = trig.from, kind = trig.kind;
             close();
@@ -752,20 +865,58 @@
             if (typeof it.run === 'function') { fire(); try { it.run(ctx); } catch (e) { console.error(e); } return; }
             text.setRangeText(String(it.insert || ''), from, from, 'end'); fire(); text.focus();
         }
-        let lookT = 0;
-        text.addEventListener('input', () => { clearTimeout(lookT); lookT = setTimeout(() => { lookT = 0; look(); }, trig && trig.kind === 'at' ? 140 : 0); });
-        text.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== text) close(); }, 120));
+        const scheduleLook = () => {
+            cancelLook();
+            const word = caretWord();
+            if (!word) { closePop(); return; }
+            lookT = setTimeout(() => { lookT = 0; look(); }, word.kind === 'at' && items.length ? 140 : 0);
+        };
+        text.addEventListener('input', (e) => { if (!e.isComposing && !composing) scheduleLook(); else cancelLook(); });
+        text.addEventListener('compositionstart', () => { composing = true; cancelLook(); });
+        text.addEventListener('compositionend', () => { composing = false; scheduleLook(); });
+        text.addEventListener('blur', () => { cancelLook(); setTimeout(() => { if (document.activeElement !== text) closePop(); }, 120); });
+        // 12-22 (review of 4.463.0): a caret moved without typing (Ctrl+Home, a click, an arrow, a selected range) left
+        // the list standing for a word the caret had left, and every Enter after it went to that list and was dropped.
+        // A move off the word, or a range, closes the list; a move within the word asks again for what is now before
+        // the caret (cancelLook first, so the old rows cannot insert while the new answer is on its way).
+        function caretMoved() {
+            if (composing || document.activeElement !== text || (!items.length && !pending && !lookT)) return;
+            const w = caretWord();
+            if (!w || text.selectionStart !== text.selectionEnd) { closePop(); return; }
+            if (lookT) return;   // a look is already due, and it reads the caret when it runs
+            if (`${w.kind}:${w.from}` !== lastTrig) { closePop(); return; }
+            if (w.q !== lastQ) scheduleLook();
+        }
+        document.addEventListener('selectionchange', caretMoved);
+        text.addEventListener('selectionchange', caretMoved);
         text.setAttribute('aria-autocomplete', 'list');
 
         // Keys, before the thread's own: the list's arrows and Enter, what sends, and the marks.
         form.addEventListener('keydown', (e) => {
-            if (e.target !== text) return;
+            if (e.target !== text || e.isComposing || composing) return;
+            if (e.key === 'Escape' && (items.length || pending || lookT)) { e.preventDefault(); e.stopPropagation(); close(); return; }
             // Enter right after the last letter: the slash list is read now, so "/settings" + Enter picks it.
-            if (e.key === 'Enter' && lookT) { clearTimeout(lookT); lookT = 0; const w = caretWord(); if (w && w.kind === 'slash') look(); }
+            if (e.key === 'Enter' && lookT && caretWord()?.kind === 'slash') { clearTimeout(lookT); lookT = 0; look(); }
+            // A key before the caret's selectionchange has run: the list on screen is for a word the caret has left.
+            // That Enter only closes it, as a list's Enter always has; it neither inserts the old choice nor sends.
+            if (!pop.hidden && items.length && selectable && !choicesMatchCaret()) {
+                caretMoved();
+                if (!items.length && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); return; }
+            }
             if (!pop.hidden && items.length) {
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); at = (at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; paintPop(); return; }
-                if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); choose(at); return; }
-                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault(); e.stopPropagation();
+                    if (choicesMatchCaret()) {
+                        at = (at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+                        paintPop();
+                    }
+                    return;
+                }
+                if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                    // Enter cannot submit a draft while its mention is pending; Tab can still leave the field.
+                    if (e.key === 'Tab' && !choicesMatchCaret()) return;
+                    e.preventDefault(); e.stopPropagation(); choose(at); return;
+                }
             }
             const mod = mac ? e.metaKey : e.ctrlKey;
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -981,7 +1132,13 @@
                     if (text.hasAttribute('data-ovt-on')) return;
                     k = (k + 1) % ex.length;
                     text.classList.add('ovc-ph-swap');
-                    setTimeout(() => { text.placeholder = String(ex[k]).slice(0, 80); text.classList.remove('ovc-ph-swap'); text.classList.add('ovc-ph-in'); setTimeout(() => text.classList.remove('ovc-ph-in'), 420); }, motion() === 'reduced' ? 120 : 260);
+                    setTimeout(() => {
+                        text.classList.remove('ovc-ph-swap');
+                        // The turn was decided a beat ago: if the person arrived meanwhile, their box is theirs.
+                        if (motion() === 'off' || text.value || document.activeElement === text || !form.isConnected) return;
+                        text.placeholder = String(ex[k]).slice(0, 80);
+                        text.classList.add('ovc-ph-in'); setTimeout(() => text.classList.remove('ovc-ph-in'), 420);
+                    }, motion() === 'reduced' ? 120 : 260);
                 }, motion() === 'reduced' ? 8000 : 4200);
             }
         }
@@ -1039,7 +1196,7 @@
                 if (draftKey) store.set(draftKey, text.value.trim() ? { t: text.value, at: Date.now() } : null);
                 fire();
             },
-            destroy() { live.delete(api); pop.remove(); strip.remove(); if (mic) mic.remove(); if (more) more.remove(); closeSheet(); modTools.forEach((b) => b.remove()); form.__ovc = null; },
+            destroy() { live.delete(api); document.removeEventListener('selectionchange', caretMoved); pop.remove(); strip.remove(); if (mic) mic.remove(); if (more) more.remove(); closeSheet(); modTools.forEach((b) => b.remove()); form.__ovc = null; },
         };
         form.__ovc = api;
         form.addEventListener('reset', () => setTimeout(() => api.clear(), 0));
@@ -1087,10 +1244,10 @@
         post: ["What's new?", 'Share a photo from today', 'Ask your followers a question', 'Post a clip you made'],
     };
     const PRESET = {
-        post: { tools: ['photo', 'camera', 'file', 'gif', 'emoji', 'voice'], send: 'Post', avatar: true, rows: 2, max: 2000, ring: true, resize: 2560 },
+        post: { tools: ['photo', 'camera', 'file', 'gif', 'emoji', 'voice'], send: '', word: 'Post', sendIcon: 'send', avatar: true, rows: 2, max: 2000, ring: true, resize: 2560 },
         chat: { tools: ['attach', 'gif', 'emoji', 'voice'], send: '', avatar: false, rows: 1, max: 4000, ring: false, resize: 2560 },
         agent: { tools: ['attach', 'camera', 'voice'], send: '', avatar: false, rows: 1, max: 16000, ring: false, resize: 1568 },
-        comment: { tools: ['photo', 'gif', 'emoji'], send: 'Reply', avatar: true, rows: 1, max: 2000, ring: true, resize: 2560 },
+        comment: { tools: ['photo', 'gif', 'emoji'], send: '', word: 'Reply', sendIcon: 'send', avatar: true, rows: 1, max: 2000, ring: true, resize: 2560 },
     };
     const EMOJI = '😀 😂 🥹 😊 😍 🥰 😘 😎 🤩 🥳 😇 🙂 😉 😌 🤔 🤨 😐 🙄 😏 😬 😮 😱 😭 😤 😡 🤯 🥶 🥵 😴 🤤 🤗 🫡 🤝 👍 👎 👏 🙌 🙏 💪 👀 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 ✨ 🔥 💯 🎉 🎊 🏆 🎮 🎧 🎵 📸 🎬 🍕 🍔 🍿 ☕ 🍻 🌈 🌙 ⭐ ⚡ 💥 💀 🤖 👻 🐐 🦆 🐸 🚀 ✅ ❌ ⚠️ ❓ 👋 🫠'.split(' ');
     const TOOL = {
@@ -1784,16 +1941,19 @@
         if (md) chips.appendChild(md);
         (Array.isArray(o.chips) ? o.chips : []).forEach((spec) => { const c = chip(spec, IC[spec && spec.icon] || IC.spark); if (c) chips.appendChild(c); });
         // The ring: how much of the limit is used; amber near it, red over it (the words stay; the send waits).
-        let ring = null;
+        let ring = null, ringN = null;
         if (p.ring) {
             ring = el('span', 'ovc-ring');
             ring.innerHTML = '<svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><circle class="ovc-ring-bg" cx="13" cy="13" r="10"/><circle class="ovc-ring-fg" cx="13" cy="13" r="10" stroke-dasharray="62.83" stroke-dashoffset="62.83" transform="rotate(-90 13 13)"/></svg>';
+            ringN = el('span', 'ovc-ring-n'); ringN.setAttribute('aria-hidden', 'true'); ring.appendChild(ringN);
             ring.hidden = true;
         }
-        const send = el('button', p.send ? 'ovt-send' : 'ovt-send ovt-send--round', p.send ? '' : svg(IC.up));
-        if (p.send) send.textContent = o.submitLabel || p.send;
+        const sendWord = o.submitLabel || p.word || p.send || 'Send';
+        const send = el('button', p.send ? 'ovt-send' : 'ovt-send ovt-send--round', p.send ? '' : svg(IC[p.sendIcon || 'up'] || IC.up));
+        if (p.send) send.textContent = sendWord;
         send.type = 'submit'; send.disabled = true; send.setAttribute('data-ovt-send', '');
-        send.setAttribute('aria-label', o.submitLabel || p.send || 'Send');
+        send.setAttribute('aria-label', sendWord);
+        if (!p.send) send.title = sendWord;
         // A post or a reply says who sees it above the box (a phone's row keeps room for the tools); a chat or an agent's
         // box keeps its chip beside the send.
         const above = name === 'post' || name === 'comment';
@@ -1810,7 +1970,7 @@
         if (verbs.length > 1) {
             switcher = el('div', 'ovc-verbs'); switcher.setAttribute('role', 'group'); switcher.setAttribute('aria-label', 'What this box does');
             verbs.forEach((v) => {
-                const word = v === 'post' ? (o.submitLabel || p.send || 'Send') : VERBS[v].word;
+                const word = v === 'post' ? (o.submitLabel || p.word || p.send || 'Send') : VERBS[v].word;
                 const b = el('button', 'ovc-verb', svg(IC[v === 'post' ? (p.send ? 'send' : 'send') : VERBS[v].icon]) + `<span>${word}</span>`);
                 b.type = 'button'; b.dataset.verb = v; b.title = `${word}: ${VERBS[v].hint}`; b.setAttribute('aria-label', `${word}: ${VERBS[v].hint}`);
                 b.addEventListener('click', () => setVerb(v));
@@ -1965,10 +2125,14 @@
             const C = 62.83, fg = ring.querySelector('.ovc-ring-fg');
             const paint = () => {
                 const used = ta.value.length / ta.maxLength;
-                ring.hidden = !ta.value.length;
+                const remaining = Math.max(0, ta.maxLength - ta.value.length);
+                // 4.463.0 (design review, 12-17: "the ring reads as a loading spinner"): it appears only near
+                // the limit, small, with how much is left written inside it.
+                ring.hidden = !(ta.value.length && remaining <= 100);
+                ringN.textContent = remaining <= 100 ? String(remaining) : '';
                 fg.setAttribute('stroke-dashoffset', String(C * (1 - Math.min(1, used))));
-                ring.classList.toggle('is-near', used >= 0.85 && used < 1);
-                ring.classList.toggle('is-over', used >= 1);
+                ring.classList.toggle('is-near', remaining <= 100 && remaining > 0);
+                ring.classList.toggle('is-over', remaining <= 0 && ta.value.length >= ta.maxLength);
             };
             ta.addEventListener('input', paint); paint();
         }

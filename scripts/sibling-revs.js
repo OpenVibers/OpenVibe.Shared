@@ -127,15 +127,25 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] } };
-const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
-function writeOwn() {
-    for (const [file, { name, files }] of Object.entries(OWN)) {
-        const p = path.join(ROOT, file);
-        const src = fs.readFileSync(p, 'utf8');
-        const re = new RegExp(`^( *)const ${name} = \\{[^\\n]*\\};$`, 'm');
-        if (!re.test(src)) throw new Error(`${file} has no ${name} line to update`);
-        fs.writeFileSync(p, src.replace(re, (m, indent) => indent + table(name, files).trimStart()));
+const table = (name, files, root = ROOT) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(root, f)))}'`).join(', ')} };`;
+// A table can name a file that has a table of its own (dock.js names dock-vibe.js, ov-thread.js names ov-composer.js),
+// so one pass in OWN's order can hash a file before its own line is rewritten. After a merge that took main's lines,
+// one run left DOCK_REV stale (12-22): repeat the passes until none changes a file.
+function writeOwn(root = ROOT) {
+    const limit = Object.keys(OWN).length + 1;
+    for (let pass = 0; pass < limit; pass++) {
+        let changed = false;
+        for (const [file, { name, files }] of Object.entries(OWN)) {
+            const p = path.join(root, file);
+            const src = fs.readFileSync(p, 'utf8');
+            const re = new RegExp(`^( *)const ${name} = \\{[^\\n]*\\};$`, 'm');
+            if (!re.test(src)) throw new Error(`${file} has no ${name} line to update`);
+            const next = src.replace(re, (m, indent) => indent + table(name, files, root).trimStart());
+            if (next !== src) { fs.writeFileSync(p, next); changed = true; }
+        }
+        if (!changed) return pass;
     }
+    throw new Error('the revision tables do not settle: two files name each other');
 }
 const revs = () => Object.fromEntries(FILES.map((f) => [f, hashAsset(fs.readFileSync(path.join(ROOT, f)))]));
 const line = (r) => `    const SIBLING_REV = { ${FILES.map((f) => `'${f}': '${r[f]}'`).join(', ')} };`;
@@ -157,4 +167,4 @@ if (require.main === module) {
     fs.writeFileSync(p, next);
     console.log(line(revs()).trim());
 }
-module.exports = { FILES, OWN, revs, line, table };
+module.exports = { FILES, OWN, revs, line, table, writeOwn };

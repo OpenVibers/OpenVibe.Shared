@@ -70,12 +70,12 @@ window.reply = C.mount(document.getElementById('d'), { preset: 'comment', id: 'r
             line: (() => { const t = f.querySelector('textarea').getBoundingClientRect(), tools = f.querySelector('.ovt-c-tools').getBoundingClientRect(), send = f.querySelector('[data-ovt-send]').getBoundingClientRect();
                 return t.left >= tools.right - 1 && t.right <= send.left + 1 && Math.abs(t.bottom - send.bottom) < 6 && getComputedStyle(f.querySelector('.ovt-c-row')).display === 'contents' && t.height < 56; })(),
             run: [...f.querySelectorAll('.ovc-run .ovc-chip-v')].map((c) => c.textContent), round: f.querySelector('[data-ovt-send]').classList.contains('ovt-send--round'),
-            send: f.querySelector('[data-ovt-send]').textContent.trim(), chips: [...f.querySelectorAll('.ovc-chips .ovc-chip-v')].map((c) => c.textContent) })))()`);
+            send: f.querySelector('[data-ovt-send]').textContent.trim(), sendLabel: f.querySelector('[data-ovt-send]').getAttribute('aria-label'), chips: [...f.querySelectorAll('.ovc-chips .ovc-chip-v')].map((c) => c.textContent) })))()`);
         assert.deepEqual(shape.map((s) => s.preset), ['post', 'chat', 'agent', 'comment']);
         assert.ok(shape.every((s) => s.lead[s.lead.length - 1] === 'Add: camera, photos, files and more' && (s.lead.length === 1 || s.lead[0] === 'Speak')), `the mic, then the +, lead every row (${JSON.stringify(shape.map((s) => s.lead))})`);
         assert.deepEqual(shape[0].tools.slice(0, 2), ['Emoji', 'Poll'], 'a post: emoji and the site\'s own tool in the row; photos and files in the +');
         assert.ok(shape.every((x) => x.preset === 'agent' || x.kept > 0), 'the file inputs stay in the form, so files still go with it');
-        assert.ok(shape[0].avatar && shape[0].send === 'Post' && !shape[0].round);
+        assert.ok(shape[0].avatar && shape[0].send === '' && shape[0].round && shape[0].sendLabel === 'Post', 'a post’s send is the round Post icon button (4.463.0)');
         // 4.260.0 (the owner, 11-15: the buttons "fixed on top of the composer so you can type through it"): a post and a
         // reply keep the words over their row at the full width; a chat's and an agent's words share one line with the
         // tools and the send, no row and no divider of their own.
@@ -88,7 +88,7 @@ window.reply = C.mount(document.getElementById('d'), { preset: 'comment', id: 'r
         assert.deepEqual(shape[1].tools.slice(0, 2), ['GIF', 'Emoji'], 'a chat: GIFs and emoji in the row (4.364.0); attaching is the +\'s');
         assert.ok(shape[1].round && !shape[1].avatar, 'a chat: a round send, no picture');
         assert.ok(shape[2].round && shape[2].chips.join() === 'Balanced,High', 'an agent: its mode and reasoning chips and a round send');
-        assert.ok(shape[3].avatar && shape[3].send === 'Reply');
+        assert.ok(shape[3].avatar && shape[3].send === '' && shape[3].round && shape[3].sendLabel === 'Reply', 'a reply’s send is the round Reply icon button too');
 
         // A post: who sees it is above the box; a picture goes under the words.
         let order = await page.evaluate(`(() => { const b = document.querySelector('#p1 .ovc-body'); return [...b.children].map((n) => n.className || n.tagName.toLowerCase()); })()`);

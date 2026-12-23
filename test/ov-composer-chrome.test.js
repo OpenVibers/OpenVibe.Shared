@@ -109,13 +109,13 @@ const server = http.createServer((req, res) => {
         await key('Enter');
         assert.equal(await val(), 'Plan it first. ', 'the second command went in where / was');
         assert.equal(await page.evaluate('window.sent'), 0, 'Enter picked, it did not send');
-        assert.equal(await page.evaluate(`document.querySelector('#c1 .ovc-pop').hidden`), true);
+        assert.ok(await until(`document.querySelector('#c1 .ovc-pop').hidden`), 'choosing animates the list out, then hides it');
         await clear();
         await type('/pl');
         await until(`!document.querySelector('#c1 .ovc-pop').hidden`);
         assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#c1 .ovc-pop-i b')].map((b) => b.textContent)`), ['/plan'], 'typing narrows the list');
         await key('Escape');
-        assert.equal(await page.evaluate(`document.querySelector('#c1 .ovc-pop').hidden`), true, 'Escape closes it');
+        assert.ok(await until(`document.querySelector('#c1 .ovc-pop').hidden`), 'Escape animates the list out, then hides it');
         await clear();
 
         // A mod: "@" people, a tool, and an upload that holds the send until it is done.

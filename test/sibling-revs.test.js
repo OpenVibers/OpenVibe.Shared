@@ -5,7 +5,8 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { revs, line, OWN, table } = require('../scripts/sibling-revs');
+const os = require('os');
+const { revs, line, OWN, table, writeOwn } = require('../scripts/sibling-revs');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
 assert.ok(src.includes(line(revs())), 'SIBLING_REV is current: run node scripts/sibling-revs.js');
@@ -23,6 +24,29 @@ assert.strictEqual((src.match(/[^V]sibling\('[a-z0-9-]+\.(js|css)'\)/g) || []).f
 for (const [file, { name, files }] of Object.entries(OWN)) {
     const own = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     assert.ok(own.includes(table(name, files).trimStart()), `${file}'s ${name} is current: run node scripts/sibling-revs.js`);
+}
+// 12-22 (Shared#821): a merge took main's revision lines and one run of the script left dock.js's DOCK_REV naming the
+// dock-vibe.js it had hashed before rewriting dock-vibe.js's own VIBE_REV (the composer changed under it). One run now
+// settles every table, whatever order OWN lists them in.
+{
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sibling-revs-'));
+    try {
+        const names = new Set();
+        for (const [file, { files }] of Object.entries(OWN)) { names.add(file); files.forEach((f) => names.add(f)); }
+        for (const f of names) fs.copyFileSync(path.join(__dirname, '..', f), path.join(tmp, f));
+        // The state after the merge: every line of a chain is main's, so each names an older hash.
+        const stale = (file, name) => {
+            const p = path.join(tmp, file);
+            fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(new RegExp(`(const ${name} = \\{[^\\n]*?: ')[0-9a-f]{12}'`), '$1000000000000\''));
+        };
+        stale('dock.js', 'DOCK_REV'); stale('dock-vibe.js', 'VIBE_REV'); stale('ov-thread.js', 'THREAD_REV'); stale('ov-composer.js', 'COMPOSER_REV');
+        fs.appendFileSync(path.join(tmp, 'ov-composer.css'), '\n/* the composer changed on the branch */\n');
+        assert.ok(!fs.readFileSync(path.join(tmp, 'dock.js'), 'utf8').includes(table('DOCK_REV', OWN['dock.js'].files, tmp).trimStart()), 'the copy starts stale');
+        writeOwn(tmp);
+        for (const [file, { name, files }] of Object.entries(OWN)) {
+            assert.ok(fs.readFileSync(path.join(tmp, file), 'utf8').includes(table(name, files, tmp).trimStart()), `one run settles ${file}'s ${name}`);
+        }
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 const dock = fs.readFileSync(path.join(__dirname, '..', 'dock.js'), 'utf8');
 assert.ok(dock.includes("sc.src = sibling(src) + (DOCK_REV[src] ? `?v=${DOCK_REV[src]}` : '');"), 'the Dock loads its siblings by hash');
