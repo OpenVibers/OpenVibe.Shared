@@ -109,7 +109,11 @@
     const fromWire = (id) => (id.startsWith('you-') ? `you:${id.slice(4)}` : id.startsWith('tools:') ? `tool:${id.slice(6)}` : id);
     function wireOf(l) {
         const ids = (list) => (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string').map(toWire).filter((x, i, a) => WIRE.test(x) && a.indexOf(x) === i).slice(0, HOME_MAX);
-        const folders = (Array.isArray(l.folders) ? l.folders : []).filter((f, i, a) => f && /^[a-z0-9-]{1,40}$/.test(String(f.id)) && a.findIndex((x) => x && x.id === f.id) === i).slice(0, 40)
+        // Past the contract's 40 folders, the ones on Home go first, then yours: a group on Home is never the one cut.
+        const shown = new Set(ids(l.home).filter((x) => x.startsWith('folder:')).map((x) => x.slice(7)));
+        const rank = (f) => (shown.has(f.id) ? 0 : MINE.test(f.id) ? 1 : 2);
+        const folders = (Array.isArray(l.folders) ? l.folders : []).filter((f, i, a) => f && /^[a-z0-9-]{1,40}$/.test(String(f.id)) && a.findIndex((x) => x && x.id === f.id) === i)
+            .map((f, i) => [f, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map(([f]) => f).slice(0, 40)
             .map((f) => ({ id: f.id, name: String(f.name || '').trim().slice(0, 60) || 'Group', apps: MINE.test(f.id) ? ids(f.apps) : [] }));
         const listed = new Set(folders.map((f) => f.id));
         return { home: ids(l.home).filter((x) => !x.startsWith('folder:') || listed.has(x.slice(7))), folders };
@@ -124,15 +128,23 @@
         if (putBusy || !putNext) return;
         const { o, rev, body } = putNext;
         putNext = null; putBusy = true;
-        const done = (r) => {
+        const done = (r, j) => {
             putBusy = false;
-            // Network has this revision; if nothing newer was saved since, the copy here is no longer ahead of it.
-            if (r && r.ok && rev === putRev) { const l = readLocal(); if (l && l.dirty === who(o)) { delete l.dirty; writeLocal(l); } }
+            // Network has this revision (its updated_at is the one a later change here is made on); if nothing newer was
+            // saved since, the copy here is no longer ahead of it.
+            if (r && r.ok) {
+                const l = readLocal();
+                if (l && l.dirty === who(o)) {
+                    if (j && typeof j.updated_at === 'string') l.base = `${who(o)} ${j.updated_at}`;
+                    if (rev === putRev) { delete l.dirty; delete l.at; }
+                    writeLocal(l);
+                }
+            }
             flushPut();
         };
         let req;
         try { req = fetch(homeUrl(o), { method: 'PUT', credentials: 'omit', headers: { Authorization: `Bearer ${o.token}`, 'Content-Type': 'application/json' }, body }); } catch { req = null; }
-        Promise.resolve(req).then(done, () => done(null));
+        Promise.resolve(req).then((r) => Promise.resolve(r && r.ok && typeof r.json === 'function' ? r.json() : null).then((j) => done(r, j), () => done(r, null)), () => done(null, null));
     }
     let remoteAsked = false;
     async function pullRemote(o) {
@@ -144,7 +156,7 @@
             const j = await r.json();
             if (!j || !Array.isArray(j.home)) return null;
             const ids = (list) => list.filter((x) => typeof x === 'string').map(fromWire).filter((x, i, a) => a.indexOf(x) === i);
-            return { home: ids(j.home).slice(0, HOME_MAX), folders: (Array.isArray(j.folders) ? j.folders : []).map((f) => (f && Array.isArray(f.apps) ? Object.assign({}, f, { apps: ids(f.apps) }) : f)) };
+            return { updated_at: typeof j.updated_at === 'string' ? j.updated_at : '', home: ids(j.home).slice(0, HOME_MAX), folders: (Array.isArray(j.folders) ? j.folders : []).map((f) => (f && Array.isArray(f.apps) ? Object.assign({}, f, { apps: ids(f.apps) }) : f)) };
         } catch { return null; }
     }
     // The part of an arrangement that is the person's own: Home's order and their groups (Network's groups are drawn
@@ -153,13 +165,19 @@
         folders: (l && Array.isArray(l.folders) ? l.folders : []).filter((f) => f && MINE.test(String(f.id))).map((f) => [f.id, f.name, f.apps]) });
     /** What Network answered, to take in place of the copy here, or null: when it is the same, when a change was made
      *  here since the GET left (`asked`, the count of changes then), or when the copy here waits to reach Network (then
-     *  it is sent again). */
+     *  it is sent again) and Network has nothing newer. A copy here is made on a revision (`base`: Network's updated_at
+     *  it last had, for this person) at a time (`at`); Network's copy is newer when it is another revision, written after
+     *  that change (another device's, while this one's PUT failed: the older copy must not overwrite it, 12-22). */
     function remoteNewer(o, r, asked) {
         if (!r || !r.home.length || asked !== edits) return null;
-        const l = readLocal();
-        if (l && l.dirty && l.dirty === who(o)) { pushRemote(o, l); return null; }
-        const next = { home: r.home, folders: r.folders };
-        return ownOf(next) === ownOf(l) ? null : next;
+        const l = readLocal(), me = who(o), base = r.updated_at ? `${me} ${r.updated_at}` : '';
+        const ahead = !!(l && l.dirty && l.dirty === me);
+        if (ahead && (!base || base === l.base || !(Date.parse(r.updated_at) > l.at))) { pushRemote(o, l); return null; }
+        const next = { home: r.home, folders: r.folders, base };
+        if (ownOf(next) !== ownOf(l)) return next;
+        // The same arrangement: the copy here now stands on Network's revision.
+        if (l && (ahead || !l.dirty) && l.base !== base) { delete l.dirty; delete l.at; l.base = base; writeLocal(l); }
+        return null;
     }
 
     /** Every app the menu knows, by id: sites, the person's own places (Files, Wallet…), the folders. */
@@ -608,7 +626,11 @@
         let L = layoutOf(o);
         // A save keeps the whole arrangement (storeOf: with what this menu cannot show now), marked as not yet on Network
         // for this person until a PUT of it answers.
-        const save = () => { const keep = storeOf(L); edits++; writeLocal(who(o) ? Object.assign({}, keep, { dirty: who(o) }) : keep); pushRemote(o, keep); L.arranged = true; };
+        const save = () => {
+            const keep = storeOf(L), was = readLocal(); edits++;
+            writeLocal(who(o) ? Object.assign({}, keep, { dirty: who(o), at: Date.now(), base: (was && was.base) || '' }) : keep);
+            pushRemote(o, keep); L.arranged = true;
+        };
         const icons = () => { if (typeof o.mountIcons === 'function') { try { o.mountIcons(el); } catch { /* optional */ } } };
         let meBox = null, notesBox = null;
         // The Look panel (theme, text size, motion, icons) opens under your name, drawn by the navbar (the account menu's).
@@ -1218,6 +1240,9 @@
                 // A drop lands where it is dropped, even if the grid had not made room yet.
                 const sl = slotAt(u.clientX, u.clientY);
                 if (sl && sl.band) { const from = L.home.indexOf(id); L.home.splice(from, 1); L.home.splice(sl.to, 0, id); }
+                // Dropped where it was: nothing changed here, so Network's copy that answered while it was held comes in
+                // (saving now would send the older copy over it).
+                if (remote && L === L0 && L.home.length === was.length && L.home.every((x, i) => x === was[i])) return adopt(remote);
                 save(); paint();
             };
             window.addEventListener('pointermove', move);
