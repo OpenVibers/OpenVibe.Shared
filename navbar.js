@@ -231,7 +231,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'link-names.js': '3116b08c8f48', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'edc0bdd156ac', 'ov-glyphs.js': '808f3557a60b', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': '434796b9dbd3', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'd4a5a8b64060', 'ov-forms.css': 'e45384fcf761', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9668b7cee5d8', 'dock.js': '5dd43b2719da', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'dc20e59b181f', 'notification-ui.js': 'e3eb004c1bba', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'd044d425a8dd', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '7a931651b660', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '5e1639882435', 'ov-home.js': '0ea64f784a8e', 'nav-slots.js': '007df880306d', 'ov-wallet.js': '61987e3c0bda', 'ov-wallet.css': '6fde16ab0478', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '975e08e959d4', 'ov-tip.js': '380d44a3b2c2', 'ov-arrange.js': 'f895b68d2c97', 'soft.js': 'c312b72b35ff', 'ov-run.js': '8a996c88674a', 'ov-composer.js': 'ac2e3e1f9b41', 'ov-timeline.js': 'a32eb43483f2', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'c91f0a0f99c8', 'ov-session.js': '163278a7aeca', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'dafd2a6628ed' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'link-names.js': '3116b08c8f48', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'edc0bdd156ac', 'ov-glyphs.js': '808f3557a60b', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': '580395a54a0f', 'kit-web.js': '9e08c1fccf0b', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'd4a5a8b64060', 'ov-forms.css': 'e45384fcf761', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9668b7cee5d8', 'dock.js': 'b5fc8a6e6c7a', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'dc20e59b181f', 'notification-ui.js': 'e3eb004c1bba', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'd044d425a8dd', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '7a931651b660', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '5e1639882435', 'ov-home.js': '59f46b7b4370', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '95eb84505eb9', 'ov-wallet.js': '61987e3c0bda', 'ov-wallet.css': '6fde16ab0478', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '975e08e959d4', 'ov-tip.js': '380d44a3b2c2', 'ov-arrange.js': 'd6f8b359491c', 'soft.js': 'c312b72b35ff', 'ov-run.js': '13602b7304a4', 'ov-composer.js': 'ac2e3e1f9b41', 'ov-timeline.js': '03dd6961db75', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'c91f0a0f99c8', 'ov-session.js': '163278a7aeca', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'dafd2a6628ed', 'ov-tv.js': 'a74c8770822d' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -900,18 +900,36 @@
     // ({ metricsUrl, url, inPlace }).
     function loadScrollbars() {
         try {
-            if (root.OpenVibeScroll || document.getElementById('ov-scroll-loader')) return;
+            // One loader (review #918 (1)): kit-web.js and a page's own ov-scroll script tag load it too —
+            // any pending ov-scroll script (by loader id or by src) means the single load is spoken for.
+            // Opt-out-only pages never fetch it (review #918 (3)).
+            const pending = () => root.OpenVibeScroll || document.getElementById('ov-scroll-loader') || document.querySelector('script[src*="ov-scroll.js"]');
+            const wanted = () => document.querySelector('[data-ov-scroll]:not([data-ov-scroll="off"])');
+            if (pending()) return;
             const go = () => {
-                if (root.OpenVibeScroll || document.getElementById('ov-scroll-loader')) return;
+                if (pending()) return;
                 const sc = document.createElement('script'); sc.id = 'ov-scroll-loader'; sc.src = siblingV('ov-scroll.js'); sc.async = true;
                 document.head.appendChild(sc);
             };
-            if (document.querySelector('[data-ov-scroll]')) return go();
+            if (wanted()) return go();
             // Not yet: an SPA draws its routes later. Watch for the first one, then stop watching.
             if (typeof MutationObserver !== 'function') return;
-            const mo = new MutationObserver(() => { if (document.querySelector('[data-ov-scroll]')) { mo.disconnect(); go(); } });
+            const mo = new MutationObserver(() => { if (wanted()) { mo.disconnect(); go(); } });
             mo.observe(document.documentElement, { childList: true, subtree: true });
         } catch { /* the native scrollbars stay */ }
+    }
+    // TV mode (plan 178): a site that says init({ tv: true }) lets a browser opt in with ?tv=1 (remembered there; ?tv=0
+    // ends it). Only then ov-tv.js loads: arrow-key focus for a remote and text read from across a room. Off by default.
+    function loadTv() {
+        try {
+            if (root.OVTv || document.getElementById('ov-tv-loader')) return;
+            const q = new URLSearchParams((root.location && root.location.search) || '').get('tv');
+            let on = q === '1';
+            try { if (q === '0') localStorage.removeItem('ov_tv'); else if (!on) on = localStorage.getItem('ov_tv') === '1'; } catch { /* storage off */ }
+            if (!on) return;
+            const sc = document.createElement('script'); sc.id = 'ov-tv-loader'; sc.src = siblingV('ov-tv.js'); sc.async = true;
+            document.head.appendChild(sc);
+        } catch { /* the page stays as it is */ }
     }
     function loadReleaseWatch() {
         try {
@@ -3304,6 +3322,7 @@
             if (typeof document !== 'undefined') setTimeout(warmMenuLater, 3000);
             // ov-scroll.js (4.454.0) where a page asks for it ([data-ov-scroll]), now or once its markup arrives.
             if (typeof document !== 'undefined' && _config.scrollbars !== false) setTimeout(loadScrollbars, 600);
+            if (typeof document !== 'undefined' && _config.tv === true) loadTv();
             // A page that passes a user keeps control; otherwise the user comes from the shared SSO state, then a re-render.
             // auth: 'external' — the site signs people in itself (Live) and tells us with setUser().
             if (_config.auth === 'external') { if (_config.user) { recordHistory(); enableHandoff(); } }
