@@ -185,4 +185,39 @@ for (const nav of [{ globalPrivacyControl: true }, { doNotTrack: '1' }]) {
     uninstall();
 }
 
+// Plan 330: the count says nothing about the person (no body, cookies or referrer), and a page turns it on from the
+// script tag only (data-ov-term-clicks), once per document however often the file loads.
+{
+    const fetched = [];
+    const listeners = {};
+    const fakeDoc = { addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener() {} };
+    const uninstall = T.installClickBeacon(fakeDoc, { navigator: {}, fetchFn: (url, opts) => { fetched.push({ url, opts }); return Promise.resolve(); } });
+    listeners.click({ target: { closest: () => ({ getAttribute: () => 'connect' }) } });
+    assert.deepStrictEqual(fetched, [{ url: 'https://openvibe.network/api/v1/terms/connect/click', opts: {
+        method: 'POST', keepalive: true, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+    } }], 'with no Beacon passed in, one keepalive fetch with no body, no cookies and no referrer');
+    uninstall();
+}
+{
+    const pageDoc = (attrs) => {
+        const doc = { listeners: 0, addEventListener() { doc.listeners++; }, removeEventListener() { doc.listeners--; } };
+        doc.currentScript = attrs && {
+            hasAttribute: (n) => Object.prototype.hasOwnProperty.call(attrs, n),
+            getAttribute: (n) => (Object.prototype.hasOwnProperty.call(attrs, n) ? attrs[n] : null),
+        };
+        return doc;
+    };
+    const off = pageDoc({ src: '/shared/ov-terms.js' });
+    assert.strictEqual(T.autoClicks(off), false, 'no attribute: nothing counts');
+    assert.strictEqual(off.listeners, 0);
+    assert.strictEqual(T.autoClicks(pageDoc(null)), false, 'no current script (a module or a later call): nothing counts');
+    const on = pageDoc({ src: '/shared/ov-terms.js', 'data-ov-term-clicks': '' });
+    assert.strictEqual(T.autoClicks(on), true, 'the attribute turns counting on');
+    assert.strictEqual(T.autoClicks(on), false, 'a second copy of the file adds no second listener');
+    assert.strictEqual(on.listeners, 1);
+    const plain = pageDoc({ 'data-ov-term-clicks': 'http://counts.example/terms' });
+    assert.strictEqual(T.autoClicks(plain), false, 'a base that is not https counts nothing');
+    assert.strictEqual(plain.listeners, 0);
+}
+
 console.log(`ov-terms: links our terms once per section, by the rules; quotes and code untouched; 5k terms over a long post in ${ms.toFixed(1)} ms`);
