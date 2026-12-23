@@ -147,7 +147,16 @@ assert.strictEqual(T.clickBeaconUrl('site:live'), 'https://openvibe.network/api/
 assert.strictEqual(T.clickBeaconUrl('tool:connect'), 'https://openvibe.network/api/v1/terms/tool%3Aconnect/click');
 assert.strictEqual(T.clickBeaconUrl('concept:tailscale-funnel'), 'https://openvibe.network/api/v1/terms/concept%3Atailscale-funnel/click');
 assert.strictEqual(T.clickBeaconUrl('site:'), null);
-assert.strictEqual(T.clickBeaconUrl('other:live'), null);
+// Every id shape the Network registry serves counts: products (product:<tld>), harvested docs pages
+// (docs:<site>:<slug>-<hash>) and answered concepts whose slug runs to 80 characters. Before, these links were
+// followed and silently never counted.
+const longConcept = 'concept:' + 'a-very-long-concept-name-that-a-reader-asked-for-and-got-a-page'.padEnd(80, 'x');
+for (const id of ['product:actor', 'docs:live:docs-go-live-in-your-browser-0123456789', 'docs:openvibe.live:docs-whip-abcdef0123', longConcept]) {
+    assert.strictEqual(T.clickBeaconUrl(id), `https://openvibe.network/api/v1/terms/${encodeURIComponent(id)}/click`, `${id} counts`);
+}
+for (const id of ['docs::x', 'docs:live:', ':live', 'site:Live', 'a:b:c:d', 'x'.repeat(T.LIMITS.id + 1), 'site:live/../admin', 'site:live?x=1']) {
+    assert.strictEqual(T.clickBeaconUrl(id), null, `${id} is not a registry id`);
+}
 for (const nav of [{ globalPrivacyControl: true }, { doNotTrack: '1' }]) {
     const sent = [];
     const fetched = [];

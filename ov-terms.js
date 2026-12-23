@@ -380,8 +380,11 @@
     // send cookies, so it is used only when a caller passes its own).
     const CLICK_BASE = 'https://openvibe.network/api/v1/terms';
     function clickBeaconUrl(termId, base = CLICK_BASE) {
+        // Any id the registry serves: a bare slug, a family and a slug (site:, tool:, concept:, product:) or a family,
+        // a site and a slug (docs:live:<slug>-<hash>). The registry decides whether it is a known term; this check
+        // only keeps the id one path segment.
         const id = String(termId || '');
-        if (!/^(?:(?:site|tool|concept):[a-z0-9][a-z0-9._-]{0,63}|[a-z0-9][a-z0-9_-]{0,79})$/.test(id)) return null;
+        if (id.length > LIMITS.id || !/^[a-z0-9][a-z0-9._-]*(?::[a-z0-9][a-z0-9._-]*){0,2}$/.test(id)) return null;
         const b = String(base || CLICK_BASE).replace(/\/+$/, '');
         if (!/^https:\/\//i.test(b)) return null;
         return `${b}/${encodeURIComponent(id)}/click`;
