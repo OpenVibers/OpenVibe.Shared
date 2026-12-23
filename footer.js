@@ -597,8 +597,10 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-who-gh{margin:12px 2px 0;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted,#8793a3)}
 .ovf-who-gh+.ovf-who-list,.ovf-who-gh+.ovf-split{margin-top:6px}
 .ovf-who-guests{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0;padding:0}
-.ovf-who-guests a,.ovf-who-guests li>span{display:inline-flex;align-items:baseline;gap:6px;min-height:36px;box-sizing:border-box;padding:7px 12px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);text-decoration:none;font-size:13px}
-.ovf-who-guests b{font-variant-numeric:tabular-nums}.ovf-who-guests small{color:var(--text-muted,#8793a3);font-size:12px}
+.ovf-who-guests li{max-width:100%;min-width:0}
+.ovf-who-guests a,.ovf-who-guests li>span{display:inline-flex;align-items:baseline;gap:6px;min-height:36px;max-width:100%;min-width:0;box-sizing:border-box;padding:7px 12px;border-radius:999px;color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 6%,transparent);text-decoration:none;font-size:13px}
+.ovf-who-guests b{flex:none;font-variant-numeric:tabular-nums}.ovf-who-guests small{color:var(--text-muted,#8793a3);font-size:12px}
+.ovf-who-guests a>:is(span,small),.ovf-who-guests li>span>:is(span,small){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ovf-who-guests a:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 16%,transparent)}
 .ovf-who-list{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;min-width:0;max-width:100%;animation:ovf-list .3s cubic-bezier(.2,.9,.3,1.1) both}
 .ovf-who-list li{max-width:100%;min-width:0}
@@ -719,9 +721,9 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
 .ovf-who-each>summary small{color:var(--text-muted,#8793a3)}
 .ovf-who-each[open]>summary{background:color-mix(in srgb,var(--accent,#3b82f6) 18%,transparent)}
 .ovf-who-each[open] .ovf-who-guests{animation:ovf-rise .36s cubic-bezier(.2,.9,.3,1) both}
-html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each),html[data-ov-motion=reduced] .ovf-now>.ovf-who[open]~.ovf-tiles{animation-duration:.24s}
+html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each),html[data-ov-motion=reduced] .ovf-now>.ovf-who[open]~.ovf-tiles{animation-duration:.24s}
 html[data-ov-motion=off] .ovf-who::details-content{transition:none}
-html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each,.ovf-split-s),html[data-ov-motion=off] .ovf-now>.ovf-who[open]~.ovf-tiles,html[data-ov-motion=off] .ovf-who-each[open] .ovf-who-guests{animation:none}`;
+html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-split,.ovf-split-l,.ovf-who-list,.ovf-who-more,.ovf-who-each,.ovf-split-s),html[data-ov-motion=off] .ovf-now>.ovf-who[open]~.ovf-tiles,html[data-ov-motion=off] .ovf-who-each[open] .ovf-who-guests{animation:none}`;
 
     function injectCSS() {
         const l = cssLink('ovf-css', 'footer.css', FOOTER_REV['footer.css']);
@@ -851,7 +853,9 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
             const avatar = onlineUrl(p && p.avatar);
             return username && /^[A-Za-z0-9_.-]+$/.test(username)
                 ? { name: onlineText(p.name, 60) || username, username, avatar, site: onlineText(p.site, 40),
-                    ...(p.live === true ? { live: true, liveUrl: onlineUrl(p.live_url), viewers: onlineN(p.viewers) } : {}) }
+                    // A watching count only when Network says Live measured every destination (viewers_complete, as
+                    // in /pulse's live list): Live's raw viewer_count is a guess the card must not print as fact.
+                    ...(p.live === true ? { live: true, liveUrl: onlineUrl(p.live_url), viewers: p.viewers_complete === true ? onlineN(p.viewers) : null } : {}) }
                 : null;
         }).filter(Boolean);
         const row = (r, withLine) => {
@@ -905,12 +909,12 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
             // Presence only: the last site says where a member was seen, never what they were doing there (that
             // would be a typical-use guess). Someone live says so in a red badge, with the provider taken from their
             // stream URL rather than their last visited site and the viewers beside it.
+            // Only the hosts that carry streams name a provider; any other OpenVibe host (openvibe.network, …) is not one.
             const providerOf = (u) => {
                 try {
-                    const host = new URL(String(u)).hostname.toLowerCase().replace(/^www\./, '');
-                    if (host === 'openre.stream') return 'OpenRestream';
-                    const m = /(?:^|\.)openvibe\.([a-z]+)$/.exec(host);
-                    return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) : '';
+                    const host = new URL(String(u)).hostname.toLowerCase();
+                    if (/(?:^|\.)openre\.stream$/.test(host)) return 'OpenRestream';
+                    return /(?:^|\.)openvibe\.live$/.test(host) ? 'Live' : '';
                 } catch { return ''; }
             };
             const list = o.people.map((p) => {
@@ -1079,7 +1083,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': 'b98bae7fc82b', 'footer.css': '6bece2d456ad' };
+    const FOOTER_REV = { 'shipped.js': 'b98bae7fc82b', 'footer.css': '6d3fbfa6ecff' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }

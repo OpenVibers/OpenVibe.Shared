@@ -11,7 +11,7 @@ const vm = require('vm');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 function load(host = 'openvibe.live') {
-    const ctx = vm.createContext({ console, URLSearchParams });
+    const ctx = vm.createContext({ console, URL, URLSearchParams });   // URL as in every browser: providerOf reads the stream link's host
     ctx.globalThis = ctx; ctx.window = ctx;
     ctx.location = { protocol: 'https:', hostname: host, origin: `https://${host}`, pathname: '/@kim', href: `https://${host}/@kim` };
     ctx.localStorage = { getItem: () => null, setItem() {} };
@@ -77,7 +77,7 @@ assert.ok(!html.includes('http://'), 'no insecure link reaches the page');
 // an older read with no `doing` still labels the place instead of leaving a bare site word.
 {
     const live = f.onlineHTML(f.cleanOnline({ ...read, people: [
-        { name: 'Alex', username: 'alex', site: 'Community', doing: 'streaming', live: true, live_url: 'https://openvibe.live/@alex', viewers: 4 },
+        { name: 'Alex', username: 'alex', site: 'Community', doing: 'streaming', live: true, live_url: 'https://openvibe.live/@alex', viewers: 4, viewers_complete: true },
         { name: 'Nils', username: 'nils', site: 'Network', doing: 'on their account' },
     ] }));
     assert.ok(live.includes('<em class="ovf-who-live">Streaming</em><small class="ovf-who-what">on Live · 4 watching</small>'), 'a live member: Streaming badge, actual provider and viewers');
@@ -86,6 +86,28 @@ assert.ok(!html.includes('http://'), 'no insecure link reaches the page');
     assert.ok(live.includes('<small class="ovf-who-what">on Network</small>'), 'neutral presence copy names the last site');
     assert.ok(!live.includes('on Community') && !live.includes('on their account'), 'last-site or typical-use labels cannot become a live provider or activity');
     assert.ok(!live.includes('<em class="ovf-who-live">Live</em>'), 'the bare "Live" word beside a name is gone');
+}
+// Review of #925 (3): Network's /online passes Live's raw viewer count; "N watching" is said only for a count Network marks
+// complete (viewers_complete, as /pulse's live list does). (4): only a stream host names the provider: an
+// openvibe.network (or any other OpenVibe) link is never "on Network"; openre.stream is OpenRestream.
+{
+    const ppl = f.cleanOnline({ ...read, people: [
+        { name: 'Raw', username: 'raw', live: true, live_url: 'https://openvibe.live/@raw', viewers: 9 },
+        { name: 'Half', username: 'half', live: true, live_url: 'https://openvibe.live/@half', viewers: 7, viewers_complete: 'true' },
+        { name: 'Net', username: 'net', site: 'Live', live: true, live_url: 'https://openvibe.network/@net', viewers: 3, viewers_complete: true },
+        { name: 'Ore', username: 'ore', live: true, live_url: 'https://openre.stream/@ore' },
+        { name: 'Vid', username: 'vid', live: true, live_url: 'https://www.openvibe.video/@vid' },
+    ] });
+    assert.strictEqual(ppl.people[0].viewers, null, 'a count without viewers_complete is not kept');
+    assert.strictEqual(ppl.people[1].viewers, null, 'only viewers_complete === true counts as complete');
+    assert.strictEqual(ppl.people[2].viewers, 3, 'a complete count is kept');
+    const h = f.onlineHTML(ppl);
+    assert.ok(h.includes('aria-label="Raw, streaming on Live"') && !/\b9 watching/.test(h), 'an unchecked count is never printed as watching');
+    assert.ok(h.includes('aria-label="Half, streaming on Live"') && !/\b7 watching/.test(h), 'a string "true" is not a complete count');
+    assert.ok(!h.includes('on Network'), 'an openvibe.network link is not a stream provider');
+    assert.ok(h.includes('aria-label="Net, streaming on Live · 3 watching"'), 'an unknown host falls back to Live, with its complete count');
+    assert.ok(h.includes('aria-label="Ore, streaming on OpenRestream"'), 'openre.stream is OpenRestream');
+    assert.ok(h.includes('aria-label="Vid, streaming on Live"') && !h.includes('on Video'), 'another OpenVibe site is not a provider');
 }
 
 // Nobody live: nothing at all about live (the owner: show it only while someone is). Nobody online: no disclosure.
