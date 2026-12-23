@@ -279,7 +279,7 @@
         if (typeof p === 'string') { if (i) el.append(h('span', 'ovfd-sep', ' · ')); el.append(document.createTextNode(p)); return; }
         // A live time keeps the plain separator a time string had, so a narrow card that hides the site's name hides that
         // separator with it (4.47x: "· 12 min ago" with nothing before it, feed-cards-names-chrome).
-        if (p && p.classList && p.classList.contains('ovh-ago')) { if (i) el.append(h('span', 'ovfd-sep', ' · ')); el.append(p); return; }
+        if (p && p.classList && p.classList.contains('ovh-ago')) { if (i) { const s = h('span', 'ovfd-sep', ' · '); s.hidden = p.hidden; el.append(s); } el.append(p); return; }
         const w = h('span', 'ovfd-mp'); if (i) w.append(document.createTextNode('· ')); w.append(p); el.append(w);
     }); };
     /** The OV mark at a size (ov-mark.js draws it when the feed is decorated), or the site's icon where the page has no ov-mark.js. */
@@ -1834,6 +1834,7 @@
             if (time.textContent !== label) time.textContent = label;
             if (tips) setTimeTip(time, ms);
         }
+        document.querySelectorAll('time.ovh-ago[data-ov-ago-end]').forEach(sameEnd);
         // Keep the one visible timestamp tooltip current; other tooltips are independent.
         root.OVTip?.refresh?.('time.ovh-ago[datetime]');
         if (times.length) scheduleTimes();
@@ -1855,10 +1856,22 @@
         return time;
     }
     const cardTime = (c, className) => timeEl(c.at, { site: c.site_name || c.site, className });
-    // Two distinct instants can both say “now”; deduplicate by timestamp, never by their current words.
+    // Two distinct instants can both say “now”: both stay on the page to age on their own (deduplicated by timestamp), but
+    // while the end says the same words as the start it is hidden with its separator ("now", never "now · now", the 884
+    // recheck; before 884 the card said them once). The ticker checks again as they age.
     function timeRange(first, last, options) {
         const a = timestamp(first), b = timestamp(last);
-        return [timeEl(a, options), a !== b ? timeEl(b, options) : null];
+        const start = timeEl(a, options), end = a !== b ? timeEl(b, options) : null;
+        if (start && end) { end.setAttribute('data-ov-ago-end', ''); end.hidden = start.textContent === end.textContent; }
+        return [start, end];
+    }
+    function sameEnd(end) {
+        const sep = end.previousElementSibling;
+        let start = sep;
+        while (start && start.tagName !== 'TIME') start = start.previousElementSibling;
+        const same = !!start && start.textContent === end.textContent;
+        if (end.hidden !== same) end.hidden = same;
+        if (sep && sep.classList.contains('ovfd-sep') && sep.hidden !== same) sep.hidden = same;
     }
     // When an event starts: the card's starts_at (the Network sends it), else Today's "Starts 2026-11-12 18:00 UTC" at the
     // head of its words. 4.341.0: an event with a description ("Starts … UTC · Bring snacks") kept the UTC line and lost its
