@@ -38,6 +38,15 @@ const server = http.createServer((req, res) => {
     const browser = await h.launch({ tmpDir });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const chosen = 'Array.from(document.querySelectorAll("[data-ov-ghost-on]")).map((e) => e.textContent).join(",")';
+    // Every change inside the scene over a window of ms (a step chosen or let go, the cursor shown, hidden, added or
+    // removed), recorded in the page. A "nothing changes" check reads this record, not one look after a sleep, so a
+    // flicker anywhere in the window fails it too.
+    const changes = (page, ms) => page.evaluate(`new Promise((done) => {
+        const seen = [];
+        const mo = new MutationObserver((rs) => rs.forEach((r) => seen.push(r.type === 'childList' ? 'children' : r.attributeName)));
+        mo.observe(document.querySelector('[data-ov-ghost]'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-ov-ghost-on', 'class'] });
+        setTimeout(() => { mo.disconnect(); done(seen); }, ${ms});
+    })`, ms + 5000);
     try {
         const context = await browser.newContext();
         const p = await h.openPage(browser, context, { width: 390 });
@@ -55,10 +64,10 @@ const server = http.createServer((req, res) => {
         await eventually(async () => assert.strictEqual(await p.evaluate('document.documentElement.scrollWidth'), 390, 'the page stays its width'));
         // A hidden tab: it waits (no cursor, nothing chosen changes), and plays again once the tab is shown.
         await p.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); 1");
-        const hiddenAt = await p.evaluate(chosen);
-        await wait(3000);
-        assert.strictEqual(await p.evaluate(chosen), hiddenAt, 'a hidden tab: nothing chosen changes');
         assert.strictEqual(await p.evaluate('!!document.querySelector(".ov-ghost.is-on")'), false, 'a hidden tab: the cursor is not shown');
+        const hiddenAt = await p.evaluate(chosen);
+        assert.deepStrictEqual(await changes(p, 3000), [], 'a hidden tab: nothing chosen changes, the cursor stays hidden');
+        assert.strictEqual(await p.evaluate(chosen), hiddenAt, 'a hidden tab: the same step still chosen');
         await p.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); 1");
         await eventually(async () => assert.notStrictEqual(await p.evaluate(chosen), hiddenAt, 'the tab shown again: it plays on'));
         await p.evaluate('document.querySelector(".row").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); 1');
@@ -69,22 +78,23 @@ const server = http.createServer((req, res) => {
         const below = await h.openPage(browser, context, { width: 390 });
         await below.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
         await below.goto(`${base}/below`, { maxMs: 5000 });
-        await wait(2500);
-        assert.strictEqual(await below.evaluate(`${chosen} === "" && !document.querySelector(".ov-ghost.is-on")`), true, 'out of view: it does not play');
+        await eventually(async () => assert.strictEqual(await below.evaluate('!!document.querySelector(".ov-ghost")'), true, 'the scene is set up (its cursor added, not shown)'));
+        assert.deepStrictEqual(await changes(below, 2500), [], 'out of view: it does not play');
+        assert.strictEqual(await below.evaluate(`${chosen} === "" && !document.querySelector(".ov-ghost.is-on")`), true, 'out of view: nothing chosen, no cursor shown');
         await below.evaluate('document.querySelector("[data-ov-ghost]").scrollIntoView({ block: "center" }); 1');
         await eventually(async () => assert.strictEqual(await below.evaluate(chosen), 'First', 'scrolled into view: it plays'));
         await below.evaluate('window.scrollTo(0, 0); 1');
-        await wait(400);
+        await eventually(async () => assert.strictEqual(await below.evaluate('!!document.querySelector(".ov-ghost.is-on")'), false, 'scrolled away: the cursor is not shown'));
         const awayAt = await below.evaluate(chosen);
-        await wait(3000);
-        assert.strictEqual(await below.evaluate(chosen), awayAt, 'scrolled away: nothing chosen changes');
-        assert.strictEqual(await below.evaluate('!!document.querySelector(".ov-ghost.is-on")'), false, 'scrolled away: the cursor is not shown');
+        assert.deepStrictEqual(await changes(below, 3000), [], 'scrolled away: nothing chosen changes, the cursor stays hidden');
+        assert.strictEqual(await below.evaluate(chosen), awayAt, 'scrolled away: the same step still chosen');
         // Motion turned Off while it plays: the cursor goes and nothing stays chosen.
         await below.evaluate('document.querySelector("[data-ov-ghost]").scrollIntoView({ block: "center" }); 1');
         await eventually(async () => assert.strictEqual(await below.evaluate('!!document.querySelector(".ov-ghost.is-on")'), true, 'back in view: it plays again'));
-        await below.evaluate("document.documentElement.setAttribute('data-ov-motion', 'off'); 1");
-        await wait(2500);
-        assert.strictEqual(await below.evaluate(`${chosen} === "" && !document.querySelector(".ov-ghost.is-on")`), true, 'Motion Off while it plays: it stops at once');
+        // Read in the same task, once the attribute's observers have run: "at once", not at the end of a step.
+        const offNow = await below.evaluate(`(async () => { document.documentElement.setAttribute('data-ov-motion', 'off'); await new Promise((r) => setTimeout(r, 0)); return ${chosen} === "" && !document.querySelector(".ov-ghost.is-on"); })()`);
+        assert.strictEqual(offNow, true, 'Motion Off while it plays: it stops at once');
+        assert.deepStrictEqual(await changes(below, 2500), [], 'Motion Off: it stays stopped');
         // The scene taken out of the page while it plays: it ends, and lets go of the document's listener.
         await below.evaluate("document.documentElement.removeAttribute('data-ov-motion'); 1");
         await eventually(async () => assert.strictEqual(await below.evaluate('!!document.querySelector(".ov-ghost.is-on")'), true, 'Motion on again: it plays on'));
@@ -117,8 +127,8 @@ const server = http.createServer((req, res) => {
         assert.deepStrictEqual(calmSeen, ['First', 'Second', 'Third'], 'Calm: every step once, in order');
         assert.strictEqual(rewritten, 'Third>Third', 'Calm: the rewrite check ran');
         assert.ok(rested, 'Calm: after one pass the cursor rests and nothing stays chosen');
-        await wait(4000);
-        assert.strictEqual(await calm.evaluate(`!document.querySelector(".ov-ghost") && ${chosen} === ""`), true, 'Calm: it does not start over');
+        assert.deepStrictEqual(await changes(calm, 4000), [], 'Calm: it does not start over');
+        assert.strictEqual(await calm.evaluate(`!document.querySelector(".ov-ghost") && ${chosen} === ""`), true, 'Calm: still at rest');
 
         const still = await h.openPage(browser, context, { width: 390 });
         await still.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
