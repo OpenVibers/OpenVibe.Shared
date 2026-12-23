@@ -61,6 +61,8 @@ function fixture({ changes = false, changeNet = 5, v2 = false, payments = null }
     let holdWindow = false;
     // The payments tests change Billing's answer between openings, fail it, or hold back an answer or a file.
     let pays = payments, walletFails = false, frozen = false;
+    // The checkout tests: Billing's provider list and the hosted checkout URL a purchase answers with.
+    let providers = null, checkoutUrl = null;
     const held = new Map(), missing = new Set();
     const later = (name, send) => (held.has(name) ? held.get(name).push(send) : send());
     const server = http.createServer(async (req, res) => {
@@ -86,13 +88,14 @@ function fixture({ changes = false, changeNet = 5, v2 = false, payments = null }
                 if (walletFails) return json({ detail: 'Your wallet could not be loaded. Try again in a moment.' }, 503);
                 const w = v2 ? v2Wallet() : wallet;
                 // Closed, Billing names no provider and says why (checkout.payments).
-                const answer = pays ? { ...w, checkout: { ...w.checkout, payments: pays, providers: [] } } : w;
+                const answer = pays ? { ...w, checkout: { ...w.checkout, payments: pays, providers: [] } } : providers ? { ...w, checkout: { ...w.checkout, providers } } : w;
                 return json(frozen ? { ...answer, money_writes_frozen: true } : answer);
             });
             if (pathname === '/api/v1/store') return later(pathname, () => json({ items: definitions.map((d, i) => ({ ...d, preview: d.art, prices: { vibes: (i + 1) * 50, coins: (i + 1) * 250 }, available: true, owned: owned.has(d.id), slots: [d.kind.split('.')[1]], surfaces: [{ surface: 'chat' }, { surface: 'profile' }] })) }));
             if (pathname === '/api/v1/me/items') return json({ subject, instances: definitions.filter((d) => owned.has(d.id)).map((d) => ({ id: d.id.replace('itd_', 'inv_'), definition_id: d.id, state: 'owned' })), definitions: Object.fromEntries(definitions.map((d) => [d.id, d])), next_cursor: null });
             if (pathname.endsWith('/equipped')) { if (body) slots = { ...slots, [`${body.kind}:${body.slot}`]: body.instance_id ? { instance_id: body.instance_id } : null }; return json({ subject, slots }); }
             if (pathname === '/api/v1/kinds') return json({ kinds: definitions.map((d) => ({ id: d.kind, slots: [d.kind.split('.')[1]], surfaces: [{ surface: 'chat' }, { surface: 'profile' }] })) });
+            if (pathname === '/api/v1/me/vibes/buy' && checkoutUrl) return json({ status: 'pending', checkout_url: checkoutUrl });
             if (pathname.endsWith('/buy')) { owned.add(pathname.split('/')[4]); return json({ status: 'fulfilled' }); }
             return json({ unread: 0, notifications: [], items: [] });
         }
@@ -113,6 +116,8 @@ function fixture({ changes = false, changeNet = 5, v2 = false, payments = null }
     return { calls, wallet, server, windowRequests, holdWindow() { holdWindow = true; }, releaseWindow() { holdWindow = false; for (const send of windowRequests.splice(0)) send(); },
         // payments: Billing's checkout.payments from the next wallet read on (null: open); failWallet: the read fails.
         setPayments(p) { pays = p; }, failWallet(on) { walletFails = !!on; }, freeze(on) { frozen = !!on; }, missing(file) { missing.add(file); },
+        // setProviders: checkout.providers from the next wallet read on; checkoutAt: what a Vibes purchase answers with.
+        setProviders(list) { providers = list; }, checkoutAt(url) { checkoutUrl = url; },
         // hold('/api/v1/me/wallet', '/api/v1/store' or a file): its answers wait until release.
         hold(name) { if (!held.has(name)) held.set(name, []); }, release(name) { const q = held.get(name) || []; held.delete(name); for (const send of q) send(); }, start: async () => { await new Promise((r) => server.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${server.address().port}`; return base; }, close: () => new Promise((r) => server.close(r)) };
 }

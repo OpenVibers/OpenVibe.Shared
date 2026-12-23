@@ -60,10 +60,6 @@
         }
         return [...groups.values()].sort((a, b) => b.at.localeCompare(a.at));
     }
-    /**
-     * A hosted checkout is followed only to a host Billing names for the chosen provider (checkout.providers:
-     * [{ name, hosts }]) or to Billing itself. Anything else — http, a URL with a username, a foreign host — is refused.
-     */
     const maker = (issuer) => { const n = String(issuer || '').replace(/^(service|app):/, '').replace(/[-_]+/g, ' ').trim(); return n ? n.charAt(0).toUpperCase() + n.slice(1) : 'OpenVibe'; };
     /**
      * The processor's fee on a purchase of `cents`, as Billing charges it: a card's fee by default; with PayPal, PayPal's
@@ -83,12 +79,19 @@
         return f && (f.pct || f.cents) ? Math.round((cents * (f.pct || 0)) / 100 + (f.cents || 0)) : 0;
     }
 
-    function checkoutAllowed(value, providers) {
+    /**
+     * A hosted checkout is followed only to a host Billing names for the chosen provider (checkout.providers:
+     * [{ name, hosts }]) or to Billing itself. Anything else — http, a URL with a username, a foreign host — is refused.
+     * `chosen` is the provider the person picked: then only its hosts count (the review of #1012: a Card purchase whose
+     * answer pointed at PayPal's host was followed). Without it, any listed provider's (the public two-argument form).
+     */
+    function checkoutAllowed(value, providers, chosen) {
         let url;
         try { url = new URL(String(value)); } catch { return false; }
         if (url.protocol !== 'https:' || url.username || url.password) return false;
         const hosts = new Set(['billing.openvibe.network']);
-        for (const provider of providers || []) for (const host of (provider && provider.hosts) || []) {
+        const named = chosen === undefined ? providers || [] : (providers || []).filter((p) => p && p.name === chosen);
+        for (const provider of named) for (const host of (provider && provider.hosts) || []) {
             if (typeof host === 'string' && host) hosts.add(host.toLowerCase());
         }
         return hosts.has(url.hostname.toLowerCase());
@@ -263,6 +266,17 @@
             if (was && was.state !== payState()) checkout(was.kind, { focus: inside });
             else if (inside && document.activeElement !== focused) focused.focus({ preventScroll: true });
         }
+        /**
+         * The person closes a checkout (Got it, Cancel): back to the card's own button (Safari does not focus a button that
+         * is clicked, so it is looked up), or to the Wallet heading when it is gone or disabled now (adding paused since the
+         * tap, the review of #1012): focus never falls out of the sheet with the form.
+         */
+        function dismiss(form, kind) {
+            form.remove();
+            const opener = body.querySelector(`.ov-wallet-balance.is-${kind === 'vibes' ? 'vibes' : 'balance'} .ov-wallet-button`);
+            if (opener && !opener.disabled) opener.focus();
+            if (!opener || document.activeElement !== opener) title.focus({ preventScroll: true });
+        }
         // focus: false when the sheet redraws it (fresh news, not the person's tap): it neither scrolls nor takes focus.
         function checkout(kind, { focus = true } = {}) {
             const old = body.querySelector('.ov-wallet-checkout'); if (old) old.remove();
@@ -275,8 +289,7 @@
                 form.classList.add('is-closed');
                 const pay = offers.payments, words = state.startsWith('closed:') ? { title: pay.title, message: pay.message || '' } : PAY_WORDS[state];
                 const plain = [el('h3', '', words.title), el('p', '', words.message)];
-                // Back to the card's own button (Safari does not focus a button that is clicked, so it is looked up).
-                const done = button('Got it', () => { form.remove(); const opener = body.querySelector(`.ov-wallet-balance.is-${kind === 'vibes' ? 'vibes' : 'balance'} .ov-wallet-button`); if (opener) opener.focus(); }, 'ov-wallet-button');
+                const done = button('Got it', () => dismiss(form, kind), 'ov-wallet-button');
                 form.append(...plain, done); body.prepend(form);
                 if (focus) { form.scrollIntoView({ block: 'start' }); done.focus({ preventScroll: true }); }
                 if (state.startsWith('closed:') || state === 'unknown') beside('ov-payments-note.js', 'OVPayments').then((P) => {
@@ -358,7 +371,7 @@
                     form.append(note);
                 }
             }
-            form.append(submit, button('Cancel', () => form.remove(), 'ov-wallet-button'));
+            form.append(submit, button('Cancel', () => dismiss(form, kind), 'ov-wallet-button'));
             let attempt = null;
             form.addEventListener('submit', async (event) => {
                 event.preventDefault(); if (submit.disabled || !form.reportValidity()) return; submit.disabled = true;
@@ -367,7 +380,7 @@
                         ...(kind === 'vibes' ? { vibes: Math.round(Number(input.value) * unit) } : { amount_cents: Number(input.value) }) };
                     input.disabled = true; provider.disabled = true;
                     const result = await request(kind === 'vibes' ? '/api/v1/me/vibes/buy' : '/api/v1/me/wallet/topups', 'POST', attempt);
-                    if (!checkoutAllowed(result.checkout_url, providers)) throw new Error('Checkout is unavailable.');
+                    if (!checkoutAllowed(result.checkout_url, providers, attempt.provider)) throw new Error('Checkout is unavailable.');
                     root.location.assign(result.checkout_url);
                 } catch (e) { message(e); submit.disabled = false; }
             });

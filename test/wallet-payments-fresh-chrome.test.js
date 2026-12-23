@@ -6,6 +6,8 @@
 // (3) focus-on-fresh-redraw: focus on a card's control (Add Vibes, How to earn, What are Vibes?) when the fresh answer, or
 // the store after it, draws the cards again goes to the same control in the new cards, or to the Wallet heading when that
 // control is disabled now (adding paused); focus outside the cards (the window's Close) is left alone.
+// (4) dismiss-after-freeze: Got it in a notice that a freeze drew after the tap sends focus to the Wallet heading, since
+// Add Vibes is disabled. (5) chosen-provider: a Card purchase does not follow another listed provider's checkout host.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -151,7 +153,53 @@ const CONTROL = {
             }
             await f.close();
         }
-        console.log('wallet-payments-fresh-chrome: a kept checkout follows the fresh answer (closed, unknown, failure, open) with the balance kept; the words at once, no focus taken; focus kept through a redraw (focus-on-fresh-redraw)');
+        // (4) dismiss-after-freeze (the review of #1012 (2)): Add Vibes tapped on the kept sheet, then the fresh answer says
+        // adding is paused. Enter on Got it takes the notice away with focus in it; Add Vibes is disabled now, so focus goes to
+        // the Wallet heading and stays in the sheet.
+        for (const width of [390, 1280]) {
+            const name = `dismiss-after-freeze ${width}`;
+            const f = fixture({ v2: true });
+            const p = await page(await f.start(), width);
+            await openFresh(p);
+            await p.evaluate(`OpenVibeWallet.close(); true`);
+            f.freeze(true); f.hold(WALLET);
+            await p.evaluate(`OpenVibeNavbar.openWallet(); true`);
+            await eventually(async () => assert.ok(await p.evaluate(`!!(${addVibes}) && !document.querySelector('.ov-wallet-item')`), `${name}: the kept sheet`), { timeout: 15000 });
+            await p.evaluate(`(${addVibes}).click()`);
+            await eventually(async () => assert.strictEqual(await p.evaluate(TITLE), 'Checking payments', `${name}: it says it is checking`));
+            f.release(WALLET);
+            await eventually(async () => assert.strictEqual(await p.evaluate(TITLE), 'Adding Vibes is paused', `${name}: the fresh words`), { timeout: 15000 });
+            assert.strictEqual(await p.evaluate(`(${addVibes}).disabled`), true, `${name}: Add Vibes is disabled now`);
+            assert.strictEqual(await p.evaluate(`document.activeElement.textContent`), 'Got it', `${name}: focus followed into the notice`);
+            for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+            await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelectorAll('.ov-wallet-checkout').length`), 0, `${name}: the notice is gone`));
+            assert.strictEqual(await p.evaluate(`document.activeElement === document.getElementById('ov-wallet-title')`), true, `${name}: the Wallet heading has focus`);
+            await f.close();
+        }
+        // (5) chosen-provider (the review of #1012 (4)): Billing lists Card and PayPal; the person keeps Card, and the purchase
+        // answers with PayPal's host. The sheet refuses it and stays. Cancel, like Got it, returns focus to Add Vibes.
+        {
+            const f = fixture({ v2: true });
+            f.setProviders([{ name: 'stripe', hosts: ['checkout.stripe.test'] }, { name: 'paypal', hosts: ['www.paypal.test'] }]);
+            f.checkoutAt('https://www.paypal.test/checkoutnow?token=1');
+            const base = await f.start();
+            const p = await page(base, 390);
+            await openFresh(p);
+            await p.evaluate(`(${addVibes}).click()`);
+            await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout select')`), 'chosen-provider: the purchase form'), { timeout: 15000 });
+            await p.evaluate(`[...document.querySelectorAll('.ov-wallet-checkout button')].find((b) => b.textContent === 'Cancel').click()`);
+            assert.deepStrictEqual(await p.evaluate(`[document.querySelectorAll('.ov-wallet-checkout').length, document.activeElement === (${addVibes})]`), [0, true], 'chosen-provider: Cancel returns to Add Vibes');
+            await p.evaluate(`(${addVibes}).click()`);
+            await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout select')`), 'chosen-provider: the form again'));
+            assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet-checkout select').value`), 'stripe', 'chosen-provider: Card is chosen');
+            await p.evaluate(`document.querySelector('.ov-wallet-checkout [type=submit]').click()`);
+            await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet-status').textContent`), 'Checkout is unavailable.', 'chosen-provider: PayPal\'s host is refused for Card'), { timeout: 15000 });
+            const buy = f.calls.filter((c) => c.path === '/api/v1/me/vibes/buy');
+            assert.deepStrictEqual(buy.map((c) => c.body.provider), ['stripe'], 'chosen-provider: one purchase, with Card');
+            assert.strictEqual(await p.evaluate(`location.origin`), base, 'chosen-provider: the page did not leave');
+            await f.close();
+        }
+        console.log('wallet-payments-fresh-chrome: a kept checkout follows the fresh answer (closed, unknown, failure, open) with the balance kept; the words at once, no focus taken; focus kept through a redraw (focus-on-fresh-redraw); dismissal after a freeze keeps focus in the sheet; a purchase follows only the chosen provider\'s host');
     } finally {
         await browser.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
