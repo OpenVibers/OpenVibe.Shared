@@ -3,7 +3,7 @@
 //
 // One window (ov-window.js: a panel beside what opened it on a computer, a sheet on a phone) that says everything about
 // one agent: who it is and its state, what it is doing now, what it asks you, the work it did, when it runs, what it
-// remembers and its computer. The data is the agent's sheet (Contracts actor.agent-sheet@1 / codes.agent-sheet@1),
+// remembers (Edit, Forget), what it may always do (Access, Take back) and its computer. The data is the agent's sheet (Contracts actor.agent-sheet@1 / codes.agent-sheet@1),
 // read through Network's same-origin relay with the person's token:
 //   OVAgentSheet.open({ kind: 'actor' | 'codes', id, name, token, frameBase, base, from, openHref })  → { close() }
 // The parts are tabs (a segmented row; arrow keys move between them); a part with nothing in it says so in its own
@@ -94,6 +94,115 @@
             return card(isNow ? 'is-now' : '', w.task || 'A task', line, result ? String(result).slice(0, 400) : '');
         }
 
+        // Memory and Access change where they are read (plan 57), only on an Actor agent (Codes has no such routes) and only
+        // for a row with an id. Each write asks for the token at that moment (the account may have changed since the read),
+        // one write per row at a time, and anything but a 2xx keeps the row as it was and says so: a 404 is never "gone".
+        const agentAt = direct ? `${direct}/api/v1/me/agents/${aid}` : `${frameBase}/agents/${aid}`;
+        const canChange = (row) => kind === 'actor' && row && typeof row.id === 'string' && row.id.length > 0;
+        async function send(method, path, json) {
+            try {
+                const t = typeof opts.token === 'function' ? await opts.token() : opts.token;
+                if (!t) return { ok: false, status: 401 };
+                const headers = { accept: 'application/json', authorization: `Bearer ${t}` };
+                if (json) headers['content-type'] = 'application/json';
+                const r = await fetch(path, { method, headers, credentials: 'omit', body: json ? JSON.stringify(json) : undefined });
+                return { ok: r.ok, status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) };
+            } catch { return { ok: false, status: 0 }; }
+        }
+        const btn = (text, cls) => { const b = h('button', `ovas-btn${cls ? ` ${cls}` : ''}`, text); b.type = 'button'; return b; };
+        // One row that can change: its title, its line, a row of buttons and a note for what went wrong.
+        function changeable(title, line) {
+            const c = card('', title, line, '');
+            const acts = h('div', 'ovas-acts');
+            const msg = h('p', 'ovas-msg'); msg.setAttribute('role', 'status');
+            c.append(acts, msg);
+            let busy = false;
+            const run = async (job) => {
+                if (busy) return; busy = true;
+                c.querySelectorAll('button, textarea').forEach((n) => { n.disabled = true; });
+                msg.textContent = '';
+                try { await job(); } finally { busy = false; if (c.isConnected) c.querySelectorAll('button, textarea').forEach((n) => { n.disabled = false; }); }
+            };
+            return { c, acts, msg, run };
+        }
+        function removeRow(c, emptyText) {
+            const pane = c.parentNode;
+            c.remove();
+            if (pane && !pane.querySelector('.ovas-card')) pane.append(h('p', 'ovas-empty', emptyText));
+            if (pane) { pane.tabIndex = -1; pane.focus(); }
+        }
+        const fail = (r, what) => (r.status === 401 ? 'Sign in again to change this.' : `${what} Try again.`);
+
+        function noteCard(m) {
+            let text = String(m.text || '');
+            const line = h('div', 'ovas-line');
+            if (m.source) line.append(h('span', '', m.source));
+            if (!canChange(m)) return card('', text.slice(0, 300), line, '');
+            const row = changeable(text.slice(0, 300), line);
+            const { c, acts, msg, run } = row;
+            const path = `${agentAt}/memory/${encodeURIComponent(m.id)}`;
+            function view() {
+                c.querySelector('b').textContent = text.slice(0, 300);
+                c.querySelector('b').hidden = false;
+                const edit = btn('Edit'); const forget = btn('Forget', 'is-bad');
+                edit.addEventListener('click', editing);
+                forget.addEventListener('click', () => {
+                    const yes = btn('Forget it', 'is-bad'); const keep = btn('Keep');
+                    keep.addEventListener('click', () => { view(); acts.querySelector('.ovas-btn').focus(); });
+                    yes.addEventListener('click', () => run(async () => {
+                        const r = await send('DELETE', path);
+                        if (gone || !c.isConnected) return;
+                        if (r.ok) removeRow(c, 'Nothing remembered yet.');
+                        else msg.textContent = fail(r, 'Not forgotten.');
+                    }));
+                    acts.replaceChildren(h('span', 'ovas-ask', 'Forget this for good?'), yes, keep);
+                    yes.focus();
+                });
+                c.querySelector('textarea')?.remove();
+                acts.replaceChildren(edit, forget);
+            }
+            function editing() {
+                const field = h('textarea', 'ovas-field');
+                field.value = text; field.maxLength = 500; field.rows = 3; field.setAttribute('aria-label', 'What it remembers');
+                c.querySelector('b').hidden = true;
+                c.querySelector('b').after(field);
+                const save = btn('Save', 'is-main'); const cancel = btn('Cancel');
+                cancel.addEventListener('click', () => { msg.textContent = ''; view(); acts.querySelector('.ovas-btn').focus(); });
+                save.addEventListener('click', () => {
+                    const next = field.value.trim();
+                    if (!next) { msg.textContent = 'Write a few words, or Forget it.'; return; }
+                    if (next === text) { view(); return; }
+                    run(async () => {
+                        const r = await send('PATCH', path, { text: next });
+                        if (gone || !c.isConnected) return;
+                        if (!r.ok) { msg.textContent = r.status === 422 ? 'Write a few words, or Forget it.' : fail(r, 'Not saved.'); return; }
+                        text = r.body && typeof r.body.text === 'string' ? r.body.text : next;
+                        view(); msg.textContent = 'Saved.';
+                    });
+                });
+                acts.replaceChildren(save, cancel);
+                field.focus();
+            }
+            view();
+            return c;
+        }
+
+        function ruleCard(x) {
+            const line = h('div', 'ovas-line');
+            if (x.since && when(x.since)) line.append(h('span', '', `Given ${when(x.since)}`));
+            if (!canChange(x)) return card('', String(x.what || 'A step it may always take'), line, '');
+            const { c, acts, msg, run } = changeable(String(x.what || 'A step it may always take'), line);
+            const back = btn('Take back', 'is-bad');
+            back.addEventListener('click', () => run(async () => {
+                const r = await send('DELETE', `${agentAt}/access/${encodeURIComponent(x.id)}`);
+                if (gone || !c.isConnected) return;
+                if (r.ok) removeRow(c, 'It asks before each step. Nothing is always allowed.');
+                else msg.textContent = fail(r, 'Not taken back.');
+            }));
+            acts.append(back);
+            return c;
+        }
+
         function render(sheet) {
             const a = sheet.agent || {};
             body.dataset.state = a.state || '';
@@ -131,7 +240,12 @@
                 }],
                 ['memory', 'Memory', () => {
                     const rows = Array.isArray(sheet.memory) ? sheet.memory : [];
-                    return rows.length ? rows.slice(0, 30).map((m) => { const line = h('div', 'ovas-line'); if (m.source) line.append(h('span', '', m.source)); return card('', String(m.text || '').slice(0, 300), line, ''); }) : [h('p', 'ovas-empty', 'Nothing remembered yet.')];
+                    return rows.length ? rows.slice(0, 30).map(noteCard) : [h('p', 'ovas-empty', 'Nothing remembered yet.')];
+                }],
+                ['access', 'Access', () => {
+                    // A sheet from before Access was listed has no `agent.access`: that is "not known", never "nothing allowed".
+                    if (!Array.isArray(a.access)) return [h('p', 'ovas-empty', 'Its permissions are not listed here.')];
+                    return a.access.length ? a.access.slice(0, 50).map(ruleCard) : [h('p', 'ovas-empty', 'It asks before each step. Nothing is always allowed.')];
                 }],
                 ['computer', 'Computer', () => {
                     const c = sheet.computer;
@@ -168,7 +282,7 @@
                 panes.push([id, tab, pane]);
             });
             function select(id) {
-                panes.forEach(([pid, tab, pane]) => { const on = pid === id; tab.setAttribute('aria-selected', on ? 'true' : 'false'); tab.tabIndex = on ? 0 : -1; pane.hidden = !on; });
+                panes.forEach(([pid, tab, pane]) => { const on = pid === id; tab.setAttribute('aria-selected', on ? 'true' : 'false'); tab.tabIndex = on ? 0 : -1; pane.hidden = !on; if (on && tab.scrollIntoView) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
             }
             tabs.addEventListener('keydown', (e) => {
                 if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
