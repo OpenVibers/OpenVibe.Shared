@@ -44,7 +44,11 @@
  * by this file. Every name and title is set as text, never as markup. No tracking is added to a shared link.
  *
  * Calls (openvibe-sdk/share's router); a 401, 403 or 404 on the first GET means "not the owner": the sheet sends only.
- *   GET  <path>                       { audience, audiences, roles, you, owner, members, requests, transfer, title, link } + ETag
+ *   GET  <path>                       { audience, audiences, roles, you, owner, members, requests, transfer, title, link,
+ *                                       audience_words? } + ETag
+ *       audience_words: the service's own words for a choice, when its rules let more people in than the sheet's
+ *       words say: { private: { label?, title?, desc?, link? } } (a Wiki page set to Only me is also read by everyone
+ *       with a role in that wiki). Plain text; a missing, empty or too long one keeps the sheet's own.
  *   PUT  <path>   If-Match            { audience, members: [{ subject | name, role, expires_at? }], notify } → the same
  *   POST <path>/transfer              { to, keep_access }      POST <path>/transfer/cancel   { transfer_id }
  *   POST <path>/transfer/accept       POST <path>/transfer/decline   { transfer_id }
@@ -69,9 +73,24 @@
     const AUDIENCES = {
         public: { label: 'Everyone', title: 'Everyone', desc: 'Listed on the site and in search. Anyone can open it.' },
         link: { label: 'Link', title: 'Anyone with the link', desc: 'Not listed and not in search. Anyone with the link can open it.' },
-        people: { label: 'People', title: 'Specific people', desc: 'Only you and the people below, signed in to OpenVibe.' },
-        private: { label: 'Only me', title: 'Only me', desc: 'Only you can open it.' },
+        people: { label: 'People', title: 'Specific people', desc: 'Only you and the people below, signed in to OpenVibe.',
+            link: 'Only you and the people below can open this link.' },
+        private: { label: 'Only me', title: 'Only me', desc: 'Only you can open it.',
+            link: 'Only you can open this link. Choose who else can, below.' },
     };
+    // The longest a service's own word may be (audience_words): a label fits a segment on a 390 px phone.
+    const WORD_MAX = { label: 16, title: 48, desc: 200, link: 200 };
+    const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+    // What a choice is called and means here: the sheet's words, with the service's own where it gave them.
+    function words(st, a) {
+        const out = Object.assign({ label: a, title: a, desc: '', link: '' }, AUDIENCES[a]);
+        const given = st.server && own(st.server.audience_words, a) ? st.server.audience_words[a] : null;
+        for (const k of Object.keys(WORD_MAX)) {
+            const v = own(given, k) && typeof given[k] === 'string' ? given[k].replace(/\s+/g, ' ').trim() : '';
+            if (v && v.length <= WORD_MAX[k]) out[k] = v;
+        }
+        return out;
+    }
     const ROLE_WORDS = { viewer: 'Can view', editor: 'Can edit' };
     // What each lock means, in the words the person choosing it reads (Locker design 2026-11-06: "OpenVibe can't read
     // what's inside"). The same three sentences are on the page that makes a locked item.
@@ -344,7 +363,7 @@
         sec.appendChild(pill);
         // Who the link opens for, when the owner is looking and it is not open to everyone.
         if (st.server && owner(st) && (st.audience === 'people' || st.audience === 'private')) {
-            sec.appendChild(el('p', 'ov-share-muted ov-share-linkfor', null, st.audience === 'private' ? 'Only you can open this link. Choose who else can, below.' : 'Only you and the people below can open this link.'));
+            sec.appendChild(el('p', 'ov-share-muted ov-share-linkfor', null, words(st, st.audience).link));
         }
         if (o.time > 0) {
             const l = el('label', 'ov-share-check');
@@ -642,19 +661,21 @@
         fs.appendChild(el('legend', 'ov-share-label', null, 'Who can open this'));
         const seg = el('div', 'ov-share-seg', { style: `--n:${offered.length}` });
         for (const a of offered) {
-            const lab = el('label', 'ov-share-segopt', { title: AUDIENCES[a].title });
+            const w = words(st, a);
+            const lab = el('label', 'ov-share-segopt', { title: w.title });
             const r = el('input', null, { type: 'radio', name: 'ov-share-aud', value: a, 'data-k': `aud-${a}` });
             r.checked = st.audience === a;
             r.addEventListener('change', () => { st.audience = a; st.note = ''; draw(st); });
             lab.appendChild(r);
             lab.appendChild(iconEl(a));
-            lab.appendChild(el('span', 'ov-share-seglabel', null, AUDIENCES[a].label));
+            lab.appendChild(el('span', 'ov-share-seglabel', null, w.label));
             seg.appendChild(lab);
         }
         fs.appendChild(seg);
         const desc = el('p', 'ov-share-desc', { 'aria-live': 'polite' });
-        desc.appendChild(el('strong', null, null, `${AUDIENCES[st.audience] ? AUDIENCES[st.audience].title : st.audience}. `));
-        desc.appendChild(doc.createTextNode(AUDIENCES[st.audience] ? AUDIENCES[st.audience].desc : ''));
+        const chosen = words(st, st.audience);
+        desc.appendChild(el('strong', null, null, `${chosen.title}. `));
+        desc.appendChild(doc.createTextNode(chosen.desc));
         fs.appendChild(desc);
         body.appendChild(fs);
 
@@ -673,7 +694,7 @@
         if (st.note) sec.appendChild(el('p', 'ov-share-note', { role: 'status' }, st.note));
         if (st.audience === 'private' && st.members.length) {
             sec.appendChild(el('p', 'ov-share-warn', null, st.members.length === 1
-                ? 'Only me: saving removes the person below.' : `Only me: saving removes the ${st.members.length} people below.`));
+                ? `${chosen.title}: saving removes the person below.` : `${chosen.title}: saving removes the ${st.members.length} people below.`));
         }
         if (open && listMeans === 'nothing' && st.members.length) {
             sec.appendChild(el('p', 'ov-share-muted', null, 'Anyone can open it now, so this list does nothing. Choose People to limit it to them.'));
@@ -976,7 +997,7 @@
             ...(p._publicKey ? { _publicKey: p._publicKey } : {}),
             ...(p._keyFingerprint || p.key_fingerprint ? { key_fingerprint: p._keyFingerprint || p.key_fingerprint } : {}),
         });
-        if (st.audience === 'private') { st.audience = 'people'; st.note = 'Switched to Specific people, so they can open it.'; }
+        if (st.audience === 'private') { st.audience = 'people'; st.note = `Switched to ${words(st, 'people').title}, so they can open it.`; }
         if (!quiet) { st.draftName = ''; draw(st); }
     }
 
