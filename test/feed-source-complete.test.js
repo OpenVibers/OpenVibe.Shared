@@ -91,11 +91,14 @@ const { createFeedSource, FEED_PATH } = require('../feed-source');
         notWhole(await read('?limit=5'), 'continued', 'only complete: true is a claim');
         // Any continuation beside the claim, affirmative or invalid, defeats it; so does a total other than the rows given.
         for (const goesOn of [{ more: 'yes' }, { more: 1 }, { more: 0 }, { more: 'false' }, { has_more: true }, { next: '/api/v1/feed/public?page=2' },
-            { next_cursor: 'c2' }, { cursor: '' }, { partial: true }, { truncated: true }, { total: 5 }, { total: 0 }, { total: '1' }, { total: 1.5 }]) {
+            { next_cursor: 'c2' }, { cursor: '' }, { partial: true }, { truncated: true }, { total: 5 }, { total: 0 }, { total: '1' }, { total: 1.5 },
+            // What the reader takes as not whole but this answer never serves: restored things, a part that did not answer.
+            { restored: [row('b')] }, { restored: 'b' }, { sources: { tools: 'ok', search: 'timeout' } }, { sources: 'degraded' }]) {
             answer = { items: [row('a')], complete: true, ...goesOn };
             notWhole(await read('?limit=5'), 'continued', `complete with ${JSON.stringify(goesOn)}`);
         }
-        for (const ends of [{ more: false }, { more: null }, { next: null }, { has_more: false }, { total: 1 }, { total: null }]) {
+        for (const ends of [{ more: false }, { more: null }, { next: null }, { has_more: false }, { total: 1 }, { total: null },
+            { restored: [] }, { restored: null }, { sources: { tools: 'ok' } }, { sources: null }]) {
             answer = { items: [row('a')], complete: true, ...ends };
             whole(await read('?limit=5'), 1, `complete with ${JSON.stringify(ends)}`);
         }

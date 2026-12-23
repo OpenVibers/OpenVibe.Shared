@@ -23,7 +23,8 @@
  *       legacy     a bare array: no complete field at all, the answer every site sends today (inert: the reader's
  *                  rules for it are the ones it has always had; a malformed bare array is coverage malformed, same wire)
  *       continued  { items } without complete: true; with a continuation (next, next_cursor, cursor, more, has_more,
- *                  partial, truncated) set to anything but false or null, even an invalid one; with a total that is not
+ *                  partial, truncated) set to anything but false or null, even an invalid one; with restored things or
+ *                  a sources part not 'ok' (neither is served, so the claim cannot stand); with a total that is not
  *                  the number of rows given; or cut at the limit → complete: false (the reader removes nothing by silence)
  *       malformed  a row was dropped as unreadable, or two twins (one type:id) disagree: it may hide a public thing
  *                  → complete: false
@@ -49,6 +50,12 @@ const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
 // The words that say a list goes on, the same the feed's reader reads: any of them set to anything but false or null (an
 // invalid value too) is a continuation, whatever complete says.
 const CONTINUED = Object.freeze(['next', 'next_cursor', 'cursor', 'more', 'has_more', 'partial', 'truncated']);
+// What else the reader takes as a list that is not whole, and this answer never forwards: things restored from outside
+// the list (restored) and a part of it that did not answer (sources, a part not 'ok'). Beside a claim, either defeats it,
+// an invalid value too: served as complete: true they would read as a whole list and remove what they name.
+const unset = (v) => v === undefined || v === null || v === false;
+const outside = (a) => !unset(a.restored) && !(Array.isArray(a.restored) && a.restored.length === 0);
+const partSilent = (a) => !unset(a.sources) && !(typeof a.sources === 'object' && Object.values(a.sources).every((v) => v === 'ok'));
 
 const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 function httpsOn(v, origin) {
@@ -142,8 +149,9 @@ function createFeedSource({ site, siteName = '', origin = '', list, now = () => 
             return unavailable(res);
         }
         // The site's claim: complete: true, no continuation of any kind, and a total (when it states one) that is the
-        // number of rows it gave. A claim beside a next page, a cursor, more: 'yes' or a larger total is no claim.
-        const goesOn = !legacy && CONTINUED.some((k) => answer[k] !== undefined && answer[k] !== null && answer[k] !== false);
+        // number of rows it gave. A claim beside a next page, a cursor, more: 'yes', restored things, a part that did not
+        // answer or a larger total is no claim.
+        const goesOn = !legacy && (CONTINUED.some((k) => !unset(answer[k])) || outside(answer) || partSilent(answer));
         const totalAgrees = legacy || answer.total === undefined || answer.total === null || (Number.isSafeInteger(answer.total) && answer.total === rows.length);
         const claimed = !legacy && answer.complete === true && !goesOn && totalAgrees;
         // Twins share one identity (type:id). A private twin withholds the thing (privacy wins whatever the order); the

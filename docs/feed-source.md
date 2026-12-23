@@ -17,7 +17,9 @@ app.get(FEED_PATH, createFeedSource({
 - Or `{ items, complete?, total?, more? }`. `complete: true` is the site's own claim that `items` holds every public thing
   it has, not just the newest ones its query found. A continuation says there is more: `next`, `next_cursor`, `cursor`,
   `more`, `has_more`, `partial` or `truncated` set to anything but `false` or `null` (an invalid value such as
-  `more: 'yes'` counts too). A `total`, when the site states one, must be the number of rows it gave.
+  `more: 'yes'` counts too). So do `restored` things (anything but an empty array) and `sources` with a part not `'ok'`:
+  the answer serves neither, and beside `complete: true` the reader would take them as gone. A `total`, when the site
+  states one, must be the number of rows it gave.
 
 ## The answer
 
@@ -34,7 +36,7 @@ app.get(FEED_PATH, createFeedSource({
 | coverage    | when                                                                                                  | on the wire                              |
 |-------------|-------------------------------------------------------------------------------------------------------|------------------------------------------|
 | `legacy`    | `list()` gave a bare array (a malformed bare array is `malformed`, on the same wire)                   | no `complete`, no `total`: today's answer |
-| `continued` | `{ items }` without `complete: true`, with a continuation, with a `total` other than the rows given, or with as many rows as the limit | `complete: false`                        |
+| `continued` | `{ items }` without `complete: true`, with a continuation, `restored` or a `sources` part not `'ok'`, with a `total` other than the rows given, or with as many rows as the limit | `complete: false`                        |
 | `malformed` | a row was dropped as unreadable, or two twins disagree: the list may hide a public thing               | `complete: false` (object shape)          |
 | `complete`  | the site said `complete: true` with no continuation, gave fewer rows than the limit, and every row was read whole | `complete: true`, `total` = items served |
 
