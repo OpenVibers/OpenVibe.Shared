@@ -83,6 +83,7 @@ const BROWSER = Object.freeze([
     'ov-guest-ask.js',      // 4.330.0: OpenVibeGuestAsk, a signed-out visitor's question to Vibe (plan §V.1 guests)
     'ov-face.js',           // 4.318.0: OVFace, an agent's face on every surface (ov-run.js and ov-session.js draw with it)
     'ov-linkcard.js',
+    'ov-connectors.js',     // 12-20: OVConnectors, the cards for linked accounts and outside places (restreams, apps, keys), on every site
     'link-names.js',        // a link that shows an address shows the site's name: GitHub, PayPal, OpenVibe.Video (navbar.js loads it)
     'ov-terms.js',          // the network's term linker (plan-link-graph-1218): our terms link to our pages, server or browser
     'ov-embeds.js',         // 4.335.0: OVEmbeds, rich content in an agent's answer (link cards, charts, live HTML previews)       // 4.320.0: OVLinkCard, the card under a chat message that carries an address (Chat, Live, the menu)
@@ -114,6 +115,7 @@ const BROWSER = Object.freeze([
     'guide.js',             // the opaque quest step guide (OpenVibeQuestGuide.startFromLocation)
     'tooltip.js',
     'player.js',            // the network's one video player look: enhances video[data-ov-player]; draw with player.css
+    'credentials.js',       // C2PA structural verifier the player loads beside itself for signed posters
     'ov-sync.js',           // one timeline for many players (seven domains B4): OVSync.attach(media, { room, socket }); no dependencies
     'vibes-pay.js',         // Vibes Pay: OpenVibe.vibes.pay() and <button data-ov-vibes-pay> (MONEY.md, D12); 4.111.0
     'release-watch.js',     // keeps open tabs on a supported release (ADR-016), loaded after first paint
@@ -152,6 +154,7 @@ const STYLES = Object.freeze([
     'ov-locker.css',        // ov-locker.js's look: the locked card, the locker sheets, the recovery kit (docs/locker.md)
     'ov-wallet.css',
     'ov-ai-choice.css',     // the model chip and its choice sheet (ov-ai-choice.js)
+    'ov-connectors.css',    // ov-connectors.js's look: the cards, the switch, the ⋯ menu, the add tile
     'ov-linkcard.css',      // 4.321.0: OVLinkCard's look, for a page that draws link cards on the server (OVLinkCard.html)
     'ov-share.css',         // ov-share.js's look: the sheet, the recipient's offer banner, the not-on-the-list gate (docs/share.md)
     'ov-upload.css',        // picker, queue and ov-progress states
