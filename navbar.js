@@ -2244,8 +2244,14 @@
         loadSsoClient().then((sso) => { try { sso && sso.handoffLinks({ signedIn: !!_config.user && !_config.user.is_anon }); } catch { /* */ } });
     }
 
+    // This page's address for a server: a video handed over from another site (mini.js, #ov-mini=…) stays in the browser,
+    // also when the bar runs before mini.js has taken it off (a deferred navbar.js, or mini.js later in the page).
+    function pageHref() {
+        try { const u = new URL(location.href); if (/^#ov-mini=/.test(u.hash)) u.hash = ''; return u.href; } catch { return location.href; }
+    }
+
     function silentLoginNow() {
-        const url = String(_config.silentLogin).replace('{url}', encodeURIComponent(location.href));
+        const url = String(_config.silentLogin).replace('{url}', encodeURIComponent(pageHref()));
         location.replace(url);
         return true;
     }
@@ -2321,7 +2327,7 @@
     function recordHistory() {
         const h = _config.history;
         if (!h || !_config.user || _config.user.is_anon) return;
-        const rec = Object.assign({ url: location.href, title: document.title, service: resolveBrand().tld }, h);
+        const rec = Object.assign({ url: pageHref(), title: document.title, service: resolveBrand().tld }, h);
         const H = root.OpenVibeHistory;
         if (H && typeof H.record === 'function') { H.record(rec, { token: _config.token, apiBase: _config.apiBase }); return; }
         if (!document.getElementById('ov-history-loader')) {

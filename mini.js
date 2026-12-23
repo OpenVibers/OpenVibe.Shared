@@ -86,7 +86,9 @@
     // Of the video's own site (its page's host or under it) or of a site named here: never a third party's address.
     const ours = (u, home) => { try { const h = new URL(u).hostname; return [home, ...ACROSS].some((s) => s && (h === s || h.endsWith('.' + s))); } catch { return false; } };
     const host = (u) => { try { return new URL(u, root.location.href).hostname; } catch { return ''; } };
-    const publicVideo = (r) => { const home = r && host(r.page); return !!(r && r.pub === true && home && r.src && [r.src, r.hls, r.poster].every((u) => !u || (plain(u) && ours(u, home)))); };
+    // Its page is an address too (the way back): a share key or a sign-in token in it never leaves the site either.
+    const absolute = (u) => { try { return new URL(u, root.location.href).href; } catch { return ''; } };
+    const publicVideo = (r) => { const home = r && host(r.page); return !!(r && r.pub === true && home && r.src && plain(absolute(r.page)) && [r.src, r.hls, r.poster].every((u) => !u || (plain(u) && ours(u, home)))); };
     const sameUrl = (a, b) => { try { return !!a && new URL(a, root.location.href).href === new URL(b, root.location.href).href; } catch { return false; } };
     const backForward = () => { try { const n = root.performance.getEntriesByType('navigation')[0]; return !!n && n.type === 'back_forward'; } catch { return false; } };
     const siteName = (host) => { const L = root.OVLinkNames; const n = host && L && L.nameFor(host); return n && !Object.values(L.BRANDS || {}).includes(n) ? n : ''; };
@@ -313,6 +315,9 @@
     }
 
     root.OpenVibeMini = { carry, open, resume, close, record };
+    // A video sent from another site is taken (or refused) and its fragment removed now, while the page still loads: a
+    // later script (a deferred navbar.js sends location.href to the silent sign-in and the history) never sees it.
+    arrive();
     root.addEventListener('click', send);             // after the page's own handlers: one that takes the click wins
     // Back to a page kept in memory after the video went on (the other site refused it, was down, or the person came
     // back): the small player is here again, as it was.
