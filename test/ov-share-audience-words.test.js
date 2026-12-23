@@ -84,13 +84,47 @@ const WIKI = {
     // Words are text, never markup.
     s = await sheet(state({ audience_words: { private: { desc: '<img src=x onerror=alert(1)> and <b>roles</b>' } } }));
     assert.strictEqual(s.dlg.querySelector('.ov-share-desc img, .ov-share-desc b'), null, 'no markup from the service');
-    assert.strictEqual(s.desc, 'Only me. <img src=x onerror=alert(1)> and <b>roles</b>');
+    assert.strictEqual(s.desc, 'Private. <img src=x onerror=alert(1)> and <b>roles</b>', 'a line from the service, so not the sheet\'s Only me');
 
-    // A word that is empty, not text or too long for a phone keeps the sheet's own; one given is still used.
+    // A word the sheet cannot use never brings back its own narrower words beside the service's (plan 235 review, 12-22):
+    // the sheet said "Only me. Only you can open it." above "Only you and this wiki's roles can open this link."
+    const ONLY_ME = /Only me|Only you can open/;
+    const BO = [{ subject: { type: 'user', id: 'usr_b' }, username: 'bo', role: 'viewer' }];
     s = await sheet(state({ audience_words: { private: { label: 'A label far too long for a segment', title: '   ', desc: 42, link: WIKI.link } } }));
-    assert.strictEqual(s.label, 'Only me');
-    assert.strictEqual(s.desc, 'Only me. Only you can open it.');
+    assert.strictEqual(s.label, 'A label far too…', 'a label too long for the segment is cut, not swapped for Only me');
+    assert.strictEqual(s.desc, 'A label far too long for a segment.', 'the line names the service\'s choice and claims nothing of its own');
     assert.strictEqual(s.linkFor, WIKI.link);
+    assert.ok(!ONLY_ME.test(text(s.dlg)), 'no "Only me" beside the service\'s words');
+    // The Wiki's own name for the choice (41 characters) on the segment.
+    s = await sheet(state({ audience_words: { private: { ...WIKI, label: 'Private (people with a role in this wiki)' } } }));
+    assert.strictEqual(s.label, 'Private (people…');
+    assert.ok(!ONLY_ME.test(text(s.dlg)), 'a long label is not Only me');
+    // A line over 200 characters is cut at the end, its beginning (who reads it) kept.
+    const LONG = `${WIKI.desc} ${'Editors, reviewers and the wiki owner all have roles. '.repeat(4)}`;
+    s = await sheet(state({ audience_words: { private: { ...WIKI, desc: LONG } } }));
+    assert.ok(s.desc.startsWith(`${WIKI.title}. ${WIKI.desc}`), s.desc);
+    assert.ok(s.desc.endsWith('…') && s.desc.length <= WIKI.title.length + 2 + 200, s.desc);
+    // A label and a line, no title: the hint, the line and the warning use the label, never Only me.
+    s = await sheet(state({ audience_words: { private: { label: 'Wiki roles', desc: WIKI.desc } }, members: BO }));
+    assert.strictEqual(s.hint, 'Wiki roles');
+    assert.strictEqual(s.desc, `Wiki roles. ${WIKI.desc}`);
+    assert.strictEqual(s.warn, 'Wiki roles: saving removes the person below.');
+    assert.strictEqual(s.linkFor, '', 'no "Only you can open this link" under a renamed choice');
+    assert.ok(!ONLY_ME.test(text(s.dlg)), 'label and line only');
+    // A title only: the segment takes it, cut to fit.
+    s = await sheet(state({ audience_words: { private: { title: WIKI.title } } }));
+    assert.strictEqual(s.label, 'You and this wi…');
+    assert.strictEqual(s.desc, `${WIKI.title}.`);
+    assert.ok(!ONLY_ME.test(text(s.dlg)), 'title only');
+    // A line only, no name: the choice is called by what it is, not "Only me".
+    s = await sheet(state({ audience_words: { private: { desc: WIKI.desc } } }));
+    assert.strictEqual(s.label, 'Private');
+    assert.strictEqual(s.desc, `Private. ${WIKI.desc}`);
+    assert.ok(!ONLY_ME.test(text(s.dlg)), 'line only');
+    // Words for People: the switch note and the link line are the service's too.
+    s = await sheet(state({ audience: 'people', audience_words: { people: { label: 'Roles+people' } }, members: BO }));
+    assert.strictEqual(s.linkFor, '', 'no "Only you and the people below" under a renamed People');
+    assert.ok(!/Only you and the people below/.test(text(s.dlg)));
     for (const bad of [null, 'Wiki roles', ['Wiki roles'], { private: null }, { private: 'Wiki roles' }, JSON.parse('{"__proto__":{"label":"x"}}')]) {
         s = await sheet(state({ audience_words: bad }));
         assert.strictEqual(s.label, 'Only me', `audience_words ${JSON.stringify(bad)} keeps the sheet's words`);

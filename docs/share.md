@@ -80,9 +80,11 @@ audience_words: { private: { label: 'Wiki roles', title: 'You and this wiki’s 
 - `desc` says who can open it.
 - `link` is the line under the link.
 
-Each field is optional plain text, never markup. A field that is missing, empty, not text or over its limit (`title` 48,
-`desc` and `link` 200) keeps the sheet's own words. The words only describe access. The service still decides who
-can open the thing.
+Each field is optional plain text, never markup. A field over its limit (`title` 48, `desc` and `link` 200) is cut to
+it with an ellipsis. Once a service gives any usable field for a choice, none of the sheet's own words for that choice is
+shown, so "Only me" never stands beside words that let more people in: a missing name takes the other one (or the
+choice's own name, `Private`), and a missing `desc` or `link` line is left out. A choice with no usable field keeps the
+sheet's words. The words only describe access. The service still decides who can open the thing.
 
 ## Locked items (Locker)
 

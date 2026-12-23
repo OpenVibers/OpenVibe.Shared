@@ -48,7 +48,7 @@
  *                                       audience_words? } + ETag
  *       audience_words: the service's own words for a choice, when its rules let more people in than the sheet's
  *       words say: { private: { label?, title?, desc?, link? } } (a Wiki page set to Only me is also read by everyone
- *       with a role in that wiki). Plain text; a missing, empty or too long one keeps the sheet's own.
+ *       with a role in that wiki). Plain text, cut to fit; once any is given, none of the sheet's own for that choice.
  *   PUT  <path>   If-Match            { audience, members: [{ subject | name, role, expires_at? }], notify } → the same
  *   POST <path>/transfer              { to, keep_access }      POST <path>/transfer/cancel   { transfer_id }
  *   POST <path>/transfer/accept       POST <path>/transfer/decline   { transfer_id }
@@ -81,15 +81,32 @@
     // The longest a service's own word may be (audience_words): a label fits a segment on a 390 px phone.
     const WORD_MAX = { label: 16, title: 48, desc: 200, link: 200 };
     const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
-    // What a choice is called and means here: the sheet's words, with the service's own where it gave them.
+    // A word cut to its limit, at a whole character, with an ellipsis.
+    function fit(v, max) {
+        if (v.length <= max) return v;
+        let out = '';
+        for (const ch of v) { if (out.length + ch.length > max - 1) break; out += ch; }
+        return `${out.trimEnd()}…`;
+    }
+    // What a choice is called and means here: the sheet's words, or the service's. Once a service gives any word for a
+    // choice, none of the sheet's own words for it is shown: they say who can open it by the sheet's rules, and "Only me"
+    // beside "this wiki's roles can open this link" tells the owner less than the truth (plan 235 review, 12-22). A word
+    // too long is cut to fit; a missing name takes the other one (or the choice's own name, Private); a missing line is
+    // left out.
     function words(st, a) {
         const out = Object.assign({ label: a, title: a, desc: '', link: '' }, AUDIENCES[a]);
         const given = st.server && own(st.server.audience_words, a) ? st.server.audience_words[a] : null;
+        const got = {};
         for (const k of Object.keys(WORD_MAX)) {
             const v = own(given, k) && typeof given[k] === 'string' ? given[k].replace(/\s+/g, ' ').trim() : '';
-            if (v && v.length <= WORD_MAX[k]) out[k] = v;
+            if (v) got[k] = v;
         }
-        return out;
+        if (!Object.keys(got).length) return out;
+        const named = `${String(a).charAt(0).toUpperCase()}${String(a).slice(1)}`;
+        return {
+            label: fit(got.label || got.title || named, WORD_MAX.label), title: fit(got.title || got.label || named, WORD_MAX.title),
+            desc: fit(got.desc || '', WORD_MAX.desc), link: fit(got.link || '', WORD_MAX.link),
+        };
     }
     const ROLE_WORDS = { viewer: 'Can view', editor: 'Can edit' };
     // What each lock means, in the words the person choosing it reads (Locker design 2026-11-06: "OpenVibe can't read
@@ -363,7 +380,8 @@
         sec.appendChild(pill);
         // Who the link opens for, when the owner is looking and it is not open to everyone.
         if (st.server && owner(st) && (st.audience === 'people' || st.audience === 'private')) {
-            sec.appendChild(el('p', 'ov-share-muted ov-share-linkfor', null, words(st, st.audience).link));
+            const linkFor = words(st, st.audience).link;
+            if (linkFor) sec.appendChild(el('p', 'ov-share-muted ov-share-linkfor', null, linkFor));
         }
         if (o.time > 0) {
             const l = el('label', 'ov-share-check');
@@ -675,7 +693,7 @@
         const desc = el('p', 'ov-share-desc', { 'aria-live': 'polite' });
         const chosen = words(st, st.audience);
         desc.appendChild(el('strong', null, null, `${chosen.title}. `));
-        desc.appendChild(doc.createTextNode(chosen.desc));
+        if (chosen.desc) desc.appendChild(doc.createTextNode(chosen.desc));
         fs.appendChild(desc);
         body.appendChild(fs);
 
