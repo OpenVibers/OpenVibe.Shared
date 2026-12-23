@@ -3241,9 +3241,18 @@
                 } finally { clearTimeout(t); }
             } catch { /* the loaded cards remain searchable */ }
             if (current !== searchSeq) return;
-            if (!found) found = loaded.filter((x) => matches(x, query));
+            // 12-22 (the recheck of #936): a search that failed or timed out says so and offers Retry. "0 results" read as
+            // "there is nothing"; the loaded cards that match still show, named as what they are.
+            const failed = !found;
+            if (failed) found = loaded.filter((x) => matches(x, query));
             if (scope.scoped) found = found.filter((x) => inScope(scope, x));   // a search never widens a site's own feed
-            resultHead.replaceChildren(h('span', '', resultCount(found.length)), clear);
+            const status = h('span', '', failed ? `Search did not load.${found.length ? ` ${found.length} from the loaded feed.` : ''}` : resultCount(found.length));
+            status.setAttribute('role', 'status');
+            if (failed) {
+                const again = h('button', 'ovk-btn ovk-btn--quiet', 'Retry'); again.type = 'button';
+                again.addEventListener('click', () => search(query));
+                resultHead.replaceChildren(status, again, clear);
+            } else resultHead.replaceChildren(status, clear);
             list.textContent = '';
             found.forEach((x) => add(x, feedCard(x, o))); decorate();
             if (typeof o.mountIcons === 'function') o.mountIcons(list);
