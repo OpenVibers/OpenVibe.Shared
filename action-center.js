@@ -11,8 +11,9 @@
 //                                                             openvibe.network itself)
 // Writes POST <apiBase>/api/v1/me/actions/:service/:id/approve|decline
 //
-// Five tabs: Running (live: re-read every 15 s while open and something runs), Waiting for you (approve or decline
-// here), Scheduled, Done (a receipt: cost, steps, the page), Failed (why, and open it to try again). A service that did
+// Five tabs, in Actor's stage order (plan 61): Waiting for you (approve or decline here), Running (live: re-read every
+// 15 s while open and something runs), Failed (why, and open it to try again), Scheduled, Done (a receipt: cost, steps,
+// the page). It opens on the first of them with something in it. A service that did
 // not answer is named under the tabs; the rest still show. Desktop: a 420 px popover under the bar. Phones: a full-height
 // sheet with a handle (drag down, ×, or a tap outside closes it). Opaque, on the theme's raised surface, and while it is
 // open toasts wait (aria-modal: notification-ui.js holds them).
@@ -36,7 +37,8 @@
 
     if (typeof document === 'undefined' || root.OpenVibeActionCenter) return;
 
-    const BUCKETS = [['running', 'Running'], ['waiting', 'Waiting for you'], ['scheduled', 'Scheduled'], ['done', 'Done'], ['failed', 'Failed']];
+    // Plan 61: Actor's stage order (OpenVibe.Actor server/actions/items.js STAGE_ORDER), as the Dock's one list reads.
+    const BUCKETS = [['waiting', 'Waiting for you'], ['running', 'Running'], ['failed', 'Failed'], ['scheduled', 'Scheduled'], ['done', 'Done']];
     const SHORT = { running: 'Running', waiting: 'Waiting', scheduled: 'Scheduled', done: 'Done', failed: 'Failed' };
     const EMPTY = {
         running: ['Nothing running', 'When an agent is working for you, its steps show here as they happen.'],
@@ -202,8 +204,8 @@
             const doc = await api('/api/v1/me/actions');
             if (my !== seq) return;
             data = doc;
-            // First open: the tab with something in it, waiting first.
-            if (!tab) tab = ['waiting', 'running', 'scheduled', 'done', 'failed'].find((b) => (countsOf(doc)[b] || 0) > 0) || 'running';
+            // First open: the first tab, in stage order, with something in it.
+            if (!tab) tab = (BUCKETS.find(([b]) => (countsOf(doc)[b] || 0) > 0) || ['running'])[0];
             setTab(tab);
         } catch (e) {
             if (my !== seq) return;
