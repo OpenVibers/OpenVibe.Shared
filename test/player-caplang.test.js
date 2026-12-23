@@ -239,11 +239,45 @@ const nextVideo = (h, src, tracks, next) => {
     const freshItems = [...m.root.querySelectorAll('.ov-player-capitem')];
     assert.strictEqual(freshItems.length, 5, 'CC opens a menu of the current video (Off + 3 tracks + Close)');
     assert.ok(freshItems[3].textContent.includes('Japanese'), 'the menu lists the current video\'s tracks');
-    // A menu open when the page's switch is reported (emptied/loadstart) closes at once.
-    nextVideo(m, '/m3.mp4', mTracks, [capTrack('en'), capTrack('es')]);
+    // A menu open when the page's switch is reported (emptied/loadstart) closes at once: only the media events, no
+    // track event, so the lazy checks cannot do it in their place.
+    m.v.setAttribute('src', '/m3.mp4');
+    m.fire('emptied');
     assert.ok(!m.root.querySelector('.ov-player-capmenu'), 'the switch itself closes an open menu');
+    assert.strictEqual(m.cc.getAttribute('aria-expanded'), 'false', 'CC reads closed after the reported switch');
+    m.fire('loadstart');
     click(freshItems[1]);
     assert.ok(!('ov-player-caption-lang' in store), 'and its items choose nothing');
+
+    // player-caplang::switch-events-alone-apply: the next video reuses the track and nothing changes its mode, so no
+    // track event comes; the media events alone must apply the saved choice there.
+    const sT = capTrack('en');
+    const s = makeVideo([sT]);
+    click(s.cc); // captions on in this player
+    assert.strictEqual(sT.mode, 'showing', 'captions on locally');
+    store['ov-player-caption-lang'] = 'off'; // another player saved Off
+    s.v.setAttribute('src', '/s2.mp4');
+    s.fire('emptied'); s.fire('loadstart'); s.fire('loadedmetadata');
+    assert.strictEqual(sT.mode, 'hidden', 'the reported switch alone applies the saved Off');
+    assert.strictEqual(s.cc.getAttribute('aria-pressed'), 'false', 'CC reads off after the reported switch');
+    delete store['ov-player-caption-lang'];
+
+    // player-caplang::pick-covers-late-track: a track arrives showing while the menu is open; Off from that menu hides it
+    // too (the pick sets the tracks the video has now, not the ones the menu was built from).
+    const kEn = capTrack('en'), kEs = capTrack('es');
+    const kTracks = [kEn, kEs];
+    const k = makeVideo(kTracks);
+    click(k.cc);
+    const kItems = [...k.root.querySelectorAll('.ov-player-capitem')];
+    const kFr = capTrack('fr');
+    kFr.mode = 'showing';
+    kTracks.push(kFr);
+    k.fireTracks('addtrack'); k.fireTracks('change');
+    assert.strictEqual(kFr.mode, 'showing', 'the late track came up showing (no saved choice)');
+    click(kItems[0]); // Off, from the menu opened before the late track
+    assert.ok(kEn.mode === 'hidden' && kEs.mode === 'hidden' && kFr.mode === 'hidden', 'Off hides the late track as well');
+    assert.strictEqual(k.cc.getAttribute('aria-pressed'), 'false', 'CC reads off');
+    delete store['ov-player-caption-lang'];
 
     // player-caplang::next-item-reused-track: captions turned off; the next video reuses the same track object and it
     // comes up showing: the saved Off holds.
@@ -288,9 +322,22 @@ const nextVideo = (h, src, tracks, next) => {
     h.fire('emptied'); h.fire('loadstart'); h.fireTracks('change');
     assert.strictEqual(hEn.mode, 'showing', 'an HLS recovery is the same video: the local choice holds');
     hls.destroy();
-    P.attachHls(h.v, FakeHls, '/live/b.m3u8');
+    const hlsB = P.attachHls(h.v, FakeHls, '/live/b.m3u8');
     h.fire('emptied'); h.fire('loadstart'); h.fireTracks('change');
     assert.strictEqual(hEn.mode, 'hidden', 'another stream is the next video: the saved Off applies');
+    delete store['ov-player-caption-lang'];
+    // Once that hls.js instance is destroyed its stream is no longer this video's identity: the page then plays local
+    // files by blob: URL, and each file is its own video.
+    hlsB.destroy();
+    h.v.setAttribute('src', 'blob:https://x/file-1');
+    h.fire('emptied'); h.fire('loadstart');
+    click(h.cc);
+    click(h.root.querySelectorAll('.ov-player-capitem')[1]); // English, on the first file
+    assert.strictEqual(hEn.mode, 'showing', 'English chosen on the first file');
+    store['ov-player-caption-lang'] = 'off'; // another player saved Off
+    h.v.setAttribute('src', 'blob:https://x/file-2');
+    h.fire('emptied'); h.fire('loadstart');
+    assert.strictEqual(hEn.mode, 'hidden', 'after destroy, another blob: file is the next video: the saved Off applies');
     delete store['ov-player-caption-lang'];
 
     // Overlay owns captions: a saved preference (initial or on track change)
