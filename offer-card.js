@@ -6,7 +6,13 @@
  * (11-09): the title and the shop on the left, the price large on the right with what it includes under it, one quiet
  * freshness line; styles in kit-data.css (`.ov-offer`), so a site that loads the kit gets the look.
  *
- *   offerCard({ title, url, store, price | all_in, currency, shipping, size, condition, checked_at, stale })
+ * The offer's own terms and where it was posted (plan 87 PRODUCT-02) are optional lines of their own: `terms` in plain
+ * words as the source posted them (cut at a word with "Full terms" only when `terms_url` gives a page for the rest, else
+ * shown whole), and `source`, the offer's canonical page, linked on its own line apart from the shop's link in the
+ * title. The source is never guessed from the shop's link; a `source` given without a usable link says "no link recorded".
+ *
+ *   offerCard({ title, url, store, price | all_in, currency, shipping, size, condition, checked_at, stale,
+ *               terms, terms_url, source: 'https://…' | { url, name } })
  */
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -26,6 +32,37 @@ function checkedText(iso, now = Date.now()) {
     return `Checked ${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`;
 }
 
+/** Past this many characters the terms show their start and "Full terms", when `terms_url` is a page for the rest. */
+const TERMS_MAX = 200;
+
+/** An absolute http(s) address, or a path on this site ("/c/12"); anything else is no link. */
+function safeHref(v, { local = false } = {}) {
+    const s = typeof v === 'string' ? v.trim() : '';
+    if (/^https?:\/\/[^\s]+$/i.test(s)) return s;
+    if (local && /^\/(?![/\\])[^\s]*$/.test(s)) return s;
+    return '';
+}
+
+function termsLine(offer) {
+    const text = String(offer.terms == null ? '' : offer.terms).replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    const more = safeHref(offer.terms_url, { local: true });
+    if (text.length <= TERMS_MAX || !more) return `<p class="ov-offer-terms">Terms as posted: ${esc(text)}</p>`;
+    const cut = text.slice(0, TERMS_MAX).replace(/\s+\S*$/, '');
+    return `<p class="ov-offer-terms">Terms as posted: ${esc(cut)}… <a href="${esc(more)}">Full terms</a></p>`;
+}
+
+function sourceLine(offer) {
+    if (offer.source == null || offer.source === '') return '';
+    const src = typeof offer.source === 'object' ? offer.source : { url: offer.source };
+    const href = safeHref(src.url);
+    if (!href) return '<p class="ov-offer-source">Source: no link recorded</p>';
+    let host = '';
+    try { host = new URL(href).hostname.replace(/^www\./, ''); } catch { host = ''; }
+    const name = String(src.name == null ? '' : src.name).replace(/\s+/g, ' ').trim() || host || 'link';
+    return `<p class="ov-offer-source">Source: <a href="${esc(href)}" rel="nofollow ugc noopener">${esc(name)}</a></p>`;
+}
+
 function offerCard(offer = {}, { now = Date.now() } = {}) {
     const href = typeof offer.url === 'string' && /^https?:\/\//i.test(offer.url) ? offer.url : '';
     const allIn = Number(offer.all_in ?? offer.price);
@@ -37,8 +74,9 @@ function offerCard(offer = {}, { now = Date.now() } = {}) {
     return `<article class="ov-offer${offer.stale ? ' is-stale' : ''}" data-offer-card>`
         + `<div class="ov-offer-main"><h3 class="ov-offer-title">${href ? `<a href="${esc(href)}" rel="nofollow noopener">${title}</a>` : title}</h3><p class="ov-offer-facts">${facts}</p></div>`
         + `<div class="ov-offer-price">${price ? `<b>${esc(price)}</b>` : '<b class="is-unknown">Price not known yet</b>'}<small>${esc(shipping)}</small></div>`
+        + termsLine(offer) + sourceLine(offer)
         + `<p class="ov-offer-fresh">${esc(checkedText(offer.checked_at, now))}${offer.stale ? ' · <span class="ov-offer-stale">may have changed</span>' : ''}</p>`
         + '</article>';
 }
 
-module.exports = { offerCard };
+module.exports = { offerCard, TERMS_MAX };
