@@ -10,7 +10,7 @@ const path = require('path');
 const { parseHTML } = require('linkedom');
 const files = require('../files');
 const { hashAsset } = require('../assets');
-const { FILES, OWN } = require('../scripts/sibling-revs');
+const { FILES, OWN, table } = require('../scripts/sibling-revs');
 
 const ROOT = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -74,10 +74,20 @@ assert.deepStrictEqual(dock.match(/[^V\w]sibling\('[a-z0-9-]+\.(?:js|css)'\)/g),
 assert.ok(dock.includes("const siblingRev = (name) => sibling(name) + (DOCK_REV[name] ? `?v=${DOCK_REV[name]}` : '');"), 'siblingRev adds DOCK_REV');
 
 // (3) The footer's devblog card asks for devblog.js and devblog.css by their current bytes, on the site's own host.
+// The hashes are the release's to write (#1056): a pull request leaves shipped.js's CSS_REV line alone, so between two
+// releases it may name older bytes. Only a tag is served, so the card is tested as the release writes shipped.js: its
+// CSS_REV line made by scripts/sibling-revs.js from OWN, run for real.
+const SHIPPED = path.join(ROOT, 'shipped.js');
+const released = table(OWN['shipped.js'].name, OWN['shipped.js'].files).trimStart();
+const shippedSrc = read('shipped.js').replace(/^( *)const CSS_REV = \{[^\n]*\};$/m, (m, indent) => indent + released);
+assert.ok(shippedSrc.includes(released), 'shipped.js keeps the CSS_REV line a release rewrites');
 const { window, document } = parseHTML('<!doctype html><html><head><script src="https://live.example/shared/shipped.js?v=0123456789ab"></script></head><body><div id="s"></div></body></html>');
 globalThis.window = window; globalThis.document = document; globalThis.location = new URL('https://live.example/');
 globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
-const shipped = require('../shipped');
+const Module = require('module');
+const shippedMod = new Module(SHIPPED, module); shippedMod.filename = SHIPPED; shippedMod.paths = Module._nodeModulePaths(ROOT);
+shippedMod._compile(shippedSrc, SHIPPED);
+const shipped = shippedMod.exports;
 shipped.render(document.getElementById('s'), { entries: [], latest_devblog: { title: 'A post', url: 'https://openvibe.blog/@openvibe/a-post' } }, {});
 const js = [...document.querySelectorAll('script')].map((s) => s.getAttribute('src')).find((s) => /devblog\.js/.test(s));
 const css = [...document.querySelectorAll('link')].map((l) => l.getAttribute('href')).find((h) => /devblog\.css/.test(h));

@@ -42,7 +42,7 @@
     // The scroll asset's own revision (review #918 (1), r3): kit-injected copies carry ov-scroll.js's
     // content hash (KITWEB_REV, kept current by scripts/sibling-revs.js), never kit-web's — stamping
     // this file's revision on it lied to caches. A site's pinned /shared/ copy ignores the query.
-    const KITWEB_REV = { 'ov-scroll.js': 'c1ab1d665c22' };
+    const KITWEB_REV = { 'ov-scroll.js': '95eb84505eb9' };
     const SCROLL_SRC = (SHARE_SRC ? SHARE_SRC.replace(/ov-share\.js(\?.*)?$/, 'ov-scroll.js') : '/shared/ov-scroll.js') + '?v=' + KITWEB_REV['ov-scroll.js'];
     let scrollLoadTried = false;
     let scrollWatch = null;

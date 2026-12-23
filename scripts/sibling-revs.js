@@ -57,7 +57,9 @@ const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', '
     'navbar.css',
     // 12-23 (plan 46): what the navbar, search.js and the menu's Vibe fetch through siblingV() with no hash yet: the guide,
     // the picker and the voice.
-    'guide.js', 'ov-picker.js', 'ov-speak.js'];
+    'guide.js', 'ov-picker.js', 'ov-speak.js',
+    // Plan 178: TV mode, loaded only where a site said tv: true and the browser opted in with ?tv=1.
+    'ov-tv.js'];
 // The files dock.js and notification-ui.js load from beside themselves: their own tables, in their own files.
 const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] },
     'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css', 'ov-chat-embed.js', 'ov-picker.js', 'ov-composer.js'] },
@@ -113,6 +115,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-run.js': { name: 'CSS_REV', files: ['ov-run.css'] },
     'ov-save.js': { name: 'CSS_REV', files: ['ov-save.css'] },
     'ov-scroll.js': { name: 'CSS_REV', files: ['ov-scroll.css'] },
+    'ov-tv.js': { name: 'CSS_REV', files: ['ov-tv.css'] },
     'kit-web.js': { name: 'KITWEB_REV', files: ['ov-scroll.js'] },
     'ov-session.js': { name: 'CSS_REV', files: ['ov-session.css'] },
     'ov-stage.js': { name: 'CSS_REV', files: ['ov-stage.css'] },
