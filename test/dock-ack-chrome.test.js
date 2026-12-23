@@ -32,6 +32,8 @@ function html(nav, theme) {
         // Capture only the five-second DM poll, not auth/save/edit/paint timers. Releasing loopback responses is separate.
         'const later=setTimeout, cancel=clearTimeout; let tick=1e7; window.polls=new Map(); window.setTimeout=(fn,ms,...a)=>{if(ms!==5000 || typeof fn!=="function" || !String(fn).includes("=> pull(")) return later(fn,ms,...a); const id=tick++; polls.set(id,()=>{polls.delete(id);fn(...a);}); return id;};window.clearTimeout=(id)=>polls.delete(id)||cancel(id);' +
         'const nativeFetch=fetch;window.completed=0;window.readsSettled=0;window.fetch=async (...a)=>{const u=new URL(a[0], location.href);if(u.origin!==location.origin) return new Response("{}",{status:404});const r=await nativeFetch(...a);if(/\\/api\\/dm\\/conversations\\/\\d+\\/(messages|read)/.test(u.pathname)){const isRead=u.pathname.endsWith("/read"),json=r.json.bind(r);r.json=async()=>{try{return await json();}finally{completed++;if(isRead)later(()=>{readsSettled++;},0);}};}return r;};' +
+        // The page's visibility, switchable by a case (headless Chrome is always visible).
+        'window.pageVisibility="visible";Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>window.pageVisibility});Object.defineProperty(document,"hidden",{configurable:true,get:()=>window.pageVisibility==="hidden"});' +
         // Browser File and the real picker/submit UI; only replace the provider upload with a held promise.
         'window.uploads=[];window.OpenVibeComposer={uploadToMedia(file,progress,signal){return new Promise(resolve=>uploads.push({resolve,signal}));}};' +
         '</script><script src="/theme-loader.js"></script><body><style>body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:16px system-ui}</style>' +
@@ -216,6 +218,22 @@ const cases = {
         assert.deepEqual(state.reads[3].incoming, [2]);
         await step(p); await polls(p);
         assert.equal(state.reads.length, 4, 'confirmed IDs do not get resent');
+    },
+    'a message that comes while the page is hidden is read only once it is shown': async (p) => {
+        state.rows = [row(1)];
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'first receipt');
+        await p.evaluate('pageVisibility="hidden";document.dispatchEvent(new Event("visibilitychange"))');
+        state.rows.push(row(2));
+        await step(p); await polls(p);
+        await dom(p, '[...document.querySelectorAll(".ovdk-msg")].some(x=>x.dataset.id==="2")', 'the hidden page still draws the new message');
+        await wait(300);
+        assert.equal(state.reads.length, 1, 'no receipt while the page is hidden');
+        await step(p); await polls(p); await wait(150);
+        assert.equal(state.reads.length, 1, 'a later poll while hidden sends no receipt either');
+        await p.evaluate('pageVisibility="visible";document.dispatchEvent(new Event("visibilitychange"))');
+        await until(() => state.reads.length === 2, 'receipt once shown');
+        assert.deepEqual(state.reads[1].incoming, [2]);
     },
     'batch 501, never the unread tail': async (p) => {
         state.rows = ids.slice(0, 50).map(row);

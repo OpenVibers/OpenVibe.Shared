@@ -1396,6 +1396,7 @@
         chats.view = view;
         const active = () => chatActive(view);
         const request = (suffix, init) => chatCall(`/api/dm/conversations/${encodeURIComponent(view.id)}${suffix}`, { ...init, active });
+        view.request = request;
         const draft = chats.draft && canWriteChat() ? chats.draft.text : '';
         chats.draft = null;
         if (remember) save({ chat: view.id });
@@ -1556,9 +1557,13 @@
         });
         return view.pull;
     }
+    // A message that came while the page was hidden is drawn but not read yet: the sender would see it seen and the
+    // person would lose its unread mark (the Global tab waits the same way). Shown again, the thread acks what it holds.
+    const shown = () => document.visibilityState !== 'hidden';
+    document.addEventListener('visibilitychange', () => { const view = chats.view; if (view && shown()) void acknowledge(view, view.request); });
     /** Retry even after a failed GET. One in-flight receipt, bounded to Chat's accepted size. */
     async function acknowledge(view, request, empty = false) {
-        if (!chatActive(view) || view.acking || (!view.pending.size && !empty)) return;
+        if (!chatActive(view) || view.acking || !shown() || (!view.pending.size && !empty)) return;
         view.acking = true;
         try {
             do {
@@ -1570,7 +1575,7 @@
                 for (const id of ids) if (accepted.has(id)) view.pending.delete(id);
                 readUnread();
                 if (!ids.every((id) => accepted.has(id))) return; // retry the remainder on the next pull
-            } while (view.pending.size);
+            } while (view.pending.size && shown());
         } catch { /* keep this batch, including failures after an earlier batch was accepted */ }
         finally { view.acking = false; }
     }
