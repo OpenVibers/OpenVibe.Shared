@@ -41,7 +41,12 @@
 .ov-player-audio-face { position: relative; width: clamp(72px, 22%, 168px); aspect-ratio: 1; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 4px rgb(255 255 255 / .12), 0 12px 32px rgb(0 0 0 / .4); }
 .ov-player-audio-glyph { position: relative; display: grid; place-items: center; width: clamp(64px, 16%, 112px); aspect-ratio: 1; border-radius: 50%; background: rgb(255 255 255 / .1); color: #fff; }
 .ov-player-audio-glyph svg { width: 44%; height: 44%; }
-.ov-player-audio-tag { position: absolute; top: 12px; right: 12px; padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; font: 600 12px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .02em; }
+.ov-player-audio-tag { position: absolute; top: 12px; right: 12px; padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; font: 600 12px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .02em; white-space: nowrap; }
+.ov-player-cred { position: absolute; top: 12px; left: 12px; z-index: 4; box-sizing: border-box; max-width: calc(100% - 24px); padding: 4px 10px; border-radius: 14px; background: rgb(0 0 0 / .76); color: #fff; font: 600 12px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: .02em; overflow-wrap: anywhere; pointer-events: none; }
+.ov-player-cred.is-invalid { background: rgb(122 22 22 / .8); }
+/* An audio-only recording's "Audio only" pill holds the top right on one line (about 7.5em in common system fonts; 9em
+   leaves headroom), so the poster status keeps to its left with at least an 8 px gap and wraps instead of covering it. */
+.ov-player.is-audio .ov-player-cred { max-width: calc(100% - 24px - 9em - 8px); }
 
 /* Ambient glow (data-ov-ambient): the picture, blurred, behind and around the player. */
 .ov-player-host { position: relative; isolation: isolate; }
