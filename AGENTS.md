@@ -117,5 +117,7 @@ skipped (and shown as ○, never passed) when Chrome is absent. `test/run.js` us
 `npm test` runs every `test/*.test.js` in its own process; tests use `assert`, linkedom/stubbed
 browser globals and local fixtures, never a live site. Release-guarding tests cover the size
 budgets, the release manifest and mixed-version matrix, built-in icons, generated blocks, browser
-files free of Node code, export resolution and analytics privacy. Chrome tests need a local Chrome;
+files free of Node code, export resolution and analytics privacy. `test/no-server.test.js` proves the package is a library: in a
+sealed child process (listen, connect, DNS, fetch and child processes throw) every export loads, the server helpers'
+local recipes run, and the process exits on its own. Chrome tests need a local Chrome;
 `OV_SKIP_BROWSER=1` skips them. `npm run size` prints the raw and brotli sizes when a budget is close.
