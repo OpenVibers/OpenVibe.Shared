@@ -83,3 +83,14 @@
             .ovdk-res-a button:disabled { opacity: .55; cursor: default; }
             .ovdk-res-c.is-stopped { border-color: var(--border, rgba(255,255,255,.12)); background: transparent; }
             .ovdk-res-c.is-stopped .ovdk-i, .ovdk-res-c.is-stopped .ovdk-res-t { color: var(--text-muted, #8b8b96); }
+            /* Plan 58: a question's model answers, one card each, side by side when the Dock is wide enough, stacked on a phone. */
+            .ovdk-cmp { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 6px; margin-top: 8px; min-width: 0; }
+            .ovdk-cmp-a { min-width: 0; display: grid; align-content: start; gap: 4px; padding: 8px 10px; border-radius: 14px;
+                border: 1px solid var(--border, rgba(255,255,255,.12)); background: color-mix(in srgb, var(--text-primary, #ececf1) 4%, transparent); }
+            .ovdk-cmp-a header { min-width: 0; display: grid; gap: 1px; }
+            .ovdk-cmp-a header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-primary, #ececf1); }
+            .ovdk-cmp-a header small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted, #8b8b96); font-variant-numeric: tabular-nums; }
+            .ovdk-cmp-a .ovdk-text { padding: 0; border-radius: 0; background: transparent; color: var(--text-primary, #ececf1); }
+            .ovdk-cmp-a .ovdk-text a { color: var(--accent, #3b82f6); text-decoration: underline; overflow-wrap: anywhere; }
+            .ovdk-cmp-note { margin: 0; font-size: 13.5px; color: var(--text-muted, #8b8b96); }
+            .ovdk-cmp-a.is-failed { border-color: color-mix(in srgb, var(--live-red, #e5484d) 45%, var(--border, rgba(255,255,255,.12))); }
