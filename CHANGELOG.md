@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.493.0 — 2026-12-22
+
+- devblog: a post's parts follow a light theme (#1029)
+- Dock: show a Vibe question's side-by-side model answers, as Chat does (#1035)
+- Menu: Feed closes by Close, Escape and Back from the menu and from #ov-menu=feed (#1038)
+- ov-timeline: measure where a seek's first shown frame lands (MEDIA-04) (#996)
+- Test runner: a test's children end with it (#1052)
+- Sibling hashes: made once by the release, not in every pull request (#1056)
+
 ## 4.492.0 — 2026-12-22
 
 - Skip to content reads in every theme, also before the bar's styles arrive (#991)
