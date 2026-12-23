@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.498.0 — 2026-12-23
+
+- thread: render one content thread as channel, forum, media grid and feed (#912)
+- Lazy siblings by content hash: footer devblog card, Dock's Chat look/picker/composer, and a closure test (#1082)
+- ov-analytics.js: browser analytics for routes, time, vitals, errors and cross-site clicks (#914)
+- Shared: the shared feed's AI at work highlight card (#920)
+
+## 4.497.0 — 2026-12-23
+
+- ov-related: suggest shared terms alongside related cards (#915)
+
+## 4.496.0 — 2026-12-23
+
+- Shared: prefer stable subject in home and Dock profile links (ID-02 slice) (#989)
+
 ## 4.495.0 — 2026-12-23
 
 - Run views: draw a sub-agent's own steps in the task session and the run thread (#1046)
