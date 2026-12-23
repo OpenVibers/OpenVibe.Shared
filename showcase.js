@@ -790,7 +790,9 @@ ${PARTS_CSS}
 .o2 .sc-orb-face{animation-duration:140s;animation-direction:normal}
 .sc-orb-face>.ov-icon,.sc-orb-face>svg,.sc-orb-face>i{display:grid;place-items:center;flex:none;width:100%;height:100%;border-radius:50%;background:color-mix(in srgb,var(--bg-secondary,#101828) 88%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent-light,#60a5fa) 30%,transparent),0 8px 22px rgba(0,0,0,.35);transition:transform .3s cubic-bezier(.2,1.4,.3,1)}
 .sc-orb-name{font-size:12px;font-weight:700;color:var(--text-secondary,#96a7c2);white-space:nowrap;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--bg-primary,#0a0f1c) 78%,transparent)}
-a.sc-orb-node:hover .sc-orb-face>*:first-child,a.sc-orb-node:focus-visible .sc-orb-face>*:first-child{transform:scale(1.15)}
+a.sc-orb-node:focus-visible .sc-orb-face>*:first-child{transform:scale(1.15)}
+/* Plan 148 (ring rules): a tap leaves an orbit node :hover on a phone, and the first child is the ring itself. */
+@media (hover:hover){a.sc-orb-node:hover .sc-orb-face>*:first-child{transform:scale(1.15)}}
 .sc-orb-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--text-primary,#e6edf7);text-decoration:none;text-align:center}
 .sc-orb-core .sc-vis-mark{position:static;transform:none}
 .sc-orb-core b{margin-top:6px;font-size:14px;font-weight:800}.sc-orb-core small{font-size:12px;color:var(--text-muted,#7386a3)}
@@ -898,7 +900,9 @@ a.sc-card:focus-visible .sc-ic{scale:1.06}@media (hover:hover){a.sc-card:hover .
 .sc-next-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .sc-next-item{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 .sc-next-main{flex:1 1 320px;display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
-.sc-next-main:hover,.sc-next-main:focus-visible{border-color:var(--accent,#3b82f6);transform:translateX(2px);outline:0}
+.sc-next-main:focus-visible{border-color:var(--accent,#3b82f6);transform:translateX(2px);outline:0}
+/* Plan 148 (ring rules): the step carries its app's ring icon, so a sticky tap on a phone does not shift it. */
+@media (hover:hover){.sc-next-main:hover{border-color:var(--accent,#3b82f6);transform:translateX(2px);outline:0}}
 .sc-next-body{flex:1;min-width:0}.sc-next-body b{display:block;font-size:15.5px}
 .sc-next-body small{display:block;margin-top:2px;color:var(--text-secondary,#96a7c2);font-size:13.5px;line-height:1.45}
 .sc-next-on{display:block;margin-top:4px;font-size:12px;font-weight:700;letter-spacing:.3px;color:var(--accent-light,var(--accent,#60a5fa))}
@@ -1012,7 +1016,9 @@ a.sc-stat:hover{border-color:var(--accent,#3b82f6)}
 /* 4.256.0 (plan §AA.37): One account. 61 sites. */
 
 .sc-net a{display:flex;gap:12px;align-items:center;padding:14px;border-radius:14px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
-.sc-net a:hover,.sc-net a:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}
+.sc-net a:focus-visible{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}
+/* Plan 148 (ring rules): the link carries its site's ring icon, so a sticky tap on a phone does not lift it. */
+@media (hover:hover){.sc-net a:hover{border-color:var(--accent,#3b82f6);transform:translateY(-2px);outline:0}}
 .sc-net b{display:block;font-size:15px}.sc-net small{display:block;color:var(--text-secondary,#96a7c2);font-size:13px;line-height:1.4}
 .sc-hero{position:relative;isolation:isolate}
 /* The hero's aura is drawn past its right edge (right:-54px below), so a narrow page that uses it was wider than

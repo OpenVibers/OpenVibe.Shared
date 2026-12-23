@@ -47,12 +47,31 @@ body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:16px/1
 const TOOLS_PAGE = PAGE.replace(/<main id="list">[\s\S]*?<\/main>/, () => showcase.features({ id: 'tools-families', title: 'Tools that just open',
     items: NAMES.concat(NAMES.slice(0, 2)).map((n, i) => ({ icon: `ov:${n}`, title: `${n} ${i + 1}`, text: `${i + 1} tools`, href: `/go/${n}` })) })).replace("closest('a.row')", "closest('a.row, a.sc-card')");
 
+// Every other showcase link that holds a ring, as a home page draws them: the hero's orbit (the ring is the node's
+// first child), the related sites (.sc-net, an app icon holding a ring) and the next steps (.sc-next-main). A sticky
+// :hover on a phone must not move the link or anything between it and the ring, as for the Tools card.
+const SECTIONS_PAGE = PAGE.replace(/<main id="list">[\s\S]*?<\/main>/, () => [
+    showcase.hero({ title: 'Rings', lede: 'Every link that holds a ring', orbit: { label: 'Places', center: { title: 'OpenVibe' },
+        inner: ['live', 'chat', 'media'].map((n) => ({ icon: `ov:${n}`, label: n, href: `/go/${n}` })) } }),
+    showcase.network({ service: 'live', items: [{ to: 'media', href: '/go/media', what: 'Watch' }, { to: 'chat', href: '/go/chat', what: 'Talk' }] }),
+    showcase.nextSteps({ items: [{ to: 'chat', what: 'Say hi', href: '/go/chat' }, { to: 'games', what: 'Play', href: '/go/games' }] }),
+].join('\n')).replace("closest('a.row')", "closest('a')");
+const RING_LINKS = "[...document.querySelectorAll('a')].filter((a) => a.querySelector('.ov-icon > svg'))";
+// From a ring up to its link: each element's transform, scale, translate and rotate.
+const CHAIN = `((i) => { const a = ${RING_LINKS}[i], out = [];
+    for (let e = a.querySelector('.ov-icon'); e; e = e.parentElement) { const c = getComputedStyle(e); out.push([e.tagName + '.' + String(e.className).split(' ')[0], c.transform, c.scale, c.translate, c.rotate].join(' ')); if (e === a) break; }
+    return out; })`;
+// The middle of link i's ring, brought into view; `hit` is whether a tap there lands on that link.
+const RING_AT = `((i) => { const a = ${RING_LINKS}[i], ring = a.querySelector('.ov-icon'); ring.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const r = ring.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2), e = document.elementFromPoint(x, y);
+    return { x, y, hit: !!e && a.contains(e), kind: a.className.split(' ')[0] || a.parentElement.parentElement.className }; })`;
+
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/shared/ov-icons.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-icons.js'))); }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(u === '/tools' ? TOOLS_PAGE : PAGE);
+    res.end(u === '/tools' ? TOOLS_PAGE : u === '/sections' ? SECTIONS_PAGE : PAGE);
 });
 // A hover's transitions run to their end, so what is read is where the hover leaves things (no waiting on a clock).
 const SETTLE = 'document.getAnimations().filter((a) => a instanceof CSSTransition).forEach((a) => a.finish()), true';
@@ -191,6 +210,28 @@ async function painted(p, label, must, min = 8) {
         assert.deepEqual([look.hovered, look.card, look.tile, look.ring], [true, 'none', 'none', look.rest], 'Tools: a sticky hover neither lifts the card nor scales its tile or ring on a coarse pointer');
         assert.deepEqual((await p.evaluate(INSIDE)).bad, [], 'Tools, after the tap: nothing inside a ring is transformed');
         await painted(p, 'Tools, the tapped card under its sticky hover', card, 4);
+
+        // Every other showcase link that holds a ring: tap each where its ring is; under the sticky hover nothing from
+        // the link down to the ring has moved from where it rests (the orbit held still, so only the hover can differ).
+        await p.goto(`${base}/sections`, { maxMs: 6000 });
+        await h.eventually(async () => assert.equal(await p.evaluate(`${RING_LINKS}.every((a) => a.querySelector('.ovi-glyph'))`), true, 'sections: every ring drawn'));
+        await p.evaluate('document.getAnimations().forEach((a) => a.pause()), true');
+        const tappedKinds = [];
+        for (let i = 0, n = await p.evaluate(`${RING_LINKS}.length`); i < n; i++) {
+            const pt = await p.evaluate(`${RING_AT}(${i})`);
+            if (!pt.hit) continue;
+            await p.evaluate(SETTLE);
+            const rest = await p.evaluate(`${CHAIN}(${i})`);
+            const before = await p.evaluate('window.__taps || 0');
+            await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pt.x, y: pt.y }] });
+            await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await h.eventually(async () => assert.equal(await p.evaluate(`${RING_LINKS}[${i}].matches(':hover') && (window.__taps || 0) > ${before}`), true, `${pt.kind}: the tap landed and the link stays hovered`));
+            await p.evaluate(SETTLE);
+            assert.deepEqual(await p.evaluate(`${CHAIN}(${i})`), rest, `${pt.kind}: a sticky hover on a coarse pointer moves neither the link nor its ring`);
+            tappedKinds.push(pt.kind);
+        }
+        assert.deepEqual([...new Set(tappedKinds)].sort(), ['sc-net', 'sc-next-main', 'sc-orb-node'], 'sections: the orbit, the related sites and the next steps were each tapped');
+        assert.deepEqual((await p.evaluate(INSIDE)).bad, [], 'sections, after the taps: nothing inside a ring is transformed');
         await p.close();
 
         // A mouse on a desktop still lifts the whole <svg> on hover, and still nothing inside it moves.
@@ -211,8 +252,25 @@ async function painted(p, label, must, min = 8) {
         const dl = await d.evaluate(CARD);
         assert.deepEqual([dl.card, dl.tile], ['matrix(1, 0, 0, 1, 0, -2)', '1.06'], 'desktop Tools: a mouse hover lifts the card and scales its tile');
         assert.deepEqual((await d.evaluate(INSIDE)).bad, [], 'desktop Tools: a mouse hover moves nothing inside the ring');
+        // The other ring links with a mouse: hover still moves them, so the phone's taps above check a real effect.
+        await d.goto(`${base}/sections`, { maxMs: 6000 });
+        await h.eventually(async () => assert.equal(await d.evaluate(`${RING_LINKS}.every((a) => a.querySelector('.ovi-glyph'))`), true, 'desktop sections: every ring drawn'));
+        await d.evaluate('document.getAnimations().forEach((a) => a.pause()), true');
+        const moved = {};
+        for (let i = 0, n = await d.evaluate(`${RING_LINKS}.length`); i < n; i++) {
+            const pt = await d.evaluate(`${RING_AT}(${i})`);
+            if (!pt.hit || moved[pt.kind]) continue;
+            await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+            await h.eventually(async () => assert.equal(await d.evaluate(`${RING_LINKS}[${i}].matches(':hover')`), true, `desktop ${pt.kind}: hovered`));
+            await d.evaluate(SETTLE);
+            const chain = await d.evaluate(`${CHAIN}(${i})`);
+            moved[pt.kind] = pt.kind === 'sc-orb-node' ? chain[0].split(' ').slice(1, 7).join(' ') : chain[chain.length - 1].split(' ').slice(1, 7).join(' ');
+        }
+        assert.deepEqual(moved, { 'sc-orb-node': 'matrix(1.15, 0, 0, 1.15, 0, 0)', 'sc-net': 'matrix(1, 0, 0, 1, 0, -2)', 'sc-next-main': 'matrix(1, 0, 0, 1, 2, 0)' },
+            'desktop: a mouse hover scales the orbit ring, lifts the related site and shifts the next step');
+        assert.deepEqual((await d.evaluate(INSIDE)).bad, [], 'desktop sections: a mouse hover moves nothing inside the ring');
         await d.close();
-        console.log('ov-icons-touch-scroll-chrome: a coarse pointer, sticky hover and a finger scroll leave no transform inside a ring and every ring painted, dark and light; a tapped Tools card is not lifted; a mouse still lifts the whole icon and the card');
+        console.log('ov-icons-touch-scroll-chrome: a coarse pointer, sticky hover and a finger scroll leave no transform inside a ring and every ring painted, dark and light; a tapped Tools card, orbit node, related site or next step does not move; a mouse still lifts the whole icon and those links');
     } finally {
         await browser.close();
         server.close();
