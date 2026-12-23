@@ -347,7 +347,7 @@
         const pauseClock = () => { if (mark) { base += nowMs() - mark; mark = 0; } };
         const resumeClock = () => { if (armed && !frozen && !mark) mark = nowMs(); };
         const startBeat = () => {
-            if (!beat && !frozen) beat = setInterval(() => { if (armed) send(makeEvent(false)); }, 15000);
+            if (!beat && !frozen) beat = setInterval(() => { if (armed && mark) send(makeEvent(false)); }, 15000);
         };
         const stopBeat = () => { if (beat) { clearInterval(beat); beat = 0; } };
         // 12-16 review: start: true only for a real start or replay — the first play, a play after 'ended', or a play
