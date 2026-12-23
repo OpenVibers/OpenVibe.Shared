@@ -1,5 +1,31 @@
 # Changelog
 
+## 4.495.0 — 2026-12-23
+
+- Run views: draw a sub-agent's own steps in the task session and the run thread (#1046)
+
+## 4.494.0 — 2026-12-23
+
+- TV mode for every site: ov-tv.js, loaded only when a site and a browser opt in (plan 178) (#1043)
+
+## 4.493.0 — 2026-12-23
+
+- devblog: a post's parts follow a light theme (#1029)
+- Dock: show a Vibe question's side-by-side model answers, as Chat does (#1035)
+- Menu: Feed closes by Close, Escape and Back from the menu and from #ov-menu=feed (#1038)
+- ov-timeline: measure where a seek's first shown frame lands (MEDIA-04) (#996)
+- Test runner: a test's children end with it (#1052)
+- Sibling hashes: made once by the release, not in every pull request (#1056)
+- ov-scroll: thin and hidden modes (chat-overhaul section 4) (#917)
+- Shared: name Report on the New on OpenVibe member row and pin the pulse link (#1008)
+- View switcher: pressing the current view again is not a second change (#1069)
+- View switcher: keep the chosen view while the whole switch is disabled (#1070)
+- Feed search: a failed search says so and offers Retry (#1072)
+- Shared: beat only while a live player is playing (#1027)
+- OVFloat.ui: a click on sound acts even while the time ticks (#1075)
+- Feed: a run of go-lives says its time once, not "now · now" (#1076)
+- kit-web: load ov-scroll by default when a page has a scroller (chat-overhaul section 4) (#918)
+
 ## 4.492.0 — 2026-12-22
 
 - Skip to content reads in every theme, also before the bar's styles arrive (#991)

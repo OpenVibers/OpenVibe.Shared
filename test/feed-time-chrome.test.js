@@ -98,11 +98,12 @@ const waitFor = async (p, expression) => {
                 const before = await p.evaluate(`(() => {
                     const dates = selector => [...document.querySelectorAll(selector)].map(t => [t.getAttribute('datetime'), t.textContent]);
                     return { theme: document.documentElement.dataset.themeMode, widths: [innerWidth, document.documentElement.clientWidth, document.documentElement.scrollWidth],
-                        groupVisible: [...document.querySelectorAll('.ovfd-lives .ovfd-who time')].every(t => {
+                        groupVisible: [...document.querySelectorAll('.ovfd-lives .ovfd-who time')].filter(t => !t.hidden).every(t => {
                             const r = t.getBoundingClientRect(), wrap = t.parentElement.getBoundingClientRect();
                             return r.width > 0 && r.left >= wrap.left - 1 && r.right <= wrap.right + 1;
                         }),
                         group: dates('.ovfd-lives .ovfd-who time'), wallGroup: dates('#wall .ovh-lives + small time'), wall: dates('#wall a.ovh-entry time'),
+                        groupText: document.querySelector('.ovfd-lives .ovfd-who small').innerText.replace(/\\s+/g, ' ').trim(), wallGroupText: document.querySelector('#wall .ovh-lives + small').innerText.replace(/\\s+/g, ' ').trim(),
                         tips: [...document.querySelectorAll('#wall a.ovh-entry time')].map(t => t.dataset.ovTip),
                         missing: document.querySelector('#wall [href="https://example.test/missing"]').textContent,
                         meta: document.querySelector('#wall [href="https://example.test/wall"]').textContent,
@@ -128,6 +129,9 @@ const waitFor = async (p, expression) => {
                 })()`);
                 assert.deepEqual(before.group, [[oldest, 'now'], [newest, 'now']], label + ' equal words are different instants');
                 assert.deepEqual(before.wallGroup, before.group, label + ' same bounds on the fallback wall');
+                assert.match(before.groupText, /\bnow$/, label + ' the run says when');
+                assert.doesNotMatch(before.groupText, /now · now/, label + ' equal words are said once');
+                assert.equal(before.wallGroupText, 'now', label + ' once on the fallback wall too');
                 assert.deepEqual(before.wall, [[wallAt, 'now'], [futureAt, 'now']], label + ' semantic wall rows; malformed time omitted');
                 assert.match(before.tips[0], /19:04.*UTC/);
                 assert.match(before.meta, /via a helper.*made by AI/);
@@ -161,9 +165,12 @@ const waitFor = async (p, expression) => {
                 const labels = await p.evaluate(`(() => {
                     window.fixtureNow += 30000;
                     document.dispatchEvent(new Event('visibilitychange'));
-                    return [...document.querySelectorAll('.ovfd-lives .ovfd-who time')].map(t => t.textContent);
+                    return { times: [...document.querySelectorAll('.ovfd-lives .ovfd-who time')].map(t => t.textContent),
+                        text: document.querySelector('.ovfd-lives .ovfd-who small').innerText.replace(/\\s+/g, ' ').trim(), wall: document.querySelector('#wall .ovh-lives + small').innerText.replace(/\\s+/g, ' ').trim() };
                 })()`);
-                assert.deepEqual(labels, ['1 min ago', 'now'], label + ' the existing endpoints age separately');
+                assert.deepEqual(labels.times, ['1 min ago', 'now'], label + ' the existing endpoints age separately');
+                assert.match(labels.text, /1 min ago · now$/, label + ' and both show once they differ');
+                assert.equal(labels.wall, '1 min ago · now', label + ' on the fallback wall too');
                 // A settings change does not close or rerender the ordinary tooltip.
                 await p.evaluate("OVTip.show(document.querySelector('#ordinary-tip'))");
                 await waitFor(p, 'document.querySelector(".ovtip.is-on")?.firstChild?.textContent === "Ordinary action"');
