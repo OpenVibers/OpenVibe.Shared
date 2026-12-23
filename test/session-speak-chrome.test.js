@@ -7,6 +7,7 @@ const serveCss = require('./helpers/serve-css');
 //     and never the history it opened with;
 //   • the speaker in the head moves while it reads, and a tap stops it;
 //   • the Read aloud sheet turns it off (the speaker goes), and OpenVibe voices ask the Frame's /speech as the person;
+//   • its Volume row keeps the chosen volume on this device, finger-sized;
 // Nothing off the screen; no page errors.
 const assert = require('assert');
 const fs = require('fs');
@@ -102,12 +103,19 @@ async function until(p, expr, ms = 6000) { const end = Date.now() + ms; while (D
         const deadline2 = Date.now() + 4000;
         while (!speechAsked.length && Date.now() < deadline2) await pause(50);
         assert.deepStrictEqual(speechAsked[0], { auth: 'Bearer signed-in-test', body: { text: 'This is how answers will sound.', voice: 'gc_wave_queen', speed: 1 } });
+        // Volume: Full at first; Half is kept on this device and shown chosen; each choice is finger-sized.
+        const volChips = "[...document.querySelectorAll('.ovse-speaksheet .ovse-yai-sec')].find((x) => /Volume/.test(x.textContent)).querySelectorAll('.ovse-use-tab')";
+        assert.deepStrictEqual(await p.evaluate(`[...${volChips}].map((t) => t.textContent + (t.getAttribute('aria-pressed') === 'true' ? '*' : ''))`), ['Low', 'Half', 'High', 'Full*'], 'Full at first');
+        assert.ok(await p.evaluate(`[...${volChips}].every((t) => t.getBoundingClientRect().height >= 44)`), 'each volume is a 44 px target');
+        await p.evaluate(`[...${volChips}].find((t) => t.textContent === 'Half').click()`);
+        await until(p, "JSON.parse(localStorage.getItem('ov:speak')).volume === 0.5");
+        await until(p, `[...${volChips}].find((t) => t.textContent === 'Half').getAttribute('aria-pressed') === 'true'`);
         assert.strictEqual(await p.evaluate('document.documentElement.scrollWidth'), 390, 'nothing off the screen');
         await p.evaluate("document.querySelector('.ovse-speaksheet .ovse-switch').click()");
         await until(p, "JSON.parse(localStorage.getItem('ov:speak')).on === false");
         await until(p, "document.querySelector('.ovse-speak').hidden");
         assert.deepStrictEqual(errors, [], 'no page errors');
-        console.log('session-speak-chrome: a new answer read as words, never the history; the speaker stops it; OpenVibe voices through the Frame; off hides it');
+        console.log('session-speak-chrome: a new answer read as words, never the history; the speaker stops it; OpenVibe voices through the Frame; a volume kept; off hides it');
     } finally {
         if (stream) stream.end();
         await browser.close();
