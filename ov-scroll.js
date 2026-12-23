@@ -14,6 +14,12 @@
               content's edge, taking no width; it shows while scrolling or hovered, fades after, grows under the pointer,
               and drags; a press on its rail pages.
      end      (with overlay, data-ov-scroll="overlay end"): a "Jump to the end" button once the list is away from its end.
+     thin     the native bar, themed thin in the page's colours (data-ov-scroll="thin"): no children added, no
+              buttons; the element stays exactly as it was, only its bar wears the theme.
+     hidden   no bar at all (data-ov-scroll="hidden"): the same plain element with the native bar gone, for a
+              rail or list a page scrolls some other way. An unknown mode never attaches - the element stays a
+              plain scroller: the attribute is read as whole words, so a typo ("thni") or another word ("not-thin")
+              adds nothing, and attach(el, { mode }) with any other mode returns null.
 
    OpenVibeScroll.attach(el, { mode, end }) → handle { update(), detach() }; .scan(root, { strips }) attaches every
    [data-ov-scroll] (and the classes above with strips); .detach(el). Nothing attaches on its own without data-ov-scroll:
@@ -22,7 +28,7 @@
    smooth paging into jumps. Never throws: an element it cannot handle stays a plain scroller. */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-scroll.css': 'd0d268152de4' };
+    const CSS_REV = { 'ov-scroll.css': '9dca543ccf7d' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -58,7 +64,7 @@
 
     // ── strip: a row that scrolls sideways ───────────────────────────────────────
     function strip(el) {
-        el.classList.add('ovs-strip');
+        el.classList.add('ovs-host', 'ovs-strip');
         const mk = (dir) => {
             const b = doc.createElement('button');
             b.type = 'button';
@@ -96,7 +102,7 @@
 
     // ── overlay: a thin thumb over a list's edge ──────────────────────────────────
     function overlay(el, opts) {
-        el.classList.add('ovs-overlay');
+        el.classList.add('ovs-host', 'ovs-overlay');
         if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
         const rail = doc.createElement('div'); rail.className = 'ovs-rail'; rail.setAttribute('aria-hidden', 'true');
         const track = doc.createElement('div'); track.className = 'ovs-track';
@@ -209,16 +215,30 @@
         return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { stopped = true; el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
     }
 
+    // ── thin / hidden: the plain element, styled only ───────────────────────────
+    function thin(el) { el.classList.add('ovs-thin'); return { update() {}, parts: [] }; }
+    function hidden(el) { el.classList.add('ovs-hidden'); return { update() {}, parts: [] }; }
+
+    // data-ov-scroll is a list of whole words: one mode and, with overlay, "end". A word it does not know ("thni",
+    // "not-thin", "hiden") is not read as the nearest mode: nothing attaches and the element stays a plain native
+    // scroller, with no buttons or rail added. No attribute (a strip class found by scan with strips) is a strip.
+    const MODES = ['strip', 'overlay', 'thin', 'hidden'];
+    function modeOf(value) {
+        const words = String(value || '').trim().split(/\s+/).filter(Boolean);
+        if (words.some((w) => w !== 'end' && !MODES.includes(w))) return { mode: null, end: false };
+        return { mode: ['overlay', 'thin', 'hidden'].find((m) => words.includes(m)) || 'strip', end: words.includes('end') };
+    }
+
     function attach(el, options) {
         if (!el || el.nodeType !== 1) return null;
         if (handles.has(el)) return handles.get(el);
+        const said = modeOf(el.getAttribute('data-ov-scroll'));
+        const opts = Object.assign({ mode: said.mode, end: said.end }, options || {});
+        if (!MODES.includes(opts.mode)) return null;
         detached.delete(el);
-        const said = String(el.getAttribute('data-ov-scroll') || '');
-        const opts = Object.assign({ mode: /overlay/.test(said) ? 'overlay' : 'strip', end: /\bend\b/.test(said) }, options || {});
         try {
             styles();
-            el.classList.add('ovs-host');
-            const part = opts.mode === 'overlay' ? overlay(el, opts) : strip(el);
+            const part = opts.mode === 'overlay' ? overlay(el, opts) : opts.mode === 'thin' ? thin(el) : opts.mode === 'hidden' ? hidden(el) : strip(el);
             let queued = 0, live = true;
             const update = () => { if (!live || queued) return; queued = raf(() => { queued = 0; if (live) part.update(); }); };
             el.addEventListener('scroll', update, { passive: true });
