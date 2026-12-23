@@ -43,7 +43,10 @@ const NAME_RE = /^[a-z][a-z0-9_.-]{0,63}$/;
 
 /** A failure reason safe to show publicly: one line, no URL query strings or credentials, short. */
 function safeReason(v) {
-    let s = v instanceof Error ? (v.name === 'TimeoutError' || v.name === 'AbortError' ? 'timeout' : v.message) : String(v);
+    // Never throws: a check may throw anything (an object with no prototype, an Error whose message is a number),
+    // and a reason that cannot be read is just `failed`.
+    let s;
+    try { s = v instanceof Error ? (v.name === 'TimeoutError' || v.name === 'AbortError' ? 'timeout' : v.message) : v; s = typeof s === 'string' ? s : String(s); } catch { s = ''; }
     s = s.split('\n')[0]
         .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/gi, '$1')           // user:pass@
         .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#]*)[?#][^\s]*/gi, '$1')    // ?query / #fragment
@@ -121,7 +124,10 @@ function createReadiness({ service, release = null, checks = [], details = null,
         // hold the service's own answer past a caller's deadline (Host's probe gives up after 5 s).
         const demos = list.filter((c) => c.synthetic).map((c) => {
             const d = { c, done: false, result: null };
-            runOne(c).then((r) => { d.done = true; d.result = r; });
+            // Nobody awaits this run, so it must never reject: an unhandled rejection would stop the whole process.
+            runOne(c).then((r) => { d.done = true; d.result = r; }, (err) => {
+                d.done = true; d.result = { status: 'fail', required: false, synthetic: true, error: safeReason(err) };
+            });
             return d;
         });
         const results = await Promise.all(real.map(runOne));

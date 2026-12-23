@@ -261,6 +261,37 @@ const { createReadiness, safeReason, skip } = require('../ready');
         await settle();
     }
 
+    // A demo that throws something without a readable reason (no prototype, an Error whose message is a number) is
+    // a failed demo, nothing more: its run is never awaited, so a rejection there would stop the whole process.
+    {
+        const unhandled = [];
+        const onUnhandled = (err) => unhandled.push(err);
+        process.on('unhandledRejection', onUnhandled);
+        const svc = createReadiness({
+            service: 'odd-throws',
+            checks: [
+                { name: 'db', required: true, check: () => true },
+                { name: 'demo_bare', synthetic: true, check: () => { throw Object.create(null); } },
+                { name: 'demo_code', synthetic: true, check: async () => { throw Object.assign(new Error('x'), { message: 404 }); } },
+                { name: 'opt_bare', required: false, check: () => { throw Object.create(null); } },
+            ],
+        });
+        for (let i = 0; i < 2; i++) {
+            const res = { setHeader() {}, end(b) { this.body = b; } };
+            await svc.handler({}, res);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            const body = JSON.parse(res.body);
+            assert.strictEqual(res.statusCode, 200, 'odd throws: the real DB passed, the service answers 200');
+            assert.deepStrictEqual([body.ready, body.status, body.failed, body.degraded], [true, 'degraded', [], ['opt_bare']]);
+            assert.deepStrictEqual([body.checks.opt_bare.status, body.checks.opt_bare.error], ['fail', 'failed']);
+            assert.deepStrictEqual([body.synthetic.demo_bare.status, body.synthetic.demo_bare.error, body.synthetic.demo_bare.pending], ['fail', 'failed', undefined]);
+            assert.deepStrictEqual([body.synthetic.demo_code.status, body.synthetic.demo_code.error, body.synthetic.demo_code.pending], ['fail', '404', undefined]);
+        }
+        process.removeListener('unhandledRejection', onUnhandled);
+        assert.deepStrictEqual(unhandled.map(String), [], 'a demo run never rejects unhandled');
+        assert.strictEqual(safeReason(Object.create(null)), 'failed');
+    }
+
     assert.strictEqual(safeReason(Object.assign(new Error('x'), { name: 'AbortError' })), 'timeout');
     assert.strictEqual(safeReason('bad token=abc123&x=1'), 'bad token=…&x=1');
     console.log('ready: all checks passed');
