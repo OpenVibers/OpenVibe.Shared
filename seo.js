@@ -360,10 +360,22 @@ function llmsTxt({ name, summary, details, sections = [], markdown = false, opti
     // (llmstxt.org keeps Optional last). `agents` may be the site's agent descriptor, true, or false to leave it out.
     const forAgents = agents && !sections.some((x) => x && x.title === 'For AI agents')
         ? [require('./agent-hospitality').llmsSection({ descriptor: typeof agents === 'object' ? agents : {}, base })] : [];
+    // A Markdown reader must get back the exact title and destination: escape the brackets a title can
+    // carry, angle-wrap a destination whose parentheses would otherwise end the link, and never emit a
+    // link with a blank title.
+    const mdTitle = (t) => String(t == null ? '' : t).replace(/\s+/g, ' ').trim().replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]');
+    const mdDest = (u) => {
+        const s = String(u == null ? '' : u);
+        return /[()\s]/.test(s) && !/[<>\s]/.test(s) ? `<${s}>` : s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+    };
     for (const sec of [...sections, ...forAgents, ...(optional.length ? [{ title: 'Optional', links: optional }] : [])]) {
         if (!sec || !sec.links || !sec.links.length) continue;
         out.push(`## ${sec.title}`, '');
-        for (const l of sec.links) out.push(`- [${l.title}](${href(l)})${l.html ? ' (HTML)' : ''}${l.note ? `: ${String(l.note).replace(/\s+/g, ' ').trim()}` : ''}`);
+        for (const l of sec.links) {
+            const title = mdTitle(l.title);
+            if (!title) continue;
+            out.push(`- [${title}](${mdDest(href(l))})${l.html ? ' (HTML)' : ''}${l.note ? `: ${String(l.note).replace(/\s+/g, ' ').trim()}` : ''}`);
+        }
         out.push('');
     }
     return out.join('\n');

@@ -1,5 +1,58 @@
 # Changelog
 
+## 4.492.0 — 2026-12-22
+
+- Skip to content reads in every theme, also before the bar's styles arrive (#991)
+- connectors-a11y test: press a button only once it stands still (#1021)
+- Search for agents: per-site /.well-known/search Markdown facade (plan-agent-web 04) (#946)
+- Legal: the public chat archive clause follows the state the site is in (#911)
+- Shared stream player: built-in WHEP playback tech (plan-streaming-core) (#922)
+- pin-bump: move bare-commit pins to the release tag (#1023)
+- footer pulse chip: "2 Live" + eye icon + count (polish L8) (#927)
+- crawlable: llms.txt can carry the term glossary (link graph piece 7) (#907)
+- Every site: one changed word restyles that word, not the page (#1031)
+- Legal: the archive section's source links follow the same state as its words (#1033)
+- Prove the package runs without a server (plan card 73, ID-06) (#1026)
+
+## 4.491.0 — 2026-12-22
+
+- Shared: verify C2PA credentials structurally in the player (#957)
+- Agent check: estate Agent Readiness checker helper (plan-agent-web 01) (#940)
+- text-policy: the house's text classifiers in one reviewed place (#1007)
+- ov-terms: bound registry terms and input length before compiling or scanning (#1001)
+- Loading: an older text timer never overwrites a failure or a Motion off update (#995)
+
+## 4.490.0 — 2026-12-22
+
+- Navbar: the band behind the bar is the page's own colour (#986)
+- Theme try bar: Escape and leaving focus tuck it back on a phone (#994)
+- Footer account row: My channel goes by the subject (#988)
+- Composer Tools: keep the chosen mode after a run and on Back (#1002)
+- Shared: re-attach ov-scroll overlay controls on list mutation (#934)
+- Chat perf probe: measure card-renderer burst appends (chat-overhaul §3, R1220-1040-3) (#942)
+- Dock agent: a Wipe button for live chatplays streams (item 31 parity) (#939)
+
+## 4.489.0 — 2026-12-22
+
+- Forge green: wait for settled Shared browser state (#1006)
+
+## 4.488.0 — 2026-12-22
+
+- OVConnectors: one card system for linked accounts and outside places, on every site (#954)
+
+## 4.487.0 — 2026-12-21
+
+- The one feed, scoped to a site's own content (kinds, sites, allLabel) (#936)
+- Shared: a drifting app row for home pages (#983)
+
+## 4.486.0 — 2026-12-21
+
+- Require both themes and a rendered replay icon in menu tests (#982)
+
+## 4.485.0 — 2026-12-21
+
+- Verify menu and feed fit across viewport widths and themes (#979)
+
 ## 4.484.0 — 2026-12-21
 
 - Shared: Action Center counts are their lists' lengths (AL12) (#964)

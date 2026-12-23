@@ -79,6 +79,11 @@
         { id: 'community', name: 'Community', desc: 'Forum, pastes and posts', icon: 'community', url: 'https://openvibe.community/' },
         { id: 'network', name: 'Network', desc: 'Your account and themes', icon: 'network', url: 'https://openvibe.network/' },
     ];
+    // The home row renders the same menu data before a browser is present.
+    function menuSites(frame) {
+        return frame && Array.isArray(frame.nav) && frame.nav.length ? frame.nav : FALLBACK_SITES;
+    }
+    if (typeof document === 'undefined' && typeof module === 'object') { module.exports = { menuSites }; return; }
     const FALLBACK_FAMILIES = [
         { name: 'Media Tools', icon: 'youtube', url: 'https://yt.openvibe.tools/' },
         { name: 'Image Tools', icon: 'image', url: 'https://img.openvibe.tools/' },
@@ -192,9 +197,9 @@
     // ── What the panel knows ─────────────────────────────────
     /** Every open site from the Frame (most used across OpenVibe first), else the main ones. */
     function sites() {
-        const f = ctx.frame;
-        if (f && Array.isArray(f.nav) && f.nav.length) return f.nav.map((n) => ({ id: n.id, name: n.name, desc: String(n.tagline || '').replace(/\.\s*$/, ''), icon: n.icon || n.id, url: safeUrl(n.url), group: n.group })).filter((s) => s.url);
-        return FALLBACK_SITES;
+        const menu = menuSites(ctx.frame);
+        if (menu === FALLBACK_SITES) return menu;
+        return menu.map((n) => ({ id: n.id, name: n.name, desc: String(n.tagline || '').replace(/\.\s*$/, ''), icon: n.icon || n.id, url: safeUrl(n.url), group: n.group })).filter((s) => s.url);
     }
     /** The site this page belongs to: the longest matching host (play.openvibe.network is Play, not Network). */
     // The site this page is on: the longest matching address, and a site that lives under a path (openvibe.my/inventory)
@@ -360,6 +365,12 @@
     // the close button when it's open … a cool effect as it goes in and out").
     const orbSvg = () => (root.OpenVibeOrb ? root.OpenVibeOrb.svg(24) : '');
     let orbEl = null, closeEl = null, closing = 0;
+    // html says the menu is open (and hangs from the bar), so that the bar's rules need no body:has(): see navbar.css.
+    const openMark = () => {
+        const de = typeof document !== 'undefined' && document.documentElement, on = !!(el && el.classList.contains('is-open'));
+        if (!de || !de.classList) return;
+        de.classList.toggle('ovs-on', on); de.classList.toggle('ovs-on-anchored', on && el.classList.contains('ovs-anchored'));
+    };
     const phoneSheet = () => { try { return !!(el && el.classList.contains('ovs-anchored') && root.matchMedia('(max-width: 640px)').matches); } catch { return false; } };
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
     const calm = () => document.documentElement.getAttribute('data-ov-motion') === 'off';
@@ -3005,6 +3016,7 @@
         drainCards();
         syncFeeds();
         el.classList.add('is-open');
+        openMark();
         // 4.316.0: Vibe is one press away once the menu is open; its script is read now (from the cache the navbar warmed),
         // a moment after the menu settles, so pressing Vibe draws at once instead of "Opening Vibe…".
         if (ctx.token && !root.OpenVibeSession) setTimeout(() => { if (el && el.classList.contains('is-open')) sessionLib().catch(() => {}); }, 350);
@@ -3035,6 +3047,7 @@
         // Opened from the navbar's orb: the menu drops from it, under the bar; otherwise centred.
         const at = opts.anchor;
         el.classList.toggle('ovs-anchored', !!at);
+        openMark();
         if (at) {
             el.style.setProperty('--ovs-top', `${Math.max(0, Math.round(at.top))}px`); el.style.setProperty('--ovs-left', `${Math.max(8, Math.round(at.left))}px`);
             const cx = Number.isFinite(at.cx) ? at.cx : (Number.isFinite(at.left) ? at.left + 20 : 40);
@@ -3301,9 +3314,10 @@
                     if (closing) orbEl.classList.add(home ? 'is-from' : 'is-gone');
                 });
             }
-            closing = setTimeout(() => { closing = 0; el.classList.remove('is-open', 'is-closing'); if (orbEl) orbEl.classList.remove('is-from', 'is-gone'); }, 280);
+            closing = setTimeout(() => { closing = 0; el.classList.remove('is-open', 'is-closing'); openMark(); if (orbEl) orbEl.classList.remove('is-from', 'is-gone'); }, 280);
         } else {
             el.classList.remove('is-open');
+            openMark();
             rollStop(); clearInterval(rollTimer); rolledOpen = false;
             if (orbEl) orbEl.classList.remove('is-x', 'is-from', 'is-pop', 'is-gone');
         }
@@ -3342,7 +3356,7 @@
         pendingAsk = t; runFilter = 'all';
         return showDoor('vibe');
     }
-    const api = { open, close, door: (id) => showDoor(id), prefill, suggest, siteOf, registerCard, mode, _state: () => ({ tab, door, from: ctx.from, place: ctxKey() }) };
+    const api = { menuSites, open, close, door: (id) => showDoor(id), prefill, suggest, siteOf, registerCard, mode, _state: () => ({ tab, door, from: ctx.from, place: ctxKey() }) };
     api.provide = provide;
     // 4.288.0: start a session in Vibe from anywhere on the page (the agent button, OVAgent.spawn).
     //   OpenVibeSearch.ask(words, { agent, model, context: { site, url, title, kind }, files, prefill })
