@@ -47,7 +47,7 @@
                the owner, 2026-10-28: the bar's at-the-top effect "doesn't work on mobile… the whole thing needs to be
                improved"). Never while one of its menus is open. A site turns it off with autoHide: false. */
             .openvibe-navbar.ovnav-hide { transform: translateY(calc(-100% - 10px)); box-shadow: none; }
-            #navbar-mount:has(> .ovnav-hide) { pointer-events: none; }
+            html.ov-nav-hidden #navbar-mount { pointer-events: none; }
             /* The top bar while a page changes (4.159.0): the OpenVibe gradient with a soft glow and a bright head that runs. */
             .ovrt-bar { position: fixed; left: 0; top: 0; height: 3px; width: 100%; z-index: 2147483000; pointer-events: none; transform-origin: 0 50%; transform: scaleX(0); opacity: 0;
                 background: linear-gradient(90deg, var(--accent, #3b82f6), var(--accent-light, #60a5fa) 60%, var(--accent-2, #a78bfa));
@@ -71,7 +71,7 @@
             /* An anchored menu panel starts under the bar; keep the bar and its dropdowns above the panel's scrim while it
                is open on a computer, so More, chips and the account menu draw above it and stay clickable. Phones use a full sheet. */
             @media (min-width: 641px) {
-                body:has(.ovs.is-open.ovs-anchored) .openvibe-navbar, body:has(.ovs.is-open.ovs-anchored) #navbar-mount { z-index: 10021; }
+                html.ovs-on.ovs-on.ovs-on-anchored body .openvibe-navbar, html.ovs-on.ovs-on-anchored body #navbar-mount { z-index: 10021; }
             }
             body.ov-nav-overlay .openvibe-navbar.ovnav-top::before { opacity: 1; }
             /* In-page links stop below the bar (4.429.0, note #758); a site's own value wins. */
@@ -80,10 +80,13 @@
             body.ov-panel-open .openvibe-navbar.ovnav-top { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
             /* While one of the bar's menus is open the bar is solid (4.436.0, the owner on Live with the OpenVibe menu open:
                "weird overly clear transparency bg"): at the top of a page the bar is clear, and the page's words showed
-               through it beside the open menu. The OpenVibe menu (.ovs) hangs off <body>; the bar's own menus mark their
-               button aria-expanded. */
-            body:has(.ovs.is-open) .openvibe-navbar, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"]) { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
-            body:has(.ovs.is-open) .openvibe-navbar::before, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"])::before { opacity: 0; }
+               through it beside the open menu. The OpenVibe menu (.ovs) hangs off <body> and says so on html
+               (search.js, .ovs-on); the bar's own menus mark their button aria-expanded.
+               Never body:has() or html:has() here: Chrome then restyles the page after every change anywhere in it. With the
+               footer's :has() rules ending in span and b, one changed word on Live's home cost 21 ms on a fast laptop, 0.2 ms
+               without (2026-12-22; test/has-rules-cost.test.js). */
+            html.ovs-on.ovs-on body .openvibe-navbar, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"]) { background-color: var(--bg-secondary, #252530); border-bottom-color: var(--border, #333340); }
+            html.ovs-on.ovs-on body .openvibe-navbar::before, .openvibe-navbar.openvibe-navbar:has(.open, [aria-expanded="true"])::before { opacity: 0; }
             /* Names: the brand face (ov-brand.woff2: Nunito, Latin, 700-900). */
             @font-face { font-family: 'OV Brand'; src: url(ov-brand.woff2?v=3b4e6a8a5878) format('woff2'); font-weight: 700 900; font-style: normal; font-display: swap; unicode-range: U+0020-007E, U+00A0, U+00B7, U+00E9, U+2013-2014, U+2018-2019, U+201C-201D, U+2026; }
             .openvibe-navbar-brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; margin-right: 8px; min-width: 0; }
