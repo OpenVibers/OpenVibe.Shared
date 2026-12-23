@@ -822,3 +822,10 @@ html[data-ov-motion="off"] .ovse-road { animation: none; transition: none; }
 html[data-ov-motion="off"] .ovse *, html[data-ov-motion="off"] .ovse-sheet, html[data-ov-motion="off"] .ovse-veil, html[data-ov-motion="off"] .ovse-flash, html[data-ov-motion="off"] .ovse-spent { animation: none !important; transition: none !important; }
 .ovse-chg b { font-weight: 700; color: var(--ovse-fg); } .ovse-chg span { margin-left: -4px; }
 @media (max-width: 899px) { .ovse-chg span { display: none; } .ovse-chg { padding: 0 10px; } }
+/* Plan 126, agents.step@1 1.4.0: a helper's own state in its row (status, what it does or waits for, its answer, spend). */
+.ovse-child-h { display: flex; align-items: center; gap: 8px; min-width: 0; } .ovse-child-h b { min-width: 0; overflow-wrap: anywhere; }
+.ovse-child-st { margin-left: auto; flex: none; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; font-style: normal; color: var(--ovse-dim); background: color-mix(in srgb, var(--ovse-fg) 8%, transparent); }
+.ovse-child-st.is-run { color: var(--ovse-acc2); } .ovse-child-st.is-wait { color: var(--warning-text, var(--warning, #f5a524)); }
+.ovse-child-st.is-ok { color: var(--success-text, var(--success, #22c55e)); } .ovse-child-st.is-bad { color: var(--danger-text, var(--danger, #ef4444)); }
+.ovse-child small.ovse-child-wait, .ovse-child small.ovse-child-answer, .ovse-child small.ovse-child-meta { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.ovse-child small.ovse-child-wait { color: var(--warning-text, var(--warning, #f5a524)); } .ovse-child small.ovse-child-answer { color: var(--ovse-fg); }

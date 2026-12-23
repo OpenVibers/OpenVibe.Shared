@@ -270,7 +270,28 @@
     const WAITING = { approval: 'It asks before it goes on', takeover: 'It needs you to take over a step', payment: 'It needs a payment to go on', message: '' };
     const isLive = (r) => !!r && ['planning', 'running'].includes(r.status);
     const isEnd = (r) => !!r && ['done', 'failed', 'stopped'].includes(r.status);
-    const needsYou = (r) => !!r && r.status === 'waiting' && !!r.waiting && r.waiting.for && r.waiting.for !== 'message';
+    // agents.step@1 1.4.0 (plan 126, Q9): a child step's CHILD in words; ov-run.js reads it the same way. Null when the
+    // step has none, or a status agents.run@1 does not have.
+    const CHILD = { planning: ['Starting', 'run'], running: ['Working', 'run'], waiting: ['Waiting for you', 'wait'], done: ['Done', 'ok'], failed: ['Did not finish', 'bad'], stopped: ['Stopped', 'off'] };
+    const CHILD_WAIT = { approval: 'Needs your approval', message: 'Waits for your answer', takeover: 'Needs you to take over a step', payment: 'Needs a payment to go on' };
+    const oneLine = (v, max) => (typeof v === 'string' && v.trim() ? v.split(/\s+/).join(' ').trim().slice(0, max) : '');
+    function childOf(s) {
+        const c = s && s.kind === 'child' && s.child && typeof s.child === 'object' ? s.child : null;
+        if (!c || !Object.prototype.hasOwnProperty.call(CHILD, c.status) || !oneLine(c.run_id, 160)) return null;
+        const ended = ['done', 'failed', 'stopped'].includes(c.status);
+        const w = c.status === 'waiting' && c.waiting && typeof c.waiting === 'object' ? c.waiting : null;
+        const wait = w ? [CHILD_WAIT[w.for] || 'Waits for you', oneLine(w.what, 200)].filter(Boolean).join(': ') + (w.for === 'approval' ? '. Open it to answer.' : '') : '';
+        const k = c.cost && typeof c.cost === 'object' ? c.cost : {};
+        const usd = Number(k.usd), steps = Number(k.steps), tokens = Number(k.tokens);
+        const money = Number.isFinite(usd) && usd > 0 ? (usd < 0.01 ? 'under 1¢' : `$${usd < 10 ? usd.toFixed(2) : usd.toFixed(0)}`) : '';
+        const meta = [c.agent && oneLine(c.agent.name, 60), Number.isInteger(steps) && steps > 0 ? `${steps} step${steps === 1 ? '' : 's'}` : '',
+            money || (Number.isInteger(tokens) && tokens > 0 ? `${tokens} tokens` : '')].filter(Boolean).join(' · ');
+        return { run_id: oneLine(c.run_id, 160), ref: oneLine(c.ref, 200), title: oneLine(c.title, 200), status: c.status, word: CHILD[c.status][0], tone: CHILD[c.status][1],
+            live: c.status === 'planning' || c.status === 'running', ended, doing: ended ? '' : oneLine(c.doing && c.doing.text, 200), wait, answer: oneLine(c.result_summary, 2000), meta };
+    }
+    // An ended child is final: a copy of the same step that does not end it the same way came late, and is dropped.
+    const lateChild = (held, next) => { const h = childOf(held); if (!h || !h.ended) return false; const c = childOf(next); return !c || (c.run_id === h.run_id && c.status !== h.status); };
+    const needsYou =(r) => !!r && r.status === 'waiting' && !!r.waiting && r.waiting.for && r.waiting.for !== 'message';
     // 4.295.0: an agent's task waiting for your answer (Actor's question). A chat is always your turn; that is not waiting.
     // 4.311.0 (the owner, 11-18: a group "stuck waiting for you even though it's not waiting"): a run whose turn is over
     // and waits for the next message is not asking anything; it is the person's turn, nothing more.
@@ -2311,10 +2332,18 @@
             }
             if (s.kind === 'approval') return approvalNode(s);
             if (s.kind === 'child') {
-                const b = el('button', `ovse-child${s.status === 'running' ? ' is-running' : ''}`); b.type = 'button';
-                const t = el('span'); t.append(el('b', '', s.title || 'A helper took part of the work'), el('small', '', s.text ? String(s.text).slice(0, 140) : (s.status === 'running' ? 'Working' : 'Open it to see what it did')));
+                // 1.4.0 CHILD: its state, what it does or waits for, its answer, who ran it, its steps and spend.
+                const c = childOf(s);
+                const b = el('button', `ovse-child${(c ? c.live : s.status === 'running') ? ' is-running' : ''}${c ? ` is-child-${c.status}` : ''}`); b.type = 'button';
+                const t = el('span');
+                if (c) {
+                    const head = el('span', 'ovse-child-h'); head.append(el('b', '', s.title || c.title || 'A helper took part of the work'), el('i', `ovse-child-st is-${c.tone}`, c.word));
+                    t.append(head);
+                    for (const [cls, v] of [['doing', c.doing], ['wait', c.wait], ['answer', c.answer], ['meta', c.meta]]) if (v) t.append(el('small', `ovse-child-${cls}`, v));
+                } else t.append(el('b', '', s.title || 'A helper took part of the work'), el('small', '', s.text ? String(s.text).slice(0, 140) : (s.status === 'running' ? 'Working' : 'Open it to see what it did')));
                 b.append(svg('child'), t, svg('open'));
-                if (s.child_run) b.addEventListener('click', () => { if (state.ref) state.stack.push(state.ref); open(s.child_run); });
+                const to = (c && c.ref) || s.child_run;
+                if (to) b.addEventListener('click', () => { if (state.ref) state.stack.push(state.ref); open(to); });
                 else b.disabled = true;
                 return b;
             }
@@ -3500,6 +3529,7 @@
                     if (gen !== state.gen) return 'end';
                     if (event === 'step' && d && d.step && Number.isInteger(d.step.seq)) {
                         const s = d.step;
+                        if (lateChild(state.steps.get(s.seq), s)) return null;
                         if (s.kind === 'message' && s.from === 'person') state.steps.delete(-1);
                         if (s.kind === 'message' && s.from !== 'person') state.live = '';
                         state.steps.set(s.seq, s); emit('session.step', { ref, step: s }); schedule();
