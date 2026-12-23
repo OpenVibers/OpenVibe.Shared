@@ -52,11 +52,13 @@
 
     /** True when the caret can go no further that way, so the arrow leaves the field instead of moving the caret. */
     function caretAtEdge(el, dir, multiline) {
+        // One line: up and down have nowhere to go, whatever is selected and whether or not the field reports its caret
+        // (an email field never does), so no single-line field keeps all four arrows.
+        if (!multiline && (dir === 'up' || dir === 'down')) return true;
         const c = caretOf(el);
         if (!c) return !String(el.value || el.textContent || '');   // a selection, or no caret API: keep it unless empty
         if (dir === 'left') return c.at === 0;
         if (dir === 'right') return c.at === c.len;
-        if (!multiline) return true;                                  // one line: up and down have nowhere to go
         return dir === 'up' ? c.text.lastIndexOf('\n', c.at - 1) === -1 : c.text.indexOf('\n', c.at) === -1;
     }
 
@@ -148,10 +150,25 @@
         return win.getComputedStyle(el).visibility !== 'hidden';
     }
 
-    // An open dialog keeps focus inside it, as Tab does.
+    // A <dialog> holds focus only when it is modal (showModal()); one opened with show() or the open attribute is part
+    // of the page, as it is for Tab. A browser without :modal treats every open dialog as modal.
+    function modal(d) {
+        if (String(d.tagName || '').toUpperCase() !== 'DIALOG') return true;
+        try { return d.matches(':modal'); } catch { return true; }
+    }
+
+    // An open modal dialog keeps focus inside it, as Tab does.
     function scopeOf(doc) {
-        const open = [...doc.querySelectorAll('dialog[open], [aria-modal="true"]')].filter((d) => d.getBoundingClientRect().width > 0);
+        const open = [...doc.querySelectorAll('dialog[open], [aria-modal="true"]')].filter((d) => d.getBoundingClientRect().width > 0 && modal(d));
         return open.length ? open[open.length - 1] : doc;
+    }
+
+    // Whether this tab has a page behind it. history.length counts pages ahead too, and a new tab starts at 2 in
+    // Chrome, so the Navigation API's answer wins where there is one.
+    function canGoBack(win) {
+        const nav = win.navigation;
+        if (nav && typeof nav.canGoBack === 'boolean') return nav.canGoBack;
+        return win.history.length > 1;
     }
 
     // The field Back let go of: its arrows move focus until focus moves on or Enter goes back into it.
@@ -167,7 +184,8 @@
         if (isBackKey(e)) {
             // Back in a field lets go of it (what was typed stays); Back again, or anywhere else, goes back a page.
             if (active && !released && isEditor(active)) { e.preventDefault(); released = active; return; }
-            if (win.history.length > 1) { e.preventDefault(); win.history.back(); }
+            // Nothing behind: the TV's own Back (leave the browser, its menu) runs as usual.
+            if (canGoBack(win)) { e.preventDefault(); win.history.back(); }
             return;
         }
         if (e.key === 'Enter') {

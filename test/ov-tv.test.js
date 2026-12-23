@@ -228,6 +228,52 @@ const key = (k, more = {}) => { const e = { key: k, defaultPrevented: false, pre
     assert.ok(!e.defaultPrevented);
 }
 
+{   // single-line-up-down: a one-line field never keeps up and down, even with text selected or no caret API (an email
+    // field reports no caret). It once kept all four arrows there, and the remote could only leave it with Back.
+    const ALL = ['left', 'right', 'up', 'down'];
+    const keeps = (el) => ALL.filter((d) => tv.keepsArrow(el, d));
+    const email = field('INPUT', { type: 'email', value: 'a@b.c', selectionStart: null, selectionEnd: null });
+    assert.deepStrictEqual(keeps(email), ['left', 'right'], 'an email field with text lets go of up and down');
+    const selected = field('INPUT', { type: 'text', value: 'hello', selectionStart: 0, selectionEnd: 5 });
+    assert.deepStrictEqual(keeps(selected), ['left', 'right'], 'a selection in one line lets go of up and down');
+    const area = field('TEXTAREA', { value: 'a\nb', selectionStart: 0, selectionEnd: 3 });
+    assert.ok(tv.keepsArrow(area, 'down'), 'a textarea with a selection still keeps its lines');
+}
+{   // non-modal-dialog: a <dialog> opened with show() is part of the page (Tab leaves it); only a modal one holds the
+    // remote. It once held every arrow in any open dialog, so a non-modal notice trapped the remote in it.
+    const { doc, add } = page();
+    const inside = add('inside', R(0, 500)), above = add('above', R(0, 100));
+    const box = { ...R(0, 480, 300, 80), width: 300, height: 80 };   // drawn: a closed one has no box
+    const dialog = (isModal) => ({ tagName: 'DIALOG', matches: (s) => s === ':modal' && isModal, getBoundingClientRect: () => box, querySelectorAll: () => [inside] });
+    let open = dialog(false);
+    doc.querySelectorAll = (sel) => (/dialog/.test(sel) ? [open] : [inside, above]);
+    doc.activeElement = inside;
+    let e = key('ArrowUp'); tv.onKey(e, doc);
+    assert.strictEqual(doc.activeElement, above, 'up leaves a non-modal dialog for the page');
+    open = dialog(true);
+    doc.activeElement = inside;
+    e = key('ArrowUp'); tv.onKey(e, doc);
+    assert.strictEqual(doc.activeElement, inside, 'a modal dialog keeps focus inside');
+    assert.ok(!e.defaultPrevented, 'nothing above inside it: the arrow does as usual');
+    open = { tagName: 'DIALOG', matches: () => { throw new SyntaxError(':modal'); }, getBoundingClientRect: () => box, querySelectorAll: () => [inside] };
+    e = key('ArrowUp'); tv.onKey(e, doc);
+    assert.strictEqual(doc.activeElement, inside, 'a browser without :modal keeps every open dialog modal');
+}
+{   // back-nothing-behind: a new tab reports history.length 2 in Chrome with nothing behind it (navigation.canGoBack
+    // false). Back there was swallowed (preventDefault, a back() that goes nowhere), so the TV's own Back did nothing.
+    const { doc } = page();
+    doc.defaultView.navigation = { canGoBack: false };
+    let e = key('GoBack'); tv.onKey(e, doc);
+    assert.ok(!e.defaultPrevented && doc.backs === 0, 'nothing behind: the TV handles its Back key');
+    doc.defaultView.navigation.canGoBack = true;
+    e = key('GoBack'); tv.onKey(e, doc);
+    assert.ok(e.defaultPrevented && doc.backs === 1, 'a page behind: back a page');
+    delete doc.defaultView.navigation;
+    doc.defaultView.history.length = 1;
+    e = key('GoBack'); tv.onKey(e, doc);
+    assert.ok(!e.defaultPrevented && doc.backs === 1, 'no Navigation API and one entry: the TV handles it');
+}
+
 // ── The files: served, scoped, theme tokens only ────────────────────────────────────────────────────────────────
 {
     const files = require('../files');
