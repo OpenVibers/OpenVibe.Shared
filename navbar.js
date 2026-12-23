@@ -918,6 +918,19 @@
             mo.observe(document.documentElement, { childList: true, subtree: true });
         } catch { /* the native scrollbars stay */ }
     }
+    // TV mode (plan 178): a site that says init({ tv: true }) lets a browser opt in with ?tv=1 (remembered there; ?tv=0
+    // ends it). Only then ov-tv.js loads: arrow-key focus for a remote and text read from across a room. Off by default.
+    function loadTv() {
+        try {
+            if (root.OVTv || document.getElementById('ov-tv-loader')) return;
+            const q = new URLSearchParams((root.location && root.location.search) || '').get('tv');
+            let on = q === '1';
+            try { if (q === '0') localStorage.removeItem('ov_tv'); else if (!on) on = localStorage.getItem('ov_tv') === '1'; } catch { /* storage off */ }
+            if (!on) return;
+            const sc = document.createElement('script'); sc.id = 'ov-tv-loader'; sc.src = siblingV('ov-tv.js'); sc.async = true;
+            document.head.appendChild(sc);
+        } catch { /* the page stays as it is */ }
+    }
     function loadReleaseWatch() {
         try {
             const rw = _config.releaseWatch;
@@ -3309,6 +3322,7 @@
             if (typeof document !== 'undefined') setTimeout(warmMenuLater, 3000);
             // ov-scroll.js (4.454.0) where a page asks for it ([data-ov-scroll]), now or once its markup arrives.
             if (typeof document !== 'undefined' && _config.scrollbars !== false) setTimeout(loadScrollbars, 600);
+            if (typeof document !== 'undefined' && _config.tv === true) loadTv();
             // A page that passes a user keeps control; otherwise the user comes from the shared SSO state, then a re-render.
             // auth: 'external' — the site signs people in itself (Live) and tells us with setUser().
             if (_config.auth === 'external') { if (_config.user) { recordHistory(); enableHandoff(); } }

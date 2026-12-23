@@ -634,6 +634,17 @@ can't load, those icons fall back to `<i class="fa-solid …">`. Two options cha
 - `OpenVibeNavbar.init({ iconsUrl })` points navbar.js at another URL.
 - Loading `nav-icons.js` *before* navbar.js puts every glyph in the first frame.
 
+**TV mode (plan 178, off by default).** With `OpenVibeNavbar.init({ tv: true })` a site lets a TV or kiosk browser
+opt in with `?tv=1`. The browser remembers it, and `?tv=0` ends it, also on an in-app move or Back. Only then does
+navbar.js load `ov-tv.js` (window `OVTv`) and its `ov-tv.css` from beside itself, so phones and desktops load nothing
+new.
+- **Remote:** the arrow keys move focus to the nearest control that way, and Enter presses it (it also ticks a
+  checkbox). The remote's Back button (`GoBack`, webOS 461, Tizen 10009) closes an open dialog, sheet or menu as Escape
+  would, else goes back a page.
+- **Fields:** a field keeps only the arrows it uses, and Back first lets go of it. An open dialog keeps focus inside.
+- **Look:** text 25 % larger (50 % at 1600 px and wider) on top of the person's text size, and a thick focus ring in
+  the theme's accent. Every rule is scoped to `:root.ov-tv`.
+
 **The notification bell in realtime (1.22.0, off by default).** `OpenVibeNavbar.init({ notificationsRealtime: true })`, or `OpenVibeNotifications.init({ realtime: true })` where a site mounts the bell itself, makes the bell hear the person's new notifications as they happen. It uses Network's `network.notification.created` over OpenVibe.Events' realtime stream (ADR-005 amendment 2).
 - **Loading.** notification-ui.js then loads `notification-live.js` from its own directory, so serve it beside notification-ui.js (it is in `files.js`).
 - **Each (re)connect.** It asks Network for a two-minute ticket (`POST https://openvibe.network/api/v1/realtime/ticket`) with the page's Bearer token, or with the session cookie on openvibe.network itself. It then opens the ticket's stream URL (now `https://openvibe.events/realtime/stream?topics=network.notification.*&ticket=…`) without credentials, resuming with `last_event_id`.
