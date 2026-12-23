@@ -139,19 +139,28 @@
         const io = typeof IntersectionObserver === 'function'
             ? new IntersectionObserver((es) => es.forEach((e) => { visible = e.isIntersecting; sync(); }), { threshold: 0.4 }) : null;
         const mo = typeof MutationObserver === 'function' ? new MutationObserver(sync) : null;
+        // The tab and Motion are listened to only while the scene is near the view (200 px): a document listener or an
+        // observer on <html> would hold a scene the page removed while it was away, and nothing would tell it to let go.
+        // Off chosen while it is away still clears the chosen step before the scene comes back into view.
+        let heard = false;
+        const hear = (on) => {
+            if (on === heard) return;
+            heard = on;
+            if (on) { document.addEventListener('visibilitychange', sync); if (mo) mo.observe(html, { attributes: true, attributeFilter: ['data-ov-motion'] }); }
+            else { document.removeEventListener('visibilitychange', sync); if (mo) mo.disconnect(); }
+        };
+        const near = io ? new IntersectionObserver((es) => es.forEach((e) => { hear(e.isIntersecting); sync(); }), { rootMargin: '200px 0px' }) : null;
         const EVENTS = ['pointerdown', 'keydown', 'focusin', 'wheel', 'touchstart'];
         function stop() {
             if (gone) return;
             gone = true; clearTimeout(timer); mark(null); cur.remove();
             if (io) io.disconnect();
-            if (mo) mo.disconnect();
-            document.removeEventListener('visibilitychange', sync);
+            if (near) near.disconnect();
+            hear(false);
             EVENTS.forEach((ev) => scene.removeEventListener(ev, stop, true));
         }
         EVENTS.forEach((ev) => scene.addEventListener(ev, stop, { capture: true, passive: true }));
-        document.addEventListener('visibilitychange', sync);
-        if (mo) mo.observe(html, { attributes: true, attributeFilter: ['data-ov-motion'] });
-        if (io) io.observe(scene); else { visible = true; sync(); }
+        if (io) { io.observe(scene); near.observe(scene); } else { hear(true); visible = true; sync(); }
     }
 
     function enhance(scope) {

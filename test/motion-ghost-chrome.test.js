@@ -106,6 +106,34 @@ const server = http.createServer((req, res) => {
         await eventually(async () => assert.strictEqual(await below.evaluate('!__scene.querySelector(".ov-ghost") && !__scene.querySelector("[data-ov-ghost-on]")'), true, 'a removed scene: the cursor goes with it'));
         assert.deepStrictEqual((await docListeners()).filter((t) => t === 'visibilitychange'), [], 'a removed scene: no visibilitychange listener stays on the document');
 
+        // Away from the view: Off chosen there still clears the chosen step by the time the scene is back; and a scene the
+        // page removes while it is away (nothing scrolls, nothing fires) is not held by the document or <html>.
+        const away = await h.openPage(browser, context, { width: 390 });
+        await away.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+        await away.goto(`${base}/below`, { maxMs: 5000 });
+        await away.evaluate('document.querySelector("[data-ov-ghost]").scrollIntoView({ block: "center" }); 1');
+        await eventually(async () => assert.strictEqual(await away.evaluate(chosen), 'First', 'away: it plays in view first'));
+        await away.evaluate('window.scrollTo(0, 0); 1');
+        await eventually(async () => assert.strictEqual(await away.evaluate('!!document.querySelector(".ov-ghost.is-on")'), false, 'away: scrolled far off, the cursor is not shown'));
+        await away.evaluate("document.documentElement.setAttribute('data-ov-motion', 'off'); 1");
+        await away.evaluate('document.querySelector("[data-ov-ghost]").scrollIntoView({ block: "center" }); 1');
+        await eventually(async () => assert.strictEqual(await away.evaluate(`${chosen} === "" && !document.querySelector(".ov-ghost.is-on")`), true, 'Off chosen while away: back in view, nothing chosen, no cursor'));
+        await away.evaluate("document.documentElement.removeAttribute('data-ov-motion'); window.scrollTo(0, 0); 1");
+        await eventually(async () => assert.strictEqual(await away.evaluate('!!document.querySelector(".ov-ghost.is-on")'), false, 'away again: the cursor is not shown'));
+        // Far off (more than 200 px past the view) and two frames on, so every observer has had its say before it goes.
+        await eventually(async () => assert.strictEqual(await away.evaluate('document.querySelector("[data-ov-ghost]").getBoundingClientRect().top > innerHeight + 400'), true, 'away: far below the view'));
+        await away.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))))');
+        await away.evaluate('window.__gone = new WeakRef(document.querySelector("[data-ov-ghost]")); __gone.deref().remove(); 1');
+        const awayListeners = async () => {
+            const { result } = await away.send('Runtime.evaluate', { expression: 'document' });
+            return (await away.send('DOMDebugger.getEventListeners', { objectId: result.objectId })).listeners.map((l) => l.type);
+        };
+        await eventually(async () => assert.deepStrictEqual((await awayListeners()).filter((t) => t === 'visibilitychange'), [], 'a scene removed while away: no visibilitychange listener on the document'));
+        await eventually(async () => {
+            await away.send('HeapProfiler.collectGarbage');
+            assert.strictEqual(await away.evaluate('!__gone.deref()'), true, 'a scene removed while away: nothing holds it, it is collected');
+        });
+
         // Calm (the device asks for less motion, no Motion choice on the page): the demo plays once, slower, and rests.
         const calm = await h.openPage(browser, context, { width: 390 });
         await calm.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
@@ -135,7 +163,7 @@ const server = http.createServer((req, res) => {
         await still.goto(`${base}/still`, { maxMs: 5000 });
         await wait(1500);
         await eventually(async () => assert.strictEqual(await still.evaluate('!document.querySelector(".ov-ghost") && document.querySelectorAll("[data-ov-ghost-on]").length === 0'), true, 'motion off: no cursor at all'));
-        const errors = p.state.errors.concat(below.state.errors, calm.state.errors, still.state.errors).filter((e) => !/Failed to load resource/.test(e.text));
+        const errors = p.state.errors.concat(below.state.errors, away.state.errors, calm.state.errors, still.state.errors).filter((e) => !/Failed to load resource/.test(e.text));
         assert.deepStrictEqual(errors, [], JSON.stringify(errors));
         console.log('motion-ghost-chrome: all checks passed');
     } finally {
