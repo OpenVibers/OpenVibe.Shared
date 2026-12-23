@@ -67,10 +67,35 @@ function resolveSerialParallel(env = process.env) {
     return Number.isInteger(slots) && slots >= 1 ? Math.min(8, slots) : 1;
 }
 
-function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
+// A test runs in its own process group, so everything it started ends with it. Killing the test alone left its children
+// holding the output pipes, and the runner waited for them forever: Network's suite stood 70 minutes behind a file whose
+// limit was 5 (2026-12-22). A group of its own misses the terminal's Ctrl-C, so the runner passes that on.
+const GROUPS = process.platform !== 'win32';
+const LEFT_BEHIND_MS = 3000;   // how long a finished test's children may keep its output open
+const running = new Set();
+let passingOn = false;
+
+function killTree(child) {
+    if (GROUPS && child.pid) { try { process.kill(-child.pid, 'SIGKILL'); return; } catch { /* the group is gone */ } }
+    child.kill('SIGKILL');
+}
+
+function passSignalsOn() {
+    if (passingOn) return;
+    passingOn = true;
+    process.on('exit', () => { for (const c of running) killTree(c); });
+    for (const [name, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.once(name, () => process.exit(code));
+}
+
+function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs, leftBehindMs = LEFT_BEHIND_MS }) {
     return new Promise((resolve) => {
         const started = Date.now();
-        const child = spawn(process.execPath, [...nodeArgs, path.join(dir, file)], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+        passSignalsOn();
+        const child = spawn(process.execPath, [...nodeArgs, path.join(dir, file)], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: GROUPS });
+        running.add(child);
+        let left = null;
+        // What still holds the pipes after this is no longer in the group: stop listening, so 'close' comes.
+        const letGo = () => { killTree(child); left = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 500); };
         let output = '';
         // Each stream decodes its own bytes: a character split across two chunks stays whole (12-21: Inventory #483's
         // failure output turned "é" into two U+FFFD when a chunk ended inside it).
@@ -78,9 +103,15 @@ function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
         child.stderr.setEncoding('utf8');
         child.stdout.on('data', (c) => { output += c; });
         child.stderr.on('data', (c) => { output += c; });
-        const timer = setTimeout(() => { output += `\n[run] timed out after ${timeoutMs}ms`; child.kill('SIGKILL'); }, timeoutMs);
+        const timer = setTimeout(() => { output += `\n[run] timed out after ${timeoutMs}ms`; letGo(); }, timeoutMs);
+        child.on('exit', () => {
+            clearTimeout(timer);
+            if (!left) left = setTimeout(() => { output += '\n[run] stopped what this test left running'; letGo(); }, leftBehindMs);
+        });
         child.on('close', (code, signal) => {
             clearTimeout(timer);
+            clearTimeout(left);
+            running.delete(child);
             const ok = code === 0;
             const skips = ok ? skipsIn(output) : [];
             resolve({ file, ok, state: !ok ? 'fail' : skips.length ? 'skip' : 'pass', skips, code: code ?? signal, ms: Date.now() - started, output });

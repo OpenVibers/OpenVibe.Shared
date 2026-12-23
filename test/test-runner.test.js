@@ -183,6 +183,26 @@ const end = Date.now() + 3000;
     assert.strictEqual(await scaled('3'), 0, 'times three');
     assert.strictEqual(await scaled('nonsense'), 1, 'not a number: as set');
     assert.strictEqual(await scaled('0.1'), 1, 'never shorter than set');
+    // A test's children end with it. One that holds the output pipe used to keep the runner waiting after the test was
+    // killed (or had simply finished), for as long as the child lived.
+    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const gone = async (pid) => { const end = Date.now() + 3000; while (alive(pid) && Date.now() < end) await new Promise((ok) => setTimeout(ok, 25)); return !alive(pid); };
+    const childOf = "const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' }); console.log('child', c.pid);";
+    write('t-hangs-with-child.test.js', `${childOf}\nsetInterval(() => {}, 1000);\n`);
+    write('t-leaves-child.test.js', `${childOf}\nc.unref(); setTimeout(() => process.exit(0), 50);\n`);
+    const childPid = (out) => Number(/child (\d+)/.exec(out)[1]);
+    let began = Date.now();
+    r = await run({ dir, argv: ['t-hangs-with-child'], timeoutMs: 600, log: quiet });
+    assert.strictEqual(r.failed, 1, 'a test over its limit fails');
+    assert.ok(Date.now() - began < 8000, `and the run goes on (${Date.now() - began} ms)`);
+    assert.match(r.results[0].output, /timed out after 600ms/);
+    if (process.platform !== 'win32') assert.ok(await gone(childPid(r.results[0].output)), 'its child ended with it');
+    began = Date.now();
+    r = await run({ dir, argv: ['t-leaves-child'], timeoutMs: 20000, log: quiet });
+    assert.strictEqual(r.failed, 0, 'a finished test keeps its result');
+    assert.ok(Date.now() - began < 12000, `and does not wait for the child (${Date.now() - began} ms)`);
+    assert.match(r.results[0].output, /stopped what this test left running/);
+    if (process.platform !== 'win32') assert.ok(await gone(childPid(r.results[0].output)), 'which is stopped');
     // A character split across two writes (and so two chunks), on stdout and stderr, passing and failing: kept whole.
     const split = (stream, fail) => `const b = Buffer.from('é ✓ 🎉\\n'); const s = process.${stream};
 s.write(b.subarray(0, 1)); setTimeout(() => { s.write(b.subarray(1, 5)); setTimeout(() => { s.write(b.subarray(5));${fail ? ' process.exitCode = 1;' : ''} }, 30); }, 30);\n`;
