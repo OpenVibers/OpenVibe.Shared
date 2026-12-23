@@ -1943,7 +1943,7 @@
      * (a video, a picture, a post) stays a card; a busy room, people joining, a badge, a calendar entry, a wiki edit
      * and a stream that is over read better as a line.
      */
-    function actRow(c, { tile, title, what, icon, mark, text, site = true }) {
+    function actRow(c, { tile, title, what, icon, mark, text, site = true, siteC = null }) {
         const a = h('a', `ovfd-act ovfd-k-${String(c.kind || '').replace(/[^a-z]/g, '')}`); a.href = safe(c.url);
         const body = h('span', 'ovfd-act-txt');
         body.append(h('b', '', String(title || c.title || '').slice(0, 200)));
@@ -1954,7 +1954,7 @@
         // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting), and the
         // time apart from them (the owner: "put time separate from the streamed text").
         const words = h('span', 'ovfd-act-mt');
-        joinMeta(words, [what, site ? brandOf(c) : '']);
+        joinMeta(words, [what, site ? brandOf(siteC || c) : '']);
         meta.append(words);
         const time = cardTime(c, 'ovfd-act-when');
         if (time) meta.append(time);
@@ -1973,7 +1973,8 @@
         if (kind === 'member') {
             const n = (/^(\d[\d,]*)\s/.exec(title) || [])[1];
             const tile = h('span', 'ovfd-tile ovfd-tile-num'); tile.append(h('b', '', n ? `+${n}` : '+'), glyph('people'));
-            return actRow(c, { tile, what: 'New on OpenVibe', icon: 'people', text: c.text, site: false });
+            const memberC = { ...c, site: 'report', site_name: 'Report', url: 'https://openvibe.report/' };
+            return actRow(c, { tile, what: 'New on OpenVibe', icon: 'people', text: c.text, siteC: memberC });
         }
         if (kind === 'chat') {
             const m = /^#(\S{1,64}):\s*(\d+) messages this hour$/.exec(title);
@@ -3240,9 +3241,18 @@
                 } finally { clearTimeout(t); }
             } catch { /* the loaded cards remain searchable */ }
             if (current !== searchSeq) return;
-            if (!found) found = loaded.filter((x) => matches(x, query));
+            // 12-22 (the recheck of #936): a search that failed or timed out says so and offers Retry. "0 results" read as
+            // "there is nothing"; the loaded cards that match still show, named as what they are.
+            const failed = !found;
+            if (failed) found = loaded.filter((x) => matches(x, query));
             if (scope.scoped) found = found.filter((x) => inScope(scope, x));   // a search never widens a site's own feed
-            resultHead.replaceChildren(h('span', '', resultCount(found.length)), clear);
+            const status = h('span', '', failed ? `Search did not load.${found.length ? ` ${found.length} from the loaded feed.` : ''}` : resultCount(found.length));
+            status.setAttribute('role', 'status');
+            if (failed) {
+                const again = h('button', 'ovk-btn ovk-btn--quiet', 'Retry'); again.type = 'button';
+                again.addEventListener('click', () => search(query));
+                resultHead.replaceChildren(status, again, clear);
+            } else resultHead.replaceChildren(status, clear);
             list.textContent = '';
             found.forEach((x) => add(x, feedCard(x, o))); decorate();
             if (typeof o.mountIcons === 'function') o.mountIcons(list);
