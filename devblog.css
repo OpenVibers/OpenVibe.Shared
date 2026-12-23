@@ -59,6 +59,16 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 55%)}
 .ovdb-sec-panel h3{font:900 20px/1.2 var(--ovdb-face);text-transform:uppercase;letter-spacing:.02em;color:#fff}
 .ovdb-sec-panel code{background:rgb(255 255 255 / .08);padding:1px 5px;border-radius:4px}
 .ovdb-sec-panel details{background:rgb(255 255 255 / .04);padding:10px 14px;border-radius:6px}
+/* A light theme (plan 133, UI note #2628): the parts take the theme's floor, card and ink; the hue stays in the tag and a faint tint. */
+html[data-theme-mode=light] .ovdb-sec{--ovdb-ink:var(--text-primary);--ovdb-dim:var(--text-secondary);background:var(--bg-secondary);border-top-color:var(--border)}
+html[data-theme-mode=light] .ovdb-sec>.ovdb-sec-bg{filter:none;background:radial-gradient(60% 70% at 50% 30%,hsl(var(--ovdb-h) 70% 50% / .12),transparent 70%),var(--bg-secondary)}
+html[data-theme-mode=light] .has-bg>.ovdb-sec-bg{filter:blur(14px);background:linear-gradient(color-mix(in srgb,var(--bg-secondary) 62%,transparent),color-mix(in srgb,var(--bg-secondary) 88%,transparent)),var(--ovdb-bg) center/cover}
+html[data-theme-mode=light] .ovdb-sec-panel{background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border);box-shadow:var(--shadow-lg)}
+html[data-theme-mode=light] .ovdb-sec-panel a{color:var(--accent-strong,var(--accent-dark))}
+html[data-theme-mode=light] .ovdb-sec-panel :is(h3,blockquote){color:var(--text-primary)}
+html[data-theme-mode=light] .ovdb-sec-panel :is(img,video,th,td){border-color:var(--border)}
+html[data-theme-mode=light] .ovdb-sec-panel :is(code,details,blockquote){background:var(--bg-tertiary)}
+html[data-theme-mode=light] .ovdb-sec-panel blockquote strong:only-child{color:var(--text-primary)}
 /* Motion: the art arrives once; Calm shortens, Off stops. */
 @keyframes ovdb-in{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
 .ovdb-hero-art,.ovdb-head-art{animation:ovdb-in .7s cubic-bezier(.2,.8,.2,1) both}
