@@ -156,12 +156,15 @@
         const step = h('div', 'ovda-meta ovda-step');
         const meta = h('div', 'ovda-meta');
         meta.tabIndex = -1;
+        // A control that failed says so in words on the panel: a button's title never shows on a phone.
+        const note = h('div', 'ovda-meta ovda-note');
+        note.setAttribute('role', 'status');
         const wipeStatus = h('div', 'ovda-meta ovda-wipe-status');
         wipeStatus.setAttribute('role', 'status');
         wipeStatus.tabIndex = -1;
         const acts = h('div', 'ovda-acts');
         const head = h('div', 'ovda-head');
-        head.append(line, meta, wipeStatus, step, acts);
+        head.append(line, meta, note, wipeStatus, step, acts);
         const body = h('div');
         body.append(stage, head);
         container.append(body);
@@ -209,6 +212,8 @@
             const a = attempt();
             const notice = messageOf(a);
             if (wipeStatus.textContent !== notice) wipeStatus.textContent = notice;
+            const failure = has ? [...errors.values()].at(-1) || '' : '';
+            if (note.textContent !== failure) note.textContent = failure;
             container.classList.toggle('on', has || !!notice);
             // Hand off before removal; the browser may choose another button if a focused action disappears.
             if (focusedAction === 'wipe' && (!canWipe() || focus.dataset.stream !== streamId(agent))) {
@@ -450,9 +455,10 @@
         async function control(what, btn, body = {}) {
             if (!agent || agent.state === 'ended' || !btn || btn.disabled
                     || btn.dataset.stream !== streamId(agent) || pending.has(what)) return;
-            const run = generation, priorReset = controlApplied;
+            const run = generation, priorReset = controlApplied, label = btn.textContent.trim() || what;
             pending.add(what);
             errors.delete(what);
+            note.textContent = [...errors.values()].at(-1) || '';
             btn.setAttribute('aria-disabled', 'true');
             try {
                 const doc = await api(`/api/v1/me/agent-view/${what}`, { method: 'POST', json: true, body });
@@ -475,7 +481,7 @@
                 // Let the next status read settle it rather than borrowing another snapshot.
                 needsRead = true;
             } catch (e) {
-                if (!gone && run === generation) errors.set(what, e?.message || 'That did not work. Try again.');
+                if (!gone && run === generation) errors.set(what, `${label} did not work: ${e?.message || 'try again.'}`);
             } finally {
                 if (!gone && run === generation) {
                     pending.delete(what);

@@ -77,6 +77,7 @@ function mounted(direct, start = answer(result(active())), token = 'inert-fixtur
     panel.append(box);
     const button = (id) => box.querySelector(`button[data-act="${id}"]`);
     const view = () => box.querySelector('.ovda-meta').textContent;
+    const note = () => box.querySelector('.ovda-note');
     const calls = [], timers = new Map(), root = {};
     let read = start, now = 0, nextId = 0;
     const options = {
@@ -103,7 +104,7 @@ function mounted(direct, start = answer(result(active())), token = 'inert-fixtur
     });
     const mount = root.OpenVibeDockAgent.mount(box, options);
     return {
-        document, outside, panel, button, view, calls,
+        document, outside, panel, button, view, note, calls,
         failNext: (e) => { read = { then(resolve, reject) { reject(e); } }; },
         setNext: (document, status) => { read = answer(document, status); },
         async read(document, status) { this.setNext(document, status); await mount.refresh(); await settle(); },
@@ -245,10 +246,15 @@ async function retry(direct) {
     await settle();
     pause.reply({detail:'Please retry'}, 502);
     await settle();
-    assert.equal(f.button('pause').title, 'Please retry', 'late refusal is visible on the current ordinary button');
+    assert.equal(f.button('pause').title, 'Pause did not work: Please retry', 'late refusal is named on the current ordinary button');
+    // A phone never shows a title: the failure is words on the panel, announced, naming the control pressed.
+    assert.ok(f.note(), 'a failed control has a visible line on the panel');
+    assert.equal(f.note().getAttribute('role'), 'status');
+    assert.equal(f.note().textContent, 'Pause did not work: Please retry');
     assert.equal(f.button('pause').textContent, 'Pause');
     assert.equal(f.button('mute').textContent, 'Unmute');
     await f.click('pause');
+    assert.equal(f.note().textContent, '', 'pressing again clears the old failure');
     f.calls.at(-1).reply(result(active('fixture-unexpected', {paused:true})));
     await settle();
     assert.equal(f.button('pause').dataset.stream, 'fixture-A', 'a mismatched action reply cannot install another view');
@@ -256,6 +262,12 @@ async function retry(direct) {
     f.setNext(result(active('fixture-A', {paused:true, voice_muted:true})));
     await f.advance(20000);
     assert.equal(f.button('pause').textContent, 'Resume');
+    await f.click('mute');
+    f.calls.at(-1).reply({detail:'OpenVibe.Live did not answer. Try again in a moment.'}, 502);
+    await settle();
+    assert.equal(f.note().textContent, 'Unmute did not work: OpenVibe.Live did not answer. Try again in a moment.');
+    await f.read(result(active('fixture-B')));
+    assert.equal(f.note().textContent, '', 'another stream does not carry the old failure');
     f.destroy();
 }
 
