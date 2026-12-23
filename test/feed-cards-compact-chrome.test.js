@@ -30,6 +30,7 @@ const items = [
     { id: 'r1', kind: 'report', url: 'https://openvibe.report/a', title: 'Bots today: 288k requests, 41% of all requests', at: at(40), site: 'report', site_name: 'Report', actor: null, counts: { people: 288000 } },
     { id: 'r2', kind: 'report', url: 'https://openvibe.report/b', title: 'Most at once today: 31 people online together', at: at(41), site: 'report', site_name: 'Report', actor: null, counts: { people: 31 } },
     { id: 'r3', kind: 'report', url: 'https://openvibe.report/c', title: 'Page views, 30 days: 572k · 59 sites open', at: at(42), site: 'report', site_name: 'Report', actor: null, trend: { direction: 'up', pct: 42 } },
+    { id: 'm1', kind: 'member', url: 'https://openvibe.network/stats', title: '3 people joined today', text: '520 people on OpenVibe so far', at: at(45), site: 'network', site_name: 'Network', actor: null, counts: {} },
     { id: 'd1', kind: 'deal', url: 'https://openvibe.deals/x', title: '166 new deals this hour', at: at(50), site: 'deals', site_name: 'Deals', actor: null,
         group: { count: 166, items: [
             { id: 'd-a', url: 'https://openvibe.deals/a', title: 'New Era Chiefs 3067 Pullover Hoodie', price: { amount: 49, currency: 'USD' }, was: 80 },
@@ -67,6 +68,7 @@ const server = http.createServer((req, res) => {
             tiles[1].dispatchEvent(new PointerEvent('pointerleave'));
             const back = card.href;
             const pulse = document.querySelector('.ovfd-pulse');
+            const member = document.querySelector('.ovfd-k-member > .ovfd-act');
             const grid = getComputedStyle(pulse.querySelector('.ovfd-pulse-grid')).gridTemplateColumns.split(' ').length;
             const cell = pulse.querySelector('.ovfd-pulse-c');
             const n = cell.querySelector('.ovfd-pulse-n').getBoundingClientRect(), hd = cell.querySelector('.ovfd-pulse-h').getBoundingClientRect();
@@ -79,6 +81,8 @@ const server = http.createServer((req, res) => {
                 before, pointed, back,
                 grid, numberRight: n.left > hd.right - 4, headIcons: pulse.querySelectorAll('.ovfd-who small .ov-icon, .ovfd-who small svg').length,
                 dealCols: getComputedStyle(deals).gridTemplateColumns.split(' ').length, dealWrap: dn.whiteSpace, dealLines: dn.webkitLineClamp,
+                pulseHref: pulse.getAttribute('href'),
+                memberText: member ? member.querySelector('.ovfd-act-mt').textContent : '', memberHref: member ? member.getAttribute('href') : '',
             };
         })()`);
         assert.strictEqual(got.tiles, 2, 'both videos are pictures');
@@ -94,6 +98,20 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(got.dealCols, 1, 'the deals are one column in a narrow card');
         assert.strictEqual(got.dealWrap, 'normal', 'a deal name wraps');
         assert.strictEqual(String(got.dealLines), '2', 'up to two lines, not cut on one');
+        assert.strictEqual(got.pulseHref, 'https://openvibe.report/a', 'the pulse links to the top report');
+        assert.ok(got.memberText.includes('Report'), `the text-only member row names Report: ${got.memberText}`);
+        assert.strictEqual(got.memberHref, 'https://openvibe.network/stats', 'the member row keeps its own destination');
+        await p.evaluate(`(() => {
+            const d = document.createElement('div'); d.id = 'fallback-feed'; d.style.width = '280px'; document.body.appendChild(d);
+            window.fetch = () => Promise.resolve({ ok: true, json: async () => ({ items: [
+                { id: 'fallback-r1', kind: 'report', url: 'javascript:alert(1)', title: 'Bots today: 5 requests', at: new Date().toISOString(), site: 'report', site_name: 'Report', actor: null, counts: { people: 5 } },
+                { id: 'fallback-r2', kind: 'report', url: 'not a url', title: 'Most at once today: 2 people', at: new Date().toISOString(), site: 'report', site_name: 'Report', actor: null, counts: { people: 2 } },
+            ], next_cursor: null }) });
+            OpenVibeHome.feed(d, { frameBase: '/api/v1', glimpse: 8, siteLines: false });
+            return 1;
+        })()`);
+        assert.ok(await wait("!!document.querySelector('#fallback-feed .ovfd-pulse')"), 'the fallback pulse comes');
+        assert.strictEqual(await p.evaluate("document.querySelector('#fallback-feed .ovfd-pulse').getAttribute('href')"), 'https://openvibe.report', 'an unsafe pulse url falls back to OpenVibe.Report');
         console.log('feed-cards-compact-chrome: a run of videos as pictures, the numbers as rows, deals one column, in 280 px');
     } finally {
         await browser.close();

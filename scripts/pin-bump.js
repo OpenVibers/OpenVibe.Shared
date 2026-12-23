@@ -95,7 +95,7 @@ const pinUrl = (library, tag) => `https://codeload.github.com/${ORG}/${LIBS[libr
 // Both forms are found, and each pin keeps its own form when it moves (11-12: Git sat on Shared 4.206.0 because only
 // codeload pins were seen).
 const forgeUrl = (library, tag) => `https://git.openvibe.codes/api/v1/repos/${ORG.toLowerCase()}/${LIBS[library].toLowerCase()}/archive/${tag}.tar.gz`;
-const PIN_RE = (library) => new RegExp(`(?:https://codeload\\.github\\.com/${ORG}/${LIBS[library].replace('.', '\\.')}/tar\\.gz/refs/tags/|https://git\\.openvibe\\.codes/api/v1/repos/${ORG.toLowerCase()}/${LIBS[library].toLowerCase().replace('.', '\\.')}/archive/)(v\\d+\\.\\d+\\.\\d+)(?:\\.tar\\.gz)?`, 'g');
+const PIN_RE = (library) => new RegExp(`(?:https://codeload\\.github\\.com/${ORG}/${LIBS[library].replace('.', '\\.')}/tar\\.gz/(?:refs/tags/)?|https://git\\.openvibe\\.codes/api/v1/repos/${ORG.toLowerCase()}/${LIBS[library].toLowerCase().replace('.', '\\.')}/archive/)(v\\d+\\.\\d+\\.\\d+|[0-9a-f]{40})(?:\\.tar\\.gz)?`, 'g');
 const movePin = (library, tag, forge = false) => (m) => (forge || m.startsWith('https://git.openvibe.codes/') ? forgeUrl(library, tag) : pinUrl(library, tag));
 /** Wait (up to `ms`) until our forge serves `library` at `tag`: it mirrors GitHub on a poll. */
 function waitForForge(library, tag, ms = 15 * 60_000) {
@@ -117,7 +117,8 @@ function stalePins(dir, library, tag) {
     for (const f of [...new Set(files)]) {
         const text = fs.readFileSync(path.join(dir, f), 'utf8');
         const found = [...text.matchAll(PIN_RE(library))].map((m) => m[1]);
-        const below = found.filter((v) => cmp(parse(v), target) < 0);
+        // A bare commit pin (archive/<sha>.tar.gz or tar.gz/<sha>) is stale whenever the library has a tag.
+        const below = found.filter((v) => /^[0-9a-f]{40}$/.test(v) || cmp(parse(v), target) < 0);
         if (below.length) out.push({ file: f, from: [...new Set(below)] });
     }
     return out;
@@ -531,8 +532,9 @@ function main() {
                 rebuilt.changed.forEach((f) => changed.add(f));
                 if (rebuilt.skipped) console.error(`pin-bump: ${repo}: rebuilding from ${library} skipped (${rebuilt.skipped})`);
             }
+            const fromText = from.map((v) => /^[0-9a-f]{40}$/.test(v) ? `commit ${v}` : v).join(', ');
             const title = stale.length
-                ? `${library} ${tag} (was ${from.join(', ')})`
+                ? `${library} ${tag} (was ${fromText})`
                 : `CI: pin the OpenVibe.Shared security workflow at ${sharedSha.slice(0, 12)}`;
             if (!opts.apply) {
                 const budget = stale.length && findBudgetFile(dir) ? ` (measures ${findBudgetFile(dir).file} on apply)` : '';
@@ -545,7 +547,7 @@ function main() {
             run('git', ['-C', dir, ...AUTHOR, 'commit', '-q', '-m', `${title}\n\nOpened by scripts/pin-bump.js in OpenVibers/OpenVibe.Shared after the ${tag} release.`]);
             run('git', ['-C', dir, 'push', '-q', 'origin', target]);
             const body = [
-                ...(stale.length ? [`Moves every \`${library}\` pin in this repository to ${tag} (from ${from.join(', ')}), refreshes the lockfile and the`, 'version lines in STATUS.json / README.md.'] : []),
+                ...(stale.length ? [`Moves every \`${library}\` pin in this repository to ${tag} (from ${fromText}), refreshes the lockfile and the`, 'version lines in STATUS.json / README.md.'] : []),
                 ...(staleSecurity.length ? [`Moves the OpenVibe.Shared security workflow pin to ${sharedSha}, the newest Shared main commit that changed \`.github/workflows\`.`] : []),
                 ...(budgets && budgets.raised.length ? [`Size budgets raised to this bump's measurement: ${budgets.raised.map((r) => `\`${r.name}\` ${r.old} → ${r.next} (measured ${r.measured})`).join(', ')}.`] : []),
                 ...(budgets && budgets.verify ? [`Budgets raised but the budget test still fails (${budgets.verify}); the round driver fixes the rest.`] : []),
