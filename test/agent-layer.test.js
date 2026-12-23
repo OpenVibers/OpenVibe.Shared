@@ -14,8 +14,14 @@ assert.deepEqual(manifest.policy.auth, descriptor.policy.auth);
 assert.equal(agent.agentManifest(descriptor, { name: 'Override' }).name, 'Override');
 assert.deepEqual(JSON.parse(JSON.stringify(agent.agentManifest())), { network: 'OpenVibe', policy: { robots: 'https://openvibe.network/bot.json' } });
 const html = shell.page({ title: 'Guide & examples', canonical: 'https://example.com/guide', body: '<main><h1>Guide</h1>' + kit.section({ title: 'Steps', body: '<p>Read <a href="/docs">the docs</a>.</p><img src="/photo.png" alt="A real photo"><img src="/blank.png"><ol start="3"><li>First<ul><li>Nested</li></ul></li><li>Second</li></ol><table><tr><th>Name</th><th>Value</th></tr><tr><td>A | B</td><td>1</td></tr></table><h3>Details</h3><script>secretCode()</script><div hidden>hiddenText</div>' }) + '</main>' });
+const padHtml = (path, n) => shell.page({ title: 'Pad', canonical: `https://example.com${path}`, body: `<main><p>${'x'.repeat(n)}</p></main>` });
 const app = express();
-agent.mount(app, { descriptor, render: path => path === '/guide' || path === '/' ? { html, updated: '2026-10-29' } : path === '/error' ? Promise.reject(new Error('render failed')) : null });
+agent.mount(app, { descriptor, render: path => {
+    const pad = /^\/pad(\d+)$/.exec(path);
+    if (pad) return { html: padHtml(path, Number(pad[1])), updated: '2026-10-29' };
+    return path === '/guide' || path === '/' ? { html, updated: '2026-10-29' } : path === '/error' ? Promise.reject(new Error('render failed')) : null;
+} });
+app.get('/auto', (req, res) => res.send(padHtml('/auto', 5)));
 app.use((err, req, res, next) => res.status(500).send(err.message));
 (async () => {
     const server = app.listen(0, '127.0.0.1');
@@ -42,6 +48,9 @@ app.use((err, req, res, next) => res.status(500).send(err.message));
             const text = await res.text();
             assert.match(text, /^---\ntitle: "Guide & examples"\ncanonical:/);
             assert.match(text, /updated: "2026-10-29"/);
+            assert.match(text, /\nsignal: search=yes, ai-input=yes, ai-train=yes\ntokens: \d+\n---\n/, 'frontmatter carries the content signal and the token estimate (Markdown v2)');
+            assert.equal(res.headers.get('content-signal'), 'search=yes, ai-input=yes, ai-train=yes');
+            assert.equal(res.headers.get('x-markdown-tokens'), /^---[\s\S]*?\ntokens: (\d+)\n---\n/.exec(text)[1], 'frontmatter tokens and the X-Markdown-Tokens header agree');
             assert.match(text, /# Guide & examples/);
             assert.ok(text.indexOf('# Guide\n') < text.indexOf('## Steps'));
             assert.ok(text.indexOf('## Steps') < text.indexOf('### Details'));
@@ -80,6 +89,32 @@ app.use((err, req, res, next) => res.status(500).send(err.message));
             assert.ok(!/Maticus12/.test(t) && !/Share|Scroll back|Scroll on/.test(t), 'no run-together text, no menu or arrow buttons');
             assert.match(t, /- \[services you can call\]\(\/docs\/api\): 26\n- capabilities: 106/);
             assert.match(agent.markdownTwin({ html: '<main><p>H<sub>2</sub>O and x<sup>2</sup></p></main>', title: 't', canonical: '/' }), /H2O and x2/, 'sub and sup stay inside the word');
+        }
+        // Markdown v2 tokens: the frontmatter count and X-Markdown-Tokens measure one body — the blank
+        // separator line after the frontmatter belongs to neither (at rest lengths divisible by 4 the
+        // separator used to tip the header one token over the frontmatter).
+        {
+            const remainders = new Set();
+            let zeroPath = null;
+            for (let n = 0; n < 64 && remainders.size < 4; n++) {
+                const res = await fetch(base + `/pad${n}.md`);
+                const text = await res.text();
+                const rest = text.replace(/^---\n[\s\S]*?\n---\n\n/, '');
+                remainders.add(rest.length % 4);
+                if (rest.length % 4 === 0) zeroPath = `/pad${n}.md`;
+                const fm = /^---[\s\S]*?\ntokens: (\d+)\n---\n/.exec(text)[1];
+                assert.equal(fm, String(Math.ceil(rest.length / 4)), `pad${n}: frontmatter counts the body`);
+                assert.equal(res.headers.get('x-markdown-tokens'), fm, `pad${n} (rest %4=${rest.length % 4}): header agrees with frontmatter`);
+            }
+            assert.deepEqual([...remainders].sort(), [0, 1, 2, 3], 'all four length remainders covered');
+            const get = await fetch(base + zeroPath);
+            const fm0 = /^---[\s\S]*?\ntokens: (\d+)\n---\n/.exec(await get.text())[1];
+            assert.equal((await fetch(base + zeroPath, { method: 'HEAD' })).headers.get('x-markdown-tokens'), fm0, 'HEAD carries the same count');
+            const notMod = await fetch(base + zeroPath, { headers: { 'if-none-match': get.headers.get('etag') } });
+            assert.equal(notMod.status, 304);
+            assert.equal(notMod.headers.get('x-markdown-tokens'), fm0, '304 carries the same count');
+            const auto = await fetch(base + '/auto.md');
+            assert.equal(auto.headers.get('x-markdown-tokens'), /^---[\s\S]*?\ntokens: (\d+)\n---\n/.exec(await auto.text())[1], 'automatic twin: header agrees with frontmatter');
         }
         console.log('agent-layer: manifest, real Frame/Kit twins, discovery, methods, errors and llms checks passed');
     } finally { await new Promise(resolve => server.close(resolve)); }
