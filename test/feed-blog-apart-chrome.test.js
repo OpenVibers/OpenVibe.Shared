@@ -96,6 +96,10 @@ const server = http.createServer((req, res) => {
                 ledeLines: lede ? Math.round(lede.getBoundingClientRect().height / lh) : 0,
                 art: blogs.map((c) => !!c.querySelector(':scope > a.ovfd-card .ovfd-media .ovfd-art')),
                 hrefs,
+                // The cover against the post a person sees (Ask 52's edge rule) and against the words beside it.
+                fit: (() => { const m = a && a.querySelector(':scope > .ovfd-media'); const t = a && a.querySelector('.ovfd-title'); if (!m || !t) return null;
+                    const pr = first.getBoundingClientRect(), mr = m.getBoundingClientRect(), tr = t.getBoundingClientRect();
+                    return { l: Math.round(mr.left - pr.left), w: Math.round(mr.width), pw: Math.round(pr.width), gap: Math.round(tr.left - mr.right), side: tr.top < mr.bottom }; })(),
                 sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
             };
         })()`);
@@ -110,16 +114,24 @@ const server = http.createServer((req, res) => {
         const order = [...items].sort((x, y) => Date.parse(y.at) - Date.parse(x.at)).map((x) => x.url);
         assert.deepStrictEqual(wide.hrefs, order, 'every item, in time order, none dropped');
         assert.ok(wide.sw <= wide.cw, `no sideways scroll at 1280 (${wide.sw} > ${wide.cw})`);
+        // Main's rule (Ask 52): a card's picture reaches its card's edge. Where the blog card is wide its cover sits beside its
+        // words, so it reaches the card's left edge and keeps its gap to the words; it never runs under them.
+        assert.ok(wide.fit && wide.fit.side, `the cover is beside the words where the card is wide (${JSON.stringify(wide.fit)})`);
+        assert.ok(Math.abs(wide.fit.l) <= 1, `the cover starts at the card's left edge (${wide.fit.l} px in)`);
+        assert.ok(wide.fit.gap >= 14, `and keeps its gap to the words (${wide.fit.gap} px)`);
 
         // The page narrows to a phone after it was drawn: the blog card goes back to the one column.
         await p.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
         await new Promise((ok) => setTimeout(ok, 400));
         const narrowed = await json(p, `(() => { const list = document.querySelector('.ovfd-list'); const b = document.querySelector('.ovfd-blog');
+            const m = b.querySelector(':scope > a.ovfd-card > .ovfd-media'); const br = b.getBoundingClientRect(), mr = m.getBoundingClientRect();
             return { cols: getComputedStyle(list).gridTemplateColumns.split(' ').length, w: Math.round(b.getBoundingClientRect().width), lw: Math.round(list.getBoundingClientRect().width),
+                ml: Math.round(mr.left - br.left), mw: Math.round(mr.width),
                 sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; })()`);
         assert.strictEqual(narrowed.cols, 1, `one column on a phone (${narrowed.cols})`);
         assert.ok(narrowed.w <= narrowed.lw, `the blog card is the column, not wider (${narrowed.w} > ${narrowed.lw})`);
         assert.ok(narrowed.sw <= narrowed.cw, `no sideways scroll after narrowing (${narrowed.sw} > ${narrowed.cw})`);
+        assert.ok(Math.abs(narrowed.ml) <= 1 && Math.abs(narrowed.mw - narrowed.w) <= 1, `on one column the cover is the card's whole width, edge to edge (${narrowed.ml} px in, ${narrowed.mw} of ${narrowed.w} px)`);
         await p.close();
 
         // 2. A phone, the run below the fold: its rows wait until they come into view, then come in.
