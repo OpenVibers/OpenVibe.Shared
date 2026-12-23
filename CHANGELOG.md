@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.496.0 — 2026-12-23
+
+- Shared: prefer stable subject in home and Dock profile links (ID-02 slice) (#989)
+
 ## 4.495.0 — 2026-12-23
 
 - Run views: draw a sub-agent's own steps in the task session and the run thread (#1046)
