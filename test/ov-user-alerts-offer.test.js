@@ -135,6 +135,49 @@ async function press(mounted, label) {
         assert.strictEqual(await pending, null, 'a closed card is never given an offer');
         globalThis.OpenVibeNotifications = N;
     }
+    // Two requests at once: Mute pressed, then Follow before Mute answers (a slow Network). Mute's late re-read redraws the
+    // card; the unanswered offer stays (also when the redraw lands before the push status answers), an Unfollow takes it
+    // away, and an offer closed with Not now never comes back on a redraw.
+    for (const statusFirst of [true, false]) {
+        let following = false, muted = false, releaseMute, releaseStatus;
+        const N = globalThis.OpenVibeNotifications;
+        const gate = statusFirst ? null : new Promise((r) => { releaseStatus = r; });
+        globalThis.OpenVibeNotifications = { pushStatus: () => gate || Promise.resolve(status), enablePush: N.enablePush };
+        const two = (following2, muted2) => {
+            const c = card(following2);
+            c.actions[1] = muted2 ? { id: 'unmute', label: 'Unmute', method: 'DELETE', path: '/api/v1/me/mutes/' + subject } : c.actions[1];
+            return c;
+        };
+        const fetchImpl = async (url, options) => {
+            const m = options && options.method;
+            if (m === 'PUT' && /mutes/.test(url)) { await new Promise((r) => { releaseMute = r; }); muted = true; return { ok: true }; }
+            if (m === 'PUT' && /follows/.test(url)) { following = true; return { ok: true }; }
+            if (m === 'DELETE' && /follows/.test(url)) { following = false; return { ok: true }; }
+            return { ok: true, json: async () => two(following, muted) };
+        };
+        const mounted = OVUser.card(host, { username: 'Example', fetchImpl, token: () => 'tok_viewer' });
+        await mounted.ready;
+        const btn = (label) => [...host.querySelectorAll('.ovu-more button')].find((x) => x.textContent === label);
+        click(btn('Mute')); await tick();
+        click(btn('Follow')); await tick(); await mounted.ready;
+        if (statusFirst) assert.ok(await mounted.offer, 'the Follow offers alerts');
+        const pending = mounted.offer;
+        releaseMute(); await tick(); await mounted.ready;
+        if (!statusFirst) { releaseStatus(status); await pending; await tick(); }
+        assert.ok(btn('Unmute') && btn('Unfollow'), 'both actions went through');
+        assert.strictEqual(host.querySelectorAll('.ovu-offer').length, 1, `an unanswered offer survives a late redraw (${statusFirst ? 'status first' : 'redraw first'})`);
+        click(btn('Unfollow')); await tick(); await mounted.ready;
+        assert.strictEqual(host.querySelector('.ovu-offer'), null, 'an Unfollow takes the offer away');
+        click(btn('Follow')); await tick(); await mounted.ready; await mounted.offer; await tick();
+        const box = host.querySelector('.ovu-offer');
+        assert.ok(box, 'a new Follow offers again');
+        click(box.querySelector('button'));
+        click(btn('Unmute')); await tick(); await mounted.ready;
+        assert.strictEqual(host.querySelector('.ovu-offer'), null, 'Not now is not undone by a redraw');
+        store.delete(KEY);
+        mounted.destroy();
+        globalThis.OpenVibeNotifications = N;
+    }
     const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'ov-user.css'), 'utf8');
     assert.ok(/\.ovu-offer-acts button \{[^}]*min-height: 44px/.test(css), 'the offer\'s buttons are 44 px touch targets');
     console.log('ok - ov-user alerts offer after a Follow');

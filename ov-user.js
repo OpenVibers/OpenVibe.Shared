@@ -171,16 +171,16 @@
     // push is supported, not already on and not blocked, and never within 30 days of "Not now". The browser's prompt opens
     // only from the button; the bar's notification layer (OpenVibeNotifications) subscribes, the same path as the bell's
     // switch. No layer on the page, no offer.
-    const ALERTS_DECLINED_KEY = 'ov_live_alerts_declined_at', ALERTS_QUIET_MS = 30 * 24 * 3600 * 1000;
-    async function offerAlerts(section, name, current) {
+    // An offer the person closed (Not now, Close) never comes back on a re-render; one still unanswered does.
+    const ALERTS_DECLINED_KEY = 'ov_live_alerts_declined_at', ALERTS_QUIET_MS = 30 * 24 * 3600 * 1000, offersClosed = new WeakSet();
+    async function offerAlerts(doc, name, alive) {
         const N = root.OpenVibeNotifications;
         if (!N || typeof N.pushStatus !== 'function' || typeof N.enablePush !== 'function') return null;
         try { if (Date.now() - (Number(root.localStorage.getItem(ALERTS_DECLINED_KEY)) || 0) < ALERTS_QUIET_MS) return null; } catch { /* no storage: offer it */ }
         let st;
         try { st = await N.pushStatus(); } catch { return null; }
         if (!st || !st.supported || st.subscribed || st.permission === 'denied') return null;
-        if (!current() || section.querySelector('.ovu-offer')) return null;
-        const doc = section.ownerDocument;
+        if (!alive()) return null;
         const box = element(doc, 'div', undefined, 'ovu-offer'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Alerts on this device');
         const text = element(doc, 'p', `Turn on alerts on this device? You'll get one when ${name} goes live, even with this site closed.`);
         const acts = element(doc, 'div', undefined, 'ovu-offer-acts');
@@ -189,7 +189,7 @@
         acts.append(later, on); box.append(text, acts);
         later.addEventListener('click', () => {
             try { root.localStorage.setItem(ALERTS_DECLINED_KEY, String(Date.now())); } catch { /* nothing to remember it in */ }
-            box.remove();
+            offersClosed.add(box); box.remove();
         });
         on.addEventListener('click', async () => {
             on.disabled = true; later.disabled = true;
@@ -202,7 +202,6 @@
                 on.remove(); later.disabled = false; later.textContent = 'Close';
             }
         });
-        section.appendChild(box);
         return box;
     }
     function link(doc, label, url) {
@@ -308,7 +307,7 @@
         let generation = 0, controller, disposed = false;
         let expected = options.subject_id ?? host.getAttribute?.('data-ov-subject');
         if (expected != null && (typeof expected !== 'string' || !SUBJECT_RE.test(expected))) throw new TypeError('invalid Network subject');
-        let version = 0, offerNext = false;
+        let version = 0, offerNext = false, offerBox = null, followed = false;
         const profile = () => expected ? NETWORK + '/u/' + expected : NETWORK + '/@' + username.toLowerCase();
         const api = {
             ready: null,
@@ -316,6 +315,7 @@
             refresh() {
                 if (disposed) return Promise.resolve(null);
                 const ticket = ++generation;
+                followed = false;
                 controller?.abort();
                 const request = controller = new AbortController();
                 const timer = setTimeout(() => request.abort(), 8000);
@@ -365,7 +365,20 @@
                         version = person.identity_version || 0;
                         if (person.display_name !== undefined) person = { ...person, display_name: ovAccountLabel(person) };
                         render(section, person);
-                        if (offerNext) { offerNext = false; api.offer = offerAlerts(section, ovAccountLabel(person), () => !disposed && ticket === generation); }
+                        // An action answered after the Follow (Mute pressed first, on a slow Network) re-renders the card: an
+                        // unanswered offer stays while the card still shows the person followed, and goes with an Unfollow.
+                        followed = !(Array.isArray(person.actions) && person.actions.some((x) => x && x.id === 'follow'));
+                        if (offerNext) {
+                            offerNext = false; offerBox = null;
+                            const asked = api.offer = offerAlerts(doc, ovAccountLabel(person), () => !disposed).then((box) => {
+                                if (!box || asked !== api.offer) return null;
+                                offerBox = box;
+                                if (!followed || disposed) return null;
+                                section.appendChild(box);
+                                return box;
+                            });
+                        } else if (offerBox && followed && !offersClosed.has(offerBox)) section.appendChild(offerBox);
+                        else offerBox = null;
                         return person;
                     }).catch(() => {
                         if (!disposed && ticket === generation) {
