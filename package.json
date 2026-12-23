@@ -225,6 +225,7 @@
     "./ov-ai-choice.js": "./ov-ai-choice.js",
     "./ov-wallet": "./ov-wallet.js",
     "./ov-tv": "./ov-tv.js",
+    "./ov-find": "./ov-find.js",
     "./sw": "./sw.js",
     "./live-value": "./live-value.js",
     "./live-value.js": "./live-value.js"
