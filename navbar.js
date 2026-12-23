@@ -97,11 +97,26 @@
         return link;
     }
 
+    const serverNavbar = () => {
+        const first = document.getElementById('navbar-mount')?.firstElementChild;
+        return first?.hasAttribute('data-ov-server-nav') ? first : null;
+    };
+
     // 12-16 (the Stage editor's strict style-src): the bar's look is navbar.css beside this script, never an injected <style>.
     function injectStyles() {
         if (document.getElementById('openvibe-navbar-styles')) return;
         const l = document.createElement('link'); l.id = 'openvibe-navbar-styles'; l.rel = 'stylesheet'; l.href = siblingV('navbar.css');
+        l.addEventListener('load', () => { if (serverNavbar()) render(); }, { once: true });
         document.head.appendChild(l);
+    }
+
+    // Keep the fallback until the replacement can be styled, including pages without a preload.
+    function serverNavWhileLoading() {
+        const serverNav = serverNavbar();
+        if (!serverNav) return null;
+        const styles = document.getElementById('openvibe-navbar-styles');
+        return !styles?.sheet || styles.disabled || styles.sheet.disabled
+            || (styles.media && !root.matchMedia(styles.media).matches) ? serverNav : null;
     }
 
     // ── Icons ────────────────────────────────────────────────
@@ -216,7 +231,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'link-names.js': '3116b08c8f48', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'edc0bdd156ac', 'ov-glyphs.js': '808f3557a60b', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': '434796b9dbd3', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'd4a5a8b64060', 'ov-forms.css': 'e45384fcf761', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': 'eeb48fa90e8d', 'dock.js': '284cedb3390a', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'ef0c95cf4bab', 'notification-ui.js': 'e3eb004c1bba', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'fe4914dca903', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '7a931651b660', 'sso-client.js': 'f574ac3331a5', 'overlay.js': 'a4584667bfd5', 'ov-home.js': 'a9d2fd4692c3', 'nav-slots.js': '007df880306d', 'ov-wallet.js': 'c4e05efd422b', 'ov-wallet.css': 'aac1873dde30', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': 'b8fc1d21761b', 'ov-tip.js': '380d44a3b2c2', 'ov-arrange.js': '7b3a936b21fa', 'soft.js': 'c312b72b35ff', 'ov-run.js': '8a996c88674a', 'ov-composer.js': 'a7781ca88fca', 'ov-timeline.js': 'a32eb43483f2', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'eaecfb820366', 'ov-session.js': '163278a7aeca', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': '868e3f3d85a9' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'link-names.js': '3116b08c8f48', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'edc0bdd156ac', 'ov-glyphs.js': '808f3557a60b', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': '434796b9dbd3', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'd4a5a8b64060', 'ov-forms.css': 'e45384fcf761', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9668b7cee5d8', 'dock.js': 'd978a0cd8834', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'dc20e59b181f', 'notification-ui.js': 'e3eb004c1bba', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'd044d425a8dd', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '7a931651b660', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '5e1639882435', 'ov-home.js': '0ea64f784a8e', 'nav-slots.js': '007df880306d', 'ov-wallet.js': '61987e3c0bda', 'ov-wallet.css': '6fde16ab0478', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '975e08e959d4', 'ov-tip.js': '380d44a3b2c2', 'ov-arrange.js': 'f895b68d2c97', 'soft.js': 'c312b72b35ff', 'ov-run.js': '8a996c88674a', 'ov-composer.js': '48bcf7025f7b', 'ov-timeline.js': 'a32eb43483f2', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'c91f0a0f99c8', 'ov-session.js': '163278a7aeca', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'dafd2a6628ed' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -2528,7 +2543,7 @@
         }
         _config.chips = chips;
     }
-    async function openWallet() {
+    async function openWallet(opts) {   // opts.note: why it opened (shown at the top, read with the wallet's name)
         if (!_config.user || _config.user.is_anon) return;
         if (!root.OpenVibeWallet) {
             if (!_walletScript) _walletScript = new Promise((resolve, reject) => {
@@ -2539,6 +2554,7 @@
             try { await _walletScript; } catch { if (_walletScript === null) root.location.assign('https://openvibe.network/wallet'); return; }
         }
         return root.OpenVibeWallet.open({ getToken: () => _config.token || null, cookieSession: !_config.token, frameBase: _config.frameBase || 'https://openvibe.network/api/frame',
+            note: opts && typeof opts.note === 'string' ? opts.note : '',
             onWallet: (data) => { if (!_config.user) return; _walletFor = walletKey(_config.user); _walletData = data; _walletAt = Date.now(); if (_navEl) render(); } });
     }
     function loadWalletChips() {
@@ -2613,6 +2629,8 @@
 
     let _navSig = '';
     function render() {
+        const waiting = serverNavWhileLoading();
+        if (waiting) return waiting;
         syncViewer();
         syncWalletChips();
         // A site may put state classes on the bar (Live's transparent hero mode). A re-render must not lose them.
@@ -2833,6 +2851,9 @@
 
         // Insert into page — use navbar-mount placeholder if available, otherwise prepend to body
         const mount = document.getElementById('navbar-mount');
+        const serverNav = serverNavbar();
+        const previousFocus = document.activeElement;
+        const focusedLink = previousFocus && serverNav?.contains(previousFocus) ? previousFocus.href : null;
         if (mount) {
             // Replace the crawlable server nav atomically; never leave duplicate landmarks.
             if (mount.replaceChildren) mount.replaceChildren(nav);
@@ -2852,6 +2873,10 @@
         loadWalletChips();
         loadUnread();
         renderAppBar();
+        if (focusedLink) {
+            const matching = [...nav.querySelectorAll('a[href]')].find(link => link.href === focusedLink && link.getClientRects().length);
+            (matching || nav.querySelector('#openvibe-burger') || nav.querySelector('a[href]'))?.focus({ preventScroll: true });
+        }
         return nav;
     }
 
@@ -2921,7 +2946,9 @@
                 ask: (text) => { loadDock(() => { root.OpenVibeDock.mount(dockOpts()); root.OpenVibeDock.ask({ text }); }); },
                 me: _accountEl ? { add: _config.accounts === false ? '' : addAccountHref(), out: () => { const b = _accountEl.querySelector('#openvibe-logout-btn'); if (b) b.click(); }, own: _own } : null,
                 onClose: () => { if (fromEl) fromEl.setAttribute('aria-expanded', 'false'); if (_accountEl && _navEl && _accountEl.parentNode !== _navEl) _navEl.appendChild(_accountEl); const b = _navEl && _navEl.querySelector('#openvibe-search-btn'); if (b) b.setAttribute('aria-expanded', 'false'); const g = _navEl && _navEl.querySelector('#openvibe-burger'); if (g) g.setAttribute('aria-expanded', 'false'); } });
-            const b = fromEl || (_navEl && _navEl.querySelector('#openvibe-search-btn')); if (b) b.setAttribute('aria-expanded', 'true');
+            // Opened with no button pressed (#ov-menu=feed, a script): the menu button on screen says it is open, not the
+            // hidden one (on a computer #openvibe-search-btn has no box; a screen reader heard the burger still closed).
+            const b = fromEl || orb; if (b) b.setAttribute('aria-expanded', 'true');
         };
         if (root.OpenVibeSearch) return go();
         if (_searchLoading) return;

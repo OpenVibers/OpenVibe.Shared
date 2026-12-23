@@ -144,7 +144,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '2c29cbdd785b', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'd44105ab9336', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': 'b79b3feb2784', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': '0736b7bb0355', 'dock-agent.js': 'ee91a81166e7', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '5559062fcb6a', 'dock.css': '7df3cc10c4d5' };
+    const DOCK_REV = { 'ov-chat-cards.js': '2c29cbdd785b', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'e34c86779833', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '7406b2140772', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': 'b9c4f7453144', 'dock-agent.js': 'b63cd2cdbfab', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '5559062fcb6a', 'dock.css': '7df3cc10c4d5' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -174,7 +174,6 @@
         if (id === 'agents') id = 'agent';
         if (inline && tab !== id) disposePanel();
         tab = TABS.some(([t]) => t === id) ? id : 'vibe';
-        if (tab !== 'chats') clearTimeout(chats.timer);
         if (tab !== 'vibe' && vibe.api) vibe.api.pause();
         bodyEl.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab; });
         if (remember && state().tab !== tab) save({ tab });
@@ -184,10 +183,10 @@
     const panelActive = (id) => tab === id && !!inline;
     function disposePanel() {
         panelEpoch++;
-        clearTimeout(chats.timer); clearTimeout(chats.unreadT);
+        leaveChat(); clearTimeout(chats.unreadT);
         if (vibe.api) { vibe.api.pause(); vibe.api = null; }
         for (const k of Object.keys(mounts)) { if (mounts[k] && mounts[k].destroy) mounts[k].destroy(); delete mounts[k]; }
-        chats.panel = null; chats.open = null; vibe.panel = null;
+        chats.panel = null; vibe.panel = null;
         if (bodyEl) bodyEl.querySelectorAll('[data-panel]').forEach((p) => { p.replaceChildren(); p.hidden = true; });
     }
 
@@ -204,7 +203,7 @@
             vibe.api = root.OpenVibeDockVibe.mount(panel, { chatCall, active: () => panelActive('vibe'), state, save, wantList: () => { const v = vibeOnList; vibeOnList = false; return v; }, styles: () => document.getElementById('ovdk-styles'), icons: { vibe: G.vibe, send: G.send, clock: G.clock, bell: G.bell }, refresh: () => read() });
             return;
         }
-        if (id === 'chats') { chats.panel = panel; mounts.chats = mounts.chats || { refresh: null }; if (chats.draft) return chatList(); if (chatAppOk()) return chatApp(panel); return state().chat && chats.open !== state().chat ? openChat(state().chat, false) : chats.open ? openChat(chats.open, false) : chatList(); }
+        if (id === 'chats') { chats.panel = panel; mounts.chats = mounts.chats || { refresh: null }; if (chats.draft) return chatList(); if (chatAppOk()) { leaveChat(); return chatApp(panel); } const thread = state().chat || chats.view?.id; return thread ? openChat(thread, false) : chatList(); }
         // The Agent panel reads the step.
         if (mounts[id]) { if (mounts[id].refresh) mounts[id].refresh(); if (mounts[id + 'Timeline']) mounts[id + 'Timeline'].refresh(); return; }
         mounts[id] = { refresh: null };
@@ -254,7 +253,7 @@
             if (on && epoch === panelEpoch && !mounts[id + 'Actor'] && panel.isConnected && panelActive(id)) mounts[id + 'Actor'] = root.OpenVibeDockActor.mount(panel.querySelector('.ovdk-actor'), { token: o.token, base: directBase(o.actorBase), frameBase: frameBase(), networkBase: o.apiBase || 'https://openvibe.network', active: () => panelActive('agent') });
         });
         load('dock-agent.js', () => !!(root.OpenVibeDockAgent && root.OpenVibeDockAgent.mount)).then((on) => {
-            if (on && epoch === panelEpoch && !mounts[id + 'View'] && panel.isConnected && panelActive(id)) mounts[id + 'View'] = root.OpenVibeDockAgent.mount(panel.querySelector('.ovdk-agent'), { token: o.token, base: directBase(o.agentBase), frameBase: frameBase(), active: () => panelActive('agent') });
+            if (on && epoch === panelEpoch && !mounts[id + 'View'] && panel.isConnected && panelActive(id)) mounts[id + 'View'] = root.OpenVibeDockAgent.mount(panel.querySelector('.ovdk-agent'), { token: o.token, base: directBase(o.agentBase), frameBase: frameBase(), meSubject: o.meSubject, active: () => panelActive('agent') });
         });
     }
     function failed(panel, id) {
@@ -333,7 +332,16 @@
             b.setAttribute('aria-label', `Global, ${text} new`);
         });
     }
-    const chats = { panel: null, list: null, open: null, msgs: [], last: 0, timer: 0, edits: null, unread: 0, unreadT: 0, busy: false, draft: null, vibeSummary: null, filter: '' };
+    const chats = { panel: null, list: null, view: null, unread: 0, unreadT: 0, draft: null, vibeSummary: null, filter: '' };
+    const chatActive = (view) => chats.view === view && panelActive('chats') && view.list.isConnected;
+    function leaveChat() {
+        const view = chats.view;
+        if (!view) return;
+        chats.view = null;
+        clearTimeout(view.timer);
+        if (view.edits) view.edits.stop();
+        if (view.cancelUploads) view.cancelUploads();
+    }
     const chatBase = () => String(o.chatBase || 'https://openvibe.chat').replace(/\/+$/, '');
     const me = () => String(o.me || '');
     const scopes = () => Array.isArray(o.scopes) ? o.scopes : null;
@@ -444,13 +452,14 @@
     const icon = (path) => { const s = h('span', 'ovdk-i'); s.innerHTML = svg(path); return s; };
     const toChat = (href) => { const a = h('a', 'ovdk-ib ovdk-away'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.title = 'Open in Chat'; a.setAttribute('aria-label', 'Open in Chat'); a.setAttribute('data-ov-tip', 'Open in Chat'); a.innerHTML = svg('<path d="M13.5 5.5h5v5M18.5 5.5l-7.5 7.5M17 13.5v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 17.5v-9A1.5 1.5 0 0 1 6.5 7h4"/>'); return a; };
     async function chatCall(path, init = {}, renewed = false) {
+        const { type: _type, active, ...rest } = init;
         const t = await tokenOf();
+        if (active && !active()) return null;
         const headers = { accept: 'application/json', ...(init.body ? { 'content-type': init.type || 'application/json' } : {}), ...(t ? { authorization: `Bearer ${t}` } : {}) };
-        const { type: _type, ...rest } = init;
         return fetch(chatBase() + path, { ...rest, headers, credentials: 'omit' }).then(async (r) => {
             // 4.260.0: a refused token is renewed once and asked again (the owner, 11-15: "All my chat messages
             // disappeared": the token ran out during a Network deploy and the tab said "Sign in to Chat").
-            if (r.status === 401 && !renewed && t && typeof o.renew === 'function') {
+            if (r.status === 401 && !renewed && t && typeof o.renew === 'function' && (!active || active())) {
                 const fresh = await Promise.resolve(o.renew()).catch(() => null);
                 if (fresh && fresh !== t) return chatCall(path, init, true);
             }
@@ -508,9 +517,7 @@
     };
     const titleEl = (c) => titleInto(h('b', ''), c);
     async function chatList() {
-        clearTimeout(chats.timer);
-        if (chats.edits) { chats.edits.stop(); chats.edits = null; }
-        chats.open = null;
+        leaveChat();
         const panel = chats.panel; if (!panel) return;
         if (!chats.list) { panel.innerHTML = '<div class="ovdk-wait"><span></span></div>'; }
         const sharing = chats.draft && canWriteChat() ? load('dock-share.js', () => !!(root.OpenVibeDockShare && root.OpenVibeDockShare.bar)) : null;
@@ -528,9 +535,9 @@
             chats.people = people && Array.isArray(people.mutual) ? { friends: people.mutual, requests: people.requests || [], asked: people.asked || [], network: true } : people && Array.isArray(people.friends) ? people : null;
             chats.list = dm.conversations || [];
             chats.vibeSummary = ai && ai.count ? { kind: 'vibe', count: ai.count, latest: ai.conversations && ai.conversations[0], last_message_at: ai.conversations && ai.conversations[0] && ai.conversations[0].last_message_at } : null;
-        } catch (e) { if (panel !== chats.panel || !panelActive('chats')) return; panel.textContent = ''; panel.append(h('div', 'ovdk-none', e.status === 401 ? 'Sign in to Chat to see your conversations.' : 'Your chats did not load. Check your connection, then open them again.')); return; }   // chatFoot went in 4.200.0; its call here threw after the words (11-28)
+        } catch (e) { if (panel !== chats.panel || !panelActive('chats') || chats.view) return; panel.textContent = ''; panel.append(h('div', 'ovdk-none', e.status === 401 ? 'Sign in to Chat to see your conversations.' : 'Your chats did not load. Check your connection, then open them again.')); return; }   // chatFoot went in 4.200.0; its call here threw after the words (11-28)
         if (sharing) await sharing;
-        if (panel !== chats.panel || !panelActive('chats') || chats.open) return;
+        if (panel !== chats.panel || !panelActive('chats') || chats.view) return;
         panel.textContent = '';
         if (chats.draft && canWriteChat() && root.OpenVibeDockShare) panel.append(root.OpenVibeDockShare.bar({ draft: chats.draft, h, chatCall, host: inline, cancel: () => { chats.draft = null; chatList(); }, open: (id) => { chats.list = null; return openChat(String(id), true); } }));
         // 4.263.0: no row of its own for "Open in Chat" (it held one icon over the segments); Messages ends with the way there.
@@ -1284,8 +1291,10 @@
         return mark;
     }
     /** An edit arrived (mine, saved here, or another of my devices'): the words in place, marked, the card again. */
-    function applyEdit(list, m) {
-        const old = chats.msgs.find((x) => Number(x.id) === Number(m && m.id));
+    function applyEdit(view, m) {
+        if (!chatActive(view)) return;
+        const { list } = view;
+        const old = view.msgs.find((x) => Number(x.id) === Number(m && m.id));
         const li = old && list.querySelector(`[data-id="${Number(m.id)}"]`);
         if (!li || !m.edited_at || (old.edited_at && old.edited_at >= m.edited_at)) return;
         Object.assign(old, { message: m.message, card: m.card, mentions: m.mentions, edited_at: m.edited_at });
@@ -1378,14 +1387,19 @@
         return li;
     }
     async function openChat(id, remember) {
-        clearTimeout(chats.timer);
-        if (chats.edits) { chats.edits.stop(); chats.edits = null; }
-        const panel = chats.panel; if (!panel) return;
-        chats.open = String(id); chats.msgs = []; chats.last = 0;
+        const panel = chats.panel; if (!panel || !panelActive('chats')) return;
+        leaveChat();
+        const list = h('ol', 'ovdk-msgs'); list.setAttribute('aria-live', 'polite');
+        const scroll = h('div', 'ovdk-scroll ovdk-thread'); scroll.append(list);
+        // Each opening gets its own cursor, messages and receipts, even when the same DM is reopened.
+        const view = { id: String(id), list, scroll, msgs: [], seen: new Set(), last: 0, initial: true, pending: new Set() };
+        chats.view = view;
+        const active = () => chatActive(view);
+        const request = (suffix, init) => chatCall(`/api/dm/conversations/${encodeURIComponent(view.id)}${suffix}`, { ...init, active });
         const draft = chats.draft && canWriteChat() ? chats.draft.text : '';
         chats.draft = null;
-        if (remember) save({ chat: chats.open });
-        const conv = (chats.list || []).find((c) => String(c.id) === chats.open);
+        if (remember) save({ chat: view.id });
+        const conv = (chats.list || []).find((c) => String(c.id) === view.id);
         panel.textContent = '';
         const head = h('div', 'ovdk-thread-h');
         // 4.260.0 (the owner, 11-15: "make the back button easier to see"): a pill with its word, in the accent.
@@ -1395,9 +1409,12 @@
         const title = titleInto(h('b', ''), conv);
         head.append(back, title, toChat('https://openvibe.chat/messages'));
         // Opened from the Dock's state on another page: the list is not here yet, so the title comes with it.
-        if (!conv) chatCall('/api/dm/conversations').then((b) => { chats.list = b.conversations || []; const c = chats.list.find((x) => String(x.id) === String(id)); if (c && chats.open === String(id)) titleInto(title, c); }).catch(() => { /* the title stays */ });
-        const list = h('ol', 'ovdk-msgs'); list.setAttribute('aria-live', 'polite');
-        const scroll = h('div', 'ovdk-scroll ovdk-thread'); scroll.append(list);
+        if (!conv) chatCall('/api/dm/conversations', { active }).then((b) => {
+            if (!active()) return;
+            chats.list = b.conversations || [];
+            const c = chats.list.find((x) => String(x.id) === view.id);
+            if (c) titleInto(title, c);
+        }).catch(() => { /* the title stays */ });
         const form = h('form', 'ovdk-send');
         const box = h('textarea'); box.rows = 1; box.maxLength = 4000; box.placeholder = 'Message'; box.setAttribute('aria-label', 'Message');
         const go = h('button', 'ovdk-go'); go.type = 'submit'; go.setAttribute('aria-label', 'Send'); go.append(icon(G.send));
@@ -1407,27 +1424,28 @@
         const attach = h('button', 'ovdk-attach'); attach.type = 'button'; attach.setAttribute('aria-label', 'Attach a picture, a video, a sound or a file'); attach.setAttribute('data-ov-tip', 'Attach'); attach.append(icon(G.clip));
         const picker = h('input'); picker.type = 'file'; picker.multiple = true; picker.hidden = true; picker.accept = 'image/*,video/*,audio/*,application/pdf,text/*';
         const pending = h('div', 'ovdk-pending'); pending.hidden = true;
-        const sent = [];   // { chip, id?, job }
-        const ready = () => sent.filter((x) => x.id).map((x) => x.id);
+        const sent = [];   // { chip, id?, job, ctl }
         const paintPending = () => { pending.hidden = !sent.length; };
+        view.cancelUploads = () => sent.forEach((item) => item.ctl?.abort());
         attach.addEventListener('click', () => picker.click());
         picker.addEventListener('change', async () => {
             const picked = [...(picker.files || [])].slice(0, Math.max(0, 4 - sent.length));
             picker.value = '';
-            if (!picked.length) return;
+            if (!active() || !picked.length) return;
             let C = root.OpenVibeComposer;
             if (!C || !C.uploadToMedia) C = await new Promise((ok) => { const sc = document.createElement('script'); sc.src = sibling('ov-composer.js'); sc.onload = () => ok(root.OpenVibeComposer || null); sc.onerror = () => ok(null); document.head.appendChild(sc); });
+            if (!active()) return;
             if (!C || !C.uploadToMedia) { err.textContent = 'Files cannot be attached right now. Try again in a moment.'; err.hidden = false; return; }
             for (const file of picked) {
                 const chip = h('span', 'ovdk-chip is-up'); const prog = h('i'); const x = h('button'); x.type = 'button'; x.setAttribute('aria-label', `Remove ${file.name}`); x.append(icon(G.close));
                 chip.append(h('span', '', file.name || 'file'), prog, x);
-                const item = { chip };
                 const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-                x.addEventListener('click', () => { if (ctl) ctl.abort(); sent.splice(sent.indexOf(item), 1); chip.remove(); paintPending(); });
+                const item = { chip, ctl };
+                x.addEventListener('click', () => { ctl?.abort(); sent.splice(sent.indexOf(item), 1); chip.remove(); paintPending(); });
                 sent.push(item); pending.append(chip); paintPending();
-                item.job = C.uploadToMedia(file, (p) => { prog.style.width = `${Math.round(p * 100)}%`; }, ctl && ctl.signal)
-                    .then((r) => { item.id = r.id; chip.classList.remove('is-up'); })
-                    .catch((e) => { if (e && e.cancelled) return; chip.classList.remove('is-up'); chip.classList.add('is-bad'); chip.title = (e && e.message) || 'It did not upload'; });
+                item.job = C.uploadToMedia(file, (p) => { if (active()) prog.style.width = `${Math.round(p * 100)}%`; }, ctl && ctl.signal)
+                    .then((r) => { if (active()) { item.id = r.id; chip.classList.remove('is-up'); } })
+                    .catch((e) => { if (!active() || (e && e.cancelled)) return; chip.classList.remove('is-up'); chip.classList.add('is-bad'); chip.title = (e && e.message) || 'It did not upload'; });
             }
         });
         form.append(attach, picker, box, go);
@@ -1436,7 +1454,7 @@
         const bar = h('div', 'ovdk-edit-bar'); bar.hidden = true;
         const stopX = h('button'); stopX.type = 'button'; stopX.setAttribute('aria-label', 'Stop editing'); stopX.setAttribute('data-ov-tip', 'Stop editing'); stopX.append(icon(G.close));
         bar.append(icon(G.pencil), h('span', '', 'Editing your message'), stopX);
-        let editing = null;
+        let editing = null, busy = false;
         const stopEditing = () => {
             if (!editing) return;
             if (editing.li) editing.li.classList.remove('is-editing');
@@ -1444,7 +1462,7 @@
             box.value = ''; box.dispatchEvent(new Event('input')); go.setAttribute('aria-label', 'Send');
         };
         const startEditing = (li) => {
-            const old = li && chats.msgs.find((m) => Number(m.id) === Number(li.dataset.id));
+            const old = li && view.msgs.find((m) => Number(m.id) === Number(li.dataset.id));
             if (!old) return;
             if (editing && editing.li) editing.li.classList.remove('is-editing');
             list.querySelectorAll('.is-acting').forEach((x) => x.classList.remove('is-acting'));
@@ -1475,72 +1493,115 @@
             });
             form.addEventListener('submit', async (e) => {
                 e.preventDefault();
-                const text = box.value.trim();
-                if (sent.length && !editing) await Promise.all(sent.map((x) => x.job).filter(Boolean)).catch(() => {});
-                const ids = editing ? [] : ready();
-                if ((!text && !ids.length) || chats.busy) return;
-                if (editing) {
-                    const ed = editing;
-                    if (text === ed.was.trim()) { stopEditing(); return; }
-                    chats.busy = true; go.disabled = true; err.hidden = true;
-                    try {
-                        const out = await chatCall(`/api/dm/conversations/${encodeURIComponent(chats.open)}/messages/${encodeURIComponent(ed.id)}`, { method: 'PATCH', body: JSON.stringify({ message: text }) });
-                        if (out && out.message) applyEdit(list, out.message);
-                        if (editing === ed) stopEditing();
-                    } catch (x) {
-                        err.textContent = x.status === 429 ? 'Slow down a little, then save it again.' : x.status === 403 ? 'That message can no longer be edited.' : 'The edit did not save. Try again.';
-                        err.hidden = false;
-                    } finally { chats.busy = false; go.disabled = false; box.focus(); }
-                    return;
-                }
-                chats.busy = true; go.disabled = true; err.hidden = true;
+                if (!active() || busy) return;
+                const text = box.value.trim(), ed = editing;
+                const submitted = ed ? [] : sent.slice();
+                if (!text && !submitted.length) return;
+                if (ed && text === ed.was.trim()) { stopEditing(); return; }
+                busy = true; go.disabled = true; err.hidden = true;
                 try {
-                    await chatCall(`/api/dm/conversations/${encodeURIComponent(chats.open)}/messages`, { method: 'POST', body: JSON.stringify({ message: text, ...(ids.length ? { attachments: ids } : {}) }) });
-                    box.value = ''; fit();
-                    sent.splice(0).forEach((x) => x.chip.remove()); paintPending();
-                    await pull(list, scroll);
+                    if (ed) {
+                        const out = await request(`/messages/${encodeURIComponent(ed.id)}`, { method: 'PATCH', body: JSON.stringify({ message: text }) });
+                        if (!active()) return;
+                        if (out && out.message) applyEdit(view, out.message);
+                        if (editing === ed) stopEditing();
+                        return;
+                    }
+                    await Promise.all(submitted.map((x) => x.job));
+                    if (!active()) return;
+                    const files = submitted.filter((x) => x.id && sent.includes(x));
+                    const ids = files.map((x) => x.id);
+                    if ((!text && !ids.length) || editing) return;
+                    await request('/messages', { method: 'POST', body: JSON.stringify({ message: text, ...(ids.length ? { attachments: ids } : {}) }) });
+                    if (!active()) return;
+                    if (box.value.trim() === text) { box.value = ''; fit(); }
+                    // Clear only the files that belonged to this submit, not anything picked meanwhile.
+                    submitted.forEach((x) => { const i = sent.indexOf(x); if (i !== -1) sent.splice(i, 1); x.chip.remove(); });
+                    paintPending();
+                    if (view.pull) await view.pull;
+                    await pull(view, request);
                 } catch (x) {
-                    err.textContent = x.status === 429 ? 'Slow down a little, then send it again.' : x.status === 403 ? 'You can’t send messages in this conversation.' : 'That did not send. Try again.';
+                    if (!active()) return;
+                    err.textContent = ed
+                        ? (x.status === 429 ? 'Slow down a little, then save it again.' : x.status === 403 ? 'That message can no longer be edited.' : 'The edit did not save. Try again.')
+                        : (x.status === 429 ? 'Slow down a little, then send it again.' : x.status === 403 ? 'You can’t send messages in this conversation.' : 'That did not send. Try again.');
                     err.hidden = false;
-                } finally { chats.busy = false; go.disabled = false; box.focus(); }
+                } finally {
+                    busy = false;
+                    if (active()) { go.disabled = false; box.focus(); }
+                }
             });
         } else {
             panel.append(h('div', 'ovdk-none', 'Reading only. Answer in OpenVibe.Chat.'));
         }
         list.append(h('li', 'ovdk-wait', null));
         list.firstChild.innerHTML = '<span></span>';
-        await pull(list, scroll, true);
-        load('dock-chat-edits.js', () => !!root.OpenVibeDockChatEdits).then((ok) => { if (ok && chats.open === String(id)) chats.edits = root.OpenVibeDockChatEdits({ id: String(id), apply: (m) => applyEdit(list, m), tokenOf, chatBase, active: () => chats.open === String(id) && panelActive('chats') }); });
-        if (canWriteChat() && !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) setTimeout(() => { try { box.focus({ preventScroll: true }); if (draft) box.setSelectionRange(box.value.length, box.value.length); } catch { /* */ } }, 0);
+        await pull(view, request);
+        if (!active()) return;
+        load('dock-chat-edits.js', () => !!root.OpenVibeDockChatEdits).then((ok) => {
+            if (ok && active()) view.edits = root.OpenVibeDockChatEdits({ id: view.id, apply: (m) => applyEdit(view, m), tokenOf, chatBase, active });
+        });
+        if (canWriteChat() && !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) setTimeout(() => {
+            if (active()) { try { box.focus({ preventScroll: true }); if (draft) box.setSelectionRange(box.value.length, box.value.length); } catch { /* */ } }
+        }, 0);
         // §Z.3: every name in the room (the title and the messages) wears its effect, hat and badge.
         wearNames(panel);
     }
-    /** New messages of the open thread (all of them the first time), drawn in place; read once shown. */
-    async function pull(list, scroll, first) {
-        const id = chats.open;
-        let got = [];
-        try { got = (await chatCall(`/api/dm/conversations/${encodeURIComponent(id)}/messages?limit=50${chats.last ? `&after=${chats.last}` : ''}`)).messages || []; } catch (e) {
-            if (first && panelActive('chats')) { list.textContent = ''; list.append(h('li', 'ovdk-none', e.status === 403 ? 'This conversation is not yours.' : 'The messages did not load. Try again.')); }
+    function pull(view, request) {
+        if (!chatActive(view)) return;
+        clearTimeout(view.timer);
+        if (!view.pull) view.pull = pullMessages(view, request).finally(() => {
+            view.pull = null;
+            if (chatActive(view)) view.timer = setTimeout(() => pull(view, request), 5000);
+        });
+        return view.pull;
+    }
+    /** Retry even after a failed GET. One in-flight receipt, bounded to Chat's accepted size. */
+    async function acknowledge(view, request, empty = false) {
+        if (!chatActive(view) || view.acking || (!view.pending.size && !empty)) return;
+        view.acking = true;
+        try {
+            do {
+                const ids = [];
+                for (const id of view.pending) { ids.push(id); if (ids.length === 500) break; }
+                const out = await request('/read', { method: 'POST', body: JSON.stringify({ message_ids: ids }) });
+                if (!chatActive(view) || !out?.ok || !Array.isArray(out.accepted)) return;
+                const accepted = new Set(out.accepted);
+                for (const id of ids) if (accepted.has(id)) view.pending.delete(id);
+                readUnread();
+                if (!ids.every((id) => accepted.has(id))) return; // retry the remainder on the next pull
+            } while (view.pending.size);
+        } catch { /* keep this batch, including failures after an earlier batch was accepted */ }
+        finally { view.acking = false; }
+    }
+    /** New messages in this view, read only after they were added to its live list. */
+    async function pullMessages(view, request) {
+        const { list, scroll, initial } = view;
+        let got;
+        try { got = (await request(`/messages?limit=50${view.last ? `&after=${view.last}` : ''}`, { cache: 'no-store' }))?.messages; }
+        catch (e) {
+            if (!chatActive(view)) return;
+            if (initial) { list.textContent = ''; list.append(h('li', 'ovdk-none', e.status === 403 ? 'This conversation is not yours.' : 'The messages did not load. Try again.')); }
+            void acknowledge(view, request);
             return;
         }
-        if (id !== chats.open || !panelActive('chats')) return;
-        if (first) list.textContent = '';
+        if (!chatActive(view)) return;
+        if (initial || !view.msgs.length) list.textContent = '';
         const atEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
-        // Oldest first, whatever order the page came in (Chat answers the latest 50 newest first: the thread read upside
-        // down; the owner, 11-15: "the conversations aren't ordered correctly"), with a day line where the day changes.
-        got.slice().sort((a, b) => (sentAt(a) - sentAt(b)) || ((Number(a.id) || 0) - (Number(b.id) || 0))).forEach((m) => {
-            if (chats.msgs.some((x) => x.id === m.id)) return;
-            const prev = chats.msgs[chats.msgs.length - 1];
+        // Oldest first, whatever order the page came in (Chat answers the latest 50 newest first).
+        for (const m of (Array.isArray(got) ? got.filter(Boolean) : []).sort((a, b) => (sentAt(a) - sentAt(b)) || (Number(a.id) - Number(b.id)))) {
+            const id = typeof m.id === 'number' || (typeof m.id === 'string' && /^\d+$/.test(m.id)) ? Number(m.id) : 0;
+            if (!Number.isSafeInteger(id) || id <= 0 || view.seen.has(id)) continue;
+            const prev = view.msgs[view.msgs.length - 1];
             if (sentAt(m) && (!prev || !sameDay(sentAt(m), sentAt(prev)))) list.append(dayLine(sentAt(m)));
-            list.append(bubble(m, prev)); chats.msgs.push(m); chats.last = Math.max(chats.last, Number(m.id) || 0);
-        });
-        // §Z.3: every name in the room wears its effect, hat and badge.
+            list.append(bubble(m, prev));
+            view.seen.add(id); view.msgs.push(m); view.last = Math.max(view.last, id); view.pending.add(id);
+        }
         wearNames(list);
-        if (first && !chats.msgs.length) list.append(h('li', 'ovdk-none', 'No messages yet. Say hello.'));
-        if (first || atEnd) scroll.scrollTop = scroll.scrollHeight;
-        if (got.length || first) chatCall(`/api/dm/conversations/${encodeURIComponent(id)}/read`, { method: 'POST', body: '{}' }).then(readUnread).catch(() => { /* */ });
-        clearTimeout(chats.timer);
-        if (panelActive('chats') && chats.open === id) chats.timer = setTimeout(() => pull(list, scroll), 5000);
+        if (!view.msgs.length) list.append(h('li', 'ovdk-none', 'No messages yet. Say hello.'));
+        if (initial || atEnd) scroll.scrollTop = scroll.scrollHeight;
+        view.initial = false;
+        void acknowledge(view, request, initial);
     }
 
     // ── Vibe (plan L48 V2): the person's Vibe, in dock-vibe.js, loaded the first time the tab opens (the Dock is on
@@ -1724,7 +1785,7 @@
     function share({ text = '', title = '' } = {}) {
         const t = String(text || '').trim().slice(0, 4000);
         if (!t) return;
-        chats.draft = { text: t, title: String(title || '').trim().slice(0, 140) }; chats.open = null;
+        chats.draft = { text: t, title: String(title || '').trim().slice(0, 140) }; leaveChat();
         // A bar left from an earlier share would show the old words until the list reloads: it goes now.
         const stale = chats.panel && chats.panel.querySelector('.ovdk-share'); if (stale) stale.remove();
         if (panelActive('chats')) { chatList(); return; }
