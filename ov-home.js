@@ -27,6 +27,32 @@
             d.toLowerCase() === u.toLowerCase() ? d : u;
     }
     // END username helpers
+    // A person's immutable Network subject, when the data carries one: profile links prefer /u/<subject> over a handle,
+    // which can change. Never invented from a numeric site id or handle.
+    const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+    const subjectOf = (data) => {
+        if (!data) return null;
+        for (const key of ['subject', 'subject_id', 'user_subject', 'author_subject', 'owner_subject', 'sender_subject', 'sender_subject_id']) {
+            const v = data[key];
+            if (typeof v === 'string' && SUBJECT_RE.test(v)) return v;
+            if (v && typeof v === 'object' && typeof v.id === 'string' && SUBJECT_RE.test(v.id)) return v.id;
+        }
+        return null;
+    };
+    // Network's public profile route accepts /u/<subject> only for a public profile; a private profile's stable profile
+    // page is the minimal /@handle one (no private fields are shown there). Unknown privacy keeps the stable subject.
+    const profileIsPublic = (data) => {
+        if (!data || typeof data !== 'object') return false;
+        const v = data.profile_public !== undefined ? data.profile_public
+            : data.public_profile !== undefined ? data.public_profile
+            : data.profile && typeof data.profile === 'object' ? data.profile.profile_public : undefined;
+        if (v !== undefined && v !== null && v !== '') return v === true || v === 1 || v === '1' || v === 't' || String(v).toLowerCase() === 'true';
+        if (typeof data.profile_private === 'boolean') return !data.profile_private;
+        if (typeof data.private === 'boolean') return !data.private;
+        if (typeof data.is_private === 'boolean') return !data.is_private;
+        if (data.profile && typeof data.profile === 'object' && typeof data.profile.private === 'boolean') return !data.profile.private;
+        return true;
+    };
 
     const CSS_REV = { 'ov-home.css': '4d0aa25909de' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
@@ -339,7 +365,9 @@
         const m = o.me || {};
         const meBox = h('div', 'ovh-mebox');
         const bar = h('div', 'ovh-me');
-        const profile = u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
+        const subject = subjectOf(u);
+        const profile = subject && profileIsPublic(u) ? `https://openvibe.network/u/${subject}`
+            : u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
         const who = h('a', 'ovh-who'); who.href = profile; who.setAttribute('data-ov-tip', 'Your profile');
         const av = h('span', 'ovh-av');
         const pic = /^https:\/\//.test(String(u.avatar_url || '')) ? u.avatar_url : '';
@@ -3067,6 +3095,29 @@
             });
         });
     }
+    // plan-ai-activity-1217 build order 4: the shared feed's "AI at work" highlight. One card above the For you cards,
+    // never in a glimpse, a search or a filtered feed, linking to the live page on Network. Text only; https.
+    const AI_WORK_URL = 'https://openvibe.network/ai';
+    function aiWorkCard() {
+        const box = h('aside', 'ovfd-aiwork');
+        box.setAttribute('aria-label', 'AI at work');
+        const a = h('a', 'ovfd-card');
+        a.href = AI_WORK_URL;
+        const head = h('span', 'ovfd-head');
+        const face = h('span', 'ovfd-aiwork-face');
+        face.append(glyph('spark'));
+        const who = h('span', 'ovfd-who');
+        who.append(h('b', '', 'AI at work'));
+        const meta = h('small', '');
+        joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'preview']);
+        who.append(meta);
+        head.append(face, who);
+        a.append(head, h('span', 'ovfd-title', 'A preview of OpenVibe’s AI at work page'));
+        a.append(h('p', 'ovfd-text', 'Agents working, clips picked, summaries written and community machines lent — a preview of the AI at work page.'));
+        a.append(h('span', 'ovfd-aiwork-more', 'Open AI at work'));
+        box.append(a);
+        return box;
+    }
     function feed(el, o) {
         styles(); feedStyles();
         el.classList.add('ovh', 'ovfd');
@@ -3077,7 +3128,9 @@
         const chips = h('div', 'ovfd-chips'); chips.setAttribute('role', 'tablist'); chips.setAttribute('aria-label', 'Feed');
         const list = h('div', 'ovfd-list');
         const sentinel = h('div', 'ovfd-more');
+        const highlight = aiWorkCard(); highlight.hidden = true;
         el.append(examples, resultHead, chips, list, sentinel);
+        el.insertBefore(highlight, list);
         const scope = feedScope(o);
         const emptyNote = () => h('p', 'ovh-note ovfd-caught', 'Nothing here yet.');
         if (scope.closed) {
@@ -3111,6 +3164,7 @@
             if (list.querySelector && list.querySelector('[data-ov-subject]')) loadItems(o).then(run);
         };
         let query = '', searchSeq = 0;
+        const syncHighlight = () => { highlight.hidden = !!glimpse || !!kind || !!query || o.aiHighlight === false; };
         const loaded = [];
         const feedBase = `${o.frameBase || FRAME}/feed`;
         const headers = () => Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
@@ -3215,6 +3269,7 @@
             resultHead.textContent = '';
             resultHead.hidden = !query; chips.hidden = !!query || !!glimpse; sentinel.hidden = !!query;
             examples.hidden = !!query || !!glimpse;
+            syncHighlight();
             // Only the current view may consume a reply or move the feed cursor.
             ++seq;
             busy = false;
@@ -3282,6 +3337,7 @@
         async function more(first) {
             if (query || busy || done) return;
             busy = true; const my = ++seq;
+            syncHighlight();
             if (first) {
                 list.textContent = ''; overflow.replaceChildren(); shownIds.clear(); lastDay = ''; glimpsePages = 0;
             }
@@ -3301,6 +3357,7 @@
                 sentinel.append(h('p', 'ovh-note', 'That did not load.'), again); return;
             }
             if (first && o.feedLive) o.feedLive();
+            syncHighlight();
             if (!kind) { if (first) loaded.length = 0; loaded.push(...j.items); }
             if (glimpse) glimpsePages++;
             // Back-to-back go-lives that are over fold into one card of faces (a wall of "X went live" was the whole feed).
@@ -3383,6 +3440,8 @@
                         // callback or /feed link has no guarantee of carrying the scope.
                         if (!glimpse) return;
                         glimpse = 0; expanded = true;
+                        // The glimpse rule is gone now: with no next page nothing loads, so re-check here (#920 review).
+                        syncHighlight();
                         list.append(overflow);
                         el.classList.remove('ovfd--glimpse');
                         examples.hidden = chips.hidden = !!query;
