@@ -40,6 +40,9 @@ OVConnectors.render(document.getElementById('restreams'), [
   its menu at once, and its items run nothing.
 - **A note** across the card's foot says what is wrong and offers the way out (`note: { tone: 'bad', text, action }`).
 - **The add tile** ends the list: a plus, the label, the marks of what can be added.
+- **Once per tap:** the note's way out and the add tile run once for a double click. When `run` returns a promise, its
+  button is busy (`aria-busy`) until it settles and runs nothing meanwhile, also on a card a redraw drew for the same
+  place (same connector and `id`).
 - **Connectors** are a registry: `OVConnectors.register('mastodon-social', { name, kind, color, brand | glyph })` adds one
   for every card on the page. Kinds: stream, social, chat, code, account, storage, ai, payment, webhook, device, custom.
 

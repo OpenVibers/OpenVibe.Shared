@@ -356,6 +356,27 @@
         return on;
     }
 
+    // 12-22 recheck: a double click on a note's way out (YouTube's Retry) or the add tile ran it twice, and a slow Retry
+    // took a second tap, also on the card a poll redrew meanwhile. The second click of a double click runs nothing; while
+    // a run's promise is out, its button and every one drawn for the same place (`key`) are busy and run nothing.
+    const RUNNING = new Map();
+    function once(b, key, run) {
+        const busy = (on) => { if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); };
+        const out = key != null && RUNNING.get(key);
+        if (out) { busy(true); out.add(busy); }
+        b.addEventListener('click', (e) => {
+            if (e.detail > 1 || b.getAttribute('aria-busy') === 'true' || (key != null && RUNNING.has(key))) return;
+            const r = run();
+            if (!r || typeof r.then !== 'function') return;
+            const views = new Set([busy]);
+            const k = key != null ? key : b;
+            RUNNING.set(k, views);
+            busy(true);
+            const done = () => { if (RUNNING.get(k) === views) RUNNING.delete(k); for (const v of views) v(false); };
+            Promise.resolve(r).then(done, done);
+        });
+    }
+
     function card(item, opts) {
         cssLink('ov-connectors-css', 'ov-connectors.css', CSS_REV['ov-connectors.css']);
         item = item || {};
@@ -475,7 +496,7 @@
             if (item.note.action && item.note.action.label && typeof item.note.action.run === 'function') {
                 const b = el('button', 'ovcx-note-act', item.note.action.label);
                 b.type = 'button';
-                b.addEventListener('click', () => item.note.action.run(item));
+                once(b, placeKey(c, item), () => item.note.action.run(item));
                 n.append(b);
             }
             a.append(n);
@@ -503,7 +524,7 @@
         if (o.hint) marks.append(el('small', '', o.hint));
         if (marks.childNodes.length) t.append(marks);
         b.append(t);
-        if (typeof o.run === 'function') b.addEventListener('click', () => o.run());
+        if (typeof o.run === 'function') once(b, null, () => o.run());
         return b;
     }
 
