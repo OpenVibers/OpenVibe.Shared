@@ -589,6 +589,7 @@ panel (a phone gets the whole screen).
 OpenVibeNavbar.init({ …, search: { owner: 'live', label: 'OpenVibe.Live', page: '/search' } })   // or search: false
 OpenVibeNavbar.openSearch('seattle')                     // open it on a search
 OpenVibeNavbar.openMenu('sites')                         // or on a tab: 'you' | 'sites' | 'tools'
+OpenVibeNavbar.toggleMenu()                              // a page's own menu button: exactly the bar's (false: no menu)
 OpenVibeSearch.suggest('sea', { owner: 'live' })          // the same suggestions for a page's own box
 ```
 
