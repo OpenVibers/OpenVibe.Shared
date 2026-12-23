@@ -42,13 +42,23 @@ body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:16px/1
 <script src="/shared/ov-icons.js"></script>
 <script>document.addEventListener('click', (e) => { if (e.target.closest('a.row')) { e.preventDefault(); window.__taps = (window.__taps || 0) + 1; } });</script>`;
 
+// Network's Tools section as Network draws it (server/home/render.js, tools-families): showcase.features cards, each ring
+// in the card's .sc-ic tile. A sticky :hover on a phone must not lift the card or scale the tile that holds the ring.
+const TOOLS_PAGE = PAGE.replace(/<main id="list">[\s\S]*?<\/main>/, () => showcase.features({ id: 'tools-families', title: 'Tools that just open',
+    items: NAMES.concat(NAMES.slice(0, 2)).map((n, i) => ({ icon: `ov:${n}`, title: `${n} ${i + 1}`, text: `${i + 1} tools`, href: `/go/${n}` })) })).replace("closest('a.row')", "closest('a.row, a.sc-card')");
+
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = req.url.split('?')[0];
     if (u === '/shared/ov-icons.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'ov-icons.js'))); }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(PAGE);
+    res.end(u === '/tools' ? TOOLS_PAGE : PAGE);
 });
+// A hover's transitions run to their end, so what is read is where the hover leaves things (no waiting on a clock).
+const SETTLE = 'document.getAnimations().filter((a) => a instanceof CSSTransition).forEach((a) => a.finish()), true';
+// The second card, its tile and its ring, and the first card's ring at rest beside it.
+const CARD = `(() => { const c = document.querySelectorAll('a.sc-card'), cs = (e) => getComputedStyle(e);
+    return { hovered: c[1].matches(':hover'), card: cs(c[1]).transform, tile: cs(c[1].querySelector('.sc-ic')).scale, ring: cs(c[1].querySelector('.ov-icon > svg')).transform, rest: cs(c[0].querySelector('.ov-icon > svg')).transform }; })()`;
 
 // Everything inside every ring: a CSS transform, a moved origin or a transform animation is a fault. The glyph group's
 // own transform="translate() scale()" attribute is how ov-icons.svg() places the glyph, so the computed transform of an
@@ -82,9 +92,9 @@ const INSIDE = `(() => {
 
 // Painted: each ring in view, shot with its glyph and again with every glyph hidden, must differ where the glyph is.
 // With `must`, the ring under that point (the hovered one) has to be among them.
-async function painted(p, label, must) {
+async function painted(p, label, must, min = 8) {
     const boxes = await p.evaluate(`[...document.querySelectorAll('.ov-icon > svg')].map((s) => s.getBoundingClientRect()).filter((b) => b.top >= 0 && b.bottom <= innerHeight).map((b) => [b.left, b.top, b.width, b.height].map(Math.round))`);
-    assert.ok(boxes.length >= 8, `${label}: rings in view (${boxes.length})`);
+    assert.ok(boxes.length >= min, `${label}: rings in view (${boxes.length})`);
     if (must) assert.ok(boxes.some(([l, t, w, hh]) => must.x >= l && must.x <= l + w && must.y >= t && must.y <= t + hh), `${label}: the hovered ring is in view`);
     const shot = async () => (await p.send('Page.captureScreenshot', { format: 'png' })).data;
     // Two still pictures: the busy comet held where it is, so only the glyph differs between them.
@@ -136,11 +146,13 @@ async function painted(p, label, must) {
         for (const mode of ['dark', 'light']) {
             await p.evaluate(`document.documentElement.setAttribute('data-theme-mode', '${mode}'), scrollTo(0, 0), true`);
             await h.eventually(async () => { await frame(p); assert.deepEqual(await p.evaluate("[scrollY, document.documentElement.getAttribute('data-theme-mode')]"), [0, mode], `${mode}: back at the top`); });
-            // A thumb taps a link: Chrome leaves it :hover after the tap, as a phone does (the sticky hover).
+            // A thumb taps a link: Chrome leaves it :hover after the tap, as a phone does (the sticky hover). Each pass counts
+            // its own tap: the light pass's link is still hovered from the dark one, so only the count shows its tap landed.
+            const taps = await p.evaluate('window.__taps || 0');
             await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] });
             await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
             await h.eventually(async () => assert.equal(await p.evaluate("!!document.querySelectorAll('a.row')[2].matches(':hover')"), true, `${mode}: the tapped link stays hovered`));
-            assert.ok(await p.evaluate('window.__taps >= 1'), `${mode}: the tap reached the link`);
+            await h.eventually(async () => assert.ok(await p.evaluate(`(window.__taps || 0) > ${taps}`), `${mode}: the tap reached the link`));
             const lift = await p.evaluate("getComputedStyle(document.querySelectorAll('a.row')[2].querySelector('.ov-icon > svg')).transform");
             assert.equal(lift, 'none', `${mode}: a sticky hover does not lift the icon on a coarse pointer`);
             let r = await p.evaluate(INSIDE);
@@ -163,6 +175,22 @@ async function painted(p, label, must) {
             assert.deepEqual(r.bad, [], `${mode}, after scrolling: nothing inside a ring is transformed`);
             await painted(p, `${mode}, after the sticky hover and the scroll`);
         }
+
+        // Network's Tools section on the phone: a thumb taps a card, which stays :hover; the card, its tile and its ring
+        // stay where they are at rest, nothing inside the ring moves, and every ring in view still paints its glyph.
+        await p.goto(`${base}/tools`, { maxMs: 6000 });
+        await h.eventually(async () => assert.equal(await p.evaluate("document.querySelectorAll('a.sc-card .sc-ic .ov-icon > svg .ovi-glyph').length"), 12, 'every Tools card has its ring'));
+        const card = await p.evaluate("(() => { const r = document.querySelectorAll('a.sc-card')[1].querySelector('.sc-ic').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
+        const tapsBefore = await p.evaluate('window.__taps || 0');
+        await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [card] });
+        await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await h.eventually(async () => assert.equal(await p.evaluate("document.querySelectorAll('a.sc-card')[1].matches(':hover')"), true, 'Tools: the tapped card stays hovered'));
+        await h.eventually(async () => assert.ok(await p.evaluate(`(window.__taps || 0) > ${tapsBefore}`), 'Tools: the tap reached the card'));
+        await p.evaluate(SETTLE);
+        const look = await p.evaluate(CARD);
+        assert.deepEqual([look.hovered, look.card, look.tile, look.ring], [true, 'none', 'none', look.rest], 'Tools: a sticky hover neither lifts the card nor scales its tile or ring on a coarse pointer');
+        assert.deepEqual((await p.evaluate(INSIDE)).bad, [], 'Tools, after the tap: nothing inside a ring is transformed');
+        await painted(p, 'Tools, the tapped card under its sticky hover', card, 4);
         await p.close();
 
         // A mouse on a desktop still lifts the whole <svg> on hover, and still nothing inside it moves.
@@ -173,8 +201,18 @@ async function painted(p, label, must) {
         await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: m.x, y: m.y });
         await h.eventually(async () => assert.match(await d.evaluate("getComputedStyle(document.querySelectorAll('a.row')[2].querySelector('.ov-icon > svg')).transform"), /^matrix\(1\.0[1-6]/, 'a mouse hover lifts the whole icon'), { timeout: 3000 });
         assert.deepEqual((await d.evaluate(INSIDE)).bad, [], 'a mouse hover moves nothing inside the ring');
+        // The Tools section with a mouse: hover still lifts the card and scales its tile, so the phone check above is real.
+        await d.goto(`${base}/tools`, { maxMs: 6000 });
+        await h.eventually(async () => assert.equal(await d.evaluate("document.querySelectorAll('a.sc-card .sc-ic .ov-icon > svg .ovi-glyph').length"), 12, 'desktop Tools: every card has its ring'));
+        const dc = await d.evaluate("(() => { const r = document.querySelectorAll('a.sc-card')[1].querySelector('.sc-ic').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()");
+        await d.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dc.x, y: dc.y });
+        await h.eventually(async () => assert.equal(await d.evaluate("document.querySelectorAll('a.sc-card')[1].matches(':hover')"), true, 'desktop Tools: the card is hovered'));
+        await d.evaluate(SETTLE);
+        const dl = await d.evaluate(CARD);
+        assert.deepEqual([dl.card, dl.tile], ['matrix(1, 0, 0, 1, 0, -2)', '1.06'], 'desktop Tools: a mouse hover lifts the card and scales its tile');
+        assert.deepEqual((await d.evaluate(INSIDE)).bad, [], 'desktop Tools: a mouse hover moves nothing inside the ring');
         await d.close();
-        console.log('ov-icons-touch-scroll-chrome: a coarse pointer, sticky hover and a finger scroll leave no transform inside a ring and every ring painted, dark and light; a mouse still lifts the whole icon');
+        console.log('ov-icons-touch-scroll-chrome: a coarse pointer, sticky hover and a finger scroll leave no transform inside a ring and every ring painted, dark and light; a tapped Tools card is not lifted; a mouse still lifts the whole icon and the card');
     } finally {
         await browser.close();
         server.close();
