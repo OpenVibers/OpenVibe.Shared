@@ -567,9 +567,12 @@
             + (ic || actions.length ? `<header class="ovk-section-head">${ic ? `<span class="ovk-heading-icon">${icon(ic)}</span>` : ''}${heading}${actions.length ? `<div class="ovk-section-actions">${actions.join('')}</div>` : ''}</header>` : heading)
             + (note ? `<p class="ovk-note">${esc(note)}</p>` : '') + body + '</section>';
     }
-    /** A card that opens and closes (setup, extras, the danger zone): closed unless open; meta: a muted word after the title. */
+    /**
+     * A card that opens and closes (setup, extras, the danger zone): closed unless open; meta: a muted word after the title.
+     * The arrow carries its own 20 px size, so a page without kit.css (or before it loads) never draws it page-wide.
+     */
     function fold({ id = null, title = '', meta = '', open = false, body = '', icon: ic = 'chevron', tone = '' } = {}) {
-        return `<details class="ovk-fold${tone ? ` ovk-fold--${esc(tone)}` : ''}"${id ? ` id="${esc(id)}"` : ''}${open ? ' open' : ''}><summary><span>${esc(title)}${meta ? ` <span class="ovk-muted">· ${esc(meta)}</span>` : ''}</span>${icon(ic)}</summary><div class="ovk-fold-body">${body}</div></details>`;
+        return `<details class="ovk-fold${tone ? ` ovk-fold--${esc(tone)}` : ''}"${id ? ` id="${esc(id)}"` : ''}${open ? ' open' : ''}><summary><span>${esc(title)}${meta ? ` <span class="ovk-muted">· ${esc(meta)}</span>` : ''}</span>${icon(ic, { size: 20 })}</summary><div class="ovk-fold-body">${body}</div></details>`;
     }
     /** A "more" menu: an icon that opens a small panel of links and one-button forms. items: [{ href | action, label, icon, danger, hidden }]. */
     function more({ label = 'More', items = [], icon: ic = 'more' } = {}) {
