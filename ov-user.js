@@ -37,7 +37,7 @@
     }
 
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': '9818342d1117', 'ov-user.css': '821a60703c1d' };
+    const USER_REV = { 'ov-window.js': '9818342d1117', 'ov-user.css': '888acbb31648' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
@@ -167,6 +167,44 @@
         if (className) el.className = className;
         return el;
     }
+    // Plan new 194 (Live#332's offer, on every site): a Follow made on this card offers alerts on this device, only where
+    // push is supported, not already on and not blocked, and never within 30 days of "Not now". The browser's prompt opens
+    // only from the button; the bar's notification layer (OpenVibeNotifications) subscribes, the same path as the bell's
+    // switch. No layer on the page, no offer.
+    const ALERTS_DECLINED_KEY = 'ov_live_alerts_declined_at', ALERTS_QUIET_MS = 30 * 24 * 3600 * 1000;
+    async function offerAlerts(section, name, current) {
+        const N = root.OpenVibeNotifications;
+        if (!N || typeof N.pushStatus !== 'function' || typeof N.enablePush !== 'function') return null;
+        try { if (Date.now() - (Number(root.localStorage.getItem(ALERTS_DECLINED_KEY)) || 0) < ALERTS_QUIET_MS) return null; } catch { /* no storage: offer it */ }
+        let st;
+        try { st = await N.pushStatus(); } catch { return null; }
+        if (!st || !st.supported || st.subscribed || st.permission === 'denied') return null;
+        if (!current() || section.querySelector('.ovu-offer')) return null;
+        const doc = section.ownerDocument;
+        const box = element(doc, 'div', undefined, 'ovu-offer'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Alerts on this device');
+        const text = element(doc, 'p', `Turn on alerts on this device? You'll get one when ${name} goes live, even with this site closed.`);
+        const acts = element(doc, 'div', undefined, 'ovu-offer-acts');
+        const later = element(doc, 'button', 'Not now', 'is-quiet'); later.type = 'button';
+        const on = element(doc, 'button', 'Turn on alerts', 'is-main'); on.type = 'button';
+        acts.append(later, on); box.append(text, acts);
+        later.addEventListener('click', () => {
+            try { root.localStorage.setItem(ALERTS_DECLINED_KEY, String(Date.now())); } catch { /* nothing to remember it in */ }
+            box.remove();
+        });
+        on.addEventListener('click', async () => {
+            on.disabled = true; later.disabled = true;
+            try {
+                await N.enablePush();
+                text.textContent = `Alerts are on for this device. You'll hear when ${name} or anyone else you follow goes live.`;
+                acts.remove();
+            } catch (err) {
+                text.textContent = (err && err.message) || 'Alerts could not be turned on in this browser.';
+                on.remove(); later.disabled = false; later.textContent = 'Close';
+            }
+        });
+        section.appendChild(box);
+        return box;
+    }
     function link(doc, label, url) {
         const safe = safeUrl(url);
         if (!safe) return null;
@@ -270,10 +308,11 @@
         let generation = 0, controller, disposed = false;
         let expected = options.subject_id ?? host.getAttribute?.('data-ov-subject');
         if (expected != null && (typeof expected !== 'string' || !SUBJECT_RE.test(expected))) throw new TypeError('invalid Network subject');
-        let version = 0;
+        let version = 0, offerNext = false;
         const profile = () => expected ? NETWORK + '/u/' + expected : NETWORK + '/@' + username.toLowerCase();
         const api = {
             ready: null,
+            offer: null,   // after a Follow: the alerts offer (a promise of its element, or null when not offered)
             refresh() {
                 if (disposed) return Promise.resolve(null);
                 const ticket = ++generation;
@@ -296,6 +335,7 @@
                     try {
                         const r = await fetcher(`${base}${x.path}`, { method: x.method, credentials: 'omit', headers: Object.assign({ Accept: 'application/json' }, x.body ? { 'Content-Type': 'application/json' } : {}, auth), body: x.body ? JSON.stringify(x.body) : undefined });
                         if (!r.ok) throw new Error(String(r.status));
+                        if (x.id === 'follow') offerNext = true;
                         api.refresh();
                     } catch { if (button) { button.disabled = false; button.textContent = 'Try again'; } }
                 } : null;
@@ -325,6 +365,7 @@
                         version = person.identity_version || 0;
                         if (person.display_name !== undefined) person = { ...person, display_name: ovAccountLabel(person) };
                         render(section, person);
+                        if (offerNext) { offerNext = false; api.offer = offerAlerts(section, ovAccountLabel(person), () => !disposed && ticket === generation); }
                         return person;
                     }).catch(() => {
                         if (!disposed && ticket === generation) {
