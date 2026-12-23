@@ -104,6 +104,9 @@
     const state = () => (doc && doc.state) || DEFAULT_STATE;
     const counts = () => (doc && doc.counts) || {};
     const sibling = (name) => (typeof o.sibling === 'function' ? o.sibling(name) : `https://openvibe.network/shared/${name}`);
+    // 12-23 (plan 46): every file the Dock fetches from beside itself goes by its content hash (DOCK_REV), the Chat look,
+    // the picker and the composer too; without it a release reached a phone from a day-old edge copy.
+    const siblingRev = (name) => sibling(name) + (DOCK_REV[name] ? `?v=${DOCK_REV[name]}` : '');
     // K-D3: the agent stream is OpenVibe.Codes' (it mints the view ticket with the person's own token) and the one
     // timeline behind the Dock is OpenVibe.Actor's (design 2026-11-07). On a site both go through Network's frame
     // relay: every site's connect-src allows openvibe.network and refuses openvibe.codes and openvibe.actor. A test
@@ -144,7 +147,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '2c29cbdd785b', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'dbe2f531075f', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '7406b2140772', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': 'b9c4f7453144', 'dock-agent.js': 'b63cd2cdbfab', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '5559062fcb6a', 'dock.css': '7df3cc10c4d5' };
+    const DOCK_REV = { 'ov-chat-cards.js': '2c29cbdd785b', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'dbe2f531075f', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '7406b2140772', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': 'b9c4f7453144', 'dock-agent.js': 'b63cd2cdbfab', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '5559062fcb6a', 'dock.css': '7df3cc10c4d5', 'ov-chat-embed.js': '852aecc8059e', 'ov-picker.js': 'fa931f814b4c', 'ov-composer.js': 'ac2e3e1f9b41' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -385,7 +388,7 @@
         // 4.454.0: the frame takes this page's look (OpenVibeChatEmbed.look: its theme's colours, light or dark, blend), so
         // the menu's Chat reads as part of the menu, not a page in a box; the module comes with the first open.
         if (!root.OpenVibeChatEmbed && root.OpenVibeNavbar && typeof root.OpenVibeNavbar.sibling === 'function' && !document.getElementById('ov-chat-embed-loader')) {
-            try { const sc = document.createElement('script'); sc.id = 'ov-chat-embed-loader'; sc.src = root.OpenVibeNavbar.sibling('ov-chat-embed.js'); sc.async = true; document.head.appendChild(sc); } catch { /* Chat keeps its own look */ }
+            try { const sc = document.createElement('script'); sc.id = 'ov-chat-embed-loader'; sc.src = siblingRev('ov-chat-embed.js'); sc.async = true; document.head.appendChild(sc); } catch { /* Chat keeps its own look */ }
         }
         frame.src = `${chatBase()}/embed/app?path=${encodeURIComponent(open)}`;
         const wait = h('div', 'ovdk-wait'); wait.append(h('span'));
@@ -847,7 +850,7 @@
         /** 4.312.0 (the owner's phone, 11-18: "tap don't open user menu"): a press on a name or a face opens the person's
          *  sheet: their profile, a message, a mention in the box, their channel (Watch when they are live). */
         async function personSheet(who, anchor) {
-            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = sibling('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
+            const P = root.OpenVibePicker || await new Promise((ok) => { const sc2 = document.createElement('script'); sc2.src = siblingRev('ov-picker.js'); sc2.onload = () => ok(root.OpenVibePicker || null); sc2.onerror = () => ok(null); document.head.append(sc2); });
             // A rename rebind during the load wins (04:08): the sheet opens for whoever the
             // anchor points at NOW, never the identity captured when the tap began.
             if (anchor && anchor._ovdkWho && anchor._ovdkWho !== who) who = anchor._ovdkWho;
@@ -1433,7 +1436,7 @@
             picker.value = '';
             if (!active() || !picked.length) return;
             let C = root.OpenVibeComposer;
-            if (!C || !C.uploadToMedia) C = await new Promise((ok) => { const sc = document.createElement('script'); sc.src = sibling('ov-composer.js'); sc.onload = () => ok(root.OpenVibeComposer || null); sc.onerror = () => ok(null); document.head.appendChild(sc); });
+            if (!C || !C.uploadToMedia) C = await new Promise((ok) => { const sc = document.createElement('script'); sc.src = siblingRev('ov-composer.js'); sc.onload = () => ok(root.OpenVibeComposer || null); sc.onerror = () => ok(null); document.head.appendChild(sc); });
             if (!active()) return;
             if (!C || !C.uploadToMedia) { err.textContent = 'Files cannot be attached right now. Try again in a moment.'; err.hidden = false; return; }
             for (const file of picked) {
