@@ -2546,7 +2546,7 @@
         }
         _config.chips = chips;
     }
-    async function openWallet() {
+    async function openWallet(opts) {   // opts.note: why it opened (shown at the top, read with the wallet's name)
         if (!_config.user || _config.user.is_anon) return;
         if (!root.OpenVibeWallet) {
             if (!_walletScript) _walletScript = new Promise((resolve, reject) => {
@@ -2557,6 +2557,7 @@
             try { await _walletScript; } catch { if (_walletScript === null) root.location.assign('https://openvibe.network/wallet'); return; }
         }
         return root.OpenVibeWallet.open({ getToken: () => _config.token || null, cookieSession: !_config.token, frameBase: _config.frameBase || 'https://openvibe.network/api/frame',
+            note: opts && typeof opts.note === 'string' ? opts.note : '',
             onWallet: (data) => { if (!_config.user) return; _walletFor = walletKey(_config.user); _walletData = data; _walletAt = Date.now(); if (_navEl) render(); } });
     }
     function loadWalletChips() {
