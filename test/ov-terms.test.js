@@ -110,4 +110,79 @@ const ms = runs[0];
 assert.ok(ms < 60, `a 5,000-word post with 5,000 terms links in ${ms.toFixed(1)} ms (fastest of ${runs.map((x) => x.toFixed(1)).join(', ')})`);
 assert.ok(r.mentions.length >= 2);
 
+// Click counts (link graph piece 7): following a term link beacons one aggregate count to the
+// registry — once per term per page load, never blocking the navigation, never for a non-term click.
+assert.strictEqual(T.clickBeaconUrl('connect'), 'https://openvibe.network/api/v1/terms/connect/click');
+assert.strictEqual(T.clickBeaconUrl('bad/id'), null, 'a path-shaped id builds no URL');
+assert.strictEqual(T.clickBeaconUrl(''), null);
+{
+    const sent = [];
+    const listeners = {};
+    const fakeDoc = {
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        removeEventListener: (type, fn) => { if (listeners[type] === fn) delete listeners[type]; },
+    };
+    const uninstall = T.installClickBeacon(fakeDoc, { sendBeacon: (url) => { sent.push(url); return true; } });
+    const clickOn = (termId) => listeners.click({ target: { closest: () => (termId ? { getAttribute: () => termId } : null) } });
+    clickOn('connect');
+    clickOn('connect'); // same term again on this page: already counted
+    clickOn('tailscale-funnel');
+    clickOn(null); // not a term link
+    clickOn('bad/id');
+    assert.deepStrictEqual(sent, [
+        'https://openvibe.network/api/v1/terms/connect/click',
+        'https://openvibe.network/api/v1/terms/tailscale-funnel/click',
+    ], 'one beacon per term per page load, to the registry click route');
+    uninstall();
+    assert.strictEqual(listeners.click, undefined, 'uninstall removes the delegated listener');
+    const again = T.installClickBeacon(fakeDoc, { sendBeacon: (url) => { sent.push(url); return true; } });
+    clickOn('connect');
+    assert.strictEqual(sent.length, 3, 'reinstalling starts a fresh per-page count');
+    again();
+}
+
+// Registry-shaped IDs from every family are accepted and one path segment; opt-outs silence both transports;
+// a declined Beacon falls back to a keepalive fetch.
+assert.strictEqual(T.clickBeaconUrl('site:live'), 'https://openvibe.network/api/v1/terms/site%3Alive/click');
+assert.strictEqual(T.clickBeaconUrl('tool:connect'), 'https://openvibe.network/api/v1/terms/tool%3Aconnect/click');
+assert.strictEqual(T.clickBeaconUrl('concept:tailscale-funnel'), 'https://openvibe.network/api/v1/terms/concept%3Atailscale-funnel/click');
+assert.strictEqual(T.clickBeaconUrl('site:'), null);
+assert.strictEqual(T.clickBeaconUrl('other:live'), null);
+for (const nav of [{ globalPrivacyControl: true }, { doNotTrack: '1' }]) {
+    const sent = [];
+    const fetched = [];
+    const listeners = {};
+    const fakeDoc = {
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        removeEventListener: (type, fn) => { if (listeners[type] === fn) delete listeners[type]; },
+    };
+    const uninstall = T.installClickBeacon(fakeDoc, {
+        navigator: nav,
+        sendBeacon: (url) => { sent.push(url); return true; },
+        fetchFn: (url) => { fetched.push(url); return Promise.resolve(); },
+    });
+    listeners.click({ target: { closest: () => ({ getAttribute: () => 'site:live' }) } });
+    assert.deepStrictEqual(sent, [], 'opt-out sends no beacon');
+    assert.deepStrictEqual(fetched, [], 'opt-out sends no fetch');
+    uninstall();
+}
+{
+    const fetched = [];
+    const listeners = {};
+    const fakeDoc = {
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        removeEventListener: (type, fn) => { if (listeners[type] === fn) delete listeners[type]; },
+    };
+    const uninstall = T.installClickBeacon(fakeDoc, {
+        navigator: {},
+        sendBeacon: () => false,
+        fetchFn: (url, opts) => { fetched.push({ url, opts }); return Promise.resolve(); },
+    });
+    listeners.click({ target: { closest: () => ({ getAttribute: () => 'site:live' }) } });
+    assert.deepStrictEqual(fetched.map((x) => x.url), ['https://openvibe.network/api/v1/terms/site%3Alive/click']);
+    assert.strictEqual(fetched[0].opts.keepalive, true);
+    assert.strictEqual(fetched[0].opts.method, 'POST');
+    uninstall();
+}
+
 console.log(`ov-terms: links our terms once per section, by the rules; quotes and code untouched; 5k terms over a long post in ${ms.toFixed(1)} ms`);
