@@ -75,7 +75,35 @@ const LINKS = [{ label: 'Cameras', href: '/' }];
     assert.ok(!('ov_tv' in off.store), '?tv=0 forgets the choice');
 }
 
-// ── OVTv.sync: the class every rule and the key handler require ─────────────────────────────────────────────────
+{   // desktop-menu-hash-aria-expanded: a menu opened with no button pressed (#ov-menu=feed, a script) marks the menu
+    // button on screen as open, as main does. On a computer #openvibe-search-btn has no box and the burger is the
+    // menu's button; a merge of this branch once marked the hidden one, and a screen reader heard the burger closed.
+    const { navbar } = loadNavbar();
+    let nav = null;
+    const make = global.document.createElement;
+    global.document.createElement = (tag) => { const el = make(tag); if (tag === 'nav' && !nav) nav = el; return el; };
+    navbar.init({ service: 'cam', links: LINKS });
+    global.document.createElement = make;
+    assert.ok(nav, 'the bar was drawn');
+    const btn = (width, ...cls) => { const el = stubElement('button'); cls.forEach((c) => el.classes.add(c)); el.getBoundingClientRect = () => ({ width, height: width, top: 0, left: 0, bottom: width }); return el; };
+    const search = btn(0, 'ovnav-search', 'ovnav-orb');
+    const burger = btn(40, 'ovnav-burger', 'ovnav-orb');
+    const at = { '#openvibe-search-btn': search, '#openvibe-burger': burger, '.ovnav-burger': burger };
+    nav.querySelector = (q) => (q === '.ovnav-orb' ? [search, burger].find((b) => b.getBoundingClientRect().width > 0) : at[q] || null);
+    nav.querySelectorAll = (q) => (/openvibe-burger|openvibe-search-btn/.test(q) ? [burger, search] : []);
+    nav.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 56, width: 1280, height: 56 });
+    nav.contains = (el) => el === search || el === burger;
+    let opened = null;
+    global.OpenVibeSearch = { open: (o) => { opened = o; } };
+    try {
+        navbar.openMenu('feed');
+        assert.ok(opened, 'the menu opened');
+        assert.strictEqual(burger.getAttribute('aria-expanded'), 'true', 'the visible burger reports the menu open');
+        assert.notStrictEqual(search.getAttribute('aria-expanded'), 'true', 'not the hidden search button');
+    } finally { delete global.OpenVibeSearch; }
+}
+
+// ── OVTv.sync: the class every rule and the key handler require─────────────────────────────────────────────────
 function fakeWin(search, store = {}) {
     const classes = new Set();
     return {
