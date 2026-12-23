@@ -10,8 +10,8 @@
  *
  * Without script it is the site's own form. With it:
  *   - a pill: the search mark, the field, a clear button and, on a computer, a "/" key hint; its edge glows with focus;
- *   - the placeholder walks through the examples ("Search streams", "Search clips"…) while the field is empty and idle
- *     (Calm walks slower; motion Off keeps the first);
+ *   - the placeholder walks through the examples ("Search streams", "Search clips"…) while the field is empty and idle,
+ *     each replacing the last, never an empty field between (Calm walks slower; motion Off keeps the first);
  *   - as you type, suggestions from the source: GET <source>?q=&limit=8 → { sections: [{ id, label, items: [{ label, url,
  *     sub, icon, image }] }] } (OVCombo's shape; same origin, the page's cookies); while the field is empty, the person's
  *     recent searches here (this browser only; data-ov-recent="off" keeps none);
@@ -182,8 +182,8 @@
             if (examples.length < 2 || motion() === 'off') return;
             walk = setInterval(() => {
                 if (input.value || document.activeElement === input || document.hidden) return;
-                pill.classList.add('is-swap');
-                setTimeout(() => { ex++; setWords(ex); pill.classList.remove('is-swap'); }, 220);
+                // The next example replaces the last outright (12-23: a fade through nothing left the box blank).
+                ex++; setWords(ex);
             }, motion() === 'calm' ? 5000 : 2800);
         }
         if (examples.length) setWords(0);

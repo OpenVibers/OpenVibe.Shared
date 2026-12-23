@@ -34,8 +34,8 @@
  * is taken up at once, so two lines are never drawn on top of each other, and the line sits on the box's own text line.
  *
  * While a box is empty, its placeholder gives way to the trending searches, one at a time in the box itself, the suggestion
- * alone (no "Try"): the line slides up and out, the next slides up and in, every few seconds, and holds while the box
- * is focused (current(input) gives it to the page's own list) (Calm: slower and shorter; Off and reduced motion: the
+ * alone (no "Try"): the line rolls up and out as the next rolls up and in (never an empty box between), every few seconds, and holds while the box
+ * is focused (current(input) gives it to the page's own list) (Calm: slower; Off: the
  * first one, still). Tab takes the line shown (on a keyboard), and the box's hint says so on focus. Typing hides it at
  * once; clearing the box brings it back. A box that reads nothing gets its placeholder back as its accessible name.
  *
@@ -107,7 +107,14 @@
         if (m === 'off') return 'off';
         return m === 'calm' || m === 'reduced' ? 'calm' : 'full';
     };
-    const css = () => { cssLink('ov-trending-css', 'ov-trending.css', CSS_REV['ov-trending.css']); };
+    // The line is drawn once its stylesheet applies (place()): its load draws every box that waited for it.
+    let cssWait = false;
+    const css = () => {
+        const l = cssLink('ov-trending-css', 'ov-trending.css', CSS_REV['ov-trending.css']);
+        if (!l || cssWait) return;
+        cssWait = true;
+        l.addEventListener('load', () => boxes.forEach((_b, i) => show(i)), { once: true });
+    };
 
     function load() {
         if (list) return Promise.resolve(list);
@@ -239,6 +246,8 @@
         const bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
         const w = input.offsetWidth - bl - br - pl - pr, h = input.offsetHeight - bt - bb - pt - pb;
         if (w < 64 || h < 12) return false;   // a folded or tiny box keeps its own placeholder
+        // Until ov-trending.css applies, the line would sit outside the box: the box keeps its placeholder (12-23).
+        if (getComputedStyle(g).position !== 'absolute') return false;
         const was = g.hidden;
         g.hidden = false;
         const at = spot(input, g.offsetParent, pl + bl, pt + bt);
@@ -391,12 +400,15 @@
             const old = b.line;
             const next = old.cloneNode(false);
             fill(next, items[b.i], b);
-            next.classList.add('is-in', 'is-next');
+            next.classList.add('is-in');
             b.ghost.append(next);
-            setTimeout(() => next.classList.remove('is-next'), 1100);   // its own exit, a turn later, has no wait
-            // One frame later both move: the old line up and out, the new one up and in.
-            requestAnimationFrame(() => requestAnimationFrame(() => { old.classList.add('is-out'); next.classList.remove('is-in'); }));
-            setTimeout(() => old.remove(), 700);
+            // One frame later both move together, the old line up and out as the new one comes up and in: the box is never
+            // without words (the owner, 12-23: open.shoes' and openvibe.deals' boxes stood empty between two lines). The
+            // old line goes only once both have moved: a page whose frames never came kept it, not an invisible new one.
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                old.classList.add('is-out'); next.classList.remove('is-in');
+                setTimeout(() => old.remove(), 700);
+            }));
             b.line = next;
         });
     }
