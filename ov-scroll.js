@@ -14,6 +14,12 @@
               content's edge, taking no width; it shows while scrolling or hovered, fades after, grows under the pointer,
               and drags; a press on its rail pages.
      end      (with overlay, data-ov-scroll="overlay end"): a "Jump to the end" button once the list is away from its end.
+     thin     the native bar, themed thin in the page's colours (data-ov-scroll="thin"): no children added, no
+              buttons; the element stays exactly as it was, only its bar wears the theme.
+     hidden   no bar at all (data-ov-scroll="hidden"): the same plain element with the native bar gone, for a
+              rail or list a page scrolls some other way. An unknown mode never attaches - the element stays a
+              plain scroller: the attribute is read as whole words, so a typo ("thni") or another word ("not-thin")
+              adds nothing, and attach(el, { mode }) with any other mode returns null.
 
    OpenVibeScroll.attach(el, { mode, end }) → handle { update(), detach() }; .scan(root, { strips }) attaches every
    [data-ov-scroll] (and the classes above with strips); .detach(el). Nothing attaches on its own without data-ov-scroll:
@@ -22,7 +28,7 @@
    smooth paging into jumps. Never throws: an element it cannot handle stays a plain scroller. */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-scroll.css': 'd0d268152de4' };
+    const CSS_REV = { 'ov-scroll.css': '9dca543ccf7d' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -42,7 +48,8 @@
     if (!doc) return;
     const STRIP_SELECTOR = '[data-ov-scroll~="strip"], .ov-scroll-x, .ov-rail, .ovk-tabs';
     const handles = new WeakMap();
-    const detached = new WeakSet();
+    const detached = new WeakSet();   // detach() is final: the page-wide observer must not resurrect it (review #918 (3))
+    let stripsWanted = false;         // a scan with strips was asked for: late implicit scrollers attach too
     const motionOff = () => doc.documentElement.getAttribute('data-ov-motion') === 'off';
     const coarse = () => !!(root.matchMedia && root.matchMedia('(hover: none), (pointer: coarse)').matches);
     const raf = root.requestAnimationFrame ? root.requestAnimationFrame.bind(root) : (fn) => setTimeout(fn, 16);
@@ -58,7 +65,7 @@
 
     // ── strip: a row that scrolls sideways ───────────────────────────────────────
     function strip(el) {
-        el.classList.add('ovs-strip');
+        el.classList.add('ovs-host', 'ovs-strip');
         const mk = (dir) => {
             const b = doc.createElement('button');
             b.type = 'button';
@@ -66,6 +73,8 @@
             b.tabIndex = -1;   // the row's own items are the way through for the keyboard; these are for the pointer
             b.setAttribute('aria-hidden', 'true');
             b.innerHTML = ICON[dir];
+            // A pointer press must never focus this aria-hidden button (review #918 (4)); the click still fires.
+            b.addEventListener('mousedown', (e) => e.preventDefault());
             b.addEventListener('click', (e) => {
                 e.preventDefault(); e.stopPropagation();
                 const by = Math.max(80, el.clientWidth * 0.8) * (dir === 'next' ? 1 : -1) * (getComputedStyle(el).direction === 'rtl' ? -1 : 1);
@@ -78,7 +87,21 @@
         el.appendChild(next);
         // The buttons float over the ends: each takes back its own width and the row's gap, so no item moves.
         const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
-        if (gap && /flex|grid/.test(getComputedStyle(el).display)) { prev.style.marginRight = `${-(34 + gap)}px`; next.style.marginLeft = `${-(34 + gap)}px`; }
+        if (/flex|grid/.test(getComputedStyle(el).display)) {
+            if (gap) { prev.style.marginRight = `${-(34 + gap)}px`; next.style.marginLeft = `${-(34 + gap)}px`; }
+        } else {
+            // A plain block scroller (review #918 (2), r3): the buttons stay in flow but take back their
+            // own 34px (their CSS size), so the scroller grows by nothing — and they are sticky on both
+            // axes, so each rides the scroll position instead of scrolling away with the content
+            // (absolute buttons vanished mid-scroll).
+            prev.style.position = 'sticky'; next.style.position = 'sticky';
+            prev.style.left = '0'; next.style.right = '0';
+            prev.style.top = '0'; next.style.bottom = '0';
+            // next is a block box on its own line, at that line's left: margin-left:auto puts it at the
+            // content's far end, where sticky right:0 can pin it (margin-left:-34px left it stranded).
+            prev.style.marginRight = '-34px'; next.style.marginLeft = 'auto';
+            prev.style.marginBottom = '-34px'; next.style.marginTop = '-34px';
+        }
         let wasStart = null, wasEnd = null;
         const update = () => {
             const max = el.scrollWidth - el.clientWidth;
@@ -96,8 +119,10 @@
 
     // ── overlay: a thin thumb over a list's edge ──────────────────────────────────
     function overlay(el, opts) {
-        el.classList.add('ovs-overlay');
-        if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+        el.classList.add('ovs-host', 'ovs-overlay');
+        // A static list is made the rail's containing block; detach takes back only what this set (review #918 (3)).
+        const setPosition = getComputedStyle(el).position === 'static';
+        if (setPosition) el.style.position = 'relative';
         const rail = doc.createElement('div'); rail.className = 'ovs-rail'; rail.setAttribute('aria-hidden', 'true');
         const track = doc.createElement('div'); track.className = 'ovs-track';
         const thumb = doc.createElement('div'); thumb.className = 'ovs-thumb';
@@ -206,19 +231,33 @@
             });
             mo.observe(el, { childList: true });
         }
-        return { update: place, parts: [rail, endBtn].filter(Boolean), stop() { stopped = true; el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
+        return { update: place, parts: [rail, endBtn].filter(Boolean), setPosition, stop() { stopped = true; el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
+    }
+
+    // ── thin / hidden: the plain element, styled only ───────────────────────────
+    function thin(el) { el.classList.add('ovs-thin'); return { update() {}, parts: [] }; }
+    function hidden(el) { el.classList.add('ovs-hidden'); return { update() {}, parts: [] }; }
+
+    // data-ov-scroll is a list of whole words: one mode and, with overlay, "end". A word it does not know ("thni",
+    // "not-thin", "hiden") is not read as the nearest mode: nothing attaches and the element stays a plain native
+    // scroller, with no buttons or rail added. No attribute (a strip class found by scan with strips) is a strip.
+    const MODES = ['strip', 'overlay', 'thin', 'hidden'];
+    function modeOf(value) {
+        const words = String(value || '').trim().split(/\s+/).filter(Boolean);
+        if (words.some((w) => w !== 'end' && !MODES.includes(w))) return { mode: null, end: false };
+        return { mode: ['overlay', 'thin', 'hidden'].find((m) => words.includes(m)) || 'strip', end: words.includes('end') };
     }
 
     function attach(el, options) {
         if (!el || el.nodeType !== 1) return null;
         if (handles.has(el)) return handles.get(el);
+        const said = modeOf(el.getAttribute('data-ov-scroll'));
+        const opts = Object.assign({ mode: said.mode, end: said.end }, options || {});
+        if (!MODES.includes(opts.mode)) return null;
         detached.delete(el);
-        const said = String(el.getAttribute('data-ov-scroll') || '');
-        const opts = Object.assign({ mode: /overlay/.test(said) ? 'overlay' : 'strip', end: /\bend\b/.test(said) }, options || {});
         try {
             styles();
-            el.classList.add('ovs-host');
-            const part = opts.mode === 'overlay' ? overlay(el, opts) : strip(el);
+            const part = opts.mode === 'overlay' ? overlay(el, opts) : opts.mode === 'thin' ? thin(el) : opts.mode === 'hidden' ? hidden(el) : strip(el);
             let queued = 0, live = true;
             const update = () => { if (!live || queued) return; queued = raf(() => { queued = 0; if (live) part.update(); }); };
             el.addEventListener('scroll', update, { passive: true });
@@ -236,14 +275,15 @@
                     if (ro) ro.disconnect();
                     if (mo) mo.disconnect();
                     if (typeof part.stop === 'function') part.stop();
+                    detached.add(el);
                     part.parts.forEach((p) => p && p.remove());
+                    if (part.setPosition && el.style.position === 'relative') el.style.position = '';
                     if (el._ovsAddedTabindex !== undefined) {
                         if (el.getAttribute('tabindex') === el._ovsAddedTabindex) el.removeAttribute('tabindex');
                         delete el._ovsAddedTabindex;
                     }
                     el.classList.remove('ovs-host', 'ovs-strip', 'ovs-overlay', 'ovs-thin', 'ovs-hidden', 'ovs-can-prev', 'ovs-can-next', 'ovs-touch', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging');
                     handles.delete(el);
-                    detached.add(el);
                 },
             };
             handles.set(el, handle);
@@ -255,11 +295,23 @@
     function scan(scope, o) {
         const r = scope || doc;
         if (!r.querySelectorAll) return 0;
+        if (o && o.strips) stripsWanted = true;
+        const sel = o && o.strips ? `[data-ov-scroll], ${STRIP_SELECTOR}` : '[data-ov-scroll]';
+        const found = [];
+        // Direct-root enhancement (review #918 (3)): the scope itself may be the scroller.
+        if (r !== doc && typeof r.matches === 'function' && r.matches(sel)) found.push(r);
+        r.querySelectorAll(sel).forEach((el) => { if (!found.includes(el)) found.push(el); });
         let n = 0;
-        r.querySelectorAll(o && o.strips ? `[data-ov-scroll], ${STRIP_SELECTOR}` : '[data-ov-scroll]').forEach((el) => {
-            if (el.getAttribute('data-ov-scroll') === 'off' || handles.has(el) || detached.has(el)) return;
+        for (const el of found) {
+            if (el.getAttribute('data-ov-scroll') === 'off' || handles.has(el) || detached.has(el)) continue;
+            // Implicit strips only (review #918 (2)): a class-matched wrapper that cannot scroll sideways
+            // (computed overflow-x visible — Live's rail wrapper) is not a scroller; buttons would only
+            // grow it in flow. An explicit data-ov-scroll always attaches.
+            if (!el.hasAttribute('data-ov-scroll')) {
+                try { if (getComputedStyle(el).overflowX === 'visible') continue; } catch { /* attach anyway */ }
+            }
             if (attach(el)) n++;
-        });
+        }
         return n;
     }
     root.OpenVibeScroll = { attach, scan, detach: (el) => { const h = handles.get(el); if (h) h.detach(); }, handleOf: (el) => handles.get(el) || null, version: 1 };
@@ -269,8 +321,16 @@
         let soon = 0;
         new MutationObserver((records) => {
             if (soon) return;
-            if (!records.some((r) => r.addedNodes && r.addedNodes.length)) return;
-            soon = setTimeout(() => { soon = 0; scan(); }, 250);
-        }).observe(doc.documentElement, { childList: true, subtree: true });
+            // New nodes, or an unhandled element gaining a scroller class / data-ov-scroll (review #918
+            // (3): late implicit scrollers). Scroll-driven class toggles on handled elements and
+            // detach's own removals never retrigger a scan.
+            const sel = `[data-ov-scroll], ${STRIP_SELECTOR}`;
+            const relevant = records.some((r) =>
+                (r.addedNodes && r.addedNodes.length)
+                || (r.type === 'attributes' && r.target.nodeType === 1 && !handles.has(r.target) && !detached.has(r.target)
+                    && typeof r.target.matches === 'function' && r.target.matches(sel)));
+            if (!relevant) return;
+            soon = setTimeout(() => { soon = 0; scan(doc, stripsWanted ? { strips: true } : undefined); }, 250);
+        }).observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-ov-scroll'] });
     }
 })(typeof window !== 'undefined' ? window : globalThis);
