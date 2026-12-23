@@ -17,8 +17,8 @@
  *                             pauses the moment either stops. Calm (the person's choice, or the device asking for less
  *                             motion) plays it once, slower, then the cursor rests: no endless loop. Off never shows
  *                             it, also when Motion turns Off while it plays. Gone for good the moment the reader
- *                             touches, clicks, types or focuses inside the scene. The cursor is aria-hidden and takes
- *                             no focus or pointer events.
+ *                             touches, clicks, types or focuses inside the scene, or the scene leaves the page. The
+ *                             cursor is aria-hidden and takes no focus or pointer events.
  *
  * Runs by itself when it loads; OpenVibeMotion.enhance(container) again for markup added later. Idempotent.
  */
@@ -95,7 +95,7 @@
         cur.setAttribute('aria-hidden', 'true');
         cur.innerHTML = GHOST_SVG;
         scene.appendChild(cur);
-        let i = 0, timer = 0, visible = false, gone = false, paused = true, done = false;
+        let i = 0, timer = 0, visible = false, gone = false, paused = true, done = false, placed = scene.isConnected;
         const slow = () => (motion() === 'calm' ? 1.5 : 1);
         // It moves only while someone can see it: in view, the tab shown, and Motion not Off.
         const live = () => !gone && visible && !document.hidden && !still();
@@ -124,9 +124,13 @@
         const rest = () => { cur.classList.remove('is-on'); mark(null); timer = setTimeout(stop, 400); };
         const sync = () => {
             if (gone) return;
+            // A scene taken out of the page is finished: let go of the document's listener and the observers with it.
+            if (scene.isConnected) placed = true; else if (placed) return stop();
             if (live()) {
+                // Already playing: the same Motion written again (theme-loader re-applies it) changes nothing.
+                if (!paused) return;
                 if (done) return stop();
-                if (paused) { paused = false; clearTimeout(timer); timer = setTimeout(step, 500); }
+                paused = false; clearTimeout(timer); timer = setTimeout(step, 500);
                 return;
             }
             paused = true; clearTimeout(timer); cur.classList.remove('is-on');

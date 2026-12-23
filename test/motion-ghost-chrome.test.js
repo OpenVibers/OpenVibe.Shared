@@ -85,20 +85,37 @@ const server = http.createServer((req, res) => {
         await below.evaluate("document.documentElement.setAttribute('data-ov-motion', 'off'); 1");
         await wait(2500);
         assert.strictEqual(await below.evaluate(`${chosen} === "" && !document.querySelector(".ov-ghost.is-on")`), true, 'Motion Off while it plays: it stops at once');
+        // The scene taken out of the page while it plays: it ends, and lets go of the document's listener.
+        await below.evaluate("document.documentElement.removeAttribute('data-ov-motion'); 1");
+        await eventually(async () => assert.strictEqual(await below.evaluate('!!document.querySelector(".ov-ghost.is-on")'), true, 'Motion on again: it plays on'));
+        await below.evaluate('window.__scene = document.querySelector("[data-ov-ghost]"); __scene.remove(); 1');
+        const docListeners = async () => {
+            const { result } = await below.send('Runtime.evaluate', { expression: 'document' });
+            return (await below.send('DOMDebugger.getEventListeners', { objectId: result.objectId })).listeners.map((l) => l.type);
+        };
+        await eventually(async () => assert.strictEqual(await below.evaluate('!__scene.querySelector(".ov-ghost") && !__scene.querySelector("[data-ov-ghost-on]")'), true, 'a removed scene: the cursor goes with it'));
+        assert.deepStrictEqual((await docListeners()).filter((t) => t === 'visibilitychange'), [], 'a removed scene: no visibilitychange listener stays on the document');
 
         // Calm (the device asks for less motion, no Motion choice on the page): the demo plays once, slower, and rests.
         const calm = await h.openPage(browser, context, { width: 390 });
         await calm.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
         await calm.goto(`${base}/`, { maxMs: 5000 });
         const calmSeen = [];
-        let rested = false;
+        let rested = false, rewritten = '';
         for (let k = 0; k < 80 && !rested; k++) {
             await wait(250);
             const now = await calm.evaluate(chosen);
             if (now && now !== calmSeen[calmSeen.length - 1]) calmSeen.push(now);
+            // The last step chosen, and Calm written again (theme-loader re-applies the display on a change in another
+            // tab): the demo's last step stays chosen; nothing cuts its rest short.
+            if (now === 'Third' && !rewritten) {
+                rewritten = await calm.evaluate(`(async () => { const before = ${chosen}; document.documentElement.setAttribute('data-ov-motion', 'reduced'); await new Promise((r) => setTimeout(r, 0)); return before + '>' + ${chosen}; })()`);
+                assert.strictEqual(rewritten, 'Third>Third', 'Calm written again during the rest: the last step stays chosen');
+            }
             rested = calmSeen.length === 3 && await calm.evaluate(`!document.querySelector(".ov-ghost") && ${chosen} === ""`);
         }
         assert.deepStrictEqual(calmSeen, ['First', 'Second', 'Third'], 'Calm: every step once, in order');
+        assert.strictEqual(rewritten, 'Third>Third', 'Calm: the rewrite check ran');
         assert.ok(rested, 'Calm: after one pass the cursor rests and nothing stays chosen');
         await wait(4000);
         assert.strictEqual(await calm.evaluate(`!document.querySelector(".ov-ghost") && ${chosen} === ""`), true, 'Calm: it does not start over');
