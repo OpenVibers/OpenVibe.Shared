@@ -111,7 +111,14 @@
         if (!who) return 0;
         try { const a = JSON.parse(localStorage.getItem(FEED_SEEN_ACCOUNT) || 'null'); return a && a.who === who ? Number(a.at) || 0 : 0; } catch { return 0; }
     }
-    const feedSeen = () => Math.max(feedSeenHere(), feedSeenOf(feedAccount()));
+    // Network stamps a look with its own clock when it is saved (PUT /api/v1/me/feed-seen takes no time from the page), while
+    // the changelog the looking device was shown can be behind that clock: Network keeps it 60 s and says max-age=60, and a
+    // look's save leaves up to a minute after its read (FEED_SAVE_MAX). So the account's time counts as covering only the
+    // changes deployed three minutes before it: one deployed just before a look elsewhere, which that device may never have
+    // shown, still counts here. This browser's own mark needs no allowance: it is the newest change it showed.
+    const FEED_ACCOUNT_SLACK = 180000;
+    const feedSeenAccount = (who) => { const at = feedSeenOf(who); return at > FEED_ACCOUNT_SLACK ? at - FEED_ACCOUNT_SLACK : 0; };
+    const feedSeen = () => Math.max(feedSeenHere(), feedSeenAccount(feedAccount()));
     function paintFeedDot(count) {
         const orb = document.getElementById('openvibe-burger'); if (!orb) return;
         let dot = orb.querySelector('.ovs-feed-dot');
@@ -128,25 +135,39 @@
     let feedChannel;
     try { if (typeof BroadcastChannel === 'function') { feedChannel = new BroadcastChannel('openvibe-feed-seen'); feedChannel.onmessage = (e) => { const n = Number(e.data && e.data.count) || 0; paintFeedDot(n); paintFeedTabCount(n); }; } } catch { feedChannel = null; }
     if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === FEED_COUNT) { paintFeedDot(e.newValue); paintFeedTabCount(e.newValue); } if (e.key === FEED_SEEN) { paintFeedDot(0); paintFeedTabCount(0); } });
+    /** The newest real change in the changes the Feed was drawn from (0 when there are none). */
+    function newestChange() {
+        let n = 0;
+        if (Array.isArray(changesData)) for (const e of changesData) { const t = Date.parse(e && (e.deployed_at || e.committed_at) || ''); if (t > n && !HOUSEKEEPING.test(String(e.subject || ''))) n = t; }
+        return n;
+    }
     const markFeedSeen = () => {
-        // The mark only moves forward (the account's own time stands beside it, feedSeenOf).
-        try { localStorage.setItem(FEED_SEEN, String(Math.max(Date.now(), feedSeenHere()))); } catch { /* signed out private window */ }
+        // Seen is what the Feed showed: the newest change in it, never the clock, so a change deployed after those changes
+        // were read still counts. The mark only moves forward (1: looked, with nothing to show), and the account's own time
+        // stands beside it (feedSeenAccount).
+        try { localStorage.setItem(FEED_SEEN, String(Math.max(newestChange(), feedSeenHere(), 1))); } catch { /* signed out private window */ }
         try { localStorage.setItem(FEED_COUNT, '0'); } catch { /* */ }
         paintFeedDot(0); paintFeedTabCount(0);
         try { feedChannel?.postMessage({ type: 'seen', count: 0, at: feedSeen() }); } catch { /* */ }
-        saveFeedLook();
+        saveFeedLook(changesAt);
     };
     /**
-     * The Feed was put in front of the person: its tab pressed, or the menu opened on it. It counts as seen only once what
-     * it counts (the network's changes) is there to see; until then the look waits for them, and a load that fails marks
-     * nothing, here or on the account.
+     * A look at the Feed: its tab pressed, or the menu opened on it (feedLookPending). It counts only when the Feed's own
+     * list is drawn in front of the person (render → feedShown: the menu open on the Feed, nothing typed, no results, no
+     * door over it) and drawn from changes read in the last FEED_FRESH ms. Changes kept from earlier (the five-minute
+     * session copy, or the read when the menu opened) are read again first and the Feed drawn with them; a read that fails
+     * marks nothing, here or on the account.
      */
-    let feedLookWaiting = false;
-    function feedLooked() {
-        feedLookWaiting = false;
-        if (!el || !el.classList.contains('is-open') || tab !== 'feed') return;
-        if (!Array.isArray(changesData)) { feedLookWaiting = true; return; }
-        markFeedSeen();
+    const FEED_FRESH = 15000;
+    let feedLookPending = false;
+    const feedInView = (q) => !!(el && el.classList.contains('is-open') && tab === 'feed' && shownTab === 'feed' && !door && view !== 'results' && !q && !(input && input.value.trim()));
+    function feedShown(q) {
+        if (!feedLookPending || !feedInView(q)) return;
+        if (Array.isArray(changesData) && Date.now() - changesAt <= FEED_FRESH) { feedLookPending = false; markFeedSeen(); return; }
+        loadChanges(true).then((d) => {
+            if (!d) { feedLookPending = false; return; }
+            if (feedLookPending && Date.now() - changesAt <= FEED_FRESH && feedInView('')) render('');
+        });
     }
     /**
      * The Feed's seen time follows a signed-in person to every site and device (the plan's "sync a signed-in person's Feed
@@ -176,24 +197,28 @@
     function adoptFeedSeen(at, who) {
         const t = Date.parse(typeof at === 'string' ? at : '');
         if (!Number.isFinite(t) || !who || feedAccount() !== who || t <= feedSeenOf(who)) return false;
-        const moved = t > feedSeen();
+        const moved = t - FEED_ACCOUNT_SLACK > feedSeen();
         try { localStorage.setItem(FEED_SEEN_ACCOUNT, JSON.stringify({ who, at: t })); } catch { return false; }
         return moved;
     }
     /**
      * Saves a look on the account: at once, or, within five seconds of the last save (Network allows 60 a minute), once
-     * when those five seconds end, so the latest look is never lost and looks close together make one save.
+     * when those five seconds end, so the latest look is never lost and looks close together make one save. Network
+     * stamps the save with its own clock, so a save whose changes were read more than FEED_SAVE_MAX ago (a save held up
+     * behind one that hangs) is dropped: this browser keeps the look, other devices keep counting.
      */
-    function saveFeedLook() {
+    const FEED_SAVE_MAX = 60000;
+    function saveFeedLook(readAt) {
         const who = feedAccount();
         if (!who) return;
-        if (!feedSave || feedSave.who !== who) { if (feedSave) clearTimeout(feedSave.timer); feedSave = { who, last: 0, timer: 0, busy: false, want: false }; }
-        feedSave.want = true;
+        if (!feedSave || feedSave.who !== who) { if (feedSave) clearTimeout(feedSave.timer); feedSave = { who, last: 0, timer: 0, busy: false, want: false, readAt: 0 }; }
+        feedSave.want = true; feedSave.readAt = readAt;
         flushFeedSave(feedSave);
     }
     function flushFeedSave(s) {
         if (s !== feedSave || !s.want || s.busy || s.timer) return;
         if (feedAccount() !== s.who) return;
+        if (Date.now() - s.readAt > FEED_SAVE_MAX) { s.want = false; return; }
         const wait = Math.min(5000, s.last + 5000 - Date.now());
         if (wait > 0) { s.timer = setTimeout(() => { s.timer = 0; flushFeedSave(s); }, wait); return; }
         s.want = false; s.busy = true; s.last = Date.now();
@@ -522,7 +547,7 @@
         tabsEl.addEventListener('click', (e) => {
             const b = e.target.closest && e.target.closest('[data-tab]'); if (!b) return;
             leaveDoor();
-            const was = tab; tab = b.getAttribute('data-tab'); if (tab !== was) shownTab = null; if (tab === 'feed') feedLooked(); input.value = ''; render(''); listEl.scrollTop = 0;
+            const was = tab; tab = b.getAttribute('data-tab'); if (tab !== was) shownTab = null; feedLookPending = tab === 'feed'; input.value = ''; render(''); listEl.scrollTop = 0;
             // 12-12 (ui-note #635: You opened with the box focused and its recent searches unfolded above the profile and
             // Alerts): a tab is a place to look at, as the menu itself is since 4.391.0; focus stays on the tab, and the box
             // waits for a tap or a key.
@@ -1229,14 +1254,22 @@
     }
     /** What shipped lately, every site (Network's GET /api/v1/changelog, the feed OpenVibe.Blog keeps; kept 5 minutes):
      *  the newest real change per site, library bumps left out (the same rule as shipped.js). */
-    let changesData = null;
+    // changesAt: when the changes in hand were asked of Network (this clock); a look marks only from a recent read (feedShown).
+    let changesData = null, changesAt = 0, changesLoading = null;
     const HOUSEKEEPING = /^(?:openvibe-(?:shared|sdk|contracts|publishing)|openvibe-codes-cli)\s+v?\d|^(?:bump|pin)\b|\(was v\d/i;
-    function loadChanges() {
-        try { const c = JSON.parse(sessionStorage.getItem('ov_changes') || 'null'); if (c && Date.now() - c.at < 300000) { changesData = c.data; return Promise.resolve(c.data); } } catch { /* */ }
-        return fetch('https://openvibe.network/api/v1/changelog?limit=100', { credentials: 'omit', headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-            if (d && Array.isArray(d.entries)) { changesData = d.entries; try { sessionStorage.setItem('ov_changes', JSON.stringify({ at: Date.now(), data: d.entries })); } catch { /* */ } }
+    /** fresh: past the session's copy and the browser's cache, for a look (feedShown). → the changes, or null on a failure. */
+    function loadChanges(fresh) {
+        if (!fresh) { try { const c = JSON.parse(sessionStorage.getItem('ov_changes') || 'null'); if (c && Array.isArray(c.data) && Date.now() - c.at < 300000) { changesData = c.data; changesAt = Number(c.at) || 0; return Promise.resolve(c.data); } } catch { /* */ } }
+        // A read already on its way is as new as a fresh one.
+        if (changesLoading) return changesLoading;
+        const asked = Date.now();
+        changesLoading = fetch('https://openvibe.network/api/v1/changelog?limit=100', { credentials: 'omit', cache: 'no-store', headers: { accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+            if (!d || !Array.isArray(d.entries)) return null;
+            changesData = d.entries; changesAt = asked;
+            try { sessionStorage.setItem('ov_changes', JSON.stringify({ at: asked, data: d.entries })); } catch { /* */ }
             return changesData;
-        }).catch(() => null);
+        }).catch(() => null).finally(() => { changesLoading = null; });
+        return changesLoading;
     }
     /** A commit subject in plain words: no PR number, no stage tag ("A6: "), no trailing period. */
     const plainChange = (t) => String(t || '').replace(/\s*\(#\d+\)\s*$/, '').replace(/^[A-Z]{1,3}\d{0,3}(?:-\d+)?:\s+/, '').replace(/\.$/, '').slice(0, 110);
@@ -2787,7 +2820,7 @@
         if (tab === 'feed' && homeLib()) {
             tabsEl.hidden = false;
             input.placeholder = 'Search the feed';
-            paintTabs(); renderTab();
+            paintTabs(); renderTab(); feedShown(q);
             const feed = homeViews.wall && homeViews.wall.api;
             if (feed && feed.search && (q || feed.query)) feed.search(q);
             return;
@@ -2795,7 +2828,7 @@
         input.placeholder = askHint();
         if (q) leaveDoor();
         tabsEl.hidden = !!q;
-        if (!q) { if (inflight) { inflight.abort(); inflight = null; } el.classList.remove('ovs-busy'); paintTabs(); renderTab(); return; }
+        if (!q) { if (inflight) { inflight.abort(); inflight = null; } el.classList.remove('ovs-busy'); paintTabs(); renderTab(); feedShown(q); return; }
         const n = q.toLowerCase();
         const recentHits = recent.get().filter((x) => x.toLowerCase().startsWith(n) && x.toLowerCase() !== n).slice(0, 3).map((x) => ({ title: x, meta: 'Search again', url: `${API}/?q=${encodeURIComponent(x)}`, icon: 'clock', kind: 'recent' }));
         const history = mine ? mine.items.filter((h) => h.title.toLowerCase().includes(n)).slice(0, 4).map((h) => ({ title: h.title, meta: [h.site, ago(h.at)].filter(Boolean).join(' · '), url: h.url, icon: 'back', kind: 'history' })) : [];
@@ -3188,6 +3221,8 @@
         try { syncTools(); } catch { /* */ }
         hintBox();
         paintGhost();
+        // Opened on the Feed (the second way to it) is a look, unless a query or a door is put over it at once.
+        feedLookPending = tab === 'feed' && !input.value.trim() && !opts.door;
         render(input.value);
         if (flyFrom && !input.value) requestAnimationFrame(flyIn);
         // All apps is a view of You's home screen: it opens as the home screen arrives (4.229.0, you/apps).
@@ -3220,9 +3255,7 @@
         if (!catalog) loadCatalog().then((c) => { if (c) { catalog = c; if (el.classList.contains('is-open')) render(input.value); } });
         const beforePulse = pulseData;
         loadPulse().then((d) => { if (d !== beforePulse && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
-        // Opened on the Feed (the second way to it): the look counts once the changes are there, as a press on its tab does.
-        feedLookWaiting = tab === 'feed';
-        loadChanges().then((d) => { if (feedLookWaiting) feedLooked(); if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
+        loadChanges().then((d) => { if (d && el.classList.contains('is-open') && !input.value.trim() && view !== 'results') render(''); });
         if (opts.door) showDoor(opts.door);
         const jump = opts.tab === 'tools' || opts.tab === 'sites' ? opts.tab : '';
         if (jump) setTimeout(() => { const t = listEl.querySelector(`[data-sec="${jump === 'tools' ? 'tools' : 'all'}"]`); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' }); }, 60);

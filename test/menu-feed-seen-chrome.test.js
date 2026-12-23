@@ -6,8 +6,10 @@ const serveCss = require('./helpers/serve-css');
 // older one never brings back what this browser already saw; a look at Feed is saved to the account with the person's
 // token and no cookie, at most once in five seconds with the latest look saved when they end; the mark never moves back;
 // a reply or a save belongs to the account that made it; the menu opened on the Feed counts as a look, a Feed whose
-// changes never loaded does not; a visitor's menu never asks. Skipped without Chrome. No sleeps: the page's clock and
-// its long timers are the test's.
+// changes never loaded does not; a look marks only a Feed drawn in front of the person from changes just read (never a
+// kept copy, a query, results or a door over it), and marks the newest change it showed, not the clock; the account's
+// time, stamped by Network's clock, leaves the last three minutes' changes counted; a visitor's menu never asks.
+// Skipped without Chrome. No sleeps: the page's clock and its long timers are the test's.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -20,6 +22,9 @@ const root = path.join(__dirname, '..');
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chat</title><link rel="icon" href="data:,"></head>
 <body style="margin:0;min-height:100vh"><script>
   window.calls = []; window.remote = null; window.putAnswer = null; window.putHang = false; window.changesFail = false; window.gate = null;
+  // The changelog: its one change deployed changeAge ago (or at changeAt); each read is noted with its cache mode, and
+  // changesGate holds the answer back.
+  window.changeAge = 10000; window.changeAt = null; window.changelogCalls = []; window.changesGate = null;
   // The test's clock: skew moves Date.now ahead; while hold is on, a timer of half a second or more waits for release().
   window.skew = 0; const realNow = Date.now.bind(Date); Date.now = () => realNow() + window.skew;
   window.hold = false; window.held = []; const realSet = window.setTimeout.bind(window);
@@ -27,7 +32,12 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   window.release = () => { const due = window.held.splice(0); due.forEach((f) => f()); return due.length; };
   window.fetch = async (url, o = {}) => {
     url = String(url);
-    if (url.includes('/api/v1/changelog')) return window.changesFail ? new Response('{}', { status: 503 }) : new Response(JSON.stringify({ entries: [{ service: 'live', subject: 'A shipped change', deployed_at: new Date(Date.now() - 10000).toISOString() }] }), { status: 200 });
+    if (url.includes('/api/v1/changelog')) {
+        window.changelogCalls.push({ cache: o.cache || null });
+        if (window.changesGate) await window.changesGate;
+        const at = window.changeAt || new Date(Date.now() - window.changeAge).toISOString();
+        return window.changesFail ? new Response('{}', { status: 503 }) : new Response(JSON.stringify({ entries: [{ service: 'live', subject: 'A shipped change', deployed_at: at }] }), { status: 200 });
+    }
     if (url.includes('/feed-seen')) {
         const hd = o.headers || {};
         window.calls.push({ url, method: o.method || 'GET', auth: hd.Authorization || null, credentials: o.credentials || null });
@@ -60,6 +70,8 @@ const HERE = "document.querySelector('.ovs-starttabs [data-tab=here]').click(); 
 const BADGE = "(document.querySelector('.ovs.is-open .ovs-starttabs [data-tab=feed] .ovs-tabnew') || {}).textContent || ''";
 // The Feed's mark: the later of this browser's looks and the account's own time (kept apart, for that account only).
 const SEEN = "Math.max(Number(localStorage.getItem('ovs-feed-seen')) || 0, Number((JSON.parse(localStorage.getItem('ovs-feed-seen-account') || 'null') || {}).at) || 0)";
+// A turn of the page's own loop, so what a resolved read set off has run (not a sleep: no time passes).
+const TURN = 'new Promise((ok) => setTimeout(ok, 0))';
 
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -74,8 +86,8 @@ const SEEN = "Math.max(Number(localStorage.getItem('ovs-feed-seen')) || 0, Numbe
     };
     try {
         for (const width of [390, 1280]) {
-            // Seen on another device five seconds ago, after the change; this browser last looked long before it.
-            const page = await fresh(width, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = new Date(Date.now() - 5000).toISOString(); true`);
+            // Seen on another device five seconds ago, ten minutes after the change; this browser last looked long before it.
+            const page = await fresh(width, `localStorage.setItem('ovs-feed-seen', '1'); window.changeAge = 600000; window.remote = new Date(Date.now() - 5000).toISOString(); true`);
             const remoteMs = await page.evaluate('Date.parse(window.remote)');
             await page.evaluate(OPEN(true));
             await eventually(async () => assert.equal(await page.evaluate(SEEN), remoteMs, `${width}px: the account's later seen time is kept in this browser`));
@@ -146,7 +158,7 @@ const SEEN = "Math.max(Number(localStorage.getItem('ovs-feed-seen')) || 0, Numbe
         // The account's time is the account's alone: once Maya has gone, a visitor or Sam on this browser counts from this
         // browser's own looks, never from when Maya looked on another device (Network keeps it visibility: subject).
         {
-            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = new Date(Date.now() - 2000).toISOString(); true`);
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.changeAge = 600000; window.remote = new Date(Date.now() - 2000).toISOString(); true`);
             await page.evaluate(OPEN(true));
             await eventually(async () => assert.equal(await page.evaluate(BADGE), '', 'Maya\'s own later time clears her count'));
             await page.evaluate('OpenVibeSearch.close(); true');
@@ -159,7 +171,7 @@ const SEEN = "Math.max(Number(localStorage.getItem('ovs-feed-seen')) || 0, Numbe
             await eventually(async () => assert.equal(await page.evaluate("window.calls.filter((c) => c.auth === 'Bearer tok8').length"), 1, 'Sam\'s own read'));
             await eventually(async () => assert.equal(await page.evaluate(BADGE), '1', 'and so does Sam, who never looked'));
             await page.evaluate('OpenVibeSearch.close(); true');
-            await page.evaluate("window.remote = new Date(Date.now() - 2000).toISOString(); true");
+            await page.evaluate("window.changeAge = 600000; window.remote = new Date(Date.now() - 2000).toISOString(); true");
             await page.evaluate(OPEN(true));
             await eventually(async () => assert.equal(await page.evaluate(BADGE), '', 'Maya back: her time counts again'));
             await page.close();
@@ -199,6 +211,100 @@ const SEEN = "Math.max(Number(localStorage.getItem('ovs-feed-seen')) || 0, Numbe
             await page.close();
         }
 
+        // Network stamps a saved look with its own clock, ahead of the changelog that device was shown (kept 60 s there): a
+        // change deployed a minute before a look on another device may never have been in front of the person, so it still
+        // counts here; one deployed ten minutes before is seen.
+        {
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.changeAge = 60000; window.remote = new Date(Date.now() - 5000).toISOString(); true`);
+            const remoteMs = await page.evaluate('Date.parse(window.remote)');
+            await page.evaluate(OPEN(true));
+            await eventually(async () => assert.equal(await page.evaluate(SEEN), remoteMs, 'the account\'s time is kept'));
+            await eventually(async () => assert.equal(await page.evaluate(BADGE), '1', 'a change from just before a look elsewhere still counts here'));
+            await page.close();
+        }
+
+        // A kept copy of the changes (the session's, four minutes old) is never what a look marks: pressing Feed reads the
+        // changelog again, past every cache, and the mark is the newest change in that read, not the clock.
+        {
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = null; window.putAnswer = new Date().toISOString();
+                sessionStorage.setItem('ov_changes', JSON.stringify({ at: Date.now() - 240000, data: [{ service: 'live', subject: 'An older change', deployed_at: new Date(Date.now() - 600000).toISOString() }] }));
+                window.changeAt = new Date(Date.now() - 60000).toISOString(); true`);
+            await page.evaluate(OPEN(true));
+            await eventually(async () => assert.equal(await page.evaluate("window.calls.filter((c) => c.method === 'GET').length"), 1));
+            assert.equal(await page.evaluate('window.changelogCalls.length'), 0, 'the menu opened on its kept copy');
+            await page.evaluate(FEED);
+            await eventually(async () => assert.equal(await page.evaluate(`${PUTS}.length`), 1, 'the look is saved once the Feed is drawn from a new read'));
+            assert.deepEqual(await page.evaluate('window.changelogCalls'), [{ cache: 'no-store' }], 'the look read the changelog again, past the browser cache');
+            assert.equal(await page.evaluate("Number(localStorage.getItem('ovs-feed-seen'))"), await page.evaluate('Date.parse(window.changeAt)'), 'this browser\'s mark is the newest change shown, not the clock');
+            await page.close();
+        }
+        {
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = null; window.putAnswer = new Date().toISOString();
+                sessionStorage.setItem('ov_changes', JSON.stringify({ at: Date.now() - 240000, data: [{ service: 'live', subject: 'An older change', deployed_at: new Date(Date.now() - 600000).toISOString() }] }));
+                window.changesFail = true; true`);
+            await page.evaluate(OPEN(true));
+            await eventually(async () => assert.equal(await page.evaluate("window.calls.filter((c) => c.method === 'GET').length"), 1));
+            await page.evaluate(FEED);
+            await eventually(async () => assert.equal(await page.evaluate('window.changelogCalls.length'), 1, 'the look asks for the changes again'));
+            await page.evaluate(TURN);
+            assert.equal(await page.evaluate(SEEN), 1, 'a kept copy whose new read failed marks nothing here');
+            assert.equal(await page.evaluate(`${PUTS}.length`), 0, 'nor on the account');
+            await page.close();
+        }
+
+        // The read made when the menu opened grows old while the menu stays open: a press on Feed a minute later reads again,
+        // and when that read fails, nothing is marked.
+        {
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = null; window.putAnswer = new Date().toISOString(); true`);
+            await page.evaluate(OPEN(true));
+            await eventually(async () => assert.equal(await page.evaluate('window.changelogCalls.length'), 1));
+            await eventually(async () => assert.equal(await page.evaluate(BADGE), '1'));
+            await page.evaluate(`window.skew = 60000; window.changesFail = true; ${FEED}`);
+            await eventually(async () => assert.equal(await page.evaluate('window.changelogCalls.length'), 2, 'the press reads the changes again'));
+            await page.evaluate(TURN);
+            assert.equal(await page.evaluate(SEEN), 1, 'a minute-old read marks nothing when the new one fails');
+            assert.equal(await page.evaluate(`${PUTS}.length`), 0, 'nor on the account');
+            await page.close();
+        }
+
+        // Opened on the Feed with something typed: the list in front of the person is the search, not the Feed.
+        {
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = null; window.putAnswer = new Date().toISOString(); true`);
+            await page.evaluate(OPEN(true, 'feed').replace('from: document.body,', "from: document.body, q: 'cats',"));
+            await eventually(async () => assert.equal(await page.evaluate('window.changelogCalls.length'), 1));
+            await page.evaluate(TURN);
+            assert.equal(await page.evaluate(SEEN), 1, 'a query over the Feed marks nothing here');
+            assert.equal(await page.evaluate(`${PUTS}.length`), 0, 'nor on the account');
+            await page.close();
+        }
+
+        // Opened on the Feed, then a search's results put over it before the changes arrived: nothing is marked.
+        {
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = null; window.putAnswer = new Date().toISOString(); window.changesGate = new Promise((r) => { window.openChanges = r; }); true`);
+            await page.evaluate(OPEN(true, 'feed'));
+            await eventually(async () => assert.equal(await page.evaluate('window.changelogCalls.length'), 1));
+            await page.evaluate("const i = document.querySelector('.ovs.is-open input'); i.value = 'cats'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true");
+            await eventually(async () => assert.equal(await page.evaluate("document.querySelector('.ovs').classList.contains('ovs-results-on')"), true, 'the results are showing'));
+            await page.evaluate('window.changesGate = null; window.openChanges(); true');
+            await page.evaluate(TURN);
+            assert.equal(await page.evaluate(SEEN), 1, 'results over the Feed mark nothing here');
+            assert.equal(await page.evaluate(`${PUTS}.length`), 0, 'nor on the account');
+            await page.close();
+        }
+
+        // Opened on the Feed with a door (Chats) over it: the Feed is not in front of the person.
+        {
+            const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = null; window.putAnswer = new Date().toISOString();
+                window.OpenVibeDock = { mountInto: () => ({ show() {}, destroy() {} }), filterChats() {} }; true`);
+            await page.evaluate(OPEN(true, 'feed').replace('dock: null', 'dock: () => {}, door: \'chats\''));
+            await eventually(async () => assert.equal(await page.evaluate("document.querySelector('.ovs').classList.contains('ovs-in-door')"), true, 'the door is showing'));
+            await eventually(async () => assert.equal(await page.evaluate('window.changelogCalls.length'), 1));
+            await page.evaluate(TURN);
+            assert.equal(await page.evaluate(SEEN), 1, 'a door over the Feed marks nothing here');
+            assert.equal(await page.evaluate(`${PUTS}.length`), 0, 'nor on the account');
+            await page.close();
+        }
+
         // A visitor: the count is this browser's alone and nothing goes to the account API.
         {
             const page = await fresh(390, `localStorage.setItem('ovs-feed-seen', '1'); window.remote = new Date().toISOString(); true`);
@@ -209,6 +315,6 @@ const SEEN = "Math.max(Number(localStorage.getItem('ovs-feed-seen')) || 0, Numbe
             assert.deepEqual(await page.evaluate('window.calls'), [], 'signed out, the menu never reads or writes the account\'s seen time');
             await page.close();
         }
-        console.log('menu-feed-seen-chrome: the account\'s later Feed seen time clears the count at 390/1280; an older one never does; looks are saved once per five seconds, the latest never lost; the mark never moves back; replies stay with their account; the account\'s time never counts for a visitor or another person after; a save that never answers is given up; opening on the Feed counts, a Feed that failed does not; visitors stay local');
+        console.log('menu-feed-seen-chrome: the account\'s later Feed seen time clears the count at 390/1280; an older one never does; looks are saved once per five seconds, the latest never lost; the mark never moves back; replies stay with their account; the account\'s time never counts for a visitor or another person after; a save that never answers is given up; opening on the Feed counts, a Feed that failed does not; a look reads the changes again past a kept copy or an old read and marks the newest change shown, a query, results or a door over the Feed mark nothing; the account\'s time leaves the last three minutes counted; visitors stay local');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
