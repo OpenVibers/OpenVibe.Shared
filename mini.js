@@ -41,7 +41,8 @@
  * sign-out pass through the sites sets to 'guest' on each), never as this tab's record. So a record says who was
  * signed in when it was written down (the marker then), and when the small player would start (a page's load, or Back
  * to a page kept in memory) a record written while signed in is forgotten once the marker says signed out, or names
- * another account: what came along, from this site or another, never outlasts the session.
+ * another account, or the site's token (ov_token) names another account than the one it named then (a site's server
+ * writes the marker as just 'account'): what came along, from this site or another, never outlasts the session.
  *
  *   OpenVibeMini.carry(video, { to })   → true when the video was taken along
  *   OpenVibeMini.open(record)           draw the small player for a record
@@ -92,15 +93,35 @@
         try { return decodeURIComponent(v || ''); } catch { return String(v || ''); }
     };
     const named = (h) => { const i = h.indexOf(':'); return /^account/.test(h) && i > 0 ? h.slice(i + 1) : ''; };
+    // The account the site's token names (ov_token: the cookie first, then this browser's copy, as navbar.js reads it),
+    // or '' with none. A site's own server writes the marker as just 'account' (OpenVibe.Live does), so only the token
+    // tells one account from the next one signed in on that site after a sign-out.
+    const holder = () => {
+        let t = null;
+        try { const m = /(?:^|;\s*)ov_token=([^;]*)/.exec(document.cookie || ''); if (m && m[1]) t = decodeURIComponent(m[1]); } catch { /* no cookies here */ }
+        if (!t) { try { t = root.localStorage.getItem('ov_token'); } catch { /* no storage */ } }
+        try {
+            const p = String(t || '').split('.')[1];
+            const j = p ? JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/'))) : null;
+            const id = j && (j.sub != null && j.sub !== '' ? j.sub : j.id);
+            return id != null ? String(id).slice(0, 128) : '';
+        } catch { return ''; }
+    };
     // Written down while signed in, and signed out since (here or by the sign-out pass through the other sites), or now
-    // another account: it does not outlast the session. A guest's record stays.
+    // another account (by the marker's name or the token's account): it does not outlast the session. A guest's record
+    // stays. A record the previous release wrote says nobody (no `who` at all): it may have been signed in, so a
+    // sign-out ends it.
     const outlived = (r) => {
-        const was = String((r && r.who) || '');
-        if (!/^account/.test(was)) return false;
+        if (!r) return false;
         const now = seat();
+        if (!Object.prototype.hasOwnProperty.call(r, 'who')) return now === 'guest';
+        const was = String(r.who || '');
+        if (!/^account/.test(was)) return false;
         if (now === 'guest') return true;
         const a = named(was), b = named(now);
-        return !!(a && b && a !== b);
+        if (a && b && a !== b) return true;
+        const x = String(r.acct || ''), y = holder();
+        return !!(x && y && x !== y);
     };
     const samePage = (page) => {
         try { const a = new URL(page, root.location.href); const b = root.location; const strip = (s) => s.replace(/([?&])t=[^&]*&?/, '$1').replace(/[?&]$/, ''); return a.origin === b.origin && a.pathname === b.pathname && strip(a.search) === strip(b.search); } catch { return false; }
@@ -248,7 +269,7 @@
             page: d.ovMiniPage || (root.location.pathname + root.location.search), src: new URL(src, root.location.href).href, hls: d.ovMiniHls ? new URL(d.ovMiniHls, root.location.href).href : '',
             title: d.ovMiniTitle || document.title, by: d.ovMiniBy || '', poster: v.poster || '',
             t: v.currentTime || 0, dur: isFinite(v.duration) ? v.duration : 0, rate: v.playbackRate || 1, vol: v.volume, muted: v.muted,
-            playing: !v.paused && !v.ended, at: Date.now(), pub: v.hasAttribute('data-ov-mini-public'), who: seat(),
+            playing: !v.paused && !v.ended, at: Date.now(), pub: v.hasAttribute('data-ov-mini-public'), who: seat(), acct: holder(),
         });
         if (!record()) return false;          // no store in this browser: the browser's own window is still there
         try { v.pause(); } catch { /* it stops with the page */ }
@@ -304,7 +325,7 @@
         const num = (v, d) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : d);
         const r = { page: page.href, src: s(x.src, 2048), hls: s(x.hls, 2048), title: s(x.title, 200), by: s(x.by, 120), poster: s(x.poster, 2048),
             t: num(x.t, 0), dur: num(x.dur, 0), rate: Math.min(4, Math.max(0.25, num(x.rate, 1))), vol: Math.min(1, num(x.vol, 1)),
-            muted: x.muted === true, playing: x.playing === true, at: Date.now(), pub: true, from: ref.hostname, who: seat() };
+            muted: x.muted === true, playing: x.playing === true, at: Date.now(), pub: true, from: ref.hostname, who: seat(), acct: holder() };
         if (publicVideo(r)) save(r);
     }
 

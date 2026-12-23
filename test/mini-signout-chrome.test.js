@@ -30,9 +30,20 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': `ov_sso_hint=${encodeURIComponent('account:' + (u.searchParams.get('as') || 'kim'))}; Path=/` });
         return res.end(page0('<p>Signed in</p>'));
     }
+    // OpenVibe.Live's own sign-in (establishNetworkSession): the marker says just 'account', with no name, and ov_token
+    // is the Network's token (sub: the account); then on to `next`, as a sign-in hand-off lands on the link.
+    if (u.pathname === '/signin-live') {
+        const as = u.searchParams.get('as') || 'kim';
+        const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+        const token = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ sub: `id-${as}`, username: as, exp: Math.floor(Date.now() / 1000) + 3600 })}.c2ln`;
+        const next = u.searchParams.get('next');
+        res.writeHead(next ? 302 : 200, { 'content-type': 'text/html', 'set-cookie': ['ov_sso_hint=account; Path=/', `ov_token=${token}; Path=/`], ...(next ? { location: safe(next) } : {}) });
+        return res.end(page0('<p>Signed in</p>'));
+    }
+    if (u.pathname === '/blank') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page0('<p>A page without the small player</p>')); }
     // A site's page in the sign-out pass, as OpenVibe.Live's GET /api/auth/logout: the marker says guest, then on.
     if (u.pathname === '/logout') {
-        res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'ov_sso_hint=guest; Path=/', 'cache-control': 'no-store' });
+        res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': ['ov_sso_hint=guest; Path=/', 'ov_token=; Path=/; Max-Age=0'], 'cache-control': 'no-store' });
         return res.end(`<!doctype html><script>try { localStorage.setItem('ov_sso_hint', 'guest'); } catch (e) {} location.replace(${JSON.stringify(safe(u.searchParams.get('next')))});</script>`);
     }
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -107,6 +118,37 @@ const server = http.createServer((req, res) => {
             assert.deepEqual(await settled('openvibe.live', nothing), none, `${at0}: another account forgets it`);
             await pg.close();
 
+            // OpenVibe.Live's own markers ('account', no name; the account is in ov_token). Signed in, it stays on a reload.
+            // Then the sign-out pass ends on a page without the small player, and another account signs in on
+            // OpenVibe.Live by a hand-off that lands on its front page: the first page there with the small player already
+            // says 'account' again, and it must not show the first account's video.
+            pg = await fresh();
+            for (const s of [V, L]) await pg.goto(`${s}/signin-live?as=kim`, { maxMs: 6000 });
+            await across();
+            assert.equal(await pg.evaluate(`OpenVibeMini.record().who`), 'account', `${at0}: OpenVibe.Live's marker names nobody`);
+            await pg.evaluate('window.__before = 1');
+            await pg.send('Page.reload', {});
+            assert.ok(await on(`!window.__before && document.readyState === 'complete' && !!${MV} && OpenVibeMini.record() && OpenVibeMini.record().from === 'openvibe.video'`), `${at0}: the same account, it stays`);
+            await pg.goto(`${V}/logout?next=${encodeURIComponent(`${L}/logout?next=${encodeURIComponent(`${V}/blank`)}`)}`, { maxMs: 6000 });
+            assert.ok(await on(`location.host === 'openvibe.video:${port}' && location.pathname === '/blank'`), `${at0}: the sign-out pass ended on a page without it`);
+            await pg.goto(`${L}/signin-live?as=sam&next=${encodeURIComponent(`${L}/`)}`, { maxMs: 6000 });
+            assert.deepEqual(await settled('openvibe.live', nothing), none, `${at0}: another account behind the same unnamed marker forgets it`);
+            await pg.close();
+
+            // A record the previous release wrote (it says nobody, not even a guest) while signed in: the sign-out pass
+            // ends it too, though the first page after it with the small player is a later visit.
+            pg = await fresh();
+            await signIn('kim');
+            await across();
+            // On a page of OpenVibe.Live without the small player (a drawn one writes its own record back as it goes).
+            await pg.goto(`${L}/blank`, { maxMs: 6000 });
+            assert.ok(await pg.evaluate(`(() => { const r = JSON.parse(sessionStorage.getItem('ov-mini') || 'null'); if (!r || r.who !== 'account:kim') return false; delete r.who; delete r.acct; sessionStorage.setItem('ov-mini', JSON.stringify(r)); return true; })()`), `${at0}: a record as the previous release wrote it`);
+            await pg.goto(`${V}/logout?next=${encodeURIComponent(`${L}/logout?next=${encodeURIComponent(`${V}/blank`)}`)}`, { maxMs: 6000 });
+            assert.ok(await on(`location.host === 'openvibe.video:${port}' && location.pathname === '/blank'`), `${at0}: the sign-out pass ended on a page without it`);
+            await pg.goto(`${L}/`, { maxMs: 6000 });
+            assert.deepEqual(await settled('openvibe.live', nothing), none, `${at0}: the previous release's record does not outlast the sign-out`);
+            await pg.close();
+
             // A guest's video stays, also once a sign-out has said guest.
             pg = await fresh();
             await across();
@@ -115,6 +157,6 @@ const server = http.createServer((req, res) => {
             assert.ok(await on(`location.host === 'openvibe.live:${port}' && !!${MV} && OpenVibeMini.record() && OpenVibeMini.record().from === 'openvibe.video'`), `${at0}: a guest's video stays`);
             await pg.close();
         }
-        console.log('mini-signout-chrome: at 390 and 1280 px, a sign-out pass clears a video carried to another site and the copy kept for Back; a page kept in memory stops it; signed in it stays, another account forgets it, a guest keeps it');
+        console.log('mini-signout-chrome: at 390 and 1280 px, a sign-out pass clears a video carried to another site and the copy kept for Back; a page kept in memory stops it; signed in it stays, another account forgets it (also behind OpenVibe.Live\'s unnamed marker), the previous release\'s record goes with the sign-out, a guest keeps it');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
 })().catch((err) => { console.error(err); process.exit(1); });
