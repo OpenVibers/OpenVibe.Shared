@@ -111,7 +111,20 @@ async function painted(p, label, must) {
     // Headless Chrome has no hovering pointer of its own: give it a desktop's mouse, so the phone below is coarse and
     // unable to hover only because its touch screen says so (as a real phone), and the desktop can hover.
     const browser = await h.launch({ tmpDir, args: ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] });
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    // No guessed sleeps (test/fixed-waits.test.js): the page's own frames pace the finger, and each step waits for what it needs.
+    const frame = (p) => p.evaluate('new Promise((r) => requestAnimationFrame(() => r(true)))');
+    // The tap's highlight has faded (it is not the icon) once two pictures of the tapped row, a frame apart, are the same.
+    const still = async (p, label) => {
+        const clip = await p.evaluate("(() => { const r = document.querySelectorAll('a.row')[2].getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height, scale: 1 }; })()");
+        const shot = async () => (await p.send('Page.captureScreenshot', { format: 'png', clip })).data;
+        let last = await shot();
+        await h.eventually(async () => { await frame(p); const now = await shot(); const same = now === last; last = now; assert.ok(same, `${label}: the tapped row is still`); }, { timeout: 5000 });
+    };
+    // The finger's fling has ended once the page holds still for a few frames, well down the list.
+    const scrolled = (p, label) => h.eventually(async () => {
+        const [y0, y1] = await p.evaluate('(async () => { const y = scrollY; for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); return [y, scrollY]; })()');
+        assert.ok(y1 > 300 && y1 === y0, `${label}: the finger scrolled the page and it came to rest (${y0} then ${y1})`);
+    }, { timeout: 5000 });
     try {
         // A phone: openPage turns on touch emulation below 700 px, so the only pointer is a coarse one that cannot hover.
         const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
@@ -122,7 +135,7 @@ async function painted(p, label, must) {
 
         for (const mode of ['dark', 'light']) {
             await p.evaluate(`document.documentElement.setAttribute('data-theme-mode', '${mode}'), scrollTo(0, 0), true`);
-            await wait(150);
+            await h.eventually(async () => { await frame(p); assert.deepEqual(await p.evaluate("[scrollY, document.documentElement.getAttribute('data-theme-mode')]"), [0, mode], `${mode}: back at the top`); });
             // A thumb taps a link: Chrome leaves it :hover after the tap, as a phone does (the sticky hover).
             await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] });
             await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -134,19 +147,18 @@ async function painted(p, label, must) {
             assert.equal(r.rings, 36);
             assert.ok(r.busy >= 1, 'a busy ring shows its comet');
             assert.deepEqual(r.bad, [], `${mode}, after the tap: nothing inside a ring is transformed`);
-            await wait(700);   // the tap's highlight fades first (it is not the icon)
-            assert.equal(await p.evaluate("document.querySelectorAll('a.row')[2].matches(':hover')"), true, `${mode}: still hovered`);
+            await still(p, mode);
+            await h.eventually(async () => assert.equal(await p.evaluate("document.querySelectorAll('a.row')[2].matches(':hover')"), true, `${mode}: still hovered`));
             await painted(p, `${mode}, the tapped ring under its sticky hover`, at);
             // A finger scrolls the list from on top of a ring, checked part way and at its end.
             await p.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: 700 }] });
             for (let i = 1; i <= 16; i++) {
                 await p.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: Math.round(700 - 560 * i / 16) }] });
-                await wait(16);
+                await frame(p);
                 if (i === 8) assert.deepEqual((await p.evaluate(INSIDE)).bad, [], `${mode}, while scrolling: nothing inside a ring is transformed`);
             }
             await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-            await wait(600);
-            assert.ok(await p.evaluate('scrollY') > 300, `${mode}: the finger scrolled the page`);
+            await scrolled(p, mode);
             r = await p.evaluate(INSIDE);
             assert.deepEqual(r.bad, [], `${mode}, after scrolling: nothing inside a ring is transformed`);
             await painted(p, `${mode}, after the sticky hover and the scroll`);
