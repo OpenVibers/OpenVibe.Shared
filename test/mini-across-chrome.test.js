@@ -121,8 +121,9 @@ const server = http.createServer((req, res) => {
         assert.ok(await until(`location.href === '${V}/watch' && document.getElementById('v').readyState >= 1 && Math.abs(document.getElementById('v').currentTime - ${back}) < 0.3`), 'its own page takes the second back');
         assert.equal(await settled(`!document.querySelector('.ovmini') && OpenVibeMini.record() === null`), true, 'and draws no small player');
 
-        // A private video and a signed file stay on their site: the link just opens.
-        for (const q of ['?kind=private', '?kind=signed']) {
+        // A private video, a signed file and a page whose own address carries a token stay on their site: the link just
+        // opens.
+        for (const q of ['?kind=private', '?kind=signed', '?token=s3cret']) {
             await take(q);
             await page.evaluate(`document.getElementById('go').click()`);
             assert.ok(await until(`location.host === 'openvibe.live:${port}'`), `${q}: the link opens`);

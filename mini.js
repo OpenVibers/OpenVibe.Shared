@@ -127,12 +127,16 @@
         try { const a = new URL(page, root.location.href); const b = root.location; const strip = (s) => s.replace(/([?&])t=[^&]*&?/, '$1').replace(/[?&]$/, ''); return a.origin === b.origin && a.pathname === b.pathname && strip(a.search) === strip(b.search); } catch { return false; }
     };
     // A public file at a plain address: http(s), no user name, nothing that signs or unlocks it.
-    const SIGNED = /[?&](?:sig|signature|token|expires|expiry|policy|key|auth|vt|x-amz-[a-z-]+|x-goog-[a-z-]+)=/i;
-    const plain = (u) => { try { const x = new URL(u); return (x.protocol === 'https:' || x.protocol === root.location.protocol) && /^https?:$/.test(x.protocol) && !x.username && !x.password && !SIGNED.test(x.search); } catch { return false; } };
+    // Named alone (an unlisted link's ?k= on OpenVibe.Live and OpenVibe.Chat, ov-share.js's #k=) or in a longer name
+    // (access_token, share_token, api_key, Key-Pair-Id), in the query or in the fragment.
+    const SIGNED = /(?:^|[?&#;])(?:k|sig|signature|code|share|invite|expires|expiry|policy|auth|vt|jwt|hdnts|[\w.-]*(?:token|secret|key|password|credential)[\w.-]*|x-amz-[\w-]+|x-goog-[\w-]+)=/i;
+    const plain = (u) => { try { const x = new URL(u); return (x.protocol === 'https:' || x.protocol === root.location.protocol) && /^https?:$/.test(x.protocol) && !x.username && !x.password && !SIGNED.test(x.search + (x.hash ? '&' + x.hash.slice(1) : '')); } catch { return false; } };
     // Of the video's own site (its page's host or under it) or of a site named here: never a third party's address.
     const ours = (u, home) => { try { const h = new URL(u).hostname; return [home, ...ACROSS].some((s) => s && (h === s || h.endsWith('.' + s))); } catch { return false; } };
     const host = (u) => { try { return new URL(u, root.location.href).hostname; } catch { return ''; } };
-    const publicVideo = (r) => { const home = r && host(r.page); return !!(r && r.pub === true && home && r.src && [r.src, r.hls, r.poster].every((u) => !u || (plain(u) && ours(u, home)))); };
+    // Its page is an address too (the way back): a share key or a sign-in token in it never leaves the site either.
+    const absolute = (u) => { try { return new URL(u, root.location.href).href; } catch { return ''; } };
+    const publicVideo = (r) => { const home = r && host(r.page); return !!(r && r.pub === true && home && r.src && plain(absolute(r.page)) && [r.src, r.hls, r.poster].every((u) => !u || (plain(u) && ours(u, home)))); };
     const sameUrl = (a, b) => { try { return !!a && new URL(a, root.location.href).href === new URL(b, root.location.href).href; } catch { return false; } };
     const backForward = () => { try { const n = root.performance.getEntriesByType('navigation')[0]; return !!n && n.type === 'back_forward'; } catch { return false; } };
     const siteName = (host) => { const L = root.OVLinkNames; const n = host && L && L.nameFor(host); return n && !Object.values(L.BRANDS || {}).includes(n) ? n : ''; };
@@ -359,6 +363,9 @@
     }
 
     root.OpenVibeMini = { carry, open, resume, close, record };
+    // A video sent from another site is taken (or refused) and its fragment removed now, while the page still loads: a
+    // later script (a deferred navbar.js sends location.href to the silent sign-in and the history) never sees it.
+    arrive();
     root.addEventListener('click', send);             // after the page's own handlers: one that takes the click wins
     // Back to a page kept in memory after the video went on (the other site refused it, was down, or the person came
     // back): the small player is here again, as it was. Kept in memory over a sign-out elsewhere: it stops and is forgotten.
