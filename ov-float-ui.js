@@ -86,7 +86,10 @@
             chip.dataset.state = s;
             chip.textContent = s === 'vod' ? (o.time || '') : (CHIP[s] || '');
             chip.hidden = !chip.textContent;
-            if (snd) {
+            // its glyph only when the sound changes: a playing video updates the time several times a second, and a new
+            // glyph under a held mouse button turned the click into nothing (the recheck of #966)
+            if (snd && snd.dataset.muted !== String(st.muted)) {
+                snd.dataset.muted = String(st.muted);
                 snd.innerHTML = st.muted ? ICON.muted : ICON.sound;
                 const l = st.muted ? 'Turn the sound on' : 'Mute';
                 snd.setAttribute('aria-label', l); snd.title = l;
