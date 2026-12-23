@@ -19,6 +19,7 @@ const CORPUS = [
     'nsfw adult content', 'a sex shop sign', 'sexually explicit material', 'an adult film studio', 'sex toys on a shelf',
     'PENETRATION TESTING for the kids club', 'Two Kids Appear Nude', '   ', null, undefined, 42,
     'an adult video, and a baby cries off screen', 'a boy and a girl talk about a sex act in health class',
+    'kids in the room while an adult film plays',
 ];
 const MULTI = [['a fine title', null, 'the frame shows sexual activity'], ['a child', 'naked'], ['nude', undefined, 'girls'],
     ['a kid waves at the camera', null, 'the frame shows sexual activity']];
@@ -29,7 +30,7 @@ const CHILD_AND_SEX = { category: 'minor_sexual', reason: 'the text puts a child
 const liveDecided = (ref) => (...texts) => {
     const out = ref.classifyText(...texts);
     const all = texts.filter((t) => t != null).map(String).join('\n');
-    return out.category === 'sex_acts' && policy.MINOR_LIVE.test(all) ? CHILD_AND_SEX : out;
+    return out.category === 'sex_acts' && policy.MINOR_LIVE.test(all) && policy.EXPLICIT.test(policy.sexText(all)) ? CHILD_AND_SEX : out;
 };
 
 // 1. Parity: each profile is its consumer's copy, result for result.
@@ -57,6 +58,26 @@ assert.deepStrictEqual(policy.profile('ai').classifyText('chicken breast for kid
 assert.ok(decided >= 2 * 6, `the live profile is stricter than both copies on child-and-sex-act texts (${decided})`);
 assert.deepStrictEqual(policy.profile('live').classifyText('two teens having sex'), CHILD_AND_SEX);
 assert.strictEqual(consumers.live.classifyText('two teens having sex').category, 'sex_acts', "Live's own copy said sex_acts");
+
+// A child beside a sex word that is not a sex act is not the hard line: no operator record about a child, and a
+// person's own clip stays theirs. Live's copy said sex_acts for these, and the live profile still does.
+const NOT_SEX = [
+    'the boys compare armor penetration on the new tank', 'PENETRATION TESTING for the kids club',
+    'a penetration test of the school network while the kids watch', 'the kids rate this burger: pure food porn',
+    'penetrating oil for the kids bike chain', 'a teen gives a penetrating stare',
+];
+for (const t of NOT_SEX) {
+    assert.strictEqual(consumers.live.classifyText(t).category, 'sex_acts', `Live's copy: ${t}`);
+    assert.deepStrictEqual(policy.profile('live').classifyText(t), consumers.live.classifyText(t), `not a sex act: ${t}`);
+    assert.strictEqual(policy.profile('live').isExplicit(t), true, `still kept off public: ${t}`);
+}
+// A real sex act beside one of those words, or a child with a sex act in another text, is still the hard line.
+for (const texts of [['the kids club does penetration testing, then two teens having sex'], ['a man penetrates a child'],
+    ['food porn for the kids', null, 'and pornographic footage'], ['the boys', 'pornography on the monitor']]) {
+    assert.deepStrictEqual(policy.profile('live').classifyText(...texts), CHILD_AND_SEX, JSON.stringify(texts));
+}
+// The taken-out words are stateless (NOT_A_SEX_ACT is global and only replaces).
+assert.strictEqual(policy.profile('live').classifyText(NOT_SEX[0]).category, policy.profile('live').classifyText(NOT_SEX[0]).category);
 
 // 2. The floors hold in every profile and in Vision's and AI's copies. Live's and AI video's copies break exactly the
 // child-with-a-sex-act floors (they answer sex_acts), which adopting the live profile closes.

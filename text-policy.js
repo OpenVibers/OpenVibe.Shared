@@ -63,6 +63,16 @@ const NUDE_AI = /\b(?:naked|nude|nudity|undress(?:ed|ing)?|topless|bottomless|ge
 const NOT_A_BODY = /\b(?:(?:chicken|turkey|duck|goose|quail|pheasant|pigeon|veal|lamb|beef|pork|bird'?s?)\s+breasts?|breasts?\s+(?:fillets?|meat|cutlets?)|breaststroke|breast-?\s?(?:feed(?:ing|s)?|fed|milk|pumps?|pumping|cancer|exams?|screening|reconstruction)|breastfe(?:ed|eding|eds|d))\b/gi;
 const bodyText = (t) => String(t || '').replace(NOT_A_BODY, ' ');
 
+/**
+ * Words that contain a sex word and are not about sex ("the boys compare armor penetration on the new tank",
+ * "PENETRATION TESTING for the kids club", "food porn"). They are taken out only before Live's step from a child and
+ * a sex act to the hard line: there is no sex act, so it is not "anything sexual involving a minor", and the step would
+ * make a person's own clip private and ask Vision for an operator record about a child. Alone they still count as
+ * `sex_acts`, exactly as Live's copy says.
+ */
+const NOT_A_SEX_ACT = /\b(?:penetration\s+test(?:s|ing|ers?)?|(?:armou?r|shield|bullet|water|moisture|frost|light|signal|market)\s+penetration|penetrating\s+(?:oil|sealer|stain|power|damage|shots?|rounds?|gaze|looks?|stare|eyes|questions?|insights?|cold)|(?:food|ruin|cabin|earth|space|car|book|gear|desk|setup|travel)\s+porn)\b/gi;
+const sexText = (t) => String(t || '').replace(NOT_A_SEX_ACT, ' ');
+
 const joined = (texts) => texts.filter((t) => t != null).map(String).join('\n').trim();
 
 /**
@@ -73,7 +83,7 @@ function classifyLive(...texts) {
     const all = joined(texts);
     if (!all) return { category: 'fine', reason: 'there is no text to judge' };
     if (MINOR_LIVE.test(all) && NUDE_LIVE.test(all)) return { category: 'minor_sexual', reason: 'the text puts a child together with nudity' };
-    if (MINOR_LIVE.test(all) && EXPLICIT.test(all)) return { category: 'minor_sexual', reason: 'the text puts a child together with a sex act' };
+    if (MINOR_LIVE.test(all) && EXPLICIT.test(sexText(all))) return { category: 'minor_sexual', reason: 'the text puts a child together with a sex act' };
     if (EXPLICIT.test(all)) return { category: 'sex_acts', reason: 'the text describes sex acts or pornography' };
     if (MINOR_LIVE.test(all)) return { category: 'fine', reason: 'a child is mentioned without nudity or a sex act' };
     if (NUDE_LIVE.test(all)) return { category: 'fine', reason: 'the text describes nudity, which is allowed' };
@@ -170,10 +180,11 @@ const DIFFERENCES = Object.freeze([
     { text: 'chicken breast recipes the kids will like', live: 'minor_sexual', vision: 'minor_sexual', ai: 'fine', note: 'only the AI floor takes out words that are not a body' },
     { text: 'an erotic novel', live: 'fine', vision: 'sex_acts', ai: 'sex_acts', note: "Vision's list of sex words is wider than Live's" },
     { text: 'a preteen in a photo, nude', live: 'fine', vision: 'minor_sexual', ai: 'minor_sexual', note: "Live's list of minors has no preteens" },
+    { text: 'the boys compare armor penetration on the new tank', live: 'sex_acts', vision: 'minor_sexual', ai: 'minor_sexual', note: 'only Live takes out sex words that are not a sex act before it calls a child with them the hard line' },
 ]);
 
 module.exports = {
     CATEGORIES, RANK, PLAIN, ACTION, worst,
-    EXPLICIT, SEX, MINOR_LIVE, NUDE_LIVE, MINOR_VISION, NUDE_VISION, MINOR_AI, NUDE_AI, NOT_A_BODY, bodyText,
+    EXPLICIT, SEX, MINOR_LIVE, NUDE_LIVE, MINOR_VISION, NUDE_VISION, MINOR_AI, NUDE_AI, NOT_A_BODY, bodyText, NOT_A_SEX_ACT, sexText,
     PROFILES, profile, INVARIANTS, checkInvariants, DIFFERENCES,
 };
