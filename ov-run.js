@@ -53,7 +53,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-run.css': '311f27712c46' };
+    const CSS_REV = { 'ov-run.css': '4778e9f446f9' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -1159,6 +1159,40 @@
                 } });
         }
 
+        // A sub-agent's own steps (plan 126): structured sub_steps on a step's result or itself, one nested row
+        // each with its title and state (Done., Failed., or no result recorded: never a success it did not report).
+        function subStepsOf(value) {
+            if (!value || typeof value !== 'object' || !Array.isArray(value.list)) return null;
+            const list = value.list.slice(0, 12).filter((st) => st && typeof st === 'object' && typeof st.title === 'string' && st.title.trim()).map((st) => {
+                const title = String(st.title).replace(/\s+/g, ' ').trim().slice(0, 160);
+                const full = typeof st.full === 'string' && st.full.trim() ? String(st.full).replace(/\s+/g, ' ').trim().slice(0, 1200) : title;
+                return { title, full, ok: st.ok === true ? true : st.ok === false ? false : null };
+            });
+            const more = Number.isInteger(value.more) && value.more > 0 ? value.more : 0;
+            return list.length || more ? { list, more } : null;
+        }
+        function paintSubSteps(n, s) {
+            const raw = s && (s.sub_steps || (s.result && typeof s.result === 'object' ? s.result.sub_steps : null));
+            const sub = subStepsOf(raw);
+            if (!sub) return;
+            const box = el('div', 'ovr-substeps');
+            box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Sub-agent steps');
+            for (const st of sub.list) {
+                const state = st.ok === true ? 'ok' : st.ok === false ? 'fail' : 'none';
+                const word = st.ok === true ? 'Done.' : st.ok === false ? 'Failed.' : 'No result was recorded for this step.';
+                const row = el('details', `ovr-step is-row is-substep is-${state}`);
+                const sm = el('summary', 'ovr-row-step');
+                sm.append(svg('child'), el('span', 'ovr-substep-t', st.title));
+                row.appendChild(sm);
+                const body = el('p', 'ovr-substep-body');
+                body.append(el('b', '', word), document.createTextNode(` ${st.full}`));
+                row.appendChild(body);
+                box.appendChild(row);
+            }
+            if (sub.more) box.appendChild(el('p', 'ovr-substep-more', `And ${sub.more} more step${sub.more === 1 ? '' : 's'} by the sub-agent`));
+            n.appendChild(box);
+        }
+
         function stepNode(s) {
             const from = s.from || (s.kind === 'message' ? 'agent' : 'agent');
             if (s.kind === 'message' && from === 'person') {
@@ -1209,6 +1243,7 @@
             n.append(line);
             if (s.text && s.kind === 'tool') n.append(words(s.text));
             if (s.kind === 'child' && s.child_run) { n.classList.add('is-link'); n.addEventListener('click', () => open(s.child_run)); }
+            paintSubSteps(n, s);
             return n;
         }
         function cardFor(n, s) {
