@@ -14,7 +14,7 @@
  *   OpenVibeViewSwitch.scan(root)                    attach every [data-ov-view-switch] under root.
  *
  * Choosing fires 'ov-view-change' on el ({ detail: { place, view } }, bubbles) and calls
- * onChange(view, place). Arrow keys move and choose (radiogroup pattern); the element works
+ * onChange(view, place), once per change: pressing the current view again fires nothing. Arrow keys move and choose (radiogroup pattern); the element works
  * with a mouse, touch and keyboard, and a place whose storage is refused (private mode) keeps
  * its choice for the visit only. Elements attach on load, when added later, and after an
  * in-place page swap (ov:boost:load). A removed switch tears down, but a same-turn move keeps
@@ -237,6 +237,9 @@
                 if (b) { value = viewOf(b); break; }
             }
             if (!value) value = firstValue();
+            // The view the page was last told about. A silent move (its choice disabled) does not
+            // change it, so choosing that view again is still news; choosing it twice is not.
+            let announced = value;
 
             const restore = (node, name, v) => { if (v == null) node.removeAttribute(name); else node.setAttribute(name, v); };
             const ac = new AbortController();
@@ -262,6 +265,8 @@
                 render();
                 persist(place, value);
                 if (focus) b.focus();
+                if (value === announced) return true;   // a double click or a re-press of the current view
+                announced = value;
                 el.dispatchEvent(new CustomEvent('ov-view-change', { bubbles: true, detail: { place, view: value } }));
                 if (typeof opts.onChange === 'function') opts.onChange(value, place);
                 return true;
@@ -350,7 +355,9 @@
                 const focused = ownedButtons().find((b) => activeIn(b) && unusable(b));
                 const m = focused ? (lastFocused?.btn === focused ? lastFocused : focusMark(focused))
                     : [pendingFocus, lastFocused].find((mark) => lostFocus(mark, recs));
-                if (value == null || !btnOf(value)) value = firstValue();
+                // With no usable choice at all (a form disables its fieldset while it saves), keep the
+                // person's view: the page still shows it, and it comes back when the choices do.
+                if (value == null || !btnOf(value)) value = firstValue() ?? value;
                 render();
                 if (!m) return;
                 const press = m.outside || outsidePress(m);
