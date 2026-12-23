@@ -126,6 +126,7 @@
     "./ov-views": "./ov-views.js",
     "./player-prefs": "./player-prefs.js",
     "./ov-captions": "./ov-captions.js",
+    "./ov-audio": "./ov-audio.js",
     "./ov-feed": "./ov-feed.js",
     "./ov-labels": "./ov-labels.js",
     "./ov-related": "./ov-related.js",
