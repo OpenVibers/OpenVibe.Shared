@@ -14,6 +14,11 @@ const serveCss = require('./helpers/serve-css');
 //   - an overlay without Jump reattaches only the rail and never adds a Jump button;
 //   - Jump's tabindex=-1 is removed at detach unless the page gave its own tabindex (which stays);
 //   - detach cancels queued updates and a pending document scan does not reattach controls;
+//   - thin / hidden (chat-overhaul section 4): the native bar themed thin, or none; no child inserted, the first row
+//     unmoved; attach(el, { mode }) takes them and detach puts the element back; an unknown API mode returns null;
+//   - exact-mode-tokens: data-ov-scroll is read as whole words, so a typo ("thni", "hiden", "strpi") or a word that
+//     only contains a mode ("not-thin", "not-overlay") attaches nothing: no handle, no class, no buttons, rail or Jump,
+//     the native bar as it was;
 //   - nothing attaches without data-ov-scroll; the navbar themes every scrollbar and loads ov-scroll.js where asked.
 const assert = require('assert');
 const fs = require('fs');
@@ -39,8 +44,8 @@ const page = (mode) => {
     const vars = Object.entries(t.variables).map(([name, value]) => `${name}:${value}`).join(';');
     return `<!doctype html><html lang="en" data-theme="${t.slug}" data-theme-mode="${mode}" data-ov-motion="off" style="color-scheme:${mode};${vars}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scroll</title><link rel="icon" href="data:,">
 <style>html,body{margin:0;background:var(--bg-primary,#0b1220);color:var(--text-primary,#f0f2f6);font:15px system-ui}
-#strip,#grow,#plain{display:flex;gap:8px;width:min(340px,calc(100vw - 40px));overflow-x:auto;padding:6px 0}.chip{flex:none;padding:8px 14px;border-radius:999px;background:var(--bg-card,#1e293b);white-space:nowrap}
-#list,#bare,#list3{display:flex;flex-direction:column;gap:6px;width:min(320px,calc(100vw - 40px));height:220px;overflow:auto;margin-top:12px}.row{flex:none;padding:8px;background:var(--bg-card,#111827)}
+#strip,#grow,#plain,#typostrip{display:flex;gap:8px;width:min(340px,calc(100vw - 40px));overflow-x:auto;padding:6px 0}.chip{flex:none;padding:8px 14px;border-radius:999px;background:var(--bg-card,#1e293b);white-space:nowrap}
+#list,#bare,#list3,#thinlist,#hiddenlist,#apiplain,#typothin,#notthin,#typohidden,#notoverlay{display:flex;flex-direction:column;gap:6px;width:min(320px,calc(100vw - 40px));height:220px;overflow:auto;margin-top:12px}.row{flex:none;padding:8px;background:var(--bg-card,#111827)}
 #spacer{height:1800px}</style></head><body>
 <div id="strip" data-ov-scroll="strip">${chips()}</div>
 <div id="plain" class="ov-scroll-x">${chips()}</div>
@@ -48,9 +53,19 @@ const page = (mode) => {
 <div id="list" data-ov-scroll="overlay end">${rows()}</div>
 <div id="bare" data-ov-scroll="overlay">${rows(30, 300)}</div>
 <div id="list3" data-ov-scroll="overlay end">${rows(10, 600)}</div>
+<div id="thinlist" data-ov-scroll="thin">${rows(30, 700)}</div>
+<div id="hiddenlist" data-ov-scroll="hidden">${rows(30, 800)}</div>
+<div id="apiplain">${rows(30, 900)}</div>
+<div id="typothin" data-ov-scroll="thni">${rows(30, 1000)}</div>
+<div id="notthin" data-ov-scroll="not-thin">${rows(30, 1100)}</div>
+<div id="typohidden" data-ov-scroll="hiden">${rows(30, 1200)}</div>
+<div id="notoverlay" data-ov-scroll="not-overlay end">${rows(30, 1300)}</div>
+<div id="typostrip" class="ov-scroll-x" data-ov-scroll="strpi">${chips()}</div>
 <div id="spacer"></div>
 <script>window.__ev = []; document.getElementById('strip').addEventListener('ovscroll:end', () => window.__ev.push('end'));
-window.__before = { chip: document.querySelector('#strip .chip').getBoundingClientRect().left, row: document.querySelector('#list .row').getBoundingClientRect().top - document.getElementById('list').getBoundingClientRect().top };</script>
+window.__before = { chip: document.querySelector('#strip .chip').getBoundingClientRect().left, row: document.querySelector('#list .row').getBoundingClientRect().top - document.getElementById('list').getBoundingClientRect().top,
+    rows: Object.fromEntries(['thinlist', 'hiddenlist', 'typothin', 'notthin', 'typohidden', 'notoverlay'].map((id) => { const el = document.getElementById(id); return [id, el.querySelector('.row').getBoundingClientRect().top - el.getBoundingClientRect().top]; })),
+    kids: Object.fromEntries(['typothin', 'notthin', 'typohidden', 'notoverlay', 'typostrip'].map((id) => [id, document.getElementById(id).children.length])) };</script>
 <script src="/ov-scroll.js"></script></body></html>`;
 };
 const server = http.createServer((req, res) => {
@@ -69,7 +84,7 @@ async function verify(browser, base, width, mode) {
     try {
         await p.goto(`${base}/?mode=${mode}`, { quietMs: 200, minMs: 200, maxMs: 5000 });
         await h.eventually(async () => {
-            assert.strictEqual(await p.evaluate(`(() => { const g = (id) => !!OpenVibeScroll.handleOf(document.getElementById(id)); return g('strip') && g('grow') && g('list') && g('bare') && g('list3'); })()`), true, `${label}: handles attached`);
+            assert.strictEqual(await p.evaluate(`(() => { const g = (id) => !!OpenVibeScroll.handleOf(document.getElementById(id)); return g('strip') && g('grow') && g('list') && g('bare') && g('list3') && g('thinlist') && g('hiddenlist'); })()`), true, `${label}: handles attached`);
         });
 
         // Strip and overlay basics, no duplicate controls, nothing moved.
@@ -91,6 +106,38 @@ async function verify(browser, base, width, mode) {
         assert.deepStrictEqual([init.bareRail, init.bareEnd], [1, 0], `${label}: overlay without Jump has no end button`);
         assert.strictEqual(init.rowShift, 0, `${label}: the first row is where it was`);
         assert.ok(init.thumb >= 28 && init.thumb < init.track, `${label}: thumb sized to the view (${init.thumb} of ${init.track})`);
+
+        // thin / hidden: styled only, no child inserted, the first row where it was; attach by mode, detach puts it back.
+        const modes = await p.evaluate(`(() => {
+            const info = (id) => { const el = document.getElementById(id), hh = OpenVibeScroll.handleOf(el);
+                return { mode: hh ? hh.mode : null, cls: el.className, kids: el.querySelectorAll('.ovs-btn, .ovs-rail, .ovs-end').length, bar: getComputedStyle(el).scrollbarWidth,
+                    rowShift: Math.round(el.querySelector('.row').getBoundingClientRect().top - el.getBoundingClientRect().top - window.__before.rows[id]) }; };
+            return { thin: info('thinlist'), hidden: info('hiddenlist') }; })()`);
+        assert.deepStrictEqual(modes, { thin: { mode: 'thin', cls: 'ovs-thin', kids: 0, bar: 'thin', rowShift: 0 }, hidden: { mode: 'hidden', cls: 'ovs-hidden', kids: 0, bar: 'none', rowShift: 0 } },
+            `${label}: thin and hidden keep the list plain, styled only: ${JSON.stringify(modes)}`);
+        const api = await p.evaluate(`(() => { const el = document.getElementById('apiplain');
+            const hh = OpenVibeScroll.attach(el, { mode: 'hidden' }); const mode = hh ? hh.mode : null, cls = el.className; if (hh) hh.detach();
+            const bad = OpenVibeScroll.attach(el, { mode: 'banana' });
+            const t = document.getElementById('thinlist'); OpenVibeScroll.detach(t);
+            return { mode, cls, afterDetach: el.className, bad: bad === null, badCls: el.className, thinAfter: t.className, thinHandle: !!OpenVibeScroll.handleOf(t) }; })()`);
+        assert.deepStrictEqual(api, { mode: 'hidden', cls: 'ovs-hidden', afterDetach: '', bad: true, badCls: '', thinAfter: '', thinHandle: false },
+            `${label}: attach by mode, detach puts it back, an unknown API mode stays a plain scroller: ${JSON.stringify(api)}`);
+
+        // exact-mode-tokens: an unknown word is not read as the mode it contains or resembles; the element stays native.
+        const typos = await p.evaluate(`(() => {
+            const ids = ['typothin', 'notthin', 'typohidden', 'notoverlay', 'typostrip'];
+            const info = (id) => { const el = document.getElementById(id), row = el.querySelector('.row');
+                return { handle: !!OpenVibeScroll.handleOf(el), ovs: [...el.classList].filter((c) => c.startsWith('ovs-')), controls: el.querySelectorAll('.ovs-btn, .ovs-rail, .ovs-end').length,
+                    kids: el.children.length - window.__before.kids[id], bar: getComputedStyle(el).scrollbarWidth,
+                    rowShift: row ? Math.round(row.getBoundingClientRect().top - el.getBoundingClientRect().top - window.__before.rows[id]) : 0 }; };
+            const out = Object.fromEntries(ids.map((id) => [id, info(id)]));
+            out.attach = ids.map((id) => OpenVibeScroll.attach(document.getElementById(id)) === null);
+            out.scan = OpenVibeScroll.scan(document);
+            out.after = ids.map((id) => [...document.getElementById(id).classList].filter((c) => c.startsWith('ovs-')).length + document.getElementById(id).querySelectorAll('.ovs-btn, .ovs-rail, .ovs-end').length);
+            return out; })()`);
+        const plainScroller = { handle: false, ovs: [], controls: 0, kids: 0, bar: 'auto', rowShift: 0 };
+        assert.deepStrictEqual(typos, { typothin: plainScroller, notthin: plainScroller, typohidden: plainScroller, notoverlay: plainScroller, typostrip: plainScroller,
+            attach: [true, true, true, true, true], scan: 0, after: [0, 0, 0, 0, 0] }, `${label}: exact-mode-tokens: unknown words attach nothing: ${JSON.stringify(typos)}`);
 
         // Strip paging and its end event.
         await p.evaluate(`document.querySelector('#strip .ovs-next').click()`);
@@ -232,7 +279,7 @@ async function verify(browser, base, width, mode) {
                 cls: ['ovs-host', 'ovs-overlay', 'ovs-fits', 'ovs-away', 'ovs-moving', 'ovs-dragging'].filter((c) => b.classList.contains(c)), tabindex: b.getAttribute('tabindex') }; })()`),
             { parts: 0, handle: false, cls: [], tabindex: null }, `${label}: detach without Jump also stays detached`);
         assert.deepStrictEqual(p.state.errors, [], `${label}: no page errors`);
-        console.log(`${label}: strip growth/paging, overlay reattach/prepend/focus/keyboard, tabindex and settled detach passed`);
+        console.log(`${label}: thin/hidden styled only, unknown mode words attach nothing, strip growth/paging, overlay reattach/prepend/focus/keyboard, tabindex and settled detach passed`);
     } finally {
         await p.close();
         await ctx.dispose();
