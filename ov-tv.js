@@ -3,9 +3,10 @@
    ?tv=1 (remembered in that browser; ?tv=0 ends it). Only then does navbar.js load this file, so phones and desktops
    load and show nothing new.
    The arrow keys move focus to the nearest control in that direction, Enter presses it (the browser's own), and a TV
-   remote's Back button goes back a page. A field keeps the arrows it uses (a text field's caret, a slider's own axis)
-   and lets go of the rest, and Back in a field lets go of it, so the remote is never stuck in one. The look (larger
-   text, a clear focus ring) is ov-tv.css beside this file, every rule scoped to :root.ov-tv.
+   remote's Back button closes the open dialog, sheet or menu (focus goes back to what opened it), else goes back a
+   page. A field keeps the arrows it uses (a text field's caret, a slider's own axis) and lets go of the rest, and Back
+   in a field lets go of it, so the remote is never stuck in one. The look (larger text, a clear focus ring) is
+   ov-tv.css beside this file, every rule scoped to :root.ov-tv.
 
    OVTv.sync() → true|false  reads ?tv=1 / ?tv=0 / the stored choice and sets :root.ov-tv (also run on Back and on an
                              in-app move, so a ?tv=0 link ends it without a reload)
@@ -32,16 +33,55 @@
 
     const vertical = (el) => (el.getAttribute && (el.getAttribute('aria-orientation') === 'vertical' || el.getAttribute('orient') === 'vertical'));
 
+    // Elements the browser draws as their own lines: a line in an editable ends at their edges (Chrome's editing makes a
+    // <div> per line). By tag, so a copied fragment (the text before the caret) reads the same as the live element.
+    const BLOCKS = /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DD|DETAILS|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TABLE|TR|UL)$/;
+
+    /**
+     * An editable's text as the lines it shows, joined by '\n': a <br> ends a line, so does a block's edge, and a newline
+     * in the text where white-space keeps it (`pre`). With `open` the last line break is kept, for the text before a
+     * caret that sits at the start of a new line. textContent has none of these breaks, so every editable read as one
+     * line and up or down left it from any line.
+     */
+    function linesOf(node, pre, open) {
+        let out = '', line = false;
+        const end = () => { out += '\n'; line = false; };
+        const close = () => { if (line) end(); };
+        (function walk(n) {
+            for (let c = n.firstChild; c; c = c.nextSibling) {
+                if (c.nodeType === 3) {
+                    const parts = String(c.nodeValue || '').split('\n');
+                    parts.forEach((p, i) => {
+                        if (i) { if (pre) end(); else if (line) out += ' '; }
+                        if (pre ? p : p.trim()) { out += p; line = true; }
+                    });
+                } else if (c.nodeType === 1 || c.nodeType === 11) {
+                    const tag = String(c.tagName || '').toUpperCase();
+                    if (tag === 'BR') { line = true; end(); continue; }
+                    const block = BLOCKS.test(tag);
+                    if (block) close();
+                    walk(c);
+                    if (block) close();
+                }
+            }
+        })(node);
+        return open ? out : out.replace(/\n$/, '');
+    }
+
     /** Where the caret is in a text field or editable element: { at, len, text } with nothing selected, else null. */
     function caretOf(el) {
         if (el.isContentEditable) {
-            const doc = el.ownerDocument, sel = doc && doc.getSelection && doc.getSelection();
-            const len = String(el.textContent || '').length;
+            const doc = el.ownerDocument, home = el.getRootNode ? el.getRootNode() : doc;
+            // A selection inside a shadow root is read from that root where the browser offers it (Chrome).
+            const sel = (home && home !== doc && typeof home.getSelection === 'function' ? home.getSelection() : null) || (doc && doc.getSelection && doc.getSelection());
+            let pre = false;
+            try { pre = /^(pre|break-spaces)/.test(doc.defaultView.getComputedStyle(el).whiteSpace); } catch { /* no layout: normal */ }
+            const text = linesOf(el, pre, false), len = text.length;
             if (!sel || !sel.rangeCount) return len ? null : { at: 0, len: 0, text: '' };
             const r = sel.getRangeAt(0);
-            if (!r.collapsed) return null;
-            const pre = r.cloneRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
-            return { at: pre.toString().length, len, text: String(el.textContent || '') };
+            if (!r.collapsed || !el.contains(r.startContainer)) return null;
+            const before = r.cloneRange(); before.selectNodeContents(el); before.setEnd(r.startContainer, r.startOffset);
+            return { at: Math.min(len, linesOf(before.cloneContents(), pre, true).length), len, text };
         }
         const text = String(el.value || '');
         let s = null, e = null;
@@ -59,7 +99,10 @@
         if (!c) return !String(el.value || el.textContent || '');   // a selection, or no caret API: keep it unless empty
         if (dir === 'left') return c.at === 0;
         if (dir === 'right') return c.at === c.len;
-        return dir === 'up' ? c.text.lastIndexOf('\n', c.at - 1) === -1 : c.text.indexOf('\n', c.at) === -1;
+        // At the very start the caret is on the first line, whatever follows (lastIndexOf from -1 still looks at
+        // position 0, so a text that began with an empty line kept up there, and the remote could only leave with Back).
+        if (dir === 'up') return c.at === 0 || c.text.lastIndexOf('\n', c.at - 1) === -1;
+        return c.text.indexOf('\n', c.at) === -1;
     }
 
     /**
@@ -157,10 +200,22 @@
         try { return d.matches(':modal'); } catch { return true; }
     }
 
-    // An open modal dialog keeps focus inside it, as Tab does.
-    function scopeOf(doc) {
+    // An open modal dialog keeps focus inside it, as Tab does. With several open, the one that holds focus is the top one
+    // (the browser makes those under it inert); the last in the page is only a guess, since a dialog opened later sits
+    // on top wherever it is in the page. Guessing first put the remote in an inert dialog under the top one, where
+    // every arrow went nowhere.
+    function scopeOf(doc, active) {
         const open = [...doc.querySelectorAll('dialog[open], [aria-modal="true"]')].filter((d) => d.getBoundingClientRect().width > 0 && modal(d));
-        return open.length ? open[open.length - 1] : doc;
+        const holding = active ? open.filter((d) => d === active || (d.contains && d.contains(active))) : [];
+        const from = holding.length ? holding : open;
+        return from.length ? from[from.length - 1] : doc;
+    }
+
+    // The element that has focus, inside any open shadow roots: a field in a web component is the shadow root's
+    // activeElement, while the document only sees its host.
+    function deepActive(el) {
+        for (let i = 0; el && el.shadowRoot && el.shadowRoot.activeElement && i < 32; i++) el = el.shadowRoot.activeElement;
+        return el;
     }
 
     // Whether this tab has a page behind it. history.length counts pages ahead too, and a new tab starts at 2 in
@@ -171,8 +226,59 @@
         return win.history.length > 1;
     }
 
+    /** The open layer Back closes first: a light-dismiss popover, else the modal that holds the remote. */
+    function topDismissable(doc, active) {
+        let pops = [];
+        try { pops = [...doc.querySelectorAll('[popover]')].filter((p) => p.popover !== 'manual' && p.matches(':popover-open')); } catch { /* no popovers */ }
+        if (pops.length) return pops[pops.length - 1];
+        const scope = scopeOf(doc, active);
+        return scope !== doc ? scope : null;
+    }
+
+    function layerOpen(layer) {
+        try { if (layer.hasAttribute && layer.hasAttribute('popover')) return layer.matches(':popover-open'); } catch { /* */ }
+        if (String(layer.tagName || '').toUpperCase() === 'DIALOG') return !!layer.open;
+        return layer.getBoundingClientRect().width > 0 && !layer.hidden && layer.getAttribute('aria-modal') === 'true';
+    }
+
+    // Where focus was before it went into each open layer, to put it back when Back closes that layer.
+    const openers = new WeakMap();
+
+    /**
+     * Closes the layer as its own Escape would: a popover hides; a <dialog> gets its cancel event (it may refuse) and
+     * closes; any other aria-modal one gets an Escape key, which is how its script closes it. Then focus goes back to
+     * the control that opened it, when the layer has not already put it somewhere.
+     */
+    function dismiss(layer, doc, active) {
+        const win = doc.defaultView || {};
+        const opener = openers.get(layer);
+        const tag = String(layer.tagName || '').toUpperCase();
+        if (layer.hasAttribute && layer.hasAttribute('popover') && typeof layer.hidePopover === 'function') {
+            layer.hidePopover();
+        } else if (tag === 'DIALOG' && typeof layer.close === 'function') {
+            if (typeof layer.requestClose === 'function') layer.requestClose();
+            else if (layer.dispatchEvent(new win.Event('cancel', { cancelable: true }))) layer.close();
+        } else {
+            (active && layer.contains(active) ? active : layer).dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true }));
+        }
+        const now = doc.activeElement;
+        const lost = !now || now === doc.body || (layer.contains && layer.contains(now) && !layerOpen(layer));
+        if (lost && opener && opener.isConnected !== false && typeof opener.focus === 'function') opener.focus({ focusVisible: true });
+    }
+
+    /** Remembers `from` (what had focus) as the opener of the layer `to` went into, when it came from outside it. */
+    function track(doc, to, from) {
+        if (!to || !to.closest || !from || from === doc.body) return;
+        const layer = to.closest('dialog, [aria-modal="true"], [popover]');
+        if (layer && !(layer.contains && layer.contains(from)) && !openers.has(layer)) openers.set(layer, from);
+        // Forget the openers of layers that are closed now, so a reopened one takes its new opener.
+        for (const l of doc.querySelectorAll('dialog, [aria-modal="true"], [popover]')) if (l !== layer && !layerOpen(l)) openers.delete(l);
+    }
+
     // The field Back let go of: its arrows move focus until focus moves on or Enter goes back into it.
     let released = null;
+    // The layer Back could not close (it refused its cancel, or has no Escape): the next Back goes back a page.
+    let refused = null;
 
     function onKey(e, doc) {
         // ?tv=0 (on load or on an in-app move) removes .ov-tv: the handler stays installed but does nothing.
@@ -180,10 +286,25 @@
         if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
         const win = doc.defaultView;
         const active = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
-        if (released && released !== active) released = null;
+        // The field itself, also inside a shadow root (its host is all the document sees): what keeps an arrow and what
+        // Back lets go of. Only the host's box takes part in moving between controls.
+        const field = deepActive(active);
+        if (released && released !== field) released = null;
+        if (refused && !layerOpen(refused)) refused = null;
         if (isBackKey(e)) {
             // Back in a field lets go of it (what was typed stays); Back again, or anywhere else, goes back a page.
-            if (active && !released && isEditor(active)) { e.preventDefault(); released = active; return; }
+            if (field && !released && isEditor(field)) { e.preventDefault(); released = field; return; }
+            // An open dialog, sheet, menu or popover closes before the page changes, as Escape would close it (going back
+            // with it open left the page and whatever was in it). One that will not close does not hold the remote:
+            // Back again goes back a page.
+            const layer = topDismissable(doc, active);
+            if (layer && layer !== refused) {
+                e.preventDefault(); released = null;
+                dismiss(layer, doc, active);
+                refused = layerOpen(layer) ? layer : null;
+                return;
+            }
+            refused = null;
             // Nothing behind: the TV's own Back (leave the browser, its menu) runs as usual.
             if (canGoBack(win)) { e.preventDefault(); win.history.back(); }
             return;
@@ -191,15 +312,15 @@
         if (e.key === 'Enter') {
             if (released) { e.preventDefault(); released = null; return; }   // back into the field, nothing sent
             // A remote has no Space bar: Enter ticks a checkbox or picks a radio.
-            const type = active && active.tagName && active.tagName.toUpperCase() === 'INPUT' ? String(active.type || '').toLowerCase() : '';
-            if ((type === 'checkbox' || type === 'radio') && !active.disabled) { e.preventDefault(); active.click(); }
+            const type = field && field.tagName && field.tagName.toUpperCase() === 'INPUT' ? String(field.type || '').toLowerCase() : '';
+            if ((type === 'checkbox' || type === 'radio') && !field.disabled) { e.preventDefault(); field.click(); }
             return;
         }
         const dir = DIRS[e.key];
         if (!dir) return;
-        if (active && active !== released && keepsArrow(active, dir)) return;
+        if (field && field !== released && keepsArrow(field, dir)) return;
         const cands = [];
-        for (const el of scopeOf(doc).querySelectorAll(FOCUSABLE)) {
+        for (const el of scopeOf(doc, active).querySelectorAll(FOCUSABLE)) {
             if (el === active || (active && el.contains(active)) || !navigable(el, win)) continue;
             cands.push({ rect: el.getBoundingClientRect(), item: el });
         }
@@ -226,11 +347,29 @@
         return on;
     }
 
+    /**
+     * A field Back let go of is TV mode's until focus moves on or Enter goes back into it, so its Enter and arrows are
+     * taken before the field's own handlers hear them: a chat box sends on Enter and recalls its last message on Up from
+     * its own listener, which runs before the bubble-phase handler below, so the message went after Back had let go.
+     */
+    function onReleasedKey(e, doc) {
+        if (!released || e.defaultPrevented) return;
+        const active = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
+        if (released !== deepActive(active)) return;
+        if (e.key !== 'Enter' && !DIRS[e.key]) return;
+        onKey(e, doc);
+        if (e.defaultPrevented && typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+    }
+
     function install(doc) {
         if (!doc || doc.__ovTv) return;
         doc.__ovTv = true;
+        // The window's capture phase runs before every listener on the document and the field (onReleasedKey).
+        (doc.defaultView || doc).addEventListener('keydown', (e) => onReleasedKey(e, doc), true);
         // Bubble phase: a widget's own arrow handler runs first and its preventDefault wins.
         doc.addEventListener('keydown', (e) => onKey(e, doc));
+        // What had focus before it went into a layer (a dialog, sheet or menu), for Back to put it back.
+        doc.addEventListener('focusin', (e) => track(doc, e.target, e.relatedTarget), true);
     }
 
     /** The look, beside this file by its content hash (a strict style-src allows it; no <style> is made). */
@@ -254,5 +393,5 @@
         if (win.navigation && typeof win.navigation.addEventListener === 'function') win.navigation.addEventListener('navigatesuccess', again);
     }
 
-    return { pick, keepsArrow, isEditor, navigable, isBackKey, onKey, install, sync, boot };
+    return { pick, keepsArrow, isEditor, navigable, isBackKey, onKey, onReleasedKey, track, install, sync, boot };
 });
