@@ -1,19 +1,27 @@
 'use strict';
 // navbar.js loads ov-mark.js, ov-glyphs.js and the brand face from beside itself by content hash (4.61.0): a release
 // gives each a new URL, so no edge serves the copy it cached before the deploy (the old mark showed some minutes after
-// 4.59.0). The constant must match the files: node scripts/sibling-revs.js rewrites it.
+// 4.59.0). The release rewrites the hashes (node scripts/sibling-revs.js) and notes its version in scripts/sibling-revs.json.
+// A pull request leaves them alone (2026-12-22): only a tag is served, and one line that every pull request rewrote made any
+// two of them conflict or go red together. So a version that nobody made the hashes for is red; a stale hash between two
+// releases is not.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { revs, line, OWN, table } = require('../scripts/sibling-revs');
+const { OWN, stale } = require('../scripts/sibling-revs');
+const made = require('../scripts/sibling-revs.json');
+const { version } = require('../package.json');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
-assert.ok(src.includes(line(revs())), 'SIBLING_REV is current: run node scripts/sibling-revs.js');
+assert.strictEqual(made.version, version, `the hashes were made for ${made.version}: a release runs node scripts/sibling-revs.js after its version`);
+if (process.env.OV_RELEASE || /^release-/.test(process.env.GITHUB_HEAD_REF || '')) assert.deepStrictEqual(stale(), [], 'a release carries current hashes: run node scripts/sibling-revs.js');
+// every table is still there for the release to fill, and no file it names is missing
+assert.ok(/^ {4}const SIBLING_REV = \{[^\n]*\};$/m.test(src), 'navbar.js keeps its SIBLING_REV line');
 // 4.369.0: for a crawler a script costs no request; for everyone else the address and its hash as before
 assert.ok(/const siblingV = \(name\) => \(CRAWLER && [^?]+ \? 'data:text\/javascript,' : `\$\{sibling\(name\)\}\$\{SIBLING_REV\[name\] \? `\?v=\$\{SIBLING_REV\[name\]\}` : ''\}`\);/.test(src), 'siblingV adds the hash');
 assert.ok(src.includes("sc.src = siblingV('ov-mark.js')") && src.includes("sc.src = siblingV('ov-glyphs.js')") && src.includes("siblingV('navbar.css')"), 'the mark, the glyphs and the navbar sheet load by hash');
 const navCss = fs.readFileSync(path.join(__dirname, '..', 'navbar.css'), 'utf8');
-assert.ok(navCss.includes(`url(ov-brand.woff2?v=${revs()['ov-brand.woff2']})`), 'navbar.css names the brand face with its current hash');
+assert.ok(/url\(ov-brand\.woff2\?v=[0-9a-f]{12}\)/.test(navCss), 'navbar.css names the brand face with a hash');
 assert.ok(/GLYPH_ICONS = '\[data-ov-icon\],\[data-ov-brand\],i\[class\*="fa-"\]/.test(src), 'the glyphs load where an icon is shown (data-ov-icon, data-ov-brand, or a Font Awesome name), unless a site says glyphs: false');
 assert.ok(/glyphWatch = new MutationObserver[\s\S]{0,300}glyphWatch\.disconnect\(\)/.test(src), 'and when the page adds its first icon later, then the watch ends');
 assert.ok(/_config\.glyphs !== false\) watchGlyphs\(\)/.test(src), 'the render only asks; the one watch lives outside it (a Boost page move re-renders the bar)');
@@ -22,7 +30,8 @@ assert.ok(/_config\.glyphs !== false\) watchGlyphs\(\)/.test(src), 'the render o
 assert.strictEqual((src.match(/[^V]sibling\('[a-z0-9-]+\.(js|css)'\)/g) || []).filter((m) => !/nav-icons\.js/.test(m)).length, 0, 'no sibling script loads without its hash (use siblingV)');
 for (const [file, { name, files }] of Object.entries(OWN)) {
     const own = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-    assert.ok(own.includes(table(name, files).trimStart()), `${file}'s ${name} is current: run node scripts/sibling-revs.js`);
+    const row = (own.match(new RegExp(`^ *const ${name} = \\{([^\\n]*)\\};$`, 'm')) || [])[1] || '';
+    for (const f of files) assert.ok(new RegExp(`'${f.replace(/\./g, '\\.')}': '[0-9a-f]{12}'`).test(row), `${file}'s ${name} names ${f} with a hash: run node scripts/sibling-revs.js`);
 }
 const dock = fs.readFileSync(path.join(__dirname, '..', 'dock.js'), 'utf8');
 assert.ok(dock.includes("sc.src = sibling(src) + (DOCK_REV[src] ? `?v=${DOCK_REV[src]}` : '');"), 'the Dock loads its siblings by hash');
