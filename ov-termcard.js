@@ -19,28 +19,46 @@
         state.card.style.visibility = '';
         place(state.anchor);
     }
-    function watchStyle(l) {
+    function watchStyle(l, peers, wait) {
         if (!l || l.__ovTermcardWatched) return l;
         l.__ovTermcardWatched = true;
+        const group = [l].concat(peers || []);
         const done = () => {
-            l.__ovStyleReady = true;
+            for (const x of group) x.__ovStyleReady = true;
             styleReady = true;
             styleApplied();
         };
-        if (l.sheet) { l.__ovStyleReady = true; styleReady = true; return l; }
-        l.addEventListener('load', done, { once: true });
-        l.addEventListener('error', done, { once: true });
+        if (l.sheet && !wait) { l.__ovStyleReady = true; styleReady = true; return l; }
+        for (const x of group) {
+            x.addEventListener('load', done, { once: true });
+            x.addEventListener('error', done, { once: true });
+        }
         return l;
     }
-    function cssLink(d, file, rev) {
-        if (!d) return null;
-        let have = d.getElementById('ov-termcard-css');
-        if (have) return watchStyle(have);
-        const l = d.createElement('link'); l.id = 'ov-termcard-css'; l.rel = 'stylesheet';
+    function ownLink(d, file, rev, id) {
+        const l = d.createElement('link'); l.id = id; l.rel = 'stylesheet';
         const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
         l.href = (at ? at[1] : '/shared/') + file + (rev ? '?v=' + rev : '');
         (d.head || d.documentElement).appendChild(l);
-        return watchStyle(l);
+        return l;
+    }
+    /** Do the card's styles apply (the sheet fixes it to the viewport)? null when there is no style engine to ask. */
+    function cssApplies(card) {
+        try {
+            const cs = card && root.getComputedStyle ? root.getComputedStyle(card) : null;
+            return cs ? cs.position === 'fixed' : null;
+        } catch { return null; }
+    }
+    function cssLink(d, file, rev, card) {
+        if (!d) return null;
+        const have = d.getElementById('ov-termcard-css');
+        if (!have) return watchStyle(ownLink(d, file, rev, 'ov-termcard-css'));
+        if (have.__ovTermcardWatched) return have;
+        if (have.sheet && cssApplies(card) !== false) return watchStyle(have);
+        // A link the page put there that has no sheet yet, or one that failed before this script ran (its error event is
+        // gone and its sheet, if any, is empty): nothing would ever say "ready" and the card would stay hidden or
+        // unstyled. Ask for our own copy beside this script too; whichever loads or fails first ends the wait.
+        return watchStyle(have, [ownLink(d, file, rev, 'ov-termcard-css-own')], true);
     }
 
     function baseOf(d) {
@@ -174,7 +192,7 @@
         if (!t) return null;
         const card = ensureCard();
         if (!card) return null;
-        const link = cssLink(doc, 'ov-termcard.css', CSS_REV['ov-termcard.css']);
+        const link = cssLink(doc, 'ov-termcard.css', CSS_REV['ov-termcard.css'], card);
         styleReady = !!(link && link.__ovStyleReady);
         fill(t);
         if (state.anchor && state.anchor !== anchor) {
@@ -325,12 +343,15 @@
             if (e.key === 'Escape') {
                 const owner = state.anchor;
                 const fromCard = inCard(e.target);
+                const owned = focusOwned();
                 hide();
                 if (fromCard && owner && typeof owner.focus === 'function') {
                     state.skipFocus = owner;
                     try { owner.focus({ preventScroll: true }); } catch { owner.focus(); }
                 }
-                e.preventDefault();
+                // Only a key that was meant for the term or the card is taken: with focus elsewhere (a card a mouse
+                // opened) the page's own Escape handlers still see it unprevented.
+                if (owned) e.preventDefault();
                 return;
             }
             const active = doc.activeElement;
@@ -395,7 +416,14 @@
             if (!anchor && !inCard(e.target) && state.open) hide();
             else if (anchor && state.open && state.anchor === anchor) hide();
         }, true);
-        const dismiss = () => { if (state.open) hide(); };
+        // A card the keyboard owns (focus on its term or inside it) follows its term while the page scrolls or resizes:
+        // focusing a link below the fold scrolls the page, and closing then would leave Tab with no card to enter.
+        // A card opened by the mouse or a finger closes, as before.
+        const dismiss = () => {
+            if (!state.open) return;
+            if (focusOwned()) place(state.anchor);
+            else hide();
+        };
         if (root.addEventListener) {
             root.addEventListener('scroll', dismiss, { passive: true, capture: true });
             root.addEventListener('resize', dismiss, { passive: true });

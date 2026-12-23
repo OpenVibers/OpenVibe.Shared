@@ -342,6 +342,7 @@
     //   ov-gate.js     one-time confirmations (4.418.0)       [data-ov-gate]
     //   ov-emotes.js   OpenVibe's emotes in people's words    [data-ov-emotes]   (plan 2.4, 12-09)
     //   ov-views.js    view impressions and counts            [data-ov-view]     (12-16, the owner's two view counts)
+    //   ov-termcard.js the term card on the linker's links    a.ov-term          (plan-link-graph-1218 piece 1)
     //   kit-web.js     the kit's strips, menus and sheets     KIT_MARKUP          (4.382.0, UI notes #266 #267)
     const ON_MARKUP = [
         { id: 'ov-labels-loader', file: 'ov-labels.js', sel: '[data-ov-labels]', has: () => root.OVLabels },
@@ -351,6 +352,8 @@
         { id: 'ov-kitweb-loader', file: 'kit-web.js', sel: KIT_MARKUP, has: () => root.OpenVibeKitWeb || document.querySelector('script[src*="kit-web.js"]') },
         // 4.419.0 (12-12, plan 10r c): an item's relatives on the other sites, where a page marks the place.
         { id: 'ov-related-loader', file: 'ov-related.js', sel: '[data-ov-related]', has: () => root.OVRelated },
+        // plan-link-graph-1218 piece 1: a link the shared term linker drew gets its hover/focus card.
+        { id: 'ov-termcard-loader', file: 'ov-termcard.js', sel: 'a.ov-term', has: () => root.OVTermcard },
         // 12-18 (the owner: "capitalize and nicely format them based on how the branding of their website does it, eg
         // GitHub instead of github … openvibe.video -> OpenVibe.Video … everywhere globally"): a link that shows an
         // address shows the site's name, on every site (link-names.js).

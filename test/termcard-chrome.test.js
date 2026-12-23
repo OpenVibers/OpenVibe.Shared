@@ -29,10 +29,23 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   OpenVibeNavbar.init({ service: 'live', user: null, links: [{ label: 'Home', href: '/' }], countViews: false, notifications: false, wallet: false, messages: false });
 });</script></body></html>`;
 
+// ?long=1: a term far below the fold, right after a plain link, so a real Tab scrolls the page to it.
+// ?brokencss=1: the page already has its own #ov-termcard-css link, which fails (404) before the card script is added
+// (the script is added from that link's error event, so the order is not left to the network).
+const pageFor = (q) => {
+    let out = page;
+    if (q.get('long')) out = out.replace('<p style="margin:20px"><a id="after"', '<p style="margin:20px"><a id="start" href="/start">Start</a></p><div style="height:3000px"></div><p><a id="t4" class="ov-term" href="https://openvibe.wiki/glossary/whip" data-ov-term="whip-wiki" data-ov-tip="WHIP on the wiki" data-ov-tip-sub="Far below the fold">WHIP wiki</a></p><p style="margin:20px"><a id="after"');
+    if (q.get('brokencss')) {
+        out = out.replace('<script src="/shared/navbar.js" defer></script>', '<link id="ov-termcard-css" rel="stylesheet" href="/shared/missing-termcard.css">'
+            + '<script>document.getElementById("ov-termcard-css").addEventListener("error", function () { var s = document.createElement("script"); s.src = "/shared/ov-termcard.js"; document.head.appendChild(s); });</script>'
+            + '<script src="/shared/navbar.js" defer></script>');
+    }
+    return out;
+};
 let cssDelayMs = 0;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
-    if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page); }
+    if (u.pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(pageFor(u.searchParams)); }
     if (u.pathname === '/shared/ov-home.js' || u.pathname === '/shared/ov-related.js') { res.writeHead(404); return res.end(); }
     const m = /^\/shared\/([a-z0-9-]+\.(js|css|woff2))$/.exec(u.pathname);
     if (m && fs.existsSync(path.join(ROOT, m[1]))) {
@@ -237,6 +250,74 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(coldBox.onScreen, true, 'the cold card stays inside the viewport');
         assert.ok(coldBox.links.every(Boolean), 'its actions are not below the viewport');
         cssDelayMs = 0;
+
+        // Keyboard focus on a term below the fold: the page scrolls to it, and the card follows instead of closing,
+        // so Tab still enters Read more and Ask. A card the mouse opened still closes on scroll, and Escape is only
+        // taken (preventDefault) when focus is on the term or in the card.
+        const long = await h.openPage(browser, await browser.newContext(), { width: 900, height: 700 });
+        await long.goto(`${base}/?long=1`, { maxMs: 15000 });
+        assert.ok(await until(long, `!!window.OVTermcard && document.getElementById('t4').getAttribute('data-ov-tip') === null`), 'the long page loads the term card');
+        const frames = (pg) => pg.evaluate(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
+        const lt1 = await boxOf(long, 't1');
+        await move(long, lt1.x, lt1.y);
+        assert.ok(await until(long, `!!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').style.visibility === ''`), 'a mouse rest shows the card on the long page');
+        const escHover = await long.evaluate(`(() => {
+            const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+            const notPrevented = document.body.dispatchEvent(ev);
+            return { notPrevented, open: !!document.querySelector('.ovtc.is-on'), focus: document.activeElement === document.body };
+        })()`);
+        assert.strictEqual(escHover.focus, true, 'focus is not on the term or the card');
+        assert.strictEqual(escHover.open, false, 'Escape still closes a card the mouse opened');
+        assert.strictEqual(escHover.notPrevented, true, 'and leaves the key unprevented for the page\'s own handlers');
+        await move(long, 20, 650);
+        await move(long, lt1.x, lt1.y);
+        assert.ok(await until(long, `!!document.querySelector('.ovtc.is-on')`), 'the mouse opens it again');
+        await long.evaluate(`window.scrollTo(0, 1500), true`);
+        assert.ok(await until(long, `!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').hidden`), 'a scroll closes a card the mouse opened');
+        await long.evaluate(`window.scrollTo(0, 0), true`);
+        await move(long, 20, 650);
+        await frames(long);
+
+        await long.evaluate(`document.getElementById('start').focus(), true`);
+        await frames(long);
+        assert.strictEqual(await long.evaluate(`!!document.querySelector('.ovtc.is-on')`), false, 'no card on a plain link');
+        await key(long, 'Tab', 'Tab', 9);
+        assert.ok(await until(long, `document.activeElement && document.activeElement.id === 't4'`), 'Tab reaches the term below the fold');
+        assert.ok(await until(long, `window.scrollY > 1000`), 'focusing it scrolled the page');
+        await frames(long);
+        const below = await long.evaluate(`(() => {
+            const box = document.querySelector('.ovtc'); const r = box.getBoundingClientRect(); const a = document.getElementById('t4').getBoundingClientRect();
+            return { on: box.classList.contains('is-on') && !box.hidden, label: box.getAttribute('aria-label'), expanded: document.getElementById('t4').getAttribute('aria-expanded'),
+                onScreen: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, near: r.top >= a.bottom || r.bottom <= a.top, gap: Math.min(Math.abs(r.top - a.bottom), Math.abs(a.top - r.bottom)) };
+        })()`);
+        assert.strictEqual(below.on, true, 'the scroll that focus caused does not close the card');
+        assert.deepStrictEqual([below.label, below.expanded], ['About WHIP on the wiki', 'true']);
+        assert.ok(below.onScreen && below.near && below.gap < 40, `the card moved next to its term (${JSON.stringify(below)})`);
+        await key(long, 'Tab', 'Tab', 9);
+        assert.ok(await until(long, `document.activeElement && document.activeElement.classList.contains('ovtc-more')`), 'Tab enters Read more');
+        await key(long, 'Tab', 'Tab', 9);
+        assert.ok(await until(long, `document.activeElement && document.activeElement.classList.contains('ovtc-ask')`), 'and Ask Vibe');
+        const escOwned = await long.evaluate(`(() => {
+            const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+            const notPrevented = document.activeElement.dispatchEvent(ev);
+            return { notPrevented, open: !!document.querySelector('.ovtc.is-on') };
+        })()`);
+        assert.deepStrictEqual(escOwned, { notPrevented: false, open: false }, 'Escape from the card is taken and closes it');
+        assert.deepStrictEqual(long.state.errors.filter((e) => e.source === 'exception'), [], 'the long page has no browser exceptions');
+        await long.close && await long.close().catch(() => {});
+
+        // A page's own #ov-termcard-css link that failed before this script ran: its error event is gone, so the card
+        // asks for its own stylesheet too and is not left hidden forever.
+        const broken = await h.openPage(browser, await browser.newContext(), { width: 900, height: 700 });
+        await broken.goto(`${base}/?brokencss=1`, { maxMs: 15000 });
+        assert.ok(await until(broken, `!!window.OVTermcard && document.getElementById('t1').getAttribute('data-ov-tip') === null`), 'the page with its own failed link loads the card script');
+        assert.strictEqual(await broken.evaluate(`(() => { const l = document.getElementById('ov-termcard-css'); return l.sheet === null || l.sheet.cssRules.length === 0; })()`), true, 'the page\'s own link did fail and brought no rules');
+        const bt1 = await boxOf(broken, 't1');
+        await move(broken, bt1.x, bt1.y);
+        assert.ok(await until(broken, `!!document.querySelector('.ovtc.is-on') && document.querySelector('.ovtc').style.visibility === ''`), 'the card is shown, not left hidden for a stylesheet that will never apply');
+        assert.ok(await broken.evaluate(`(() => { const r = document.querySelector('.ovtc').getBoundingClientRect(); return getComputedStyle(document.querySelector('.ovtc')).position === 'fixed' && r.top >= 0 && r.bottom <= innerHeight; })()`), 'styled by the card\'s own copy and on the screen');
+        await broken.close && await broken.close().catch(() => {});
+
         assert.deepStrictEqual(p.state.errors.filter((e) => e.source === 'exception'), [], 'the main page has no browser exceptions');
         assert.deepStrictEqual(cold.state.errors.filter((e) => e.source === 'exception'), [], 'the cold page has no browser exceptions');
         await cold.close && await cold.close().catch(() => {});
