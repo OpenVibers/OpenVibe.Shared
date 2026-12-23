@@ -1,9 +1,10 @@
 'use strict';
 const serveCss = require('./helpers/serve-css');
 // The ghost cursor (motion.js [data-ov-ghost], 4.106.0, MOTION-1) in a real headless Chrome: it walks a scene's steps in
-// order and marks each one chosen (data-ov-ghost-on) in turn; the page stays its width; it is gone for good the moment
-// the reader touches the scene; and under reduced motion there is no cursor at all. Skipped (exit 0) without Chrome or
-// with OV_SKIP_BROWSER=1.
+// order and marks each one chosen (data-ov-ghost-on) in turn; the page stays its width; it waits while the scene is out
+// of view or the tab is hidden; it is gone for good the moment the reader touches the scene; Calm (here the device asking
+// for less motion) plays it once and rests; Off, also switched on while it plays, shows no cursor at all. Skipped
+// (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
 const assert = require('assert');
 const { eventually } = require('../browser-harness');   // a check retries until the page is there (5 s ceiling)
 const fs = require('fs');
@@ -17,15 +18,16 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
     process.exit(0);
 }
 
-const scene = (extra = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ghost</title><meta name="viewport" content="width=device-width,initial-scale=1">
+const scene = (extra = '', before = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ghost</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0;padding:40px 16px;font:15px system-ui}.pick{max-width:340px;display:grid;gap:8px}.row{display:block;padding:12px;border:1px solid #888}</style>
-<script src="/motion.js" defer></script></head><body${extra}><div class="pick" data-ov-ghost>
+<script src="/motion.js" defer></script></head><body${extra}>${before}<div class="pick" data-ov-ghost>
 <span class="row" data-ov-ghost-step="2">Second</span><span class="row" data-ov-ghost-step="1">First</span><span class="row" data-ov-ghost-step="3">Third</span>
 </div></body></html>`;
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     if (req.url === '/motion.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(__dirname, '..', 'motion.js'))); }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    if (req.url === '/below') return res.end(scene('', '<div style="height:2400px">Above</div>') + '<div style="height:2400px"></div>');
     return res.end(req.url === '/still' ? scene(' data-x="1"').replace('<html lang="en">', '<html lang="en" data-ov-motion="off">') : scene());
 });
 
@@ -51,16 +53,62 @@ const server = http.createServer((req, res) => {
         assert.deepStrictEqual(seen, ['First', 'Second', 'Third'], 'the steps in their numbered order, one chosen at a time');
         await eventually(async () => assert.strictEqual(await p.evaluate('!!document.querySelector(".ov-ghost[aria-hidden=true]")'), true, 'the cursor is there, hidden from assistive tech'));
         await eventually(async () => assert.strictEqual(await p.evaluate('document.documentElement.scrollWidth'), 390, 'the page stays its width'));
+        // A hidden tab: it waits (no cursor, nothing chosen changes), and plays again once the tab is shown.
+        await p.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); 1");
+        const hiddenAt = await p.evaluate(chosen);
+        await wait(3000);
+        assert.strictEqual(await p.evaluate(chosen), hiddenAt, 'a hidden tab: nothing chosen changes');
+        assert.strictEqual(await p.evaluate('!!document.querySelector(".ov-ghost.is-on")'), false, 'a hidden tab: the cursor is not shown');
+        await p.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); 1");
+        await eventually(async () => assert.notStrictEqual(await p.evaluate(chosen), hiddenAt, 'the tab shown again: it plays on'));
         await p.evaluate('document.querySelector(".row").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); 1');
         await wait(200);
         await eventually(async () => assert.strictEqual(await p.evaluate(`!document.querySelector(".ov-ghost") && ${chosen} === ""`), true, 'a touch ends it for good'));
+
+        // Out of view: it waits below the fold, plays once scrolled to, and waits again once scrolled away.
+        const below = await h.openPage(browser, context, { width: 390 });
+        await below.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+        await below.goto(`${base}/below`, { maxMs: 5000 });
+        await wait(2500);
+        assert.strictEqual(await below.evaluate(`${chosen} === "" && !document.querySelector(".ov-ghost.is-on")`), true, 'out of view: it does not play');
+        await below.evaluate('document.querySelector("[data-ov-ghost]").scrollIntoView({ block: "center" }); 1');
+        await eventually(async () => assert.strictEqual(await below.evaluate(chosen), 'First', 'scrolled into view: it plays'));
+        await below.evaluate('window.scrollTo(0, 0); 1');
+        await wait(400);
+        const awayAt = await below.evaluate(chosen);
+        await wait(3000);
+        assert.strictEqual(await below.evaluate(chosen), awayAt, 'scrolled away: nothing chosen changes');
+        assert.strictEqual(await below.evaluate('!!document.querySelector(".ov-ghost.is-on")'), false, 'scrolled away: the cursor is not shown');
+        // Motion turned Off while it plays: the cursor goes and nothing stays chosen.
+        await below.evaluate('document.querySelector("[data-ov-ghost]").scrollIntoView({ block: "center" }); 1');
+        await eventually(async () => assert.strictEqual(await below.evaluate('!!document.querySelector(".ov-ghost.is-on")'), true, 'back in view: it plays again'));
+        await below.evaluate("document.documentElement.setAttribute('data-ov-motion', 'off'); 1");
+        await wait(2500);
+        assert.strictEqual(await below.evaluate(`${chosen} === "" && !document.querySelector(".ov-ghost.is-on")`), true, 'Motion Off while it plays: it stops at once');
+
+        // Calm (the device asks for less motion, no Motion choice on the page): the demo plays once, slower, and rests.
+        const calm = await h.openPage(browser, context, { width: 390 });
+        await calm.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+        await calm.goto(`${base}/`, { maxMs: 5000 });
+        const calmSeen = [];
+        let rested = false;
+        for (let k = 0; k < 80 && !rested; k++) {
+            await wait(250);
+            const now = await calm.evaluate(chosen);
+            if (now && now !== calmSeen[calmSeen.length - 1]) calmSeen.push(now);
+            rested = calmSeen.length === 3 && await calm.evaluate(`!document.querySelector(".ov-ghost") && ${chosen} === ""`);
+        }
+        assert.deepStrictEqual(calmSeen, ['First', 'Second', 'Third'], 'Calm: every step once, in order');
+        assert.ok(rested, 'Calm: after one pass the cursor rests and nothing stays chosen');
+        await wait(4000);
+        assert.strictEqual(await calm.evaluate(`!document.querySelector(".ov-ghost") && ${chosen} === ""`), true, 'Calm: it does not start over');
 
         const still = await h.openPage(browser, context, { width: 390 });
         await still.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
         await still.goto(`${base}/still`, { maxMs: 5000 });
         await wait(1500);
         await eventually(async () => assert.strictEqual(await still.evaluate('!document.querySelector(".ov-ghost") && document.querySelectorAll("[data-ov-ghost-on]").length === 0'), true, 'motion off: no cursor at all'));
-        const errors = p.state.errors.concat(still.state.errors).filter((e) => !/Failed to load resource/.test(e.text));
+        const errors = p.state.errors.concat(below.state.errors, calm.state.errors, still.state.errors).filter((e) => !/Failed to load resource/.test(e.text));
         assert.deepStrictEqual(errors, [], JSON.stringify(errors));
         console.log('motion-ghost-chrome: all checks passed');
     } finally {

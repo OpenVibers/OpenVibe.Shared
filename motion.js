@@ -13,9 +13,12 @@
  *   [data-ov-ghost]           a scene's ghost cursor (4.106.0, MOTION-1): an arrow walks to each [data-ov-ghost-step="N"]
  *                             inside it in order, "clicks" (a ring that widens and fades) and marks that step
  *                             data-ov-ghost-on (the page draws what "chosen" looks like), dwells, moves on, and starts
- *                             over after the last. Only while the scene is in view; never under reduced motion; gone for
- *                             good the moment the reader touches, clicks, types or focuses inside the scene. The
- *                             cursor is aria-hidden and takes no focus or pointer events.
+ *                             over after the last. It plays only while the scene is in view and the tab is shown, and
+ *                             pauses the moment either stops. Calm (the person's choice, or the device asking for less
+ *                             motion) plays it once, slower, then the cursor rests: no endless loop. Off never shows
+ *                             it, also when Motion turns Off while it plays. Gone for good the moment the reader
+ *                             touches, clicks, types or focuses inside the scene. The cursor is aria-hidden and takes
+ *                             no focus or pointer events.
  *
  * Runs by itself when it loads; OpenVibeMotion.enhance(container) again for markup added later. Idempotent.
  */
@@ -92,8 +95,10 @@
         cur.setAttribute('aria-hidden', 'true');
         cur.innerHTML = GHOST_SVG;
         scene.appendChild(cur);
-        let i = 0, timer = 0, visible = false, gone = false;
+        let i = 0, timer = 0, visible = false, gone = false, paused = true, done = false;
         const slow = () => (motion() === 'calm' ? 1.5 : 1);
+        // It moves only while someone can see it: in view, the tab shown, and Motion not Off.
+        const live = () => !gone && visible && !document.hidden && !still();
         const mark = (el) => { steps.forEach((x) => x.removeAttribute('data-ov-ghost-on')); if (el) el.setAttribute('data-ov-ghost-on', ''); };
         const place = (el) => {
             const a = scene.getBoundingClientRect(), b = el.getBoundingClientRect();
@@ -102,30 +107,47 @@
             cur.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
         };
         const step = () => {
-            if (gone || !visible) return;
+            if (!live()) return;
             const el = steps[i];
             place(el);
             cur.classList.add('is-on');
             timer = setTimeout(() => {
-                if (gone) return;
+                if (!live()) return;
                 cur.classList.remove('is-click'); void cur.offsetWidth; cur.classList.add('is-click');
                 mark(el);
                 i = (i + 1) % steps.length;
+                // Calm shows the whole demo once, gentler, and rests: Calm reduces, only Off removes, and nothing loops.
+                if (i === 0 && motion() === 'calm') { done = true; timer = setTimeout(rest, 1300 * slow()); return; }
                 timer = setTimeout(step, (i === 0 ? 2600 : 1300) * slow());
             }, 650 * slow());
         };
-        const stop = () => {
+        const rest = () => { cur.classList.remove('is-on'); mark(null); timer = setTimeout(stop, 400); };
+        const sync = () => {
+            if (gone) return;
+            if (live()) {
+                if (done) return stop();
+                if (paused) { paused = false; clearTimeout(timer); timer = setTimeout(step, 500); }
+                return;
+            }
+            paused = true; clearTimeout(timer); cur.classList.remove('is-on');
+            if (still()) mark(null);
+        };
+        const io = typeof IntersectionObserver === 'function'
+            ? new IntersectionObserver((es) => es.forEach((e) => { visible = e.isIntersecting; sync(); }), { threshold: 0.4 }) : null;
+        const mo = typeof MutationObserver === 'function' ? new MutationObserver(sync) : null;
+        const EVENTS = ['pointerdown', 'keydown', 'focusin', 'wheel', 'touchstart'];
+        function stop() {
             if (gone) return;
             gone = true; clearTimeout(timer); mark(null); cur.remove();
-            ['pointerdown', 'keydown', 'focusin', 'wheel', 'touchstart'].forEach((ev) => scene.removeEventListener(ev, stop, true));
-        };
-        ['pointerdown', 'keydown', 'focusin', 'wheel', 'touchstart'].forEach((ev) => scene.addEventListener(ev, stop, { capture: true, passive: true }));
-        if (typeof IntersectionObserver === 'function') {
-            new IntersectionObserver((es) => es.forEach((e) => {
-                const was = visible; visible = e.isIntersecting;
-                if (visible && !was) { clearTimeout(timer); timer = setTimeout(step, 500); } else if (!visible) { clearTimeout(timer); cur.classList.remove('is-on'); }
-            }), { threshold: 0.4 }).observe(scene);
-        } else { visible = true; timer = setTimeout(step, 500); }
+            if (io) io.disconnect();
+            if (mo) mo.disconnect();
+            document.removeEventListener('visibilitychange', sync);
+            EVENTS.forEach((ev) => scene.removeEventListener(ev, stop, true));
+        }
+        EVENTS.forEach((ev) => scene.addEventListener(ev, stop, { capture: true, passive: true }));
+        document.addEventListener('visibilitychange', sync);
+        if (mo) mo.observe(html, { attributes: true, attributeFilter: ['data-ov-motion'] });
+        if (io) io.observe(scene); else { visible = true; sync(); }
     }
 
     function enhance(scope) {
