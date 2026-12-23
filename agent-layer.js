@@ -884,12 +884,28 @@ function varyAccept(res) {
         const parts = String(value == null ? '' : value).split(',').map((v) => v.trim()).filter(Boolean);
         return parts.includes('*') || parts.some((v) => v.toLowerCase() === 'accept') ? parts.join(', ') : [...parts, 'Accept'].join(', ');
     };
+    const isVary = (name) => String(name).toLowerCase() === 'vary';
     const writeHead = res.writeHead;
     res.writeHead = function (...args) {
-        const given = args.find((a, i) => i > 0 && a && typeof a === 'object' && !Array.isArray(a));
-        const key = given && Object.keys(given).find((k) => k.toLowerCase() === 'vary');
-        if (key) given[key] = join(given[key]);
-        else if (!this.headersSent) this.setHeader('Vary', join(this.getHeader('Vary')));
+        const at = args.findIndex((a, i) => i > 0 && a && typeof a === 'object');
+        const given = at > 0 ? args[at] : null;
+        // The route's headers are its own: a frozen or shared object, or an array it reuses, is copied, never changed.
+        if (Array.isArray(given) && given.length && Array.isArray(given[0])) {
+            // [[name, value], …]: Node takes these as they are only while nothing was set before, so Vary goes in here
+            // (a setHeader would make that same writeHead throw; it did, a 500, with x-powered-by off).
+            const last = given.map((p) => isVary(p && p[0])).lastIndexOf(true);
+            args[at] = last < 0 ? [...given, ['Vary', join(this.getHeader('Vary'))]]
+                : given.map((p, i) => (i === last ? [p[0], join(given.filter((q) => isVary(q && q[0])).map((q) => q[1]).join(', '))] : p));
+        } else if (Array.isArray(given) && given.some((v, i) => i % 2 === 0 && isVary(v))) {
+            // [name, value, …]: Node drops what was set before for each name it lists, so a Vary here is the whole Vary.
+            const names = given.map((v, i) => i % 2 === 0 && isVary(v));
+            const last = names.lastIndexOf(true);
+            const all = join(given.filter((_, i) => names[i - 1]).join(', '));
+            args[at] = given.map((v, i) => (i === last + 1 ? all : v));
+        } else if (given && !Array.isArray(given) && Object.keys(given).some(isVary)) {
+            const key = Object.keys(given).find(isVary);
+            args[at] = { ...given, [key]: join(given[key]) };
+        } else if (!this.headersSent) this.setHeader('Vary', join(this.getHeader('Vary')));
         return writeHead.apply(this, args);
     };
 }

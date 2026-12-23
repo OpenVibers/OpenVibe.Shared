@@ -233,7 +233,8 @@ function llmsSection({ descriptor = {}, base } = {}) {
     links.push({ title: 'OpenVibe network MCP server', url: NETWORK.mcp.url, note: 'tools across every OpenVibe site (Streamable HTTP)' });
     if (home) links.push({ title: 'MCP servers for this site', url: new URL('/.well-known/mcp.json', home).href });
     if (home) links.push({ title: 'Agent card', url: new URL('/.well-known/agent.json', home).href, note: 'API, OpenAPI, docs and policy' });
-    if (home && hasApi(descriptor)) links.push({ title: 'Docs for AI agents', url: new URL(DOCS_PATH, home).href, note: 'how to read this site and act here for a person' });
+    // Only where the agent layer answers it: `forAgents: false` leaves the page off, so llms.txt does not name it.
+    if (home && hasApi(descriptor) && descriptor.forAgents !== false) links.push({ title: 'Docs for AI agents', url: new URL(DOCS_PATH, home).href, note: 'how to read this site and act here for a person' });
     links.push({ title: 'The OpenVibe network map', url: NETWORK.map, note: 'every OpenVibe site, for agents' });
     for (const h of nextHops(descriptor.id || home, { seed: 'llms' })) links.push({ title: h.name, url: h.url, note: h.description });
     return { title: 'For AI agents', links };

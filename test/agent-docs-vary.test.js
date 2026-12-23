@@ -111,9 +111,31 @@ const varies = (res) => String(res.headers.get('vary') || '').split(',').map((v)
         assert.equal((await get('/docs/agents')).status, 404, 'forAgents: false leaves it off');
     });
 
-    // llms.txt names the page only on a site with an API.
+    // Headers handed to writeHead in Node's other forms keep working and get Accept (x-powered-by off, as helmet does:
+    // then nothing is set before the route, and a setHeader in front of [[name, value]] made Node throw, a 500).
+    const FROZEN = Object.freeze({ 'Content-Type': 'text/html', 'Cache-Control': 'public', Vary: 'Origin' });
+    const FLAT = Object.freeze(['Content-Type', 'text/html', 'Vary', 'Origin']);
+    await serve(site(withApi, (app) => {
+        app.disable('x-powered-by');
+        app.get('/pairs', (_req, res) => { res.writeHead(200, [['Content-Type', 'text/html'], ['Vary', 'Origin']]); res.end(page('Pairs')); });
+        app.get('/pairs-plain', (_req, res) => { res.writeHead(200, [['Content-Type', 'text/html']]); res.end(page('Pairs')); });
+        app.get('/flat', (_req, res) => { res.writeHead(200, FLAT); res.end(page('Flat')); });
+        app.get('/flat-kept', (_req, res) => { res.setHeader('Vary', 'Cookie'); res.writeHead(200, ['Content-Type', 'text/html']); res.end(page('Flat')); });
+        app.get('/frozen', (_req, res) => { res.writeHead(200, FROZEN); res.end(page('Frozen')); });
+    }), async (get) => {
+        for (const [path, want] of [['/pairs', ['origin', 'accept']], ['/pairs-plain', ['accept']], ['/flat', ['origin', 'accept']], ['/flat-kept', ['cookie', 'accept']], ['/frozen', ['origin', 'accept']]]) {
+            const res = await get(path);
+            assert.equal(res.status, 200, `${path} answers as it does without the layer`);
+            assert.deepEqual(varies(res), want, `${path} keeps its Vary and gets Accept`);
+        }
+        assert.equal(FROZEN.Vary, 'Origin', 'the route\'s own headers object is not changed');
+        assert.deepEqual(FLAT, ['Content-Type', 'text/html', 'Vary', 'Origin']);
+    });
+
+    // llms.txt names the page only on a site with an API, and only where the layer answers it.
     const links = (d) => hosp.llmsSection({ descriptor: d }).links.map((l) => l.url);
     assert.ok(links(withApi).includes('https://openvibe.tools/docs/agents'));
     assert.ok(!links({ id: 'blog', home: 'https://openvibe.blog/' }).some((u) => /docs\/agents/.test(u)));
+    assert.ok(!links({ ...withApi, forAgents: false }).some((u) => /docs\/agents/.test(u)), 'forAgents: false: no page, no link to it');
     console.log('agent-docs-vary: ok');
 })().catch((error) => { console.error(error); process.exit(1); });
