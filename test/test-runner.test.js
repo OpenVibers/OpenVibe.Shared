@@ -187,9 +187,12 @@ const end = Date.now() + 3000;
     // killed (or had simply finished), for as long as the child lived.
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const gone = async (pid) => { const end = Date.now() + 3000; while (alive(pid) && Date.now() < end) await new Promise((ok) => setTimeout(ok, 25)); return !alive(pid); };
-    const childOf = "const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)'], { stdio: 'inherit' }); console.log('child', c.pid);";
-    write('t-hangs-with-child.test.js', `${childOf}\nsetInterval(() => {}, 1000);\n`);
-    write('t-leaves-child.test.js', `${childOf}\nc.unref(); setTimeout(() => process.exit(0), 50);\n`);
+    // On Windows a child that is not detached cannot outlive its parent: Node puts it in a job that ends with the parent
+    // (the Node docs' options.detached). There the child a test leaves must be detached, or nothing is left behind and the
+    // runner's stopping is never tried (windows-latest, #1012). Elsewhere it stays in the test's group, as real ones do.
+    const childOf = (outlives) => `const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)'], { stdio: 'inherit', windowsHide: true, detached: ${outlives ? "process.platform === 'win32'" : 'false'} }); console.log('child', c.pid);`;
+    write('t-hangs-with-child.test.js', `${childOf(false)}\nsetInterval(() => {}, 1000);\n`);
+    write('t-leaves-child.test.js', `${childOf(true)}\nc.unref(); setTimeout(() => process.exit(0), 50);\n`);
     const childPid = (out) => Number(/child (\d+)/.exec(out)[1]);
     let began = Date.now();
     r = await run({ dir, argv: ['t-hangs-with-child'], timeoutMs: 600, log: quiet });
