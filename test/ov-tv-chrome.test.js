@@ -7,6 +7,11 @@
 //   - a field inside a shadow root: the page only saw its host, so Down left a textarea from its first line;
 //   - a field Back let go of: its own Enter handler still sent, and its own Up handler still kept the arrow;
 //   - Back with a modal dialog or sheet open: it went back a page, dialog and all, where Escape would have closed it.
+// And the ones OpenVibe.Live found on a TV-sized screen (Live#1849), so it can use this file for its own:
+//   - a tile its focus look lifts a pixel: its own row counted as "below" it, and Down went sideways for ever;
+//   - a player's box that takes focus: no arrow reached the play button inside it;
+//   - a <span role="button">: Enter pressed nothing (the browser presses only native buttons), and an aria-disabled one
+//     must stay unpressed.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -31,7 +36,12 @@ const page = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,
 <dialog id="dlg"><button id="in" class="b">Inside</button></dialog>
 <dialog id="stay"><button id="stay-in" class="b">Will not close</button></dialog>
 <div id="sheet" role="dialog" aria-modal="true" hidden><button id="sheet-in">In the sheet</button></div>
-<script>window.__sent = 0; window.__recall = 0; const chat = document.getElementById('chat');
+<div style="display:flex;gap:2px"><button id="tile-a">Clips</button><button id="tile-b" style="transform:translateY(-1px)">Hours</button></div>
+<button id="under" class="b" style="margin-top:60px">Under the tiles</button>
+<div id="player" tabindex="0" style="position:relative;width:300px;height:160px"><button id="play" style="position:absolute;left:8px;bottom:8px">Play</button></div>
+<span id="pen" role="button" tabindex="0">Edit</span> <span id="pen-off" role="button" tabindex="0" aria-disabled="true">Edit (off)</span>
+<script>window.__pens = []; for (const id of ['pen', 'pen-off']) document.getElementById(id).addEventListener('click', () => window.__pens.push(id));
+window.__sent = 0; window.__recall = 0; const chat = document.getElementById('chat');
 chat.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); window.__sent++; } if (e.key === 'ArrowUp' && chat.selectionStart === 0) { e.preventDefault(); window.__recall++; } });
 document.getElementById('stay').addEventListener('cancel', (e) => e.preventDefault());
 document.addEventListener('keydown', (e) => { const s = document.getElementById('sheet'); if (e.key === 'Escape' && !s.hidden) s.hidden = true; });</script>
@@ -135,6 +145,21 @@ const VK = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Enter: 1
         await press('ArrowUp');
         assert.strictEqual(await p.evaluate('window.__recall'), 0, 'Up after Back is not the field\'s');
         assert.notStrictEqual((await where()).id, 'chat', 'it moves focus out of the field');
+
+        // A tile lifted a pixel (its focus look on a home page): Down goes to the button under the row, not the tile beside it.
+        await p.evaluate(`document.getElementById('tile-b').focus()`);
+        await press('ArrowDown');
+        assert.strictEqual((await where()).id, 'under', 'Down from a lifted tile goes under its row');
+        // A player's box that takes focus: Right goes into it, to its play button.
+        await p.evaluate(`document.getElementById('player').focus()`);
+        await press('ArrowRight');
+        assert.strictEqual((await where()).id, 'play', 'Right from the player\'s box reaches its play button');
+        // Enter presses a span role="button", and never an aria-disabled one.
+        await p.evaluate(`document.getElementById('pen').focus()`);
+        await press('Enter');
+        await p.evaluate(`document.getElementById('pen-off').focus()`);
+        await press('Enter');
+        assert.deepStrictEqual(await p.evaluate('window.__pens'), ['pen'], 'Enter pressed the custom button, not the disabled one');
 
         // Back with a modal dialog open closes it, focus goes back to what opened it, and the page stays.
         await p.evaluate(`(() => { document.getElementById('open').focus(); document.getElementById('dlg').showModal(); })()`);

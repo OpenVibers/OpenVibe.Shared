@@ -639,9 +639,11 @@ opt in with `?tv=1`. The browser remembers it, and `?tv=0` ends it, also on an i
 navbar.js load `ov-tv.js` (window `OVTv`) and its `ov-tv.css` from beside itself, so phones and desktops load nothing
 new.
 - **Remote:** the arrow keys move focus to the nearest control that way, and Enter presses it (it also ticks a
-  checkbox). The remote's Back button (`GoBack`, webOS 461, Tizen 10009) closes an open dialog, sheet or menu as Escape
-  would, else goes back a page.
-- **Fields:** a field keeps only the arrows it uses, and Back first lets go of it. An open dialog keeps focus inside.
+  checkbox and presses a custom `role="button"`, never a disabled one). A focused box that is not a control (a
+  player) is entered first. The remote's Back button (`GoBack`, webOS 461, Tizen 10009) closes an open dialog, sheet
+  or menu as Escape would, else leaves full screen, else goes back a page.
+- **Fields:** a field keeps only the arrows it uses, and Back first lets go of it. An open dialog, and the player in
+  full screen, keep focus inside.
 - **Look:** text 25 % larger (50 % at 1600 px and wider) on top of the person's text size, and a thick focus ring in
   the theme's accent. Every rule is scoped to `:root.ov-tv`.
 
