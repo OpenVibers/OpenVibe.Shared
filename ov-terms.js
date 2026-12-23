@@ -14,6 +14,7 @@
  *   OVTerms.linkText(text, { matcher: m })      → [{ text } | { text, term }]   (chat lines: the caller escapes)
  *   OVTerms.jsonLd(mentions)                    → [{ '@type': 'DefinedTerm', name, url, description?, sameAs? }]
  *   OVTerms.installClickBeacon(document)        → uninstall fn (aggregate click counts, piece 7)
+ *     (opt-in: nothing in Shared calls it; a site that wants counts calls it once on its pages)
  *
  *   term: { id, label, aliases?: [string], url, summary?, site?, kind?, sameAs?, bareStart?: bool }
  *
@@ -372,10 +373,17 @@
     // follow on the registry (Network POST /api/v1/terms/:id/click, per-day totals only). The beacon
     // is fire-and-forget — sendBeacon survives navigation, and nothing here ever delays or prevents
     // the click itself. One count per term per page load: re-clicks are the same reader, not signal.
+    // The count carries no reader: the fetch fallback sends no cookies (credentials: 'omit'), and the
+    // registry's click route reads no session (sendBeacon itself cannot drop cookies, so the route must not).
+    // Every id family the registry serves (OpenVibe.Network server/terms): curated plain ids, `site:`, `tool:`,
+    // `concept:`, `product:<slug>` and `docs:<siteId>:<slug>-<10 hex>`, each at most the registry's own id limit
+    // (Network LIMITS.id, 120). Every shape stays one path segment: no `/`, `?`, `#` or `%`, and it starts with a letter or digit.
     const CLICK_BASE = 'https://openvibe.network/api/v1/terms';
+    const CLICK_ID_MAX = 120;
+    const CLICK_ID = /^(?:(?:site|tool|concept|product):[a-z0-9][a-z0-9._-]*|docs:[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9-]*-[0-9a-f]{10}|[a-z0-9][a-z0-9_-]*)$/;
     function clickBeaconUrl(termId, base = CLICK_BASE) {
         const id = String(termId || '');
-        if (!/^(?:(?:site|tool|concept):[a-z0-9][a-z0-9._-]{0,63}|[a-z0-9][a-z0-9_-]{0,79})$/.test(id)) return null;
+        if (id.length > CLICK_ID_MAX || !CLICK_ID.test(id)) return null;
         const b = String(base || CLICK_BASE).replace(/\/+$/, '');
         if (!/^https:\/\//i.test(b)) return null;
         return `${b}/${encodeURIComponent(id)}/click`;
@@ -404,7 +412,7 @@
                 const send = fetchFn || (typeof fetch === 'function' ? fetch : null);
                 if (send) {
                     try {
-                        const pending = send(url, { method: 'POST', keepalive: true, mode: 'cors' });
+                        const pending = send(url, { method: 'POST', keepalive: true, mode: 'cors', credentials: 'omit' });
                         if (pending && typeof pending.catch === 'function') pending.catch(() => {});
                     } catch { /* a failed count never breaks the click */ }
                 }
