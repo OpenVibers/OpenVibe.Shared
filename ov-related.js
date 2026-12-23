@@ -46,7 +46,10 @@
     const WORD = /[\p{L}\p{N}_]/u;
     const TERM_TTL = 5 * 60_000;
     const TERM_FAIL_TTL = 30_000;
+    // The registry is an extra: when it has not answered in 4 s the place draws without it (Search's cards never wait on it).
+    const TERM_WAIT = 4000;
     const termCache = new Map();
+    const termAsking = new Map();
     const SITE_NAME = (host) => {
         const h = String(host || '').toLowerCase().replace(/^www\./, '');
         const m = /^openvibe\.([a-z]+)$/.exec(h);
@@ -66,7 +69,8 @@
     const count = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K` : String(n));
     function css() { cssLink('ov-related-css', 'ov-related.css', CSS_REV['ov-related.css']); }
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-    const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' ? u : null; } catch { return null; } };
+    // https only, and never a link carrying a user name or password (as ov-terms.js's safeUrl refuses them).
+    const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' && !u.username && !u.password ? u : null; } catch { return null; } };
 
     /** The results worth showing: https, another site, not this page, once each, at most `limit`. */
     function pick(results, { site = '', limit = 6, here = '' } = {}) {
@@ -101,7 +105,14 @@
             return (u.origin + u.pathname).replace(/\/+$/, '').toLowerCase();
         } catch { return String(value || '').replace(/\/+$/, '').toLowerCase(); }
     }
-    function hasPhrase(text, needle, sensitive) {
+    // As ov-terms.js: a capitalised one-word name opening a sentence ("Connect two phones") is the word, not the term.
+    function sentenceStart(text, i) {
+        let j = i - 1;
+        while (j >= 0 && /\s/.test(text[j])) j--;
+        if (j < 0) return true;
+        return /[.!?:\n“"(]/.test(text[j]) && !/^\d$/.test(text[j - 1] || '');
+    }
+    function hasPhrase(text, needle, sensitive, bareStart) {
         if (!needle) return false;
         const hay = sensitive ? text : text.toLowerCase();
         const pin = sensitive ? needle : needle.toLowerCase();
@@ -111,16 +122,16 @@
             if (i < 0) return false;
             const before = i > 0 ? hay[i - 1] : '';
             const after = hay[i + pin.length] || '';
-            if (!WORD.test(before) && !WORD.test(after)) return true;
+            if (!WORD.test(before) && !WORD.test(after) && (!sensitive || bareStart || !sentenceStart(hay, i))) return true;
             from = i + 1;
         }
     }
     /** A term name in text: longer phrases any case, one-word names with capitals case-sensitive. */
-    function termInText(text, name) {
+    function termInText(text, name, bareStart) {
         const raw = clean(name, 80);
         if (raw.length < 2) return false;
         const oneWord = !/\s/.test(raw);
-        return hasPhrase(text, raw, oneWord && /^[A-Z]/.test(raw));
+        return hasPhrase(text, raw, oneWord && /^[A-Z]/.test(raw), bareStart);
     }
     function splitTokens(value) {
         const out = new Set();
@@ -178,7 +189,7 @@
             if (keys.some((k) => selfKeys.has(k)) || selfUrls.has(normUrl(u.href))) continue;
             const explicitHit = keys.some((k) => explicitKeys.has(k)) || explicitUrls.has(normUrl(u.href));
             let matches = 0;
-            if (query) for (const name of new Set(names)) if (termInText(query, name)) matches++;
+            if (query) for (const name of new Set(names)) if (termInText(query, name, !!term.bareStart)) matches++;
             if (!explicitHit && !matches) continue;
             const card = termCard(term, u);
             if (!card) continue;
@@ -192,30 +203,39 @@
         return found.slice(0, Math.max(0, Math.min(24, Number.isFinite(lim) ? lim : 6))).map((x) => x.card);
     }
 
-    async function registryTerms(fetcher, url, now) {
-        if (typeof fetcher !== 'function') return [];
+    /** The registry, once per URL however many places ask at once; failed, malformed or late counts as failed (30 s). */
+    function registryTerms(fetcher, url, now, wait) {
+        if (typeof fetcher !== 'function') return Promise.resolve([]);
         const key = String(url || TERMS);
         const at = typeof now === 'function' ? Number(now()) : Date.now();
         const nowMs = Number.isFinite(at) ? at : Date.now();
         const hit = termCache.get(key);
         if (hit) {
-            if (!hit.failed && nowMs - hit.at < TERM_TTL) return hit.terms;
-            if (hit.failed && nowMs - hit.at < TERM_FAIL_TTL) return [];
+            if (!hit.failed && nowMs - hit.at < TERM_TTL) return Promise.resolve(hit.terms);
+            if (hit.failed && nowMs - hit.at < TERM_FAIL_TTL) return Promise.resolve([]);
         }
-        try {
-            const r = await fetcher(key, { credentials: 'omit', headers: { Accept: 'application/json' } });
-            if (!r || !r.ok) {
-                termCache.set(key, { at: nowMs, terms: [], failed: true });
-                return [];
-            }
-            const j = await r.json();
-            const terms = j && Array.isArray(j.terms) ? j.terms : [];
-            termCache.set(key, { at: nowMs, terms, failed: false });
-            return terms;
-        } catch {
-            termCache.set(key, { at: nowMs, terms: [], failed: true });
-            return [];
-        }
+        if (termAsking.has(key)) return termAsking.get(key);
+        const ask = new Promise((resolve) => {
+            let settled = false;
+            let clock = null;
+            const ctl = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+            const end = (terms) => {
+                if (settled) return;
+                settled = true;
+                if (typeof wait !== 'function' && clock != null && typeof root.clearTimeout === 'function') root.clearTimeout(clock);
+                termAsking.delete(key);
+                termCache.set(key, { at: nowMs, terms: terms || [], failed: !terms });
+                resolve(terms || []);
+            };
+            const late = () => { if (settled) return; end(null); if (ctl) try { ctl.abort(); } catch { /* already done */ } };
+            clock = typeof wait === 'function' ? wait(late, TERM_WAIT) : root.setTimeout(late, TERM_WAIT);
+            Promise.resolve()
+                .then(() => fetcher(key, { credentials: 'omit', headers: { Accept: 'application/json' }, ...(ctl ? { signal: ctl.signal } : {}) }))
+                .then((r) => (r && r.ok ? r.json() : null))
+                .then((j) => end(j && Array.isArray(j.terms) ? j.terms : null), () => end(null));
+        });
+        termAsking.set(key, ask);
+        return ask;
     }
 
     async function searchTerms(fetcher, url, q, limit) {
@@ -304,19 +324,23 @@
         const limit = Math.max(1, Math.min(12, Number(place.getAttribute('data-limit')) || 6));
         const heading = String(place.getAttribute('data-title') || '').trim().slice(0, 80) || 'Elsewhere on OpenVibe';
         const fetcher = o.fetch || root.fetch;
+        // The page that asked, read before waiting: a Boost move while the answers come must not change what "here" is.
+        let here = '';
+        try { here = root.location ? new URL(root.location.href).href : ''; } catch { here = ''; }
+        const site = place.getAttribute('data-site') || (root.location && root.location.hostname) || '';
+        const self = place.getAttribute('data-self') || '';
         const termsPromise = Array.isArray(o.terms) ? Promise.resolve(o.terms)
-            : registryTerms(fetcher, o.termsUrl || TERMS, o.now);
+            : registryTerms(fetcher, o.termsUrl || TERMS, o.now, o.wait);
         const [results, terms] = await Promise.all([
             searchTerms(fetcher, o.query || QUERY, q, limit),
             termsPromise,
         ]);
-        let here = '';
-        try { here = root.location ? new URL(root.location.href).href : ''; } catch { here = ''; }
-        const site = place.getAttribute('data-site') || (root.location && root.location.hostname) || '';
+        // The page left while they came: nothing to draw into.
+        if (place.isConnected === false) return 0;
         const content = pick(results, { site, limit: Math.min(24, Math.max(limit, limit * 3)), here });
         const termText = [q, termsAttr].filter(Boolean).join(' ');
         const termCards = pickTerms(termText, terms, {
-            site, limit, here, self: place.getAttribute('data-self') || '', explicit: termsAttr,
+            site, limit, here, self, explicit: termsAttr,
         });
         return draw(place, mergeCards(content, termCards, limit), heading);
     }

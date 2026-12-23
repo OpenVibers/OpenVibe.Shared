@@ -143,7 +143,92 @@ checkAsync('fill draws Search results and matching shared terms together, keeps 
         globalThis.document = prevDoc;
         globalThis.location = prevLoc;
     }
-}).then(() => {
+}).then(() => checkAsync('a terms registry that never answers does not hold back Search cards; the clock moved on 4 s draws them', async () => {
+    const { document } = parseHTML('<!doctype html><html><head></head><body><section id="slow" data-ov-related data-q="trail shoes" data-site="openvibe.chat"></section></body></html>');
+    const prevDoc = globalThis.document;
+    globalThis.document = document;
+    try {
+        let late = null, ms = 0, signal = null;
+        const fetch = async (url, init) => {
+            if (String(url).includes('/api/v1/terms')) { signal = init && init.signal; return new Promise(() => {}); }
+            return { ok: true, json: async () => ({ results: [{ title: 'Trail shoes', url: 'https://openvibe.deals/d/shoes' }] }) };
+        };
+        const filling = OVR.fill(document.getElementById('slow'), { fetch, termsUrl: 'https://openvibe.network/api/v1/terms#hang', wait: (fn, t) => { late = fn; ms = t; } });
+        assert.strictEqual(typeof late, 'function', 'the terms fetch has a time limit');
+        assert.strictEqual(ms, 4000);
+        late();
+        assert.strictEqual(await filling, 1, 'Search\'s card is drawn once the registry is late');
+        assert.strictEqual(document.querySelector('#slow .ovrl-t').textContent, 'Trail shoes');
+        assert.ok(signal && signal.aborted, 'the late request is aborted');
+        // late counts as failed: within 30 s no new request, after it one
+        let asked = 0;
+        const count = async (url) => { if (String(url).includes('/api/v1/terms')) asked++; return { ok: true, json: async () => ({ results: [], terms: TERMS }) }; };
+        const again = (id, now) => { const { document: d } = parseHTML(`<body><section id="${id}" data-ov-related data-q="OpenVibe Connect"></section></body>`); globalThis.document = d; return OVR.fill(d.getElementById(id), { fetch: count, termsUrl: 'https://openvibe.network/api/v1/terms#hang', now: () => now }); };
+        await again('a1', Date.now() + 1000);
+        assert.strictEqual(asked, 0);
+        assert.strictEqual(await again('a2', Date.now() + 31_000), 1);
+        assert.strictEqual(asked, 1);
+    } finally { globalThis.document = prevDoc; }
+})).then(() => checkAsync('two places asking at once share one registry request', async () => {
+    const { document } = parseHTML('<!doctype html><html><head></head><body><section id="a" data-ov-related data-q="OpenVibe Connect" data-site="openvibe.chat"></section><section id="b" data-ov-related data-q="Tailscale Funnel" data-site="openvibe.chat"></section></body></html>');
+    const prevDoc = globalThis.document;
+    globalThis.document = document;
+    try {
+        let asked = 0;
+        const fetch = async (url) => {
+            if (String(url).includes('/api/v1/terms')) { asked++; await null; return { ok: true, json: async () => ({ terms: TERMS }) }; }
+            return { ok: true, json: async () => ({ results: [] }) };
+        };
+        const termsUrl = 'https://openvibe.network/api/v1/terms#twice';
+        const [a, b] = await Promise.all([OVR.fill(document.getElementById('a'), { fetch, termsUrl }), OVR.fill(document.getElementById('b'), { fetch, termsUrl })]);
+        assert.deepStrictEqual([a, b], [1, 1]);
+        assert.strictEqual(asked, 1, 'one request for both places');
+    } finally { globalThis.document = prevDoc; }
+})).then(() => checkAsync('a 200 without a terms list counts as failed (30 s), not as an empty registry for five minutes', async () => {
+    let asked = 0;
+    const fetch = async (url) => { if (String(url).includes('/api/v1/terms')) asked++; return { ok: true, json: async () => (String(url).includes('/api/v1/terms') ? { error: 'upstream' } : { results: [] }) }; };
+    const prevDoc = globalThis.document;
+    try {
+        const t0 = Date.now();
+        for (const [id, now] of [['m1', t0], ['m2', t0 + 60_000]]) {
+            const { document } = parseHTML(`<body><section id="${id}" data-ov-related data-q="OpenVibe Connect"></section></body>`);
+            globalThis.document = document;
+            assert.strictEqual(await OVR.fill(document.getElementById(id), { fetch, termsUrl: 'https://openvibe.network/api/v1/terms#shape', now: () => now }), 0);
+        }
+        assert.strictEqual(asked, 2, 'asked again after 30 s');
+    } finally { globalThis.document = prevDoc; }
+})).then(() => checkAsync('the page that asked is the page that counts: a move while waiting changes nothing, a place that left draws nothing', async () => {
+    const { document } = parseHTML('<!doctype html><html><head></head><body><section id="stay" data-ov-related data-q="Try WHIP" data-site="openvibe.chat"></section><section id="gone" data-ov-related data-q="Try WHIP" data-site="openvibe.chat"></section></body></html>');
+    const prevDoc = globalThis.document;
+    const prevLoc = globalThis.location;
+    globalThis.document = document;
+    globalThis.location = { href: 'https://openvibe.chat/post/1', hostname: 'openvibe.chat' };
+    try {
+        const fetch = async () => { globalThis.location = { href: 'https://openvibe.live/docs/whip', hostname: 'openvibe.live' }; return { ok: true, json: async () => ({ results: [] }) }; };
+        assert.strictEqual(await OVR.fill(document.getElementById('stay'), { fetch, terms: TERMS }), 1, 'the WHIP card is not this page: the page that asked was /post/1');
+        globalThis.location = { href: 'https://openvibe.chat/post/1', hostname: 'openvibe.chat' };
+        const gone = document.getElementById('gone');
+        const filling = OVR.fill(gone, { fetch: async () => ({ ok: true, json: async () => ({ results: [] }) }), terms: TERMS });
+        gone.remove();
+        assert.strictEqual(await filling, 0);
+        assert.strictEqual(gone.querySelectorAll('.ovrl-card').length, 0);
+    } finally { globalThis.document = prevDoc; globalThis.location = prevLoc; }
+})).then(() => check('a link with a user name or password is refused, for Search results and shared terms alike (as ov-terms.js)', () => {
+    const term = [{ id: 'connect', label: 'OpenVibe Connect', url: 'https://u:pw@connect.openvibe.link/', kind: 'feature' }];
+    assert.strictEqual(OVR.pickTerms('OpenVibe Connect', term, { site: 'openvibe.chat' }).length, 0);
+    assert.strictEqual(OVR.pickTerms('OpenVibe Connect', [{ ...term[0], url: 'https://u@connect.openvibe.link/' }], { site: 'openvibe.chat' }).length, 0);
+    assert.strictEqual(OVR.pick([{ title: 'Boots', url: 'https://u:pw@openvibe.deals/d/1' }], { site: 'openvibe.chat' }).length, 0);
+    assert.strictEqual(OVR.pick([{ title: 'Boots', url: 'https://openvibe.deals/d/1' }], { site: 'openvibe.chat' }).length, 1);
+})).then(() => check('a capitalised one-word name opening a sentence is the word, not the term (as ov-terms.js), unless the term says bareStart', () => {
+    const ids = (text, terms) => OVR.pickTerms(text, terms || TERMS, { site: 'openvibe.chat' }).map((c) => c.term);
+    assert.deepStrictEqual(ids('Connect two phones over Bluetooth'), []);
+    assert.deepStrictEqual(ids('Phones. Connect them'), []);
+    assert.deepStrictEqual(ids('Live from Berlin'), []);
+    assert.deepStrictEqual(ids('How to Connect phones'), ['connect'], 'inside a sentence it is the term');
+    assert.deepStrictEqual(ids('OpenVibe Connect setup'), ['connect'], 'a phrase is a phrase anywhere');
+    assert.deepStrictEqual(ids('WHIP ingest notes'), ['whip'], 'the label phrase still matches');
+    assert.deepStrictEqual(ids('WHIP for streaming', [{ ...TERMS[1], label: 'WHIP', aliases: [], bareStart: true }]), ['whip']);
+})).then(() => {
     if (failures) process.exit(1);
     console.log('related-terms: all passed');
 });
