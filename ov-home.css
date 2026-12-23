@@ -993,3 +993,23 @@ html[data-ov-motion=off] .ovfd-post,html[data-ov-motion=off] .ovfd-post:hover{tr
 .ovfd-aiwork-more{justify-self:start;font-size:13px;font-weight:750;color:var(--text-primary,#e6edf7);text-decoration:underline;text-underline-offset:2px}
 html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card{transition:none}
 html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card:hover{transform:none}
+/* Ask 46 (the owner, 12-19): a blog post is set apart: a wider card of its own (masonry gives it two columns), its cover, its
+   title and two lines; its cover beside its words where the card is wide. The posts after it come in under it as rows. */
+.ovfd-post.ovfd-blog{background:color-mix(in srgb,var(--accent,#3b82f6) 6%,color-mix(in srgb,var(--text-primary,#e8ecf3) 3%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent,#3b82f6) 32%,transparent)}
+.ovfd-blog .ovfd-blog-a .ovfd-title{font-size:17px;line-height:1.3}
+.ovfd-blog .ovfd-blog-a .ovfd-text.is-lede{-webkit-line-clamp:2;line-clamp:2}
+@container (min-width:560px){.ovfd-blog-a{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:repeat(3,auto) 1fr;column-gap:16px;align-content:start}.ovfd-blog-a>.ovfd-media{grid-column:1;grid-row:1/span 4;align-self:start}.ovfd-blog-a>:not(.ovfd-media){grid-column:2}}
+.ovfd-blog-more{list-style:none;margin:0;padding:0 6px 6px;display:grid;gap:2px}
+.ovfd-blog-more>li{min-width:0;animation:ovfd-blog-in .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(80ms + var(--i,0) * 90ms)}
+.ovfd-blog-more.is-wait>li{animation-play-state:paused}
+.ovfd-blog-row{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px;border-radius:12px;color:inherit;text-decoration:none;min-width:0}
+.ovfd-blog-row:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:-2px}
+@media (hover:hover){.ovfd-blog-row:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 10%,transparent)}}
+.ovfd-blog-ph{flex:none;display:grid;place-items:center;width:64px;height:36px;border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}
+.ovfd-blog-ph img{width:100%;height:100%;object-fit:cover}
+.ovfd-blog-w{min-width:0;display:grid;gap:1px}.ovfd-blog-w b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ovfd-blog-w small{font-size:12px;color:var(--text-muted,#93a0b4)}
+@keyframes ovfd-blog-in{from{opacity:0;transform:translateY(calc(10px * var(--ov-move,1)))}to{opacity:1;transform:none}}
+@keyframes ovfd-blog-fade{from{opacity:0}to{opacity:1}}
+html[data-ov-motion=reduced] .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}
+@media (prefers-reduced-motion:reduce){html:not([data-ov-motion]) .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}}
+html[data-ov-motion=off] .ovfd-blog-more>li{animation:none}
