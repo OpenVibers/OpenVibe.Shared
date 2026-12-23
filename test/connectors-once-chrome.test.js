@@ -4,7 +4,9 @@ const serveCss = require('./helpers/serve-css');
 // A double click ran Retry twice (two POSTs to the place's retry), and a slow Retry took a second tap, also after a
 // status poll redrew the card while the first was out. Now: the second click of a double click runs nothing; while a
 // run's promise is out its button is busy (aria-busy) and a tap runs nothing, on every card drawn for that place
-// meanwhile; when it settles (kept or refused) a tap runs again. Real pointer in headless Chrome, 390 and 1280.
+// meanwhile; when it settles (kept or refused) a tap runs again. Round 2: a card the Retry redrew before its first await,
+// an add tile a poll redrew while add was out, and a ⋯ action (Reconnect) run again from a reopened menu each ran a
+// second time; now each is busy and runs nothing until the first settles. Real pointer in headless Chrome, 390 and 1280.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -33,12 +35,17 @@ const SETUP = `(async () => {
     // each Retry's answer waits until the test settles it (ok or refused)
     window.answers = [];
     window.mode = 'sync';
-    const retry = (it) => { calls.push('retry:' + it.id); if (mode === 'sync') return undefined; return new Promise((ok, no) => answers.push({ ok, no })); };
+    const retry = (it) => { calls.push('retry:' + it.id); if (mode === 'sync') return undefined; if (mode === 'redraw') draw(); return new Promise((ok, no) => answers.push({ ok, no })); };
+    // round 2: the add tile and a menu action can be slow too
+    window.addMode = 'sync';
+    const add = () => { calls.push('add'); if (addMode === 'sync') return undefined; return new Promise((ok, no) => answers.push({ ok, no })); };
+    const reconnect = (it) => { calls.push('reconnect:' + it.id); return new Promise((ok, no) => answers.push({ ok, no })); };
     window.items = () => [
         { id: 13, connector: 'youtube', title: 'YouTube', account: '@someone', state: 'bad', on: true,
-          note: { tone: 'bad', text: 'YouTube has not enabled live streaming on this channel yet.', action: { label: 'Retry', run: retry } } },
+          note: { tone: 'bad', text: 'YouTube has not enabled live streaming on this channel yet.', action: { label: 'Retry', run: retry } },
+          actions: [{ id: 'reconnect', label: 'Reconnect', run: reconnect }] },
     ];
-    window.draw = () => OVConnectors.render(document.getElementById('list'), items(), { onToggle: () => Promise.resolve(), add: { label: 'Add a platform', connectors: ['twitch'], run: () => calls.push('add') } });
+    window.draw = () => OVConnectors.render(document.getElementById('list'), items(), { onToggle: () => Promise.resolve(), add: { label: 'Add a platform', connectors: ['twitch'], run: add } });
     draw();
     for (let i = 0; i < 200 && !document.getElementById('ov-connectors-css')?.sheet; i++) await new Promise((r) => setTimeout(r, 25));
     await new Promise((r) => setTimeout(r, 450));
@@ -110,6 +117,43 @@ const busy = (p) => p.evaluate(`document.querySelector('${RETRY}').getAttribute(
             assert.ok(!(await busy(p)), `${width}: a refused Retry frees its button`);
             await click(p, RETRY); await settle(p);
             assert.strictEqual(await count(p, 'retry:13'), 3, `${width}: a tap after a refused Retry runs it again`);
+            await p.evaluate('answers.shift().ok()'); await settle(p);
+
+            // round 2: a Retry that redraws its card (Connecting…) before its first await: the card it drew is busy
+            await p.evaluate(`calls.length = 0; mode = 'redraw'`);
+            await click(p, RETRY); await settle(p);
+            assert.ok(await busy(p), `${width}: the card a Retry redrew while it starts is busy`);
+            await click(p, RETRY); await settle(p);
+            assert.strictEqual(await count(p, 'retry:13'), 1, `${width}: a tap on the card a Retry redrew runs nothing`);
+            await p.evaluate('answers.shift().ok()'); await settle(p);
+            assert.ok(!(await busy(p)), `${width}: that card is idle once the answer came`);
+
+            // round 2: a slow add tile, a poll redraws the list: the new tile is busy and a tap runs nothing
+            await p.evaluate(`calls.length = 0; mode = 'sync'; addMode = 'slow'`);
+            await click(p, '.ovcx-add'); await settle(p);
+            await p.evaluate('draw()'); await settle(p);
+            assert.strictEqual(await p.evaluate(`document.querySelector('.ovcx-add').getAttribute('aria-busy')`), 'true', `${width}: the add tile a poll redrew while add is out is busy`);
+            await click(p, '.ovcx-add'); await settle(p);
+            assert.strictEqual(await count(p, 'add'), 1, `${width}: a tap on the redrawn add tile while add is out runs nothing`);
+            await p.evaluate('answers.shift().ok()'); await settle(p);
+            await click(p, '.ovcx-add'); await settle(p);
+            assert.strictEqual(await count(p, 'add'), 2, `${width}: a tap after add settled runs it again`);
+            await p.evaluate(`answers.shift().ok(); addMode = 'sync'`); await settle(p);
+
+            // round 2, the twin path: a slow ⋯ action (Reconnect), the menu opened again (on a redrawn card too): it runs once
+            const ITEM = '.ovcx-menu [data-ovcx-action="reconnect"]';
+            await click(p, '.ovcx-more'); await settle(p);
+            await click(p, ITEM); await settle(p);
+            assert.strictEqual(await count(p, 'reconnect:13'), 1, `${width}: a tap on Reconnect runs it`);
+            await p.evaluate('draw()'); await settle(p);
+            await click(p, '.ovcx-more'); await settle(p);
+            assert.strictEqual(await p.evaluate(`document.querySelector('${ITEM}').getAttribute('aria-busy')`), 'true', `${width}: Reconnect is busy while it is out, on the redrawn card`);
+            await click(p, ITEM); await settle(p);
+            assert.strictEqual(await count(p, 'reconnect:13'), 1, `${width}: a second Reconnect while the first is out runs nothing`);
+            await p.evaluate('answers.shift().ok()'); await settle(p);
+            assert.ok(await p.evaluate(`!document.querySelector('${ITEM}').hasAttribute('aria-busy')`), `${width}: Reconnect is idle once its answer came`);
+            await click(p, ITEM); await settle(p);
+            assert.strictEqual(await count(p, 'reconnect:13'), 2, `${width}: a tap after the answer runs Reconnect again`);
             await p.evaluate('answers.shift().ok()'); await settle(p);
             // nothing spills past a phone's screen
             assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= innerWidth`), `${width}: no sideways scroll`);

@@ -359,20 +359,25 @@
     // 12-22 recheck: a double click on a note's way out (YouTube's Retry) or the add tile ran it twice, and a slow Retry
     // took a second tap, also on the card a poll redrew meanwhile. The second click of a double click runs nothing; while
     // a run's promise is out, its button and every one drawn for the same place (`key`) are busy and run nothing.
+    // Round 2: the run is held before it starts, so a card the run itself redraws (Connecting… before its first await)
+    // is busy too; the add tile is held by its list, so a poll's redraw does not draw a fresh one that runs again; and a
+    // ⋯ menu's action is held by its place and its id (else its words) like the note's way out.
     const RUNNING = new Map();
-    function once(b, key, run) {
+    function once(b, key, run, may) {
         const busy = (on) => { if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); };
         const out = key != null && RUNNING.get(key);
         if (out) { busy(true); out.add(busy); }
         b.addEventListener('click', (e) => {
             if (e.detail > 1 || b.getAttribute('aria-busy') === 'true' || (key != null && RUNNING.has(key))) return;
-            const r = run();
-            if (!r || typeof r.then !== 'function') return;
+            if (may && !may()) return;
             const views = new Set([busy]);
             const k = key != null ? key : b;
             RUNNING.set(k, views);
             busy(true);
             const done = () => { if (RUNNING.get(k) === views) RUNNING.delete(k); for (const v of views) v(false); };
+            let r;
+            try { r = run(); } catch (err) { done(); throw err; }
+            if (!r || typeof r.then !== 'function') { done(); return; }
             Promise.resolve(r).then(done, done);
         });
     }
@@ -476,12 +481,13 @@
                 if (act.id != null) b.dataset.ovcxAction = String(act.id);
                 if (act.glyph) b.append(glyph(act.glyph));
                 b.append(document.createTextNode(String(act.label)));
-                b.addEventListener('click', () => {
+                const pk = placeKey(c, item);
+                once(b, typeof pk === 'string' ? pk + '\u0000' + (act.id != null ? 'id:' + act.id : 'label:' + act.label) : null, () => act.run(item), () => {
                     // only from its open menu, its button still on screen (a hidden or removed trigger's menu runs nothing)
                     const mine = openMenu && openMenu.menu === menu;
-                    if (!mine || triggerGone(more)) { if (mine) closeMenu(false); return; }
+                    if (!mine || triggerGone(more)) { if (mine) closeMenu(false); return false; }
                     closeMenu(true);
-                    act.run(item);
+                    return true;
                 });
                 menu.append(b);
             }
@@ -504,7 +510,7 @@
         return a;
     }
 
-    function addTile(o) {
+    function addTile(o, key) {
         cssLink('ov-connectors-css', 'ov-connectors.css', CSS_REV['ov-connectors.css']);
         o = o || {};
         const b = el('button', 'ovcx-add');
@@ -524,7 +530,7 @@
         if (o.hint) marks.append(el('small', '', o.hint));
         if (marks.childNodes.length) t.append(marks);
         b.append(t);
-        if (typeof o.run === 'function') once(b, null, () => o.run());
+        if (typeof o.run === 'function') once(b, key, () => o.run());
         return b;
     }
 
@@ -598,7 +604,8 @@
         const all = Array.isArray(items) ? items : [];
         if (!all.length && o.empty) nodes.push(el('p', 'ovcx-empty', o.empty));
         for (const it of all) nodes.push(card(it, o));
-        if (o.add) nodes.push(addTile(o.add));
+        // the add tile is held by its list (12-22 recheck, round 2): a redraw while its run is out draws it busy
+        if (o.add) nodes.push(addTile(o.add, host));
         host.replaceChildren(...nodes);
         if (reopen) {
             const c = findCard(host, reopen);
