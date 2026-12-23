@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.497.0 — 2026-12-23
+
+- ov-related: suggest shared terms alongside related cards (#915)
+
 ## 4.496.0 — 2026-12-23
 
 - Shared: prefer stable subject in home and Dock profile links (ID-02 slice) (#989)
