@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.494.0 — 2026-12-23
+
+- TV mode for every site: ov-tv.js, loaded only when a site and a browser opt in (plan 178) (#1043)
+
 ## 4.493.0 — 2026-12-23
 
 - devblog: a post's parts follow a light theme (#1029)
