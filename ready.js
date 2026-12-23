@@ -126,7 +126,8 @@ function createReadiness({ service, release = null, checks = [], details = null,
         });
         const results = await Promise.all(real.map(runOne));
         // One turn of the event loop lets a demo that needs no I/O or timer (a synchronous check) finish into this body.
-        if (demos.some((d) => !d.done)) await new Promise((resolve) => setImmediate(resolve));
+        // setTimeout, not setImmediate: ready.js loads no Node built-in, so it names no Node-only global either.
+        if (demos.some((d) => !d.done)) await new Promise((resolve) => setTimeout(resolve, 0));
         const out = {};
         // Synthetic results never sit in `checks`: whoever reads `checks` reads only the service's real evidence.
         const synthetic = {};
