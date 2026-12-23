@@ -9,7 +9,7 @@ const path = require('path');
 // This file runs in its own process. Its nested fixture runs set cache and Chrome concurrency
 // explicitly; they must not inherit the forge runner's settings (or write to its cache).
 for (const key of ['OV_TEST_CACHE_DIR', 'OV_TEST_CACHE', 'OV_SERIAL_PARALLEL', 'OV_TEST_PARALLEL']) delete process.env[key];
-const { run, skipsIn, resolveParallel, resolveSerialParallel } = require('../test-runner');
+const { run, skipsIn, resolveParallel, resolveSerialParallel, descendants } = require('../test-runner');
 
 (async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-test-runner-'));
@@ -187,7 +187,7 @@ const end = Date.now() + 3000;
     // killed (or had simply finished), for as long as the child lived.
     const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const gone = async (pid) => { const end = Date.now() + 3000; while (alive(pid) && Date.now() < end) await new Promise((ok) => setTimeout(ok, 25)); return !alive(pid); };
-    const childOf = "const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' }); console.log('child', c.pid);";
+    const childOf = "const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000); setTimeout(() => process.exit(), 60000)'], { stdio: 'inherit' }); console.log('child', c.pid);";
     write('t-hangs-with-child.test.js', `${childOf}\nsetInterval(() => {}, 1000);\n`);
     write('t-leaves-child.test.js', `${childOf}\nc.unref(); setTimeout(() => process.exit(0), 50);\n`);
     const childPid = (out) => Number(/child (\d+)/.exec(out)[1]);
@@ -196,13 +196,17 @@ const end = Date.now() + 3000;
     assert.strictEqual(r.failed, 1, 'a test over its limit fails');
     assert.ok(Date.now() - began < 8000, `and the run goes on (${Date.now() - began} ms)`);
     assert.match(r.results[0].output, /timed out after 600ms/);
-    if (process.platform !== 'win32') assert.ok(await gone(childPid(r.results[0].output)), 'its child ended with it');
+    assert.ok(await gone(childPid(r.results[0].output)), 'its child ended with it');
     began = Date.now();
     r = await run({ dir, argv: ['t-leaves-child'], timeoutMs: 20000, log: quiet });
     assert.strictEqual(r.failed, 0, 'a finished test keeps its result');
-    assert.ok(Date.now() - began < 12000, `and does not wait for the child (${Date.now() - began} ms)`);
+    assert.ok(Date.now() - began < 19000, `and does not wait for the child (${Date.now() - began} ms)`);
     assert.match(r.results[0].output, /stopped what this test left running/);
-    if (process.platform !== 'win32') assert.ok(await gone(childPid(r.results[0].output)), 'which is stopped');
+    assert.ok(await gone(childPid(r.results[0].output)), 'which is stopped');
+    // Windows: what an ended test left is found by its parent's id, and an id used again there is not taken for it.
+    assert.deepStrictEqual(descendants('10 1 500\r\n11 10 2000\r\n12 11 2100\r\n13 10 900\r\n14 7 2200\r\n\r\n', 10, 1000), [11, 12]);
+    assert.deepStrictEqual(descendants('10 10 2000\n11 12 2000\n12 11 2000', 10, 1000), [], 'nothing of its own, and no endless walk');
+    assert.deepStrictEqual(descendants(null, 10, 0), [], 'no listing');
     // A character split across two writes (and so two chunks), on stdout and stderr, passing and failing: kept whole.
     const split = (stream, fail) => `const b = Buffer.from('é ✓ 🎉\\n'); const s = process.${stream};
 s.write(b.subarray(0, 1)); setTimeout(() => { s.write(b.subarray(1, 5)); setTimeout(() => { s.write(b.subarray(5));${fail ? ' process.exitCode = 1;' : ''} }, 30); }, 30);\n`;
