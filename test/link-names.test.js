@@ -181,7 +181,7 @@ assert.ok(!/\(\?<[!=]/.test(fs.readFileSync(path.join(__dirname, '..', 'link-nam
 
 // Every site: navbar.js loads it wherever there is a link, and the legal pages render with it.
 const nav = fs.readFileSync(path.join(__dirname, '..', 'navbar.js'), 'utf8');
-assert.match(nav, /file: 'link-names\.js', sel: 'a\[href\]', has: \(\) => root\.OVLinkNames/);
+assert.match(nav, /file: 'link-names\.js', sel: 'a\[href\], \[data-ov-address\]', has: \(\) => root\.OVLinkNames/);
 assert.match(nav, /'link-names\.js': '[0-9a-f]{12}'/, 'loaded by content hash');
 const legal = require('../legal');
 const how = legal.page('how-it-works', { host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' });

@@ -27,8 +27,34 @@
             d.toLowerCase() === u.toLowerCase() ? d : u;
     }
     // END username helpers
+    // A person's immutable Network subject, when the data carries one: profile links prefer /u/<subject> over a handle,
+    // which can change. Never invented from a numeric site id or handle.
+    const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+    const subjectOf = (data) => {
+        if (!data) return null;
+        for (const key of ['subject', 'subject_id', 'user_subject', 'author_subject', 'owner_subject', 'sender_subject', 'sender_subject_id']) {
+            const v = data[key];
+            if (typeof v === 'string' && SUBJECT_RE.test(v)) return v;
+            if (v && typeof v === 'object' && typeof v.id === 'string' && SUBJECT_RE.test(v.id)) return v.id;
+        }
+        return null;
+    };
+    // Network's public profile route accepts /u/<subject> only for a public profile; a private profile's stable profile
+    // page is the minimal /@handle one (no private fields are shown there). Unknown privacy keeps the stable subject.
+    const profileIsPublic = (data) => {
+        if (!data || typeof data !== 'object') return false;
+        const v = data.profile_public !== undefined ? data.profile_public
+            : data.public_profile !== undefined ? data.public_profile
+            : data.profile && typeof data.profile === 'object' ? data.profile.profile_public : undefined;
+        if (v !== undefined && v !== null && v !== '') return v === true || v === 1 || v === '1' || v === 't' || String(v).toLowerCase() === 'true';
+        if (typeof data.profile_private === 'boolean') return !data.profile_private;
+        if (typeof data.private === 'boolean') return !data.private;
+        if (typeof data.is_private === 'boolean') return !data.is_private;
+        if (data.profile && typeof data.profile === 'object' && typeof data.profile.private === 'boolean') return !data.profile.private;
+        return true;
+    };
 
-    const CSS_REV = { 'ov-home.css': '4d0aa25909de' };
+    const CSS_REV = { 'ov-home.css': '33f8c95ec757' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -279,7 +305,7 @@
         if (typeof p === 'string') { if (i) el.append(h('span', 'ovfd-sep', ' · ')); el.append(document.createTextNode(p)); return; }
         // A live time keeps the plain separator a time string had, so a narrow card that hides the site's name hides that
         // separator with it (4.47x: "· 12 min ago" with nothing before it, feed-cards-names-chrome).
-        if (p && p.classList && p.classList.contains('ovh-ago')) { if (i) el.append(h('span', 'ovfd-sep', ' · ')); el.append(p); return; }
+        if (p && p.classList && p.classList.contains('ovh-ago')) { if (i) { const s = h('span', 'ovfd-sep', ' · '); s.hidden = p.hidden; el.append(s); } el.append(p); return; }
         const w = h('span', 'ovfd-mp'); if (i) w.append(document.createTextNode('· ')); w.append(p); el.append(w);
     }); };
     /** The OV mark at a size (ov-mark.js draws it when the feed is decorated), or the site's icon where the page has no ov-mark.js. */
@@ -339,7 +365,9 @@
         const m = o.me || {};
         const meBox = h('div', 'ovh-mebox');
         const bar = h('div', 'ovh-me');
-        const profile = u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
+        const subject = subjectOf(u);
+        const profile = subject && profileIsPublic(u) ? `https://openvibe.network/u/${subject}`
+            : u.username ? `https://openvibe.network/@${encodeURIComponent(u.username)}` : 'https://openvibe.network/my';
         const who = h('a', 'ovh-who'); who.href = profile; who.setAttribute('data-ov-tip', 'Your profile');
         const av = h('span', 'ovh-av');
         const pic = /^https:\/\//.test(String(u.avatar_url || '')) ? u.avatar_url : '';
@@ -1834,6 +1862,7 @@
             if (time.textContent !== label) time.textContent = label;
             if (tips) setTimeTip(time, ms);
         }
+        document.querySelectorAll('time.ovh-ago[data-ov-ago-end]').forEach(sameEnd);
         // Keep the one visible timestamp tooltip current; other tooltips are independent.
         root.OVTip?.refresh?.('time.ovh-ago[datetime]');
         if (times.length) scheduleTimes();
@@ -1855,10 +1884,22 @@
         return time;
     }
     const cardTime = (c, className) => timeEl(c.at, { site: c.site_name || c.site, className });
-    // Two distinct instants can both say “now”; deduplicate by timestamp, never by their current words.
+    // Two distinct instants can both say “now”: both stay on the page to age on their own (deduplicated by timestamp), but
+    // while the end says the same words as the start it is hidden with its separator ("now", never "now · now", the 884
+    // recheck; before 884 the card said them once). The ticker checks again as they age.
     function timeRange(first, last, options) {
         const a = timestamp(first), b = timestamp(last);
-        return [timeEl(a, options), a !== b ? timeEl(b, options) : null];
+        const start = timeEl(a, options), end = a !== b ? timeEl(b, options) : null;
+        if (start && end) { end.setAttribute('data-ov-ago-end', ''); end.hidden = start.textContent === end.textContent; }
+        return [start, end];
+    }
+    function sameEnd(end) {
+        const sep = end.previousElementSibling;
+        let start = sep;
+        while (start && start.tagName !== 'TIME') start = start.previousElementSibling;
+        const same = !!start && start.textContent === end.textContent;
+        if (end.hidden !== same) end.hidden = same;
+        if (sep && sep.classList.contains('ovfd-sep') && sep.hidden !== same) sep.hidden = same;
     }
     // When an event starts: the card's starts_at (the Network sends it), else Today's "Starts 2026-11-12 18:00 UTC" at the
     // head of its words. 4.341.0: an event with a description ("Starts … UTC · Bring snacks") kept the UTC line and lost its
@@ -3054,6 +3095,29 @@
             });
         });
     }
+    // plan-ai-activity-1217 build order 4: the shared feed's "AI at work" highlight. One card above the For you cards,
+    // never in a glimpse, a search or a filtered feed, linking to the live page on Network. Text only; https.
+    const AI_WORK_URL = 'https://openvibe.network/ai';
+    function aiWorkCard() {
+        const box = h('aside', 'ovfd-aiwork');
+        box.setAttribute('aria-label', 'AI at work');
+        const a = h('a', 'ovfd-card');
+        a.href = AI_WORK_URL;
+        const head = h('span', 'ovfd-head');
+        const face = h('span', 'ovfd-aiwork-face');
+        face.append(glyph('spark'));
+        const who = h('span', 'ovfd-who');
+        who.append(h('b', '', 'AI at work'));
+        const meta = h('small', '');
+        joinMeta(meta, [brandOf({ url: 'https://openvibe.network/', site: 'network' }, { mark: false }), 'preview']);
+        who.append(meta);
+        head.append(face, who);
+        a.append(head, h('span', 'ovfd-title', 'A preview of OpenVibe’s AI at work page'));
+        a.append(h('p', 'ovfd-text', 'Agents working, clips picked, summaries written and community machines lent — a preview of the AI at work page.'));
+        a.append(h('span', 'ovfd-aiwork-more', 'Open AI at work'));
+        box.append(a);
+        return box;
+    }
     function feed(el, o) {
         styles(); feedStyles();
         el.classList.add('ovh', 'ovfd');
@@ -3064,7 +3128,9 @@
         const chips = h('div', 'ovfd-chips'); chips.setAttribute('role', 'tablist'); chips.setAttribute('aria-label', 'Feed');
         const list = h('div', 'ovfd-list');
         const sentinel = h('div', 'ovfd-more');
+        const highlight = aiWorkCard(); highlight.hidden = true;
         el.append(examples, resultHead, chips, list, sentinel);
+        el.insertBefore(highlight, list);
         const scope = feedScope(o);
         const emptyNote = () => h('p', 'ovh-note ovfd-caught', 'Nothing here yet.');
         if (scope.closed) {
@@ -3098,6 +3164,7 @@
             if (list.querySelector && list.querySelector('[data-ov-subject]')) loadItems(o).then(run);
         };
         let query = '', searchSeq = 0;
+        const syncHighlight = () => { highlight.hidden = !!glimpse || !!kind || !!query || o.aiHighlight === false; };
         const loaded = [];
         const feedBase = `${o.frameBase || FRAME}/feed`;
         const headers = () => Object.assign({ Accept: 'application/json' }, signedIn(o) ? { Authorization: `Bearer ${o.token}` } : {});
@@ -3202,6 +3269,7 @@
             resultHead.textContent = '';
             resultHead.hidden = !query; chips.hidden = !!query || !!glimpse; sentinel.hidden = !!query;
             examples.hidden = !!query || !!glimpse;
+            syncHighlight();
             // Only the current view may consume a reply or move the feed cursor.
             ++seq;
             busy = false;
@@ -3241,9 +3309,18 @@
                 } finally { clearTimeout(t); }
             } catch { /* the loaded cards remain searchable */ }
             if (current !== searchSeq) return;
-            if (!found) found = loaded.filter((x) => matches(x, query));
+            // 12-22 (the recheck of #936): a search that failed or timed out says so and offers Retry. "0 results" read as
+            // "there is nothing"; the loaded cards that match still show, named as what they are.
+            const failed = !found;
+            if (failed) found = loaded.filter((x) => matches(x, query));
             if (scope.scoped) found = found.filter((x) => inScope(scope, x));   // a search never widens a site's own feed
-            resultHead.replaceChildren(h('span', '', resultCount(found.length)), clear);
+            const status = h('span', '', failed ? `Search did not load.${found.length ? ` ${found.length} from the loaded feed.` : ''}` : resultCount(found.length));
+            status.setAttribute('role', 'status');
+            if (failed) {
+                const again = h('button', 'ovk-btn ovk-btn--quiet', 'Retry'); again.type = 'button';
+                again.addEventListener('click', () => search(query));
+                resultHead.replaceChildren(status, again, clear);
+            } else resultHead.replaceChildren(status, clear);
             list.textContent = '';
             found.forEach((x) => add(x, feedCard(x, o))); decorate();
             if (typeof o.mountIcons === 'function') o.mountIcons(list);
@@ -3260,6 +3337,7 @@
         async function more(first) {
             if (query || busy || done) return;
             busy = true; const my = ++seq;
+            syncHighlight();
             if (first) {
                 list.textContent = ''; overflow.replaceChildren(); shownIds.clear(); lastDay = ''; glimpsePages = 0;
             }
@@ -3279,6 +3357,7 @@
                 sentinel.append(h('p', 'ovh-note', 'That did not load.'), again); return;
             }
             if (first && o.feedLive) o.feedLive();
+            syncHighlight();
             if (!kind) { if (first) loaded.length = 0; loaded.push(...j.items); }
             if (glimpse) glimpsePages++;
             // Back-to-back go-lives that are over fold into one card of faces (a wall of "X went live" was the whole feed).
@@ -3361,6 +3440,8 @@
                         // callback or /feed link has no guarantee of carrying the scope.
                         if (!glimpse) return;
                         glimpse = 0; expanded = true;
+                        // The glimpse rule is gone now: with no next page nothing loads, so re-check here (#920 review).
+                        syncHighlight();
                         list.append(overflow);
                         el.classList.remove('ovfd--glimpse');
                         examples.hidden = chips.hidden = !!query;
