@@ -900,16 +900,21 @@
     // ({ metricsUrl, url, inPlace }).
     function loadScrollbars() {
         try {
-            if (root.OpenVibeScroll || document.getElementById('ov-scroll-loader')) return;
+            // One loader (review #918 (1)): kit-web.js and a page's own ov-scroll script tag load it too —
+            // any pending ov-scroll script (by loader id or by src) means the single load is spoken for.
+            // Opt-out-only pages never fetch it (review #918 (3)).
+            const pending = () => root.OpenVibeScroll || document.getElementById('ov-scroll-loader') || document.querySelector('script[src*="ov-scroll.js"]');
+            const wanted = () => document.querySelector('[data-ov-scroll]:not([data-ov-scroll="off"])');
+            if (pending()) return;
             const go = () => {
-                if (root.OpenVibeScroll || document.getElementById('ov-scroll-loader')) return;
+                if (pending()) return;
                 const sc = document.createElement('script'); sc.id = 'ov-scroll-loader'; sc.src = siblingV('ov-scroll.js'); sc.async = true;
                 document.head.appendChild(sc);
             };
-            if (document.querySelector('[data-ov-scroll]')) return go();
+            if (wanted()) return go();
             // Not yet: an SPA draws its routes later. Watch for the first one, then stop watching.
             if (typeof MutationObserver !== 'function') return;
-            const mo = new MutationObserver(() => { if (document.querySelector('[data-ov-scroll]')) { mo.disconnect(); go(); } });
+            const mo = new MutationObserver(() => { if (wanted()) { mo.disconnect(); go(); } });
             mo.observe(document.documentElement, { childList: true, subtree: true });
         } catch { /* the native scrollbars stay */ }
     }
