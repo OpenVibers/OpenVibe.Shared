@@ -255,6 +255,35 @@ async function crossRootMatrix(p, width, label) {
         const evs = await p.evaluate(`window.__ev`);
         assert.deepStrictEqual(evs.filter((e) => e.place === 'media:forum:42'), [{ place: 'media:forum:42', view: 'forum' }], `ov-view-change fired once with the place (${JSON.stringify(evs)})`);
 
+        // A real double click, or pressing the current view again, is not a second change:
+        // a page that rebuilds its thread on ov-view-change must not rebuild it twice.
+        const fz = await p.evaluate(`(() => { const r = document.querySelector('#sw-a [data-ov-view-value="forum"]').getBoundingClientRect();
+            return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        for (const clickCount of [1, 2]) {
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: fz.x, y: fz.y, button: 'left', clickCount });
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: fz.x, y: fz.y, button: 'left', clickCount });
+        }
+        await p.evaluate(`document.querySelector('#sw-a [data-ov-view-value="forum"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))`);
+        await p.evaluate(`document.querySelector('#sw-a [data-ov-view-value="channel"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))`);
+        await pause(150);
+        assert.deepStrictEqual((await p.evaluate(`window.__ev`)).filter((e) => e.place === 'media:forum:42').map((e) => e.view), ['forum', 'channel'],
+            'a double click on the current view and a repeated Home each change nothing and fire nothing');
+        await p.evaluate(`document.querySelector('#sw-a [data-ov-view-value="forum"]').click()`);
+        // A silent move (the shown choice was disabled) still lets the page hear the next press of the new choice.
+        const silent = await p.evaluate(`(async () => {
+            const box = document.createElement('div'); box.innerHTML = '<button type="button" data-ov-view-value="channel">C</button><button type="button" data-ov-view-value="forum">F</button>';
+            document.body.append(box); const seen = [];
+            const hd = OpenVibeViewSwitch.attach(box, { views: ['channel', 'forum'], value: 'forum', onChange: (v) => seen.push(v) });
+            box.querySelector('[data-ov-view-value="forum"]').disabled = true;
+            await new Promise((ok) => setTimeout(ok, 50));
+            const moved = hd.value;
+            box.querySelector('[data-ov-view-value="channel"]').click();
+            box.querySelector('[data-ov-view-value="channel"]').click();
+            hd.detach(); box.remove();
+            return { moved, seen };
+        })()`);
+        assert.deepStrictEqual(silent, { moved: 'channel', seen: ['channel'] }, 'after a silent move the first press of the new view is announced once');
+
         // Arrow keys move and choose (radiogroup pattern), focus follows.
         await p.evaluate(`document.querySelector('#sw-a [data-ov-view-value="forum"]').focus()`);
         await p.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`);
