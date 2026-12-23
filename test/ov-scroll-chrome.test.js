@@ -33,7 +33,7 @@ const navbar = fs.readFileSync(path.join(ROOT, 'navbar.js'), 'utf8');
 const navbarCss = fs.readFileSync(path.join(ROOT, 'navbar.css'), 'utf8');
 assert.ok(navbarCss.includes('* { scrollbar-width: thin; }') && /html \{ scrollbar-color: color-mix\(in srgb, var\(--text-primary/.test(navbarCss), 'every scrollbar thin, in the theme');
 assert.ok(/::-webkit-scrollbar-thumb:hover \{ background: color-mix\(in srgb, var\(--accent/.test(navbarCss), 'the thumb takes the accent under the pointer (Safari)');
-assert.ok(/sc\.src = siblingV\('ov-scroll\.js'\)/.test(navbar) && /document\.querySelector\('\[data-ov-scroll\]'\)/.test(navbar), 'loaded where a page asks');
+assert.ok(/sc\.src = siblingV\('ov-scroll\.js'\)/.test(navbar) && /document\.querySelector\('\[data-ov-scroll\]:not\(\[data-ov-scroll="off"\]\)'\)/.test(navbar), 'loaded where a page asks (opt-outs excluded)');
 assert.ok(require('../files').isBrowserFile('ov-scroll.js'), 'sites serve it');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('ov-scroll-chrome: source checks passed; browser part skipped (no Chrome)'); process.exit(0); }
 
