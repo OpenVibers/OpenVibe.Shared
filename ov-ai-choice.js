@@ -9,7 +9,7 @@
  *   sources       data-sources="openvibe" shows only the lists the page can run (openvibe, keys, machines).
  * Kept: the maker marks, one list in the order the person picks (Recommended, Fastest, Cheapest, Best quality), the
  * owner's recommendation badged, Your keys, Your machines, Uncensored 18+ only where the person confirmed, each row's
- * cost and speed, "Use this for every <task>" (single choice), an outside tap closes.
+ * cost and speed, "Use this for every <task>" (single choice, once a row is picked here), an outside tap closes.
  */
 (function (root, factory) {
     root.OpenVibeAiChoice = factory(); root.OpenVibeAiChoice.init();
@@ -46,9 +46,8 @@
             let compare = max > 1 && picked.length > 1;
             // Normalize the control's initial value without dispatching a user edit on mount.
             if (Array.isArray(parsed)) value.value = JSON.stringify(compare ? picked : selected);
-            const prefilled = !!selected;
-            let localChoice = prefilled, editId = 0, singleEditId = 0, savedEditId = 0, loadId = 0;
-            let savedDefault = null, saveRequest = null, saveFeedback = null;
+            let localChoice = !!selected, editId = 0, singleEditId = 0, savedEditId = 0, loadId = 0;
+            let saveRequest = null, saveFeedback = null;
             let updateSave = () => {};
             let data = null, dialog = null, oldOverflow = '', order = 'recommended', query = '';
             const isPicked = (row) => (compare ? picked.some((p) => same(p, row)) : same(selected, row));
@@ -73,6 +72,9 @@
                 // Compare before its first model still answers with the one route the chip names (Auto, Economy…):
                 // an empty list would make the room fall back to ordinary Vibe while the chip says otherwise.
                 const lanes = compare && picked.length > 0;
+                // The page (Chat's room) now runs this answer: a reopen keeps it instead of redrawing the account
+                // default. It is not an edit, so Save still waits for a picked row.
+                localChoice = true;
                 value.value = JSON.stringify(lanes ? picked : selected);
                 host.dispatchEvent(new CustomEvent('ai-choice', { bubbles: true, detail: lanes ? { choices: picked.slice() } : selected }));
             }
@@ -102,10 +104,9 @@
                 if (id !== loadId) return;
                 data = body; data.options = data.options || {};
                 // The concrete example is not a pin. Refresh saved defaults on every open unless
-                // the caller supplied a per-run choice or the person has explicitly picked here.
+                // the caller supplied a per-run choice or this picker already handed the page one.
                 const current = data.picked || data.choice;
-                savedDefault = current ? slim(current) : null;
-                if (!localChoice) selected = savedDefault;
+                if (!localChoice) selected = current ? slim(current) : null;
                 saveFeedback = null;
                 data.recommended = data.recommended_pick || data.recommended || current;
                 // Some endpoints list only concrete models. Include the selected/recommended modes
@@ -189,15 +190,15 @@
                 const save = el('button', 'ovk-btn ovk-btn--primary', `Use this for every ${host.dataset.taskLabel || 'task'}`), manage = el('a', 'ov-ai-manage'), status = el('p', 'ov-ai-status');
                 status.setAttribute('role', 'status'); save.type = 'button'; manage.href = 'https://openvibe.exchange/console';
                 updateSave = () => {
-                    // A per-room choice is not approval to overwrite an account default, even if the last
-                    // account read looked identical (a proxy can hide its source, or it could have changed).
-                    const stale = prefilled ? singleEditId !== editId || editId === savedEditId
-                        : localChoice && editId === savedEditId && !same(selected, savedDefault);
+                    // Only a row picked here since the last save may become the account default. A per-room
+                    // choice, a Compare toggle or the default as read is not approval, even if the read looked
+                    // identical: a proxy can hide its source (Chat shows an own-key default as OpenVibe's), or
+                    // it could have changed.
+                    const stale = singleEditId !== editId || editId === savedEditId;
                     save.disabled = !selected || !!saveRequest || stale;
-                    const feedback = stale && !prefilled ? null : saveFeedback;
-                    status.classList.toggle('is-error', !saveRequest && !!feedback?.error);
-                    status.textContent = saveRequest ? 'Saving…' : feedback?.error
-                        || (feedback ? (same(selected, feedback.choice) ? 'Saved for this task.'
+                    status.classList.toggle('is-error', !saveRequest && !!saveFeedback?.error);
+                    status.textContent = saveRequest ? 'Saving…' : saveFeedback?.error
+                        || (saveFeedback ? (same(selected, saveFeedback.choice) ? 'Saved for this task.'
                             : 'Saved the previous choice. Save again to use this one.')
                             : stale ? 'Choose a model to change the saved default.' : '');
                 };
@@ -213,7 +214,6 @@
                             const r = await fetch(`${host.dataset.saveEndpoint}/${encodeURIComponent(host.dataset.task)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saving) });
                             if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || e.error || 'Sign in on Exchange to save your choice.'); }
                             savedEditId = editing;
-                            savedDefault = saving;
                             saveFeedback = { choice: saving };
                         } catch (e) { saveFeedback = { error: e.message }; }
                     });

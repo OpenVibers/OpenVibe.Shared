@@ -164,7 +164,10 @@ const server = http.createServer((req, res) => {
             await q.goto(base + path, { maxMs: 5000 });
             await q.evaluate(`document.querySelector('[data-ai-open]').click()`);
             await until(q, `!!document.querySelector('.ov-ai-sheet footer .ovk-btn--primary')`);
-            if (path === '/pin') await q.evaluate(`document.querySelector('.ov-ai-option[aria-pressed=true]').click()`);
+            await q.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').click()`);
+            assert.equal(await q.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').disabled`), true, `${path}: the default as read is not a pick`);
+            assert.equal(saved.length, 0, `${path}: no PUT before a row is picked`);
+            await q.evaluate(`document.querySelector('.ov-ai-option[aria-pressed=true]').click()`);
             await q.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').click()`);
             await until(q, `document.querySelector('.ov-ai-status').textContent === 'Saved for this task.'`);
             assert.deepEqual(saved.shift(), { path: '/modes/chat.reply', body: expected }, 'the actual PUT body');
@@ -189,6 +192,13 @@ const server = http.createServer((req, res) => {
                     const label = `document.querySelector('[data-ai-label]').textContent`;
                     const open = async () => { await tab.evaluate(`document.querySelector('[data-ai-open]').click()`); await until(tab, `!!document.querySelector('.ov-ai-find')`); };
                     const close = () => tab.evaluate(`document.querySelector('.ov-ai-x').click()`);
+                    const row = (name) => tab.evaluate(`[...document.querySelectorAll('.ov-ai-option')].find((b) => b.querySelector('strong').firstChild.textContent.trim() === ${JSON.stringify(name)}).click()`);
+                    const untouched = async () => {
+                        await tab.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').click()`);
+                        assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').disabled`), true, `${task}: Save waits for a picked row`);
+                        assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-status').textContent`), 'Choose a model to change the saved default.');
+                        assert.equal(saved.length, 0);
+                    };
                     const save = async (expected) => {
                         await tab.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').click()`);
                         await until(tab, `document.querySelector('.ov-ai-status').textContent === 'Saved for this task.'`);
@@ -199,10 +209,11 @@ const server = http.createServer((req, res) => {
                     await open();
                     assert.deepEqual(await tab.evaluate(`[innerWidth, document.documentElement.scrollWidth, document.documentElement.dataset.themeMode]`), [width, width, themeMode]);
                     assert.equal(await tab.evaluate(label), 'Auto');
-                    await save(CHOICES.choice); await close();
+                    await untouched(); await close();
                     remote.set(task, PIN);
                     await open();
                     assert.equal(await tab.evaluate(label), 'Qwen3 Max', 'an untouched reopen must see the newer saved choice');
+                    await untouched(); await row('Qwen3 Max');
                     await save(PIN);
                     await tab.evaluate(`[...document.querySelectorAll('.ov-ai-option')].find((b) => b.querySelector('strong').firstChild.textContent.trim() === 'DeepSeek Chat').click()`);
                     await close();
@@ -263,17 +274,22 @@ const server = http.createServer((req, res) => {
                 const status = () => tab.evaluate(`document.querySelector('.ov-ai-status').textContent`);
                 const compareSwitch = () => tab.evaluate(`document.querySelector('.ov-ai-switch').click()`);
                 for (const [which, preset, initial, next] of [
+                    ['masked own-key source, no room pin', null, { model: PIN.model, source: 'keys' }, null],
                     ['masked own-key source', '1', { model: PIN.model, source: 'keys' }, null],
                     ['masked key-only fallback to Auto', 'auto', { model: 'key/uncatalogued', source: 'keys' }, null],
                     ['account changes after modal opens', '1', PIN, MODES.choice],
                 ]) {
                     remote.set(task, initial);
-                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}&preset=${preset}`, { maxMs: 5000 });
+                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}${preset ? `&preset=${preset}` : ''}`, { maxMs: 5000 });
                     await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
                     await until(tab, `!!document.querySelector('.ov-ai-find')`);
                     if (next) remote.set(task, next);
                     const at = `${width}px ${themeMode} ${which}`;
-                    assert.deepEqual(await tab.evaluate(`JSON.parse(document.querySelector('[data-ai-value]').value)`), preset === 'auto' ? CHOICES.choice : PIN, at);
+                    // Unpinned, the sheet shows the account default as Chat's proxy reports it: its own-key source
+                    // reads as OpenVibe's, so writing it back untouched would replace the key with OpenVibe.
+                    if (!preset) assert.equal(await tab.evaluate(`document.querySelector('[data-ai-label]').textContent`), 'Qwen3 Max', at);
+                    assert.deepEqual(await tab.evaluate(`document.querySelector('[data-ai-value]').value || null`),
+                        preset ? JSON.stringify(preset === 'auto' ? CHOICES.choice : PIN) : null, at);
                     assert.equal(await tab.evaluate('window.events.length'), 0, 'opening does not edit room settings');
                     await saveDefault();
                     assert.equal(await disabled(), true, at);
@@ -290,6 +306,33 @@ const server = http.createServer((req, res) => {
                     await until(tab, `document.querySelector('.ov-ai-status').textContent === 'Saved for this task.'`);
                     assert.deepEqual(saved.shift(), { path: `${CHAT_SAVED}/${task}`, body: explicit }, at);
                     assert.equal(await disabled(), true, 'a room default promotion consumes the explicit pick');
+                }
+
+                // No room pin, Qwen as the account default: Compare on and off hands the room Qwen (Chat saves it).
+                // The account default then changes elsewhere; the reopened chip still names what the room sends,
+                // and the toggle is still not approval to change the account default.
+                {
+                    const at = `${width}px ${themeMode} Compare toggle, then the account default changes`;
+                    remote.set(task, PIN);
+                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}`, { maxMs: 5000 });
+                    await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
+                    await until(tab, `!!document.querySelector('.ov-ai-find')`);
+                    await compareSwitch(); await compareSwitch();
+                    assert.deepEqual(await tab.evaluate('window.events.at(-1)'), PIN, `the room receives Qwen: ${at}`);
+                    await tab.evaluate(`document.querySelector('.ov-ai-x').click()`);
+                    remote.set(task, MODES.choice);
+                    const before = reads.get(task);
+                    await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
+                    await until(tab, `!!document.querySelector('.ov-ai-find')`);
+                    assert.equal(reads.get(task), before + 1, `reopen reads the account again: ${at}`);
+                    assert.equal(await tab.evaluate(`document.querySelector('[data-ai-label]').textContent`), 'Qwen3 Max', `the chip names the room's model: ${at}`);
+                    assert.deepEqual(await tab.evaluate(`JSON.parse(document.querySelector('[data-ai-value]').value)`), PIN, at);
+                    assert.equal(await tab.evaluate(`document.querySelector('.ov-ai-option[aria-pressed=true] strong').firstChild.textContent.trim()`), 'Qwen3 Max', at);
+                    await saveDefault();
+                    assert.equal(await disabled(), true, `the toggle is not an account choice: ${at}`);
+                    assert.equal(await status(), 'Choose a model to change the saved default.', at);
+                    assert.equal(saved.length, 0, at);
+                    assert.deepEqual(remote.get(task), MODES.choice, at);
                 }
 
                 await tab.goto(`${base}/prefill-aliases?theme=${theme}`, { maxMs: 5000 });
@@ -388,7 +431,8 @@ const server = http.createServer((req, res) => {
             assert.equal(await race.evaluate('window.events.length'), 0, 'mount/open is not a user choice');
         }
         console.log('ai-choice-compare-chrome: both Blog tasks and Chat reread saved defaults without overwriting them; 390/1280 light and dark');
-        console.log('ai-choice-compare-chrome: source-masked, fallback and post-open account defaults are never promoted from an untouched room pin; explicit picks still save');
+        console.log('ai-choice-compare-chrome: source-masked (pinned or not), fallback and post-open account defaults are never promoted without a picked row; explicit picks still save');
+        console.log('ai-choice-compare-chrome: a Compare toggle\'s room choice survives a reopen after the account default changes, and does not unlock Save');
         console.log('ai-choice-compare-chrome: legacy Auto and Economy stay single routes without adding Compare lanes; Compare → Done before a model keeps the chip, value and room route in sync');
         console.log('ai-choice-compare-chrome: sources limited, search keeps the cursor, compare picks up to 3 and refuses a fourth, the chip says 3 models, off returns to one with the save button');
     } finally {
