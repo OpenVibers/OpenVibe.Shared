@@ -85,7 +85,8 @@ and the name's ending decide. `role` says what the agent did with it (`read`, `w
 - The thumbnails load lazily, and a broken image hides itself.
 - An image marked **`busy: true`** (its media host refused for now, for one a private Media proxy at its request limit)
   is not dropped: it is a calm "Picture loading" spot of the thumbnail's size, which fetches nothing and opens nothing.
-  A later `tool_result` of the same step carrying that URL without `busy` puts the picture in its place.
+  A later `tool_result` of the same step carrying that URL without `busy` puts the picture in its place, and so does a
+  ready copy of it in the same line or in another step of the same group.
 - The sheet is keyboard reachable: a button opens it, Escape closes it, and the focus stays inside it.
 
 **Safety.** An attachment loads only from the product's own origin or from Media's — never from a third-party address

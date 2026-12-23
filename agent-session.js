@@ -242,16 +242,23 @@
     }
     /** The attachments of a step or a message, in the shape the component draws them. */
     function normAttachments(list) {
-        const out = [], seen = new Set();
+        const out = [];
         for (const a of Array.isArray(list) ? list : []) {
             if (!a || typeof a !== 'object') continue;
             const url = String(a.url || '').trim();
-            if (!url || seen.has(url)) continue;
-            seen.add(url);
+            if (!url) continue;
             const name = String(a.name || '').trim() || base(String(url).split('?')[0]) || 'file';
-            out.push({ url, name, mime: String(a.mime || ''), size: Number(a.size) || 0, kind: attKind(a.mime, name, a.kind), role: ATT_ROLES.has(a.role) ? a.role : 'output', busy: a.busy === true });
+            addAtt(out, { url, name, mime: String(a.mime || ''), size: Number(a.size) || 0, kind: attKind(a.mime, name, a.kind), role: ATT_ROLES.has(a.role) ? a.role : 'output', busy: a.busy === true });
         }
         return out;
+    }
+    /** One attachment into a list, once per URL: the first copy stays, except that a ready copy takes a busy one's place
+     *  (wherever the two meet: one line's list, a step and its result, or the steps of one group). */
+    function addAtt(list, a) {
+        const i = list.findIndex((b) => b.url === a.url);
+        if (i < 0) list.push(a);
+        else if (list[i].busy && !a.busy) list[i] = a;
+        return list;
     }
     /** The page's own origin, or Media's: an attachment loads from there and nowhere else. */
     function attAllowed(url, extra) {
@@ -808,8 +815,8 @@
             g.classList.toggle('is-one', steps.length === 1);
             if (steps.length === 1) g.open = true;
             // The group's attachments, in its header row, so they show while the group is folded.
-            const atts = [], seenAtt = new Set();
-            for (const s of steps) for (const a of (s.attachments || [])) { if (!seenAtt.has(a.url)) { seenAtt.add(a.url); atts.push(a); } }
+            const atts = [];
+            for (const s of steps) for (const a of (s.attachments || [])) addAtt(atts, a);
             const slot = g.querySelector('.ovas-att-slot');
             slot.textContent = '';
             // A group of one hides its header, so there the step's own row carries the attachments instead.
@@ -905,11 +912,7 @@
                 const extra = safeAtts(x.attachments);
                 if (extra.length) {
                     const have = step.attachments || (step.attachments = []);
-                    for (const a of extra) {
-                        const i = have.findIndex((b) => b.url === a.url);
-                        if (i < 0) have.push(a);
-                        else if (have[i].busy && !a.busy) have[i] = a;   // the picture that was busy is ready now
-                    }
+                    for (const a of extra) addAtt(have, a);   // a picture that was busy is ready now
                 }
                 step.done = true; step.ok = x.ok !== false; step.ended = x.duration_ms > 0 ? step.started + Number(x.duration_ms) : Date.now();
                 if (Number(x.cost_usd) > 0) step.cost = Number(x.cost_usd);

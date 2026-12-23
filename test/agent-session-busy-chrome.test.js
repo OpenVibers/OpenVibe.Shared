@@ -31,7 +31,7 @@ const server = http.createServer((req, res) => {
     if (u === '/' || u === '/light') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page(u === '/light')); }
     if (u === '/agent-session.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, 'agent-session.js'))); }
     if (u === '/agent-session.css') { res.writeHead(200, { 'content-type': 'text/css' }); return res.end(fs.readFileSync(path.join(ROOT, 'agent-session.css'))); }
-    if (u === '/busy.svg' || u === '/later.svg') { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end(PIC); }
+    if (u === '/busy.svg' || u === '/later.svg' || u === '/twice.svg' || u === '/group.svg') { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end(PIC); }
     res.writeHead(404); return res.end();
 });
 const busy = (url, name) => ({ url, name, mime: 'image/svg+xml', kind: 'image', role: 'output', busy: true });
@@ -94,6 +94,20 @@ const wait = (p, ms) => p.evaluate(`new Promise((r) => setTimeout(r, ${ms})), 1`
             await push({ t: 'text', text: 'Notes', attachments: [{ url: '/notes.md', name: 'notes.md', kind: 'text', role: 'wrote', busy: true }] });
             v = await p.evaluate(`(() => { const m = [...document.querySelectorAll('.ovas-msg')].pop(); return { chip: !!m.querySelector('button.ovas-att-chip'), busy: !!m.querySelector('.is-busy') } })()`);
             assert.ok(v.chip && !v.busy, `${width}: only an image becomes a loading spot`);
+
+            // One line that lists the same picture busy and then ready: the ready copy wins, not the first one.
+            await push({ t: 'text', text: 'Both copies', attachments: [busy('/twice.svg', 'twice.png'), ready('/twice.svg', 'twice.png')] });
+            v = await p.evaluate(`(() => { const m = [...document.querySelectorAll('.ovas-msg')].pop(); const ts = m.querySelectorAll('.ovas-att [data-kind="image"]');
+                const img = m.querySelector('.ovas-att img'); return { n: ts.length, busy: m.querySelectorAll('.is-busy').length, src: img && img.getAttribute('src') } })()`);
+            assert.deepStrictEqual(v, { n: 1, busy: 0, src: '/twice.svg' }, `${width}: a ready copy in the same line puts the picture in the busy one's place`);
+
+            // Two steps of one group, the first saw the picture busy and the second ready: the group's header shows it.
+            await push({ t: 'tool', id: 'g1', name: 'Bash', input: { command: 'npm run shot -- a' }, attachments: [busy('/group.svg', 'group.png')] });
+            await push({ t: 'tool', id: 'g2', name: 'Bash', input: { command: 'npm run shot -- b' }, attachments: [ready('/group.svg', 'group.png')] });
+            v = await p.evaluate(`(() => { const g = [...document.querySelectorAll('details.ovas-group')].pop(); const slot = g.querySelector(':scope > summary > .ovas-att-slot');
+                const img = slot.querySelector('img'); return { steps: g.querySelectorAll(':scope > ol > *').length, n: slot.querySelectorAll('[data-kind="image"]').length,
+                    busy: slot.querySelectorAll('.is-busy').length, src: img && img.getAttribute('src') } })()`);
+            assert.deepStrictEqual(v, { steps: 2, n: 1, busy: 0, src: '/group.svg' }, `${width}: a group's header shows the picture once a step of it has it ready`);
 
             const wide = await p.evaluate('document.documentElement.scrollWidth');
             assert.ok(wide <= width, `${width}: nothing scrolls sideways (${wide})`);
