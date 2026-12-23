@@ -1581,8 +1581,10 @@
                 // A refusal counted, and the same words would count again for the same refusal: no Try again. An empty
                 // reply goes back to the box to be asked another way. Nothing left today: only the sign-in.
                 const G = root.OpenVibeGuestAsk;
+                // Beside an older ov-guest-ask.js (no kind()), its .code still tells a refusal and an empty reply.
                 const kind = G && typeof G.kind === 'function' ? G.kind(err)
-                    : !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported') ? 'limited' : 'failed';
+                    : !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported') ? 'limited'
+                        : err && err.code === 'guest.answer_refused' ? 'refused' : err && err.code === 'guest.answer_empty' ? 'empty' : 'failed';
                 if (kind !== 'failed') body.classList.add('is-none');
                 if (kind === 'empty' && input && !input.value) { input.value = words; paintGhost(); syncTools(); schedule(words); }
                 if (kind === 'limited') foot.append(signIn('Sign in (free)'));

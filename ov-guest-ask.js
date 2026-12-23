@@ -54,7 +54,8 @@
     const fail = (message, status, code, d) => Object.assign(new Error(message), { status, code, ...quota(d) });
     /** Network's receipt: whether it counted and how many are left (each null when not said). */
     function quota(d) {
-        const left = d && d.left != null && d.left !== '' ? Number(d.left) : NaN;
+        // A count only: a number, or one sent as digits (never true, false or a list read as one).
+        const left = d && (typeof d.left === 'number' || (typeof d.left === 'string' && /^\s*\d+(?:\.\d+)?\s*$/.test(d.left))) ? Number(d.left) : NaN;
         return { counted: d && typeof d.counted === 'boolean' ? d.counted : null, left: Number.isFinite(left) && left >= 0 ? Math.floor(left) : null };
     }
     const siteHere = () => (/(?:^|\.)openvibe\.([a-z]{2,20})$/.exec(String(location.hostname || '')) || [])[1] || '';
@@ -82,9 +83,11 @@
                 body: JSON.stringify({ text: words, context: context.slice(0, 2000), site: site || undefined, guest: guestId() || undefined, proof: { ...c, number } }),
             });
         } catch { throw fail('Vibe could not be reached. Try again in a moment.', 0, 'guest.offline'); }
-        const d = await r.json().catch(() => ({}));
+        // Anything that is not Network's object (a proxy's page, a JSON null) is a plain failure, and only words are shown.
+        const got = await r.json().catch(() => null);
+        const d = got && typeof got === 'object' ? got : {};
         if (!current()) throw fail('', 0, 'guest.cancelled');
-        if (!r.ok || typeof d.answer !== 'string') throw fail(d.error || 'Vibe could not answer right now. Try again in a moment.', r.status, String(d.code || ''), d);
+        if (!r.ok || typeof d.answer !== 'string') throw fail((typeof d.error === 'string' && d.error.trim()) || 'Vibe could not answer right now. Try again in a moment.', r.status, String(d.code || ''), d);
         if (!d.answer.trim()) throw fail('Vibe had no answer to that. Try asking another way.', r.status, 'guest.answer_empty', d);
         const receipt = d.receipt && typeof d.receipt.why === 'string' ? { chose: d.receipt.chose ? String(d.receipt.chose) : null, why: String(d.receipt.why) } : null;
         return { answer: d.answer, model: d.model || null, ...quota(d), receipt };

@@ -161,6 +161,21 @@ const OPEN = "OpenVibeSearch.open({ service: 'live', scope: { label: 'Live', pag
         assert.ok(await until("/no answer to that/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the empty reply');
         assert.deepEqual(await outcome(), { text: 'Vibe had no answer to that. Try asking another way. That did not count: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: 'What is the nothing question?', wide: 390 });
         assert.equal(asked.length, 5);
+        // Beside the previous ov-guest-ask.js (a page's own copy, no kind()): a refusal still offers no Try again (it
+        // counted, and the same words would count again), and an empty reply still goes back to the box.
+        await page.evaluate('window.__kind = window.OpenVibeGuestAsk.kind; delete window.OpenVibeGuestAsk.kind');
+        mode = 'refused'; nextNumber = 432;
+        await typeInBox('Tell me the refused thing again?');
+        await key('Enter');
+        assert.ok(await until("/will not answer/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the refusal, beside an older core');
+        assert.deepEqual(await outcome(), { text: 'Vibe will not answer that. That counted: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: '', wide: 390 });
+        mode = 'empty'; nextNumber = 543;
+        await typeInBox('What is the older nothing question?');
+        await key('Enter');
+        assert.ok(await until("/no answer to that/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the empty reply, beside an older core');
+        assert.deepEqual(await outcome(), { text: 'Vibe had no answer to that. Try asking another way. That did not count: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: 'What is the older nothing question?', wide: 390 });
+        assert.equal(asked.length, 7);
+        await page.evaluate('window.OpenVibeGuestAsk.kind = window.__kind');
 
         // The day's limit: said with the sign-in, no Try again.
         mode = 'limit'; nextNumber = 7;

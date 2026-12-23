@@ -70,6 +70,22 @@ async function failure(status, body) {
 
     const older = await failure(502, { error: 'Vibe could not answer right now.', code: 'guest.answer_failed' });
     assert.deepEqual([older.counted, older.left, G.kind(older)], [null, null, 'failed'], 'an older Network says neither');
+
+    // A reply that is something else (a proxy, a broken upstream): a plain failure, never a TypeError's words or
+    // "[object Object]" in front of the visitor, and a left that is not a count is not "nothing left".
+    const PLAIN = 'Vibe could not answer right now. Try again in a moment.';
+    const nullBody = await failure(502, null);
+    assert.deepEqual([nullBody.message, nullBody.status, nullBody.counted, nullBody.left, G.kind(nullBody)], [PLAIN, 502, null, null, 'failed'], 'a JSON null is a plain failure');
+    const nullOk = await failure(200, null);
+    assert.deepEqual([nullOk.message, nullOk.status, G.kind(nullOk)], [PLAIN, 200, 'failed'], 'a 200 of JSON null is a plain failure');
+    const notWords = await failure(502, { error: { message: 'upstream' }, code: 'guest.answer_failed' });
+    assert.equal(notWords.message, PLAIN, 'an error that is not words is not drawn');
+    const leftFalse = await failure(502, { error: PLAIN, code: 'guest.answer_failed', counted: false, left: false });
+    assert.deepEqual([leftFalse.left, G.limited(leftFalse), G.kind(leftFalse)], [null, false, 'failed'], 'left: false is not "nothing left"');
+    const leftTrue = await failure(502, { error: PLAIN, code: 'guest.answer_failed', counted: false, left: true });
+    assert.equal(leftTrue.left, null, 'left: true is not one');
+    const leftText = await failure(502, { error: PLAIN, code: 'guest.answer_failed', counted: false, left: '2' });
+    assert.equal(leftText.left, 2, 'a count sent as text still reads');
     reply = { status: 200, body: { answer: 'Yes.', left: null } };
     const old = await G.ask('Is this a question?');
     assert.deepEqual([old.counted, old.left], [null, null], 'a missing left is not 0');
