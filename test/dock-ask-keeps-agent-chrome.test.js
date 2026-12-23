@@ -8,7 +8,10 @@ const serveCss = require('./helpers/serve-css');
 //     nothing is sent;
 //   • the person sends, and the Frame's POST /runs names Codes;
 //   • picking your Actor works the same way, so the kept choice is the person's, not a fixed one;
-//   • with nothing picked, the default (Auto) stays: no agent is named.
+//   • with nothing picked, the default (Auto) stays: no agent is named;
+//   • an earlier session open in the menu (your Actor's, ?past=1) does not take the question: it waits in a new
+//     session's box and goes to Codes, the agent picked, never as the next message of that other session;
+//   • an Ask the person walks away from (the menu closed before Vibe loaded) is not filled in when Vibe opens later.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -30,7 +33,12 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     if (s.startsWith('https://openvibe.network/api/frame?')) return J(${JSON.stringify(FRAME)});
     if (s === 'https://openvibe.network/api/frame/actor/faces') return J({ agents: [] });
     if (s.startsWith('https://openvibe.network/api/frame/actor')) return J({ id: 'act_1', name: 'Juniper', enabled: true, status: 'idle', now: {}, asks: [] });
-    if (s.startsWith('https://openvibe.network/api/frame/runs') && (!o || !o.method || o.method === 'GET')) return J({ runs: [], next: null });
+    // ?past=1: an earlier session with your Actor, in the list.
+    const PAST = /past=1/.test(location.search); const GET = !o || !o.method || o.method === 'GET';
+    if (PAST && s.startsWith('https://openvibe.network/api/frame/runs/actor%3Atsk_9/steps')) return J({ steps: [{ seq: 1, kind: 'message', from: 'person', text: 'Plan my week' }, { seq: 2, kind: 'message', from: 'agent', text: 'Your week is planned.' }], next: null });
+    if (PAST && s === 'https://openvibe.network/api/frame/runs/actor%3Atsk_9' && GET) return J({ id: 'run_9', ref: 'actor:tsk_9', status: 'done', title: 'Plan my week', agent: { id: 'actor', name: 'Juniper', product: 'actor' } });
+    if (PAST && s.startsWith('https://openvibe.network/api/frame/runs/actor%3Atsk_9/') && !GET) return J({ ok: true }, true, 201);
+    if (s.startsWith('https://openvibe.network/api/frame/runs') && GET) return J({ runs: PAST ? [{ id: 'run_9', ref: 'actor:tsk_9', status: 'done', title: 'Plan my week', product: 'actor', agent: { id: 'actor', name: 'Juniper', product: 'actor' }, updated_at: new Date().toISOString() }] : [], next: null });
     if (s === 'https://openvibe.network/api/frame/runs') return J({ id: 'run_1', ref: 'actor:tsk_1', status: 'running', title: 'Article' }, true, 201);
     if (s.startsWith('https://')) return J({}, false, 404);
     return realFetch(u, o);
@@ -41,10 +49,14 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: { id: 'u1', username: 'ada', display_name: 'Ada' }, token: 'tok-1', countViews: false, notifications: false }); });</script>
 </body></html>`;
 
+// hold: Vibe's session script waits until /release (Vibe still loading when the person closes the menu).
+let hold = false; const held = [];
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/release') { hold = false; held.splice(0).forEach((f) => f()); res.writeHead(204); return res.end(); }
     const m = /^\/shared\/([a-z0-9-]+\.(?:js|css|woff2))$/.exec(u.pathname);
+    if (m && m[1] === 'ov-session.js' && hold) { held.push(() => { res.writeHead(200, { 'content-type': 'application/javascript' }); res.end(fs.readFileSync(path.join(ROOT, m[1]))); }); return; }
     if (m) {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }
         res.writeHead(200, { 'content-type': m[1].endsWith('.js') ? 'application/javascript' : 'application/octet-stream' }); return res.end(fs.readFileSync(path.join(ROOT, m[1])));
@@ -60,8 +72,8 @@ const server = http.createServer((req, res) => {
     const until = async (p, expr, what, ms = 10000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await wait(60); } };
     const posted = (p) => p.evaluate(`window.__calls.filter((c) => c.u === 'https://openvibe.network/api/frame/runs' && c.m === 'POST').map((c) => JSON.parse(c.body || '{}'))`);
     const box = `document.querySelector('.ovs.is-open .ovs-door-host .ovse-compose textarea')`;
-    const load = async (p) => {
-        await p.goto(`${base}/`, { maxMs: 8000 });
+    const load = async (p, q = '') => {
+        await p.goto(`${base}/${q}`, { maxMs: 8000 });
         await until(p, `!!(window.OpenVibeDock && window.OpenVibeDock.mountInto)`, 'the Dock beside the navbar');
     };
     // The person opens the menu's Vibe and taps an agent's row (Codes, or your Actor), then closes the menu.
@@ -112,8 +124,49 @@ const server = http.createServer((req, res) => {
             await load(d);
             await askFromPage(d);
             assert.strictEqual((await sent(d)).agent, undefined, `${width}: with no pick, Auto chooses`);
+
+            // An earlier session with your Actor open in the menu, Codes picked: the page's Ask (its button reached
+            // with Tab, or OpenVibeNavbar.askAgent) waits in a new session's box and goes to Codes.
+            const o = await h.openPage(browser, await browser.newContext(), { width, height: 844 });
+            await load(o, '?past=1');
+            await pick(o, '.ovse-codes', 'Codes');
+            await o.evaluate(`(document.getElementById('openvibe-burger') || document.getElementById('openvibe-search-btn')).click(), 1`);
+            await until(o, `!!document.querySelector('.ovs.is-open .ovs-input')`, 'the menu opened again');
+            await o.evaluate(`OpenVibeSearch.door('vibe'), 1`);
+            const row = `[...document.querySelectorAll('.ovs-door-host .ovse-row')].find((r) => /Plan my week/.test(r.textContent))`;
+            await until(o, `(() => { const r = ${row}; return !!r && !r.closest('[hidden]'); })()`, 'the earlier session in the list');
+            await o.evaluate(`(${row}).click(), 1`);
+            await until(o, `/Your week is planned/.test(document.querySelector('.ovs-door-host').textContent)`, 'the earlier session open');
+            await o.evaluate(`document.getElementById('ask').click(), 1`);
+            await until(o, `(() => { const t = ${box}; return !!t && t.value === ${JSON.stringify(QUESTION)}; })()`, 'the question in Vibe\'s box');
+            assert.ok(!(await o.evaluate(`/Your week is planned/.test(document.querySelector('.ovs-door-host .ovse-thread, .ovs-door-host').textContent)`)), `${width}: the question waits in a new session, not in the earlier one`);
+            assert.ok(await o.evaluate(`!!document.querySelector('.ovs-door-host .ovse-hello-face.is-code')`), `${width}: the new session's hello is Codes'`);
+            const other = await sent(o);
+            assert.strictEqual(other.agent, 'codes', `${width}: Codes answers the page's question`);
+            assert.deepStrictEqual(await o.evaluate(`window.__calls.filter((c) => /actor%3Atsk_9\\/messages/.test(c.u)).length`), 0, `${width}: nothing is said in the earlier session`);
         }
-        console.log('dock-ask-keeps-agent-chrome: a page\'s Ask fills Vibe\'s box unsent and keeps the picked agent (Codes, your Actor) at 390 and 1280 px; with no pick, Auto');
+
+        // Walked away: the page's Ask, then the menu closed while Vibe still loads. Opening Vibe later, the box is empty.
+        hold = true;
+        const w = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 844 });
+        await load(w);
+        // The composer first, so Vibe's box is drawn (and any waiting question filled in) in the turn Vibe mounts.
+        await w.evaluate(`(() => { const sc = document.createElement('script'); sc.src = '/shared/ov-composer.js'; document.head.append(sc); return 1; })()`);
+        await until(w, '!!window.OpenVibeComposer', 'the composer loaded');
+        assert.ok(await w.evaluate('!window.OpenVibeSession'), 'Vibe not loaded yet');
+        await w.evaluate(`document.getElementById('ask').click(), 1`);
+        await until(w, `!!document.querySelector('.ovs.is-open .ovs-door-wait')`, 'Opening Vibe…');
+        await w.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
+        await until(w, `!document.querySelector('.ovs.is-open')`, 'the menu closed');
+        await new Promise((ok, no) => http.get(`${base}/release`, (r) => { r.resume(); ok(); }).on('error', no));
+        await until(w, '!!window.OpenVibeSession', 'Vibe loaded');
+        await w.evaluate(`(document.getElementById('openvibe-burger') || document.getElementById('openvibe-search-btn')).click(), 1`);
+        await until(w, `!!document.querySelector('.ovs.is-open .ovs-input')`, 'the menu opened again');
+        await w.evaluate(`OpenVibeSearch.door('vibe'), 1`);
+        // The box is drawn and filled in the same turn (ov-composer.js is loaded), so its first value is the answer.
+        const first = await until(w, `(() => { const t = ${box}; return t ? JSON.stringify(t.value) : ''; })()`, 'Vibe\'s box');
+        assert.strictEqual(JSON.parse(first), '', 'an Ask the person walked away from is not filled in later');
+        console.log('dock-ask-keeps-agent-chrome: a page\'s Ask fills Vibe\'s box unsent and keeps the picked agent (Codes, your Actor) at 390 and 1280 px; with no pick, Auto; an open earlier session does not take it; an Ask walked away from is not filled in later');
     } finally {
         await browser.close().catch(() => {});
         server.close();

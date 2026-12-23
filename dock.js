@@ -1771,16 +1771,17 @@
 
     // ── Open: the menu, on one of its places ──
     // Ask your agent (4.135.0): Vibe opens with the question in its box, unsent.
-    function ask({ text = '' } = {}, n = 0) {
+    function ask({ text = '' } = {}, n = 0, since = Date.now()) {
         // 4.240.0: the menu's Vibe is one agent with one box (ov-run.js): the words wait there, unsent.
+        // `since`: when it was asked, so the menu drops it once the person closed the menu after that (they walked away).
         const S = root.OpenVibeSearch;
         if (S && typeof S.prefill === 'function') {
             if (!n) open({ tab: 'vibe' });
-            if (S.prefill(text)) return;
-            if (n < 40) setTimeout(() => ask({ text }, n + 1), 100);
+            if (S.prefill(text, { since })) return;
+            if (n < 40) setTimeout(() => ask({ text }, n + 1, since), 100);
             return;
         }
-        if (!n && !panelActive('vibe')) open({ tab: 'vibe' }); if (vibe.api && vibe.api.ask && panelActive('vibe')) vibe.api.ask(text); else if (n < 40) setTimeout(() => ask({ text }, n + 1), 100); }
+        if (!n && !panelActive('vibe')) open({ tab: 'vibe' }); if (vibe.api && vibe.api.ask && panelActive('vibe')) vibe.api.ask(text); else if (n < 40) setTimeout(() => ask({ text }, n + 1, since), 100); }
     function isOpen() { return !!inline; }
     function share({ text = '', title = '' } = {}) {
         const t = String(text || '').trim().slice(0, 4000);

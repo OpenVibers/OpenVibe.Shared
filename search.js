@@ -1596,10 +1596,13 @@
         if (input) { input.value = ''; paintGhost(); syncTools(); }
         toggleYou(false);
         openDoor('vibe');
+        const seq = doorSeq;
         const go = (n = 0) => {
+            // Closed before Vibe loaded: the person walked away, so nothing is filled in or sent later.
+            if (seq !== doorSeq) return;
             if (!runView) { if (n < 80) setTimeout(() => go(n + 1), 50); return; }
             if (files && files.length) {
-                try { runView.prefill(words); } catch { /* */ }
+                askBox(words);
                 const put = (k = 0) => {
                     const f = doorHost && doorHost.querySelector('.ovr-compose form');
                     if (f && f.__ovc && typeof f.__ovc.add === 'function') { f.__ovc.add(files); return; }
@@ -1608,7 +1611,7 @@
                 put();
                 return;
             }
-            if (how.prefill) { try { runView.prefill(words); } catch { /* */ } return; }
+            if (how.prefill) { askBox(words); return; }
             const choice = {};
             if (agent) choice.agent = agent;
             if (how.model) choice.model = how.model;
@@ -1914,6 +1917,13 @@
         ['search', 'What is new on OpenVibe this week?'],
     ];
     let pendingAsk = null;
+    let doorSeq = 0;
+    let closedAt = -Infinity;   // when the menu last closed (an Ask from before it is dropped: prefill)   // one more each time the person leaves the menu's place (an Ask waiting for Vibe is dropped)
+    /** A question from the page, in a NEW session's box, unsent: an open session is not where it goes (it would be sent
+     *  to that session's agent, not the one the person picked for a new session). */
+    function askBox(words) {
+        try { const st = runView.state; if (st && st.ref) runView.blank(); runView.prefill(words); } catch { /* */ }
+    }
     /** One of the Dock's panels in a slot of the run view (the Dock lends one at a time). */
     function lend(slot, how) {
         try { return root.OpenVibeDock && root.OpenVibeDock.mountInto ? root.OpenVibeDock.mountInto(slot, how) : null; } catch { return null; }
@@ -1963,6 +1973,7 @@
     function openDoor(id) {
         shownTab = null;
         if (!doorEl || !canDoor()) return;
+        if (id !== 'vibe') pendingAsk = null;
         if (door && door !== id) closeDoorBody();
         door = id;
         pushLayer('door', () => { leaveDoor(); paintTabs(); }, () => !!door);
@@ -1987,7 +1998,9 @@
     }
     /** Back to the menu's own list (a tab, typing, or closing). The Dock's panels go home with their state. */
     function leaveDoor() {
+        pendingAsk = null;
         if (!door) return;
+        doorSeq++;
         door = null; shownTab = null;
         dropLayer('door');
         closeDoorBody();
@@ -3276,6 +3289,7 @@
         }
     }
     function close({ navigating = false } = {}) {
+        closedAt = Date.now();
         // The layers' entries go with the menu's (taken back below, or kept when the page is leaving).
         const extra = layers.length;
         layers.length = 0;
@@ -3350,11 +3364,16 @@
     document.addEventListener('ov:boost:load', () => { if (el && el.classList.contains('is-open') && !input.value) render(''); });
 
     /** Ask your agent: Vibe, with the words in its box, unsent (the Dock's ask() comes here when the bar wires it). */
-    function prefill(text) {
+    function prefill(text, o) {
         const t = String(text || '').slice(0, 4000);
-        if (door === 'vibe' && runView) { runView.prefill(t); return true; }
+        // The menu closed after the question was asked (the Dock tries again while Vibe loads): it is dropped, not
+        // filled into Vibe the next time it opens.
+        if (o && Number.isFinite(o.since) && closedAt >= o.since) return true;
+        if (door === 'vibe' && runView) { askBox(t); return true; }
+        if (!el || !el.classList.contains('is-open')) return false;   // not open yet: the Dock asks again
         pendingAsk = t; runFilter = 'all';
-        return showDoor('vibe');
+        if (showDoor('vibe')) return true;
+        pendingAsk = null; return false;
     }
     const api = { menuSites, open, close, door: (id) => showDoor(id), prefill, suggest, siteOf, registerCard, mode, _state: () => ({ tab, door, from: ctx.from, place: ctxKey() }) };
     api.provide = provide;
