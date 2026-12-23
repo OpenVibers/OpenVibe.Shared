@@ -425,7 +425,9 @@ config.adminRoutes([settings, other], {
 | `DELETE /api/admin/config/:namespace/secrets/:key` `{ reason }` | the empty marker; a new revision without the key |
 | `POST /api/admin/config/:namespace/test/:key` | `{ ok, message }`: the service's `test` hook tried the stored value; 409 `config.not_set` when the key has no value, 404 `config.test_not_available` when there is no tester or it answers null for that key |
 
-Errors are `application/problem+json` (`errors.problem@1`). Mount it after a JSON body parser, or
+Errors are `application/problem+json` (`errors.problem@1`) with openvibe-contracts' status titles, `Cache-Control:
+no-store`, and `request_id`/`trace_id` from `req.ov` when openvibe-contracts' request middleware ran first. Mount it
+after a JSON body parser, or
 let it read the body itself. A normal POST cannot write a secret-class value: the two `/secrets`
 routes are the only write path, and they answer a marker, never the value.
 
