@@ -31,7 +31,7 @@
  */
 (function (root) {
     'use strict';
-    const REV = { 'mini.css': 'eac2de9c6003', 'ov-float.js': 'd485c749e443', 'ov-float-ui.js': '048fdf2cab5c' };
+    const REV = { 'mini.css': 'eac2de9c6003', 'ov-float.js': 'd485c749e443', 'ov-float-ui.js': '721baae9c83b' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     const BASE = (/^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF) || [null, '/shared/'])[1];

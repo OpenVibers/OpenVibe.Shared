@@ -28,7 +28,7 @@
 (function (root) {
     'use strict';
     if (typeof document === 'undefined') return;
-    const CSS_REV = { 'ov-float-ui.css': '8303115ff2ca' };
+    const CSS_REV = { 'ov-float-ui.css': 'a39a8fd37a26' };
     const SELF = (document.currentScript && document.currentScript.src) || '';
     function styles() {
         if (document.getElementById('ov-float-ui-style')) return;
@@ -79,7 +79,6 @@
         box.append(el);
 
         const st = { muted: o.sound ? o.sound.muted !== false : false, chatPressed: !!(o.chat && o.chat.pressed) };
-        let mutedDrawn = null;
         function paint() {
             name.textContent = o.title || '';
             av.hidden = !o.avatar; if (o.avatar && av.getAttribute('src') !== o.avatar) av.src = o.avatar;
@@ -87,13 +86,11 @@
             chip.dataset.state = s;
             chip.textContent = s === 'vod' ? (o.time || '') : (CHIP[s] || '');
             chip.hidden = !chip.textContent;
-            if (snd) {
-                // Leave the glyph node alone unless the sound state changed: updating the time every second otherwise
-                // replaces the pressed button's SVG between pointerdown and pointerup and the click never fires.
-                if (mutedDrawn !== st.muted) {
-                    mutedDrawn = st.muted;
-                    snd.innerHTML = st.muted ? ICON.muted : ICON.sound;
-                }
+            // its glyph only when the sound changes: a playing video updates the time several times a second, and a new
+            // glyph under a held mouse button turned the click into nothing (the recheck of #966)
+            if (snd && snd.dataset.muted !== String(st.muted)) {
+                snd.dataset.muted = String(st.muted);
+                snd.innerHTML = st.muted ? ICON.muted : ICON.sound;
                 const l = st.muted ? 'Turn the sound on' : 'Mute';
                 snd.setAttribute('aria-label', l); snd.title = l;
             }

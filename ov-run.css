@@ -368,3 +368,13 @@ html[data-ov-motion=reduced] .ovr-row, html[data-ov-motion=reduced] .ovr-step { 
 @keyframes ovr-fade { from { opacity: 0; } }
 html[data-ov-motion=reduced] .ovr-face.is-working { animation-duration: 5s; }
 html[data-ov-motion=off] .ovr-row, html[data-ov-motion=off] .ovr-step, html[data-ov-motion=off] .ovr-face.is-working, html[data-ov-motion=off] .ovr-pulse, html[data-ov-motion=off] .ovr-row.is-ghost { animation: none; }
+
+/* Plan 126: a sub-agent's own steps, nested under the step that delegated the work. */
+.ovr-substeps { display: grid; gap: 2px; margin: 4px 0 4px 24px; padding-left: 8px; border-left: 2px solid color-mix(in srgb, var(--text-primary, #e6edf7) 10%, transparent); }
+.ovr-step.is-substep { margin: 0; align-self: stretch; max-width: 100%; }
+.ovr-step.is-substep.is-ok .ovr-row-step svg { color: var(--success-text, #34d399); }
+.ovr-step.is-substep.is-fail .ovr-row-step { color: var(--danger-text, #f87171); }
+.ovr-substep-t { min-width: 0; overflow-wrap: anywhere; }
+.ovr-substep-body { margin: 2px 8px 6px 34px; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary, #a8b3c4); overflow-wrap: anywhere; }
+.ovr-substep-body b { color: var(--text-primary, #e6edf7); }
+.ovr-substep-more { margin: 2px 8px; font-size: 12px; color: var(--text-muted, #93a0b4); }

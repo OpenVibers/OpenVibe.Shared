@@ -243,6 +243,12 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mp.x, y: mp.y, button: 'left', buttons: 1, clickCount: 1 });
         await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mp.x, y: mp.y, button: 'left', buttons: 0, clickCount: 1 });
         await h.eventually(async () => assert.deepStrictEqual(await m.evaluate('calls'), ['sound'], 'the next click acts'));
+        // a playing video updates the time several times a second: one landing between press and release must not eat the
+        // click (the recheck of #966: the sound glyph was redrawn under the held mouse button, and the click went nowhere)
+        await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mp.x, y: mp.y, button: 'left', buttons: 1, clickCount: 1 });
+        await m.evaluate("ui.update({ state: 'vod', time: '0:07' }), true");
+        await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mp.x, y: mp.y, button: 'left', buttons: 0, clickCount: 1 });
+        await h.eventually(async () => assert.deepStrictEqual(await m.evaluate('calls'), ['sound', 'sound'], 'a click acts even when the time ticks during it'));
         await m.evaluate("document.querySelector('[data-ovfu=\"close\"]').focus(), document.activeElement.blur(), true");
         await wait(1800);   // past the 1.5 s a blur takes
         assert.strictEqual(await mop(), '1', 'a blur does not hide them under the mouse');

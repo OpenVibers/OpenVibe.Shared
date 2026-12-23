@@ -24,7 +24,7 @@
     // Motion off (html[data-ov-motion=off], theme-loader.js) is the only setting that skips an effect; Calm plays it.
     var reduce = document.documentElement.getAttribute('data-ov-motion') === 'off';
     var canCopy = !!(root.navigator && navigator.clipboard && navigator.clipboard.writeText);
-    const THREAD_REV = { 'ov-composer.js': '7dbbd1e6f81c', 'ov-combo.js': '00abd1cf7e54', 'player.js': '13c0d141a981', 'player.css': '6706796701c5' };
+    const THREAD_REV = { 'ov-composer.js': 'ac2e3e1f9b41', 'ov-combo.js': '00abd1cf7e54', 'player.js': '13c0d141a981', 'player.css': '6706796701c5' };
     var selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.202.0: the one dropdown for a field (ov-combo.js: a repository, a person), wherever a page asks for it.
     function loadCombo() {
@@ -290,6 +290,73 @@
     };
     root.OVThread = api;
 
+    // Content thread views (plan-connected-content-1219 pieces 3 and 5): the server renders one thread four ways
+    // with a radio switcher that works without script (thread.css :has); here a choice is restored from, and saved
+    // to, localStorage per place so a person keeps the view they like.
+    var CONTENT_VIEWS = ['channel', 'forum', 'media-grid', 'feed'];
+    var CONTENT_VIEW_STORAGE = 'ov.contentView:';
+    function normalizeContentView(view) { return view === 'media' ? 'media-grid' : String(view == null ? '' : view); }
+    function selectContentView(box, view, remember) {
+        view = normalizeContentView(view);
+        if (!box || CONTENT_VIEWS.indexOf(view) < 0) return false;
+        var radios = qa(box, '.ovcv-radio');
+        var radio = radios.filter(function (r) { return r.value === view; })[0];
+        if (!radio) return false;
+        radios.forEach(function (r) { r.checked = r === radio; });
+        box.setAttribute('data-ovcv-current', view);
+        if (remember) {
+            try {
+                var place = box.getAttribute('data-ovcv-place');
+                if (place) root.localStorage.setItem(CONTENT_VIEW_STORAGE + place, view);
+            } catch (e) { /* storage may be disabled; the switch still works */ }
+        }
+        return true;
+    }
+    function applyStoredContentViews(scope) {
+        var hashId = '';
+        try {
+            var rawHash = String((typeof location !== 'undefined' && location && location.hash) || (root.location && root.location.hash) || '');
+            if (rawHash.charAt(0) === '#') {
+                try { hashId = decodeURIComponent(rawHash.slice(1)); } catch (e) { hashId = rawHash.slice(1); }
+            }
+        } catch (e) { /* location can be unavailable; no hash target */ }
+        qa(scope || document, '[data-ovcv]').forEach(function (box) {
+            if (!box.__ovcvBound) {
+                box.__ovcvBound = true;
+                qa(box, '.ovcv-radio').forEach(function (radio) {
+                    radio.addEventListener('change', function () { if (radio.checked) selectContentView(box, radio.value, true); });
+                });
+            }
+            var place = box.getAttribute('data-ovcv-place');
+            if (place) {
+                try {
+                    var saved = root.localStorage.getItem(CONTENT_VIEW_STORAGE + place);
+                    if (saved && CONTENT_VIEWS.indexOf(normalizeContentView(saved)) >= 0) selectContentView(box, saved, false);
+                } catch (e) { /* storage may be disabled; the server's initial view stays */ }
+            }
+            if (hashId) {
+                var target = null;
+                try { target = document.getElementById ? document.getElementById(hashId) : null; } catch (e) { target = null; }
+                if (target && box.contains && box.contains(target)) {
+                    var panel = target;
+                    while (panel && panel !== box && !(panel.getAttribute && panel.getAttribute('data-ovcv-panel'))) {
+                        panel = panel.parentElement || panel.parentNode;
+                    }
+                    if (panel && panel !== box) {
+                        var panelView = normalizeContentView(panel.getAttribute('data-ovcv-panel'));
+                        if (CONTENT_VIEWS.indexOf(panelView) >= 0) selectContentView(box, panelView, false);
+                    }
+                }
+            }
+        });
+    }
+    api.contentViews = {
+        select: selectContentView,
+        apply: applyStoredContentViews,
+        VIEWS: CONTENT_VIEWS,
+        STORAGE_PREFIX: CONTENT_VIEW_STORAGE,
+    };
+
     // §Z.3: every person's name under the scope wears its effect, hat and badge (items.js; items.css). Never throws.
     function wearNames(scope) {
         try { if (root.OV && typeof root.OV.names === 'function') root.OV.names(scope || document); } catch (e) { /* names stay plain */ }
@@ -297,6 +364,7 @@
     function start() {
         loadCombo();
         loadPlayer();
+        applyStoredContentViews(document);
         qa(document, '[data-ovt], [data-ovc-thread]').forEach(function (box) {
             if (box.dataset.ovtReady) return;
             box.dataset.ovtReady = '1';
