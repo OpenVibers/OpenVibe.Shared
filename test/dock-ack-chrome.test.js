@@ -77,7 +77,8 @@ const server = http.createServer(async (req, res) => {
         let raw = '';
         for await (const chunk of req) raw += chunk;
         const body = JSON.parse(raw);
-        assert.equal(req.headers.authorization, 'Bearer synthetic-dock-token');
+        // A case may switch the Dock to a second synthetic account; any other token is a fault.
+        assert.ok(['Bearer synthetic-dock-token', 'Bearer synthetic-other-token'].includes(req.headers.authorization));
         if (dm[2] === 'messages') {
             f.sends.push({ conv: Number(dm[1]), body });
             const held = f.nextSends.shift();
@@ -88,7 +89,7 @@ const server = http.createServer(async (req, res) => {
         const incoming = body.message_ids;
         const accepted = next?.accepted || (incoming || []).slice(0, 500);
         const answer = () => json(next?.status || 200, { ok: true, accepted });
-        f.reads.push({ conv: Number(dm[1]), incoming, accepted, status: next?.status || 200 });
+        f.reads.push({ conv: Number(dm[1]), incoming, accepted, status: next?.status || 200, auth: req.headers.authorization });
         if (next?.hold) {
             f.heldReads.add(next);
             next.release = () => { f.heldReads.delete(next); answer(); };
@@ -234,6 +235,25 @@ const cases = {
         await p.evaluate('pageVisibility="visible";document.dispatchEvent(new Event("visibilitychange"))');
         await until(() => state.reads.length === 2, 'receipt once shown');
         assert.deepEqual(state.reads[1].incoming, [2]);
+    },
+    'a receipt held while hidden is never sent as the account that came after': async (p) => {
+        state.rows = [row(1)];
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'first receipt');
+        await p.evaluate('pageVisibility="hidden";document.dispatchEvent(new Event("visibilitychange"))');
+        state.rows.push(row(2));
+        await step(p); await polls(p);
+        await dom(p, '[...document.querySelectorAll(".ovdk-msg")].some(x=>x.dataset.id==="2")', 'the hidden page draws message 2');
+        // Another tab switched accounts: the navbar mounts the Dock again with the new person's token (mountDock).
+        await p.evaluate('OpenVibeDock.mount({token:()=>"synthetic-other-token",me:"other",meSubject:"usr_01JAB2C3D4E5F6G7H8J9K0OTHR"})');
+        await p.evaluate('pageVisibility="visible";document.dispatchEvent(new Event("visibilitychange"))');
+        await wait(300);
+        assert.deepEqual(state.reads.slice(1).map(r => [r.auth, r.incoming]), [], 'message 2 was drawn for the first account; the next one did not read it');
+        // The first account mounted again (an ordinary navbar render): what it was shown is read, as it.
+        await p.evaluate('OpenVibeDock.mount({token:()=>"synthetic-dock-token",me:"sample",meSubject:' + JSON.stringify(people[0].subject) + '})');
+        await step(p);
+        await until(() => state.reads.length === 2, 'receipt for the first account');
+        assert.deepEqual([state.reads[1].auth, state.reads[1].incoming], ['Bearer synthetic-dock-token', [2]]);
     },
     'batch 501, never the unread tail': async (p) => {
         state.rows = ids.slice(0, 50).map(row);

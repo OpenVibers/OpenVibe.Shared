@@ -347,6 +347,9 @@
     }
     const chatBase = () => String(o.chatBase || 'https://openvibe.chat').replace(/\/+$/, '');
     const me = () => String(o.me || '');
+    // Who reads a DM thread: another tab can switch accounts while this one is hidden, and the navbar mounts the Dock again
+    // with the new person's token; messages drawn for the first account are never acknowledged as the next one.
+    const reader = () => String(o.meSubject || o.me || '');
     const scopes = () => Array.isArray(o.scopes) ? o.scopes : null;
     const canWriteChat = () => !scopes() || scopes().includes('chat.write');
     const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -1419,7 +1422,8 @@
         const list = h('ol', 'ovdk-msgs'); list.setAttribute('aria-live', 'polite');
         const scroll = h('div', 'ovdk-scroll ovdk-thread'); scroll.append(list);
         // Each opening gets its own cursor, messages and receipts, even when the same DM is reopened.
-        const view = { id: String(id), list, scroll, msgs: [], seen: new Set(), last: 0, initial: true, pending: new Set() };
+        // Its receipts belong to the account it was opened for (owner), not to one the Dock is mounted for later.
+        const view = { id: String(id), list, scroll, msgs: [], seen: new Set(), last: 0, initial: true, pending: new Set(), owner: reader() };
         chats.view = view;
         const active = () => chatActive(view);
         const request = (suffix, init) => chatCall(`/api/dm/conversations/${encodeURIComponent(view.id)}${suffix}`, { ...init, active });
@@ -1587,10 +1591,11 @@
     // A message that came while the page was hidden is drawn but not read yet: the sender would see it seen and the
     // person would lose its unread mark (the Global tab waits the same way). Shown again, the thread acks what it holds.
     const shown = () => document.visibilityState !== 'hidden';
+    const mayAck = (view) => chatActive(view) && shown() && view.owner === reader();
     document.addEventListener('visibilitychange', () => { const view = chats.view; if (view && shown()) void acknowledge(view, view.request); });
     /** Retry even after a failed GET. One in-flight receipt, bounded to Chat's accepted size. */
     async function acknowledge(view, request, empty = false) {
-        if (!chatActive(view) || view.acking || !shown() || (!view.pending.size && !empty)) return;
+        if (!mayAck(view) || view.acking || (!view.pending.size && !empty)) return;
         view.acking = true;
         try {
             do {
@@ -1602,7 +1607,7 @@
                 for (const id of ids) if (accepted.has(id)) view.pending.delete(id);
                 readUnread();
                 if (!ids.every((id) => accepted.has(id))) return; // retry the remainder on the next pull
-            } while (view.pending.size && shown());
+            } while (view.pending.size && mayAck(view));
         } catch { /* keep this batch, including failures after an earlier batch was accepted */ }
         finally { view.acking = false; }
     }
