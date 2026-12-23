@@ -8,3 +8,20 @@
 @keyframes ovAnchorIn { from { opacity: 0; transform: scale(.96); } }
 @keyframes ovAnchorSheet { from { transform: translateY(100%); } }
 html[data-ov-motion="off"] [data-ov-anchored] { animation: none !important; }
+
+/* A sheet (or its full-screen wrapper) in the top layer (surfaces.js sheet/topLayer): undo only the browser's
+   popover box so its own fixed/inset/flex rules keep their exact docked or centred look. */
+:where([data-ov-sheet-top][popover]) {
+    inset: 0;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background-color: transparent;
+    overflow: visible;
+}
+:where([data-ov-sheet-top][popover])::backdrop { background: transparent; }

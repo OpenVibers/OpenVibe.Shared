@@ -70,7 +70,7 @@
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '20db1c2c4934', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'b1540f8f7d11', 'ov-emotes.js': '34067c23acef', 'ov-composer.css': '30093c31db8e' };
+    const COMPOSER_REV = { 'ov-window.js': '9818342d1117', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'fa931f814b4c', 'ov-emotes.js': '34067c23acef', 'ov-composer.css': 'd99b8bb4205e' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
@@ -1155,12 +1155,11 @@
             label: 'Emoji', path: IC.smile,
             run(ctx, button, form) {
                 let panel = form.querySelector('.ovc-emoji');
-                if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { fitPanel(panel, button, form); panel.querySelector('button').focus(); if (panel._ovRefreshEmotes) panel._ovRefreshEmotes(); } return; }
+                if (panel) { panel.hidden = !panel.hidden; if (!panel.hidden) { if (panel._ovRefreshEmotes) panel._ovRefreshEmotes(); fitPanel(panel, button, form); panel.querySelector('button').focus(); } return; }
                 panel = el('div', 'ovc-emoji'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Emoji');
                 // OpenVibe's emotes first (plan 2.4): the code goes in as a word, as in chat, and every site that marks
                 // people's words with data-ov-emotes draws it as its picture.
                 const own = el('div', 'ovc-emotes'); own.setAttribute('role', 'group'); own.setAttribute('aria-label', 'OpenVibe emotes');
-                panel.appendChild(own);
                 const emoteBtn = (e) => {
                     const b = el('button'); b.type = 'button'; b.title = e.code; b.setAttribute('aria-label', e.title || e.code);
                     const img = el('img'); img.src = e.url; img.alt = ''; img.width = 26; img.height = 26; img.decoding = 'async'; img.loading = 'lazy';
@@ -1194,16 +1193,20 @@
                     list.forEach((e) => box.appendChild(emoteBtn(e)));
                     insertGroup(head, box, n);
                 };
+                // OpenVibe's own row is in the panel only while it has emotes (an empty one took the panel's width as 0 px).
                 const renderBase = (base) => {
                     own.textContent = '';
                     ((base && base.openvibe) || []).forEach((e) => own.appendChild(emoteBtn(e)));
-                    own.hidden = !own.childElementCount;
+                    if (!own.childElementCount) own.remove();
+                    else if (!own.isConnected) panel.prepend(own);
                     ['7tv', 'bttv', 'ffz'].forEach((n) => renderSet(n, (base && base[n]) || []));
                 };
                 const refreshEmotes = () => {
                     const gen = (panel._ovGen = (panel._ovGen || 0) + 1);
-                    const alive = () => panel._ovGen === gen && panel.isConnected;
-                    own.textContent = ''; own.hidden = true;
+                    // A read lands only in the open it was asked for: a closed panel (the menu's account switch closes
+                    // it, being outside) or a later open drops it, so one account's emotes never show for another.
+                    const alive = () => panel._ovGen === gen && panel.isConnected && !panel.hidden;
+                    own.textContent = ''; own.remove();
                     SET_ORDER.forEach(clearSet);
                     needEmotes().then((E) => {
                         if (!alive()) return;
@@ -1480,6 +1483,17 @@
         const say2 = (t) => { note.hidden = !t; note.textContent = t || ''; };
         const close = () => { panel.hidden = true; if (button && button.focus) button.focus(); };
         let gen = 0, timer = 0;
+        // Plan 217 (config-agent-1205: the timestamp converter and the UUID validator lost the chosen mode after a run):
+        // what you last set in each tool (its mode chips, switches and fields) is kept while this box is open, and comes
+        // back on "Change the input" and when you go Back and pick the same tool again. In memory only, never stored.
+        const kept = new Map();
+        let keep = null;
+        // Review of 88593923: each view (the finder, a tool's form, its answer) has its own number. Anything that answers
+        // after the person moved on (a tool's details, a run's success, error or "still working", a search) finds a newer
+        // number and changes nothing: no second form, no answer or note on another tool. Leaving a form keeps what is in
+        // it, edits made while a run was out included.
+        let view = 0;
+        const leave = () => { if (keep) keep(); keep = null; return ++view; };
         const get = async (path) => {
             const r = await fetch(base + path, { credentials: 'omit', headers: { accept: 'application/json' } });
             const j = await r.json().catch(() => null);
@@ -1499,6 +1513,7 @@
         };
         // 1. Find a tool.
         function finder() {
+            const at = leave();
             back.hidden = true; title.textContent = 'Tools';
             body.textContent = '';
             const field = el('input', 'ovc-repo-q'); field.type = 'search'; field.placeholder = 'Find a tool: word count, dns, qr code, json…'; field.setAttribute('aria-label', 'Find a tool'); field.autocomplete = 'off';
@@ -1510,10 +1525,11 @@
                     const hit = TOOLS_CACHE.get('');
                     const tools = hit && Date.now() - hit.at < 600000 ? hit.items : ((await get('/tools/popular')).tools || []);
                     TOOLS_CACHE.set('', { at: Date.now(), items: tools });
-                    if (!field.value.trim()) { draw(tools); say2(tools.length ? 'Most used this week. What you wrote goes into the tool; its answer comes back here.' : ''); }
-                } catch { say2('What you wrote goes into the tool; its answer comes back here.'); }
+                    if (at === view && !field.value.trim()) { draw(tools); say2(tools.length ? 'Most used this week. What you wrote goes into the tool; its answer comes back here.' : ''); }
+                } catch { if (at === view) say2('What you wrote goes into the tool; its answer comes back here.'); }
             };
             const search = async () => {
+                if (at !== view) return;
                 const q = field.value.trim().replace(/\s+/g, ' ');
                 const my = ++gen;
                 if (q.length < 2) { popular(); return; }
@@ -1523,12 +1539,12 @@
                 if (!list.children.length) say2('Searching…');
                 try {
                     const j = await get(`/tools?api=true&q=${encodeURIComponent(q)}`);
-                    if (my !== gen) return;
+                    if (my !== gen || at !== view) return;
                     const items = (j.tools || []).filter((t) => t.status !== 'unavailable' && !t.files && t.auth && t.auth.anonymous);
                     TOOLS_CACHE.set(key, { at: Date.now(), items });
                     if (TOOLS_CACHE.size > 60) TOOLS_CACHE.delete(TOOLS_CACHE.keys().next().value);
                     draw(items);
-                } catch (err) { if (my === gen) { list.textContent = ''; say2((err && err.message) || 'OpenVibe Tools did not answer'); } }
+                } catch (err) { if (my === gen && at === view) { list.textContent = ''; say2((err && err.message) || 'OpenVibe Tools did not answer'); } }
             };
             field.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 300); });
             field.addEventListener('keydown', (e) => {
@@ -1547,19 +1563,23 @@
         }
         // 2. Its input, with what you wrote in its first text field.
         async function form2(t) {
+            const at = leave();
             back.hidden = false; title.textContent = String(t.name || t.id);
             body.textContent = ''; say2('Loading…');
             let d, schema;
             try { [d, schema] = await Promise.all([get(`/tools/${encodeURIComponent(t.id)}`), get(`/tools/${encodeURIComponent(t.id)}/schema`)]); }
-            catch (err) { say2((err && err.message) || 'That tool did not load'); return; }
+            catch (err) { if (at === view) say2((err && err.message) || 'That tool did not load'); return; }
+            if (at !== view) return;
             if (!d.api || d.files || !(d.auth && d.auth.anonymous)) { say2(d.files ? 'This tool takes a file: open it on its page.' : 'This tool needs a sign-in: open it on its page.'); body.appendChild(pageLink(d)); return; }
             const input = (schema && schema.$defs && schema.$defs.input) || { properties: {} };
             const props = input.properties || {};
             const req = new Set(Array.isArray(input.required) ? input.required : []);
             const keys = Object.keys(props).sort((a, b) => Number(req.has(b)) - Number(req.has(a))).slice(0, 6);
-            const typed = String(ctx.value || '').trim();
+            const was = kept.get(String(d.id || t.id)) || null;
+            const had = (k) => !!was && Object.prototype.hasOwnProperty.call(was, k);
+            const typed = was ? '' : String(ctx.value || '').trim();
             let filled = false;
-            const reads = [];
+            const reads = [], raws = [];
             const f = el('form', 'ovc-tools-form'); f.noValidate = true;
             keys.forEach((k) => {
                 const p = props[k] || {};
@@ -1568,11 +1588,14 @@
                 lab.appendChild(cap);
                 if (Array.isArray(p.enum) && p.enum.length && p.enum.length <= 8) {
                     const chips = el('span', 'ovc-tools-chips'); let v = p.default !== undefined ? p.default : req.has(k) ? p.enum[0] : undefined;
+                    if (had(k) && (was[k] === undefined ? !req.has(k) : p.enum.includes(was[k]))) v = was[k];
+                    raws.push(() => [k, v]);
                     p.enum.forEach((x) => { const c = el('button', 'ovc-tools-chip'); c.type = 'button'; c.textContent = String(x); c.setAttribute('aria-pressed', String(x === v)); c.addEventListener('click', () => { v = v === x && !req.has(k) ? undefined : x; chips.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(p.enum[i] === v))); }); chips.appendChild(c); });
                     lab.appendChild(chips); reads.push(() => [k, v]); f.appendChild(lab); return;
                 }
                 if (p.type === 'boolean') {
-                    const sw = el('button', 'ovc-tools-switch'); sw.type = 'button'; sw.setAttribute('role', 'switch'); let on = p.default === true; sw.setAttribute('aria-checked', String(on));
+                    const sw = el('button', 'ovc-tools-switch'); sw.type = 'button'; sw.setAttribute('role', 'switch'); let on = had(k) ? was[k] === true : p.default === true; sw.setAttribute('aria-checked', String(on));
+                    raws.push(() => [k, on]);
                     sw.addEventListener('click', () => { on = !on; sw.setAttribute('aria-checked', String(on)); });
                     lab.appendChild(sw); reads.push(() => [k, on]); f.appendChild(lab); return;
                 }
@@ -1582,7 +1605,9 @@
                 if (p.type === 'number' || p.type === 'integer') { c.type = 'number'; c.inputMode = 'decimal'; if (p.minimum !== undefined) c.min = p.minimum; if (p.maximum !== undefined) c.max = p.maximum; }
                 if (p.default !== undefined && typeof p.default !== 'object') c.placeholder = String(p.default);
                 else if (p.description) c.placeholder = String(p.description).slice(0, 80);
-                if (!filled && p.type === 'string' && typed) { c.value = typed.slice(0, Number(p.maxLength) || 20000); filled = true; }
+                if (had(k) && typeof was[k] === 'string') c.value = was[k];
+                else if (!filled && p.type === 'string' && typed) { c.value = typed.slice(0, Number(p.maxLength) || 20000); filled = true; }
+                raws.push(() => [k, c.value]);
                 lab.appendChild(c);
                 reads.push(() => {
                     const raw = c.value.trim();
@@ -1597,8 +1622,12 @@
             const go = el('button', 'ovt-btn ovc-tools-go'); go.type = 'submit'; go.textContent = 'Run';
             bar.append(go, pageLink(d));
             f.appendChild(bar);
+            const id = String(d.id || t.id);
+            const remember = () => { const all = {}; raws.forEach((r) => { const [k, v] = r(); all[k] = v; }); kept.delete(id); kept.set(id, all); if (kept.size > 20) kept.delete(kept.keys().next().value); };
+            keep = remember;
             f.addEventListener('submit', async (e) => {
                 e.preventDefault();
+                remember();
                 const value = {};
                 for (const r of reads) { const [k, v] = r(); if (v !== undefined && v !== '') value[k] = v; }
                 const missing = [...req].filter((k) => keys.includes(k) && value[k] === undefined);
@@ -1608,14 +1637,15 @@
                     const r = await fetch(`${base}/tools/${encodeURIComponent(d.id)}/run`, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ input: value, wait_ms: 20000 }) });
                     const j = await r.json().catch(() => null);
                     go.disabled = false; go.textContent = 'Run';
+                    if (at !== view) return;
                     if (j && j.state === 'succeeded') { answer(d, toolAnswer(j.result)); return; }
                     if (j && (j.state === 'queued' || j.state === 'running')) { say2('Still working: its page shows the answer when it is done.'); return; }
                     const er = (j && (j.error || j)) || {};
                     say2(String(er.detail || er.title || `It did not run (${r.status})`).slice(0, 300));
-                } catch { go.disabled = false; go.textContent = 'Run'; say2('OpenVibe Tools did not answer. Try again.'); }
+                } catch { go.disabled = false; go.textContent = 'Run'; if (at === view) say2('OpenVibe Tools did not answer. Try again.'); }
             });
             body.appendChild(f);
-            say2(filled ? 'What you wrote is in. Run it, then put the answer in your message.' : '');
+            say2(was ? 'Your last input is back.' : filled ? 'What you wrote is in. Run it, then put the answer in your message.' : '');
             const first = f.querySelector('input,textarea,button'); if (first) first.focus();
         }
         function pageLink(d) {
@@ -1625,6 +1655,7 @@
         }
         // 3. Its answer, into the box.
         function answer(d, text) {
+            leave();
             body.textContent = '';
             const out = el('pre', 'ovc-tools-out'); out.tabIndex = 0; out.textContent = text.length > 4000 ? `${text.slice(0, 4000)}…` : text || '(no answer)';
             const bar = el('p', 'ovc-tools-bar');

@@ -47,10 +47,11 @@ const GLOBAL = { emotes: [
     };
     const asked = {};
     let mineSignedIn = true;
+    const mineCredentials = [];   // checked after the read: an assert thrown in the stub would be caught by mine()'s fail-soft catch
     const fetchStub = async (url, init) => {
         asked[url] = (asked[url] || 0) + 1;
         if (url === 'https://openvibe.chat/api/emotes/mine') {
-            assert.strictEqual(init.credentials, 'include', 'mine is read signed-in, with credentials');
+            mineCredentials.push(init && init.credentials);
             if (!mineSignedIn) return { ok: false, status: 401, json: async () => ({ error: 'Sign in' }) };
             return { ok: true, json: async () => ({ emotes: [
                 { id: 7, code: 'myPog', url: '/api/emotes/mine/myPog.png', animated: false },
@@ -110,10 +111,11 @@ const GLOBAL = { emotes: [
     const mineAgain = await window.OVEmotes.mine();
     assert.deepStrictEqual(mineAgain.map((e) => e.code), ['myPog', 'ovVibe'], 'mine on reopen, signed in again');
     assert.strictEqual(asked['https://openvibe.chat/api/emotes/mine'], 3, 'mine is fetched fresh on reopen too, never cached');
-    const mineReply = document.createElement('p'); mineReply.id = 'i'; mineReply.textContent = 'myPog says hi';
+    assert.deepStrictEqual(mineCredentials, ['include', 'include', 'include'], 'mine is read signed-in, with credentials, every time');
+    const mineReply = document.createElement('p'); mineReply.id = 'i'; mineReply.textContent = 'myPog says ovHi';
     document.querySelector('article').appendChild(mineReply);
-    await new Promise((r) => setTimeout(r, 400));
-    assert.deepStrictEqual(imgs('i'), [], 'mine codes stay text in pages (picker-only, never drawn for readers)');
+    await window.OVEmotes.render(mineReply);   // the same draw the page's observer runs, awaited (no sleep)
+    assert.deepStrictEqual(imgs('i'), ['ovHi'], 'mine codes stay text in pages (picker-only, never drawn for readers); the public code beside it is drawn');
     assert.ok(/SET_NAMES = \{ mine: 'My emotes', '7tv': '7TV', bttv: 'BTTV', ffz: 'FFZ' \}/.test(composer) && /E\.setsBase && E\.mine/.test(composer) && /panel\._ovRefreshEmotes/.test(composer), 'the emoji panel offers each set under its name, My emotes first, refreshed per open');
     assert.strictEqual(typeof window.OVEmotes.setsBase, 'function', 'the base sets read is exported so a stalled mine read cannot hide the public sets');
     assert.strictEqual(typeof window.OVEmotes.mine, 'function', 'the mine read is exported for its independent rendering');
