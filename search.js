@@ -1211,6 +1211,16 @@
             { title: 'Themes', url: 'https://openvibe.network/themes', site: 'theme', kind: 'you' },
         ];
     }
+    // Saved (plan 83): what you kept on any site (ov-save.js). ov-home's You has it at the head of History and in your
+    // account menu; this list is You when ov-home is not there, so it carries Saved too, after Files (once, if the
+    // frame's own list already has it). Only ever called for a signed-in person.
+    const SAVED_URL = 'https://openvibe.network/saved';
+    function withSaved(list) {
+        if (list.some((y) => String(y.url).split(/[?#]/)[0].replace(/\/$/, '') === SAVED_URL)) return list;
+        const saved = { title: 'Saved', url: SAVED_URL, site: 'star', kind: 'you' };
+        const at = list.findIndex((y) => y.title === 'Files');
+        return at < 0 ? list.concat(saved) : list.slice(0, at + 1).concat(saved, list.slice(at + 1));
+    }
     // ── Site cards: a site's own live piece of the menu (the owner, 11-07: "content aware … on Download, a little
     // download thing … or create custom elements"). A page pushes { id, title, render(el, api) } onto
     // window.OpenVibeMenuCards (a queue, so it works before search.js loads) or calls OpenVibeSearch.registerCard().
@@ -2479,7 +2489,7 @@
             if (!(ctx.user && !ctx.user.is_anon) && typeof ctx.display === 'function') groups.push({ title: '', as: 'display', items: [], section: 'display' });
             return groups;
         }
-        if (ctx.user && !ctx.user.is_anon) groups.push({ title: 'Your workspace', as: 'apps', items: youItems(), section: 'you' });
+        if (ctx.user && !ctx.user.is_anon) groups.push({ title: 'Your workspace', as: 'apps', items: withSaved(youItems()), section: 'you' });
         const yours = mine && mine.services.some((x) => x.count > 0);
         // Without their own history, developer services are not places to visit: they come up here once used.
         const dockPool = yours ? ranked : ranked.filter((x) => x.group !== 'build' || useOf(x.id));
