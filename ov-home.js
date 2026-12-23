@@ -1551,7 +1551,10 @@
                 const field = pics.get(e.detail.file);
                 if (field && !field.value.trim() && e.detail.alt) field.value = e.detail.alt;
             });
-            c.form.addEventListener('ovc:file-removed', (e) => { pics.delete(e.detail.file); });
+            // A picture over 2560 px is swapped for a smaller copy as it is added: its description goes with it (plan 115).
+            // The first key stays, for a post already started with the picture as it was.
+            c.form.addEventListener('ovc:file-changed', (e) => { const field = pics.get(e.detail.was); if (field) pics.set(e.detail.file, field); });
+            c.form.addEventListener('ovc:file-removed', (e) => { for (const [k, field] of pics) if (k === e.detail.file || (e.detail.chip && e.detail.chip.contains(field))) pics.delete(k); });
         };
         if (root.OpenVibeComposer && root.OpenVibeComposer.mount) start();
         else if (typeof o.sibling === 'function') {

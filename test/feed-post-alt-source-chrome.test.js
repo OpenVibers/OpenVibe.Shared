@@ -87,6 +87,33 @@ const server = http.createServer((req, res) => {
         ], 'each picture says who wrote its description');
         assert.ok(!('alt_source' in body.pictures[3]), 'no description: no source at all');
         assert.strictEqual(await p.evaluate('document.documentElement.scrollWidth'), 390, 'no sideways scroll');
+        // A phone photo, longer than 2560 px: the composer swaps in a smaller copy (the post preset's resize) before the
+        // post, and the Feed's description must follow the picture: the one the poster wrote, and the one ✨ wrote.
+        await p.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
+        assert.ok(await until(`!!document.querySelector('#ovh-feed-composer textarea')`), 'the Feed\'s composer, again');
+        await p.evaluate(`(async () => {
+            const dt = new DataTransfer(); window.__orig = [];
+            for (const name of ['big-mine.png', 'big-tapped.png']) {
+                const c = document.createElement('canvas'); c.width = 2600; c.height = 60; const x = c.getContext('2d');
+                const d = x.createImageData(2600, 60); for (let i = 0; i < d.data.length; i++) d.data[i] = (i % 4 === 3) ? 255 : (Math.random() * 256) | 0;
+                x.putImageData(d, 0, 0);
+                const f = new File([await new Promise((ok) => c.toBlob(ok, 'image/png'))], name, { type: 'image/png' });
+                window.__orig.push(f); dt.items.add(f);
+            }
+            const input = document.querySelector('#ovh-feed-composer input[type=file]'); input.files = dt.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+        })(), true`);
+        assert.ok(await until(`(() => { const l = document.getElementById('ovh-feed-composer').__ovc.files(); return l.length === 2 && l.every((f, i) => f !== window.__orig[i]); })()`), 'the composer made both pictures smaller');
+        assert.ok(await until(`document.querySelectorAll('#ovh-feed-composer .ovc-image input').length === 2`), 'two pictures, each with its description');
+        await type(0, 'My dog on the beach');
+        await p.evaluate(`document.querySelectorAll('#ovh-feed-composer .ovc-image [data-ovc-caption]')[1].click(), true`);
+        assert.ok(await until(`${field(1)}.value === 'A red box'`), `Caption it fills the shrunk picture's field: ${await p.evaluate(`${field(1)}.value`)}`);
+        await p.evaluate(`document.querySelector('#ovh-feed-composer .ovt-send').click(), true`);
+        assert.ok(await until(`window.__calls.some((c) => c.u === 'https://openvibe.network/api/frame/posts')`), `the big pictures post: ${await p.evaluate(`document.querySelector('#ovh-feed-composer .ovc-note').textContent`)}`);
+        const big = JSON.parse(await p.evaluate(`window.__calls.find((c) => c.u === 'https://openvibe.network/api/frame/posts').body`));
+        assert.deepStrictEqual(big.pictures.map((x) => ({ alt: x.alt, alt_source: x.alt_source })), [
+            { alt: 'My dog on the beach', alt_source: 'person' },
+            { alt: 'A red box', alt_source: 'ai' },
+        ], 'a picture the composer made smaller keeps its description and who wrote it');
         await p.close();
         console.log('feed-post-alt-source-chrome: the Feed\'s post says person, ai, person (changed) and nothing, picture by picture');
     } finally {

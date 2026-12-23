@@ -23,6 +23,8 @@
  *   beforeSend(ctx) → false to hold the send })
  * ctx: { form, text, value, set(v), insert(s), files(), alt(file), altSource(file, written), caption(file), add(files), note(s),
  *   send() }. altSource says who wrote a picture's description: 'ai' (what Caption it gave), 'person', or '' (none).
+ * Events on the form: ovc:file-added and ovc:file-removed { file, chip }, ovc:caption { file, chip, alt, caption, tags },
+ *   ovc:file-changed { file, was, chip } when a smaller copy takes a picture's place (data-ovc-resize).
  * A box its page sends by script (a chat, an agent's run): form.__ovc.files() → the files (File objects), uploads(): the
  * ids a mod's upload gave, clear() after the send (the text, the chips, the draft); a form 'reset' clears the same.
  * A site without script says the same in data: data-ovt-commands='[{"name","hint","insert"}]', data-ovc-max-files,
@@ -446,15 +448,17 @@
             say.t = setTimeout(() => { say.t = null; note.textContent = quiet; quiet = ''; delete note.dataset.tone; note.setAttribute('role', 'status'); }, tone === 'error' ? 9000 : 5000);
         };
         const fire = () => text.dispatchEvent(new Event('input', { bubbles: true }));
+        // A file as the page knows it: the one it added, or the smaller copy that took its place (data-ovc-resize).
+        const byFile = (file) => files.find((x) => x.file === file || x.was === file);
         const ctx = {
             form, text,
             get value() { return text.value; },
             set(v) { text.value = v; fire(); },
             insert(s) { const a = text.selectionStart, b = text.selectionEnd; text.setRangeText(s, a, b, 'end'); fire(); text.focus(); },
             files: () => files.map((f) => f.file),
-            alt: (file) => { const f = files.find((x) => x.file === file); return f ? f.alt || '' : ''; },
-            altSource: (file, written) => { const f = files.find((x) => x.file === file); return altSource(written, f ? f.aiAlts : []); },
-            caption: (file) => { const f = files.find((x) => x.file === file); return f ? caption(f) : Promise.resolve(); },
+            alt: (file) => { const f = byFile(file); return f ? f.alt || '' : ''; },
+            altSource: (file, written) => { const f = byFile(file); return altSource(written, f ? f.aiAlts : []); },
+            caption: (file) => { const f = byFile(file); return f ? caption(f) : Promise.resolve(); },
             add: (list) => add(list),
             note: say,
             send: () => { if (form.requestSubmit) form.requestSubmit(send || undefined); else form.submit(); },
@@ -594,7 +598,12 @@
                     if (up) { f.progress = 0; paintFile(f); }
                     shrink(file, resize).then((small) => {
                         if (!files.includes(f)) return;
-                        if (small !== f.file) { f.file = small; syncInputs(); paintFile(f); }
+                        // ovc:file-changed: a page that keeps something by the file (the Feed's description) follows the
+                        // smaller copy (plan 115: a phone photo, over 2560 px, posted without its description).
+                        if (small !== f.file) {
+                            f.was = f.file; f.file = small; syncInputs(); paintFile(f);
+                            form.dispatchEvent(new CustomEvent('ovc:file-changed', { detail: { file: small, was: f.was, chip: f.chip } }));
+                        }
                         if (up) sendUp(f);
                     });
                 }
