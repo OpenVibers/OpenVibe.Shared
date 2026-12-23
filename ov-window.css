@@ -56,3 +56,5 @@ html.ovw-locked { overflow: hidden; }
 .ovw.is-bare .ovw-x:hover, .ovw.is-bare .ovw-x:focus-visible { background: rgba(4, 8, 16, .62); color: #fff; }
 .ovw.is-bare .ovw-b { padding: 0; }
 .ovw.is-bare.is-sheet .ovw-h { padding-top: 14px; }
+/* the #904 recheck (12-23): on a touch screen the bare window's × (the person card's close) is a finger's 44 px, as the card's own targets are */
+@media (pointer: coarse) { .ovw.is-bare .ovw-x { width: 44px; height: 44px; } }
