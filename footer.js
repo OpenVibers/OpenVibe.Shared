@@ -844,8 +844,16 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
         const people = (Array.isArray(o.people) ? o.people : []).slice(0, 60).map((p) => {
             const username = onlineText(p && p.username, 40);
             const avatar = onlineUrl(p && p.avatar);
+            // The person's subject, when Network sends one: the name wears its effect (plan ID-02).
+            const subject = subjectOf(p);
+            // Where the name links: /@username, Network's own profile address (profile/links.js profileUrl). Network decides
+            // at the click what it shows: the full page for a public profile, the minimal page for a private one, a move
+            // to the current handle after a rename. This read is cached (here a minute, at Network and its edge longer),
+            // so nothing in it may decide visibility: /u/<subject> answers only while a profile is public, and a cached
+            // public→private member would land on a 404. The subject marks the name only; it never goes into a link.
             return username && /^[A-Za-z0-9_.-]+$/.test(username)
-                ? { name: onlineText(p.name, 60) || username, username, avatar, site: onlineText(p.site, 40),
+                ? { name: onlineText(p.name, 60) || username, username, ...(subject ? { subject } : {}), avatar, site: onlineText(p.site, 40),
+                    profile: `${NETWORK_URL}/@${encodeURIComponent(username)}`,
                     ...(p.live === true ? { live: true, liveUrl: onlineUrl(p.live_url), viewers: onlineN(p.viewers) } : {}) }
                 : null;
         }).filter(Boolean);
@@ -897,7 +905,10 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-split,.ovf-split
                 const inner = `<b>${esc(g.label.replace(/^Guest /, '#'))}</b><span>${esc(g.site || 'OpenVibe')}</span><small>${esc(g.doing)}</small>`;
                 return `<li>${g.url ? `<a href="${esc(g.url)}" aria-label="${esc(`${g.label}, ${g.doing} on ${g.site || 'OpenVibe'}`)}">${inner}</a>` : `<span>${inner}</span>`}</li>`;
             }).join('')}</ul></details>` : '';
-            const list = o.people.map((p) => `<li${p.live ? ' class="is-live"' : ''}><a href="${p.live && p.liveUrl ? esc(p.liveUrl) : `${NETWORK_URL}/@${encodeURIComponent(p.username)}`}">${face(p, 26)}<span${subjectAttr(p)}>${esc(p.name)}</span>${p.live ? `<em class="ovf-who-live">Live${p.viewers > 0 ? ` · ${fmtN(p.viewers)}` : ''}</em>` : p.site ? `<small>${esc(p.site)}</small>` : ''}</a></li>`).join('');
+            // A member's name, marked with their subject so it wears their effect (names-decorated reads this helper).
+            const ovfNameMarkup = (p) => `<span${subjectAttr(p)}>${esc(p.name)}</span>`;
+            // Someone live opens their stream; anyone else their /@username page, which Network answers for every member.
+            const list = o.people.map((p) => `<li${p.live ? ' class="is-live"' : ''}><a href="${esc(p.live && p.liveUrl ? p.liveUrl : p.profile)}">${face(p, 26)}${ovfNameMarkup(p)}${p.live ? `<em class="ovf-who-live">Live${p.viewers > 0 ? ` · ${fmtN(p.viewers)}` : ''}</em>` : p.site ? `<small>${esc(p.site)}</small>` : ''}</a></li>`).join('');
             // Today so far: the day's people and its peak, the peak's time in the reader's clock (theme-loader time).
             const t = o.today;
             const whole = (n) => (n < 100000 ? Number(n).toLocaleString('en-US') : fmtN(n));   // 1,043, not 1k
