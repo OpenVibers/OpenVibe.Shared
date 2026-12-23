@@ -64,8 +64,9 @@
     --ovf-hover: var(--bg-hover, color-mix(in srgb, CanvasText 7%, transparent));
     --ovf-ok: var(--success, #22c55e); --ovf-warn: var(--warning, #f59e0b); --ovf-bad: var(--danger, #ef4444);
     box-sizing: border-box; z-index: 2147483000; display: flex; flex-direction: column;
-    color: var(--ovf-text); background: var(--ov-glass-surface, var(--ovf-surface)) var(--ov-glass-sheen, none);
-    -webkit-backdrop-filter: var(--ov-glass-backdrop, none); backdrop-filter: var(--ov-glass-backdrop, none);
+    --ov-glass-soft-text: var(--ov-glass-float-text);
+    color: var(--ovf-text); background: var(--ov-glass-float, var(--ovf-surface)) var(--ov-glass-float-sheen, none);
+    -webkit-backdrop-filter: var(--ov-glass-float-backdrop, none); backdrop-filter: var(--ov-glass-float-backdrop, none);
     font-family: inherit; font-size: 14px; line-height: 1.35; text-align: start;
 }
 /* In the top layer (4.109.2) the list is a popover: the browser's own popover box (centred, bordered, padded) is undone. */
