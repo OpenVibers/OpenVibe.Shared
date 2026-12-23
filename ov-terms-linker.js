@@ -157,6 +157,43 @@ async function readLimited(res, maxBytes, signal) {
             try { reader.releaseLock(); } catch { /* released */ }
         }
     }
+    // Node streams (node-fetch v2 and similar) have no getReader but are async-iterable: read them bounded too,
+    // instead of buffering the whole body through arrayBuffer()/text() before the size check.
+    if (res && res.body && typeof res.body[Symbol.asyncIterator] === 'function') {
+        const body = res.body;
+        const iterator = body[Symbol.asyncIterator]();
+        const stop = () => {
+            try { const p = typeof iterator.return === 'function' ? iterator.return() : null; if (p && typeof p.catch === 'function') p.catch(() => {}); } catch { /* finished */ }
+            try { if (typeof body.destroy === 'function') body.destroy(); } catch { /* destroyed */ }
+        };
+        if (signal) {
+            if (signal.aborted) stop();
+            else signal.addEventListener('abort', stop, { once: true });
+        }
+        const chunks = [];
+        let total = 0;
+        try {
+            for (;;) {
+                if (signal && signal.aborted) throw new Error('aborted');
+                const { done, value } = await iterator.next();
+                if (done) break;
+                if (signal && signal.aborted) throw new Error('aborted');
+                if (value == null) continue;
+                const chunk = typeof value === 'string' ? Buffer.from(value, 'utf8') : Buffer.from(value);
+                if (!chunk.length) continue;
+                total += chunk.length;
+                if (total > maxBytes) throw failLarge();
+                chunks.push(chunk);
+            }
+            return Buffer.concat(chunks, total);
+        } catch (err) {
+            stop();
+            throw err;
+        } finally {
+            if (signal) signal.removeEventListener('abort', stop);
+        }
+    }
+    // Last resort for fetch stand-ins without any stream: these read the whole body first, then check the cap.
     if (res && typeof res.arrayBuffer === 'function') {
         const out = Buffer.from(await res.arrayBuffer());
         if (out.length > maxBytes) { await releaseBody(res); throw failLarge(); }
@@ -230,7 +267,29 @@ async function fetchJson(fetchImpl, endpoint, headers, timeoutMs, controller, ma
 }
 
 // Raw URLs, root-relative links, bare hosts with a path, anchors and @handles are authored tokens, never term mentions.
-const PROTECT = /(?:[a-z][a-z0-9+.-]*:(?:\/\/|[^\s/])[^\s<>"']+|\bwww\.[^\s<>"']+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"']*|(?:[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)|(?:[A-Za-z0-9._~%-]+\/)+[A-Za-z0-9._~%\-]+(?:[?#][^\s<>"']*)?|(?<![\w&])#[A-Za-z0-9_][A-Za-z0-9_.-]*|(?<![<\w])\/{1,2}[A-Za-z0-9._~%\-]+(?:\/[A-Za-z0-9._~%\-]+)*(?:[?#][^\s<>"']*)?|@[A-Za-z0-9_][A-Za-z0-9_.-]*)/gi;
+// Every alternative that scans a run of word characters starts only at the beginning of that run (the lookbehinds),
+// so a long unbroken run costs one pass instead of one pass per character. An opaque `scheme:` without `//` is
+// protected only for known schemes, so prose such as `a:b` or `Connect:Wiki` keeps its links.
+const OPAQUE_SCHEMES = 'mailto|tel|sms|urn|data|magnet|xmpp|geo|sip|sips|news|bitcoin|nostr|did|matrix|callto|fax|javascript|vbscript|blob|about';
+const PROTECT = new RegExp([
+    '(?<![A-Za-z0-9+.-])(?:[a-z][a-z0-9+.-]*:\\/\\/|(?:' + OPAQUE_SCHEMES + '):[^\\s/])[^\\s<>"\']+',
+    '\\bwww\\.[^\\s<>"\']+',
+    '(?<![A-Za-z0-9._~%-])(?:[a-z0-9-]+\\.)+[a-z]{2,}\\/[^\\s<>"\']*',
+    '(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+',
+    '(?<![A-Za-z0-9._~%-])(?:[A-Za-z0-9._~%-]+\\/)+[A-Za-z0-9._~%-]+(?:[?#][^\\s<>"\']*)?',
+    '(?<![\\w&])#[A-Za-z0-9_][A-Za-z0-9_.-]*',
+    '(?<![<\\w])\\/{1,2}[A-Za-z0-9._~%-]+(?:\\/[A-Za-z0-9._~%-]+)*(?:[?#][^\\s<>"\']*)?',
+    '@[A-Za-z0-9_][A-Za-z0-9_.-]*',
+].join('|'), 'gi');
+// `Connect/Wiki`, `and/or`: two plain words around one slash are prose, not a path. A lowercase directory before a
+// capitalised name (`docs/Connect`) still reads as a path and stays protected.
+const PROSE_PAIR = /^([A-Za-z]+(?:-[A-Za-z]+)*)\/([A-Za-z]+(?:-[A-Za-z]+)*)$/;
+function prosePair(token) {
+    const m = PROSE_PAIR.exec(token);
+    return !!m && !(/^[a-z]/.test(m[1]) && /^[A-Z]/.test(m[2]));
+}
+// Above ov-terms' own input bound nothing is linked anyway; return before masking so no pattern runs on it.
+const MAX_INPUT = 500_000;
 function trailingPunctuation(token) {
     const trail = /[.,;:!?…“”‘’»)\]}]$/.exec(token);
     if (!trail) return null;
@@ -258,6 +317,8 @@ function maskHtml(src) {
     };
     const maskToken = (m) => {
         const head = trailingPunctuation(m);
+        const body = head == null ? m : head;
+        if (prosePair(body)) return m;
         if (head == null) return alloc(m);
         const trail = m.slice(head.length);
         return (head ? alloc(head) : '') + trail;
@@ -265,6 +326,13 @@ function maskHtml(src) {
     const maskChunk = (text) => (exhausted ? text : text.replace(PROTECT, maskToken));
     let out = '', i = 0;
     while (i < src.length) {
+        if (src.startsWith('<!--', i)) {
+            const end = src.indexOf('-->', i + 4);
+            if (end < 0) return { html: src, originals: new Map(), complete: false };
+            out += src.slice(i, end + 3);
+            i = end + 3;
+            continue;
+        }
         if (src[i] === '<' && /[A-Za-z!/?]/.test(src[i + 1] || '')) {
             let j = i + 1, quote = '';
             while (j < src.length) {
@@ -273,6 +341,9 @@ function maskHtml(src) {
                 j++;
             }
             if (j <= src.length && src[j - 1] === '>') { out += src.slice(i, j); i = j; continue; }
+            // An unterminated tag: rescanning from every later '<' would be quadratic, and the fragment is not
+            // well-formed HTML anyway, so it is left untouched.
+            return { html: src, originals: new Map(), complete: false };
         }
         let j = i + 1;
         while (j < src.length) {
@@ -306,8 +377,14 @@ function linkOptions(options = {}) {
     return false;
 }
 
-function contentFingerprint(raw) {
-    return crypto.createHash('sha256').update(String(raw), 'utf8').digest('base64url').slice(0, 12);
+function contentFingerprint(canon) {
+    return crypto.createHash('sha256').update(String(canon), 'utf8').digest('base64url').slice(0, 12);
+}
+
+/** The accepted terms in one fixed spelling (cleanTerm fixes key order), so whitespace, key order or dropped
+ *  fields in the registry's JSON do not change the page-cache key or force a recompile. */
+function canonicalTerms(terms) {
+    return JSON.stringify(terms);
 }
 
 function createLinker({
@@ -319,7 +396,7 @@ function createLinker({
     const fetchImpl = fetchOption || fetchAlias || globalThis.fetch;
     const label = String(site || 'shared').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'shared';
     const userAgent = `OpenVibe.${label} terms-linker`;
-    let cache = null;       // { version, etag, raw, base, key, matcher, fetchedAt }
+    let cache = null;       // { version, etag, canon, base, key, matcher, fetchedAt }
     let pending = null;
     let inFlight = null;
     let failedAt = null;
@@ -331,8 +408,8 @@ function createLinker({
     const warn = (message) => { try { if (log && typeof log.warn === 'function') log.warn(message); } catch { /* logging never breaks a page */ } };
     const isFresh = () => !!cache && now() - cache.fetchedAt < ttlMs;
     /** Page-cache key: the registry version/ETag, plus a content fingerprint when that base names different content. */
-    function keyFor(version, etag, raw) {
-        const fp = contentFingerprint(raw);
+    function keyFor(version, etag, canon) {
+        const fp = contentFingerprint(canon);
         const base = version || etag || '';
         if (!base) return `sha:${fp}`;
         const first = seen.get(base);
@@ -359,7 +436,7 @@ function createLinker({
                     if (!cache) throw new Error('terms registry answered 304 without a cached copy');
                     if (res.etag) cache.etag = res.etag;
                     cache.base = cache.version || cache.etag || '';
-                    cache.key = keyFor(cache.version, cache.etag, cache.raw);
+                    cache.key = keyFor(cache.version, cache.etag, cache.canon);
                     cache.fetchedAt = now();
                     failedAt = null;
                     return cache.matcher;
@@ -372,21 +449,21 @@ function createLinker({
                     throw new Error('terms registry answered a partial or count-mismatched document');
                 }
                 const version = doc.version == null ? '' : String(doc.version).slice(0, LIMITS.id);
-                const raw = res.raw != null ? res.raw : JSON.stringify(doc);
                 const etag = res.etag || null;
-                if (cache && cache.version === version && version && cache.raw === raw) {
+                const cleaned = cleanTerms(doc.terms);
+                if (cleaned.length === 0 && doc.count > 0) {
+                    throw new Error('terms registry answered no usable terms');
+                }
+                const canon = canonicalTerms(cleaned);
+                if (cache && cache.version === version && version && cache.canon === canon) {
                     cache.etag = etag || cache.etag;
                     cache.fetchedAt = now();
                     failedAt = null;
                     return cache.matcher;
                 }
-                const cleaned = cleanTerms(doc.terms);
-                if (cleaned.length === 0 && doc.count > 0) {
-                    throw new Error('terms registry answered no usable terms');
-                }
                 const matcher = OVTerms.compile(cleaned, { version: version || null });
                 compilations++;
-                cache = { version, etag, raw, base: version || etag || '', key: keyFor(version, etag, raw), matcher, fetchedAt: now() };
+                cache = { version, etag, canon, base: version || etag || '', key: keyFor(version, etag, canon), matcher, fetchedAt: now() };
                 failedAt = null;
                 return matcher;
             } catch (err) {
@@ -423,7 +500,7 @@ function createLinker({
 
     function link(html, options = {}) {
         const src = String(html == null ? '' : html);
-        if (!src || linkOptions(options)) return { html: src, mentions: [] };
+        if (!src || src.length > MAX_INPUT || linkOptions(options)) return { html: src, mentions: [] };
         maybeRefresh();
         if (!cache || !cache.matcher || !cache.matcher.size) return { html: src, mentions: [] };
         try {

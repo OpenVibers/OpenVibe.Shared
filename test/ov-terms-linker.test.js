@@ -442,5 +442,112 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
         assert.ok(after.html.endsWith('>Connect</a> now.</p>'));
     }
 
+    // 12. Shared#993 review of 47c443b6: link() stays linear on hostile prose. A long unbroken run (letters, a.a.a…,
+    //     a-a-a…, digits) and an unterminated tag come back quickly and unchanged; input above ov-terms' 500,000
+    //     character bound is returned before any masking; prose `Word/Word` and `Term:Word` keep their links
+    //     while paths, opaque schemes and comments stay protected.
+    {
+        const linker = createLinker({ url: 'http://terms.test', fetch: async () => jsonResponse(DOC) });
+        await linker.refresh();
+        for (const [name, run] of [
+            ['letters', 'a'.repeat(120_000)],
+            ['dotted', 'a.'.repeat(60_000)],
+            ['hyphenated', 'a-'.repeat(60_000)],
+            ['digits', '1'.repeat(120_000)],
+            ['email-ish', 'a.'.repeat(60_000) + '@'],
+            ['path-ish', 'a.'.repeat(60_000) + '/'],
+            ['unterminated tags', '<a'.repeat(60_000)],
+            ['above the input bound', 'a'.repeat(600_000)],
+        ]) {
+            const html = `<p>${run}</p>`;
+            const started = Date.now();
+            const out = linker.link(html, { density: 0 });
+            const took = Date.now() - started;
+            assert.strictEqual(out.html, html, `${name}: a long unbroken run comes back unchanged`);
+            assert.deepStrictEqual(out.mentions, []);
+            assert.ok(took < 2000, `${name}: a long unbroken run is linked in linear time (${took} ms)`);
+        }
+        const prose = linker.link('<p>Pick Connect/Wiki today.</p>', { density: 0 });
+        assert.match(prose.html, /<p>Pick <a [^>]*data-ov-term="connect"[^>]*>Connect<\/a>\/Wiki today\.<\/p>/, `Word/Word is prose, not a path (${prose.html})`);
+        const colon = linker.link('<p>We use Connect:Wiki now.</p>', { density: 0 });
+        assert.match(colon.html, /use <a [^>]*data-ov-term="connect"[^>]*>Connect<\/a>:Wiki now/, `an unknown scheme-like word:word is prose (${colon.html})`);
+        for (const [name, html] of [
+            ['lowercase directory path', '<p>See docs/Connect now.</p>'],
+            ['opaque mailto scheme', '<p>Write mailto:Connect@example.test now.</p>'],
+            ['urn scheme', '<p>Cite urn:Connect:1 now.</p>'],
+            ['comment with an apostrophe', "<!-- don't --><p>Raw https://example.test/Connect stays.</p>"],
+            ['unterminated comment', '<p>Raw https://example.test/Connect</p><!-- Connect'],
+        ]) {
+            assert.strictEqual(linker.link(html, { density: 0 }).html, html, `${name}: stays byte-for-byte`);
+        }
+    }
+
+    // 13. Bodies under the cap are read in full on every bounded path, and a Node-stream body (async-iterable, no
+    //     getReader, as from node-fetch v2) is read with the cap instead of buffered whole through arrayBuffer().
+    {
+        const text = JSON.stringify(DOC);
+        const parts = [text.slice(0, 7), text.slice(7, 40), text.slice(40)];
+        const max = Buffer.byteLength(text);
+        let reads = 0;
+        const reader = createLinker({ url: 'http://terms.test', maxBytes: max, fetch: async () => {
+            let n = 0;
+            return { status: 200, headers: {}, body: { getReader: () => ({
+                read: async () => (n < parts.length ? { done: false, value: Buffer.from(parts[n++]) } : { done: true }),
+                cancel: async () => {}, releaseLock() {},
+            }) } };
+        } });
+        const viaReader = await reader.refresh();
+        assert.ok(viaReader && viaReader.size === 2, 'a stream exactly at the cap is read in full');
+        let buffered = false;
+        const iterable = createLinker({ url: 'http://terms.test', maxBytes: max, fetch: async () => ({
+            status: 200, headers: {},
+            body: { async *[Symbol.asyncIterator]() { for (const p of parts) { reads++; yield Buffer.from(p); } } },
+            arrayBuffer: async () => { buffered = true; return new Uint8Array(0); },
+        }) });
+        const viaIterable = await iterable.refresh();
+        assert.ok(viaIterable && viaIterable.size === 2, 'an async-iterable body under the cap is read in full');
+        assert.strictEqual(reads, parts.length);
+        assert.strictEqual(buffered, false, 'the bounded stream is preferred over arrayBuffer()');
+        assert.match(iterable.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/);
+
+        let pulled = 0, destroyed = false;
+        const endless = createLinker({ url: 'http://terms.test', maxBytes: 100, log: { warn() {} }, fetch: async () => ({
+            status: 200, headers: {},
+            body: {
+                async *[Symbol.asyncIterator]() { for (;;) { pulled++; yield Buffer.alloc(40, 0x20); } },
+                destroy() { destroyed = true; },
+            },
+            arrayBuffer: async () => { buffered = true; throw new Error('read the whole body'); },
+        }) });
+        assert.strictEqual(await endless.refresh(), null, 'an oversized async-iterable body is refused');
+        assert.strictEqual(buffered, false, 'the oversized body never goes through arrayBuffer()');
+        assert.ok(pulled <= 4, `reading stops at the cap (${pulled} chunks pulled)`);
+        assert.strictEqual(destroyed, true, 'the refused Node stream is destroyed');
+    }
+
+    // 14. The same accepted terms written out differently under one version keep the page-cache key and the
+    //     compiled matcher: whitespace, key order and a dropped invalid term are not a content change.
+    {
+        let at = 7_000_000, body = JSON.stringify(DOC);
+        const linker = createLinker({
+            url: 'http://terms.test', now: () => at, ttlMs: 1000, log: { warn() {} },
+            fetch: async () => ({ status: 200, headers: {}, text: async () => body }),
+        });
+        await linker.refresh();
+        assert.strictEqual(linker.version(), 'v1');
+        const reordered = TERMS.map((t) => Object.fromEntries(Object.entries(t).reverse()));
+        body = JSON.stringify({ terms: [...reordered, { id: '', label: 'dropped' }], count: 3, version: 'v1' }, null, 4);
+        at += 1001;
+        const same = await linker.refresh();
+        assert.ok(same && same.size === 2);
+        assert.strictEqual(linker.version(), 'v1', 'a differently written identical registry keeps its page-cache key');
+        assert.strictEqual(linker.state().compiles, 1, 'and reuses the compiled matcher');
+        body = JSON.stringify({ version: 'v1', count: 1, terms: [TERMS[1]] });
+        at += 1001;
+        await linker.refresh();
+        assert.match(linker.version(), /^v1:/, 'a real content change under the same version still changes the key');
+        assert.strictEqual(linker.state().compiles, 2);
+    }
+
     console.log('ov-terms-linker: background registry lifecycle, failures/ETag/bounds, opt-out gates and all ov-terms link rules passed');
 })().catch((err) => { console.error(err); process.exit(1); });
