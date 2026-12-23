@@ -412,7 +412,18 @@
         actsEl = el.querySelector('.ovs-acts');
         rtabsEl = el.querySelector('.ovs-rtabs');
         rtabsEl.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-rtab]'); if (b) { showResults(rq, b.getAttribute('data-rtab')); input.focus(); } });
-        el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
+        // Plan card 83: while the menu opens, its sheet is clipped to a circle growing from the button and its tabs slide in.
+        // A clip or a transform moves where a tap lands, not only what shows: a tap on Feed outside the circle reached the
+        // background and closed the menu. So a press inside the panel's settled box is never the background, and its
+        // click goes to what will be under the finger once the menu has settled.
+        el.addEventListener('mousedown', (e) => {
+            if (e.target !== el) return;
+            const panel = el.querySelector('.ovs-panel');
+            const r = panel && settled(() => panel.getBoundingClientRect());
+            if (r && e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) return;
+            close();
+        });
+        el.addEventListener('click', settledTap, true);
         closeEl = el.querySelector('.ovs-x');
         closeEl.addEventListener('click', close);
         wireTop();
@@ -3220,6 +3231,40 @@
             return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
         }
         return null;
+    }
+    /**
+     * fn() read as the menu will be once its opening has played: every finite animation in it is moved to its end, fn
+     * runs, and each is put back where it was, in the same task (nothing is drawn in between, nothing restarts).
+     * Undefined when nothing in the menu is moving: what is there now is what is there.
+     */
+    function settled(fn) {
+        let list = [];
+        try { list = typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }) : []; } catch { list = []; }
+        const back = [];
+        for (const a of list) {
+            let end = NaN;
+            try { end = a.effect ? a.effect.getComputedTiming().endTime : NaN; } catch { end = NaN; }
+            if (!Number.isFinite(end) || a.currentTime == null || a.currentTime >= end) continue;
+            back.push([a, a.currentTime]);
+            try { a.currentTime = end; } catch { /* */ }
+        }
+        if (!back.length) return undefined;
+        try { return fn(); } finally { for (const [a, t] of back) { try { a.currentTime = t; } catch { /* */ } } }
+    }
+    const PRESSABLE = 'a[href], button, input, select, textarea, summary, label, [role="tab"], [role="button"], [role="option"], [role="menuitem"]';
+    // A tap's click, taken while the menu is still moving (see the mousedown above): when what will be under the finger
+    // is another control than the one hit now (the background, the panel between sliding tabs, a neighbour), that
+    // control gets the tap instead. A key's click (detail 0) and a script's click (not trusted) are left alone.
+    function settledTap(e) {
+        if (!e.isTrusted || !e.detail || !el.classList.contains('is-open') || el.classList.contains('is-closing')) return;
+        const panel = el.querySelector('.ovs-panel');
+        const hit = panel && settled(() => document.elementFromPoint(e.clientX, e.clientY));
+        const want = hit && hit.closest ? hit.closest(PRESSABLE) : null;
+        if (!want || !panel.contains(want)) return;
+        const now = e.target && e.target.closest ? e.target.closest(PRESSABLE) : null;
+        if (want === now) return;
+        e.preventDefault(); e.stopPropagation();
+        if (want.matches('input, select, textarea')) want.focus(); else want.click();
     }
     /**
      * The untransformed layout box of the row the close sits on: the doors row's first tab (or the bar without
