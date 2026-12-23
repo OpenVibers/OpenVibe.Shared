@@ -149,6 +149,17 @@ assert.strictEqual(dupBoxes[1].getAttribute('data-ovcv-current'), 'channel', 'sw
 assert.ok(dupBoxes[1].querySelector('[data-ovcv-view="channel"]').hasAttribute('checked'), 'the other thread keeps its own checked radio');
 assert.ok(!dupBoxes[1].querySelector('[data-ovcv-view="forum"]').checked, 'the other thread radio stays unchecked');
 
+// A generated suffix never equals a later public id: "a", "a", "a-2" (and the reverse order) give three distinct groups, ids and panels.
+for (const order of [['sfx-a', 'sfx-a', 'sfx-a-2'], ['sfx-b-2', 'sfx-b', 'sfx-b']]) {
+    const htmls = order.map((id) => t.renderContentThread({ items: [{ id: 'x', text: 'X' }] }, { id }));
+    const names = htmls.map((h) => radioNames(h)[0]);
+    assert.strictEqual(new Set(names).size, 3, `distinct radio groups for ${order}: ${names}`);
+    const ids = htmls.flatMap((h) => radioIds(h));
+    assert.strictEqual(new Set(ids).size, ids.length, `distinct radio ids for ${order}`);
+    const panels = htmls.flatMap((h) => [...h.matchAll(/<section class="ovcv-panel" id="([^"]+)"/g)].map((m) => m[1]));
+    assert.strictEqual(new Set(panels).size, panels.length, `distinct panel ids for ${order}`);
+}
+
 // Forum post ids follow the stable item key, not the item's position, so inserting a post keeps copied links.
 const forumPostId = (html, item) => (new RegExp(`<li class="ovcv-post" id="([^"]+)" data-item="${item}"`).exec(html) || [])[1];
 const beforeInsert = t.renderContentThread({ id: 'stable/thread', items: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }] });

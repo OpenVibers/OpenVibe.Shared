@@ -521,15 +521,24 @@ const CONTENT_VIEW_LABELS = Object.freeze({ channel: 'Channel', forum: 'Forum', 
 function normalizeContentView(view) { return view === 'media' ? 'media-grid' : String(view == null ? '' : view); }
 // A page can render several content threads with omitted, identical or colliding ids/places. Radio groups and tab/panel
 // ids are document-wide, so never reuse a base within this process; forum post ids stay tied to the stable thread base.
+// A generated "a-2" must also never equal a later public base "a-2" (or another generated one), so every id handed
+// out is remembered and a candidate is only used when no earlier thread took it.
 const _radioBases = new Map();
+const _radioUsed = new Set();
 function uniqueRadioBase(base) {
     const key = String(base || '').slice(0, 64) || 'ovcv-thread';
-    const n = (_radioBases.get(key) || 0) + 1;
+    let n = _radioBases.get(key) || 0;
+    let out;
+    do {
+        n++;
+        const suffix = n === 1 ? '' : `-${n}`;
+        out = `${key.slice(0, Math.max(1, 64 - suffix.length))}${suffix}`;
+    } while (_radioUsed.has(out));
     if (!_radioBases.has(key) && _radioBases.size >= 1000) _radioBases.delete(_radioBases.keys().next().value);
     _radioBases.set(key, n);
-    if (n === 1) return key;
-    const suffix = `-${n}`;
-    return `${key.slice(0, Math.max(1, 64 - suffix.length))}${suffix}`;
+    if (_radioUsed.size >= 10000) _radioUsed.delete(_radioUsed.values().next().value);
+    _radioUsed.add(out);
+    return out;
 }
 function contentKeyPart(key, index) {
     const raw = String(key == null || key === '' ? `item-${index + 1}` : key);
