@@ -2,10 +2,11 @@
    Off by default twice over: a site turns it on with OpenVibeNavbar.init({ tv: true }), and then a browser opts in with
    ?tv=1 (remembered in that browser; ?tv=0 ends it). Only then does navbar.js load this file, so phones and desktops
    load and show nothing new.
-   The arrow keys move focus to the nearest control in that direction, Enter presses it (the browser's own), and a TV
-   remote's Back button closes the open dialog, sheet or menu (focus goes back to what opened it), else goes back a
-   page. A field keeps the arrows it uses (a text field's caret, a slider's own axis) and lets go of the rest, and Back
-   in a field lets go of it, so the remote is never stuck in one. The look (larger text, a clear focus ring) is
+   The arrow keys move focus to the nearest control in that direction, Enter presses it (the browser's own; TV mode's
+   for a checkbox, a radio or a custom role="button", never a disabled one), and a TV remote's Back button closes the
+   open dialog, sheet or menu (focus goes back to what opened it), else leaves full screen, else goes back a page. A
+   field keeps the arrows it uses (a text field's caret, a slider's own axis) and lets go of the rest, and Back in a
+   field lets go of it, so the remote is never stuck in one. The look (larger text, a clear focus ring) is
    ov-tv.css beside this file, every rule scoped to :root.ov-tv.
 
    OVTv.sync() → true|false  reads ?tv=1 / ?tv=0 / the stored choice and sets :root.ov-tv (also run on Back and on an
@@ -147,6 +148,7 @@
     const isBackKey = (e) => !!e && (e.key === 'GoBack' || BACK_CODES.includes(e.keyCode));
 
     const gap = (a1, a2, b1, b2) => Math.max(0, a1 - b2, b1 - a2);
+    const overlap = (a1, a2, b1, b2) => Math.max(0, Math.min(a2, b2) - Math.max(a1, b1));
 
     /**
      * The nearest candidate in direction `dir` from the rect `from` ({ left, top, right, bottom }), or null. A candidate
@@ -159,19 +161,25 @@
         let best = null, bestScore = Infinity;
         for (const c of cands) {
             const r = c.rect, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-            let beyond, along, side, cross;
+            let beyond, along, side, cross, shared, size;
             if (dir === 'right' || dir === 'left') {
                 beyond = dir === 'right' ? cx > fcx && r.right > from.right : cx < fcx && r.left < from.left;
                 along = dir === 'right' ? r.left - from.right : from.left - r.right;
                 side = gap(r.top, r.bottom, from.top, from.bottom);
                 cross = Math.abs(cy - fcy);
+                shared = overlap(r.left, r.right, from.left, from.right);
+                size = Math.min(r.right - r.left, from.right - from.left);
             } else {
                 beyond = dir === 'down' ? cy > fcy && r.bottom > from.bottom : cy < fcy && r.top < from.top;
                 along = dir === 'down' ? r.top - from.bottom : from.top - r.bottom;
                 side = gap(r.left, r.right, from.left, from.right);
                 cross = Math.abs(cx - fcx);
+                shared = overlap(r.top, r.bottom, from.top, from.bottom);
+                size = Math.min(r.bottom - r.top, from.bottom - from.top);
             }
-            if (!beyond) continue;
+            // Mostly level with `from` is beside it, not beyond: a tile its focus look lifts a pixel put its own row
+            // "below" it (Down went sideways for ever), and a resize grip as tall as the chat was "above" the chat box.
+            if (!beyond || shared * 2 > size) continue;
             const score = Math.max(0, along) + 2 * side + cross / 20;
             if (score < bestScore) { bestScore = score; best = c.item; }
         }
@@ -190,6 +198,11 @@
         const r = el.getBoundingClientRect();
         if (r.width < 1 || r.height < 1) return false;
         if (el.closest('[inert], [aria-hidden="true"]')) return false;
+        // A closed <details> still lays out its content (Chrome gives it a box) but nothing in it takes focus: a More
+        // menu took every Down and nothing moved. Its own summary stays.
+        const shut = el.closest('details:not([open])');
+        if (shut && !(String(el.tagName).toUpperCase() === 'SUMMARY' && el.parentElement === shut)) return false;
+        if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ visibilityProperty: true })) return false;
         return win.getComputedStyle(el).visibility !== 'hidden';
     }
 
@@ -204,11 +217,27 @@
     // (the browser makes those under it inert); the last in the page is only a guess, since a dialog opened later sits
     // on top wherever it is in the page. Guessing first put the remote in an inert dialog under the top one, where
     // every arrow went nowhere.
+    // The player in full screen holds the remote too: the page lies hidden behind it, and the arrows went to the chat
+    // and links there, out of sight. A layer counts over it when it is inside it or a modal in the top layer. A browser
+    // without :modal (an older TV's) has every open <dialog> taken as modal (modal()), so over the player too: taking
+    // that error as "behind" sent the arrows from a confirm dialog to the player under it, which the dialog makes inert.
     function scopeOf(doc, active) {
-        const open = [...doc.querySelectorAll('dialog[open], [aria-modal="true"]')].filter((d) => d.getBoundingClientRect().width > 0 && modal(d));
+        const fs = fullscreenOf(doc);
+        const isDialog = (d) => String(d.tagName || '').toUpperCase() === 'DIALOG';
+        const over = (d) => !fs || fs.contains(d) || (() => { try { return d.matches(':modal'); } catch { return isDialog(d); } })();
+        const open = [...doc.querySelectorAll('dialog[open], [aria-modal="true"]')].filter((d) => d.getBoundingClientRect().width > 0 && modal(d) && over(d));
         const holding = active ? open.filter((d) => d === active || (d.contains && d.contains(active))) : [];
         const from = holding.length ? holding : open;
-        return from.length ? from[from.length - 1] : doc;
+        return from.length ? from[from.length - 1] : fs || doc;
+    }
+
+    /** The element shown full screen (the player), or null. */
+    const fullscreenOf = (doc) => doc.fullscreenElement || doc.webkitFullscreenElement || null;
+
+    /** Leaves full screen (focus stays on the player's control); a refusal is the browser's to report. */
+    function exitFullscreen(doc) {
+        const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+        try { const p = exit && exit.call(doc); if (p && p.catch) p.catch(() => {}); } catch { /* already out */ }
     }
 
     // The element that has focus, inside any open shadow roots: a field in a web component is the shadow root's
@@ -232,13 +261,52 @@
         try { pops = [...doc.querySelectorAll('[popover]')].filter((p) => p.popover !== 'manual' && p.matches(':popover-open')); } catch { /* no popovers */ }
         if (pops.length) return pops[pops.length - 1];
         const scope = scopeOf(doc, active);
-        return scope !== doc ? scope : null;
+        return scope !== doc && scope !== fullscreenOf(doc) ? scope : null;
     }
 
     function layerOpen(layer) {
         try { if (layer.hasAttribute && layer.hasAttribute('popover')) return layer.matches(':popover-open'); } catch { /* */ }
         if (String(layer.tagName || '').toUpperCase() === 'DIALOG') return !!layer.open;
         return layer.getBoundingClientRect().width > 0 && !layer.hidden && layer.getAttribute('aria-modal') === 'true';
+    }
+
+    // Custom controls a remote's Enter presses with a click, as the browser does for a native button or link (it
+    // presses nothing for a <span role="button">, and a remote has no Space bar for a checkbox or a switch).
+    const ENTER_ROLES = /^(button|link|checkbox|switch|radio|menuitem|menuitemcheckbox|menuitemradio|tab|option)$/;
+    const NATIVE_PRESS = /^(A|AREA|BUTTON|SUMMARY|SELECT|TEXTAREA|INPUT)$/;
+
+    /** True when the control cannot be used now: :disabled (a disabled fieldset too), or aria-disabled on it or above. */
+    function isDisabled(el) {
+        if (el.matches && el.matches(':disabled')) return true;
+        if (el.disabled === true) return true;
+        return !!(el.closest && el.closest('[aria-disabled="true"]'));
+    }
+
+    /** The control Enter should click here, or null when the browser's own Enter (or nothing) is right. */
+    function enterTarget(el) {
+        if (!el || !el.tagName) return null;
+        const tag = el.tagName.toUpperCase();
+        if (tag === 'INPUT') {
+            const type = String(el.type || '').toLowerCase();
+            return (type === 'checkbox' || type === 'radio') && !isDisabled(el) ? el : null;
+        }
+        if (NATIVE_PRESS.test(tag) || el.isContentEditable) return null;
+        const role = (el.getAttribute && el.getAttribute('role')) || '';
+        return ENTER_ROLES.test(role) && !isDisabled(el) ? el : null;
+    }
+
+    // Controls and fields: an arrow on one of them leaves it. Anything else focusable (a player's box, a list) is a
+    // region, which an arrow goes into when it holds controls.
+    const CONTROL_TAGS = /^(A|AREA|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY|AUDIO|VIDEO)$/;
+    const isRegion = (el) => !!el && !CONTROL_TAGS.test(String(el.tagName || '').toUpperCase()) && !el.isContentEditable
+        && !ENTER_ROLES.test((el.getAttribute && el.getAttribute('role')) || '');
+
+    /** The side of `r` that an arrow going `dir` comes in by, as a line: from there pick() finds the first inside. */
+    function entry(r, dir) {
+        if (dir === 'down') return { left: r.left, right: r.right, top: r.top - 1, bottom: r.top - 1 };
+        if (dir === 'up') return { left: r.left, right: r.right, top: r.bottom + 1, bottom: r.bottom + 1 };
+        if (dir === 'right') return { left: r.left - 1, right: r.left - 1, top: r.top, bottom: r.bottom };
+        return { left: r.right + 1, right: r.right + 1, top: r.top, bottom: r.bottom };
     }
 
     // Where focus was before it went into each open layer, to put it back when Back closes that layer.
@@ -305,26 +373,37 @@
                 return;
             }
             refused = null;
+            // The player in full screen: Back leaves full screen and stays on the page. Going back a page left the
+            // player full screen over the next page, which hid it: a black screen the remote could not leave.
+            if (fullscreenOf(doc)) { e.preventDefault(); exitFullscreen(doc); return; }
             // Nothing behind: the TV's own Back (leave the browser, its menu) runs as usual.
             if (canGoBack(win)) { e.preventDefault(); win.history.back(); }
             return;
         }
         if (e.key === 'Enter') {
             if (released) { e.preventDefault(); released = null; return; }   // back into the field, nothing sent
-            // A remote has no Space bar: Enter ticks a checkbox or picks a radio.
-            const type = field && field.tagName && field.tagName.toUpperCase() === 'INPUT' ? String(field.type || '').toLowerCase() : '';
-            if ((type === 'checkbox' || type === 'radio') && !field.disabled) { e.preventDefault(); field.click(); }
+            // A remote has no Space bar: Enter ticks a checkbox, picks a radio and presses a custom role="button" (the
+            // browser presses none of them); a disabled one stays as it is, and so does its form.
+            const target = enterTarget(field);
+            if (target) { e.preventDefault(); target.click(); }
+            else if (field && isDisabled(field)) e.preventDefault();
             return;
         }
         const dir = DIRS[e.key];
         if (!dir) return;
         if (field && field !== released && keepsArrow(field, dir)) return;
-        const cands = [];
-        for (const el of scopeOf(doc, active).querySelectorAll(FOCUSABLE)) {
-            if (el === active || (active && el.contains(active)) || !navigable(el, win)) continue;
-            cands.push({ rect: el.getBoundingClientRect(), item: el });
+        const scope = scopeOf(doc, active);
+        // Focus outside the scope (left behind a dialog or the full-screen player) starts afresh inside it.
+        const here = active && active !== scope && (scope === doc || (scope.contains && scope.contains(active))) ? active : null;
+        const cands = [], inner = [];
+        for (const el of scope.querySelectorAll(FOCUSABLE)) {
+            if (el === here || (here && el.contains(here)) || !navigable(el, win)) continue;
+            (here && here.contains && here.contains(el) ? inner : cands).push({ rect: el.getBoundingClientRect(), item: el });
         }
-        const next = active ? pick(active.getBoundingClientRect(), cands, dir) : pick(START, cands, 'down');
+        // A focused region goes into its own controls first: a player's box held its play, sound and full-screen
+        // buttons, which no arrow reached from it (none lies beyond the box that holds them).
+        const into = here && inner.length && isRegion(here) ? pick(entry(here.getBoundingClientRect(), dir), inner, dir) : null;
+        const next = into || (here ? pick(here.getBoundingClientRect(), cands.concat(inner), dir) : pick(START, cands, 'down'));
         if (!next) return;   // nothing that way: the arrow scrolls the page (or moves the caret) as usual
         e.preventDefault();
         released = null;
@@ -393,5 +472,5 @@
         if (win.navigation && typeof win.navigation.addEventListener === 'function') win.navigation.addEventListener('navigatesuccess', again);
     }
 
-    return { pick, keepsArrow, isEditor, navigable, isBackKey, onKey, onReleasedKey, track, install, sync, boot };
+    return { pick, keepsArrow, isEditor, navigable, isBackKey, enterTarget, onKey, onReleasedKey, track, install, sync, boot };
 });
