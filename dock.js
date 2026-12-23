@@ -434,6 +434,16 @@
     }
     // §Z.3: a person's subject (usr_…), the only key a name effect hangs on. Never invented: what the data carries is what is used.
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+    // Carry the profile visibility flags into sheet identities made from a message or card; unknown stays unknown.
+    const profileFlags = (data) => {
+        const out = {};
+        if (!data || typeof data !== 'object') return out;
+        for (const key of ['profile_public', 'public_profile', 'profile_private', 'private', 'is_private']) {
+            if (data[key] !== undefined) out[key] = data[key];
+            else if (data.profile && typeof data.profile === 'object' && data.profile[key] !== undefined) out[key] = data.profile[key];
+        }
+        return out;
+    };
     const subjectOf = (data) => {
         if (!data || typeof data !== 'object') return null;
         for (const key of ['subject', 'subject_id', 'user_subject', 'author_subject', 'owner_subject', 'sender_subject', 'sender_subject_id']) {
@@ -442,6 +452,19 @@
             if (v && typeof v === 'object' && typeof v.id === 'string' && SUBJECT_RE.test(v.id)) return v.id;
         }
         return null;
+    };
+    // Network's /u/<subject> profile route is public-profile only; private profiles keep the minimal /@handle page.
+    const profileIsPublic = (data) => {
+        if (!data || typeof data !== 'object') return false;
+        const v = data.profile_public !== undefined ? data.profile_public
+            : data.public_profile !== undefined ? data.public_profile
+            : data.profile && typeof data.profile === 'object' ? data.profile.profile_public : undefined;
+        if (v !== undefined && v !== null && v !== '') return v === true || v === 1 || v === '1' || v === 't' || String(v).toLowerCase() === 'true';
+        if (typeof data.profile_private === 'boolean') return !data.profile_private;
+        if (typeof data.private === 'boolean') return !data.private;
+        if (typeof data.is_private === 'boolean') return !data.is_private;
+        if (data.profile && typeof data.profile === 'object' && typeof data.profile.private === 'boolean') return !data.profile.private;
+        return true;
     };
     // The attribute a name wears, when the data carries a subject. Never invented.
     /** A person's name for a list row: one line, so a hat or a badge (items.js puts them before the name) sits beside it. */
@@ -855,11 +878,12 @@
             if (!/^[A-Za-z0-9_.-]{1,40}$/.test(u)) return;
             const name = String(ovAccountLabel(who)).slice(0, 40);
             const sub = subjectOf(who);
-            const profile = sub ? 'https://openvibe.network/u/' + sub : `https://openvibe.network/@${encodeURIComponent(u.toLowerCase())}`;
+            const publicSub = sub && profileIsPublic(who) ? sub : null;
+            const profile = publicSub ? 'https://openvibe.network/u/' + publicSub : `https://openvibe.network/@${encodeURIComponent(u.toLowerCase())}`;
             if (!P) { window.open(profile, '_blank', 'noopener'); return; }
             const self = isMe(who);
             const rows = [
-                { id: 'profile', name: self ? 'Your profile' : 'Profile', line: `openvibe.network/@${u}`, svg: svg(G.people) },
+                { id: 'profile', name: self ? 'Your profile' : 'Profile', line: publicSub ? `openvibe.network/u/${publicSub}` : `openvibe.network/@${u}`, svg: svg(G.people) },
                 ...(!self && me() && sub ? [{ id: 'message', name: 'Message', line: `A conversation with ${name}`, svg: svg(G.chat) }] : []),
                 ...(!self ? [{ id: 'mention', name: 'Mention', line: `Put @${u} in your message`, svg: svg(G.pencil) }] : []),
                 who.live && who.url ? { id: 'watch', name: 'Watch', line: `${name} is live now`, svg: svg(G.vibe) } : { id: 'channel', name: 'Channel', line: `openvibe.live/${u}`, svg: svg(G.globe) },
@@ -897,14 +921,14 @@
             node.setAttribute('aria-label', `${ovAccountLabel(who)}: profile, message, mention`);
             return node;
         };
-        const liveWhoOf = (card) => ({ username: card.username, subject: card.subject, name: card.name, display_name: card.name, live: true, url: card.url });
+        const liveWhoOf = (card) => ({ username: card.username, subject: card.subject, name: card.name, display_name: card.name, live: true, url: card.url, ...profileFlags(card) });
         function rowOf(m) {
             // An event (someone went live, a Rundown episode, a run of deploys, a widget) is a card, as on Live (4.284.0,
             // ov-chat-cards.js; the owner: Global "is missing all the styles that exist when you're out").
             const C = root.OVChatCards; const card = C && C.of(m);
             if (card) return C.render(card);
             const li = h('li', 'ovdk-gl-row');
-            const who = { username: m.username, display_name: ovAccountLabel(m), avatar_url: m.avatar_url, subject: subjectOf(m) };
+            const who = { username: m.username, display_name: ovAccountLabel(m), avatar_url: m.avatar_url, subject: subjectOf(m), ...profileFlags(m) };
             const head = h('span', 'ovdk-gl-h'); head.append(asPerson(setSubject(h('b', '', String(ovAccountLabel(m) || 'Someone').slice(0, 40)), who), who), h('time', '', when(m.timestamp)));
             const body = h('span', 'ovdk-gl-b'), line = h('span', 'ovdk-gl-t');
             const raw = String(m.message).replace(/\s+/g, ' ');
