@@ -49,4 +49,18 @@ assert.ok(!offerCard({ title: 'X', price: 1, currency: '"><script>' }).includes(
     assert.ok(offerCard({ title: 'X', terms: words, terms_url: '//evil.example/t' }).includes(words), 'an off-site protocol-relative terms link is no page');
     assert.ok(!offerCard({ title: 'X', terms: '   ' }).includes('ov-offer-terms'), 'blank terms: no line');
 }
+// Review of #1079: an off-site terms page is a posted link, a cut never splits a character, an unparseable source is no link.
+{
+    const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(' ');
+    const off = offerCard({ title: 'X', terms: words, terms_url: 'https://terms.example/t' });
+    assert.ok(off.includes('<a href="https://terms.example/t" rel="nofollow ugc noopener">Full terms</a>'), 'an off-site Full terms link carries nofollow ugc, like the source');
+    assert.ok(offerCard({ title: 'X', terms: words, terms_url: '/c/42' }).includes('<a href="/c/42">Full terms</a>'), 'a page on this site stays a plain link');
+    const emoji = offerCard({ title: 'X', terms: 'a'.repeat(TERMS_MAX - 1) + '\u{1F600}' + 'b'.repeat(50), terms_url: '/c/1' });
+    assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(emoji) && emoji.includes('a'.repeat(TERMS_MAX - 1) + '…'), 'the cut never leaves half of an emoji');
+    for (const bad of ['https://[x', 'http://', 'https:// ']) {
+        const c = offerCard({ title: 'X', source: bad });
+        assert.ok(c.includes('Source: no link recorded') && !/ov-offer-source"[^]*href=/.test(c), `an address that does not parse is no link: ${bad}`);
+    }
+    assert.ok(offerCard({ title: 'X', terms: words, terms_url: 'https://[x' }).includes(words), 'an unparseable terms page is no page: the terms are shown whole');
+}
 console.log('offer card: all checks passed');

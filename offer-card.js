@@ -35,10 +35,12 @@ function checkedText(iso, now = Date.now()) {
 /** Past this many characters the terms show their start and "Full terms", when `terms_url` is a page for the rest. */
 const TERMS_MAX = 200;
 
-/** An absolute http(s) address, or a path on this site ("/c/12"); anything else is no link. */
+/** An absolute http(s) address a browser can open (it parses and names a host), or a path on this site ("/c/12"); anything else is no link. */
 function safeHref(v, { local = false } = {}) {
     const s = typeof v === 'string' ? v.trim() : '';
-    if (/^https?:\/\/[^\s]+$/i.test(s)) return s;
+    if (/^https?:\/\/[^\s]+$/i.test(s)) {
+        try { return new URL(s).hostname ? s : ''; } catch { return ''; }
+    }
     if (local && /^\/(?![/\\])[^\s]*$/.test(s)) return s;
     return '';
 }
@@ -48,8 +50,11 @@ function termsLine(offer) {
     if (!text) return '';
     const more = safeHref(offer.terms_url, { local: true });
     if (text.length <= TERMS_MAX || !more) return `<p class="ov-offer-terms">Terms as posted: ${esc(text)}</p>`;
-    const cut = text.slice(0, TERMS_MAX).replace(/\s+\S*$/, '');
-    return `<p class="ov-offer-terms">Terms as posted: ${esc(cut)}… <a href="${esc(more)}">Full terms</a></p>`;
+    // Never cut a character in two: a lone half of an emoji would show as a replacement mark.
+    const cut = text.slice(0, TERMS_MAX).replace(/[\uD800-\uDBFF]$/, '').replace(/\s+\S*$/, '');
+    // An off-site terms page is a link the source posted: like the source's own link, it is not endorsed.
+    const rel = more.startsWith('/') ? '' : ' rel="nofollow ugc noopener"';
+    return `<p class="ov-offer-terms">Terms as posted: ${esc(cut)}… <a href="${esc(more)}"${rel}>Full terms</a></p>`;
 }
 
 function sourceLine(offer) {
