@@ -8,7 +8,9 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const NAVBAR_PATH = path.join(ROOT, 'navbar.js');
 const tv = require('../ov-tv.js');
+const Module = require('module');
 const { hashAsset } = require('../assets');
+const { revs, line } = require('../scripts/sibling-revs');
 
 // ── The navbar's gate: nothing loads unless the site and the browser both said yes ───────────────────────────────
 function stubElement(tag) {
@@ -23,7 +25,7 @@ function stubElement(tag) {
     return el;
 }
 
-function loadNavbar({ search = '', store = {} } = {}) {
+function loadNavbar({ search = '', store = {}, src = null } = {}) {
     global.location = { hostname: 'openvibe.cam', href: 'https://openvibe.cam/' + search, pathname: '/', search, protocol: 'https:', origin: 'https://openvibe.cam' };
     global.window = { location: global.location, isSecureContext: true, addEventListener() {} };
     try { Object.defineProperty(global, 'navigator', { value: { userAgent: 'Mozilla/5.0 (Web0S; Linux/SmartTV)' }, configurable: true }); } catch { /* */ }
@@ -41,7 +43,18 @@ function loadNavbar({ search = '', store = {} } = {}) {
     global.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
     delete global.OVTv;
     delete require.cache[require.resolve(NAVBAR_PATH)];
-    return { navbar: require(NAVBAR_PATH), head, store };
+    if (src == null) return { navbar: require(NAVBAR_PATH), head, store };
+    const m = new Module(NAVBAR_PATH, module);
+    m.filename = NAVBAR_PATH; m.paths = Module._nodeModulePaths(ROOT);
+    m._compile(src, NAVBAR_PATH);
+    return { navbar: m.exports, head, store };
+}
+// navbar.js as a release writes it: node scripts/sibling-revs.js puts line(revs()) in place of the SIBLING_REV line.
+function releasedNavbar() {
+    const src = fs.readFileSync(NAVBAR_PATH, 'utf8');
+    const out = src.replace(/^ {4}const SIBLING_REV = \{[^\n]*\};$/m, line(revs()));
+    assert.ok(out.includes(line(revs())), 'navbar.js has the SIBLING_REV line a release rewrites');
+    return out;
 }
 const tvScript = (head) => head.children.find((c) => c.tag === 'script' && c.id === 'ov-tv-loader');
 const LINKS = [{ label: 'Cameras', href: '/' }];
@@ -56,14 +69,23 @@ const LINKS = [{ label: 'Cameras', href: '/' }];
     navbar.init({ service: 'cam', tv: true, links: LINKS });
     assert.strictEqual(tvScript(head), undefined, 'no TV mode without ?tv=1');
 }
-{   // ?tv=1 on a site that allows it: ov-tv.js loads beside the navbar, by its content hash.
+{   // ?tv=1 on a site that allows it: ov-tv.js loads beside the navbar, through siblingV (the path that adds a hash).
+    // The hash is the release's to write (#1056): a pull request leaves navbar.js's SIBLING_REV line alone, and a merge
+    // of main takes main's line, so between two releases the line may not name ov-tv.js yet. Only a tag is served, and
+    // the release writes the line from scripts/sibling-revs.js FILES: there ov-tv.js must load at its own content hash,
+    // or a TV keeps an edge-cached copy after the release.
     const { navbar, head } = loadNavbar({ search: '?tv=1' });
     navbar.init({ service: 'surf', tv: true, links: LINKS });
     const sc = tvScript(head);
     assert.ok(sc, 'ov-tv.js loads');
-    const rev = hashAsset(fs.readFileSync(path.join(ROOT, 'ov-tv.js')));
-    assert.ok(sc.src.endsWith('/ov-tv.js?v=' + rev), 'beside the navbar, at its current hash: ' + sc.src);
+    assert.ok(/^[^?]*\/ov-tv\.js(\?v=[0-9a-f]{12})?$/.test(sc.src), 'beside the navbar, with a hash or none until the release: ' + sc.src);
     assert.strictEqual(sc.async, true);
+    const rev = hashAsset(fs.readFileSync(path.join(ROOT, 'ov-tv.js')));
+    const rel = loadNavbar({ search: '?tv=1', src: releasedNavbar() });
+    rel.navbar.init({ service: 'surf', tv: true, links: LINKS });
+    const relSc = tvScript(rel.head);
+    assert.ok(relSc, 'ov-tv.js loads from the released navbar.js');
+    assert.ok(relSc.src.endsWith('/ov-tv.js?v=' + rev), 'the release loads it at its current content hash: ' + relSc.src);
 }
 {   // Remembered: the next page without ?tv loads it too; ?tv=0 forgets it and loads nothing.
     const { navbar, head } = loadNavbar({ store: { ov_tv: '1' } });
