@@ -129,27 +129,27 @@ html[data-ov-motion=off] .ovf-who-dot::after{animation:none;opacity:0}
 .ovf-who[open] .ovf-split-l{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;margin-top:6px}
 .ovf-who[open] .ovf-split-l a,.ovf-who[open] .ovf-split-l li>span{min-height:26px;padding:1px 6px;font-size:12.5px}
 .ovf-who[open] .ovf-split-l small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:8px;margin:6px 0 0;padding:0;overflow:visible}
+.ovf-now>.ovf-who[open]~.ovf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:8px;margin:6px 0 0;padding:0;overflow:visible}
 /* 4.390.0 (the owner, 12-10: the tiles "look fucked up … not using full space"): open, the row is filled edge to edge
    (auto-fit: no empty columns kept) and each tile is a small card: its mark on the left, the number large, what it
    counts and its detail on their own lines, never a word broken across three. */
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-flow:row;align-items:center;align-content:center;column-gap:10px;row-gap:1px;min-width:0;min-height:64px;padding:10px 14px;border-radius:14px;white-space:nowrap}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-ic),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-dot){grid-column:1;grid-row:1/span 3;align-self:center}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(b),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(span),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(small){grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(span),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(small){white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>b{font-size:1.3rem;line-height:1.1}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>span{line-height:1.25;color:var(--text-primary,#f1f4fb);font-weight:600}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>small{line-height:1.25}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>.ovf-pulse-watch{display:inline-flex}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile .ovf-ic{font-size:22px}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile.is-channel{grid-template-columns:minmax(0,1fr)}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile.is-channel>span{grid-column:1}
-@media (max-width:480px){.ovf-now:has(>.ovf-who[open])>.ovf-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile:last-child:nth-child(odd){grid-column:1/-1}.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{min-height:58px;padding:8px 12px}}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile{display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-flow:row;align-items:center;align-content:center;column-gap:10px;row-gap:1px;min-width:0;min-height:64px;padding:10px 14px;border-radius:14px;white-space:nowrap}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(.ovf-ic),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(.ovf-dot){grid-column:1;grid-row:1/span 3;align-self:center}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(b),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(span),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(small){grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(span),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(small){white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>b{font-size:1.3rem;line-height:1.1}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>span{line-height:1.25;color:var(--text-primary,#f1f4fb);font-weight:600}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>small{line-height:1.25}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>.ovf-pulse-watch{display:inline-flex}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile .ovf-ic{font-size:22px}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile.is-channel{grid-template-columns:minmax(0,1fr)}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile.is-channel>span{grid-column:1}
+@media (max-width:480px){.ovf-now>.ovf-who[open]~.ovf-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile:last-child:nth-child(odd){grid-column:1/-1}.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile{min-height:58px;padding:8px 12px}}
 @media (min-width:900px){.ovf-who[open] .ovf-split-l{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .ovf-tiles{display:flex;gap:6px;margin:0 -14px;padding:0 14px 2px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
 .ovf-tiles::-webkit-scrollbar{display:none}
 .ovf-tiles.ovf-more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles.ovf-more{-webkit-mask-image:none;mask-image:none}
+.ovf-now>.ovf-who[open]~.ovf-tiles.ovf-more{-webkit-mask-image:none;mask-image:none}
 .ovf-tile{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;box-sizing:border-box;padding:0 12px 0 10px;border-radius:999px;white-space:nowrap;font-weight:500!important;color:var(--text-secondary,#b6bdd2);background:color-mix(in srgb,var(--text-primary,#f1f4fb) 5%,transparent);transition:background-color .15s,transform .12s}
 a.ovf-tile:hover{color:var(--text-primary,#f1f4fb);background:color-mix(in srgb,var(--accent,#3b82f6) 15%,transparent)}
 a.ovf-tile:active{transform:scale(.96)}
@@ -203,12 +203,12 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
 @keyframes ovf-rise{from{opacity:0;transform:translateY(calc(8px * var(--ov-move,1)))}}
 .ovf-who[open] .ovf-split-s{transform-origin:left center;animation:ovf-grow .7s cubic-bezier(.2,.9,.3,1) both}
 @keyframes ovf-grow{from{transform:scaleX(0);opacity:.4}}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles{animation:ovf-rise .44s .18s cubic-bezier(.2,.9,.3,1) both;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{min-height:52px;padding:8px 10px;column-gap:8px;transition:transform .2s ease,background-color .2s ease}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile:hover{transform:translateY(calc(-2px * var(--ov-move,1)))}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>b{font-size:1.12rem;font-variant-numeric:tabular-nums}
-.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>span{font-size:12px}
-@media (max-width:440px){.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile{grid-template-columns:minmax(0,1fr)}.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-ic),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(.ovf-dot),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(b),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(span),.ovf-now:has(>.ovf-who[open])>.ovf-tiles>.ovf-tile>:is(small){grid-column:1;grid-row:auto}}
+.ovf-now>.ovf-who[open]~.ovf-tiles{animation:ovf-rise .44s .18s cubic-bezier(.2,.9,.3,1) both;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:6px}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile{min-height:52px;padding:8px 10px;column-gap:8px;transition:transform .2s ease,background-color .2s ease}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile:hover{transform:translateY(calc(-2px * var(--ov-move,1)))}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>b{font-size:1.12rem;font-variant-numeric:tabular-nums}
+.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>span{font-size:12px}
+@media (max-width:440px){.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile{grid-template-columns:minmax(0,1fr)}.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(.ovf-ic),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(.ovf-dot),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(b),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(span),.ovf-now>.ovf-who[open]~.ovf-tiles>.ovf-tile>:is(small){grid-column:1;grid-row:auto}}
 .ovf-who-each{margin:8px 0 0}
 .ovf-who-each>summary{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;cursor:pointer;list-style:none;font-size:13px;color:var(--text-secondary,#b4bfcf);background:color-mix(in srgb,var(--text-primary,#fff) 6%,transparent);transition:background-color .2s ease}
 .ovf-who-each>summary::-webkit-details-marker{display:none}
@@ -216,6 +216,6 @@ html[data-ov-motion=off] :where(.ovf) :where(a):active, html[data-ov-motion=off]
 .ovf-who-each>summary small{color:var(--text-muted,#8793a3)}
 .ovf-who-each[open]>summary{background:color-mix(in srgb,var(--accent,#3b82f6) 18%,transparent)}
 .ovf-who-each[open] .ovf-who-guests{animation:ovf-rise .36s cubic-bezier(.2,.9,.3,1) both}
-html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-split),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-split-l),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-list),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-more),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-each),html[data-ov-motion=reduced] .ovf-now:has(>.ovf-who[open])>.ovf-tiles{animation-duration:.24s}
+html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-split),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-split-l),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-list),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-more),html[data-ov-motion=reduced] .ovf-who[open] :is(.ovf-who-each),html[data-ov-motion=reduced] .ovf-now>.ovf-who[open]~.ovf-tiles{animation-duration:.24s}
 html[data-ov-motion=off] .ovf-who::details-content{transition:none}
-html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-split),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-split-l),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-list),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-more),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-each),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-split-s),html[data-ov-motion=off] .ovf-now:has(>.ovf-who[open])>.ovf-tiles,html[data-ov-motion=off] .ovf-who-each[open] .ovf-who-guests{animation:none}
+html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-split),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-split-l),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-list),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-more),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-each),html[data-ov-motion=off] .ovf-who[open] :is(.ovf-split-s),html[data-ov-motion=off] .ovf-now>.ovf-who[open]~.ovf-tiles,html[data-ov-motion=off] .ovf-who-each[open] .ovf-who-guests{animation:none}
