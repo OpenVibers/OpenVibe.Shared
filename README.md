@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.491.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.497.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -633,6 +633,17 @@ can't load, those icons fall back to `<i class="fa-solid …">`. Two options cha
 
 - `OpenVibeNavbar.init({ iconsUrl })` points navbar.js at another URL.
 - Loading `nav-icons.js` *before* navbar.js puts every glyph in the first frame.
+
+**TV mode (plan 178, off by default).** With `OpenVibeNavbar.init({ tv: true })` a site lets a TV or kiosk browser
+opt in with `?tv=1`. The browser remembers it, and `?tv=0` ends it, also on an in-app move or Back. Only then does
+navbar.js load `ov-tv.js` (window `OVTv`) and its `ov-tv.css` from beside itself, so phones and desktops load nothing
+new.
+- **Remote:** the arrow keys move focus to the nearest control that way, and Enter presses it (it also ticks a
+  checkbox). The remote's Back button (`GoBack`, webOS 461, Tizen 10009) closes an open dialog, sheet or menu as Escape
+  would, else goes back a page.
+- **Fields:** a field keeps only the arrows it uses, and Back first lets go of it. An open dialog keeps focus inside.
+- **Look:** text 25 % larger (50 % at 1600 px and wider) on top of the person's text size, and a thick focus ring in
+  the theme's accent. Every rule is scoped to `:root.ov-tv`.
 
 **The notification bell in realtime (1.22.0, off by default).** `OpenVibeNavbar.init({ notificationsRealtime: true })`, or `OpenVibeNotifications.init({ realtime: true })` where a site mounts the bell itself, makes the bell hear the person's new notifications as they happen. It uses Network's `network.notification.created` over OpenVibe.Events' realtime stream (ADR-005 amendment 2).
 - **Loading.** notification-ui.js then loads `notification-live.js` from its own directory, so serve it beside notification-ui.js (it is in `files.js`).
@@ -1271,7 +1282,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - `jsonwebtoken` (the only runtime dependency, for `auth-client`)
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.487.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.490.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1323,8 +1334,8 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.487.0
-- openvibe-sdk: v0.237.0
+- openvibe-contracts: v0.490.0
+- openvibe-sdk: v0.239.0
 <!-- versions:end -->
 
 ### Optional test-result reuse
