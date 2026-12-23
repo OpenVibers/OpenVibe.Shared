@@ -42,6 +42,8 @@
  *   });
  *   tl.setTimeline(next); tl.setPosition(ms); tl.seek(ms); tl.destroy();
  *   const detach = tl.bindVideo(video, { startMs });   // a <video> adapter: currentTime <-> wall clock
+ *   tl.bindVideo(video, { startMs, onLanded(r) {} });  // optional (off by default): each seek's first shown frame,
+ *                                                       // measured on the wall clock (measureLanding); tl.landing()
  *
  * The bar draws the available ranges; gaps (restarts) are hatched and cannot be landed in — a seek into a
  * gap pins to the nearest available edge (a forward seek lands on the next part); the not-yet-available
@@ -209,6 +211,71 @@
     function gapAt(seg, at) {
         if (!seg || !Number.isFinite(+at)) return null;
         return (seg.gaps || []).find((g) => +at >= g.from && +at < g.to) || null;
+    }
+
+    /**
+     * Where a seek really landed (MEDIA-04): a seek bar that moved proves nothing until the media shows a frame. Armed
+     * before the host sets currentTime, it waits for the first frame the video presents once the seek is done
+     * (requestVideoFrameCallback's mediaTime; currentTime at 'seeked' when there is no such frame, e.g. a hidden tab)
+     * and reports it once, on the wall clock (base + media seconds):
+     *   { target, landed, errorMs, within, status, how: 'frame' | 'seeked' | null, tookMs, gap }
+     * status: 'ok' inside toleranceMs of the target; 'off' outside it; 'gap' the frame is in no available range (an
+     * unmatched interval; an explicit empty `seg.ranges` has none, so every frame is in one; only a `seg` that gives no
+     * ranges array at all means "geometry unknown" and is never judged); 'none' the seek never finished within
+     * timeoutMs. Returns cancel(): a cancelled (superseded) measurement reports nothing.
+     * Seek-specific: armed before the host sets currentTime, it ignores every frame (and 'seeked') until it has seen
+     * this seek start (video.seeking, or the 'seeking' event), so a frame the video was playing at the old position is
+     * never taken for the landing and the real one is not dropped.
+     */
+    function measureLanding(video, { target, base = 0, seg = null, toleranceMs = 500, timeoutMs = 8000, now, onResult } = {}) {
+        if (!video || typeof video.addEventListener !== 'function' || !Number.isFinite(+target)) return () => {};
+        const clockNow = typeof now === 'function' ? now
+            : () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+        const t0 = clockNow();
+        const tolerance = Number.isFinite(+toleranceMs) && +toleranceMs >= 0 ? +toleranceMs : 500;
+        const canFrame = typeof video.requestVideoFrameCallback === 'function';
+        let done = false, frameId = null, seekedAt = null, timer = null, started = false;
+        function cleanup() {
+            done = true;
+            clearTimeout(timer);
+            video.removeEventListener('seeking', onSeeking);
+            video.removeEventListener('seeked', onSeeked);
+            if (frameId != null && typeof video.cancelVideoFrameCallback === 'function') {
+                try { video.cancelVideoFrameCallback(frameId); } catch { /* already fired */ }
+            }
+            frameId = null;
+        }
+        function report(mediaSec, how) {
+            if (done) return;
+            cleanup();
+            const landed = Number.isFinite(mediaSec) ? base + mediaSec * 1000 : null;
+            const errorMs = landed == null ? null : Math.round(landed - +target);
+            const within = errorMs != null && Math.abs(errorMs) <= tolerance;
+            const inRange = landed != null && (!seg || !Array.isArray(seg.ranges) || seekable(seg, landed));
+            const status = landed == null ? 'none' : !inRange ? 'gap' : within ? 'ok' : 'off';
+            const result = { target: +target, landed, errorMs, within, status, how: landed == null ? null : how, tookMs: Math.round(clockNow() - t0), gap: landed == null ? null : gapAt(seg, landed) };
+            if (typeof onResult === 'function') { try { onResult(result); } catch { /* a host hook must not break playback */ } }
+        }
+        function onFrame(_t, meta) {
+            frameId = null;
+            if (done) return;
+            // A frame presented before this seek started, or while it still runs, belongs to the old position: wait.
+            if (video.seeking) started = true;
+            if (!started || video.seeking) { frameId = video.requestVideoFrameCallback(onFrame); return; }
+            report(meta && Number.isFinite(meta.mediaTime) ? meta.mediaTime : Number(video.currentTime), 'frame');
+        }
+        function onSeeking() { started = true; }
+        function onSeeked() {
+            // A 'seeked' from a seek this measurement never saw start, or with a newer seek running, is not ours.
+            if (!started || video.seeking) return;
+            seekedAt = Number(video.currentTime);
+            if (!canFrame) report(seekedAt, 'seeked');
+        }
+        timer = setTimeout(() => report(seekedAt == null ? NaN : seekedAt, 'seeked'), Math.max(0, +timeoutMs || 0));
+        video.addEventListener('seeking', onSeeking);
+        video.addEventListener('seeked', onSeeked);
+        if (canFrame) { try { frameId = video.requestVideoFrameCallback(onFrame); } catch { frameId = null; } }
+        return () => { if (!done) cleanup(); };
     }
 
     /**
@@ -527,8 +594,9 @@
                 if (force || now - saveAt >= 5000) { saveAt = now; localStorage.setItem(`ovt-pos:${broadcastId}`, String(Math.round(position))); }
             } catch { /* private mode: resume is a courtesy, never a fault */ }
         }
-        let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false;
+        let scrubbing = false, scrubAt = null, snappedTo = null, catchUp = false, destroyed = false, landing = null;
         const seekHooks = [];
+        const landingCancels = new Set();   // pending seek measurements: destroy() cancels them all
 
         const root = el('div', 'ovtl' + (opts.compact === false ? '' : ' is-compact'));
         const wrap = el('div', 'ovtl-trackwrap');
@@ -929,8 +997,11 @@
             },
             /** The live interruption currently shown ({ at, reason }), or null while the stream is up. */
             liveGapState() { return (opts.gapCard === false || opts.mode === 'vod') ? null : (liveOverride !== undefined ? liveOverride : liveGap(seg)); },
-            bindVideo(video, { startMs } = {}) {
+            /** The last measured seek landing (see measureLanding), or null before one; bindVideo's onLanded arms it. */
+            landing: () => landing,
+            bindVideo(video, { startMs, onLanded = opts.onLanded, landingToleranceMs = opts.landingToleranceMs } = {}) {
                 const base = Number.isFinite(+startMs) ? +startMs : seg.start;
+                let cancelLanding = null;
                 const api = this;
                 const onTime = () => {
                     if (scrubbing) return;
@@ -945,12 +1016,30 @@
                     }
                 };
                 const onPause = () => savePosition(true);
-                const hook = (at) => { try { video.currentTime = Math.max(0, (at - base) / 1000); } catch { /* metadata not ready */ } };
+                const hook = (at) => {
+                    // Off unless the host asks: a newer seek supersedes the one still being measured.
+                    if (typeof onLanded === 'function' && !destroyed) {
+                        if (cancelLanding) cancelLanding();
+                        const cancel = measureLanding(video, {
+                            target: at, base, seg, toleranceMs: landingToleranceMs,
+                            onResult: (r) => {
+                                landingCancels.delete(cancel);
+                                if (cancelLanding === cancel) cancelLanding = null;
+                                if (destroyed) return;
+                                landing = r; root.dataset.landing = r.status; onLanded(r);
+                            },
+                        });
+                        cancelLanding = cancel;
+                        landingCancels.add(cancel);
+                    }
+                    try { video.currentTime = Math.max(0, (at - base) / 1000); } catch { /* metadata not ready */ }
+                };
                 seekHooks.push(hook);
                 boundVideo = video;
                 video.addEventListener('timeupdate', onTime);
                 video.addEventListener('pause', onPause);
                 return () => {
+                    if (cancelLanding) { cancelLanding(); landingCancels.delete(cancelLanding); cancelLanding = null; }
                     if (boundVideo === video) boundVideo = null;
                     video.removeEventListener('timeupdate', onTime);
                     video.removeEventListener('pause', onPause);
@@ -960,6 +1049,8 @@
             },
             destroy() {
                 destroyed = true;
+                for (const cancel of [...landingCancels]) cancel();
+                landingCancels.clear();
                 if (raf) cancelAnimationFrame(raf);
                 if (gapTimer) clearInterval(gapTimer);
                 savePosition(true);
@@ -1163,7 +1254,7 @@
     }
 
     const api = {
-        create, syncGroup, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, normMarkers, markerBadge, cardFor, snapTo, stepMarker, stepPlayable, thumbCell, frameFor, frameUrlFor, shareUrlFor,
+        create, syncGroup, segments, normRanges, seekable, pinSeekable, gapAt, liveGap, measureLanding, normMarkers, markerBadge, cardFor, snapTo, stepMarker, stepPlayable, thumbCell, frameFor, frameUrlFor, shareUrlFor,
         clock, behindLabel, elapsed, fixture,
     };
     root.OpenVibeTimeline = api;

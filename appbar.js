@@ -22,7 +22,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'appbar.css': 'eac3a98a45b1' };
+    const CSS_REV = { 'appbar.css': 'dfbccde30a4c' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -131,6 +131,7 @@
     function placePillNow(bar, instant) {
         const pill = bar && bar.querySelector('.ovnav-ab-pill');
         const ic = bar && bar.querySelector('.ovnav-ab.is-here .ovnav-ab-ic');
+        if (bar) bar.classList.toggle('ab-none', !ic);   // no tab is this page: no pill (a class, not :has(): has-rules-cost)
         if (!pill || !ic) return;
         if (instant) bar.classList.add('ab-still');
         // From where the icon and the bar are now (not offsetTop: a positioned tab or a late icon made that stale, and
@@ -166,7 +167,7 @@
         styles();
         const { navIcon, escapeAttr, escapeHtml } = ctx;
         const bar = document.createElement('nav');
-        bar.className = 'ovnav-appbar';
+        bar.className = 'ovnav-appbar' + (s.items.some((l) => l.active) ? '' : ' ab-none');
         bar.setAttribute('aria-label', 'App');
         bar.setAttribute('data-ab-key', keyOf(s));
         bar.innerHTML = '<span class="ovnav-ab-pill" aria-hidden="true"></span>' + s.items.map((l) => `<a href="${escapeAttr(l.href)}" class="ovnav-ab${l.active ? ' is-here' : ''}"${l.active ? ' aria-current="page"' : ''}${l.id ? ` data-link-id="${escapeAttr(l.id)}"` : ''}${l.page ? ` data-page="${escapeAttr(l.page)}"` : ''}${l.short ? ` aria-label="${escapeAttr(l.label)}"` : ''}><span class="ovnav-ab-ic">${navIcon(l.icon || 'fa-circle')}${l.dot ? '<span class="ovnav-ab-dot" aria-label="new"></span>' : ''}</span><span class="ovnav-ab-l">${escapeHtml(l.short || l.label)}</span></a>`).join('')
