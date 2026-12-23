@@ -25,6 +25,8 @@ const page = `<!doctype html><html><head><meta name="viewport" content="width=de
     #host{width:100%;height:600px;overflow:hidden}main{height:60px}
     </style><script src="/dock.js"></script></head><body><main>Local Dock report test</main><div id="host"></div>
     <script>window.__tok='local-token';window.__went=[];
+    window.__reads=0;const f0=window.fetch;window.fetch=function(u){const q=f0.apply(this,arguments);if(!String(u).includes('/session-reports/unread'))return q;
+        return q.then((r)=>{const j=r.json.bind(r);let used=false;r.json=()=>{used=true;return j().finally(()=>setTimeout(()=>window.__reads++,0));};setTimeout(()=>{if(!used)window.__reads++;},0);return r;});};
     document.cookie='ov_session=a-cookie';
     addEventListener('click',(e)=>{const a=e.target.closest&&e.target.closest('a.ovdk-report-row');if(a){e.preventDefault();window.__went.push(a.href);}},true);
     OpenVibeDock.mount({token:()=>window.__tok,apiBase:location.origin,chatBase:location.origin,actorBase:location.origin,agentBase:location.origin,sibling:(name)=>'/'+name,status:()=>{},openMenu:()=>{},closeMenu:()=>{}});</script></body></html>`;
@@ -42,7 +44,8 @@ const server = http.createServer((req, res) => {
     if (file && fs.existsSync(path.join(ROOT, file[1]))) { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }); return res.end(fs.readFileSync(path.join(ROOT, file[1]))); }
     if (u.pathname === '/api/frame/session-reports/unread') {
         asked.push({ auth: req.headers.authorization || null, cookie: req.headers.cookie || null });
-        const a = queue.length ? queue.shift() : answer;
+        // Report answers for the token it is given: another account has its own report.
+        const a = queue.length ? queue.shift() : req.headers.authorization === 'Bearer someone-else' ? { status: 200, body: { unread: 1, report: report('rps_theirs') } } : answer;
         return setTimeout(() => json(a.status, a.body), a.delay || 0);
     }
     if (u.pathname === '/api/v1/me/dock') return json(200, { state: { tab: 'agent' }, counts: { running: 0, waiting: 0 } });
@@ -117,6 +120,13 @@ const ROW = '#host .ovdk-report:not([hidden]) a.ovdk-report-row';
             n = asked.length; answer = { status: 502, body: { error: 'bad_gateway' } };
             await p.evaluate('mount.show("agent")'); await asks(n); await pause(150);
             assert.strictEqual(await p.evaluate(`!!document.querySelector('${ROW}')`), true, `${width}px: Report away is not "nothing unread"`);
+            // A 200 that is not Report's answer (no count) is a failed read too, not "nothing unread".
+            for (const body of [{ error: 'something else' }, [], { unread: '1' }]) {
+                // Waits for the Dock to have handled the answer (a page-side count of finished reads), not for a time.
+                const k = await p.evaluate('window.__reads'); answer = { status: 200, body };
+                await p.evaluate('mount.show("agent")'); await until(p, `window.__reads > ${k}`);
+                assert.strictEqual(await p.evaluate(`!!document.querySelector('${ROW}')`), true, `${width}px: ${JSON.stringify(body)} is not "nothing unread"`);
+            }
             answer = { status: 401, body: { error: 'unauthorized' } };
             await p.evaluate('mount.show("agent")');
             await until(p, `!document.querySelector('${ROW}')`);
@@ -128,12 +138,26 @@ const ROW = '#host .ovdk-report:not([hidden]) a.ovdk-report-row';
                 assert.strictEqual(await p.evaluate(`!!document.querySelector('${ROW}')`), false, `${width}px: ${url} is not shown`);
             }
 
-            // An answer that comes after the account changed is thrown away.
-            n = asked.length; answer = { status: 200, body: { unread: 1, report: report('rps_c'), }, delay: 600 };
+            // Every report the row ever paints, to prove a thrown-away answer never reaches the screen, even for a moment.
+            await p.evaluate(`window.__painted = []; new MutationObserver(() => { const a = document.querySelector('${ROW}'); if (a && window.__painted[window.__painted.length - 1] !== a.href) window.__painted.push(a.href); }).observe(document.getElementById('host'), { subtree: true, childList: true, attributes: true })`);
+
+            // The token renewed for the same person while the read waits (navbar.js renewToken, the extension's refresh a
+            // minute before expiry): the answer to the old token is not painted, the report is read again with the new one
+            // and shows.
+            n = asked.length; queue = [{ status: 200, body: { unread: 1, report: report('rps_r') }, delay: 600 }]; answer = { status: 200, body: { unread: 1, report: report('rps_r') } };
             await p.evaluate('mount.show("agent")'); await asks(n);
+            await p.evaluate("window.__tok = 'local-token-renewed'");
+            await until(p, `(document.querySelector('${ROW}') || {}).href === 'https://openvibe.report/s/rps_r'`);
+            assert.deepStrictEqual(asked.slice(n).map((x) => x.auth), ['Bearer local-token', 'Bearer local-token-renewed'], `${width}px: read again once, with the renewed token`);
+            await p.evaluate("window.__tok = 'local-token'");
+
+            // An answer that comes after the account changed is thrown away: the next account sees its own report, never
+            // the last account's.
+            n = asked.length; answer = { status: 200, body: { unread: 1, report: report('rps_c'), }, delay: 600 };
+            await p.evaluate('window.__painted = []; mount.show("agent")'); await asks(n);
             await p.evaluate("window.__tok = 'someone-else'");
-            await pause(900);
-            assert.strictEqual(await p.evaluate(`!!document.querySelector('${ROW}')`), false, `${width}px: the last account's report never shows on the next`);
+            await until(p, `(document.querySelector('${ROW}') || {}).href === 'https://openvibe.report/s/rps_theirs'`);
+            assert.ok(!(await p.evaluate('window.__painted')).includes('https://openvibe.report/s/rps_c'), `${width}px: the last account's report never shows on the next`);
             await p.evaluate("window.__tok = 'local-token'");
 
             // Two reads at once: the older answer, arriving last, does not replace the newer one.

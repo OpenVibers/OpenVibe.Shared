@@ -270,7 +270,7 @@
     let reportSeq = 0;
     const OUTCOME_WORD = { done: 'Done', stopped: 'Stopped', failed: 'Failed' };
     const onReport = (u) => { try { const x = new URL(String(u || '')); return x.protocol === 'https:' && (x.hostname === 'openvibe.report' || x.hostname.endsWith('.openvibe.report')) ? x.href : ''; } catch { return ''; } };
-    async function reportTop(id, panel, epoch) {
+    async function reportTop(id, panel, epoch, again) {
         const slot = panel.querySelector('.ovdk-report');
         if (!slot) return;
         const seq = ++reportSeq;
@@ -285,9 +285,14 @@
             body = r.ok ? await r.json() : null;
         } catch { body = null; }
         if (!live()) return;
-        if ((await tokenOf()) !== t || refused) { clear(); return; }
-        // Report or Network away: what is on screen stays; a failed read never says "nothing unread".
-        if (!body) return;
+        const now = await tokenOf();
+        if (!live()) return;
+        // The token changed while it waited (renewed for the same person, or another account): this answer is not
+        // painted; it is read once more with the token there is now.
+        if (now !== t) { clear(); if (now && !again) reportTop(id, panel, epoch, true); return; }
+        if (refused) { clear(); return; }
+        // Report or Network away, or an answer that is not Report's: what is on screen stays, never "nothing unread".
+        if (!body || typeof body.unread !== 'number') return;
         const rep = body.report, n = Number(body.unread) || 0, href = rep && n > 0 ? onReport(rep.url) : '';
         if (!href || followedReports.has(String(rep.id))) { clear(); return; }
         const title = String(rep.title || 'Your session').slice(0, 140);
