@@ -442,13 +442,13 @@ async function crossRootMatrix(p, width, label) {
         assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'starts usable in the enabled fieldset');
         await p.evaluate(`document.getElementById('l-off').appendChild(document.querySelector('#l-on [data-ov-vs-group]'))`);
         await pause(300);
-        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: null }, 'moved into a disabled fieldset: nothing checked, no tab stop');
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: 'channel' }, 'moved into a disabled fieldset: nothing checked, no tab stop');
         await p.evaluate(`document.getElementById('l-on').appendChild(document.querySelector('#l-off [data-ov-vs-group]'))`);
         await pause(300);
         assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'moved back: first usable choice restored with its tab stop');
         await p.evaluate(`document.getElementById('l-on').disabled = true`);
         await pause(300);
-        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: null }, 'the destination fieldset\u2019s own toggle refreshes the switch');
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: 'channel' }, 'the destination fieldset\u2019s own toggle refreshes the switch');
         await p.evaluate(`document.getElementById('l-on').disabled = false`);
         await pause(300);
         assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'and re-enabling it restores the first usable choice');
@@ -458,10 +458,19 @@ async function crossRootMatrix(p, width, label) {
         // leaves its authored group.
         await p.evaluate(`document.getElementById('l-off').appendChild(document.getElementById('l-on'))`);
         await pause(300);
-        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: null }, 'enclosing move into a disabled fieldset refreshes: nothing checked, no tab stop');
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: 'channel' }, 'enclosing move into a disabled fieldset refreshes: nothing checked, no tab stop');
         await p.evaluate(`document.getElementById('sw-l').appendChild(document.getElementById('l-on'))`);
         await pause(300);
         assert.deepStrictEqual(await lState(), { checked: 'channel', tabs: [0, -1, -1], view: 'channel' }, 'enclosing move back restores the first usable choice');
+        // A form turns its fieldset off while it saves: the person's chosen view stays the view
+        // (the page still shows it) and is the one checked again afterwards, not the first.
+        await p.evaluate(`document.querySelector('#sw-l [data-ov-view-value="forum"]').click()`);
+        await p.evaluate(`document.getElementById('l-on').disabled = true`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: null, tabs: [-1, -1, -1], view: 'forum' }, 'saving: nothing to press, the chosen view kept');
+        await p.evaluate(`document.getElementById('l-on').disabled = false`);
+        await pause(300);
+        assert.deepStrictEqual(await lState(), { checked: 'forum', tabs: [-1, 0, -1], view: 'forum' }, 'saved: the chosen view comes back, not the first');
 
         await p.evaluate(`(() => {
             const wrap = document.createElement('div'); wrap.id = 'sw-lg';
@@ -478,7 +487,7 @@ async function crossRootMatrix(p, width, label) {
         assert.deepStrictEqual(await lgState(), { checked: 'forum', tabs: [0, -1], view: 'forum', forumNativeDisabled: false }, 'first-legend radio is exempt from its fieldset and usable');
         await p.evaluate(`document.getElementById('lg-fs').appendChild(document.getElementById('lg-a'))`);
         await pause(300);
-        assert.deepStrictEqual(await lgState(), { checked: null, tabs: [-1, -1], view: null, forumNativeDisabled: true }, 'legend reordered behind another legend: the radio becomes disabled and refreshes out');
+        assert.deepStrictEqual(await lgState(), { checked: null, tabs: [-1, -1], view: 'forum', forumNativeDisabled: true }, 'legend reordered behind another legend: the radio becomes disabled and refreshes out');
         await p.evaluate(`document.getElementById('lg-fs').insertBefore(document.getElementById('lg-a'), document.getElementById('lg-b'))`);
         await pause(300);
         assert.deepStrictEqual(await lgState(), { checked: 'forum', tabs: [0, -1], view: 'forum', forumNativeDisabled: false }, 'legend restored first: the radio is usable again');
@@ -545,7 +554,7 @@ async function crossRootMatrix(p, width, label) {
         assert.deepStrictEqual(await zshState(), { checked: 'forum', view: 'forum' }, 'shadow mount: pre-insertion disable is reflected on insertion');
         await p.evaluate(`(() => { const fs = window.__zsh.sh.getElementById('zsh-fs'); fs.appendChild(window.__zsh.sw); fs.disabled = true; })()`);
         await pause(300);
-        assert.deepStrictEqual(await zshState(), { checked: null, view: null }, 'shadow mount: enclosing fieldset toggle inside the shadow root resyncs');
+        assert.deepStrictEqual(await zshState(), { checked: null, view: 'forum' }, 'shadow mount: enclosing fieldset toggle inside the shadow root resyncs');
         await p.evaluate(`window.__zsh.sh.getElementById('zsh-fs').disabled = false`);
         await pause(300);
         assert.deepStrictEqual(await zshState(), { checked: 'forum', view: 'forum' }, 'shadow mount: re-enable restores');
@@ -633,7 +642,7 @@ async function crossRootMatrix(p, width, label) {
                 `${label}: a later external focus and blur cancels the handoff even after returning to body`));
             await p.evaluate("for (const id of ['sw-first','sw-legend','sw-last']) document.getElementById(id).disabled = true");
             await h.eventually(async () => assert.deepStrictEqual(
-                await p.evaluate("[window.__matrix.handle.value, document.querySelectorAll('#sw-owned [aria-checked=true], #sw-owned .ov-vs-btn[tabindex=\"0\"]').length]"), [null, 0]));
+                await p.evaluate("[window.__matrix.handle.value, document.querySelectorAll('#sw-owned [aria-checked=true], #sw-owned .ov-vs-btn[tabindex=\"0\"]').length]"), ['channel', 0]));
             await p.evaluate("document.getElementById('sw-last').disabled = false");
             await h.eventually(async () => assert.deepStrictEqual(await p.evaluate(
                 "[window.__matrix.handle.value, document.getElementById('sw-last').getAttribute('aria-checked'), document.getElementById('sw-last').tabIndex]"),
@@ -675,7 +684,7 @@ async function crossRootMatrix(p, width, label) {
                 + "__roots.outer = outer; __roots.a = el.querySelector('#ra'); __roots.b = el.querySelector('#rb'); })()");
             await p.evaluate('__roots.outer.append(__roots.el)');
             const rootState = () => p.evaluate('__roots.state(__roots.el,__roots.handle)');
-            await h.eventually(async () => assert.deepStrictEqual(await rootState(), [null, [-1, -1], ['false', 'false']],
+            await h.eventually(async () => assert.deepStrictEqual(await rootState(), ['channel', [-1, -1], ['false', 'false']],
                 label + ': a new private detached fieldset settles disabled without unrelated DOM work'));
             await p.evaluate('__roots.outer.disabled=false');
             await h.eventually(async () => assert.deepStrictEqual(await rootState(), ['channel', [0, -1], ['true', 'false']],
@@ -683,7 +692,7 @@ async function crossRootMatrix(p, width, label) {
 
             await p.evaluate("(() => { const q = __roots; window.__oldRoot = new WeakRef(q.outer);"
                 + "q.sh.getElementById('destination').append(q.el); delete q.outer; })()");
-            await h.eventually(async () => assert.deepStrictEqual(await rootState(), [null, [-1, -1], ['false', 'false']],
+            await h.eventually(async () => assert.deepStrictEqual(await rootState(), ['channel', [-1, -1], ['false', 'false']],
                 label + ': moving into a connected, previously unobserved shadow settles disabled'));
             await p.evaluate("__roots.sh.getElementById('destination').disabled=false");
             await h.eventually(async () => assert.deepStrictEqual(await rootState(), ['channel', [0, -1], ['true', 'false']],

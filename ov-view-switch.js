@@ -355,7 +355,9 @@
                 const focused = ownedButtons().find((b) => activeIn(b) && unusable(b));
                 const m = focused ? (lastFocused?.btn === focused ? lastFocused : focusMark(focused))
                     : [pendingFocus, lastFocused].find((mark) => lostFocus(mark, recs));
-                if (value == null || !btnOf(value)) value = firstValue();
+                // With no usable choice at all (a form disables its fieldset while it saves), keep the
+                // person's view: the page still shows it, and it comes back when the choices do.
+                if (value == null || !btnOf(value)) value = firstValue() ?? value;
                 render();
                 if (!m) return;
                 const press = m.outside || outsidePress(m);
