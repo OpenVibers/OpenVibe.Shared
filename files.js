@@ -63,6 +63,7 @@ const BROWSER = Object.freeze([
     'ov-locker.js',         // Locker in the browser (plan Q2): a locked item's card, making and unlocking your locker; crypto in ov-locker-core.js
     'ov-wallet.js',
     'ov-payments-note.js',  // what a page shows in place of a price while Billing takes no payments; the wallet sheet loads it
+    'ov-tv.js',             // TV mode (plan 178): a remote's arrows move focus, distance text; navbar.js loads it where a site said tv: true and the browser opted in with ?tv=1
     'ov-scroll.js',         // OpenVibe's scrollbars (4.454.0): ‹ › on sideways strips, an overlay thumb on lists; navbar.js loads it where a page has [data-ov-scroll]
     'ov-view-switch.js',    // the view switcher remembered per place (R1220-0803-2): channel/forum/media/feed over ov-thread's views; a page loads it where it has [data-ov-view-switch]
     'ov-chat-embed.js',     // OpenVibe.Chat in any page (4.454.0): OpenVibeChatEmbed.mount(box, { path, shell: app|server|channel, token })
@@ -228,6 +229,7 @@ const STYLES = Object.freeze([
     'ov-run.css',
     'ov-save.css',
     'ov-scroll.css',
+    'ov-tv.css',
     'ov-searchbox.css',
     'ov-session.css',
     'ov-stage.css',
