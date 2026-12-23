@@ -41,7 +41,8 @@ const FEED_V2 = { items: [
 ], next_cursor: null };
 const TODAY = { people: { today: 1204, series: [800, 900, 1000, 1204] }, streams: { today: 37, series: [20, 30, 37] }, posts: { today: 210 }, videos: { today: 12 } };
 
-const page = (signed) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home</title><link rel="icon" href="data:,">
+const signedUser = (privateProfile) => `{ id: 'u1', subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ', username: 'ada', display_name: 'Ada', profile_public: ${privateProfile ? 0 : 1} }`;
+const page = (signed, privateProfile = false) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home</title><link rel="icon" href="data:,">
 <script>
   window.__calls = [];
   const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b });
@@ -78,7 +79,7 @@ const page = (signed) => `<!doctype html><html lang="en"><head><meta charset="ut
   };
 </script>
 <script src="/shared/navbar.js" defer></script></head><body><div id="navbar-mount"></div>
-<script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: ${signed ? "{ id: 'u1', username: 'ada', display_name: 'Ada' }" : 'null'}, token: ${signed ? "'tok-1'" : 'null'}, links: [{ label: 'Rooms', href: '/rooms' }], countViews: false, notifications: false }); });</script>
+<script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: ${signed ? signedUser(privateProfile) : 'null'}, token: ${signed ? "'tok-1'" : 'null'}, links: [{ label: 'Rooms', href: '/rooms' }], countViews: false, notifications: false }); });</script>
 </body></html>`;
 
 const server = http.createServer((req, res) => {
@@ -89,7 +90,7 @@ const server = http.createServer((req, res) => {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }
         res.writeHead(200, { 'content-type': m[1].endsWith('.js') ? 'application/javascript' : 'application/octet-stream' }); return res.end(fs.readFileSync(path.join(ROOT, m[1])));
     }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.searchParams.has('signed')));
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.searchParams.has('signed'), u.searchParams.has('private')));
 });
 
 (async () => {
@@ -384,6 +385,24 @@ const server = http.createServer((req, res) => {
         // tab … put the apps more front facing … the first tab"; "waste of space"; "compact"): your row holds every round
         // button (this site's own first, as icons), one AI notice, then one row of tabs with All and Edit at its end.
         await eventually(async () => assert.strictEqual(await s.evaluate(`document.querySelector('.ovh-me .ovh-who-txt b').textContent`), 'Ada', 'your name on top'));
+        const meLink = await s.evaluate(`(() => { const a = document.querySelector('.ovh-me .ovh-who'); return { href: a.getAttribute('href'), text: a.textContent }; })()`);
+        assert.strictEqual(meLink.href, 'https://openvibe.network/u/usr_01JAB2C3D4E5F6G7H8J9K0MNPQ', 'the profile link uses the subject when known');
+        assert.match(meLink.text, /@ada/, 'the visible handle stays');
+        {
+            // A private profile has no /u/<subject> page: both Home "Your profile" links use its minimal /@handle page.
+            const sp = await h.openPage(browser, context, { width: 390, height: 844, block: blocked });
+            try {
+                await sp.goto(`${base}/?signed=1&private=1`, { maxMs: 6000 });
+                assert.ok(await until(sp, `!!document.getElementById('openvibe-burger')`), 'the private-profile navbar is up');
+                await openTab(sp, 'you');
+                await eventually(async () => assert.strictEqual(await sp.evaluate(`document.querySelector('.ovh-me .ovh-who').getAttribute('href')`), 'https://openvibe.network/@ada', 'a private self profile link stays on the minimal handle page'));
+                const privateLink = await sp.evaluate(`(() => { const a = document.querySelector('.ovh-me .ovh-who'); return { href: a.getAttribute('href'), text: a.textContent }; })()`);
+                assert.ok(!privateLink.href.includes('usr_'), 'the private link does not expose or target the stable subject route');
+                assert.match(privateLink.text, /@ada/, 'the visible handle stays for a private profile');
+                await sp.evaluate(`document.querySelector('.ovh-acct').click(), true`);
+                await eventually(async () => assert.strictEqual(await sp.evaluate(`(() => { const a = [...document.querySelectorAll('.ovh-acct-menu:not([hidden]) a.ovh-acct-i')].find((x) => x.textContent === 'Your profile'); return a && a.getAttribute('href'); })()`), 'https://openvibe.network/@ada', 'the account menu Your profile link also stays usable for a private profile'));
+            } finally { await sp.close(); }
+        }
         await eventually(async () => assert.ok(await s.evaluate(`!document.querySelector('.ovs .ovh-account, .ovs .openvibe-navbar-dropdown, .ovs .ud-grid')`), 'the old account block and its grid of tiles are not in the menu'));
         // 4.237.0 (the owner, 11-13: "completely redesign this card … the buttons are below"): one slim row (you, Display,
         // your account's menu); the menu holds profile, settings, switch and Sign out; the site's own are apps in the grid.

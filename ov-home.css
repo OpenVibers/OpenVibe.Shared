@@ -982,3 +982,19 @@ html[data-ov-motion=off] .ovfd-post,html[data-ov-motion=off] .ovfd-post:hover{tr
 html[data-ov-motion=off] .ovh.is-edit .ovh-grid:not(.ovh-recent) .ovh-app.is-merge .ovh-ic { transition: none; }
 .ovh-ghost[data-merge]::after { content: attr(data-merge); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); max-width: 60vw; padding: 4px 10px; border-radius: 999px; background: var(--accent-strong, var(--accent, #2563eb)); color: var(--on-accent-strong, #fff); font: 700 12.5px/1.3 Inter, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ovh-gname { box-sizing: border-box; display: block; margin-bottom: 10px; font-size: 16px; }
+/* 12-20 (plan-ai-activity-1217 build order 4): one "AI at work" highlight above the For you cards. It stays out of
+   glimpses, searches and filtered feeds, so one screen of feed shows at most one; the card links to Network's live page. */
+.ovfd-aiwork{display:block;margin:0 0 10px}
+.ovfd-aiwork[hidden]{display:none}
+.ovfd-aiwork>.ovfd-card{display:grid;gap:7px;padding:12px 14px;border-radius:18px;border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 32%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent),color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent));color:var(--text-primary,#e6edf7);text-decoration:none;transition:border-color .18s,transform .18s,background .18s}
+.ovfd-aiwork>.ovfd-card:hover,.ovfd-aiwork>.ovfd-card:focus-visible{border-color:color-mix(in srgb,var(--accent,#3b82f6) 58%,transparent);transform:translateY(calc(-1px * var(--ov-move,1)))}
+.ovfd-aiwork>.ovfd-card:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
+.ovfd-aiwork .ovfd-aiwork-face{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:color-mix(in srgb,var(--accent,#3b82f6) 24%,transparent);color:var(--accent-light,var(--accent,#60a5fa))}
+.ovfd-aiwork .ovfd-aiwork-face svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ovfd-aiwork .ovfd-who b{font-size:15px}
+.ovfd-aiwork .ovfd-who small{display:block;font-size:12px;color:var(--text-secondary,#a8b3c4)}
+.ovfd-aiwork .ovfd-title{font-size:14.5px;font-weight:700}
+.ovfd-aiwork .ovfd-text{font-size:13px;line-height:1.45}
+.ovfd-aiwork-more{justify-self:start;font-size:13px;font-weight:750;color:var(--text-primary,#e6edf7);text-decoration:underline;text-underline-offset:2px}
+html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card{transition:none}
+html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card:hover{transform:none}
