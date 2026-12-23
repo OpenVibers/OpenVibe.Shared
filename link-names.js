@@ -141,12 +141,16 @@
     }
     // A complete URL is one literal up to the next space, so nothing in its query, fragment or path is cased; so is a
     // Markdown link destination (with its title) and a reference definition. A URL starts only after a non-word
-    // character (the lead, kept in the prose), so a long word is tried once, not at every letter.
+    // character (the lead, kept in the prose), so a long word is tried once, not at every letter. Each gap of spaces
+    // (with at most one line break) is taken whole, as a lookahead capture read back by number: a run of spaces is not
+    // split between two gaps in every possible way, which took minutes on '](' and a thousand spaces.
+    const gap = (n) => '(?=([ \\t]*(?:\\r?\\n[ \\t]*)?))\\' + n;
+    const TITLE = '(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|\\((?:[^()\\\\]|\\\\.)*\\))';
     const URL_LITERAL = new RegExp('(^|[^\\w+.-])((?:[a-z][a-z0-9+.-]*:\\/\\/[^\\s<>]*|mailto:[^\\s<>]+|www\\.[^\\s<>]+|' +
         '(?:[a-z0-9-]+\\.)+[a-z]{2,24}(?::\\d+)?(?:\\/[^\\s<>]*|[?#][^\\s<>]+)))|' +
-        '\\]\\([ \\t]*\\n?[ \\t]*(?:<[^<>\\n]*>|(?:[^\\s()\\\\]|\\\\.|\\((?:[^\\s()\\\\]|\\\\.)*\\))*)' +
-        '(?:\\s+(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|\\((?:[^()\\\\]|\\\\.)*\\)))?[ \\t]*\\n?[ \\t]*\\)|' +
-        '(?:^|\\n)[ ]{0,3}\\[(?:[^\\]\\\\\\n]|\\\\.)+\\]:[ \\t]*\\n?[ \\t]*(?:<[^<>\\n]*>|\\S+)', 'gi');
+        '\\]\\(' + gap(3) + '(?:<[^<>\\n]*>|(?:[^\\s()\\\\]|\\\\.|\\((?:[^\\s()\\\\]|\\\\.)*\\))*)' +
+        '(?:(?=\\s)' + gap(4) + TITLE + gap(5) + '|' + gap(6) + ')\\)|' +
+        '(?:^|\\n)[ ]{0,3}\\[(?:[^\\]\\\\\\n]|\\\\.)+\\]:' + gap(7) + '(?:<[^<>\\n]*>|\\S+)', 'gi');
     function caseText(part) {
         let out = '', at = 0, m;
         URL_LITERAL.lastIndex = 0;
@@ -167,7 +171,7 @@
         if (lineStart) {
             const f = FENCE_OPEN.exec(s.slice(i, s.indexOf('\n', i) < 0 ? s.length : s.indexOf('\n', i)));
             if (f) {
-                const close = new RegExp('\\n {0,3}' + (f[1][0] === '`' ? '`' : '~') + '{' + f[1].length + ',}[ \\t]*(?=\\n|$)', 'g');
+                const close = new RegExp('\\n {0,3}' + (f[1][0] === '`' ? '`' : '~') + '{' + f[1].length + ',}[ \\t]*(?=\\r?\\n|$)', 'g');
                 close.lastIndex = i;
                 const c = close.exec(s);
                 return c ? close.lastIndex : s.length;

@@ -114,12 +114,19 @@ for (const [raw, want] of [
     ['[a]( <openvibe x> ) openvibe', '[a]( <openvibe x> ) OpenVibe'],
     ['[a](x?(openvibe)) openvibe', '[a](x?(openvibe)) OpenVibe'],
     ['[ref]: openvibe\nopenvibe', '[ref]: openvibe\nOpenVibe'],
+    ['hey\r\n```\r\nopenvibe\r\n```\r\nopenvibe', 'hey\r\n```\r\nopenvibe\r\n```\r\nOpenVibe'],          // a CRLF fence closes too
+    ['[a](  "openvibe"  ) openvibe', '[a](  "openvibe"  ) OpenVibe'],
+    ['[a](\n<openvibe>\n"openvibe"\n) openvibe', '[a](\n<openvibe>\n"openvibe"\n) OpenVibe'],
+    ['[ref]:\r\n  openvibe\r\nopenvibe', '[ref]:\r\n  openvibe\r\nOpenVibe'],
 ]) {
     assert.strictEqual(L.prose(raw), want, JSON.stringify(raw));
     assert.strictEqual(L.prose(want), want, 'idempotent: ' + JSON.stringify(want));
 }
 // The literal scans stay linear: a long word, a long dotted run or a pile of markers is read once, not once per letter.
-for (const big of ['a'.repeat(60000), 'a.'.repeat(30000), 'aaa.'.repeat(15000) + 'x', '` '.repeat(30000), '](a'.repeat(20000), '\n```\n'.repeat(12000)]) {
+for (const big of ['a'.repeat(60000), 'a.'.repeat(30000), 'aaa.'.repeat(15000) + 'x', '` '.repeat(30000), '](a'.repeat(20000), '\n```\n'.repeat(12000),
+    // Spaces around a Markdown link destination or after a reference label: each gap is read once, not split every way.
+    '](' + ' '.repeat(600) + 'x', '](' + ' '.repeat(300) + '\n' + ' '.repeat(300) + 'x', ('](' + ' '.repeat(200) + 'x').repeat(100),
+    '](a' + ' '.repeat(60000) + 'x', '[a]:' + ' '.repeat(60000)]) {
     const t = process.hrtime.bigint();
     L.prose(big);
     assert.ok(process.hrtime.bigint() - t < 1500000000n, 'prose stays linear on ' + JSON.stringify(big.slice(0, 6)));
