@@ -118,18 +118,35 @@
     }
     let feedChannel;
     try { if (typeof BroadcastChannel === 'function') { feedChannel = new BroadcastChannel('openvibe-feed-seen'); feedChannel.onmessage = (e) => { const n = Number(e.data && e.data.count) || 0; paintFeedDot(n); paintFeedTabCount(n); }; } } catch { feedChannel = null; }
-    if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === FEED_COUNT) { paintFeedDot(e.newValue); paintFeedTabCount(e.newValue); } if (e.key === FEED_SEEN) { paintFeedDot(0); paintFeedTabCount(0); } });
+    // The count here: none while the Feed tab is open, else the changes this page has read since the last look.
+    const feedHere = () => (el && el.classList.contains('is-open') && tab === 'feed' ? 0 : feedNew());
+    // Another tab's look (its time, which a look on another device sets earlier than now): a page with the changes
+    // counts again and tells the tabs without them, which show none until a count arrives.
+    if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
+        if (e.key === FEED_COUNT) { paintFeedDot(e.newValue); paintFeedTabCount(e.newValue); }
+        if (e.key !== FEED_SEEN) return;
+        const n = feedHere(); paintFeedDot(n); paintFeedTabCount(n);
+        if (!Array.isArray(changesData)) return;
+        try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
+        try { feedChannel?.postMessage({ type: 'count', count: n }); } catch { /* */ }
+    });
     // A look at the Feed on another device: Network's network.feed.seen, which the bell's live stream passes on as
     // openvibe-feed-seen { seen_at } (notification-ui.js, realtime on). A later time than this browser's is kept, and the
     // dot and an open menu's Feed count redraw at once; an older one, or one a day ahead of this clock, changes nothing.
+    // The count is told to other tabs only from the changes themselves: a page whose menu never read them reads them
+    // first, and says nothing when that read fails (a 0 from no data would clear another tab's open menu).
     if (typeof document !== 'undefined') document.addEventListener('openvibe-feed-seen', (e) => {
         const at = Date.parse(String((e && e.detail && e.detail.seen_at) || ''));
         if (!Number.isFinite(at) || at <= feedSeen() || at > Date.now() + 864e5) return;
         try { localStorage.setItem(FEED_SEEN, String(at)); } catch { return; }
-        const n = el && el.classList.contains('is-open') && tab === 'feed' ? 0 : feedNew();
-        try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
-        paintFeedDot(n); paintFeedTabCount(n);
-        try { feedChannel?.postMessage({ type: 'count', count: n }); } catch { /* */ }
+        const recount = () => {
+            if (!Array.isArray(changesData) || feedSeen() !== at) return;   // no changes to count, or a later look since
+            const n = feedHere();
+            try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
+            paintFeedDot(n); paintFeedTabCount(n);
+            try { feedChannel?.postMessage({ type: 'count', count: n }); } catch { /* */ }
+        };
+        if (Array.isArray(changesData)) recount(); else loadChanges().then(recount, () => {});
     });
     const markFeedSeen = () => {
         try { localStorage.setItem(FEED_SEEN, String(Date.now())); } catch { /* signed out private window */ }

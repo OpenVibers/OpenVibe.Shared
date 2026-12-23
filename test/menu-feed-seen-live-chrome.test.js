@@ -17,8 +17,9 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('menu-
 const root = path.join(__dirname, '..');
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chat</title><link rel="icon" href="data:,"></head>
 <body style="margin:0;min-height:100vh"><button id="openvibe-burger" type="button">Menu</button>
-<script>window.T0 = Date.now(); localStorage.setItem('ovs-feed-seen', '1');
-window.fetch = async (url) => String(url).includes('/api/v1/changelog')
+<script>window.T0 = Number(localStorage.getItem('t0')) || Date.now(); if (!localStorage.getItem('t0')) { localStorage.setItem('t0', String(T0)); localStorage.setItem('ovs-feed-seen', '1'); }
+window.fetch = async (url) => location.search.includes('down') && String(url).includes('/api/v1/changelog') ? new Response('{}', { status: 503 })
+    : String(url).includes('/api/v1/changelog')
     ? new Response(JSON.stringify({ entries: [
         { service: 'live', subject: 'An earlier change', deployed_at: new Date(T0 - 60000).toISOString() },
         { service: 'chat', subject: 'A later change', deployed_at: new Date(T0 - 10000).toISOString() } ] }), { status: 200 })
@@ -75,6 +76,31 @@ const SEEN = "Number(localStorage.getItem('ovs-feed-seen'))";
             assert.equal(await page.evaluate(SEEN), before, `${width}px: a look from the far future is ignored`);
             assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${width}px: no sideways scroll`);
             await page.close();
+
+            // Two tabs of one site, one stream each: the tab that hears the look first may be one whose menu never
+            // loaded the changes. It must not tell the open menu in the other tab that nothing is new.
+            const ctx2 = await browser.newContext();
+            const a = await h.openPage(browser, ctx2, { width, height: 800 });
+            await a.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
+            await a.evaluate(OPEN);
+            await eventually(async () => assert.equal(await a.evaluate(COUNT), '2', `${width}px: the open menu in the first tab counts both changes`));
+            const t0 = await a.evaluate('T0');
+            const b = await h.openPage(browser, ctx2, { width, height: 800 });
+            await b.goto(`http://127.0.0.1:${server.address().port}/?b`, { maxMs: 6000 });
+            await b.evaluate(`look(${t0 - 30000})`);
+            await eventually(async () => assert.equal(await a.evaluate(COUNT), '1', `${width}px: a tab without the changes leaves the other tab's later change counted`));
+            await eventually(async () => assert.equal(await a.evaluate("localStorage.getItem('ovs-feed-count')"), '1', `${width}px: and the stored count says so`));
+            assert.equal(await a.evaluate(DOT), true, `${width}px: and the dot stays`);
+            await b.close();
+            // The same, when that tab cannot read the changelog (503): the open menu works the count out itself.
+            const c = await h.openPage(browser, ctx2, { width, height: 800 });
+            await c.goto(`http://127.0.0.1:${server.address().port}/?b&down`, { maxMs: 6000 });
+            await c.evaluate(`look(${t0 - 20000})`);
+            await eventually(async () => assert.equal(await a.evaluate(SEEN), t0 - 20000, `${width}px: the look reached the first tab`));
+            await eventually(async () => assert.equal(await a.evaluate(COUNT), '1', `${width}px: a tab whose changelog read failed never clears the other tab's count`));
+            assert.equal(await a.evaluate("localStorage.getItem('ovs-feed-count')"), '1', `${width}px: nor the stored count`);
+            await eventually(async () => assert.equal(await c.evaluate(DOT), true, `${width}px: and that tab's dot follows the other tab's count`));
+            await c.close(); await a.close();
         }
         console.log('menu-feed-seen-live-chrome: a look on another device clears the open menu\'s Feed count at 390 and 1280 px');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
