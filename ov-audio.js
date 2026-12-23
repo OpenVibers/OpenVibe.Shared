@@ -41,8 +41,16 @@
     const FLAT = '4'.repeat(48);
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[c]);
     const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    const safeSrc = (s) => typeof s === 'string' && (/^(https?:|blob:)/i.test(s) || /^\/(?!\/)/.test(s)) ? s : '';
-    const headOf = (o) => [o.by, o.title, o.when].filter((v) => typeof v === 'string' && v).join(' · ');
+    // A browser drops tabs and line breaks from a URL and reads `\` as `/`, so `/\host` and `/<tab>/host` are another
+    // site, as `//host` is: those are checked as the browser will read them.
+    const safeSrc = (s) => {
+        const u = typeof s === 'string' ? s.replace(/[\t\n\r]/g, '') : '';
+        return /^(https?:|blob:)/i.test(u) || /^\/(?![/\\])/.test(u) ? u : '';
+    };
+    const text = (v) => (typeof v === 'string' && v ? v : '');
+    const headOf = (o) => [o.by, o.title, o.when].map(text).filter(Boolean).join(' · ');
+    // A line's time is a number of seconds (or one written as a string); null, '' or true is no time.
+    const atOf = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN);
 
     /** The wave's path: one stroke a bar, centred, 1 to 30 units tall in a 32-unit box. */
     function wavePath(peaks) {
@@ -54,16 +62,17 @@
 
     function html(o) {
         o = o || {};
-        const src = safeSrc(o.src), head = headOf(o), seconds = Number(o.seconds) > 0 ? Number(o.seconds) : 0;
+        const src = safeSrc(o.src), head = headOf(o), length = Number(o.seconds), seconds = Number.isFinite(length) && length > 0 ? length : 0;
         const wave = PEAKS_RE.test(String(o.peaks || '')) ? String(o.peaks) : FLAT;
         const lines = (Array.isArray(o.lines) ? o.lines : [])
-            .filter((l) => l && Number.isFinite(Number(l.at)) && Number(l.at) >= 0 && typeof l.text === 'string' && l.text)
-            .sort((a, b) => Number(a.at) - Number(b.at));
+            .filter((l) => l && Number.isFinite(atOf(l.at)) && atOf(l.at) >= 0 && typeof l.text === 'string' && l.text)
+            .map((l) => ({ at: atOf(l.at), text: l.text }))
+            .sort((a, b) => a.at - b.at);
         const words = lines.length
-            ? lines.map((l) => `<p class="ov-audio-line" data-at="${Number(l.at)}"><button type="button" class="ov-audio-at" aria-label="Play from ${clock(l.at)}">${clock(l.at)}</button> <span>${esc(l.text)}</span></p>`).join('')
+            ? lines.map((l) => `<p class="ov-audio-line" data-at="${l.at}"><button type="button" class="ov-audio-at" aria-label="Play from ${clock(l.at)}">${clock(l.at)}</button> <span>${esc(l.text)}</span></p>`).join('')
             : (typeof o.words === 'string' && o.words ? `<p>${esc(o.words)}</p>` : '');
         return `<figure class="ov-audio"${o.id ? ` data-media-id="${esc(o.id)}"` : ''} data-state="${src ? 'available' : 'broken'}"${src ? ' data-ov-audio' : ''}>`
-            + (head ? '<figcaption class="ov-audio-by">' + [o.by && `<b>${esc(o.by)}</b>`, o.title && esc(o.title), o.when && `<span>${esc(o.when)}</span>`].filter(Boolean).join(' · ') + '</figcaption>' : '')
+            + (head ? '<figcaption class="ov-audio-by">' + [text(o.by) && `<b>${esc(o.by)}</b>`, text(o.title) && esc(o.title), text(o.when) && `<span>${esc(o.when)}</span>`].filter(Boolean).join(' · ') + '</figcaption>' : '')
             + (src
                 ? `<div class="ov-audio-bar"><button type="button" class="ov-audio-play" aria-label="${esc('Play' + (head ? ': ' + head : ''))}"></button>`
                     + `<div class="ov-audio-wave">${waveSvg('ov-audio-all', wave)}${waveSvg('ov-audio-done', wave)}`
@@ -83,7 +92,7 @@
         const top = new Array(n).fill(0);
         for (let b = 0; b < n; b++) {
             const from = Math.floor(b * length / n), to = Math.max(from + 1, Math.floor((b + 1) * length / n));
-            for (const c of channels) for (let i = from; i < to && i < c.length; i++) { const v = Math.abs(c[i]); if (v > top[b]) top[b] = v; }
+            for (const c of channels) for (let i = from; i < to && i < c.length; i++) { const v = Math.abs(c[i]); if (v > top[b] && Number.isFinite(v)) top[b] = v; }
         }
         const loudest = Math.max(...top);
         return top.map((v) => (loudest > 0 ? Math.round(v / loudest * 35) : 0).toString(36)).join('');
@@ -99,7 +108,8 @@
     }
 
     function draw(fig, wave) {
-        if (!fig || !PEAKS_RE.test(String(wave || ''))) return;
+        wave = String(wave || '');
+        if (!fig || !PEAKS_RE.test(wave)) return;
         fig.querySelectorAll('.ov-audio-all, .ov-audio-done').forEach((svg) => {
             svg.setAttribute('viewBox', `0 0 ${wave.length * 3} 32`);
             svg.querySelector('path').setAttribute('d', wavePath(wave));

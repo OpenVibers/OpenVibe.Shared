@@ -67,6 +67,38 @@ assert.strictEqual(A.peaks(quietLoud, 3).length, 8, 'at least 8 bars');
 assert.strictEqual(A.peaks(quietLoud, 999).length, 240, 'at most 240 bars');
 assert.ok(/^[0-9a-z]{48}$/.test(A.peaks(quietLoud)), '48 bars by default');
 
+// A browser reads `\\` as `/` and drops tabs and line breaks, so these are another site, as `//host` is: no player.
+for (const src of ['/\\evil.example/a.mp3', '/\t/evil.example/a.mp3', '/\n/evil.example/a.mp3', '/\r\\evil.example/a.mp3']) {
+    assert.strictEqual(new URL(src, 'https://openvibe.network/').host, 'evil.example', 'the browser goes off the site');
+    const off = A.html({ src, lines: [{ at: 0, text: 'kept' }] });
+    assert.ok(!off.includes('data-ov-audio') && !off.includes('<audio') && off.includes('This recording is not available.') && off.includes('kept'), JSON.stringify(src));
+}
+assert.ok(A.html({ src: '/m/a\tb.opus' }).includes('src="/m/ab.opus"'), 'a path on this site still plays, as the browser reads it');
+
+// A length that is no number of seconds (a live sound's duration is Infinity) shows no length, never "Infinity:NaN".
+const endless = A.html({ src: '/m/a.opus', seconds: Infinity });
+assert.ok(endless.includes('max="1"') && endless.includes('<span class="ov-audio-time"></span>') && !/Infinity|NaN/.test(endless), endless);
+
+// A line whose time is null, '' or true has no time: it is left out, never played from 0:00.
+const timed = A.html({ src: '/m/a.opus', lines: [{ at: null, text: 'null' }, { at: '', text: 'empty' }, { at: true, text: 'yes' }, { at: '7', text: 'seven' }] });
+assert.deepStrictEqual([...timed.matchAll(/data-at="([^"]+)"/g)].map((m) => m[1]), ['7'], timed);
+assert.ok(!/>(null|empty|yes)</.test(timed));
+
+// Who, what and when are words: a number or an object is left out of the caption as it is of the button's name.
+const odd = A.html({ src: '/m/a.opus', by: 5, title: 'On the call', when: {} });
+assert.ok(odd.includes('<figcaption class="ov-audio-by">On the call</figcaption>') && odd.includes('aria-label="Play: On the call"') && !odd.includes('[object'), odd);
+
+// A sample that is not a number of loudness (Infinity, NaN) is not a bar: still one character a bar.
+assert.strictEqual(A.peaks([0.5, Infinity, NaN, 0.25, 0, 0, 0, 0], 8), 'z00i0000');
+
+// draw() takes the wave as text: a wave given as a number draws those bars, never a NaN box.
+const drawn = [];
+const svg = () => { const s = { attrs: {}, setAttribute: (k, v) => { s.attrs[k] = v; }, querySelector: () => ({ setAttribute: (k, v) => { s.attrs[k] = v; } }) }; drawn.push(s); return s; };
+const fig = { dataset: {}, querySelectorAll: () => [svg(), svg()] };
+A.draw(fig, 12345678);
+assert.deepStrictEqual(drawn.map((s) => s.attrs.viewBox), ['0 0 24 32', '0 0 24 32']);
+assert.ok(drawn.every((s) => /^M1\.5 /.test(s.attrs.d)) && fig.dataset.peaks === '12345678', JSON.stringify(drawn[0].attrs));
+
 // Publishing's player got here first: the same markup, so this one only builds; it binds nothing.
 const second = load({ __ovAudioBlocks: true });
 assert.ok(second.A && second.classes.has('ov-audio-on'));
