@@ -2946,7 +2946,9 @@
                 ask: (text) => { loadDock(() => { root.OpenVibeDock.mount(dockOpts()); root.OpenVibeDock.ask({ text }); }); },
                 me: _accountEl ? { add: _config.accounts === false ? '' : addAccountHref(), out: () => { const b = _accountEl.querySelector('#openvibe-logout-btn'); if (b) b.click(); }, own: _own } : null,
                 onClose: () => { if (fromEl) fromEl.setAttribute('aria-expanded', 'false'); if (_accountEl && _navEl && _accountEl.parentNode !== _navEl) _navEl.appendChild(_accountEl); const b = _navEl && _navEl.querySelector('#openvibe-search-btn'); if (b) b.setAttribute('aria-expanded', 'false'); const g = _navEl && _navEl.querySelector('#openvibe-burger'); if (g) g.setAttribute('aria-expanded', 'false'); } });
-            const b = fromEl || (_navEl && _navEl.querySelector('#openvibe-search-btn')); if (b) b.setAttribute('aria-expanded', 'true');
+            // Opened with no button pressed (#ov-menu=feed, a script): the menu button on screen says it is open, not the
+            // hidden one (on a computer #openvibe-search-btn has no box; a screen reader heard the burger still closed).
+            const b = fromEl || orb; if (b) b.setAttribute('aria-expanded', 'true');
         };
         if (root.OpenVibeSearch) return go();
         if (_searchLoading) return;
