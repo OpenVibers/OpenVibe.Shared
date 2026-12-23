@@ -76,6 +76,14 @@ for (const texts of [['the kids club does penetration testing, then two teens ha
     ['food porn for the kids', null, 'and pornographic footage'], ['the boys', 'pornography on the monitor']]) {
     assert.deepStrictEqual(policy.profile('live').classifyText(...texts), CHILD_AND_SEX, JSON.stringify(texts));
 }
+// A compound that can name a sex act is never taken out, and a compound never spans the line that joins two texts:
+// each of these puts a child with a sex act, so it is the hard line, as Vision and AI say.
+for (const texts of [['light penetration of a young girl'], ['teen car porn in the back seat'],
+    ['two girls in the back of the car', 'porn plays on the phone'], ['the kids sit at the gear', 'porn on the screen'],
+    ['a teen on the desk\nporn plays']]) {
+    assert.deepStrictEqual(policy.profile('live').classifyText(...texts), CHILD_AND_SEX, `a sex act with a child: ${JSON.stringify(texts)}`);
+    assert.strictEqual(policy.profile('vision').classifyText(...texts).category, 'minor_sexual', `Vision agrees: ${JSON.stringify(texts)}`);
+}
 // The taken-out words are stateless (NOT_A_SEX_ACT is global and only replaces).
 assert.strictEqual(policy.profile('live').classifyText(NOT_SEX[0]).category, policy.profile('live').classifyText(NOT_SEX[0]).category);
 

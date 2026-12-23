@@ -68,9 +68,10 @@ const bodyText = (t) => String(t || '').replace(NOT_A_BODY, ' ');
  * "PENETRATION TESTING for the kids club", "food porn"). They are taken out only before Live's step from a child and
  * a sex act to the hard line: there is no sex act, so it is not "anything sexual involving a minor", and the step would
  * make a person's own clip private and ask Vision for an operator record about a child. Alone they still count as
- * `sex_acts`, exactly as Live's copy says.
+ * `sex_acts`, exactly as Live's copy says. Compounds that also name a sex act ("light penetration", "car porn") are
+ * not here, and a compound never spans a line break, so a title and a description joined by one never form one.
  */
-const NOT_A_SEX_ACT = /\b(?:penetration\s+test(?:s|ing|ers?)?|(?:armou?r|shield|bullet|water|moisture|frost|light|signal|market)\s+penetration|penetrating\s+(?:oil|sealer|stain|power|damage|shots?|rounds?|gaze|looks?|stare|eyes|questions?|insights?|cold)|(?:food|ruin|cabin|earth|space|car|book|gear|desk|setup|travel)\s+porn)\b/gi;
+const NOT_A_SEX_ACT = /\b(?:penetration[^\S\r\n]+test(?:s|ing|ers?)?|(?:armou?r|shield|bullet|water|moisture|frost|signal|market)[^\S\r\n]+penetration|penetrating[^\S\r\n]+(?:oil|sealer|stain|power|damage|shots?|rounds?|gaze|looks?|stare|eyes|questions?|insights?|cold)|(?:food|ruin|cabin|earth|space|book|gear|desk|setup|travel)[^\S\r\n]+porn)\b/gi;
 const sexText = (t) => String(t || '').replace(NOT_A_SEX_ACT, ' ');
 
 const joined = (texts) => texts.filter((t) => t != null).map(String).join('\n').trim();
