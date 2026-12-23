@@ -353,8 +353,9 @@
         { id: 'ov-related-loader', file: 'ov-related.js', sel: '[data-ov-related]', has: () => root.OVRelated },
         // 12-18 (the owner: "capitalize and nicely format them based on how the branding of their website does it, eg
         // GitHub instead of github … openvibe.video -> OpenVibe.Video … everywhere globally"): a link that shows an
-        // address shows the site's name, on every site (link-names.js).
-        { id: 'ov-linknames-loader', file: 'link-names.js', sel: 'a[href]', has: () => root.OVLinkNames },
+        // address shows the site's name, on every site (link-names.js); 12-23 (Ask 47): and so does an address a page prints
+        // outside a link, marked data-ov-address (a link card's site line).
+        { id: 'ov-linknames-loader', file: 'link-names.js', sel: 'a[href], [data-ov-address]', has: () => root.OVLinkNames },
         // 4.419.0 (12-12, plan 10b): a plain upload form marked data-ov-upload gets the meter, retries and kept file
         // (OVUpload.enhance, 4.417.0) with no script tag of the site's own; a site that loads ov-upload.js itself keeps it.
         { id: 'ov-upload-loader', file: 'ov-upload.js', sel: 'form[data-ov-upload]', has: () => root.OVUpload || document.querySelector('script[src*="ov-upload.js"]') },
