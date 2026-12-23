@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.495.0 — 2026-12-23
+
+- Run views: draw a sub-agent's own steps in the task session and the run thread (#1046)
+
 ## 4.494.0 — 2026-12-23
 
 - TV mode for every site: ov-tv.js, loaded only when a site and a browser opt in (plan 178) (#1043)
