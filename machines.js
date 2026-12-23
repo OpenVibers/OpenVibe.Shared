@@ -40,7 +40,20 @@
     plus: svg('<path d="M12 5.5v13M5.5 12h13"/>'),
     lock: svg('<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
     off: svg('<path d="M4 4l16 16M8.6 8.7A6.5 6.5 0 0 0 5.5 12M18.5 12a6.5 6.5 0 0 0-5-6.3M2.5 9a12 12 0 0 1 3-2.3M21.5 9a12 12 0 0 0-6-3.4M12 18.5v.01"/>'),
+    node: svg('<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01M12 7.5h4M12 16.5h4"/>'),
   };
+  // Places the site itself offers beside the person's own computers (plan new 269: a shared node with its free
+  // minutes left), from data-offers (a JSON list) or options.offers: { id, name, sub?, badge?, held? }. A held offer
+  // is shown but cannot be chosen (its minutes are used up today). Anything malformed is left out, never guessed.
+  function offersFrom(value) {
+    let list = value;
+    if (typeof list === 'string') { try { list = JSON.parse(list); } catch (_) { return []; } }
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    return list.filter((o) => o && typeof o.id === 'string' && o.id && o.id.length <= 200 && typeof o.name === 'string' && o.name.trim() && !seen.has(o.id) && seen.add(o.id))
+      .slice(0, 4)
+      .map((o) => ({ id: o.id, name: o.name.trim().slice(0, 80), sub: typeof o.sub === 'string' ? o.sub.slice(0, 120) : '', badge: typeof o.badge === 'string' ? o.badge.slice(0, 40) : '', held: o.held === true }));
+  }
   // "2026-11-10T08:14:00Z" → "3 h ago": when a computer was last seen, as a person would say it.
   function ago(iso) {
     const t = Date.parse(iso); if (!isFinite(t)) return String(iso || '');
@@ -61,25 +74,29 @@
     let principalValue = host.getAttribute('data-principal-value') || '';
     let selected = options.value || host.getAttribute('data-value') || (host.querySelector('input[type="hidden"]') || {}).value || '';
     let machines = [];
+    let offers = offersFrom(options.offers || host.getAttribute('data-offers'));
     let state = 'loading';
     const addUrl = (options.addUrl || host.getAttribute('data-add-url') || 'https://openvibe.link/add-computer');
     function paint() {
       const hidden = host.querySelector('input[type="hidden"]');
       const value = hidden ? hidden.value : selected;
       let html = '';
-      const row = (id, checked, glyph, name, meta, sub, cls) => `<li class="ovk-row ovmc-row${cls || ''}"><label class="ovk-row--static"><input type="radio" name="${safe(inputName)}__choice" value="${safe(id)}"${checked ? ' checked' : ''}><span class="ovmc-ic" aria-hidden="true">${glyph}</span><span class="ovk-row-main"><span class="ovk-row-top"><strong>${safe(name)}</strong>${meta}</span>${sub ? `<span class="ovk-row-sub"><span>${safe(sub)}</span></span>` : ''}</span><span class="ovmc-tick" aria-hidden="true"></span></label></li>`;
+      const row = (id, checked, glyph, name, meta, sub, cls, held) => `<li class="ovk-row ovmc-row${cls || ''}"><label class="ovk-row--static"><input type="radio" name="${safe(inputName)}__choice" value="${safe(id)}"${checked ? ' checked' : ''}${held ? ' disabled' : ''}><span class="ovmc-ic" aria-hidden="true">${glyph}</span><span class="ovk-row-main"><span class="ovk-row-top"><strong>${safe(name)}</strong>${meta}</span>${sub ? `<span class="ovk-row-sub"><span>${safe(sub)}</span></span>` : ''}</span><span class="ovmc-tick" aria-hidden="true"></span></label></li>`;
       const auto = (checked) => (autoLabel ? row('', checked, G.auto, autoLabel, '', 'OpenVibe picks where it runs') : '');
+      // A computer of the person's own with the same id wins: an offer never stands in for one.
+      const offerRows = () => offers.filter((o) => !machines.some((m) => m.id === o.id)).map((o) => row(o.id, o.id === value, G.node, o.name,
+        o.badge ? `<span class="ovk-row-meta ovmc-badge${o.held ? ' is-held' : ''}">${safe(o.badge)}</span>` : '', o.sub, ` ovmc-offer${o.held ? ' is-off' : ''}`, o.held)).join('');
       const note = (glyph, text) => `<p class="ovmc-note" role="status"><span class="ovmc-ic" aria-hidden="true">${glyph}</span><span>${text}</span></p>`;
       if (state === 'loading') html = '<p class="ovmc-wait" role="status"><span>Loading your Link computers…</span><i></i><i></i></p>';
       else if (state === 'signed-out') html = note(G.lock, 'Sign in to choose a computer.');
       else if (state === 'unreachable') html = note(G.off, 'Link could not be reached. Your current choice is kept.');
-      else if (!machines.length) html = note(G.pc, needs ? 'None of your computers can run this yet.' : 'You have no computers on Link yet.') + (autoLabel ? `<ul class="ovk-list ovmc-list">${auto(true)}</ul>` : '');
+      else if (!machines.length) html = note(G.pc, needs ? 'None of your computers can run this yet.' : 'You have no computers on Link yet.') + ((autoLabel || offers.length) ? `<ul class="ovk-list ovmc-list">${auto(!offers.some((o) => o.id === value))}${offerRows()}</ul>` : '');
       else {
         html = '<ul class="ovk-list ovmc-list">' + auto(!value) + machines.map((m) => {
           const system = m.system || m.os || m.kind || 'Link computer';
           const meta = `<span class="ovk-row-meta ovmc-state${m.online ? ' is-on' : ''}">${m.online ? 'Online' : (m.last_seen_at ? `Seen ${safe(ago(m.last_seen_at))}` : 'Offline')}</span>`;
           return row(m.id, m.id === value, /phone|android|ios/i.test(system) ? G.phone : G.pc, m.name || m.id, meta, `${system} · Can run: ${canRun(m)}`, m.online ? '' : ' is-off');
-        }).join('') + '</ul>';
+        }).join('') + offerRows() + '</ul>';
       }
       html += `<p class="ovmc-add"><a class="ovk-btn ovk-btn--quiet" href="${safe(addUrl)}?return_to=${encodeURIComponent(location.href)}"><span class="ovmc-ic" aria-hidden="true">${G.plus}</span><span><b>Add a computer</b><small>Through OpenVibe Link, once, for every site</small></span></a></p>`;
       host.classList.add('ovmc');
@@ -87,7 +104,7 @@
       // No computer can run this and nothing picks for the person (12-11, UI note #473: Party said so and still made
       // Start the party its main button): the form's submit rests, quiet, and Add a computer is the action. It wakes
       // again when a computer appears.
-      const none = !['loading', 'signed-out', 'unreachable'].includes(state) && !machines.length && !autoLabel;
+      const none = !['loading', 'signed-out', 'unreachable'].includes(state) && !machines.length && !autoLabel && !offers.some((o) => !o.held);
       host.dataset.state = state === 'loading' ? 'loading' : (state === 'signed-out' || state === 'unreachable') ? state : machines.length ? 'ready' : 'none';
       const form = typeof host.closest === 'function' ? host.closest('form') : null;
       if (form) {
@@ -118,7 +135,7 @@
           principalValue = chosen && chosen.principal_id || '';
           if (principal) principal.value = principalValue;
         }
-        host.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { id: selected, machine: chosen || null } }));
+        host.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { id: selected, machine: chosen || null, offer: chosen ? null : (offers.find((o) => o.id === selected) || null) } }));
       }));
     }
     let waited = false;
@@ -150,10 +167,14 @@
       } catch (_) { state = 'unreachable'; }
       paint();
     }
+    // A page that learns its offers late (a fetch after the page) sets data-offers again, or calls setOffers.
+    if (typeof MutationObserver === 'function' && !options.offers) {
+      new MutationObserver(() => { offers = offersFrom(host.getAttribute('data-offers')); paint(); }).observe(host, { attributes: true, attributeFilter: ['data-offers'] });
+    }
     paint(); load();
-    return { reload: load, get value() { return selected; }, setValue(id) { selected = String(id || ''); paint(); } };
+    return { reload: load, get value() { return selected; }, setValue(id) { selected = String(id || ''); paint(); }, setOffers(list) { offers = offersFrom(list); paint(); } };
   }
-  root.OpenVibeMachines = { mount, needsMachine, canRun };
+  root.OpenVibeMachines = { mount, needsMachine, canRun, offersFrom };
   if (root.document) root.document.querySelectorAll('[data-ov-machines]').forEach((host) => mount(host));
   if (typeof module === 'object' && module.exports) module.exports = root.OpenVibeMachines;
 })(typeof window !== 'undefined' ? window : globalThis);
