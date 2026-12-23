@@ -10,7 +10,9 @@
  * skipped. A ticket opens one stream: errors close it and reconnect with a fresh ticket from the cursor, backing off 2 s to 15 min
  * with jitter. Stops (the caller's polling is all there is) after 10 failures in a row, on a Content-Security-Policy
  * refusal, when signed out (401/403) or when Network has realtime off (404/503). Hidden 5 min: closed; shown: resumed.
- * OVNotificationLive.create({ ticketUrl, token, credentials, onNotification, onGap, onState }) → { start, stop, restart, state }
+ * `topics` (optional) adds exact event types of the person's own to the same stream (the menu's network.feed.seen):
+ * each, when its subject is the ticket's, calls onEvent(event); nothing else ever reaches onEvent.
+ * OVNotificationLive.create({ ticketUrl, token, credentials, topics, onNotification, onEvent, onGap, onState }) → { start, stop, restart, state }
  */
 (function (root) {
     'use strict';
@@ -19,11 +21,13 @@
     const SUBJECT_RE = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
     const MAX_FAILURES = 10;   // 2 s, 4 s, … 512 s: about 9 to 17 minutes of retries before polling only
     const SEEN_MAX = 256;      // event ids remembered for dedupe
+    const EXACT_RE = /^[a-z0-9_]+(\.[a-z0-9_]+)+$/;   // an extra topic is one exact event type, never a pattern
 
     function create(o) {
         const rt = { state: 'off', failures: 0, lastId: null, subject: null, origin: null, events: 0, ignored: 0, gaps: 0, tickets: 0 };
         let es = null; let stopped = true; let gen = 0;
         const seen = new Set();
+        const extra = (Array.isArray(o.topics) ? o.topics : []).map(String).filter((x) => EXACT_RE.test(x) && !TYPE_RE.test(x)).slice(0, 4);
         const t = {};   // timers: retry, hide
         const later = (k, f, ms) => { root.clearTimeout(t[k]); t[k] = root.setTimeout(() => { t[k] = null; f(); }, ms); };
         const call = (f, ...a) => { try { if (typeof f === 'function') f(...a); } catch { /* the page's handler must not break the feed */ } };
@@ -55,7 +59,7 @@
             try {
                 u = new URL(tk.stream_url);
                 if (!/^https?:$/.test(u.protocol)) throw new Error('url');
-                u.searchParams.set('topics', tk.topics.join(','));
+                u.searchParams.set('topics', [...new Set([...tk.topics, ...extra])].join(','));
                 u.searchParams.set('ticket', tk.ticket);
                 if (rt.lastId != null) u.searchParams.set('last_event_id', rt.lastId);
             } catch { fail(); return; }
@@ -85,8 +89,10 @@
             }
             if (e.lastEventId) rt.lastId = String(e.lastEventId);
             // Events already sends only this person's own; anything else is never shown.
-            if (!ev || !TYPE_RE.test(String(ev.event_type)) || !ev.subject || ev.subject.type !== 'user' || ev.subject.id !== rt.subject) { rt.ignored++; return; }
+            const type = ev ? String(ev.event_type) : '';
+            if (!ev || !(TYPE_RE.test(type) || extra.includes(type)) || !ev.subject || ev.subject.type !== 'user' || ev.subject.id !== rt.subject) { rt.ignored++; return; }
             rt.events++;
+            if (!TYPE_RE.test(type)) { call(o.onEvent, ev); return; }
             call(o.onNotification, ev.payload && typeof ev.payload === 'object' ? ev.payload : {}, ev);
         }
         // A ticket opens one stream, so the browser's own reconnect (same URL) is never used: close, back off, new ticket.

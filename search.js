@@ -119,6 +119,18 @@
     let feedChannel;
     try { if (typeof BroadcastChannel === 'function') { feedChannel = new BroadcastChannel('openvibe-feed-seen'); feedChannel.onmessage = (e) => { const n = Number(e.data && e.data.count) || 0; paintFeedDot(n); paintFeedTabCount(n); }; } } catch { feedChannel = null; }
     if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === FEED_COUNT) { paintFeedDot(e.newValue); paintFeedTabCount(e.newValue); } if (e.key === FEED_SEEN) { paintFeedDot(0); paintFeedTabCount(0); } });
+    // A look at the Feed on another device: Network's network.feed.seen, which the bell's live stream passes on as
+    // openvibe-feed-seen { seen_at } (notification-ui.js, realtime on). A later time than this browser's is kept, and the
+    // dot and an open menu's Feed count redraw at once; an older one, or one a day ahead of this clock, changes nothing.
+    if (typeof document !== 'undefined') document.addEventListener('openvibe-feed-seen', (e) => {
+        const at = Date.parse(String((e && e.detail && e.detail.seen_at) || ''));
+        if (!Number.isFinite(at) || at <= feedSeen() || at > Date.now() + 864e5) return;
+        try { localStorage.setItem(FEED_SEEN, String(at)); } catch { return; }
+        const n = el && el.classList.contains('is-open') && tab === 'feed' ? 0 : feedNew();
+        try { localStorage.setItem(FEED_COUNT, String(n)); } catch { /* */ }
+        paintFeedDot(n); paintFeedTabCount(n);
+        try { feedChannel?.postMessage({ type: 'count', count: n }); } catch { /* */ }
+    });
     const markFeedSeen = () => {
         try { localStorage.setItem(FEED_SEEN, String(Date.now())); } catch { /* signed out private window */ }
         try { localStorage.setItem(FEED_COUNT, '0'); } catch { /* */ }
