@@ -50,3 +50,5 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
 .ovu-here button:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .ovu-here button i { width: 16px; height: 16px; display: inline-grid; place-items: center; }
 .ovu-here button i:empty { display: none; }   /* no gap on a page that has not loaded the glyphs */
+/* the #904 recheck (12-22): on a touch screen every target on the card is a finger's 44 px */
+@media (pointer: coarse) { .ovu-here button, .ovu-more a, .ovu-more button, .ovu-sites a, .ovu-acts a { min-height: 44px; } }

@@ -37,7 +37,7 @@
     }
 
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': '9818342d1117', 'ov-user.css': '821a60703c1d' };
+    const USER_REV = { 'ov-window.js': '9818342d1117', 'ov-user.css': '7ac9687579ba' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
@@ -375,10 +375,12 @@
                     const cleanup = () => { if (gone) return; gone = true; if (mounted) mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; giveSlot(cleanup); };
                     if (!takeSlot(ticket, cleanup)) { gone = true; return; }
                     close = cleanup;
+                    // the #904 recheck (12-22): a site item chosen on the card closes it (onDone), as OVUser.show's does, so a
+                    // second press never runs it again
                     // review 6 of #904: the window's own X runs the same cleanup (the slot is given back), and a card or window
                     // that fails to build leaves nothing behind but the profile link
                     try {
-                        mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                        mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id, onDone: cleanup });
                         const w = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; cleanup(); } });
                         // review 9 of #904: a close() during the window's initial focus already ran cleanup: close what was opened
                         if (gone) { try { w && w.close(); } catch { /* already gone */ } } else win = w;
@@ -413,7 +415,7 @@
             // reviews 7-8 of #904: the card is built after its cleanup exists; a builder or showModal that throws leaves
             // nothing behind, and the click goes where its link goes
             try {
-                mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id, onDone: cleanup });
                 dismiss.addEventListener('click', cleanup);
                 dialog.addEventListener('cancel', cleanup);
                 dialog.addEventListener('close', cleanup);
