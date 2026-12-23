@@ -27,11 +27,16 @@
    within 12 s (the sign-in step's hello does not stop that clock, nor does a hello of the page open(path) replaced; open(path)
    starts it again) or when the browser kept no
    sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js.
+   open(path) puts a fresh frame in place of the old one (handle.frame is always the current one): every page it opens has
+   its own window, so a hello the old page sent, in whatever order it arrives, comes from a window that is no longer the
+   frame's and counts for nothing (12-23 review: Chat's hello carries only the pathname, so a reused frame could not tell
+   an old room, even of the same path, from the new page's).
    Focus (12-21, plan W3-CHAT-03: "return to the originating trigger on Escape … do not strand focus behind player or
    iframe"): while the frame is not shown it is inert, so Tab and a screen reader never enter an invisible page; focus()
    before it shows waits on the "Opening chat" words and enters the chat once it is up only if the words still hold focus;
    Chat's { type: 'ov-chat-escape' }, Escape on the words, and destroy() or the fallback while focus is in the chat all
-   put focus back on the opener (when it is still in the page). */
+   put focus back on the opener (when it is still in the page). Only the framed page sees a key pressed in it: Escape in a
+   room returns focus here once Chat's bridge (embed-app.js) sends ov-chat-escape; until then Tab still leaves the frame. */
 (function (root) {
     'use strict';
     const CSS_REV = { 'ov-chat-embed.css': '683a611972a7' };
@@ -77,16 +82,22 @@
         try { origin = new URL(o.base).origin; } catch { return null; }
         styles();
         const wrap = doc.createElement('div'); wrap.className = 'ov-chat-embed';
-        const frame = doc.createElement('iframe');
         const active = doc.activeElement;
         const opener = o.opener || (active && active !== doc.body && active !== doc.documentElement && !box.contains(active) ? active : null);
-        const hide = (on) => { if (on) frame.setAttribute('inert', ''); else frame.removeAttribute('inert'); };
-        hide(true);
-        frame.title = o.title || 'OpenVibe.Chat';
-        frame.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
-        frame.referrerPolicy = 'origin';
         const src = (path) => `${origin}/embed/app?path=${encodeURIComponent(/^\/(?!\/)/.test(String(path || '')) ? path : '/')}`;
-        frame.src = src(o.path);
+        // One frame per page asked for (mount, then each open(path)): its window is that navigation's, and only its
+        // messages count. Not shown, so inert, until its room is up.
+        const make = (path) => {
+            const f = doc.createElement('iframe');
+            f.setAttribute('inert', '');
+            f.title = o.title || 'OpenVibe.Chat';
+            f.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
+            f.referrerPolicy = 'origin';
+            f.src = src(path);
+            return f;
+        };
+        let frame = make(o.path);
+        const hide = (on) => { if (on) frame.setAttribute('inert', ''); else frame.removeAttribute('inert'); };
         const wait = doc.createElement('p'); wait.className = 'ov-chat-embed-wait'; wait.setAttribute('role', 'status'); wait.tabIndex = -1;
         const mark = doc.createElement('span'); mark.className = 'ov-mark'; mark.setAttribute('data-state', 'busy'); mark.setAttribute('data-size', '44'); mark.setAttribute('aria-hidden', 'true');
         const words = doc.createElement('span'); words.textContent = o.wait;
@@ -123,9 +134,10 @@
                 sendToken(e.source);
                 // 12-22 review: the bootstrap's hello (/embed/…, the sign-in step) is not the chat; the deadline keeps
                 // running until a room is shown, else a sign-in that never finishes leaves "Opening chat" for good.
-                // A room's hello counts only after the bootstrap of the page asked for (every open starts at /embed/app),
-                // so an old room's hello still in flight when open(path) was called, even of the same path, is not the
-                // new page: it neither shows the frame, nor stops the new deadline, nor moves focus.
+                // A room's hello counts only after this frame's own bootstrap (every page starts at /embed/app). An old
+                // room's hello still in flight when open(path) was called, before or after the new bootstrap's and even
+                // of the same path, comes from the old frame's window and was refused above: it neither shows the frame,
+                // nor stops the new deadline, nor moves focus.
                 const bootstrap = /^\/embed\//.test(String(e.data.path || ''));
                 if (bootstrap) st.booted = true;
                 if (e.data.path && !bootstrap && st.booted && !wrap.classList.contains('is-ready')) {
@@ -157,11 +169,15 @@
             st.mo.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-theme-mode', 'class', 'style'] });
         }
         const api = {
-            frame, wrap,
+            get frame() { return frame; },
+            wrap,
             open(path) {
                 if (st.gone) return;
                 const had = inside();
-                wrap.classList.remove('is-ready'); hide(true); st.booted = false; frame.src = src(path);
+                wrap.classList.remove('is-ready'); st.booted = false;
+                const next = make(path);
+                frame.replaceWith(next);
+                frame = next;
                 arm();   // the replacement gets its own deadline, as the first page did
                 if (had) api.focus();
             },
