@@ -276,6 +276,18 @@ never `true`: it reports status `skipped` with the reason and is listed in `skip
 (roadmap WS-Q task 7): a skipped required check makes the service `degraded`, and a service is
 `ready` only when at least one check really passed.
 
+A demo, QA or routing proof is marked `synthetic: true`
+(`{ name: 'demo_route', synthetic: true, check: … }`). It runs and reports its own status, latency and
+`checked_at`, with `synthetic: true` on its result, but it never makes the service's claim: its pass is
+never the check that turns a service `ready`, and its failure or skip never makes it `degraded` or
+`not_ready`. Its result is in the body's `synthetic` map (name → result), never in `checks`, so a reader
+of `checks` such as `ovhost status`, which judges every entry there and its freshness, cannot count it
+either. A synthetic check is always optional; `required: true` with it throws.
+The response never waits for a synthetic check, so a slow demo cannot hold the real answer past a caller's
+deadline (Host's probe gives up after 5 s). It starts with the real checks; if it has not finished when they
+have, its entry is its last finished result (status `pending` when none has finished yet) with `pending: true`
+and `pending_since`, while it finishes in the background (one run at a time per check).
+
 ### Configuration (server, WS-C task 7)
 
 `openvibe-shared/config` keeps one namespace of a service's configuration as immutable revisions
