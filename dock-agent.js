@@ -45,6 +45,7 @@
     // Do not turn on before verified Live, Codes and Link receipt support is deployed.
     // A partial API response, mount option or URL flag cannot activate this control.
     const WIPE_ENABLED = false;
+    const FLOAT_TITLE = 'Keep watching in a small window that follows you';
     const wipeBooks = new Map();
     const streamId = (a) => String(a && a.id || '');
     const wipeId = (value) => typeof value === 'string' && WIPE_ID.test(value) ? value : null;
@@ -352,7 +353,7 @@
                 b.type = 'button';
                 b.dataset.act = 'float';
                 b.innerHTML = `${svg(G.float)}Float`;
-                b.title = 'Keep watching in a small window that follows you';
+                b.title = FLOAT_TITLE;
                 addAction(b);
             }
             if (agent.page_url && /^https:\/\/openvibe\.live\//.test(agent.page_url)) {
@@ -546,12 +547,24 @@
 
         function floatIt(btn) {
             const embed = agent && typeof agent.embed_url === 'string' && EMBED.test(agent.embed_url) ? agent.embed_url : null;
-            const nav = root.OpenVibeNavbar;
-            if (!embed || !nav || typeof nav.overlay !== 'function') { btn.title = 'Floating is not available on this page.'; return; }
+            const nav = root.OpenVibeNavbar, run = generation;
+            // Like the other controls, a failed Float is words on the panel (a phone never shows a title), for this stream only.
+            const failed = (why) => {
+                if (gone || run !== generation) return;
+                errors.set('float', `Float did not work: ${why}`);
+                paint();
+            };
+            errors.delete('float');
+            note.textContent = [...errors.values()].at(-1) || '';
+            btn.title = FLOAT_TITLE;
+            if (!embed || !nav || typeof nav.overlay !== 'function') { failed('floating is not available on this page.'); return; }
             const pageUrl = agent.page_url && /^https:\/\/openvibe\.live\//.test(agent.page_url) ? agent.page_url : null;
-            nav.overlay({ id: 'agent', src: embed, title: (agent.task && agent.task.title) || agent.title || 'Your agent', live: agent.state === 'live', href: pageUrl || undefined })
-                .then((card) => { if (card && root.OpenVibeDock && typeof root.OpenVibeDock.close === 'function') root.OpenVibeDock.close(); })
-                .catch(() => { btn.title = 'That did not work. Try again.'; });
+            new Promise((ok) => ok(nav.overlay({ id: 'agent', src: embed, title: (agent.task && agent.task.title) || agent.title || 'Your agent', live: agent.state === 'live', href: pageUrl || undefined })))
+                .then((card) => {
+                    if (!card) { failed('try again.'); return; }
+                    if (root.OpenVibeDock && typeof root.OpenVibeDock.close === 'function') root.OpenVibeDock.close();
+                })
+                .catch(() => failed('try again.'));
         }
 
         const unlisten = wipes?.listen(syncWipe);

@@ -104,7 +104,7 @@ function mounted(direct, start = answer(result(active())), token = 'inert-fixtur
     });
     const mount = root.OpenVibeDockAgent.mount(box, options);
     return {
-        document, outside, panel, button, view, note, calls,
+        document, outside, panel, button, view, note, calls, root,
         failNext: (e) => { read = { then(resolve, reject) { reject(e); } }; },
         setNext: (document, status) => { read = answer(document, status); },
         async read(document, status) { this.setNext(document, status); await mount.refresh(); await settle(); },
@@ -289,6 +289,49 @@ async function timeoutAndClose(direct) {
     assert.equal(f.countTimers(), 0, 'closing during an ordinary read leaves no poll or late repaint');
 }
 
+// Float is a control on the same row: a phone never shows its title either, so its failure is the same panel line.
+async function floatFailure(direct) {
+    const embed = 'https://openvibe.live/embed/agent/ags_0123456789ABCDEFGHJKMNPQRS?vt=wvt_fixture';
+    const f = mounted(direct, answer(result(active('fixture-A', {embed_url: embed}))));
+    await settle();
+    await f.click('float');
+    assert.equal(f.note().textContent, 'Float did not work: floating is not available on this page.',
+        'a page without floating cards says so on the panel');
+    assert.equal(f.button('float').title, 'Float did not work: floating is not available on this page.');
+    let settleOverlay, closed = 0;
+    f.root.OpenVibeDock = { close() { closed++; } };
+    f.root.OpenVibeNavbar = { overlay: () => new Promise((yes, no) => { settleOverlay = { yes, no }; }) };
+    await f.click('float');
+    assert.equal(f.note().textContent, '', 'pressing Float again clears its old failure');
+    settleOverlay.no(new Error('overlay script failed'));
+    await settle();
+    assert.equal(f.note().textContent, 'Float did not work: try again.', 'a refused floating card is words on the panel');
+    await f.click('float');
+    settleOverlay.yes(null);
+    await settle();
+    assert.equal(f.note().textContent, 'Float did not work: try again.', 'an overlay that opened no card is a failure too');
+    assert.equal(closed, 0);
+    await f.click('float');
+    settleOverlay.yes({});
+    await settle();
+    assert.equal(f.note().textContent, '', 'a floating card that opened leaves no failure');
+    assert.equal(f.button('float').title, 'Keep watching in a small window that follows you', 'and the button keeps its own title');
+    f.root.OpenVibeNavbar = { overlay: () => { throw new Error('overlay broke'); } };
+    await f.click('float');
+    assert.equal(f.note().textContent, 'Float did not work: try again.', 'an overlay that throws is a failure on the panel');
+    f.root.OpenVibeNavbar = { overlay: () => new Promise((yes, no) => { settleOverlay = { yes, no }; }) };
+    assert.equal(closed, 1, 'the Dock closes once the card is up');
+    await f.click('float');
+    await f.read(result(active('fixture-B', {embed_url: embed})));
+    settleOverlay.no(new Error('late'));
+    await settle();
+    assert.equal(f.note().textContent, '', 'a late failure from the old stream is not shown on another stream');
+    await f.click('float');
+    f.destroy();
+    settleOverlay.no(new Error('after close'));
+    await settle();
+}
+
 (async () => {
     const cases = {
         failures,
@@ -299,6 +342,7 @@ async function timeoutAndClose(direct) {
         'replacement': (direct) => retirement(direct, active('fixture-B'), 'fixture-B'),
         retry,
         timeoutAndClose,
+        floatFailure,
     };
     let passed = 0;
     for (const direct of [false, true]) {
