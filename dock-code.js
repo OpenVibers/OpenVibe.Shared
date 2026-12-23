@@ -12,9 +12,10 @@
 // `base` reaches Codes itself in a test. While a task runs the list is read again every 8 seconds, only while the part
 // is on screen. When Codes cannot be reached, the box still works: it opens openvibe.codes with what you wrote in it.
 // Everything is set as text, never markup; a task's address is used only when it is on openvibe.codes.
-// DESK-04 (plan card 24): a finished task (Done, Failed, Stopped) also links its session report, by the same task id, at
+// DESK-04 (plan card 24): a finished task (Done, Failed) also links its session report, by the same task id, at
 // openvibe.report/s/codes/<task id>. Report answers the same 404 to anyone the report is not for, so the link says nothing
-// a person could not already see; an id that is not a plain task id gets no link.
+// a person could not already see; an id that is not a plain task id gets no link. A Stopped task gets none: Codes writes
+// no report for a task a person stopped (its afterEnd ends there), so that link would only ever open Not found.
 // ═══════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
@@ -37,7 +38,7 @@
 
     const CODES = 'https://openvibe.codes';
     const REPORT = 'https://openvibe.report';
-    const FINISHED = new Set(['done', 'failed', 'stopped']);
+    const FINISHED = new Set(['done', 'failed']);   // the states Codes writes a session report for; never 'stopped'
     const SCRIPT_BASE = document.currentScript && document.currentScript.src ? new URL('.', document.currentScript.src).href : '/shared/';
     const POLL_MS = 8000;
     // 4.238.0 (the owner, 11-13: "combine … create and my code … infer that information based on the prompt"): two ways.
