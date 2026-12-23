@@ -14,6 +14,9 @@
  * watcher); a slow pending load scans the live document after an SPA swap detached the captured
  * scope; block buttons stay visible mid-scroll; detach restores the inline position; the pointer
  * press is proven non-vacuous (coarse-pointer override, and the press must page the strip).
+ * Round 4 adds: the late-strip watch outlives the root it was armed on (an SPA swaps out a root
+ * enhanced while empty, then draws its first strip), and detach leaves an inline position it did
+ * not set alone.
  * Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
  */
 const assert = require('assert');
@@ -70,7 +73,15 @@ const PENDINGLATE = `<!doctype html><html lang="en" data-ov-motion="off"><head>$
 // query before navigation so a press is a real press, not a tap on empty box (review #918 r3).
 const FINE_POINTER_STUB = '(() => { const o = window.matchMedia.bind(window); window.matchMedia = (q) => { if (q.includes("coarse") || q.includes("hover: none")) return { matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }; const m = o(q); return { matches: m.matches, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }; }; })();';
 
-const PAGES = { '/pending': PENDING, '/optout': OPTOUT, '/direct': DIRECT, '/wrapper': WRAPPER, '/block': BLOCK, '/endbtn': ENDBTN, '/pointer': POINTER, '/optoutclassed': OPTOUTCLASSED, '/late': LATE, '/pendinglate': PENDINGLATE };
+// The page enhances an empty root while it parses (before kit-web's own DOMContentLoaded pass), then an
+// SPA swaps that root out and draws its first strip (review #918 (2)).
+const SPAWATCH = `<!doctype html><html lang="en" data-ov-motion="off"><head>${HEAD}<style>.row{display:flex;gap:8px;overflow-x:auto;width:300px}</style></head><body>
+<div id="app"><div id="v1"></div></div>
+<script src="/kit-web.js"></script>
+<script>OpenVibeKitWeb.enhance(document.getElementById('v1'));</script>
+</body></html>`;
+
+const PAGES = { '/spawatch': SPAWATCH,  '/pending': PENDING, '/optout': OPTOUT, '/direct': DIRECT, '/wrapper': WRAPPER, '/block': BLOCK, '/endbtn': ENDBTN, '/pointer': POINTER, '/optoutclassed': OPTOUTCLASSED, '/late': LATE, '/pendinglate': PENDINGLATE };
 let scrollHits = 0;
 const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
@@ -229,7 +240,23 @@ const until = async (p, expr, ms = 6000) => { const end = Date.now() + ms; while
             assert.strictEqual(state.loaders, 1, 'still one load');
             await p.close();
         }
-        // (r3) Detach restores the inline position overlay attach set.
+        // (r4) The watch is armed on an empty root that an SPA then swaps out: the first strip it draws
+        // still loads ov-scroll (once) and enhances — the watch never sat on the dead root.
+        {
+            scrollHits = 0;
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 500 });
+            await p.goto(`${base}/spawatch`);
+            await until(p, `document.readyState === 'complete'`);
+            assert.strictEqual(scrollHits, 0, 'nothing to load yet');
+            await p.evaluate(`(() => { const app = document.getElementById('app'); app.innerHTML = '<div id="v2"></div>';
+                const d = document.createElement('div'); d.className = 'row ov-scroll-x'; d.id = 'spa-strip'; d.innerHTML = ${JSON.stringify(CHIP.repeat(6))};
+                document.getElementById('v2').appendChild(d); })()`);
+            await until(p, `document.getElementById('spa-strip').classList.contains('ovs-can-next')`);
+            const loads = await p.evaluate(`document.querySelectorAll('script[src*="ov-scroll.js"]').length`);
+            assert.strictEqual(loads, 1, 'one load for the late strip');
+            await p.close();
+        }
+        // (r3) Detach restores the inline position overlay attach set; (r4) and leaves one it did not set.
         {
             const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 500 });
             await p.goto(`${base}/endbtn`);
@@ -238,9 +265,13 @@ const until = async (p, expr, ms = 6000) => { const end = Date.now() + ms; while
                 OpenVibeScroll.detach(e); return { before, after: e.style.position }; })()`);
             assert.strictEqual(pos.before, 'relative', JSON.stringify(pos));
             assert.strictEqual(pos.after, '', 'detach must clear the inline position it set');
+            const own = await p.evaluate(`(() => { const d = document.createElement('div'); d.setAttribute('data-ov-scroll', 'strip');
+                d.style.cssText = 'position:static;display:flex;overflow-x:auto;width:200px'; d.innerHTML = ${JSON.stringify(CHIP.repeat(6))};
+                document.body.appendChild(d); OpenVibeScroll.attach(d); OpenVibeScroll.detach(d); return d.style.position; })()`);
+            assert.strictEqual(own, 'static', 'detach must leave a page\'s own inline position alone');
             await p.close();
         }
-        console.log('kit-scroll-loader-chrome: one loader (incl. slow pending after swap), no wrapper growth, direct-root scan, classed/data opt-out no-fetch, late strip watched, sticky block buttons visible mid-scroll, detach restores position, unfocusable end button, pointer-safe (non-vacuous) arrows');
+        console.log('kit-scroll-loader-chrome: one loader (incl. slow pending after swap), no wrapper growth, direct-root scan, classed/data opt-out no-fetch, late strip watched (also after an SPA swaps the armed root), sticky block buttons visible mid-scroll, detach restores only the position it set, unfocusable end button, pointer-safe (non-vacuous) arrows');
     } finally {
         await browser.close().catch(() => {});
         server.close();

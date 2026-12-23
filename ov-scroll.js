@@ -77,7 +77,6 @@
             return b;
         };
         const prev = mk('prev'), next = mk('next');
-        const positioned = getComputedStyle(el).position !== 'static';
         el.insertBefore(prev, el.firstChild);
         el.appendChild(next);
         // The buttons float over the ends: each takes back its own width and the row's gap, so no item moves.
@@ -109,14 +108,15 @@
             if (atEnd && wasEnd === false && max > 2) emit(el, 'ovscroll:end');
             wasStart = atStart; wasEnd = atEnd;
         };
-        return { update, parts: [prev, next], positioned };
+        return { update, parts: [prev, next] };
     }
 
     // ── overlay: a thin thumb over a list's edge ──────────────────────────────────
     function overlay(el, opts) {
         el.classList.add('ovs-overlay');
-        const positioned = getComputedStyle(el).position !== 'static';
-        if (!positioned) el.style.position = 'relative';
+        // A static list is made the rail's containing block; detach takes back only what this set (review #918 (3)).
+        const setPosition = getComputedStyle(el).position === 'static';
+        if (setPosition) el.style.position = 'relative';
         const rail = doc.createElement('div'); rail.className = 'ovs-rail'; rail.setAttribute('aria-hidden', 'true');
         const track = doc.createElement('div'); track.className = 'ovs-track';
         const thumb = doc.createElement('div'); thumb.className = 'ovs-thumb';
@@ -225,7 +225,7 @@
             });
             mo.observe(el, { childList: true });
         }
-        return { update: place, parts: [rail, endBtn].filter(Boolean), positioned, stop() { stopped = true; el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
+        return { update: place, parts: [rail, endBtn].filter(Boolean), setPosition, stop() { stopped = true; el.removeEventListener('scroll', moving); clearTimeout(idle); if (rafId) { try { caf(rafId); } catch { /* */ } rafId = 0; } if (drag) { drag = null; el.classList.remove('ovs-dragging'); } if (mo) mo.disconnect(); } };
     }
 
     function attach(el, options) {
@@ -257,7 +257,7 @@
                     if (typeof part.stop === 'function') part.stop();
                     detached.add(el);
                     part.parts.forEach((p) => p && p.remove());
-                    if (!part.positioned) el.style.position = '';
+                    if (part.setPosition && el.style.position === 'relative') el.style.position = '';
                     if (el._ovsAddedTabindex !== undefined) {
                         if (el.getAttribute('tabindex') === el._ovsAddedTabindex) el.removeAttribute('tabindex');
                         delete el._ovsAddedTabindex;

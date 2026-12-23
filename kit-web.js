@@ -13,8 +13,9 @@
  *   tabs           a sideways-scrolling tab strip keeps the open tab in view, and fades the edge that hides more
  *                  ([data-ovk-strip] on any other sideways strip: the same fade)
  *   rails          .ovk-rail: ‹ › scroll a page of cards on devices with a pointer, hidden at either end
- *   scrollbars     [data-ov-scroll] lists and .ov-scroll-x/.ovk-rail strips: ov-scroll.js loads itself beside
- *                  this file (once) and attaches; without it the native bars stay
+ *   scrollbars     [data-ov-scroll] lists and .ov-scroll-x/.ov-rail/.ovk-tabs strips: ov-scroll.js loads itself
+ *                  beside this file (once) and attaches, also to the first one drawn later; without it the native
+ *                  bars stay. kit.rail()'s .ovk-rail keeps the rail controls above (‹ ›, edge fades, position bar)
  *   share          [data-ovk-share]: the network's Share sheet (ov-share.js, beside this file); without it, the system
  *                  share sheet, else the link copied (the menu item says "Link copied")
  *   sidebars       kit.sidebar on a phone: [data-ovk-sidebar-open] opens the drawer; the scrim, its close button, Escape
@@ -41,7 +42,7 @@
     // The scroll asset's own revision (review #918 (1), r3): kit-injected copies carry ov-scroll.js's
     // content hash (KITWEB_REV, kept current by scripts/sibling-revs.js), never kit-web's — stamping
     // this file's revision on it lied to caches. A site's pinned /shared/ copy ignores the query.
-    const KITWEB_REV = { 'ov-scroll.js': 'db2fb6a4b195' };
+    const KITWEB_REV = { 'ov-scroll.js': 'c1ab1d665c22' };
     const SCROLL_SRC = (SHARE_SRC ? SHARE_SRC.replace(/ov-share\.js(\?.*)?$/, 'ov-scroll.js') : '/shared/ov-scroll.js') + '?v=' + KITWEB_REV['ov-scroll.js'];
     let scrollLoadTried = false;
     let scrollWatch = null;
@@ -56,18 +57,26 @@
         try { return !!((s !== document && s.matches && s.matches(WANTED_SCROLL)) || (s.querySelector && s.querySelector(WANTED_SCROLL))); } catch (_) { return false; }
     }
     // No scroller at enhance time (an empty startup page, rails generated later): watch for one arriving
-    // instead of never loading (review #918 r3). Stops the moment the one load is spoken for.
+    // instead of never loading (review #918 r3). Stops the moment the one load is spoken for. The watch
+    // listens on the document, never on the scope itself: an SPA that swaps its enhanced root out would
+    // otherwise leave the watch on a dead element, and every later enhance() of the new root finds the
+    // watch already armed (review #918 (2)). Each empty scope is remembered and read as it is now.
+    const watchScopes = new Set();
     function watchForScroll(scope) {
         try {
-            if (scrollWatch || scrollLoadTried || root.OpenVibeScroll || typeof MutationObserver === 'undefined') return;
-            const s = activeScope(scope);
+            if (scrollLoadTried || root.OpenVibeScroll || typeof MutationObserver === 'undefined') return;
+            watchScopes.forEach((w) => { if (activeScope(w) !== w) watchScopes.delete(w); });
+            watchScopes.add(activeScope(scope));
+            if (scrollWatch) return;
             scrollWatch = new MutationObserver(() => {
-                const a = activeScope(scope);
-                if (!hasWanted(a)) return;
+                let hit = null;
+                watchScopes.forEach((w) => { const a = activeScope(w); if (!hit && hasWanted(a)) hit = a; });
+                if (!hit) return;
                 if (scrollWatch) { scrollWatch.disconnect(); scrollWatch = null; }
-                loadScroll(a);
+                watchScopes.clear();
+                loadScroll(hit);
             });
-            scrollWatch.observe(s === document ? document.documentElement : s, { childList: true, subtree: true });
+            scrollWatch.observe(document.documentElement, { childList: true, subtree: true });
         } catch { /* late strips stay native */ }
     }
     function loadScroll(scope) {
@@ -77,6 +86,7 @@
             if (scrollLoadTried) return;
             if (!hasWanted(s)) { watchForScroll(s); return; }
             if (scrollWatch) { scrollWatch.disconnect(); scrollWatch = null; }
+            watchScopes.clear();
             scrollLoadTried = true;
             const pending = document.getElementById('ov-scroll-loader') || document.querySelector('script[src*="ov-scroll.js"]');
             if (pending) {
