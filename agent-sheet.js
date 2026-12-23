@@ -109,6 +109,22 @@
                 return { ok: r.ok, status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) };
             } catch { return { ok: false, status: 0 }; }
         }
+        // A 404 is not read as "gone" (a route that is not deployed yet says 404 too), but it is not left unread either: a
+        // retry after an answer that was lost (the relay's timeout, the window's network) or a second tab finds the row
+        // already gone, and saying "Try again" for ever would be untrue. So the sheet is read again with the token of now:
+        // true when the row is still there, false when it is gone, null when that cannot be known (any failed read).
+        async function listed(find) {
+            try {
+                const t = typeof opts.token === 'function' ? await opts.token() : opts.token;
+                if (!t) return null;
+                const r = await fetch(url, { headers: { accept: 'application/json', authorization: `Bearer ${t}` }, credentials: 'omit' });
+                if (!r.ok) return null;
+                const b = await r.json().catch(() => null);
+                const s = b && (b.sheet || b);
+                return s && typeof s === 'object' ? find(s) : null;
+            } catch { return null; }
+        }
+        const goneNow = async (r, find) => r.status === 404 && (await listed(find)) === false;
         const btn = (text, cls) => { const b = h('button', `ovas-btn${cls ? ` ${cls}` : ''}`, text); b.type = 'button'; return b; };
         // One row that can change: its title, its line, a row of buttons and a note for what went wrong.
         function changeable(title, line) {
@@ -125,15 +141,19 @@
             };
             return { c, acts, msg, run };
         }
-        function removeRow(c, emptyText) {
+        // `more` is how many rows the pane did not show (it shows the first 30 notes or 50 rules): with some left, an empty
+        // pane says so rather than "Nothing remembered yet.".
+        function removeRow(c, emptyText, more) {
             const pane = c.parentNode;
             c.remove();
-            if (pane && !pane.querySelector('.ovas-card')) pane.append(h('p', 'ovas-empty', emptyText));
+            if (pane && !pane.querySelector('.ovas-card')) pane.append(h('p', 'ovas-empty', more > 0 ? `${more} more not shown here. Open the sheet again to see them.` : emptyText));
             if (pane) { pane.tabIndex = -1; pane.focus(); }
         }
         const fail = (r, what) => (r.status === 401 ? 'Sign in again to change this.' : `${what} Try again.`);
+        // Actor's 422 says why a note was refused (a secret, too long, an instruction that widens): that reason, as text.
+        const refused = (r) => (r.body && typeof r.body.detail === 'string' && r.body.detail.trim() ? r.body.detail.trim().slice(0, 300) : 'Write a few words, or Forget it.');
 
-        function noteCard(m) {
+        function noteCard(m, more) {
             let text = String(m.text || '');
             const line = h('div', 'ovas-line');
             if (m.source) line.append(h('span', '', m.source));
@@ -141,6 +161,7 @@
             const row = changeable(text.slice(0, 300), line);
             const { c, acts, msg, run } = row;
             const path = `${agentAt}/memory/${encodeURIComponent(m.id)}`;
+            const noteIn = (s) => (Array.isArray(s.memory) ? s.memory.some((n) => n && n.id === m.id) : null);
             function view() {
                 c.querySelector('b').textContent = text.slice(0, 300);
                 c.querySelector('b').hidden = false;
@@ -152,8 +173,8 @@
                     yes.addEventListener('click', () => run(async () => {
                         const r = await send('DELETE', path);
                         if (gone || !c.isConnected) return;
-                        if (r.ok) removeRow(c, 'Nothing remembered yet.');
-                        else msg.textContent = fail(r, 'Not forgotten.');
+                        if (r.ok || await goneNow(r, noteIn)) { if (!gone && c.isConnected) removeRow(c, 'Nothing remembered yet.', more); return; }
+                        if (!gone && c.isConnected) msg.textContent = fail(r, 'Not forgotten.');
                     }));
                     acts.replaceChildren(h('span', 'ovas-ask', 'Forget this for good?'), yes, keep);
                     yes.focus();
@@ -175,7 +196,9 @@
                     run(async () => {
                         const r = await send('PATCH', path, { text: next });
                         if (gone || !c.isConnected) return;
-                        if (!r.ok) { msg.textContent = r.status === 422 ? 'Write a few words, or Forget it.' : fail(r, 'Not saved.'); return; }
+                        if (!r.ok && await goneNow(r, noteIn)) { if (!gone && c.isConnected) removeRow(c, 'Nothing remembered yet.', more); return; }
+                        if (gone || !c.isConnected) return;
+                        if (!r.ok) { msg.textContent = r.status === 422 ? refused(r) : fail(r, 'Not saved.'); return; }
                         text = r.body && typeof r.body.text === 'string' ? r.body.text : next;
                         view(); msg.textContent = 'Saved.';
                     });
@@ -187,7 +210,7 @@
             return c;
         }
 
-        function ruleCard(x) {
+        function ruleCard(x, more) {
             const line = h('div', 'ovas-line');
             if (x.since && when(x.since)) line.append(h('span', '', `Given ${when(x.since)}`));
             if (!canChange(x)) return card('', String(x.what || 'A step it may always take'), line, '');
@@ -196,8 +219,9 @@
             back.addEventListener('click', () => run(async () => {
                 const r = await send('DELETE', `${agentAt}/access/${encodeURIComponent(x.id)}`);
                 if (gone || !c.isConnected) return;
-                if (r.ok) removeRow(c, 'It asks before each step. Nothing is always allowed.');
-                else msg.textContent = fail(r, 'Not taken back.');
+                const ruleIn = (s) => (s.agent && Array.isArray(s.agent.access) ? s.agent.access.some((y) => y && y.id === x.id) : null);
+                if (r.ok || await goneNow(r, ruleIn)) { if (!gone && c.isConnected) removeRow(c, 'It asks before each step. Nothing is always allowed.', more); return; }
+                if (!gone && c.isConnected) msg.textContent = fail(r, 'Not taken back.');
             }));
             acts.append(back);
             return c;
@@ -240,12 +264,12 @@
                 }],
                 ['memory', 'Memory', () => {
                     const rows = Array.isArray(sheet.memory) ? sheet.memory : [];
-                    return rows.length ? rows.slice(0, 30).map(noteCard) : [h('p', 'ovas-empty', 'Nothing remembered yet.')];
+                    return rows.length ? rows.slice(0, 30).map((m) => noteCard(m, rows.length - 30)) : [h('p', 'ovas-empty', 'Nothing remembered yet.')];
                 }],
                 ['access', 'Access', () => {
                     // A sheet from before Access was listed has no `agent.access`: that is "not known", never "nothing allowed".
                     if (!Array.isArray(a.access)) return [h('p', 'ovas-empty', 'Its permissions are not listed here.')];
-                    return a.access.length ? a.access.slice(0, 50).map(ruleCard) : [h('p', 'ovas-empty', 'It asks before each step. Nothing is always allowed.')];
+                    return a.access.length ? a.access.slice(0, 50).map((x) => ruleCard(x, a.access.length - 50)) : [h('p', 'ovas-empty', 'It asks before each step. Nothing is always allowed.')];
                 }],
                 ['computer', 'Computer', () => {
                     const c = sheet.computer;
