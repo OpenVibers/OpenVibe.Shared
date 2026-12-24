@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.498.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.499.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -275,6 +275,18 @@ returns `skip('not configured')` (`require('openvibe-shared/ready').skip`, or `{
 never `true`: it reports status `skipped` with the reason and is listed in `skipped`. No fake green
 (roadmap WS-Q task 7): a skipped required check makes the service `degraded`, and a service is
 `ready` only when at least one check really passed.
+
+A demo, QA or routing proof is marked `synthetic: true`
+(`{ name: 'demo_route', synthetic: true, check: … }`). It runs and reports its own status, latency and
+`checked_at`, with `synthetic: true` on its result, but it never makes the service's claim: its pass is
+never the check that turns a service `ready`, and its failure or skip never makes it `degraded` or
+`not_ready`. Its result is in the body's `synthetic` map (name → result), never in `checks`, so a reader
+of `checks` such as `ovhost status`, which judges every entry there and its freshness, cannot count it
+either. A synthetic check is always optional; `required: true` with it throws.
+The response never waits for a synthetic check, so a slow demo cannot hold the real answer past a caller's
+deadline (Host's probe gives up after 5 s). It starts with the real checks; if it has not finished when they
+have, its entry is its last finished result (status `pending` when none has finished yet) with `pending: true`
+and `pending_since`, while it finishes in the background (one run at a time per check).
 
 ### Configuration (server, WS-C task 7)
 
@@ -639,9 +651,11 @@ opt in with `?tv=1`. The browser remembers it, and `?tv=0` ends it, also on an i
 navbar.js load `ov-tv.js` (window `OVTv`) and its `ov-tv.css` from beside itself, so phones and desktops load nothing
 new.
 - **Remote:** the arrow keys move focus to the nearest control that way, and Enter presses it (it also ticks a
-  checkbox). The remote's Back button (`GoBack`, webOS 461, Tizen 10009) closes an open dialog, sheet or menu as Escape
-  would, else goes back a page.
-- **Fields:** a field keeps only the arrows it uses, and Back first lets go of it. An open dialog keeps focus inside.
+  checkbox and presses a custom `role="button"`, never a disabled one). A focused box that is not a control (a
+  player) is entered first. The remote's Back button (`GoBack`, webOS 461, Tizen 10009) closes an open dialog, sheet
+  or menu as Escape would, else leaves full screen, else goes back a page.
+- **Fields:** a field keeps only the arrows it uses, and Back first lets go of it. An open dialog, and the player in
+  full screen, keep focus inside.
 - **Look:** text 25 % larger (50 % at 1600 px and wider) on top of the person's text size, and a thick focus ring in
   the theme's accent. Every rule is scoped to `:root.ov-tv`.
 
@@ -1304,7 +1318,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - `jsonwebtoken` (the only runtime dependency, for `auth-client`)
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.490.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.491.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1356,7 +1370,7 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.490.0
+- openvibe-contracts: v0.491.0
 - openvibe-sdk: v0.239.0
 <!-- versions:end -->
 
