@@ -344,6 +344,40 @@ function whereItRuns() {
         + `<ol class="ov-how-ways">${ways.map(([icon, title, , , body, shares]) => `<li><i class="ov-how-ic" data-ov-icon="${icon}" aria-hidden="true"></i><div><b>${title}.</b> ${body}<p class="ov-how-shares"><b>Shares:</b> ${shares}</p></div></li>`).join('')}</ol>`;
 }
 
+// 12-23 (the owner approved the words): two cards after "Everything is open". "Found something? Say so" is the owner's
+// wording, word for word, naming nobody. "Why it's open" says what is public, what our AI does with it, which company
+// sees what, and where the switches are, each with its link. Its facts are the privacy policy's own ("What we collect",
+// "Who we share with", above, linked to the site's own sections) and the switches this page already names; a paste on
+// Community can be public, unlisted or private (OpenVibe.Community server/app.js GET|POST /new).
+const FOUND_TITLE = 'Found something? Say so';
+const OPEN_TITLE = 'Why it’s open';
+const ON_THE_RECORD = 'https://openvibe.blog/@openvibe/series/on-the-record';
+// The three places are 44 px chips under the sentence rather than links inside it: a tap on the edge of a link in a
+// sentence lands on the next line. The last words are the one link in the closing line, kept on one line.
+const SAY_TO = [['ticket', 'https://openvibe.help/tickets/new', 'OpenVibe.Help'], ['clipboard', 'https://openvibe.community/new', 'OpenVibe.Community'], ['chat', 'https://openvibe.chat/', 'OpenVibe.Chat']];
+function foundSomething() {
+    return `<div class="ov-how-say">` + P('The code is public, so people find things. Send it to OpenVibe.Help, drop an unlisted paste on OpenVibe.Community, or say it in OpenVibe.Chat. We fix it, say what changed, and put your name on it if you want. If you’d rather go on a stream with it, that’s fine too. We’ll answer with links.')
+        + `<span class="ov-how-open-links ov-how-say-to">${SAY_TO.map(([icon, href, label]) => `<a href="${href}"><i class="ov-how-ic" data-ov-icon="${icon}" aria-hidden="true"></i>${label}</a>`).join('')}</span>`
+        + `<p class="ov-how-say-end">Loud is fine. Rude is fine. Wrong gets an answer, in public, with links. <a href="${ON_THE_RECORD}">Here’s what that looks like</a>.</p></div>`;
+}
+function whyOpen(site) {
+    // This site's own privacy section (numbered s1, s2 … as article() numbers them); the page itself if it ever moves.
+    const heads = privacy(site).map(([h]) => h);
+    const at = (h) => (heads.includes(h) ? `/privacy#s${heads.indexOf(h) + 1}` : '/privacy');
+    const rows = [
+        ['globe', 'What is public here', 'All the code, the open numbers and the list of machines that serve everyone. What you stream or post in public is public too; an unlisted paste is for anyone with its link.',
+            [['https://git.openvibe.codes/', 'OpenVibe Git'], ['https://github.com/OpenVibers', 'GitHub'], ['/stats', 'Open numbers'], ['https://openvibe.bot/api/v1/nodes', 'Machine list']]],
+        ['robot', 'What our AI does with it', 'Public streams and chat can be turned into captions, highlights and summaries by AI. What you send to an AI feature goes to the model that answers it, or to your own computer if you pick that.',
+            [[at('What we collect'), 'What we collect']]],
+        ['server', 'Which company sees what', 'OVH runs our servers in the United States. Cloudflare sits in front and sees the traffic. Media is kept on Backblaze B2 or Cloudflare R2. A payment company sees your card; we see only the receipt. An AI company sees what is sent to its model. An email service sends account email.',
+            [[at('Who we share with'), 'Who we share with']]],
+        ['sliders', 'Where your switches are', 'Community machines: Your machines. Lending: Link on that computer, and openvibe.link. Where your agents browse from: Link’s browsing settings. Your history: pause or clear it. The page count: Global Privacy Control turns it off.',
+            [['https://openvibe.network/my/machines', 'Your machines'], ['https://openvibe.link/', 'Lending'], ['https://openvibe.link/#browsing', 'Browsing'], ['https://openvibe.network/history', 'History']]],
+    ];
+    return P('Open means you can check us. Here is what that covers, with a link for each.')
+        + `<ul class="ov-how-open">${rows.map(([icon, title, body, links]) => `<li><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><span class="ov-how-open-txt"><b>${title}</b><span>${body}</span><span class="ov-how-open-links">${links.map(([href, label]) => `<a href="${href}">${label}</a>`).join('')}</span></span></li>`).join('')}</ul>`;
+}
+
 function howItWorks(site = {}) {
     const S = [];
     const live = site.machines && Array.isArray(site.machines.nodes) ? site.machines : null;
@@ -408,6 +442,9 @@ function howItWorks(site = {}) {
         `The code is public on <a href="https://git.openvibe.codes/">OpenVibe Git</a>, OpenVibe's own forge, and mirrored at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. Want to see the numbers? <a href="https://openvibe.report/traffic">openvibe.report</a> shows aggregate traffic from our server logs, with people, bots and recognized AI crawlers shown separately. You can see the last reported machine counts above.${site.id === 'network' ? ` And what the network's AI agents and tools did, in published anonymous aggregates one completed hour at a time, is at <a href="https://openvibe.network/ai">AI at work</a>.` : ''}`)
         + P('<b>Read the code:</b> the exact lines behind the main claims on this page, pinned to a commit, on OpenVibe Git and on GitHub.')
         + `<ul class="ov-how-code">${HOW_READ.map(([icon, title, body, repo, path, a, b]) => `<li><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><span class="ov-how-code-txt"><b>${title}</b><small>${body}</small><code>${repo.replace('OpenVibe.', '')} · ${path.split('/').pop()}:${a}${b !== a ? `–${b}` : ''}</code><span class="ov-how-code-links"><a href="${forgeLine(repo, path, a)}">OpenVibe Git</a><a href="${ghLine(repo, path, a, b)}">GitHub</a></span></span></li>`).join('')}</ul>`]);
+    // Their own anchors, like #where, so every numbered one after them stays where readers linked it.
+    S.push([OPEN_TITLE, whyOpen(site), 'why-open']);
+    S.push([FOUND_TITLE, foundSomething(), 'found']);
     S.push(['Money', P(
         'Watching, chatting and most tools are free. Some things cost real money to run, like AI models and rented graphics cards. Some paid features use credits (Vibes).')]);
     // 12-18 (the owner: "reorder … ticket first … the email … DM Alex directly … a link that opens DMs with me … any
@@ -468,7 +505,7 @@ ${d.sections.map(([h, html], i) => `<section><h2 id="${ids[i]}">${how ? `<span c
 
 const HOW_ICONS = { 'At a glance': 'map', [WHERE_TITLE]: 'members', 'Seven things to know': 'list', 'What a page does on your device': 'play', 'Where OpenVibe runs': 'server',
     'OpenVibe Link: your computers, working for you': 'computer', 'Common questions': 'help',
-    'Everything is open': 'code', 'Money': 'coin', 'Questions': 'chat' };
+    'Everything is open': 'code', [OPEN_TITLE]: 'shield', [FOUND_TITLE]: 'bug', 'Money': 'coin', 'Questions': 'chat' };
 /** The four promises at the top of How OpenVibe works (12-17: the owner asked for it to read positive, with icons). */
 const HOW_PILLARS = [
     ['globe', 'Just watch, chat and play', 'Visiting a site never uses your computer for anyone else. A page runs in your tab, like any website.'],
@@ -595,6 +632,16 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-legal--how .ov-how-ways>li>.ov-how-ic{float:left;display:grid;place-items:center;width:32px;height:32px;margin:0 10px 2px 0;border-radius:10px;font-size:18px;background:color-mix(in srgb,var(--accent,#60a5fa) 14%,transparent)}
 .ov-legal .ov-how-shares{margin:6px 0 0;color:var(--text-primary,#e6edf7)}
 @media (min-width:761px){.ov-how-ways{grid-template-columns:repeat(3,minmax(0,1fr))}.ov-legal--how .ov-how-ways>li>.ov-how-ic{float:none;margin:0 0 8px}}
+.ov-how-open{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
+.ov-how-open>li{display:flex;gap:12px;align-items:flex-start;margin:0;padding:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.55}
+.ov-how-open-txt{display:grid;gap:4px;min-width:0}.ov-how-open-txt>b{font-size:15.5px}
+.ov-how-open-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.ov-how-open-links a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:999px;font-weight:600;text-decoration:none}
+.ov-how-open-links a:hover{border-color:var(--accent,#60a5fa);background:color-mix(in srgb,var(--accent,#60a5fa) 10%,transparent)}
+.ov-how-say{margin:12px 0;padding:16px 18px;border:1px solid color-mix(in srgb,var(--accent,#60a5fa) 40%,var(--border,rgba(255,255,255,.1)));border-radius:16px;background:color-mix(in srgb,var(--accent,#60a5fa) 7%,var(--bg-secondary,#111826));line-height:1.75}
+.ov-how-say p{margin:0}.ov-how-say-to{margin:12px 0}.ov-legal .ov-how-say-end{margin:0;color:var(--text-primary,#e6edf7);font-weight:600}
+.ov-how-say-end a{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
+@media (min-width:761px){.ov-how-open{grid-template-columns:repeat(2,minmax(0,1fr))}}
 html[data-ov-motion="off"] .ov-legal--how *{animation:none!important;transition:none!important}
 html[data-ov-motion="calm"] .ov-how-joint{animation:none}
 `;
