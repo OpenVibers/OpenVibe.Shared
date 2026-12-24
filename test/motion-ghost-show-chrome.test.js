@@ -44,7 +44,6 @@ const server = http.createServer((req, res) => {
     const base = `http://127.0.0.1:${server.address().port}`;
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-ghost-show-'));
     const browser = await h.launch({ tmpDir });
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const chosen = 'Array.from(document.querySelectorAll("[data-ov-ghost-on]")).map((e) => e.textContent).join(",")';
     const line = 'document.querySelector(".ov-ghost-show p") ? document.querySelector(".ov-ghost-show p").textContent : ""';
     // Every step chosen, in order, over a window of ms, recorded in the page (a flicker counts too).
@@ -123,8 +122,11 @@ const server = http.createServer((req, res) => {
         // No mark: today's behaviour, no line, no cursor under Off.
         const plain = await open('/plain-off', false);
         pages.push(plain);
-        await wait(1200);
-        assert.strictEqual(await plain.evaluate('!document.querySelector(".ov-ghost-show") && !document.querySelector(".ov-ghost")'), true, 'without data-ov-ghost-show: nothing added under Off');
+        // Wait for enhance() to have taken the scene (its mark is set in the same task ghost() runs), not a guessed sleep.
+        const bare = '!document.querySelector(".ov-ghost-show") && !document.querySelector(".ov-ghost")';
+        await eventually(async () => assert.strictEqual(await plain.evaluate(`document.querySelector("[data-ov-ghost]").dataset.ovGhost === "1" && ${bare}`), true, 'without data-ov-ghost-show: enhanced, nothing added under Off'));
+        assert.deepStrictEqual(await record(plain, 1200), [], 'without data-ov-ghost-show: it does not play under Off');
+        assert.strictEqual(await plain.evaluate(bare), true, 'without data-ov-ghost-show: still nothing added later');
 
         // Scrolled away just after the last step (before the round had ended) and back: still one round, never a second
         // nobody asked for under Off; while away the line is already back, not "Showing it once." with Show me dead.
