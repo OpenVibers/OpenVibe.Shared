@@ -23,8 +23,12 @@ const { hashAsset } = require('../assets');
 const { BUILTIN_THEMES } = require('../builtin-themes');
 const ROOT = path.join(__dirname, '..');
 assert.doesNotThrow(() => require('../overlay'), 'overlay.js loads (browser-only: Node takes the early return)');
-const EMBED_REV = hashAsset(fs.readFileSync(path.join(ROOT, 'ov-chat-embed.js')));
-assert.ok(fs.readFileSync(path.join(ROOT, 'overlay.js'), 'utf8').includes(`'ov-chat-embed.js': '${EMBED_REV}'`), 'overlay.js names the helper by its current hash (node scripts/sibling-revs.js)');
+// The helper's hash in overlay.js's CSS_REV row: a release writes it (node scripts/sibling-revs.js), a pull request leaves
+// it alone (main's rule since 2026-12-22, test/sibling-revs.test.js), so between releases it may name an older copy; the
+// page must still load the helper by the hash the row names, and a release must carry the current one.
+const EMBED_REV = (/^ *const CSS_REV = \{[^\n]*'ov-chat-embed\.js': '([0-9a-f]{12})'[^\n]*\};$/m.exec(fs.readFileSync(path.join(ROOT, 'overlay.js'), 'utf8')) || [])[1];
+assert.ok(EMBED_REV, "overlay.js's CSS_REV names the helper with a hash (scripts/sibling-revs.js OWN)");
+if (process.env.OV_RELEASE || /^release-/.test(process.env.GITHUB_HEAD_REF || '')) assert.strictEqual(EMBED_REV, hashAsset(fs.readFileSync(path.join(ROOT, 'ov-chat-embed.js'))), 'a release names the helper by its current hash: run node scripts/sibling-revs.js');
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('overlay-chat-embed-chrome: skipped (no Chrome)'); process.exit(0); }
 
 let hostPort = 0, chatPort = 0;
