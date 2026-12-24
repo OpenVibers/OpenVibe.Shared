@@ -118,6 +118,9 @@ for (const [raw, want] of [
     ['[a](  "openvibe"  ) openvibe', '[a](  "openvibe"  ) OpenVibe'],
     ['[a](\n<openvibe>\n"openvibe"\n) openvibe', '[a](\n<openvibe>\n"openvibe"\n) OpenVibe'],
     ['[ref]:\r\n  openvibe\r\nopenvibe', '[ref]:\r\n  openvibe\r\nOpenVibe'],
+    // A mail address keeps its local part, plus tag and all: the address someone writes to must still arrive.
+    ['Write to openvibe+support@example.com, openvibe replies.', 'Write to openvibe+support@example.com, OpenVibe replies.'],
+    ['openvibe.chat+news@example.com or openvibe.chat', 'openvibe.chat+news@example.com or OpenVibe.Chat'],
 ]) {
     assert.strictEqual(L.prose(raw), want, JSON.stringify(raw));
     assert.strictEqual(L.prose(want), want, 'idempotent: ' + JSON.stringify(want));
@@ -126,7 +129,7 @@ for (const [raw, want] of [
 for (const big of ['a'.repeat(60000), 'a.'.repeat(30000), 'aaa.'.repeat(15000) + 'x', '` '.repeat(30000), '](a'.repeat(20000), '\n```\n'.repeat(12000),
     // Spaces around a Markdown link destination or after a reference label: each gap is read once, not split every way.
     '](' + ' '.repeat(600) + 'x', '](' + ' '.repeat(300) + '\n' + ' '.repeat(300) + 'x', ('](' + ' '.repeat(200) + 'x').repeat(100),
-    '](a' + ' '.repeat(60000) + 'x', '[a]:' + ' '.repeat(60000)]) {
+    '](a' + ' '.repeat(60000) + 'x', '[a]:' + ' '.repeat(60000), 'a+'.repeat(60000), ' a+b@'.repeat(20000)]) {
     const t = process.hrtime.bigint();
     L.prose(big);
     assert.ok(process.hrtime.bigint() - t < 1500000000n, 'prose stays linear on ' + JSON.stringify(big.slice(0, 6)));

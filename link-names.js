@@ -150,7 +150,10 @@
     // split between two gaps in every possible way, which took minutes on '](' and a thousand spaces.
     const gap = (n) => '(?=([ \\t]*(?:\\r?\\n[ \\t]*)?))\\' + n;
     const TITLE = '(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|\\((?:[^()\\\\]|\\\\.)*\\))';
+    // A mail address is one literal too, its local part included (openvibe+support@example.com): a local part is made
+    // only of characters the lead refuses (word, dot, plus, dash), so each run is tried from one place.
     const URL_LITERAL = new RegExp('(^|[^\\w+.-])((?:[a-z][a-z0-9+.-]*:\\/\\/[^\\s<>]*|mailto:[^\\s<>]+|www\\.[^\\s<>]+|' +
+        '[\\w.+-]+@(?:[a-z0-9-]+\\.)+[a-z]{2,24}|' +
         '(?:[a-z0-9-]+\\.)+[a-z]{2,24}(?::\\d+)?(?:\\/[^\\s<>]*|[?#][^\\s<>]+)))|' +
         '\\]\\(' + gap(3) + '(?:<[^<>\\n]*>|(?:[^\\s()\\\\]|\\\\.|\\((?:[^\\s()\\\\]|\\\\.)*\\))*)' +
         '(?:(?=\\s)' + gap(4) + TITLE + gap(5) + '|' + gap(6) + ')\\)|' +
