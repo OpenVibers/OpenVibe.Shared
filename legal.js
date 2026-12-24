@@ -134,7 +134,7 @@ function terms(site) {
     S.push(['Reporting and moderation', P(`Report content with the report controls where they exist, or write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. Copyright complaints follow the <a href="/dmca">DMCA process</a>. We may remove content, limit features, or suspend accounts that break these terms or put other people or the service at risk, and we may act without notice when the harm is urgent. If you think we got it wrong, reply to the notice or write to the same address and a person will look again.`,
         'A ban a streamer gives in their own channel or chat is the streamer’s: they decide it, not OpenVibe.')]);
     S.push(['Found a problem? Tell us first', P('OpenVibe is built in public and it isn’t finished. If something’s wrong, unsafe or untrue, tell us and we’ll fix it. You don’t need to be nice about it.')
-        + UL(['A ticket on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. This is the best way.',
+        + UL(['A ticket on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>, no account needed. This is the best way.',
             'An unlisted paste on <a href="https://openvibe.community/">OpenVibe.Community</a>, as a guest if you like. Good for logs, screenshots and long reports.',
             'A message in <a href="https://openvibe.chat/">OpenVibe.Chat</a>, to us or in the room.',
             'Your own agent can write it up and send it.'])
@@ -392,6 +392,63 @@ function recordPosts({ fetchImpl = globalThis.fetch, now = Date.now, maxAgeMs = 
     return c.pending;
 }
 
+/**
+ * The AI companies OpenVibe sends work to now: OpenVibe.AI's one public list (GET /api/v1/ai-companies, the same one
+ * OpenVibe.Network's /privacy reads), read by each site's server and kept an hour. null in tests and until AI has
+ * answered once. Whatever is not a good list (a 503, a timeout, HTML, a missing `companies`, lines none of which can be
+ * read) keeps the last good list. An empty `companies` in a 200 is a good list: AI answers a failed read with a 503, never
+ * an empty list, so an empty one means it sends work to nobody now, and the page says so rather than keep naming the
+ * companies of an hour ago. Only plain words, https links and a YYYY-MM-DD day are kept from each line; every use is kept
+ * (AI names twelve kinds), up to 24 as a bound on a huge answer.
+ */
+const AI_COMPANIES_URL = process.env.OV_AI_COMPANIES_URL || 'https://ai.openvibe.services/api/v1/ai-companies';
+const aiCache = { at: 0, value: null, pending: null, tried: 0 };
+const httpsOnly = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : null);
+function aiCompanyOf(c) {
+    if (!c || typeof c.company !== 'string' || !c.company.trim() || typeof c.says !== 'string' || !c.says.trim()) return null;
+    const src = (f) => (f && typeof f === 'object' ? httpsOnly(f.source) : null);
+    return { company: c.company.trim().slice(0, 120), says: c.says.trim().slice(0, 300),
+        uses: (Array.isArray(c.uses) ? c.uses : []).filter((u) => typeof u === 'string' && u.trim()).slice(0, 24).map((u) => u.slice(0, 60)),
+        policy: httpsOnly(c.policy_url), source: src(c.keeps) || src(c.trains),
+        checked: typeof c.checked_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.checked_on) ? c.checked_on : null };
+}
+function aiCompanies({ fetchImpl = globalThis.fetch, now = Date.now, maxAgeMs = 3_600_000, retryMs = 60_000 } = {}) {
+    if (process.env.NODE_ENV === 'test' && !process.env.OV_AI_COMPANIES_URL) return Promise.resolve(null);
+    const c = aiCache;
+    if ((c.value && now() - c.at < maxAgeMs) || (c.tried && now() - c.tried < retryMs)) return Promise.resolve(c.value);
+    if (c.pending) return c.pending;
+    if (typeof fetchImpl !== 'function') return Promise.resolve(c.value);
+    c.pending = (async () => {
+        try {
+            const r = await fetchImpl(AI_COMPANIES_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(2500) });
+            if (!r.ok) throw new Error(String(r.status));
+            const j = await r.json();
+            if (!j || !Array.isArray(j.companies)) throw new Error('shape');
+            const list = j.companies.map(aiCompanyOf).filter(Boolean);
+            if (list.length || !j.companies.length) { c.value = list; c.at = now(); }
+        } catch { /* the last good list, or none */ }
+        c.tried = now(); c.pending = null;
+        return c.value;
+    })();
+    return c.pending;
+}
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const dayText = (d) => `${MONTHS[Number(d.slice(5, 7)) - 1] || ''} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
+/** The list in "Why it's open": one line per company, in AI's own words, with its links; or where to read it. */
+function aiCompanyList(site) {
+    const list = Array.isArray(site.aiCompanies) ? site.aiCompanies : null;
+    const from = `<a href="${esc(AI_COMPANIES_URL)}">OpenVibe.AI’s public list</a>`;
+    if (!list) return P(`Which AI companies those are, and what each one keeps, is in ${from}.`);
+    if (!list.length) return P(`<b>We send work to no AI company now</b>, says ${from}.`);
+    return P(`<b>The AI companies we send work to now</b>, from ${from}:`)
+        + `<ul class="ov-how-ai">${list.map((c) => {
+            const links = [[c.policy, 'Their policy'], [c.source !== c.policy ? c.source : null, 'Where we read it']].filter(([u]) => u);
+            const more = [c.uses.length ? `For ${c.uses.join(', ')}.` : '', c.checked ? `Checked ${dayText(c.checked)}.` : ''].filter(Boolean).join(' ');
+            return `<li class="ov-how-ai-co"><b>${esc(c.company)}</b><span>${esc(c.says)}</span>${more ? `<small>${esc(more)}</small>` : ''}`
+                + (links.length ? `<span class="ov-how-open-links">${links.map(([u, l]) => `<a href="${esc(u)}">${l}</a>`).join('')}</span>` : '') + '</li>';
+        }).join('')}</ul>`;
+}
+
 /** One machine in a sentence: its name, size and what it does for everyone, and whether it is up. */
 function machineLine(n) {
     const s = n.specs || {};
@@ -497,7 +554,8 @@ function whyOpen(site) {
             [['https://openvibe.network/my/machines', 'Your machines'], ['https://openvibe.link/', 'Lending'], ['https://openvibe.link/#browsing', 'Browsing'], ['https://openvibe.network/history', 'History']]],
     ];
     return P('Open means you can check us. Here is what that covers, with a link for each.')
-        + `<ul class="ov-how-open">${rows.map(([icon, title, body, links]) => `<li><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><span class="ov-how-open-txt"><b>${title}</b><span>${body}</span><span class="ov-how-open-links">${links.map(([href, label]) => `<a href="${href}">${label}</a>`).join('')}</span></span></li>`).join('')}</ul>`;
+        + `<ul class="ov-how-open">${rows.map(([icon, title, body, links]) => `<li><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><span class="ov-how-open-txt"><b>${title}</b><span>${body}</span><span class="ov-how-open-links">${links.map(([href, label]) => `<a href="${href}">${label}</a>`).join('')}</span></span></li>`).join('')}</ul>`
+        + aiCompanyList(site);
 }
 
 function howItWorks(site = {}) {
@@ -570,10 +628,12 @@ function howItWorks(site = {}) {
     S.push([FOUND_TITLE, foundSomething(), 'found']);
     S.push(['Money', P(
         'Watching, chatting and most tools are free. Some things cost real money to run, like AI models and rented graphics cards. Some paid features use credits (Vibes).')]);
+    // 12-23: a ticket needs no account (OpenVibe.Help#536, "Send it without an account" on /tickets/new, a private link
+    // to read the answer), so neither this list nor the terms' "Tell us first" says it needs a sign-in.
     // 12-18 (the owner: "reorder … ticket first … the email … DM Alex directly … a link that opens DMs with me … any
     // OpenVibe chat … that's like a last idea"): the ways to reach us, best first.
     S.push(['Questions', P('Something unclear, or something wrong? The quickest ways to us, best first:') + `<ol class="ov-how-ask">${[
-        ['ticket', `<b>Open a ticket</b> on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. After signing in, you can open and follow a private conversation with support.`],
+        ['ticket', `<b>Open a ticket</b> on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. No account needed: send it without one and keep the private link to read the answer. Signed in, you follow it in your account.`],
         ['mail', `<b>Email us</b> at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`],
         ['chat', `<b>Message Alex directly</b> on <a href="https://openvibe.chat/messages/new?to=alex">OpenVibe.Chat</a> (a guest signs in first).`],
         ['members', '<b>Ask in any OpenVibe chat</b>: someone usually knows.'],
@@ -595,7 +655,7 @@ function stats(site) {
 
 const BUILDERS = { terms, privacy, dmca, refunds, contact, 'how-it-works': howItWorks, stats };
 
-/** { title, description, sections: [[heading, html, anchor?]], updated } for one document of one site (site.machines: machineFacts()). */
+/** { title, description, sections: [[heading, html, anchor?]], updated } for one document of one site (site.machines: machineFacts(), site.record: recordPosts(), site.aiCompanies: aiCompanies()). */
 function build(kind, site) {
     if (!BUILDERS[kind]) throw new Error('Unknown legal document: ' + kind);
     const s = Object.assign({ profile: 'info' }, site);
@@ -773,6 +833,10 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-how-say p{margin:0}.ov-how-say-to{margin:12px 0}.ov-legal .ov-how-say .ov-how-say-end{margin:0}.ov-legal .ov-how-say-end{margin:12px 0;color:var(--text-primary,#e6edf7);font-weight:600}
 .ov-how-say-end a{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
 @media (min-width:761px){.ov-how-open{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ov-how-ai{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
+.ov-how-ai>li{display:grid;align-content:start;justify-items:start;gap:4px;min-width:0;margin:0;padding:12px 14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}
+.ov-how-ai b{font-size:15.5px;color:var(--text-primary,#e6edf7)}.ov-how-ai small{font-size:13px;color:var(--text-muted,#7d8aa0)}.ov-how-ai .ov-how-open-links{margin-top:2px}
+@media (min-width:761px){.ov-how-ai{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ov-how-said{list-style:none;margin:14px 0;padding:0;display:grid;gap:12px}
 .ov-how-said>li{display:grid;grid-template-columns:minmax(0,1fr);margin:0;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:16px;overflow:hidden;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.5}
 .ov-how-said-q,.ov-how-said-a{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:14px 16px}
@@ -828,9 +892,9 @@ function handler(site) {
         if (kind === 'stats') return stats(req, res, next);
         if (!BUILDERS[kind]) return next();
         if (kind === 'how-it-works') {
-            Promise.all([machineFacts(), recordPosts()]).then(([machines, record]) => {
-                const key = `how-it-works@${machines ? machinesCache.at : 0}.${record ? recordCache.at : 0}`;
-                if (!cache.has(key)) { for (const k of cache.keys()) if (k.startsWith('how-it-works@')) cache.delete(k); cache.set(key, page(kind, { ...site, machines, record })); }
+            Promise.all([machineFacts(), recordPosts(), aiCompanies()]).then(([machines, record, companies]) => {
+                const key = `how-it-works@${machines ? machinesCache.at : 0}.${record ? recordCache.at : 0}.${companies ? aiCache.at : 0}`;
+                if (!cache.has(key)) { for (const k of cache.keys()) if (k.startsWith('how-it-works@')) cache.delete(k); cache.set(key, page(kind, { ...site, machines, record, aiCompanies: companies })); }
                 res.set('Content-Type', 'text/html; charset=utf-8');
                 res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
                 res.send(cache.get(key));
@@ -846,4 +910,4 @@ function handler(site) {
 
 const PROFILES = ['streaming', 'tools', 'ugc', 'games', 'hosting', 'account', 'info', 'public', 'service'];
 
-module.exports = { PATHS, TITLES, UPDATED, CONTACT, CONTACT_EMAIL, PROFILES, build, article, page, handler, CSS, machineFacts, recordPosts };
+module.exports = { PATHS, TITLES, UPDATED, CONTACT, CONTACT_EMAIL, PROFILES, build, article, page, handler, CSS, machineFacts, recordPosts, aiCompanies };
