@@ -16,6 +16,10 @@
  *                             over after the last. Only while the scene is in view; never under reduced motion; gone for
  *                             good the moment the reader touches, clicks, types or focuses inside the scene. The
  *                             cursor is aria-hidden and takes no focus or pointer events.
+ *   [data-ov-ghost][data-ov-ghost-show]  the same, opted in to "Show me": under Calm or Off it does not play by
+ *                             itself; a line after the scene says why (Motion is off, Calm is on, or the device asks
+ *                             for less motion) and its "Show me" plays the demo once, on request. Touching the scene
+ *                             still ends a play; the setting itself is never changed.
  *
  * Runs by itself when it loads; OpenVibeMotion.enhance(container) again for markup added later. Idempotent.
  */
@@ -83,8 +87,22 @@
 
     const GHOST_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8.2-6.1 1.3 3.6 6.8-2.6 1.4-3.6-6.8L5 18.6z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="ov-ghost-ring"></span>';
 
+    // data-ov-ghost-show: why it is still, and "Show me". Words for the line under a scene that does not play by itself.
+    const WHY = { off: 'Motion is off, so this demo is still.', device: 'Your device asks for less motion, so this demo is still.', calm: 'Calm is on, so this demo is still.' };
+    function stillWhy() {
+        if (motion() === 'off') return WHY.off;
+        let d = null;
+        try { const tl = root.OpenVibeThemeLoader; d = tl && tl.display && typeof tl.display.get === 'function' ? tl.display.get() : null; } catch (e) { /* no loader: the device decides */ }
+        const device = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // The device counts only while the person has not chosen Calm themselves (theme-loader's Auto).
+        return device && !(d && d.motion === 'reduced') ? WHY.device : WHY.calm;
+    }
+
     function ghost(scene) {
-        if (still()) return;
+        // A scene marked data-ov-ghost-show (opt-in) never plays by itself under Calm or Off: a line under it says why and
+        // its "Show me" plays the demo once, on request. Without the mark nothing changes: Calm plays it, Off never does.
+        const ask = scene.hasAttribute('data-ov-ghost-show');
+        if (still() && !ask) return;
         const steps = Array.prototype.slice.call(scene.querySelectorAll('[data-ov-ghost-step]'))
             .sort((a, b) => Number(a.getAttribute('data-ov-ghost-step')) - Number(b.getAttribute('data-ov-ghost-step')));
         if (!steps.length) return;
@@ -95,8 +113,10 @@
         cur.setAttribute('aria-hidden', 'true');
         cur.innerHTML = GHOST_SVG;
         scene.appendChild(cur);
-        let i = 0, timer = 0, visible = false, gone = false;
+        let i = 0, timer = 0, visible = false, gone = false, asked = false, scoped = false;
         const slow = () => (motion() === 'calm' ? 1.5 : 1);
+        // It may move: a play the person asked for, or (not stopped by them) by itself where it is allowed to.
+        const may = () => asked || (!gone && (!ask || motion() === 'full'));
         const mark = (el) => { steps.forEach((x) => x.removeAttribute('data-ov-ghost-on')); if (el) el.setAttribute('data-ov-ghost-on', ''); };
         const place = (el) => {
             const a = scene.getBoundingClientRect(), b = el.getBoundingClientRect();
@@ -104,25 +124,84 @@
             const x = b.left - a.left + Math.min(b.width * 0.18, 26), y = b.top - a.top + b.height * 0.6;
             cur.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
         };
+        let bar = null, words = null, btn = null;
+        // A play asked for under Off glides inside the demo scope (theme-loader.css lets transitions run in [data-fx-demo]).
+        const scope = (on) => {
+            if (on && !scene.hasAttribute('data-fx-demo')) { scene.setAttribute('data-fx-demo', ''); scoped = true; }
+            else if (!on && scoped) { scene.removeAttribute('data-fx-demo'); scoped = false; }
+        };
+        const rest = () => { clearTimeout(timer); cur.classList.remove('is-on'); mark(null); };
+        const done = () => { asked = false; scope(false); refresh(); };
         const step = () => {
-            if (gone || !visible) return;
+            if (!visible || !may()) return;
             const el = steps[i];
             place(el);
             cur.classList.add('is-on');
             timer = setTimeout(() => {
-                if (gone) return;
+                if (!may()) return;
                 cur.classList.remove('is-click'); void cur.offsetWidth; cur.classList.add('is-click');
                 mark(el);
                 i = (i + 1) % steps.length;
+                // A play on request is one round: it rests after the last step, and the button is back.
+                if (i === 0 && asked) { timer = setTimeout(() => { done(); if (!may()) rest(); else timer = setTimeout(step, 2600 * slow()); }, 1300 * slow()); return; }
                 timer = setTimeout(step, (i === 0 ? 2600 : 1300) * slow());
             }, 650 * slow());
         };
+        const EVENTS = ['pointerdown', 'keydown', 'focusin', 'wheel', 'touchstart'];
         const stop = () => {
+            if (ask) {
+                // The person touched the scene: it never plays by itself again, and a play they asked for ends; Show me stays.
+                gone = true;
+                if (asked) done();
+                rest();
+                return;
+            }
             if (gone) return;
             gone = true; clearTimeout(timer); mark(null); cur.remove();
-            ['pointerdown', 'keydown', 'focusin', 'wheel', 'touchstart'].forEach((ev) => scene.removeEventListener(ev, stop, true));
+            EVENTS.forEach((ev) => scene.removeEventListener(ev, stop, true));
         };
-        ['pointerdown', 'keydown', 'focusin', 'wheel', 'touchstart'].forEach((ev) => scene.addEventListener(ev, stop, { capture: true, passive: true }));
+        EVENTS.forEach((ev) => scene.addEventListener(ev, stop, { capture: true, passive: true }));
+        function refresh() {
+            if (!bar) return;
+            bar.hidden = motion() === 'full';
+            words.textContent = asked ? 'Showing it once.' : stillWhy();
+            btn.setAttribute('aria-disabled', asked ? 'true' : 'false');
+        }
+        if (ask) {
+            bar = document.createElement('div');
+            bar.className = 'ov-ghost-show';
+            words = document.createElement('p');
+            words.setAttribute('aria-live', 'polite');
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ov-ghost-play';
+            btn.textContent = 'Show me';
+            bar.append(words, btn);
+            scene.after(bar);
+            btn.addEventListener('click', () => {
+                // Pressed again while it plays (a double click, an impatient tap): the one play goes on, none is added.
+                if (asked) return;
+                asked = true; i = 0; mark(null); clearTimeout(timer); scope(true); refresh();
+                // Brought into view if it is not (an instant jump: the person asked for less motion), then played.
+                if (!visible && scene.scrollIntoView) scene.scrollIntoView({ block: 'nearest' });
+                if (visible) timer = setTimeout(step, 200);
+            });
+            // Calm or Off chosen (here, in another tab, or on the device) while it plays by itself: it is still at once.
+            let was = motion();
+            const changed = () => {
+                if (!scene.isConnected) { mo.disconnect(); if (mq && mq.removeEventListener) mq.removeEventListener('change', changed); return; }
+                const now = motion();
+                if (now === was) return;
+                was = now;
+                if (!asked) { if (may()) { clearTimeout(timer); if (visible) timer = setTimeout(step, 500); } else rest(); }
+                refresh();
+            };
+            const mo = new MutationObserver(changed);
+            mo.observe(html, { attributes: true, attributeFilter: ['data-ov-motion'] });
+            const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+            if (mq && mq.addEventListener) mq.addEventListener('change', changed);
+            refresh();
+        }
         if (typeof IntersectionObserver === 'function') {
             new IntersectionObserver((es) => es.forEach((e) => {
                 const was = visible; visible = e.isIntersecting;
