@@ -116,8 +116,16 @@ the layer with `train`:
   `noTraining(res)` before it, or when its robots meta says so (the meta is read as HTML: `content="index,&#32;noai"` counts).
 
 A page that does not pass `train` keeps the default, yes (as robots.txt says). A page that passes it and anything but
-`true` (`false`, or `null`/`undefined` from a lookup that failed) says no. Nothing reads the switch here: the site
-asks Network and passes the answer.
+`true` (`false`, or `null`/`undefined` from a lookup that failed) says no.
+
+**For the page's authors.** A site can hand the layer its `openvibe-sdk/ai-training` reader instead of asking for each
+page itself: `mount(app, { render, aiTraining })`, and `render()` returns `{ html, authors: ['usr_…'] }`. The page then
+says no when any author turned the switch off. A doubt is also a no: a person the reader cannot read, an entry that is
+not a user id (a guest, or a `null` from a lookup that failed), a reader that fails, or `authors` with no reader. A page
+that names nobody (`authors: []`, or no `authors`) keeps what it says itself, and `train: true` does not undo an
+author's no. For a site's own HTML route, `await agentLayer.authorsMayTrain(aiTraining, authors)` gives the same
+answer to pass as `shell.page({ train })`; that page's Markdown copy then says no as well. Shared does not load the SDK
+itself: the site makes the reader (`createAiTraining`) and feeds it `network.ai_training.changed` events.
 
 `linkHeaderTags(canonical, llms?)` returns `{ head, header }`; `twinUrl(url)` constructs
 an alternate URL. `seo` also exports `agentManifest`, `markdownTwin`, `linkHeaderTags`.
