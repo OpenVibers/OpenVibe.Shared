@@ -176,13 +176,18 @@
         try {
             const set = P._state ? P._state().v : null;
             if (!set || !('captions' in set || 'captionLang' in set)) return legacy;
-            if (P.get('captions') === false) return { off: true };
+            const caps = P.get('captions');
+            if (caps === false) return { off: true };
+            // An On the viewer set there (not the default) is kept even when no track has its language, or it names
+            // none ('auto'): an older per-site Off must not leave this player dark (`on` → the nearest track).
+            const on = 'captions' in set && caps === true;
             const lang = P.get('captionLang');
             if (typeof lang === 'string' && lang && lang !== 'auto') {
                 const label = legacy && !legacy.off && typeof legacy.lang === 'string' && legacy.lang.toLowerCase() === lang ? legacy.label : '';
-                return { lang, label: label || '' };
+                return { lang, label: label || '', on };
             }
-            return legacy && !legacy.off ? legacy : null;
+            if (legacy && !legacy.off) return on ? { ...legacy, on } : legacy;
+            return on ? { on } : null;
         } catch { return legacy; }
     }
     function captionLangName(lang) {
@@ -835,7 +840,9 @@
                 || tracks.find((t) => langEq(t))
                 || tracks.find((t) => labelEq(t))
                 || tracks.find((t) => pref.lang && t.label && t.label.toLowerCase() === String(pref.lang).toLowerCase())
-                || null;
+                || (pref.on && !tracks.some((t) => t.mode === 'showing')
+                    ? tracks.find((t) => pref.lang && t.language && t.language.toLowerCase().split('-')[0] === String(pref.lang).toLowerCase().split('-')[0]) || tracks[0]
+                    : null);
             if (!match) return;
             for (const t of tracks) t.mode = t === match ? 'showing' : 'hidden';
         }

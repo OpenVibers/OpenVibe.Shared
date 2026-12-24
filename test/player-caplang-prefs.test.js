@@ -186,5 +186,43 @@ const menuItem = (h, text) => [...h.root.querySelectorAll('.ov-player-capitem')]
         pg.window.dispatchEvent(Object.assign(new pg.window.Event('storage'), { key: PREFS }));
         assert.strictEqual(en.mode, 'hidden', 'the overlay keeps native cues hidden');
     }
+    // 10. A synced On that names no language ('auto': a label-only pick on another site) or a language this video
+    //     lacks still turns captions on, over this site's older Off, at the first frame and when it lands later; the
+    //     nearest track (same base language, else the first) shows. A track already showing is left as it is.
+    {
+        const pg = page({ [LEGACY]: 'off', [PREFS]: synced({ captions: false }) });
+        const en = capTrack('en'), de = capTrack('de');
+        const h = mount(pg, [en, de]);
+        assert.strictEqual(en.mode, 'hidden', 'the synced Off applies first');
+        pg.store[PREFS] = synced({ captions: true, captionLang: 'auto' }, Date.now() + 1000);
+        pg.window.dispatchEvent(Object.assign(new pg.window.Event('storage'), { key: PREFS }));
+        assert.strictEqual(en.mode, 'showing', 'a later synced On (auto) shows a track');
+        assert.strictEqual(de.mode, 'hidden', 'only one');
+        assert.strictEqual(h.cc.getAttribute('aria-pressed'), 'true', 'CC reads on');
+
+        const pg2 = page({ [LEGACY]: 'off', [PREFS]: synced({ captions: true, captionLang: 'auto' }) });
+        const t2 = capTrack('en');
+        mount(pg2, [t2]);
+        assert.strictEqual(t2.mode, 'showing', 'a synced On (auto) beats the per-site Off at the first frame');
+
+        const pg3 = page({ [LEGACY]: 'off', [PREFS]: synced({ captions: false, captionLang: 'es-mx' }) });
+        const fr = capTrack('fr'), es = capTrack('es');
+        mount(pg3, [fr, es]);
+        pg3.store[PREFS] = synced({ captions: true, captionLang: 'es-mx' }, Date.now() + 1000);
+        pg3.window.dispatchEvent(Object.assign(new pg3.window.Event('storage'), { key: PREFS }));
+        assert.strictEqual(es.mode, 'showing', 'a synced On for a language this video lacks shows the nearest track');
+        assert.strictEqual(fr.mode, 'hidden');
+
+        const pg4 = page({ [PREFS]: synced({ captions: true, captionLang: 'ja' }) });
+        const en4 = capTrack('en'), de4 = capTrack('de', '', 'showing');
+        mount(pg4, [en4, de4]);
+        assert.strictEqual(de4.mode, 'showing', 'a track already showing is kept when none has the language');
+        assert.strictEqual(en4.mode, 'hidden');
+
+        const pg5 = page({ [LEGACY]: 'off', [PREFS]: synced({ volume: 0.5 }) });
+        const t5 = capTrack('en');
+        mount(pg5, [t5]);
+        assert.strictEqual(t5.mode, 'hidden', 'the default On (never set) does not beat the per-site Off');
+    }
     console.log('player-caplang-prefs: captions on/off and language through OVPlayerPrefs, synced first, local fallback');
 })().catch((e) => { console.error(e); process.exit(1); });
