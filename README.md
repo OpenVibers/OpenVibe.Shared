@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.505.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.507.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -115,7 +115,8 @@ header, then `## <section>` and, for each page, `### <title>`, `URL: <absolute u
 full plain text — `text` as given (newlines kept) or `html` stripped to text; a page with neither is
 listed with its URL only. Input order is kept and bodies are never clipped. With `maxBytes` it stops
 before the first page that would pass the limit and ends with
-`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out. (Sections in the
+`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out, and so is a page
+or section that passes `train` and anything but `true` (its person said no to AI training). (Sections in the
 2.4.0 shape, `{ title, url, body }` with `maxChars`/`maxTotal`, still render as before.)
 
 ```js
@@ -1248,6 +1249,8 @@ tag's tree either way.
   its own directory, a versioned navbar always gets the icons of its own release.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
+
+**Term card: `OVTermcard` (browser).** `ov-termcard.js` beside `ov-termcard.css` gives a shared linker term link (`a.ov-term`) its hover/focus card: the term's name and line, its site chip, Read more and Ask Vibe about this. The navbar loads it lazily where a term link is present. The browser global `OVTermcard` exposes `scan`, `show`, `hide`, `termOf`, `siteOf` and `vibeUrl`; links are text-only and https or same-site. Both files are served at `/shared/ov-termcard.js` and `/shared/ov-termcard.css`, and the script is exported as `openvibe-shared/ov-termcard`.
 
 **App row.** `showcase.appRow({ service, frame, extras, order })` renders a navigation row with working links.
 Pass the current menu site ID in `service`. The row uses the menu’s ranked `frame.nav` when supplied and its

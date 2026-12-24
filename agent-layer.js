@@ -20,6 +20,24 @@ function noTraining(res) {
     const unscoped = (v) => !/^\s*[a-z0-9_-]+\s*:/i.test(v) && noAi(v) === v.split(',').map((d) => d.trim()).filter(Boolean).join(', ');
     if (!had.some(unscoped)) res.setHeader('X-Robots-Tag', had.length ? [...had, noAi('')] : noAi(''));
 }
+/**
+ * May the people who wrote a page be used for AI training? `aiTraining` is openvibe-sdk/ai-training's reader (anything with its
+ * filter()); `authors` the page's OpenVibe.Network user ids (one id or a list). → true only when every author is on, or the page names
+ * nobody ([]). False when anyone is off or unknown, an entry is not a string (a lookup that failed), there is no reader, or the reader
+ * failed: a doubt is a no. The answer is read on every call, so a person who turned the switch off is a no on the next page.
+ */
+async function authorsMayTrain(aiTraining, authors) {
+    if (authors == null) return false;
+    const list = [...new Set([].concat(authors))];
+    if (!list.length) return true;
+    if (!list.every((a) => typeof a === 'string' && a) || !aiTraining || typeof aiTraining.filter !== 'function') return false;
+    try {
+        const on = await aiTraining.filter(list);
+        return Array.isArray(on) && list.every((a) => on.includes(a));
+    } catch {
+        return false;
+    }
+}
 /** An attribute's text as a browser reads it: content="index,&#32;noai" is "index, noai". */
 function attrText(raw) {
     raw = String(raw ?? '');
@@ -352,6 +370,12 @@ function searchTwinFor(url, result = null) {
     return twin.href;
 }
 
+/** A hit whose page (or its nested document) passes `train` and anything but true: its person said no to AI training. */
+function searchResultNoTrain(result) {
+    if (!result || typeof result !== 'object') return false;
+    return [result, result.document, result.doc].some((r) => r && typeof r === 'object' && !mayTrain(r));
+}
+
 /** Explain rows by scope: searched (ok, even with no hits), skipped (with Search's reason), failed, and asked-for scopes never reported. */
 function searchExplainNotes(answer, requested = []) {
     const explain = answer && answer.route && Array.isArray(answer.route.explain) ? answer.route.explain : [];
@@ -455,6 +479,7 @@ function searchMarkdown(q, results, answer = null, context = {}) {
             .replace(/</g, '&lt;').replace(/>/g, '&gt;');
         body.push(`## ${target}${score}`, '');
         if (title) body.push(`**${title.replace(/[*_`\[\]]/g, '\\$&')}**`, '');
+        if (searchResultNoTrain(r)) body.push(`> Content-Signal: ${NO_TRAIN_SIGNAL}`, '');
         if (passage) body.push(passage, '');
         body.push('---', '');
     }
@@ -925,7 +950,14 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
     if (!answer || !Array.isArray(answer.results)) return markdown(503, '# Search is unavailable\n\nThe site index answered unexpectedly.\n', { retryAfter: 30 });
     let results = answer.results.filter((r) => r && typeof r === 'object' && typeof r.url === 'string' && r.url);
     if (site) results = results.filter((r) => searchHostMatches(resultHost(r), site));
-    return markdown(200, searchMarkdown(q, results.slice(0, limit), answer, { scopes }));
+    const shown = results.slice(0, limit);
+    // One passage whose person said no to AI training makes the whole answer say no, in its header too. noTraining adds
+    // noai, noimageai beside an X-Robots-Tag the site set before (a noindex stays), as the twins do.
+    if (shown.some(searchResultNoTrain)) {
+        res.setHeader('Content-Signal', NO_TRAIN_SIGNAL);
+        noTraining(res);
+    }
+    return markdown(200, searchMarkdown(q, shown, answer, { scopes }));
 }
 
 /**
@@ -989,8 +1021,11 @@ function agentDocsPage(manifest, descriptor) {
  * `search` configures the per-site /.well-known/search facade (defaults to SEARCH_INTERNAL_URL/OV_SEARCH_INTERNAL_URL, scoped to
  * this site's host; pass { crossSite: true } for Network/Search hosts or false to turn the route off). A site's own route for
  * /.well-known/search (a literal path, before or after this mount) keeps the methods it declares; the facade answers the rest.
+ * `aiTraining` is openvibe-sdk/ai-training's reader: a page that render() returns with `authors` (Network user ids) says no to AI training
+ * when any author turned it off or cannot be read (authorsMayTrain). A page that names no `authors` is not asked about.
  */
-function mount(app, { descriptor = {}, render, auto = true, search = null, classifyTwin } = {}) {
+function mount(app, { descriptor = {}, render, auto = true, search = null, classifyTwin, aiTraining = null } = {}) {
+    if (aiTraining != null && typeof aiTraining.filter !== 'function') throw new TypeError('agentLayer.mount: aiTraining must be an openvibe-sdk/ai-training reader');
     const manifest = agentManifest(descriptor, search === false ? { search: false } : {});
     const searchLimiter = createSearchLimiter();
     // Every twin ends with what an agent can do here and where to go next (4.462.0); `forAgents: false` leaves it off.
@@ -1129,6 +1164,13 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             // Rendering is for reads only. A Markdown selector is not authority to replace a native write.
             if (!read) return next();
             let page = docs || (render ? await render(path, { query: url.searchParams }) : null);
+            // A page that names its authors (render() → { authors: ['usr_…'] }) says no when any of them turned AI training off.
+            // Named is named also when it comes from the page's class (a getter) or prototype, not only from its own fields.
+            if (page && typeof page === 'object' && 'authors' in page) {
+                const may = await authorsMayTrain(aiTraining, page.authors);
+                if (closed()) return;
+                if (!may) page = { ...page, train: false };
+            }
             // HTML that says noai already (shell.page({ train: false })) makes the twin and the header say no too.
             // So does a route that called noTraining(res) before it rendered: the header it set is the person's word too.
             if (page && mayTrain(page) && saysNoAi(page.html, res.getHeader('X-Robots-Tag'))) page = { ...page, train: false };
@@ -1189,4 +1231,4 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
     app.use(layer);
 }
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL, NO_TRAIN_SIGNAL, noTraining, noTrainingMeta, saysNoAi };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL, NO_TRAIN_SIGNAL, noTraining, noTrainingMeta, saysNoAi, authorsMayTrain };

@@ -62,10 +62,10 @@ const text = (kind, site) => legal.build(kind, site).sections.map(([h, html]) =>
 }
 
 // Each page carries the day its words were written: terms, privacy and DMCA were rewritten for every profile on 12-23,
-// and privacy's Server logs row got its number on 12-24.
-assert.strictEqual(legal.build('terms', { host: 'openvibe.report', name: 'R', profile: 'public' }).updated, '2026-12-23');
+// then on 12-24 privacy's Server logs row got its number and the terms their "What's generally fine".
+assert.strictEqual(legal.build('terms', { host: 'openvibe.report', name: 'R', profile: 'public' }).updated, '2026-12-24');
 assert.match(legal.article('privacy', { host: 'openvibe.watch', name: 'W', profile: 'service' }), /<time datetime="2026-12-24">December 24, 2026<\/time>/);
-assert.match(legal.article('terms', { host: 'openvibe.live', name: 'L', profile: 'streaming' }), /<time datetime="2026-12-23">December 23, 2026<\/time>/);
+assert.match(legal.article('terms', { host: 'openvibe.live', name: 'L', profile: 'streaming' }), /<time datetime="2026-12-24">December 24, 2026<\/time>/);
 assert.strictEqual(legal.build('refunds', { host: 'openvibe.live', name: 'L', profile: 'streaming' }).updated, '2026-12-05', 'refunds keep their own day');
 assert.deepStrictEqual(legal.PROFILES, ['streaming', 'tools', 'ugc', 'games', 'hosting', 'account', 'info', 'public', 'service']);
 for (const profile of legal.PROFILES) for (const kind of Object.keys(legal.TITLES)) assert.ok(legal.page(kind, { host: 'a.openvibe.network', name: 'A', profile, id: 'network' }).includes('</html>'));
