@@ -21,6 +21,6 @@ for (const profile of legal.PROFILES) {
     // A reader (or two sites on two releases side by side) can tell this text from the released 12-23 one.
     assert.ok(body.includes('Last updated <time datetime="2026-12-24">December 24, 2026</time>'), `${profile}: /privacy is dated the day its row changed`);
     assert.strictEqual(legal.build('privacy', site).updated, '2026-12-24', `${profile}: build() carries the same date`);
-    assert.strictEqual(legal.build('terms', site).updated, '2026-12-23', `${profile}: the terms keep their own date`);
+    assert.strictEqual(legal.build('terms', site).updated, '2026-12-24', `${profile}: the terms carry the day their own words changed`);
 }
 console.log('legal-server-logs: ok');
