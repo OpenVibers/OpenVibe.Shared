@@ -851,8 +851,16 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
         const people = (Array.isArray(o.people) ? o.people : []).slice(0, 60).map((p) => {
             const username = onlineText(p && p.username, 40);
             const avatar = onlineUrl(p && p.avatar);
+            // The person's subject, when Network sends one: the name wears its effect (plan ID-02).
+            const subject = subjectOf(p);
+            // Where the name links: /@username, Network's own profile address (profile/links.js profileUrl). Network decides
+            // at the click what it shows: the full page for a public profile, the minimal page for a private one, a move
+            // to the current handle after a rename. This read is cached (here a minute, at Network and its edge longer),
+            // so nothing in it may decide visibility: /u/<subject> answers only while a profile is public, and a cached
+            // public→private member would land on a 404. The subject marks the name only; it never goes into a link.
             return username && /^[A-Za-z0-9_.-]+$/.test(username)
-                ? { name: onlineText(p.name, 60) || username, username, avatar, site: onlineText(p.site, 40),
+                ? { name: onlineText(p.name, 60) || username, username, ...(subject ? { subject } : {}), avatar, site: onlineText(p.site, 40),
+                    profile: `${NETWORK_URL}/@${encodeURIComponent(username)}`,
                     // A watching count only when Network says Live measured every destination (viewers_complete, as
                     // in /pulse's live list): Live's raw viewer_count is a guess the card must not print as fact.
                     ...(p.live === true ? { live: true, liveUrl: onlineUrl(p.live_url), viewers: p.viewers_complete === true ? onlineN(p.viewers) : null } : {}) }
@@ -917,6 +925,9 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
                     return /(?:^|\.)openvibe\.live$/.test(host) ? 'Live' : '';
                 } catch { return ''; }
             };
+            // A member's name, marked with their subject so it wears their effect (names-decorated reads this helper).
+            const ovfNameMarkup = (p) => `<span${subjectAttr(p)}>${esc(p.name)}</span>`;
+            // Someone live opens their stream; anyone else their /@username page, which Network answers for every member.
             const list = o.people.map((p) => {
                 const live = p.live === true;
                 const provider = live ? (providerOf(p.liveUrl) || 'Live') : '';
@@ -926,7 +937,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
                 const aria = `${p.name}${live ? `, streaming ${what}` : what ? `, ${what}` : ''}`;
                 const badge = live ? '<em class="ovf-who-live">Streaming</em>' : '';
                 const meta = what ? `<small class="ovf-who-what">${esc(what)}</small>` : '';
-                return `<li${live ? ' class="is-live"' : ''}><a href="${live && p.liveUrl ? esc(p.liveUrl) : `${NETWORK_URL}/@${encodeURIComponent(p.username)}`}" aria-label="${esc(aria)}" title="${esc(aria)}">${face(p, 26)}<span${subjectAttr(p)}>${esc(p.name)}</span>${badge}${meta}</a></li>`;
+                return `<li${live ? ' class="is-live"' : ''}><a href="${esc(live && p.liveUrl ? p.liveUrl : p.profile)}" aria-label="${esc(aria)}" title="${esc(aria)}">${face(p, 26)}${ovfNameMarkup(p)}${badge}${meta}</a></li>`;
             }).join('');
             // Today so far: the day's people and its peak, the peak's time in the reader's clock (theme-loader time).
             const t = o.today;
@@ -1083,7 +1094,7 @@ html[data-ov-motion=off] .ovf-who[open] :is(.ovf-who-facts,.ovf-who-gh,.ovf-spli
     let _shippedLoading = false;
     // shipped.js's content hash (scripts/sibling-revs.js writes it), and the footer's "shipped" line is fetched only when the
     // footer comes near the screen (4.138.0): most visits never scroll there, and it is 12 KB.
-    const FOOTER_REV = { 'shipped.js': 'b98bae7fc82b', 'footer.css': '6d3fbfa6ecff' };
+    const FOOTER_REV = { 'shipped.js': '63c1a9f78439', 'footer.css': '6d3fbfa6ecff' };
     let _shippedSeen = null;
     function shippedWhenNear(el) {
         if (typeof IntersectionObserver !== 'function' || !el || !el.getBoundingClientRect) { loadShipped(); return; }
