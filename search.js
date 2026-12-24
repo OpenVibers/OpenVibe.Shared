@@ -183,15 +183,27 @@
         },
     };
 
-    async function suggest(q, { owner = null, limit = 8, signal, url = SUGGEST } = {}) {
+    async function suggest(q, { owner = null, limit = 8, signal, url = SUGGEST, strict = false } = {}) {
         const u = new URL(url || SUGGEST);
         u.searchParams.set('q', String(q).slice(0, 100));
         if (owner) u.searchParams.set('owner', owner);
         u.searchParams.set('limit', String(limit));
         const res = await fetch(u, { signal, credentials: 'omit', headers: { accept: 'application/json' } });
-        if (!res.ok) return [];
+        if (!res.ok) { if (strict) throw new Error(`suggest ${res.status}`); return []; }
         const d = await res.json();
         return (d.suggestions || []).map((s) => ({ owner: s.owner, type: s.type, id: s.id, title: String(s.title || '').slice(0, 160), url: safeUrl(s.canonical_url), site: siteOf(s.canonical_url) })).filter((s) => s.url && s.title);
+    }
+
+    /**
+     * This site's own answers first, then the network's without the same address twice (12-23, plan card 84). Only rows
+     * the site owns count as its own, whatever the scoped question sent back; a failed question (null) adds nothing.
+     */
+    function ownedFirst(mineHere, all, owner, key = (x) => x.url) {
+        const out = [], seen = new Set();
+        const add = (x) => { const k = key(x); if (!k || seen.has(k)) return; seen.add(k); out.push(x); };
+        if (owner && Array.isArray(mineHere)) mineHere.filter((x) => x && x.owner === owner).forEach(add);
+        if (Array.isArray(all)) all.filter(Boolean).forEach(add);
+        return out;
     }
 
     // ── What the panel knows ─────────────────────────────────
@@ -2766,21 +2778,29 @@
         const ac = new AbortController();
         inflight = ac;
         el.classList.add('ovs-busy');
-        suggest(q, { limit: 10, signal: ac.signal, url: ctx.suggestUrl }).then((found) => {
-            if (ac.signal.aborted) return;
-            paint(first(found), found.length || goTo(q).length ? '' : 'Nothing starts with that yet: search everywhere, or ask Vibe.');
-        }).catch(() => { if (!ac.signal.aborted) paint(first([]), ''); })
-            .finally(() => { if (inflight === ac) { inflight = null; if (el) el.classList.remove('ovs-busy'); } });
+        // 12-23 (plan card 84: "suggestions belong to the current site … not generic network trending"): the network's
+        // ten alone left "On <site>" empty whenever this site's own matches ranked lower. This site's own suggestions are
+        // asked beside them (owner=, the same cancel), and the list is drawn once both answered, so the rows never move
+        // under the person's arrows. A failed question is said as failed, never as "nothing starts with that".
+        const owner = ctx.scope && ctx.scope.owner;
+        const wide = suggest(q, { limit: 10, signal: ac.signal, url: ctx.suggestUrl, strict: true }).catch(() => null);
+        const own = owner ? suggest(q, { owner, limit: 6, signal: ac.signal, url: ctx.suggestUrl, strict: true }).catch(() => null) : Promise.resolve([]);
+        Promise.all([wide, own]).then(([all, mineHere]) => {
+            if (ac.signal.aborted || inflight !== ac) return;
+            const found = ownedFirst(mineHere, all, owner);
+            paint(first(found), found.length || goTo(q).length ? '' : all === null ? 'Search did not answer. Try again, or ask Vibe.' : 'Nothing starts with that yet: search everywhere, or ask Vibe.');
+        }).finally(() => { if (inflight === ac) { inflight = null; if (el) el.classList.remove('ovs-busy'); } });
     }
     function schedule(q) { clearTimeout(timer); timer = setTimeout(() => render(q), String(q).trim() ? 140 : 0); }
 
     // ── Results: OpenVibe.Search's fabric through Network's /api/frame/query (the same connect-src as suggestions) ──
     /** One fabric question; the person's token goes along (their own results, the paid web providers). null on failure. */
-    function query(q, scopes, { depth = 'standard', limit = 10, signal } = {}) {
+    function query(q, scopes, { depth = 'standard', limit = 10, signal, owner = null } = {}) {
         const base = ctx.suggestUrl && /\/suggest$/.test(ctx.suggestUrl) ? ctx.suggestUrl.replace(/\/suggest$/, '/query') : SUGGEST.replace(/\/suggest$/, '/query');
         const u = new URL(base);
         u.searchParams.set('q', q);
         u.searchParams.set('scopes', scopes.join(','));
+        if (owner) u.searchParams.set('owner', owner);
         u.searchParams.set('depth', depth);
         u.searchParams.set('limit', String(limit));
         return fetch(u.href, { headers: ctx.token ? { Authorization: `Bearer ${ctx.token}` } : {}, credentials: 'omit', signal })
@@ -2813,9 +2833,13 @@
         const done = () => { if (st.fastDone && st.webDone && rflight === ac) { rflight = null; el.classList.remove('ovs-busy'); } };
         el.classList.add('ovs-busy');
         paintResults(st);
-        if (fast.length) query(q, fast, { depth: 'quick', limit: rtab === 'all' ? 8 : 20, signal: ac.signal }).then((d) => {
-            if (ac.signal.aborted) return;
-            st.fast = d; st.fastDone = true; st.fastMs = Date.now() - st.t0; paintResults(st); done();
+        // This site's own results are asked beside OpenVibe's (12-23, plan card 84), as the suggestions are: "On <site>"
+        // holds what this site has, not only what made the network's first eight.
+        const owner = ctx.scope && ctx.scope.owner;
+        const ownQ = owner && (rtab === 'all' || rtab === 'openvibe') ? query(q, ['network'], { depth: 'quick', limit: 6, signal: ac.signal, owner }) : Promise.resolve(null);
+        if (fast.length) Promise.all([query(q, fast, { depth: 'quick', limit: rtab === 'all' ? 8 : 20, signal: ac.signal }), ownQ]).then(([d, h]) => {
+            if (ac.signal.aborted || rflight !== ac) return;
+            st.fast = d; st.here = h; st.fastDone = true; st.fastMs = Date.now() - st.t0; paintResults(st); done();
         });
         if (web) query(q, ['web'], { depth: rtab === 'web' ? 'deep' : 'standard', limit: rtab === 'web' ? 15 : 6, signal: ac.signal }).then((d) => {
             if (ac.signal.aborted) return;
@@ -2843,7 +2867,7 @@
         const all = (d) => (d && Array.isArray(d.results) ? d.results : []);
         const docs = all(st.fast).filter((r) => r.scope !== 'mine');
         const yours = all(st.fast).filter((r) => r.scope === 'mine').map(resultRow).filter(Boolean);
-        const hereRows = owner ? docs.filter((r) => r.owner === owner).map(resultRow).filter(Boolean) : [];
+        const hereRows = owner ? ownedFirst(all(st.here).filter((r) => r.scope !== 'mine'), docs.filter((r) => r.owner === owner), owner).map(resultRow).filter(Boolean) : [];
         const rest = docs.filter((r) => !owner || r.owner !== owner).map(resultRow).filter(Boolean);
         const webRows = all(st.web).map(resultRow).filter(Boolean);
         const label = (RTABS.find(([id]) => id === rtab) || [])[1];
