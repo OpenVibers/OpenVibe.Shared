@@ -436,6 +436,8 @@ function llmsPage(page, base) {
  * `pages: [{ title, url, text | html }]` renders `## title` then every page in input order, never
  * clipped; `maxBytes` stops before the first page that would pass it and ends with a
  * `(truncated: N more pages at <base>/llms.txt)` line. A section with `url`/`body` renders as in 2.4.0.
+ * A page or section that passes `train` and anything but true (its person said no to AI training, or the lookup
+ * failed) is left out: this file is the one an AI trainer takes whole, and the page itself stays public.
  */
 function llmsFull({ site, summary, base, sections = [], maxChars, maxTotal, maxBytes } = {}) {
     const name = site && typeof site === 'object' ? site.name || site.title : site;
@@ -443,11 +445,11 @@ function llmsFull({ site, summary, base, sections = [], maxChars, maxTotal, maxB
     let out = llmsTxt({ name, summary, agents: false });
     let left = 0;
     for (const section of sections) {
-        if (!section) continue;
+        if (!section || !mayTrain(section)) continue;
         if (Array.isArray(section.pages)) {
             let heading = `\n## ${section.title || ''}\n`;
             for (const page of section.pages) {
-                if (!page) continue;
+                if (!page || !mayTrain(page)) continue;
                 const chunk = heading + llmsPage(page, base);
                 if (left || (maxBytes != null && Buffer.byteLength(out + chunk) > maxBytes)) { left++; continue; }
                 out += chunk;
