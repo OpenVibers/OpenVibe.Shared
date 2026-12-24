@@ -113,7 +113,7 @@
 
     // 4.202.0 (asks 304 and 318): the wallet sits in the one window (ov-window.js, loaded from beside this file): the
     // same motion, keys, phone sheet and window style as every other window; its own <dialog> where that is missing.
-    const WALLET_REV = { 'ov-window.js': '9818342d1117', 'ov-payments-note.js': '16e3508ed041' };
+    const WALLET_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-payments-note.js': '16e3508ed041' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     /** A script from beside this file, once; null where it cannot load. */
     function beside(file, name) {

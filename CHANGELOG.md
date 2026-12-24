@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.501.0 — 2026-12-23
+
+- Feed: a blog post is set apart, and the posts after it come in under it (#1106)
+- text-policy: the live profile counts preteens as children (owner's policy call) (#1109)
+- Show canonical coupon links and material terms in the shared feed (#975)
+- Person card: a site item closes the card however it opened; 44 px touch targets (#1061)
+- Feed cards: one header order, short names beside the mark, 12 px of air (#1113)
+- Search boxes: never blank without a word (#1114)
+- Stamped blog titles are inked, not dusted (#1117)
+- Glass for menus, sheets and pickers: one shared floating tier, readable over any picture, solid when asked (#1111)
+- Credentials: no false "check failed" on a genuine signed poster (#1068)
+- Ransom titles: a gold plate that stays, crown on (#1122)
+
+## 4.500.0 — 2026-12-23
+
+- OVConnectors: Retry and the add tile run once per tap (#1067)
+- Agent layer: Vary: Accept on every page, the same refusal in Markdown, /docs/agents (Ask 39) (#1108)
+- Shared: move the small player onto OVFloat and the shared chrome (#981)
+- Blog titles made by hand: ransom notes, graded homework, cassettes, chalkboards (#1118)
+
 ## 4.499.0 — 2026-12-23
 
 - Footer online list: link and mark members by their subject (#987)

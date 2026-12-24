@@ -86,7 +86,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'island.js': { name: 'CSS_REV', files: ['island.css'] },
     'loading.js': { name: 'CSS_REV', files: ['loading.css'] },
     'machines.js': { name: 'CSS_REV', files: ['machines.css'] },
-    'mini.js': { name: 'CSS_REV', files: ['mini.css'] },
+    'mini.js': { name: 'REV', files: ['mini.css', 'ov-float.js', 'ov-float-ui.js'] },
     'motion.js': { name: 'CSS_REV', files: ['motion.css'] },
     'nav-slots.js': { name: 'CSS_REV', files: ['nav-slots.css'] },
     'ov-agent.js': { name: 'CSS_REV', files: ['ov-agent.css'] },
