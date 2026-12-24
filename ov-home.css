@@ -905,6 +905,14 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 .ovfd-group.is-deals .ovfd-group-ph.is-deal{width:56px;height:56px;border-radius:12px}
 .ovfd-group.is-deals .ovfd-group-t{flex:1 1 auto}.ovfd-row-views{display:inline-flex;align-items:center;gap:3px;margin-left:auto;color:var(--text-muted,#93a0b4)}.ovfd-row-views .ovfd-gl{width:13px;height:13px}
 .ovfd-group.is-deals .ovfd-price{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
+/* Coupon restrictions distinguish similar offers and must stay readable at every card width. */
+.ovfd-card.is-coupon .ovfd-title,.ovfd-card.is-coupon .ovfd-text,.ovfd-group.is-coupons .ovfd-group-n,.ovfd-group.is-coupons .ovfd-group-terms{display:block;white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.ovfd-card.is-coupon .ovfd-who>b{white-space:normal;overflow-wrap:anywhere}
+.ovfd-group.is-coupons a.ovfd-group-i,.ovfd-group.is-coupons a.ovfd-group-more{min-height:44px;text-decoration:none}
+.ovfd-group.is-coupons .ovfd-group-terms{color:var(--text-secondary,#a8b3c4);line-height:1.4}
+a.ovfd-card.is-coupon:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:-2px}
+.ovfd-group.is-coupons a:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
+@container (min-width:520px){.ovfd-group.is-coupons .ovfd-group-sum{grid-column:1/-1}}
 .ovfd-group.is-deals .ovfd-group-more{justify-self:stretch;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin-top:2px;border-radius:12px;background:color-mix(in srgb,var(--accent,#3b82f6) 12%,transparent);transition:background-color .18s}
 .ovfd-group.is-deals .ovfd-group-more .ovfd-gl{width:16px;height:16px;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .ovfd-card:hover .ovfd-group.is-deals .ovfd-group-more{background:color-mix(in srgb,var(--accent,#3b82f6) 18%,transparent)}
