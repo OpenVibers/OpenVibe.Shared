@@ -312,6 +312,38 @@ function machineLine(n) {
     return `<b>${esc(n.name)}</b>, ${vm}${cpu ? ` (${esc(cpu)}${size ? `, ${esc(size)}` : ''})` : size ? ` (${esc(size)})` : ''}${esc(what)}. ${n.online ? '<span class="ov-legal-up">Last reported online.</span>' : 'Last reported offline.'}`;
 }
 
+// Ask 41 (12-19, the owner): one short part, a phone screen and a half, with one small picture: where things run (the
+// main server, OpenVibe's official nodes, the shared nodes people lend) and the three ways your own computer can work,
+// just you, with friends or with everybody, and what each one shares. Every fact is from Link's README ("Sharing,
+// plainly"), docs/access-and-agents.md, docs/connect.md and Network's Your machines (public/js/my/machines.js).
+// Who decides a shared node (12-23, from the servers): Run places jobs, desks and sessions on one only for a person who
+// turned on Use community machines too (OpenVibe.Run server/placement-choices.js); AI places a run on one only when the
+// request asks for community capacity (OpenVibe.AI server/runs.js), whatever that switch says. A lender's AI models are
+// offered by the Link ai plugin's own switch alone (OpenVibe.Bot server/api/v1.js svc:ai), not openvibe.link's.
+const WHERE_TITLE = 'Where things run, and who it is for';
+const whereWays = () => [
+    ['computer', 'Just you', 'Where Link starts', 'on',
+        'Pair your computer with Link and it works for you alone: your agents, models and robots, from your phone.',
+        'Nothing with other people.'],
+    ['members', 'With friends', 'If you approve', 'off',
+        `A friend’s computer can <a href="${ghLine('OpenVibe.Link', 'docs/access-and-agents.md', 3, 17)}">ask to reach yours</a>: you pick the parts (screen, a private desk, your agents, sandbox jobs) and the time, up to 30 days, and can take it back. Or put one app on the web for people you pick, with <a href="${ghLine('OpenVibe.Link', 'docs/connect.md', 3, 4)}">OpenVibe Connect</a>.`,
+        'Only what you approved, with only them.'],
+    ['globe', 'With everybody', 'If you lend it', 'off',
+        `Tasks and <a href="${ghLine('OpenVibe.Link', 'README.md', 12, 22)}">lent browsers</a> need a switch on it and on <a href="https://openvibe.link/">openvibe.link</a> (For other people). Tasks run in their own sandbox, without your home folder; lent browsers use your internet. AI models need only the computer’s switch, and answer community requests, labelled Community.`,
+        'Spare power, your public internet address (for lent browsers) and the prompts sent to your model. Switching off stops new work.'],
+];
+function whereItRuns() {
+    const ring = (cls, [icon, title, tag, tone], inner = '') => `<div class="ov-how-ring ov-how-ring--${cls}"><span class="ov-how-ring-h"><i class="ov-how-ic" data-ov-icon="${icon}" aria-hidden="true"></i><b>${title}</b><em class="ov-how-tag ov-how-tag--${tone}">${tag}</em></span>${inner}</div>`;
+    const ways = whereWays();
+    const [you, friends, all] = ways;
+    return P('The sites run on OpenVibe’s <b>main server</b>, rented at OVH in the United States; heavy work like coding and AI runs on its <b>official nodes</b>. <b>Shared nodes</b> are computers people lend through Link; your jobs and desks use one only if you turn on <b>Use community machines too</b> in <a href="https://openvibe.network/my/machines">Your machines</a>; AI, only if a request asks for them. With Link, your own computer works three ways, each wider one off until you switch it on:')
+        + `<figure class="ov-how-where" role="img" aria-label="OpenVibe’s main server and official nodes serve everyone. With Link, your computer works for just you, or also for friends you pick, or also for everybody, as a shared node.">`
+        + `<div class="ov-how-where-ov"><span><i class="ov-how-ic" data-ov-icon="server" aria-hidden="true"></i>Main server</span><span><i class="ov-how-ic" data-ov-icon="cpu" aria-hidden="true"></i>Official nodes</span><small>OpenVibe’s, for everyone</small></div>`
+        + ring('all', all, ring('friends', friends, ring('you', you)))
+        + `</figure>`
+        + `<ol class="ov-how-ways">${ways.map(([icon, title, , , body, shares]) => `<li><i class="ov-how-ic" data-ov-icon="${icon}" aria-hidden="true"></i><div><b>${title}.</b> ${body}<p class="ov-how-shares"><b>Shares:</b> ${shares}</p></div></li>`).join('')}</ol>`;
+}
+
 function howItWorks(site = {}) {
     const S = [];
     const live = site.machines && Array.isArray(site.machines.nodes) ? site.machines : null;
@@ -327,6 +359,8 @@ function howItWorks(site = {}) {
         ['members', 'Friends and community', 'Computers people chose to share: with you, or with everyone.', 'If you choose them', 'off'],
     ].map(([icon, title, body, tag, tone], i) => `${i ? '<span class="ov-how-joint" aria-hidden="true"></span>' : ''}<div class="ov-how-step${tone === 'off' ? ' ov-how-step--opt' : ''}" role="listitem"><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><b>${title}</b><span>${body}</span><em class="ov-how-tag${tone ? ` ov-how-tag--${tone}` : ''}">${tag}</em></div>`).join('')}</div>`
         + P(`OpenVibe is an independent, open-source network: live streaming, chat and friends, a feed, AI agents, coding, tools, games and more, on one account. All of its code is public at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. It began as one developer\'s passion project, a community has grown around it, and it is still paid for out of pocket, built for the people who use it rather than for growth. The plan is for it to become both a small company (an LLC) and a nonprofit, charitable side.`)]);
+    // Its own anchor (#where), so the numbered ones readers already link to (#s2 "Seven things to know" …) stay put.
+    S.push([WHERE_TITLE, whereItRuns(), 'where']);
     S.push(['Seven things to know', `<ol class="ov-how-check">${[
         ['code', '<b>Everything is open source.</b> The code is at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>, so you can read what a page does instead of guessing.'],
         ['play', `<b>Watching and chatting install nothing.</b> Just watching a stream or reading chat does not turn on your camera or microphone. You can choose to use them in the broadcaster, including its preview, or use the <a href="${ghLine('OpenVibe.Shared', 'ov-composer.js', 1263, 1285)}">composer camera</a> to take a photo or clip for a post. Tap a mic to <a href="${ghLine('OpenVibe.Shared', 'ov-composer.js', 981, 1000)}">dictate a message</a>, <a href="${ghLine('OpenVibe.Shared', 'search.js', 1734, 1746)}">speak a search</a> or <a href="${ghLine('OpenVibe.Shared', 'dock-vibe.js', 346, 375)}">talk to Vibe</a>. Your browser controls permission; when it cannot transcribe speech itself, Vibe can send the short recording to OpenVibe for transcription.`],
@@ -347,7 +381,7 @@ function howItWorks(site = {}) {
         + UL([
             '<b>The servers.</b> The sites live on a server rented at OVH in the United States, with Cloudflare in front for security and delivery.',
             '<b>Official nodes.</b> OpenVibe\'s own machines take the heavy work (coding tasks, agents\' browsers, AI models, checks) so the sites stay quick. Only OpenVibe\'s owner can mark a machine official, and every machine that does work for other people is on the public machine list.',
-            '<b>Community machines.</b> Other people\'s computers, lent through OpenVibe Link. <b>Everyone starts on official machines only.</b> Your work goes to a community machine only if you turn that on for yourself, in Your machines on <a href="https://openvibe.network/my/machines">openvibe.network</a>.',
+            '<b>Community machines.</b> Other people\'s computers, lent through OpenVibe Link. <b>Everyone starts on official machines only.</b> Your jobs and desks go to a community machine only if you turn that on for yourself, in Your machines on <a href="https://openvibe.network/my/machines">openvibe.network</a>; an AI request goes to one only if it asks for community computers.',
         ])
         + (live ? P(`The last report lists ${official.length} official machine${official.length === 1 ? '' : 's'} serving everyone${community.length ? `, plus ${community.length} community machine${community.length === 1 ? '' : 's'} lent by people who chose to share` : ', with no community machines listed'}. Each line is what that machine's Link last told <a href="https://openvibe.bot/api/v1/nodes">the public machine list</a>. The page caches that list for a minute and keeps the last successful report when a refresh fails:`)
             + (official.length ? `<ul class="ov-legal-machines">${official.map((n) => `<li>${machineLine(n)}</li>`).join('')}</ul>` : '')
@@ -401,7 +435,7 @@ function stats(site) {
 
 const BUILDERS = { terms, privacy, dmca, refunds, contact, 'how-it-works': howItWorks, stats };
 
-/** { title, description, sections: [[heading, html]], updated } for one document of one site (site.machines: machineFacts()). */
+/** { title, description, sections: [[heading, html, anchor?]], updated } for one document of one site (site.machines: machineFacts()). */
 function build(kind, site) {
     if (!BUILDERS[kind]) throw new Error('Unknown legal document: ' + kind);
     const s = Object.assign({ profile: 'info' }, site);
@@ -416,19 +450,23 @@ function article(kind, site) {
     const d = build(kind, site);
     const others = Object.keys(TITLES).filter(k => k !== kind);
     const how = kind === 'how-it-works';
+    // A section may name its own anchor; the rest are numbered s1, s2 … among themselves, so adding a named one never
+    // moves a numbered anchor someone already linked to.
+    let n = 0;
+    const ids = d.sections.map(([, , id]) => id || `s${++n}`);
     const toc = how
-        ? `<nav class="ov-how-toc" aria-label="On this page">${d.sections.map(([h], i) => `<a href="#s${i + 1}">${esc(h)}</a>`).join('')}</nav>`
-        : `<nav class="ov-legal-toc" aria-label="On this page"><ol>${d.sections.map(([h], i) => `<li><a href="#s${i + 1}">${esc(h)}</a></li>`).join('')}</ol></nav>`;
+        ? `<nav class="ov-how-toc" aria-label="On this page">${d.sections.map(([h], i) => `<a href="#${ids[i]}">${esc(h)}</a>`).join('')}</nav>`
+        : `<nav class="ov-legal-toc" aria-label="On this page"><ol>${d.sections.map(([h], i) => `<li><a href="#${ids[i]}">${esc(h)}</a></li>`).join('')}</ol></nav>`;
     const hero = how ? `<p class="ov-how-lede">OpenVibe is open source and built in the open. Here’s how it works, in plain words, with links to the code.</p>
 <ul class="ov-how-pillars">${HOW_PILLARS.map(([icon, title, body]) => `<li><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><div><b>${title}</b><span>${body}</span></div></li>`).join('')}</ul>` : '';
     const html = `<article class="ov-legal${how ? ' ov-legal--how' : ''}"><p class="ov-legal-kicker">${esc(site.name)}</p><h1>${esc(d.heading)}</h1>${how ? '' : `<p class="ov-legal-date">Last updated <time datetime="${d.updated}">${d.updatedText}</time></p>`}
 ${hero}${toc}
-${d.sections.map(([h, html], i) => `<section><h2 id="s${i + 1}">${how ? `<span class="ov-how-htile"><i data-ov-icon="${HOW_ICONS[h] || 'info'}" aria-hidden="true"></i></span>` : ''}${esc(h)}</h2>${html}</section>`).join('\n')}
+${d.sections.map(([h, html], i) => `<section><h2 id="${ids[i]}">${how ? `<span class="ov-how-htile"><i data-ov-icon="${HOW_ICONS[h] || 'info'}" aria-hidden="true"></i></span>` : ''}${esc(h)}</h2>${html}</section>`).join('\n')}
 <nav class="ov-legal-more" aria-label="Other policies">${others.map(k => `<a href="/${k}">${esc(TITLES[k])}</a>`).join('')}<a href="https://openvibe.network/">About OpenVibe</a></nav></article>`;
     return require('./link-names').html(html);   // 12-18: GitHub, PayPal … as their sites write them
 }
 
-const HOW_ICONS = { 'At a glance': 'map', 'Seven things to know': 'list', 'What a page does on your device': 'play', 'Where OpenVibe runs': 'server',
+const HOW_ICONS = { 'At a glance': 'map', [WHERE_TITLE]: 'members', 'Seven things to know': 'list', 'What a page does on your device': 'play', 'Where OpenVibe runs': 'server',
     'OpenVibe Link: your computers, working for you': 'computer', 'Common questions': 'help',
     'Everything is open': 'code', 'Money': 'coin', 'Questions': 'chat' };
 /** The four promises at the top of How OpenVibe works (12-17: the owner asked for it to read positive, with icons). */
@@ -545,6 +583,18 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-how-code-txt{display:grid;gap:3px;min-width:0}.ov-how-code code{justify-self:start;margin-top:4px;font-size:12px;color:var(--text-muted,#7d8aa0);overflow-wrap:anywhere}
 .ov-how-code-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ov-how-code-links a{display:inline-flex;align-items:center;min-height:30px;padding:0 10px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:999px;font-size:12.5px;font-weight:600;text-decoration:none}
 .ov-how-code-links a:hover{border-color:var(--accent,#60a5fa);background:color-mix(in srgb,var(--accent,#60a5fa) 10%,transparent)}
+.ov-how-where{margin:14px 0;display:grid;gap:8px}
+.ov-how-where-ov{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:10px 14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826)}
+.ov-how-where-ov span,.ov-how-ring-h{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--text-primary,#e6edf7)}
+.ov-how-where-ov small{margin-left:auto;font-size:13px;color:var(--text-muted,#7d8aa0)}
+.ov-how-ring{min-width:0;padding:8px 10px 10px;border:1.5px dashed color-mix(in srgb,var(--accent,#60a5fa) 45%,var(--border,rgba(255,255,255,.1)));border-radius:16px;background:color-mix(in srgb,var(--accent,#60a5fa) 5%,transparent)}
+.ov-how-ring .ov-how-ring{margin-top:8px}.ov-how-ring--you{border-style:solid;border-color:var(--accent,#60a5fa);background:var(--bg-secondary,#111826)}
+.ov-how-ring-h{flex-wrap:wrap;gap:6px 10px}.ov-how-ring-h b{font-size:15px}.ov-how-ring .ov-how-tag{margin:0}
+.ov-how-ways{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
+.ov-how-ways>li{display:flow-root;margin:0;padding:12px 14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.55}
+.ov-legal--how .ov-how-ways>li>.ov-how-ic{float:left;display:grid;place-items:center;width:32px;height:32px;margin:0 10px 2px 0;border-radius:10px;font-size:18px;background:color-mix(in srgb,var(--accent,#60a5fa) 14%,transparent)}
+.ov-legal .ov-how-shares{margin:6px 0 0;color:var(--text-primary,#e6edf7)}
+@media (min-width:761px){.ov-how-ways{grid-template-columns:repeat(3,minmax(0,1fr))}.ov-legal--how .ov-how-ways>li>.ov-how-ic{float:none;margin:0 0 8px}}
 html[data-ov-motion="off"] .ov-legal--how *{animation:none!important;transition:none!important}
 html[data-ov-motion="calm"] .ov-how-joint{animation:none}
 `;
