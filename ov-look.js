@@ -51,7 +51,26 @@
     // A link's arrow is the glyph registry's (no text arrows: the owner, 11-13).
     function goIc() { const sp = document.createElement('span'); sp.setAttribute('aria-hidden', 'true'); sp.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14" style="margin-left:5px;vertical-align:-2px"><path d="M3.2 12h16.7M13.7 5.7l6.3 6.3l-6.3 6.3"/></svg>'; return sp; }
 
+    // The control that had focus, by what it sets, so a redraw (your own pick, or the account's answer arriving late)
+    // puts focus back on the same choice instead of dropping a keyboard or screen reader user to the top of the page.
+    const KEYS = ['data-look-icons', 'data-look-set', 'data-look-scheme', 'data-look-share', 'data-look-season', 'data-look'];
+    function focusKey(box) {
+        const a = document.activeElement;
+        if (!a || a === box || !box.contains(a)) return null;
+        const k = KEYS.find((n) => a.hasAttribute(n));
+        return k ? [k, a.getAttribute(k)] : null;
+    }
+    function refocus(box, key) {
+        if (!key) return;
+        const n = Array.from(box.querySelectorAll(`[${key[0]}]`)).find((x) => x.getAttribute(key[0]) === key[1]);
+        if (n) { try { n.focus({ preventScroll: true }); } catch (e) { n.focus(); } }
+    }
+
     function draw(box, opts) {
+        const had = focusKey(box);
+        try { paint(box, opts); } finally { refocus(box, had); }
+    }
+    function paint(box, opts) {
         const L = root.OpenVibeThemeLoader;
         box.textContent = '';
         if (!L || !L.THEMES) { box.append(el('a', { class: 'ovlk-more', href: `${DESIGN}/look` }, ['Your look on openvibe.design', goIc()])); return; }

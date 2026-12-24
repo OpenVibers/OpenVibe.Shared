@@ -38,7 +38,7 @@
     'use strict';
     if (typeof window === 'undefined' || window.OpenVibePlayer) return;
     const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
-    const CREDENTIALS_REV = { 'credentials.js': '89997b85f528' };
+    const CREDENTIALS_REV = { 'credentials.js': 'a3c8cf4fc2d4' };
 
     const SVG = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
     // Material Icons Round (Apache-2.0): one filled, rounded set, so every control reads at the same weight.
