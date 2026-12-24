@@ -12,7 +12,8 @@ const serveCss = require('./helpers/serve-css');
 //   - a sign-in the frame cannot keep: the room stays, read-only, with a line that opens the chat on its own;
 //   - the helper by its content hash; a failed download tried again at once; a load that still fails gives the link,
 //     and reopening the chat fetches it again;
-//   - a channel that never arrives after the bootstrap's hello reaches the link when the restarted deadline fires.
+//   - a channel that never arrives after the bootstrap's hello reaches the link when the deadline set at mount fires
+//     (main's rule since #990: the sign-in step's hello neither stops nor restarts that clock).
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -77,11 +78,13 @@ const page = (q) => {
     return `<!doctype html><html data-theme-mode="${mode}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
 <style>:root{color-scheme:${mode};${vars}}body{margin:0;min-height:100vh;background:var(--bg-primary,#0b1220);color:var(--text-primary,#e6edf7);font-family:sans-serif}</style><body>
 <a id="openvibe-login-btn" href="https://openvibe.network/login">Sign in</a>
-<script>window.__echo = []; window.__hellos = []; window.__loginClicks = 0; window.__fellBack = 0; window.__wasReady = false;
+<script>window.__echo = []; window.__hellos = []; window.__loginClicks = 0; window.__fellBack = 0; window.__mounted = 0; window.__wasReady = false;
 document.getElementById('openvibe-login-btn').addEventListener('click', (e) => { e.preventDefault(); window.__loginClicks++; });
 window.OpenVibeNavbar = { token: () => 'tok.test' }; window.OpenVibeChatBase = 'http://127.0.0.1:${chatPort}';
 window.addEventListener('message', (e) => { if (!e.data) return; if (e.data.type === 'echo') window.__echo.push(e.data); if (e.data.type === 'ov-chat-hello') window.__hellos.push({ path: e.data.path, at: performance.now() }); });
 new MutationObserver(() => {
+    if (document.querySelector('.ovo-side .ov-chat-embed') && !window.__mounted) window.__mounted = performance.now();
+    if (!window.__firstFrame) window.__firstFrame = document.querySelector('.ovo-side .ov-chat-embed iframe');
     if (document.querySelector('.ovo-side-fallback') && !window.__fellBack) window.__fellBack = performance.now();
     if (document.querySelector('.ovo-side .ov-chat-embed.is-ready')) window.__wasReady = true;
 }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });</script>
@@ -133,7 +136,7 @@ const tick = () => new Promise((ok) => setTimeout(ok, 50));
     try {
         assert.deepStrictEqual(THEMES.map(({ id }) => id).sort(), ['paper', 'vibe'], 'both review themes are available');
 
-        // The ghost goes first and runs beside the rest: its deadline is Chat's 12 s after the bootstrap's hello.
+        // The ghost goes first and runs beside the rest: its deadline is 12 s from the embed's mount.
         const ghost = await open(`${base}/s/ok/?ch=ghost`);
         assert.ok(await ghost.until(`!!window.__card`), 'the ghost card opens');
         await openSide(ghost);
@@ -187,6 +190,10 @@ const tick = () => new Promise((ok) => setTimeout(ok, 50));
             tokens: window.__echo.filter((x) => x.got.type === 'ov-chat-token').map((x) => x.got.token),
             frames: [...document.querySelectorAll('.ovo-side iframe')].map((f) => f.src), main: document.querySelector('.ovo-frame').src }))()`);
         assert.strictEqual(k.fellBack, 0, 'the room was never replaced by the fallback');
+        // The guest's page is a fresh frame (main's rule since #990: every page asked for has its own window, so a late
+        // message of the signed-in attempt cannot count for it), shown and no longer inert.
+        assert.ok(await kept.evaluate(`(() => { const f = document.querySelector('.ovo-side .ov-chat-embed iframe'); return !!window.__firstFrame && !window.__firstFrame.isConnected && f !== window.__firstFrame && !f.hasAttribute('inert'); })()`),
+            'the guest room is a fresh, focusable frame, not the signed-in attempt\u2019s');
         assert.strictEqual(k.note, `http://127.0.0.1:${chatPort}/channel/kept`, 'the note opens Chat\'s room');
         assert.deepStrictEqual(k.tokens.slice(0, 2), ['tok.test', null], 'the token once, then the frame opens again signed out');
         assert.strictEqual(k.login, 0, 'no host sign-in that the frame could not keep');
@@ -222,20 +229,21 @@ const tick = () => new Promise((ok) => setTimeout(ok, 50));
         assert.deepStrictEqual(await sideFrames(none), [], 'and frames nothing');
 
         // The ghost: the bootstrap said hello, the token went, Chat was asked for the room and never answered. The link
-        // comes from the deadline the bootstrap's hello restarted, a full timeout after that hello.
+        // comes from the deadline set when the embed mounted, a full timeout after the mount; the hello did not stop it.
         assert.ok(await ghost.until(`!!document.querySelector('.ovo-side-fallback a')`, 30000), 'a channel that never arrives falls back to the link');
         const g = await ghost.evaluate(`(() => ({ href: document.querySelector('.ovo-side-fallback a').href, wasReady: window.__wasReady, fellBack: window.__fellBack,
-            hellos: window.__hellos, tokens: window.__echo.filter((x) => x.got.type === 'ov-chat-token').map((x) => x.got.token) }))()`);
+            hellos: window.__hellos, mounted: window.__mounted, tokens: window.__echo.filter((x) => x.got.type === 'ov-chat-token').map((x) => x.got.token) }))()`);
         assert.deepStrictEqual(g.hellos.map((x) => x.path), ['/embed/app'], 'only the bootstrap ever said hello');
         assert.deepStrictEqual(g.tokens, ['tok.test'], 'the token went to the bootstrap');
         assert.ok(chatHits.includes('/channel/ghost'), 'Chat was asked for the room after the bootstrap');
-        assert.ok(g.fellBack - g.hellos[0].at >= 11500, `the deadline ran from the bootstrap's hello (${Math.round(g.fellBack - g.hellos[0].at)} ms)`);
+        assert.ok(g.mounted > 0 && g.mounted <= g.hellos[0].at, 'the embed mounted before the bootstrap said hello');
+        assert.ok(g.fellBack - g.mounted >= 11500, `the deadline ran its full time from the mount (${Math.round(g.fellBack - g.mounted)} ms)`);
         assert.strictEqual(g.wasReady, false, 'the ghost room never claimed ready');
         assert.strictEqual(g.href, `http://127.0.0.1:${chatPort}/channel/ghost`, 'the link opens Chat\u2019s room');
 
         const errors = pages.flatMap((p) => p.state.errors.filter((e) => e.source === 'exception'));
         assert.deepStrictEqual(errors, [], 'no page errors');
-        console.log('overlay-chat-embed-chrome: room, sign-in, theme and playing picture at 390/1280 in Paper and Vibe; a guest keeps the room; the helper by hash, retried and refetched on reopen; the ghost falls back after the post-bootstrap deadline; Live never framed');
+        console.log('overlay-chat-embed-chrome: room, sign-in, theme and playing picture at 390/1280 in Paper and Vibe; a guest keeps the room; the helper by hash, retried and refetched on reopen; the ghost falls back on the deadline set at mount; Live never framed');
     } finally {
         for (const p of pages) await p.close().catch(() => {});
         await browser.close(); host.close(); chat.close(); fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.501.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.505.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -81,6 +81,10 @@ uses `/shared`. If the scripts come from OpenVibe.Network, pass
 
 `openvibe-shared/agent-layer` mounts the agent manifest and public Markdown twins from
 the same server renderer as HTML. See [the three-line mount and service descriptor guide](docs/agent-layer.md).
+
+### Registry terms linker
+
+`openvibe-shared/ov-terms-linker` reads OpenVibe.Network's `/api/v1/terms` registry and links shared terms in page prose with `link(html, options)`, keeping the registry background-refreshed (ETag, timeout, last-good copy) and skipping opted-out, non-public and noindex pages without fetching. See [docs/terms-linker.md](docs/terms-linker.md).
 
 ### Server side: pin a release tarball
 
@@ -1371,7 +1375,7 @@ The Locker browser core and the arrange core are generated from the pinned SDK r
 
 <!-- versions:start -->
 - openvibe-contracts: v0.493.0
-- openvibe-sdk: v0.239.0
+- openvibe-sdk: v0.243.0
 <!-- versions:end -->
 
 ### Optional test-result reuse

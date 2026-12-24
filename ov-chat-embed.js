@@ -19,13 +19,27 @@
                                   (read-only, as Chat shows it signed out) and onGuest('not signed in') runs, not onFallback
        onGuest: (why) => {},      the room stays but nobody is signed in inside it (keepRoom only)
        onReady: () => {},         Chat's own page is up
-   }) → { frame, wrap, open(path), sendToken(), sendLook(), destroy() }
+       opener: button,            the control that opened the chat (else whatever had focus outside the box at mount)
+       onEscape: () => {},        Escape in the chat with nothing of Chat's own to close: focus is back on the opener
+   }) → { frame, wrap, open(path), focus(), restore(), sendToken(), sendLook(), destroy() }
 
    What it does, the same way everywhere: the frame with no box of its own; the mark while it opens; the token to Chat's
    origin only and only to that frame (Chat keeps it as a Partitioned cookie) when each Chat page says hello, renewed every
    half hour; this page's look (its theme's colours, light or dark, blend, shell) before the token and again when the
-   theme changes; the frame shown once Chat's own page (not its sign-in step) is up; onFallback after 12 s of silence or
-   when the browser kept no sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js.
+   theme changes; the frame shown once Chat's own page (not its sign-in step) is up; onFallback when no room is shown
+   within 12 s (the sign-in step's hello does not stop that clock, nor does a hello of the page open(path) replaced; open(path)
+   starts it again) or when the browser kept no
+   sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js.
+   open(path) puts a fresh frame in place of the old one (handle.frame is always the current one): every page it opens has
+   its own window, so a hello the old page sent, in whatever order it arrives, comes from a window that is no longer the
+   frame's and counts for nothing (12-23 review: Chat's hello carries only the pathname, so a reused frame could not tell
+   an old room, even of the same path, from the new page's).
+   Focus (12-21, plan W3-CHAT-03: "return to the originating trigger on Escape … do not strand focus behind player or
+   iframe"): while the frame is not shown it is inert, so Tab and a screen reader never enter an invisible page; focus()
+   before it shows waits on the "Opening chat" words and enters the chat once it is up only if the words still hold focus;
+   Chat's { type: 'ov-chat-escape' }, Escape on the words, and destroy() or the fallback while focus is in the chat all
+   put focus back on the opener (when it is still in the page). Only the framed page sees a key pressed in it: Escape in a
+   room returns focus here once Chat's bridge (embed-app.js) sends ov-chat-escape; until then Tab still leaves the frame.
 
    The site menu (ask 34, 12-20, the owner: the button beside Global Chat opens "the SAME shared site menu as the navbar's,
    not a second one of its own"): once this page's navbar has its menu, each Chat page that says hello is told so,
@@ -83,19 +97,41 @@
         try { origin = new URL(o.base).origin; } catch { return null; }
         styles();
         const wrap = doc.createElement('div'); wrap.className = 'ov-chat-embed';
-        const frame = doc.createElement('iframe');
-        frame.title = o.title || 'OpenVibe.Chat';
-        frame.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
-        frame.referrerPolicy = 'origin';
+        const active = doc.activeElement;
+        const opener = o.opener || (active && active !== doc.body && active !== doc.documentElement && !box.contains(active) ? active : null);
         const src = (path) => `${origin}/embed/app?path=${encodeURIComponent(/^\/(?!\/)/.test(String(path || '')) ? path : '/')}`;
-        frame.src = src(o.path);
-        const wait = doc.createElement('p'); wait.className = 'ov-chat-embed-wait'; wait.setAttribute('role', 'status');
+        // One frame per page asked for (mount, then each open(path)): its window is that navigation's, and only its
+        // messages count. Not shown, so inert, until its room is up.
+        const make = (path) => {
+            const f = doc.createElement('iframe');
+            f.setAttribute('inert', '');
+            f.title = o.title || 'OpenVibe.Chat';
+            f.setAttribute('allow', 'microphone; camera; display-capture; autoplay; clipboard-write; fullscreen');
+            f.referrerPolicy = 'origin';
+            f.src = src(path);
+            return f;
+        };
+        let frame = make(o.path);
+        const hide = (on) => { if (on) frame.setAttribute('inert', ''); else frame.removeAttribute('inert'); };
+        const wait = doc.createElement('p'); wait.className = 'ov-chat-embed-wait'; wait.setAttribute('role', 'status'); wait.tabIndex = -1;
         const mark = doc.createElement('span'); mark.className = 'ov-mark'; mark.setAttribute('data-state', 'busy'); mark.setAttribute('data-size', '44'); mark.setAttribute('aria-hidden', 'true');
         const words = doc.createElement('span'); words.textContent = o.wait;
         wait.append(mark, words);
         wrap.append(frame, wait);
         box.appendChild(wrap);
-        const st = { sent: false, failed: false, guest: false, timer: 0, refresh: 0, mo: null, soon: 0, menuWait: 0, menuAsk: false, gone: false };
+        const st = { sent: false, failed: false, guest: false, timer: 0, refresh: 0, mo: null, soon: 0, menuWait: 0, menuAsk: false, want: false, gone: false, booted: false };
+        const inside = () => { const a = doc.activeElement; return !!a && (a === frame || wrap.contains(a)); };
+        const restore = () => {
+            if (!opener || !opener.isConnected || opener.disabled || typeof opener.focus !== 'function') return false;
+            try { opener.focus({ preventScroll: true }); } catch { return false; }
+            return doc.activeElement === opener;
+        };
+        const escape = () => {
+            st.want = false;
+            restore();
+            if (typeof o.onEscape === 'function') { try { o.onEscape(); } catch { /* the page's own */ } }
+        };
+        wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target === wait) { e.preventDefault(); escape(); } });
         const tokenNow = async () => { try { return typeof o.token === 'function' ? ((await o.token()) || null) : null; } catch { return null; } };
         const post = (msg, target) => { const w = target || frame.contentWindow; if (w) { try { w.postMessage(msg, origin); } catch { /* the frame went away */ } } };
         const sendLook = (target) => post(look(o), target);
@@ -133,19 +169,30 @@
                 sendLook(e.source);
                 sendToken(e.source);
                 offerMenu(e.source);
-                if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && !wrap.classList.contains('is-ready')) {
-                    // The room itself is up: the deadline has done its job.
+                // 12-22 review: the bootstrap's hello (/embed/…, the sign-in step) is not the chat; the deadline keeps
+                // running until a room is shown, else a sign-in that never finishes leaves "Opening chat" for good.
+                // A room's hello counts only after this frame's own bootstrap (every page starts at /embed/app). An old
+                // room's hello still in flight when open(path) was called, before or after the new bootstrap's and even
+                // of the same path, comes from the old frame's window and was refused above: it neither shows the frame,
+                // nor stops the new deadline, nor moves focus.
+                const bootstrap = /^\/embed\//.test(String(e.data.path || ''));
+                if (bootstrap) st.booted = true;
+                if (e.data.path && !bootstrap && st.booted && !wrap.classList.contains('is-ready')) {
                     clearTimeout(st.timer);
+                    // Asked for focus while it opened and the words still hold it: into the chat. Focus anywhere else
+                    // (a click outside leaves it on the page's body) is the person's, and Chat does not take it.
+                    const hand = st.want && doc.activeElement === wait;
                     wrap.classList.add('is-ready');
+                    hide(false);
+                    if (hand) frame.focus();
+                    st.want = false;
                     if (typeof o.onReady === 'function') { try { o.onReady(); } catch { /* */ } }
-                } else if (!wrap.classList.contains('is-ready')) {
-                    // A bootstrap hello (/embed/app) is NOT the room: keep a deadline running through
-                    // channel readiness, restarted from this hello, so a missing/blocked channel or a
-                    // failed session still reaches onFallback instead of spinning on "Opening chat"
-                    // forever (12-20 review of the mini-player chat, Shared #933).
-                    clearTimeout(st.timer);
-                    st.timer = setTimeout(() => fallback('no answer'), o.timeoutMs);
                 }
+            } else if (e.data.type === 'ov-chat-escape') {
+                // Only a key pressed in the chat: the frame holds focus then. Focus anywhere else (a field of this page,
+                // the opener after an earlier Escape, the words while the frame is still inert) is the person's, and a
+                // late, repeated or unprompted escape neither moves it nor calls onEscape.
+                if (doc.activeElement === frame) escape();
             } else if (e.data.type === 'ov-chat-signin') {
                 if (typeof o.onSignin === 'function') { try { o.onSignin(); } catch { /* */ } }
             } else if (e.data.type === 'ov-chat-menu') {
@@ -156,17 +203,17 @@
                 // room). keepRoom (off unless a page asks): the room opens again for a guest ({ token: null } signs the frame
                 // out, Chat shows the room read-only) and the page is told, instead of the whole room giving way.
                 if (!o.keepRoom || st.guest) { fallback('not signed in'); return; }
+                // The guest's page is a fresh frame with its own deadline, as every open(path) is (main's 12-23 rule):
+                // a late message of the signed-in attempt then comes from a window that is no longer the frame's.
                 st.guest = true;
                 wrap.classList.add('is-guest');
-                wrap.classList.remove('is-ready');
-                clearTimeout(st.timer);
-                st.timer = setTimeout(() => fallback('no answer'), o.timeoutMs);
-                frame.src = src(o.path);
+                api.open(o.path);
                 if (typeof o.onGuest === 'function') { try { o.onGuest('not signed in'); } catch { /* the page's own */ } }
             }
         };
         root.addEventListener('message', onMessage);
-        st.timer = setTimeout(() => fallback('no answer'), o.timeoutMs);
+        const arm = () => { clearTimeout(st.timer); st.timer = setTimeout(() => fallback('no answer'), o.timeoutMs); };
+        arm();
         st.refresh = setInterval(() => sendToken(), 30 * 60 * 1000);
         // Another theme picked here: the frame takes it too.
         if (typeof MutationObserver === 'function') {
@@ -174,16 +221,37 @@
             st.mo.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-theme-mode', 'class', 'style'] });
         }
         const api = {
-            frame, wrap,
-            open(path) { wrap.classList.remove('is-ready'); frame.src = src(path); },
+            get frame() { return frame; },
+            wrap,
+            open(path) {
+                if (st.gone) return;
+                const had = inside();
+                wrap.classList.remove('is-ready'); st.booted = false;
+                const next = make(path);
+                frame.replaceWith(next);
+                frame = next;
+                arm();   // the replacement gets its own deadline, as the first page did
+                if (had) api.focus();
+            },
+            /** Focus into the chat: now when it is shown, else on the words while it opens and into it once it is up. */
+            focus() {
+                if (!wrap.isConnected) return;
+                if (wrap.classList.contains('is-ready')) { st.want = false; frame.focus(); return; }
+                st.want = true;
+                try { wait.focus({ preventScroll: true }); } catch { /* */ }
+            },
+            /** Focus back on the control that opened the chat; false when it is gone. */
+            restore: () => restore(),
             sendToken: () => sendToken(),
             sendLook: () => sendLook(),
             destroy() {
-                st.gone = true;
+                const had = inside();
+                st.want = false; st.gone = true;
                 clearTimeout(st.timer); clearInterval(st.refresh); clearTimeout(st.soon); clearTimeout(st.menuWait);
                 if (st.mo) st.mo.disconnect();
                 root.removeEventListener('message', onMessage);
                 wrap.remove();
+                if (had) restore();
             },
         };
         return api;
