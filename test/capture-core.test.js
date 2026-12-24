@@ -67,7 +67,7 @@ const tick = () => new Promise((r) => setImmediate(r));
 (async () => {
     // ── Opening a camera ──
     let t = load({ gum: async (c) => both(c) });
-    assert.strictEqual(t.capture.version, 4);   // 4 (12-12): light()
+    assert.strictEqual(t.capture.version, 5);   // 4 (12-12): light(); 5 (12-22): recordType()
     let s = await t.capture.open({ mode: 'camera', facing: 'environment', resolution: '1080' });
     assert.strictEqual(s.getVideoTracks().length, 1);
     assert.strictEqual(t.calls.length, 1, 'the preferred way opened it in one call');
@@ -218,6 +218,77 @@ const tick = () => new Promise((r) => setImmediate(r));
         assert.strictEqual(made.length, 1, 'Chrome records the tab as it is');
     }
 
+    // ── A soundless video is recorded without a sound codec (12-21, measured in Firefox 162 sharing a screen: no sound
+    //    track, and "video/webm;codecs=vp8,opus" wrote 0 bytes and never stopped, while "vp8" gave a clip) ──
+    {
+        class FirefoxRecorder extends FakeRecorder {
+            static isTypeSupported(t) { return /^video\/webm(;codecs=vp8(,opus)?)?$|^audio\/webm/.test(t); }
+            start() { this.state = 'recording'; this.mute = /opus/.test(this.mimeType) && !this.stream.getAudioTracks().some((a) => a.readyState !== 'ended'); }
+            requestData() { if (!this.mute) this.ondataavailable({ data: { size: 4 } }); }
+            stop() { this.state = 'inactive'; if (!this.mute) { this.ondataavailable({ data: { size: 4 } }); this.onstop(); } }
+        }
+        // A shared window: Firefox names it by its title and reports no displaySurface, so no pump runs either.
+        const ff = load({ ua: 'Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0', extra: { MediaRecorder: FirefoxRecorder } });
+        const win = new FakeTrack('video'); win.label = 'OpenVibe.Help — Mozilla Firefox'; win.getSettings = () => ({ width: 1280, height: 800 });
+        const shot = ff.capture.record(new FakeStream([win]), { maxSeconds: 30 });
+        assert.strictEqual(shot.mimeType, 'video/webm;codecs=vp8', 'no opus asked of a stream with no sound');
+        const t1 = Date.now();
+        const clip2 = await shot.stop();
+        assert.ok(clip2 && clip2.size > 0, 'Stop gives a clip to review, not "No video was recorded"');
+        assert.ok(Date.now() - t1 < 1000, 'at once: the recorder stopped by itself');
+        // With a microphone the sound codec stays.
+        const voiced = ff.capture.record(new FakeStream([new FakeTrack('video'), new FakeTrack('audio')]), { maxSeconds: 30 });
+        assert.strictEqual(voiced.mimeType, 'video/webm;codecs=vp8,opus');
+        voiced.cancel();
+        // A microphone that ended (unplugged, taken by another app) sends no sound either: no opus, and Stop gives a clip
+        // (the review of #999: the ended mic still asked for opus).
+        const gone = new FakeTrack('audio'); gone.readyState = 'ended';
+        const ended = ff.capture.record(new FakeStream([new FakeTrack('video'), gone]), { maxSeconds: 30 });
+        assert.strictEqual(ended.mimeType, 'video/webm;codecs=vp8', 'an ended microphone is no sound');
+        const clip3 = await ended.stop();
+        assert.ok(clip3 && clip3.size > 0, 'and Stop gives a clip to review');
+        const live = new FakeTrack('audio'); live.readyState = 'live';
+        assert.strictEqual(ff.capture.recordType(new FakeStream([new FakeTrack('video'), gone, live])), 'video/webm;codecs=vp8,opus', 'one live track is sound');
+        // recordType() is the same choice for a page's own recorder: Cam's trim records its review <video>'s
+        // captureStream(), which has no audio track for a soundless clip and an ended one once the clip's sound is done.
+        assert.strictEqual(ff.capture.recordType(new FakeStream([new FakeTrack('video')])), 'video/webm;codecs=vp8', 'a soundless trim asks for no opus');
+        assert.strictEqual(ff.capture.recordType(new FakeStream([new FakeTrack('video'), gone])), 'video/webm;codecs=vp8');
+        assert.strictEqual(ff.capture.recordType(new FakeStream([new FakeTrack('video'), live])), 'video/webm;codecs=vp8,opus', 'a voiced trim keeps its sound');
+        assert.strictEqual(ff.capture.recordType(new FakeStream([new FakeTrack('video')]), 'video/webm;codecs=vp8,opus'), 'video/webm;codecs=vp8', 'a named format loses its sound codec too');
+        // A named format loses only its sound codec; one with nothing else left is the bare container.
+        class Mp4Recorder extends FakeRecorder { static isTypeSupported(t) { return t === 'video/mp4;codecs=avc1' || t === 'video/webm'; } }
+        const mp4 = load({ extra: { MediaRecorder: Mp4Recorder } });
+        const quietMp4 = mp4.capture.record(new FakeStream([new FakeTrack('video')]), { maxSeconds: 5 });
+        assert.strictEqual(quietMp4.mimeType, 'video/mp4;codecs=avc1');
+        quietMp4.cancel();
+        const named = mp4.capture.record(new FakeStream([new FakeTrack('video')]), { maxSeconds: 5, mimeType: 'video/webm;codecs="opus"' });
+        assert.strictEqual(named.mimeType, 'video/webm');
+        named.cancel();
+    }
+
+    // A recorder that sends data but never 'stop' or 'error' (the review of #999, missing-terminal), on the soundless path
+    // and with an ended microphone: Stop is bounded (four seconds), and what was recorded is the clip. With no data at all
+    // it is an empty clip, which the page shows as "No video was recorded" with Try again, not a hang.
+    {
+        class NoStopRecorder extends FakeRecorder {
+            constructor(...a) { super(...a); NoStopRecorder.last = this; }
+            static isTypeSupported(t) { return /^video\/webm(;codecs=vp8(,opus)?)?$/.test(t); }
+            requestData() { if (this.sends) this.ondataavailable({ data: { size: 4 } }); }
+            stop() { this.state = 'inactive'; }
+        }
+        const nsr = load({ extra: { MediaRecorder: NoStopRecorder } });
+        const gone2 = new FakeTrack('audio'); gone2.readyState = 'ended';
+        const withData = nsr.capture.record(new FakeStream([new FakeTrack('video'), gone2]), { maxSeconds: 30 });
+        NoStopRecorder.last.sends = true;
+        assert.strictEqual(withData.mimeType, 'video/webm;codecs=vp8');
+        const noData = nsr.capture.record(new FakeStream([new FakeTrack('video')]), { maxSeconds: 30 });
+        const t2 = Date.now();
+        const [kept, empty] = await Promise.all([withData.stop(), noData.stop()]);
+        assert.ok(kept && kept.size === 1, 'data without a stop event is still the clip');
+        assert.ok(empty && empty.size === 0, 'no data and no stop event: an empty clip, to try again');
+        assert.ok(Date.now() - t2 >= 3900 && Date.now() - t2 < 6000, 'bounded: four seconds after Stop, not never');
+    }
+
     // ── Settings: this device, then the person ──
     t = load({ gum: async (c) => both(c) });
     let saved = null;
@@ -284,7 +355,10 @@ const tick = () => new Promise((r) => setImmediate(r));
     assert.strictEqual(t.ctx.OVCapture, first, 'a second copy of the same version keeps the first');
     t.ctx.OVCapture = { version: 1 };
     vm.runInContext(source, t.ctx);
-    assert.strictEqual(t.ctx.OVCapture.version, 4, 'a newer copy replaces an older one (Live\'s own, version 1)');
+    assert.strictEqual(t.ctx.OVCapture.version, 5, 'a newer copy replaces an older one (Live\'s own, version 1)');
+    t.ctx.OVCapture = { version: 4 };
+    vm.runInContext(source, t.ctx);
+    assert.strictEqual(typeof t.ctx.OVCapture.recordType, 'function', 'and a version 4 copy (opus for any audio track) too');
 
     console.log('capture-core: strategies, parts, screen, photo, recording, settings that follow the person, plain words, one copy wins');
 })().catch((e) => { console.error(e); process.exit(1); });

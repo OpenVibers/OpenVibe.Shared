@@ -21,7 +21,10 @@
  *   mentions: { search(q) → Promise<[{ label, handle, sub, avatar, insert }]> },
  *   upload(file, onProgress) → Promise<{ id }>,      files go to the site's store before the send
  *   beforeSend(ctx) → false to hold the send })
- * ctx: { form, text, value, set(v), insert(s), files(), alt(file), caption(file), add(files), note(s), send() }.
+ * ctx: { form, text, value, set(v), insert(s), files(), alt(file), altSource(file, written), caption(file), add(files), note(s),
+ *   send() }. altSource says who wrote a picture's description: 'ai' (what Caption it gave), 'person', or '' (none).
+ * Events on the form: ovc:file-added and ovc:file-removed { file, chip }, ovc:caption { file, chip, alt, caption, tags },
+ *   ovc:file-changed { file, was, chip } when a smaller copy takes a picture's place (data-ovc-resize).
  * A box its page sends by script (a chat, an agent's run): form.__ovc.files() → the files (File objects), uploads(): the
  * ids a mod's upload gave, clear() after the send (the text, the chips, the draft); a form 'reset' clears the same.
  * A site without script says the same in data: data-ovt-commands='[{"name","hint","insert"}]', data-ovc-max-files,
@@ -70,7 +73,7 @@
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '9818342d1117', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': 'fa931f814b4c', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '57c87620992f' };
+    const COMPOSER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-capture.js': '9a9f31d051b1', 'ov-picker.js': '902c766959cb', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '1c4fffb55833' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
@@ -401,7 +404,10 @@
             if (now !== full && now !== shortOf()) full = now;
             const w = text.clientWidth;
             if (!w || !full) return;
-            const next = width(full) > w ? shortOf() : full;
+            // Folded to one row (polish F1): the words keep their long form and the CSS ellipsises them on the row,
+            // instead of the generic short form — the row still says what it is for.
+            const holder = text.closest && text.closest('form');
+            const next = width(full) > w && !(holder && holder.classList.contains('ovc-folded')) ? shortOf() : full;
             if (next !== now) text.placeholder = next;
         };
         new ResizeObserver(fit).observe(text);
@@ -445,14 +451,17 @@
             say.t = setTimeout(() => { say.t = null; note.textContent = quiet; quiet = ''; delete note.dataset.tone; note.setAttribute('role', 'status'); }, tone === 'error' ? 9000 : 5000);
         };
         const fire = () => text.dispatchEvent(new Event('input', { bubbles: true }));
+        // A file as the page knows it: the one it added, or the smaller copy that took its place (data-ovc-resize).
+        const byFile = (file) => files.find((x) => x.file === file || x.was === file);
         const ctx = {
             form, text,
             get value() { return text.value; },
             set(v) { text.value = v; fire(); },
             insert(s) { const a = text.selectionStart, b = text.selectionEnd; text.setRangeText(s, a, b, 'end'); fire(); text.focus(); },
             files: () => files.map((f) => f.file),
-            alt: (file) => { const f = files.find((x) => x.file === file); return f ? f.alt || '' : ''; },
-            caption: (file) => { const f = files.find((x) => x.file === file); return f ? caption(f) : Promise.resolve(); },
+            alt: (file) => { const f = byFile(file); return f ? f.alt || '' : ''; },
+            altSource: (file, written) => { const f = byFile(file); return altSource(written, f ? f.aiAlts : []); },
+            caption: (file) => { const f = byFile(file); return f ? caption(f) : Promise.resolve(); },
             add: (list) => add(list),
             note: say,
             send: () => { if (form.requestSubmit) form.requestSubmit(send || undefined); else form.submit(); },
@@ -490,12 +499,19 @@
             chip.classList.toggle('is-up', f.progress != null && f.progress < 1 && !f.error);
             chip.style.setProperty('--p', String(f.progress == null ? 1 : f.progress));
             const ext = ((f.file.name || '').split('.').pop() || 'file').slice(0, 4).toUpperCase();
+            // What a page put in the chip (the Feed's description field) stays through a repaint (plan 115: ✨ redrew
+            // the chip and the field went with it, so AI's description went out unseen and could not be changed). It is
+            // never taken out: only the composer's own parts are redrawn, so a field the person is typing in keeps its
+            // focus and caret when ✨ answers or a smaller copy takes the picture's place.
+            [...chip.childNodes].forEach((n) => { if (n.nodeType !== 1 || n.matches('.ovc-file-th, .ovc-file-t, [data-ovc-back], [data-ovc-retry], [data-ovc-caption], [data-ovc-x]')) n.remove(); });
             const thumb = f.url && kind === 'image' ? `<img class="ovc-file-th" src="${f.url}" alt="">` : f.url && kind === 'video' ? `<video class="ovc-file-th" src="${f.url}#t=0.1" muted playsinline preload="metadata"></video>` : `<span class="ovc-file-th ovc-file-ic">${f.pasted ? svg(IC.file) : ext}</span>`;
-            chip.innerHTML = `${thumb}<span class="ovc-file-t"><span class="ovc-file-n"></span><span class="ovc-file-s"></span></span>`
+            const own = document.createElement('template');
+            own.innerHTML = `${thumb}<span class="ovc-file-t"><span class="ovc-file-n"></span><span class="ovc-file-s"></span></span>`
                 + (f.pasted ? `<button type="button" class="ovc-file-b" data-ovc-back aria-label="Put the text back in the box" title="Put it back in the box">${svg(IC.back)}</button>` : '')
                 + (f.error && uploader() ? `<button type="button" class="ovc-file-r" data-ovc-retry aria-label="Try the upload again" title="Try again">${svg(IC.retry)}<span class="ovc-file-r-t">Try again</span></button>` : '')
                 + (kind === 'image' && !f.pasted && !f.error && captionOn() ? `<button type="button" class="ovc-file-ai${f.captioning ? ' is-busy' : ''}" data-ovc-caption aria-label="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}" title="${f.captioning ? 'Writing a caption…' : 'Caption it with AI'}"${f.captioning ? ' aria-busy="true"' : ''}>${svg(IC.spark)}</button>` : '')
                 + `<button type="button" class="ovc-file-x" data-ovc-x aria-label="Remove">${svg(IC.x)}</button>`;
+            chip.prepend(own.content);
             chip.querySelector('.ovc-file-n').textContent = f.pasted ? 'Pasted text' : f.file.name || 'File';
             // 4.311.0 (the owner's phone, 11-18: a broken picture in the chip): a page whose policy refuses blob: pictures gets
             // the same thumbnail read from the file as a data: address.
@@ -550,6 +566,7 @@
                 if (!r.ok) throw new Error(j.error || 'The AI could not caption it just now.');
                 if (!files.includes(f)) return;
                 f.alt = String(j.alt || ''); f.caption = String(j.caption || '');
+                if (f.alt) (f.aiAlts || (f.aiAlts = [])).push(f.alt);
                 form.dispatchEvent(new CustomEvent('ovc:caption', { detail: { file: f.file, chip: f.chip, alt: f.alt, caption: f.caption, tags: Array.isArray(j.tags) ? j.tags : [] } }));
                 if (f.caption && !text.value.trim()) { ctx.set(f.caption); text.focus(); say('Caption written by AI: change it as you like.'); }
                 else if (f.alt) say('Described by AI.');
@@ -587,7 +604,12 @@
                     if (up) { f.progress = 0; paintFile(f); }
                     shrink(file, resize).then((small) => {
                         if (!files.includes(f)) return;
-                        if (small !== f.file) { f.file = small; syncInputs(); paintFile(f); }
+                        // ovc:file-changed: a page that keeps something by the file (the Feed's description) follows the
+                        // smaller copy (plan 115: a phone photo, over 2560 px, posted without its description).
+                        if (small !== f.file) {
+                            f.was = f.file; f.file = small; syncInputs(); paintFile(f);
+                            form.dispatchEvent(new CustomEvent('ovc:file-changed', { detail: { file: small, was: f.was, chip: f.chip } }));
+                        }
                         if (up) sendUp(f);
                     });
                 }
@@ -648,7 +670,9 @@
         // Send waits for words or a file, and for uploads to finish.
         const busy = () => files.some((f) => f.progress != null && f.progress < 1 && !f.error);
         function syncSend() {
-            if (!send || form.classList.contains('is-busy')) return;
+            if (!send) return;
+            if (form.classList.contains('is-running')) { send.disabled = false; return; }
+            if (form.classList.contains('is-busy')) return;
             send.disabled = busy() || (!text.value.trim() && !files.length);
             if (wasRequired && text.required && files.length) text.required = false;
             else if (wasRequired && !files.length && !text.required && !form.classList.contains('is-busy')) text.required = true;
@@ -857,6 +881,7 @@
         function runTool(t) { closeSheet(true); try { if (typeof t.run === 'function') t.run(ctx, more, homeForm(more, form)); else pick(t); } catch (err) { console.error(err); } }
         function openSheet(ev) {
             if (sheet) { closeSheet(); return; }
+            const folded = form.classList.contains('ovc-folded');
             const e = env(), spec = plusSpec();
             const ok = (id) => { const t = TOOL[id]; return !!t && !t.builtin && !form.hasAttribute(`data-ovc-no-${id}`) && (typeof t.when !== 'function' || !!t.when(e)) && (typeof t.run === 'function' || t.accept !== undefined); };
             const body = el('div', 'ovc-add-b');
@@ -952,8 +977,9 @@
                 });
             }
             more.setAttribute('aria-expanded', 'true');
-            // From the keyboard (a click with no pointer) focus moves into the sheet; a tap leaves it on the +.
-            if (ev && ev.detail === 0) { const first = sheet.querySelector('.ovc-add-tile, .ovc-add-row'); if (first) first.focus(); }
+            // The compact + does not take pointer focus. Hand it to the tray once it exists, so Escape and Tab
+            // work even on the first tap. An already open composer still keeps its normal touch focus.
+            if (folded || (ev && ev.detail === 0)) sheet.querySelector('.ovc-add-tile, .ovc-add-row')?.focus({ preventScroll: true });
         }
         if (tools && !form.hasAttribute('data-ovc-no-more')) {
             more = el('button', 'ovt-btn ovc-more', PLUS_MARK);
@@ -992,6 +1018,8 @@
             mic = el('button', 'ovt-btn ovc-mic', svg(IC.mic));
             mic.type = 'button'; mic.setAttribute('aria-label', 'Speak'); mic.title = 'Speak'; mic.setAttribute('aria-pressed', 'false');
             mic.addEventListener('click', () => {
+                // A compact pointer press waits for click before it can move focus or resize the row.
+                if (form.classList.contains('ovc-folded')) mic.focus({ preventScroll: true });
                 if (rec) { rec.stop(); return; }
                 rec = new Speech();
                 rec.lang = document.documentElement.lang || navigator.language || 'en-US';
@@ -1034,7 +1062,9 @@
             uploads: () => files.map((f) => f.id).filter(Boolean),
             clear(sent) {
                 // A completed send owns its original files and unchanged words; typing and new files remain a draft.
-                (sent ? files.filter((f) => sent.files.includes(f.file)) : files.slice()).forEach(remove);
+                // A picture the send took as it was added, and that a smaller copy replaced while it went (data-ovc-resize), was
+                // sent too: it goes, or a second Post sends it again.
+                (sent ? files.filter((f) => sent.files.includes(f.file) || (f.was && sent.files.includes(f.was))) : files.slice()).forEach(remove);
                 if (!sent || (sent.text !== null && text.value === sent.text)) text.value = '';
                 if (draftKey) store.set(draftKey, text.value.trim() ? { t: text.value, at: Date.now() } : null);
                 fire();
@@ -1687,6 +1717,7 @@
         styles();
         const name = PRESET[o.preset] ? o.preset : 'post';
         const p = PRESET[name];
+        let foldSheet = null;   // this box's own model/source sheet, not a dialog elsewhere on the page
         const form = el('form', 'ovt-composer ovc-v2');
         form.dataset.preset = name;
         if (o.skin && /^[a-z]{2,16}$/.test(String(o.skin))) form.dataset.ovcSkin = String(o.skin);
@@ -1972,7 +2003,11 @@
             };
             ta.addEventListener('input', paint); paint();
         }
-        const setBusy = (on) => { form.classList.toggle('is-busy', !!on); send.disabled = !!on || (!ta.value.trim() && !api.files().length); };
+        const setBusy = (on) => {
+            form.classList.toggle('is-busy', !!on);
+            send.disabled = !form.classList.contains('is-running') && (!!on || (!ta.value.trim() && !api.files().length));
+            paintFold();
+        };
         const values = () => Object.fromEntries([...chips.querySelectorAll('select')].map((sel) => [sel.name, sel.value]));
         // While a run works the send is Stop (the agents portal's box): a click calls onStop, nothing is sent.
         let stopFn = null;
@@ -1982,7 +2017,12 @@
             stopFn = on ? (typeof onStop === 'function' ? onStop : () => {}) : null;
             form.classList.toggle('is-running', !!on);
             if (on) { send.innerHTML = svg(IC.stop); send.classList.add('ovt-send--round'); send.setAttribute('aria-label', 'Stop'); send.title = 'Stop'; send.disabled = false; }
-            else { send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = ''; api.refresh(); }
+            else {
+                send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = '';
+                if (form.classList.contains('is-busy')) send.disabled = true;
+                api.refresh();
+            }
+            paintFold();
         };
         // One bar above the box at a time: "Editing your message" or "Replying to …" (openvibe.design rule 138: a
         // message's actions are a cluster at its corner, and what they start is said here, in the box).
@@ -1992,6 +2032,7 @@
             if (bar) { bar.remove(); bar = null; }
             form.classList.remove('is-editing', 'is-replying');
             if (f) f();
+            paintFold();
         };
         const showBar = (icon, title, detail, onClose, kind) => {
             clearBar();
@@ -2004,6 +2045,7 @@
             bar.append(t, d, x);
             body.insertBefore(bar, head.parentNode === body ? head.nextSibling : body.firstChild);
             barClose = onClose;
+            paintFold();
         };
         const sendFaceOf = () => { send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = ''; };
         const edit = (spec = {}) => {
@@ -2057,13 +2099,17 @@
             const dlg = el('dialog', 'ovc-sheet'); dlg.setAttribute('aria-label', title);
             dlg.innerHTML = `<div class="ovc-sheet-h"><b></b><button type="button" class="ovc-bar-x" aria-label="Close">${svg(IC.x)}</button></div><div class="ovc-sheet-b"></div>`;
             dlg.querySelector('b').textContent = title;
-            const close = () => { try { dlg.close(); } catch { /* closed */ } dlg.remove(); };
+            foldSheet = dlg;
+            const endFold = () => { if (foldSheet === dlg) { foldSheet = null; paintFold(); } };
+            const close = () => { try { dlg.close(); } catch { /* closed */ } dlg.remove(); endFold(); };
+            dlg.addEventListener('close', endFold);
             dlg.querySelector('.ovc-bar-x').addEventListener('click', close);
             dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
             dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
             document.body.appendChild(dlg);
             build(dlg.querySelector('.ovc-sheet-b'), close);
             if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+            paintFold();
             return dlg;
         }
         function openModels() {
@@ -2333,7 +2379,42 @@
                 setBusy(false);
                 finishDraft(!keep);
                 api.refresh();
+                if (!keep) setTimeout(() => paintFold(true), 0);
             });
+        }
+        // The empty post folds when left alone. Only this box's open trays, picker anchors or listening mic
+        // hold it open; a separate dialog elsewhere must not. A folded Mic/Add keeps pointer focus from moving
+        // its target before click, including on browsers that synthesize the click after a later touch task.
+        function paintFold(force) {
+            if (name !== 'post') return;
+            const empty = !ta.value.trim() && !api.files().length;
+            const held = !!(bar || editing || replying || foldSheet?.isConnected) || form.classList.contains('is-running') || form.classList.contains('is-busy')
+                || !!form.querySelector('.ovc-mic[aria-pressed="true"], .ovc-more[aria-expanded="true"], .ovc-chip[aria-expanded="true"]');
+            const inside = form.contains(document.activeElement);
+            const folded = empty && !held && (force || !inside);
+            form.classList.toggle('ovc-folded', folded);
+            const want = folded ? 1 : (p.rows || 1);
+            if (ta.rows !== want) ta.rows = want;
+        }
+        if (name === 'post') {
+            form.addEventListener('pointerdown', (e) => {
+                if (e.button === 0 && form.classList.contains('ovc-folded') && e.target.closest?.('.ovc-mic, .ovc-more')) e.preventDefault();
+            }, true);
+            form.addEventListener('focusin', () => paintFold());
+            form.addEventListener('focusout', () => setTimeout(() => paintFold(), 0));
+            form.addEventListener('input', () => paintFold());
+            form.addEventListener('ovc:file-added', () => paintFold());
+            form.addEventListener('ovc:file-removed', () => paintFold());
+            form.addEventListener('reset', () => setTimeout(() => paintFold(), 0));
+            // Enhance's tools and OpenVibePicker publish their state on the owning button/chip. Observe it after
+            // activation rather than guessing from focus (a touch can open a tray without focusing its trigger).
+            const toolsState = typeof MutationObserver === 'function' ? new MutationObserver(() => paintFold()) : null;
+            if (toolsState) {
+                toolsState.observe(form, { subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'aria-pressed'] });
+                const destroy = api.destroy;
+                api.destroy = () => { toolsState.disconnect(); destroy(); };
+            }
+            paintFold();
         }
         return Object.assign(api, { form, text: ta, send, note, setBusy, setRunning, values, edit, reply, bar: contextBar, clearBar, editing: () => !!editing,
             verb: () => verb, setVerb, model: () => model, sources: () => [...sources], answer });
@@ -2406,10 +2487,20 @@
     }
     function scan(scope) { (scope || document).querySelectorAll('[data-ovt-composer], [data-ovc]').forEach((f) => enhance(f)); }
 
+    // Who wrote a picture's description (plan 115: an AI description that was wrong read as the poster's own words):
+    // 'ai' when it is what Caption it gave for that picture (any of its taps), 'person' when it is other words (theirs,
+    // or AI's that they changed), '' when there is none. Compared as a post sends it: one line, at most 300 characters.
+    const saidAlt = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 300);
+    function altSource(written, ai) {
+        const w = saidAlt(written);
+        if (!w) return '';
+        return [].concat(ai || []).some((a) => saidAlt(a) === w) ? 'ai' : 'person';
+    }
+
     // 4.267.0: a file to Media's composer attachments as the signed-in person (the menu's DMs send their files this way):
     // uploadToMedia(file, onProgress, signal) → { id: 'att_…', attachment }.
-    root.OpenVibeComposer = { uploadToMedia: (file, onProgress, signal) => mediaUpload(file, onProgress, signal), enhance, mount, tool, mod, scan, configure, presets: () => Object.keys(PRESET), tools: () => Object.keys(TOOL), settings: openSettings, get prefs() { return Object.assign({}, prefs); }, setPrefs };
-    if (typeof module === 'object' && module.exports) module.exports = { enhance, mount, tool, mod, scan, configure };
+    root.OpenVibeComposer = { uploadToMedia: (file, onProgress, signal) => mediaUpload(file, onProgress, signal), enhance, mount, tool, mod, scan, configure, presets: () => Object.keys(PRESET), tools: () => Object.keys(TOOL), settings: openSettings, altSource, get prefs() { return Object.assign({}, prefs); }, setPrefs };
+    if (typeof module === 'object' && module.exports) module.exports = { enhance, mount, tool, mod, scan, configure, altSource };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => scan(), { once: true }); else scan();
     document.addEventListener('ov:boost:load', () => { live.forEach((c) => { if (!c.form.isConnected) c.destroy(); }); scan(); });
     pull();
