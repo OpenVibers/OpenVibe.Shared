@@ -49,10 +49,13 @@
         if (typeof value === 'string' && /^https?:\/\//i.test(value) && webUrl(value)) return 'url';
         return 'text';
     }
-    /** 39600 → "39,600", every decimal kept: an amount is never rounded. */
+    /** 39600 → "39,600", every decimal kept: an amount is never rounded. 1.5e-7 is written 1.5e-7, so its decimals
+        are the mantissa's plus the exponent's (8); past the 20 every browser formats, it is written as it came. */
     function amountText(n, locale) {
-        const m = /\.(\d+)$/.exec(String(n));
-        return new Intl.NumberFormat(locale, { maximumFractionDigits: Math.min(20, m ? m[1].length : 0) }).format(n);
+        const m = /^-?\d+(?:\.(\d+))?(?:e([+-]\d+))?$/i.exec(String(n));
+        const digits = m ? Math.max(0, (m[1] ? m[1].length : 0) - (m[2] ? Number(m[2]) : 0)) : 0;
+        if (digits > 20) return String(n);
+        return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(n);
     }
     /** A value as short text, by its type: "JPY 39,600", "Dec 23, 2026", "Dec 21, 2026, 10:00 UTC+9", "timberland.co.jp". */
     function valueText(value, type, locale = 'en') {
@@ -225,7 +228,11 @@
         out.setAttribute('aria-live', 'polite');
         host.replaceChildren(form, picked, out);
 
-        let run = 0, ctrl = null, timer = 0, image = '', reading = 0, last = null, who;
+        // Who is signed in now: the navbar may have said so before this box was mounted, and its next word (a token
+        // refresh that found no session, or another account) must be heard as a change, not taken as the first word.
+        const idOf = (u) => (u ? String(u.id || u.subject_id || u.sub || u.username || '') : '');
+        const nav = root.OpenVibeNavbar && root.OpenVibeNavbar.session;
+        let run = 0, ctrl = null, timer = 0, image = '', reading = 0, last = null, who = nav && nav.user ? idOf(nav.user) : undefined;
         const say = (cls, text) => { const p = el('p', cls, text); out.replaceChildren(p); return p; };
         function settle() { clearTimeout(timer); timer = 0; ctrl = null; host.removeAttribute('aria-busy'); go.removeAttribute('aria-disabled'); }
         function stop() { run++; if (ctrl) ctrl.abort(); settle(); out.replaceChildren(); }
@@ -279,7 +286,7 @@
         // Another account, or none: nothing of the last person's stays on the page or arrives later.
         const swap = () => clear();
         const authed = (e) => {
-            const u = e && e.detail && e.detail.user, id = u ? String(u.id || u.subject_id || u.sub || u.username || '') : '';
+            const id = idOf(e && e.detail && e.detail.user);
             if (who !== undefined && who !== id) clear();
             who = id;
         };
