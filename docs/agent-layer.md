@@ -101,6 +101,23 @@ alt remains empty, lists retain ordering/nesting, and tables use pipe rows. The 
 row is the Markdown header. CSS-generated content and arbitrary browser layout are outside
 this server-rendered conversion's scope.
 
+### No AI training, per person
+
+A person can turn off "Use my public posts for AI training" (OpenVibe.Network). Their pages then say no. A page tells
+the layer with `train`:
+
+- `render()` returns `{ html, train: false }`: the Markdown copy sends `Content-Signal: search=yes, ai-input=yes,
+  ai-train=no`, the same words in its frontmatter, and `X-Robots-Tag: noai, noimageai`. The HTML page gets the header
+  and `noai, noimageai` in its robots meta (added to the one it has, or a new one).
+- `shell.page({ train: false })`, `seo.headTags({ train: false })` and `seo-types` `describe({ train: false })` put
+  `noai, noimageai` in the robots meta. `agentLayer.noTraining(res)` adds the header on a site's own route.
+- A copy made from the site's own page reads that page's `X-Robots-Tag` and robots meta: `noai` or `noimageai` there
+  makes the copy say `ai-train=no`.
+
+A page that does not pass `train` keeps the default, yes (as robots.txt says). A page that passes it and anything but
+`true` (`false`, or `null`/`undefined` from a lookup that failed) says no. Nothing reads the switch here: the site
+asks Network and passes the answer.
+
 `linkHeaderTags(canonical, llms?)` returns `{ head, header }`; `twinUrl(url)` constructs
 an alternate URL. `seo` also exports `agentManifest`, `markdownTwin`, `linkHeaderTags`.
 For AGT-5 use `seo.llmsTxt({ ..., markdown: true, optional: [...] })` **after** mounting

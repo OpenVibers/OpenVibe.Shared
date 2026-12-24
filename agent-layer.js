@@ -10,6 +10,37 @@ const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '
 // Markdown v2 (plan-agent-web item 02): the content signal every twin declares — header, frontmatter and
 // robots.txt (seo.js) all say the same words — and the token estimate both carry, so they always agree.
 const SIGNAL = 'search=yes, ai-input=yes, ai-train=yes';
+// The same words for a page whose person said no to AI training (seo.mayTrain: `train` given and not true).
+const NO_TRAIN_SIGNAL = 'search=yes, ai-input=yes, ai-train=no';
+const { noAi, mayTrain } = require('./seo');
+const signalFor = (page) => (mayTrain(page) ? SIGNAL : NO_TRAIN_SIGNAL);
+/** X-Robots-Tag gets noai, noimageai as a value of its own, so a bot-scoped value the route set ("googlebot: noindex") stays scoped. */
+function noTraining(res) {
+    const had = [].concat(res.getHeader('X-Robots-Tag') ?? []).map(String).filter(Boolean);
+    const unscoped = (v) => !/^\s*[a-z0-9_-]+\s*:/i.test(v) && noAi(v) === v.split(',').map((d) => d.trim()).filter(Boolean).join(', ');
+    if (!had.some(unscoped)) res.setHeader('X-Robots-Tag', had.length ? [...had, noAi('')] : noAi(''));
+}
+const ROBOTS_META = /<meta\b(?=[^>]*\bname\s*=\s*["']?robots(?=["'\s/>]))[^>]*>/gi;
+const CONTENT_ATTR = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+/** The page's robots meta with noai, noimageai in it: each robots meta gets them, or one is added at the end of <head>. */
+function noTrainingMeta(html) {
+    let found = false;
+    const out = String(html).replace(ROBOTS_META, (tag) => {
+        const m = tag.match(CONTENT_ATTR);
+        if (!m) return tag;
+        found = true;
+        return tag.replace(CONTENT_ATTR, `content="${esc(noAi(m[1] ?? m[2] ?? m[3]))}"`);
+    });
+    if (found) return out;
+    const meta = `<meta name="robots" content="${noAi('')}">`;
+    return /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${meta}\n</head>`) : meta + out;
+}
+/** Did the page say no to AI training itself, by its X-Robots-Tag or its robots meta (noai or noimageai)? */
+function saysNoAi(html, header) {
+    const no = (v) => /(?:^|[\s,:])no(?:image)?ai(?=$|[\s,])/i.test(String(v || ''));
+    if ([].concat(header ?? []).some(no)) return true;
+    return (String(html || '').match(ROBOTS_META) || []).some((tag) => { const m = tag.match(CONTENT_ATTR); return m && no(m[1] ?? m[2] ?? m[3]); });
+}
 const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
 // The body both token counts measure: frontmatter plus the blank separator line after it excluded.
 const afterFrontmatter = (body) => String(body).replace(/^---\n[\s\S]*?\n---\n\n?/, '');
@@ -48,7 +79,9 @@ function linkHeaderTags(canonical, llms = '/llms.txt') {
     };
 }
 
-function markdownTwin({ html, title, canonical, updated = null, agents = null }) {
+function markdownTwin(input) {
+    let { html, title } = input;
+    const { canonical, updated = null, agents = null } = input;
     const { document } = parseHTML(html);
     title = title || document.querySelector('title')?.textContent || '';
     const walk = node => {
@@ -105,7 +138,7 @@ function markdownTwin({ html, title, canonical, updated = null, agents = null })
     const content = walk(document.querySelector('main') || document.body).replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
     const forAgents = agents ? '\n\n' + require('./agent-hospitality').forAgents({ descriptor: agents, canonical, title, updated }) + '\n' : '';
     const rest = `# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
-    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${SIGNAL}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
+    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${signalFor(mayTrain(input) && !saysNoAi(html) ? input : { train: false })}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
 }
 
 // Where a page sends someone it wants to know first. It has no public page, so no twin: a crawler was sent on to /auth/login.md (4.370.1).
@@ -151,7 +184,10 @@ function publicPage(req, path) {
             res.on('data', (c) => { size += c.length; if (size > AUTO_MAX_BYTES) { ask.destroy(); resolve(null); } else parts.push(c); });
             res.on('end', () => {
                 const html = Buffer.concat(parts).toString('utf8');
-                return resolve(!kept && !INDEXED.test(html) ? null : { status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null });
+                if (!kept && !INDEXED.test(html)) return resolve(null);
+                // A page that says no to AI training (its header or its robots meta) has a twin that says no too.
+                return resolve({ status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null,
+                    ...(saysNoAi(html, res.headers['x-robots-tag']) ? { train: false } : {}) });
             });
             res.on('error', () => resolve(null));
         });
@@ -975,7 +1011,7 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         if (String(req.headers['if-none-match'] || '').split(/,\s*/).some((t) => t === tag || t === '*')) { res.statusCode = 304; res.removeHeader('Content-Type'); return res.end(); }
         return res.end(req.method === 'HEAD' ? undefined : body);
     };
-    const send = (req, res, body, { negotiated, canonical }) => {
+    const send = (req, res, body, { negotiated, canonical, page }) => {
         // The page itself is the one to index: a twin says so, or search engines count it as a duplicate.
         if (canonical) res.setHeader('Link', [res.getHeader('Link'), `<${canonical.replace(/[<>"\r\n]/g, encodeURIComponent)}>; rel="canonical"`].filter(Boolean).join(', '));
         res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -983,7 +1019,8 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         // One address with two answers is kept out of shared caches: Cloudflare does not key on Accept.
         res.setHeader('Cache-Control', negotiated ? 'private, max-age=300' : 'public, max-age=300');
         res.setHeader('X-Markdown-Tokens', String(estimateTokens(afterFrontmatter(body))));
-        res.setHeader('Content-Signal', SIGNAL);
+        res.setHeader('Content-Signal', signalFor(page));
+        if (!mayTrain(page)) noTraining(res);
         return tagged(req, res, 'md', body);
     };
     if (search !== false) {
@@ -1070,7 +1107,9 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             }
             // Rendering is for reads only. A Markdown selector is not authority to replace a native write.
             if (!read) return next();
-            const page = docs || (render ? await render(path, { query: url.searchParams }) : null);
+            let page = docs || (render ? await render(path, { query: url.searchParams }) : null);
+            // HTML that says noai already (shell.page({ train: false })) makes the twin and the header say no too.
+            if (page && mayTrain(page) && saysNoAi(page.html)) page = { ...page, train: false };
             if (!docs && !render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {
@@ -1109,20 +1148,23 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
                 }
                 if (!own.html) return none(own.status);
                 if (!allowTwin(res, path)) return;
-                return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated, agents }), { negotiated: !named || !own.kept, canonical });
+                const ownPage = { html: own.html, canonical, updated: own.updated, agents, ...(own.train === false ? { train: false } : {}) };
+                return send(req, res, markdownTwin(ownPage), { negotiated: !named || !own.kept, canonical, page: ownPage });
             }
             if (isTwin && !allowTwin(res, path)) return;
             const links = linkHeaderTags(path + url.search, manifest.llms || '/llms.txt');
             res.setHeader('Link', [res.getHeader('Link'), links.header].filter(Boolean).join(', '));
-            if (isTwin) return send(req, res, markdownTwin({ ...page, canonical, agents }), { negotiated: !named, canonical });
+            if (isTwin) return send(req, res, markdownTwin({ ...page, canonical, agents }), { negotiated: !named, canonical, page });
             res.setHeader('Vary', [res.getHeader('Vary'), 'Accept'].filter(Boolean).join(', '));
             res.setHeader('Cache-Control', 'public, max-age=300');
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
-            const body = page.html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
+            if (!mayTrain(page)) noTraining(res);
+            const html = mayTrain(page) ? page.html : noTrainingMeta(page.html);
+            const body = html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
             return tagged(req, res, 'html', body);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
         }).catch(error => { if (!closed()) next(error); });
     };
     app.use(layer);
 }
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL, NO_TRAIN_SIGNAL, noTraining, noTrainingMeta, saysNoAi };
