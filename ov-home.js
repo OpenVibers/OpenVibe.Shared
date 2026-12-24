@@ -54,7 +54,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': '4bfa0ab1a65d' };
+    const CSS_REV = { 'ov-home.css': '105bea36d498' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -291,6 +291,12 @@
             if (b) {
                 // Beside the site's own face (a card nobody posted) the mark would say it twice: the name alone.
                 if (!mark) { const m = b.querySelector('.ov-mark'); if (m) m.remove(); b.classList.add('is-bare'); }
+                // Ask 44 (the owner, 12-19: "app names without the OpenVibe. prefix"): beside the mark, which already says
+                // OpenVibe, the short name alone at every width (Live, not OpenVibe.Live); the whole name stays its tooltip.
+                else {
+                    const long = b.querySelector('.ovsc-long'), short = b.querySelector('.ovsc-short');
+                    if (long && short && short.textContent) { long.remove(); short.classList.remove('ovsc-short'); b.classList.add('is-short'); }
+                }
                 return b;
             }
         }
@@ -1997,16 +2003,18 @@
         const body = h('span', 'ovfd-act-txt');
         body.append(h('b', '', String(title || c.title || '').slice(0, 200)));
         const meta = h('small', '');
-        if (mark) meta.append(mark); else if (icon) meta.append(glyph(icon));
-        meta.append(document.createTextNode(' '));
+        const brand = site ? brandOf(siteC || c) : null;
+        // The kind's glyph only where no site chip leads the line (the chip and the row's own tile say it already).
+        if (!brand) { if (mark) meta.append(mark); else if (icon) meta.append(glyph(icon)); meta.append(document.createTextNode(' ')); }
         // The words in one box that wraps, so the views at the end are never the part cut (4.413.0: "👁 2" lost its 2 at 390
-        // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting), and the
-        // time apart from them (the owner: "put time separate from the streamed text").
+        // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting).
+        // Ask 44 (the owner, 12-19: one order in every card): the site's chip, the time, then what happened, as a card's
+        // head says them; the time was apart at the end of a line and the site after the words.
         const words = h('span', 'ovfd-act-mt');
-        joinMeta(words, [what, site ? brandOf(siteC || c) : '']);
+        // The kind's word only when it adds something ("Chat · 4 PM · Chat" said the site twice), as a site's card does.
+        const sameWord = brand && String(what || '').trim().toLowerCase() === String((siteC || c).site_name || '').trim().toLowerCase();
+        joinMeta(words, [brand, cardTime(c, 'ovfd-act-when'), sameWord ? '' : what]);
         meta.append(words);
-        const time = cardTime(c, 'ovfd-act-when');
-        if (time) meta.append(time);
         // A line's views too (4.259.0: every card in the feed says how many saw it), at the end of its meta line.
         const seenBy = countsRow(c.counts).querySelector('.ovfd-views, [aria-label$="watched"]');
         if (seenBy) { seenBy.classList.add('ovfd-act-views'); meta.append(seenBy); }
@@ -2038,7 +2046,7 @@
                 tile = h('span', 'ovfd-tile ovfd-tile-date');
                 tile.append(h('small', '', d.toLocaleDateString('en-US', { month: 'short' })), h('b', '', String(d.getDate())));
             } else tile = faceOf(c.actor ? c : { site: c.site || 'today' });
-            return actRow(c, { tile, title: m ? m[2] : title, what: m && m[1] === 'Live' ? 'Stream on the calendar' : 'Event', icon: 'calendar', text: at ? startsLine(c, at) : c.text, site: false });
+            return actRow(c, { tile, title: m ? m[2] : title, what: m && m[1] === 'Live' ? 'Stream on the calendar' : 'Event', icon: 'calendar', text: at ? startsLine(c, at) : c.text });
         }
         if (kind === 'quest') {
             const m = /^Finished a quest:\s*(.+)$/.exec(title);
@@ -2047,15 +2055,16 @@
         }
         if (kind === 'wiki') {
             const m = /^Wiki:\s*([^/]{1,40}?)\s*\/\s*(.+)$/.exec(title);
-            return actRow(c, { tile: faceOf(c), title: m ? cap(tidy(m[2])) : title, what: m ? `${who ? `${who} · ` : ''}Wiki page in ${tidy(m[1])}` : `${who ? `${who} · ` : ''}Wiki page`, icon: 'page', text: c.text, site: false });
+            // Its chip says Wiki, so the words say whose page, not "Wiki page" again.
+            return actRow(c, { tile: faceOf(c), title: m ? cap(tidy(m[2])) : title, what: `Page${m ? ` in ${tidy(m[1])}` : ''}${who ? ` by ${who}` : ''}`, icon: 'page', text: c.text });
         }
         if (kind === 'update') return actRow(c, { tile: faceOf({ site: c.site || 'ov' }), what: 'Update', text: c.text });
         if (kind === 'stream') {
             const t = title.replace(/^.{1,60}? went live:?\s*/i, '');
             // 12-12 (the owner: "redundant"): a title that names the person needs no "Alex streamed" under it.
-            // 4.438.0 (the owner: "icon is too tiny … using lil OV logo icon … went OV Live"): the site's own mark and
-            // "went live", the site's name not again beside its mark.
-            return actRow(c, { tile: faceOf(c), title: t || `${who} went live`, what: who && !(t || '').includes(who) ? `${who} went live` : 'Went live', mark: ovMarkEl(16, c.site || 'live'), site: false });
+            // 4.438.0 (the owner: "icon is too tiny … using lil OV logo icon … went OV Live"): the site's own mark, now its
+            // chip (the mark and Live, Ask 44), then the time and "went live", in the order every card says them.
+            return actRow(c, { tile: faceOf(c), title: t || `${who} went live`, what: who && !(t || '').includes(who) ? `${who} went live` : 'Went live' });
         }
         return null;
     }
@@ -2534,7 +2543,11 @@
             const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), sm);
             a.append(ic, t); return withTalk(a, c, url, o, kind);
         }
-        const a = h('a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${blogPost ? ' ovfd-blog-a' : ''}`); a.href = url;
+        const coupon = kind === 'deal' && c.site === 'coupons';
+        const couponRun = coupon && Array.isArray(c.group?.items) && c.group.items.length >= 2;
+        // The run contains one real link per offer, never links inside a card-wide anchor.
+        const a = h(couponRun ? 'div' : 'a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${coupon ? ' is-coupon' : ''}${blogPost ? ' ovfd-blog-a' : ''}`);
+        if (!couponRun) a.href = url;
         if (kind === 'rundown') a.setAttribute('aria-label', `The Rundown: ${String(c.title || '').replace(/^Rundown:\s*/i, '').slice(0, 160)}`);
         const head = h('span', 'ovfd-head');
         const face = h('span', 'ovfd-face');
@@ -2554,7 +2567,7 @@
             const about = (c.subject && typeof c.subject === 'object' && c.subject.name ? String(c.subject.name) : '') || (c.actor && c.actor.name && !/^system$/i.test(String(c.actor.name)) ? String(c.actor.name) : '')
                 || (/^Rundown:\s*([^:]{1,40}?)\s*(?:prep|:)/i.exec(String(c.title || '')) || [])[1] || '';
             who.append(h('b', '', 'The Rundown'));
-            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), about ? `about ${about}` : 'from today’s streams', cardTime(c)]);
+            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), cardTime(c), about ? `about ${about}` : 'from today’s streams']);
             a.classList.add('ovfd-k-rundown');
         } else if (personOf(c)) {
             const p = personOf(c);
@@ -2576,11 +2589,13 @@
             // card its title first and the site after it: "make it all consistent throughout each feed item"): every card
             // says what it is first, then the site (its chip), the time and the site's live line, in that order. A site's
             // own card lifts its headline ("34 new deals this hour") into the first line; it is not said twice below.
-            if (siteNamed && String(c.title || '').trim()) { lifted = String(c.title).trim().slice(0, 160); who.replaceChildren(h('b', '', lifted)); }
+            const titleLimit = coupon ? 300 : 160;
+            if (siteNamed && String(c.title || '').trim()) { lifted = String(c.title).trim().slice(0, titleLimit); who.replaceChildren(h('b', '', lifted)); }
             else if (siteNamed) { const bt = brandOf(c, { mark: false }); bt.classList.add('ovfd-brand-title'); who.replaceChildren(bt); }
             // "3 people joined today" counts accounts: OpenVibe.Report keeps those numbers, so its chip says where they live.
             const brandC = kind === 'member' ? { ...c, site: 'report', url: 'https://openvibe.report/' } : c;
-            joinMeta(meta, [siteNamed && !lifted ? '' : brandOf(brandC, { mark: false }), what, cardTime(c)]);
+            // Ask 44: the time right after the site, then the kind's word ("Jobs", "Post"), as every other card.
+            joinMeta(meta, [siteNamed && !lifted ? '' : brandOf(brandC, { mark: false }), cardTime(c), what]);
             // The site's live line ("79 new deals today") lands here once the feed has it (siteLines, plan §AB.46).
             if (SITE_ID.test(String(c.site || ''))) meta.setAttribute('data-ovfd-site', String(c.site));
         }
@@ -2633,15 +2648,19 @@
         if (kind === 'post' && /^Status:\s*/.test(title) && c.text && String(c.text).startsWith(title.replace(/^Status:\s*/, '').replace(/…$/, '').slice(0, 40))) title = '';
         if (kind === 'live' || kind === 'stream') title = title.replace(/^.{1,60}? went live:?\s*/i, '') || title;
         if (kind === 'rundown') title = title.replace(/^Rundown:\s*/i, '') || title;
-        if (title && title.trim().slice(0, 160) !== lifted) a.append(h('b', 'ovfd-title', title.slice(0, 200)));
+        if (title && title.trim().slice(0, coupon ? 300 : 160) !== lifted) a.append(h('b', 'ovfd-title', title.slice(0, coupon ? 300 : 200)));
         if (reel && reel.same && reel.same !== title) a.append(h('small', 'ovfd-reel-same', reel.same.slice(0, 120)));
         if (kind === 'report') { const st = statOf(c); if (st) a.append(st); }
         // A card without a person says its text in the line under its name already (not twice).
         const textInMeta = !personOf(c) && kind === 'member' && !!c.text;
         // An update (a blog post) says its opening lines under its picture too (12-11, the owner: "the blog ones should
         // have the image … and formatting where it shows … the first section").
-        if (c.text && (kind === 'post' || kind === 'update' || !thumb) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' ? ' is-lede' : ''}`, String(c.text).slice(0, 500)));
-        const many = reel ? null : groupList(c);
+        if (coupon) {
+            // The first offer's legacy text on a run is not a summary of every offer.
+            const terms = couponTerms(c.text);
+            if (!couponRun && terms) a.append(h('p', 'ovfd-text', terms));
+        } else if (c.text && (kind === 'post' || kind === 'update' || !thumb) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' ? ' is-lede' : ''}`, String(c.text).slice(0, 500)));
+        const many = reel ? null : groupList(c, couponRun ? url : null);
         if (many) a.append(many);
         // A run of deals says its count in its own link ("See all 37 deals"), not again under it.
         const people = many && kind === 'deal' ? null : peopleOf(kind, c);
@@ -2762,8 +2781,14 @@
         });
         return { reel, same };
     }
-    /** A folded run of the same kind (new jobs, new deals): its first three, each to its own page. */
-    function groupList(c) {
+    // Network's optional group item text uses the same plain, bounded offer copy as a single card.
+    function couponTerms(text) {
+        if (typeof text !== 'string') return '';
+        const plain = text.replace(/\s+/g, ' ').trim();
+        return plain.length <= 280 ? plain : [...plain].slice(0, 280).join('');
+    }
+    /** A folded run of the same kind. Coupons keep a separate link and readable terms for every supplied offer. */
+    function groupList(c, couponUrl) {
         const g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
         if (g.length < 2) return null;
         const list = h('span', 'ovfd-group');
@@ -2772,6 +2797,7 @@
         const money = (p) => { try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: p.currency }).format(Number(p.amount)); } catch { return `${Number(p.amount).toFixed(2)} ${p.currency}`; } };
         const isDeal = c.kind === 'deal';
         if (isDeal) list.classList.add('is-deals');
+        if (couponUrl) list.classList.add('is-coupons');
         // 4.261.0 (the owner, 11-15: "improve … redo … views … total views"): the run says how many saw it in all (the
         // feed's group.views when Network sends it, feed.item@1 1.3.0, else the card's own views), each row its own views.
         const viewsOf = (x) => (x && Number.isFinite(Number(x.views)) ? Math.max(0, Number(x.views)) : null);
@@ -2782,8 +2808,17 @@
             sum.append(glyph('eye'), h('b', '', count(total)), document.createTextNode(` views across ${num(Number(c.group.count))} deals`));
             list.append(sum);
         }
-        g.slice(0, isDeal ? 4 : 3).forEach((x, i) => {
-            const row = h('span', 'ovfd-group-i');
+        const ids = new Set(), urls = new Set();
+        const rows = couponUrl ? g.flatMap((x) => {
+            const href = x && safe(x.url);
+            if (!href || urls.has(href) || (x.id && ids.has(x.id))) return [];
+            urls.add(href);
+            if (x.id) ids.add(x.id);
+            return [{ x, href }];
+        }) : g.slice(0, isDeal ? 4 : 3).map((x) => ({ x }));
+        rows.forEach(({ x, href }, i) => {
+            const row = h(href ? 'a' : 'span', 'ovfd-group-i');
+            if (href) row.href = href;
             row.style.setProperty('--i', String(i));
             const th = pic(x);
             // Rows line up: where one has a picture, the others hold its place (a deal's: its store's first letter).
@@ -2793,13 +2828,19 @@
             }
             else if (isDeal) { const ph = h('i', 'ovfd-group-ph is-deal'); ph.append(glyph('tag')); row.append(ph); }
             else if (anyPic) { const ph = h('i', 'ovfd-group-ph'); ph.append(siteIcon(c.site || 'ov', 20)); row.append(ph); }
-            const t = h('span', 'ovfd-group-t'); t.append(h('span', 'ovfd-group-n', String(x.title || '').replace(/\s+[—-]\s+[^—-]{2,40}$/, '').slice(0, 120)));
+            const t = h('span', 'ovfd-group-t');
+            const title = String(x.title || '');
+            t.append(h('span', 'ovfd-group-n', couponUrl ? title.slice(0, 300) || 'View offer' : title.replace(/\s+[—-]\s+[^—-]{2,40}$/, '').slice(0, 120)));
+            if (couponUrl) {
+                const terms = couponTerms(x.text) || (href === couponUrl ? couponTerms(c.text) : '');
+                if (terms && terms !== title) t.append(h('span', 'ovfd-group-terms', terms));
+            }
             if (isDeal) {
                 const line = h('span', 'ovfd-price');
                 const p = x.price && Number.isFinite(Number(x.price.amount)) && /^[A-Z]{3}$/.test(String(x.price.currency || '')) ? x.price : null;
                 if (p) line.append(h('b', '', Number(p.amount) === 0 ? 'Free' : money(p)));
                 if (p && Number(x.was) > Number(p.amount)) { line.append(h('s', '', money({ amount: x.was, currency: p.currency }))); line.append(h('em', '', `-${Math.round((1 - Number(p.amount) / Number(x.was)) * 100)}%`)); }
-                const store = x.store || (/\s[—-]\s([^—-]{2,40})$/.exec(String(x.title || '')) || [])[1];
+                const store = x.store || (!couponUrl && (/\s[—-]\s([^—-]{2,40})$/.exec(String(x.title || '')) || [])[1]);
                 if (store) line.append(h('small', '', String(store).slice(0, 40)));
                 const seen = viewsOf(x);
                 if (seen != null) { const vv = h('small', 'ovfd-row-views'); vv.setAttribute('aria-label', `${num(seen)} views`); vv.append(glyph('eye'), document.createTextNode(count(seen))); line.append(vv); }
@@ -2808,7 +2849,14 @@
             row.append(t);
             list.append(row);
         });
-        const more = Number(c.group.count) - Math.min(c.kind === 'deal' ? 4 : 3, g.length);
+        const more = Number(c.group.count) - rows.length;
+        if (couponUrl) {
+            if (more > 0 && !urls.has(couponUrl)) {
+                const all = h('a', 'ovfd-group-more', `See all ${num(Number(c.group.count))} offers`);
+                all.href = couponUrl; all.append(glyph('go')); list.append(all);
+            }
+            return list;
+        }
         if (more > 0) list.append(h('small', 'ovfd-group-more', `and ${num(more)} more`));
         if (more > 0 && isDeal) { list.lastChild.textContent = `See all ${num(Number(c.group.count))} deals`; list.lastChild.append(glyph('go')); }
         return list;
