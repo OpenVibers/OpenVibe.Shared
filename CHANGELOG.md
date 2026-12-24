@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.504.0 — 2026-12-23
+
+- How it works: our toughest reader, what was said and what came back (#1131)
+- Legal: the owner's 12-23 words on every site's terms, privacy and DMCA (#1127)
+
 ## 4.503.0 — 2026-12-23
 
 - How it works: "Why it's open" and "Found something? Say so" cards (#1126)
