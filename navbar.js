@@ -1449,7 +1449,7 @@
             // site that turns the menu off (search: false) or asks for it (drawer: 'legacy').
             burger.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (_config.search !== false && _config.drawer !== 'legacy') { if (menuOpen() && root.OpenVibeSearch) root.OpenVibeSearch.close(); else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent'); } else openSearch('', 'here', burger); return; }
+                if (siteMenuOn()) { toggleSiteMenu(burger); return; }
                 const open = drawer.classList.toggle('open'); burger.setAttribute('aria-expanded', String(open)); if (open) loadOvIcons(drawer);
             });
             drawer.addEventListener('click', (e) => {
@@ -1638,10 +1638,20 @@
         try { history.replaceState(history.state, '', root.location.pathname + root.location.search + (rest === '#' ? '' : rest)); } catch { /* the address keeps it */ }
         openMenuAt(m[1]);
     }
-    function openMenuOn(id) {
-        if (menuOpen() && root.OpenVibeSearch && root.OpenVibeSearch.door && root.OpenVibeSearch.door(id)) return;
+    /** The menu button's press, wherever it comes from (the burger; a page's own button beside its title, ask 34, 12-20:
+     *  "the SAME shared site menu as the navbar's, not a second one of its own"): closes an open menu, opens the agent's
+     *  door when it waits for you, else the menu on this site's pages. done(ok), when given, hears whether it happened:
+     *  false when the menu's script could not load (the first press loads it), so a page's own button can offer its own. */
+    const siteMenuOn = () => _config.search !== false && _config.drawer !== 'legacy';
+    function toggleSiteMenu(fromEl, done) {
+        if (menuOpen() && root.OpenVibeSearch) { root.OpenVibeSearch.close(); if (done) done(true); }
+        else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent', done); }
+        else openSearch('', 'here', fromEl || null, null, null, null, done);
+    }
+    function openMenuOn(id, done) {
+        if (menuOpen() && root.OpenVibeSearch && root.OpenVibeSearch.door && root.OpenVibeSearch.door(id)) { if (done) done(true); return; }
         const orbs = _navEl && _navEl.querySelectorAll ? [..._navEl.querySelectorAll('#openvibe-burger.ovnav-orb, #openvibe-search-btn')] : [];
-        openSearch('', 'here', orbs.find((x) => x.getBoundingClientRect && x.getBoundingClientRect().width > 0) || null, null, id);
+        openSearch('', 'here', orbs.find((x) => x.getBoundingClientRect && x.getBoundingClientRect().width > 0) || null, null, id, null, done);
     }
     function loadDock(then) {
         if (root.OpenVibeDock) return then();
@@ -2913,6 +2923,10 @@
 
     // Search (search.js, loaded on first use). _config.search: false, or { owner, label, page }.
     let _searchLoading = false;
+    // Who waits for the load under way (OpenVibeNavbar.toggleMenu's callers): each hears once, true when the menu opened,
+    // false when search.js failed to load or to open, so a press during the load is answered by that load.
+    let _searchAfter = [];
+    const searchSettled = (ok) => { const w = _searchAfter; _searchAfter = []; for (const f of w) { try { f(ok); } catch { /* theirs */ } } };
     // Warm the menu (4.137.0): search.js by its hashed URL is cached for good, so fetching it early costs one download per
     // release. At idle after the page settles (not on Save-Data or 2G), and at once when a finger or pointer reaches the
     // burger or the orb; the first open then has nothing to wait for.
@@ -2933,7 +2947,8 @@
         if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(go, { timeout: 8000 }); else setTimeout(go, 6000);
     }
     /** The OpenVibe menu (search.js, loaded on first use): search, every site and every tool. tab: 'you' | 'sites' | 'tools'. */
-    function openSearch(q, tab, fromEl, section, door, extra) {
+    function openSearch(q, tab, fromEl, section, door, extra, done) {
+        if (typeof done === 'function') _searchAfter.push(done);
         // The orb that waves while the menu loads: the one pressed (the phone's menu button is an orb too, 4.148.0).
         // The visible one: on a desktop #openvibe-search-btn has no box (the burger is the menu's button there), and
         // anchoring to it put the menu at x=0 (4.464.0).
@@ -2953,7 +2968,11 @@
         };
         const go = () => {
             if (orb) orb.classList.remove('is-busy');
-            if (!root.OpenVibeSearch) return;
+            if (!root.OpenVibeSearch) return searchSettled(false);
+            let ok = false;
+            try { opened(); ok = true; } finally { searchSettled(ok); }
+        };
+        const opened = () => {
             if (_navEl) { _navEl.classList.remove('ovnav-hide'); navHidden(false); }
             root.OpenVibeSearch.open({ ...(extra || {}), service: _config.service, scope: Object.assign({ owner: _config.service }, _config.search || {}), links: flatLinks(rawLinks()), q, tab, from: fromEl || null, section, door,
                 frame: OVFrame.get(), token: _config.token, apiBase: _config.apiBase, runsBase: dockBase(), user: _config.user, icons: (scope) => loadOvIcons(scope), anchor: anchor(), navIcon, sibling: siblingV,
@@ -2973,7 +2992,7 @@
         if (_searchLoading) return;
         _searchLoading = true;
         if (orb) orb.classList.add('is-busy');
-        try { const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true; sc.onload = go; sc.onerror = () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); }; document.head.appendChild(sc); } catch { _searchLoading = false; }
+        try { const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true; sc.onload = go; sc.onerror = () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }; document.head.appendChild(sc); } catch { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }
     }
     const menuOpen = () => !!(typeof document !== 'undefined' && document.querySelector && document.querySelector('.ovs.is-open'));
 
@@ -3452,6 +3471,15 @@
         /** The menu at an address: a place, or place/part ('you/notifications', 'you/apps', 'vibe'; 4.223.0, parts 4.229.0).
          *  The same address works as data-ov-menu="…" on any element and as #ov-menu=… at the end of a page's address. */
         openMenu(p, fromEl) { openMenuAt(p || 'you', fromEl); },
+        /** Press the menu button: the same menu, rows and place as the bar's (a sheet on a phone, a panel from the button
+         *  on a computer); it closes the menu when open. A promise of true once it opened or closed, false when this site
+         *  has no shared menu (search: false) or the menu could not load (the first press loads it). */
+        toggleMenu() {
+            if (!_navEl || !siteMenuOn()) return Promise.resolve(false);
+            return new Promise((done) => { try { toggleSiteMenu(null, (ok) => done(ok === true)); } catch { done(false); } });
+        },
+        /** Has this page the shared menu toggleMenu() opens (a drawn bar, search not off)? */
+        hasMenu() { return !!_navEl && siteMenuOn(); },
         /** What an address opens: { door } or { tab, part } (for a site's own button that wants to show where it goes). */
         menuAddress,
         pop: popFrom,
