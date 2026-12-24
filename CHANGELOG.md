@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.510.0 — 2026-12-24
+
+- ov-terms: click beacon for aggregate term counts (link graph piece 7) (#916)
+
 ## 4.509.0 — 2026-12-24
 
 - Privacy: the Server logs row says how long production keeps them (#1142)

@@ -13,6 +13,8 @@
  *   OVTerms.linkDom(fragment, { matcher: m, self, density, sectionTag })  → mentions (mutates existing DOM)
  *   OVTerms.linkText(text, { matcher: m })      → [{ text } | { text, term }]   (chat lines: the caller escapes)
  *   OVTerms.jsonLd(mentions)                    → [{ '@type': 'DefinedTerm', name, url, description?, sameAs? }]
+ *   OVTerms.installClickBeacon(document)        → uninstall fn (aggregate click counts, piece 7)
+ *     (opt-in: nothing in Shared calls it; a site that wants counts calls it once on its pages)
  *
  *   term: { id, label, aliases?: [string], url, summary?, site?, kind?, sameAs?, bareStart?: bool }
  *
@@ -367,5 +369,58 @@
         });
     }
 
-    return { compile, find, linkHtml, linkDom, linkText, jsonLd, SKIP, LIMITS };
+    // Privacy-safe click counts (link graph piece 7): following a term link counts one aggregate
+    // follow on the registry (Network POST /api/v1/terms/:id/click, per-day totals only). The beacon
+    // is fire-and-forget — sendBeacon survives navigation, and nothing here ever delays or prevents
+    // the click itself. One count per term per page load: re-clicks are the same reader, not signal.
+    // The count carries no reader: the fetch fallback sends no cookies (credentials: 'omit'), and the
+    // registry's click route reads no session (sendBeacon itself cannot drop cookies, so the route must not).
+    // Every id family the registry serves (OpenVibe.Network server/terms): curated plain ids, `site:`, `tool:`,
+    // `concept:`, `product:<slug>` and `docs:<siteId>:<slug>-<10 hex>`, each at most the registry's own id limit
+    // (Network LIMITS.id, 120). Every shape stays one path segment: no `/`, `?`, `#` or `%`, and it starts with a letter or digit.
+    const CLICK_BASE = 'https://openvibe.network/api/v1/terms';
+    const CLICK_ID_MAX = 120;
+    const CLICK_ID = /^(?:(?:site|tool|concept|product):[a-z0-9][a-z0-9._-]*|docs:[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9-]*-[0-9a-f]{10}|[a-z0-9][a-z0-9_-]*)$/;
+    function clickBeaconUrl(termId, base = CLICK_BASE) {
+        const id = String(termId || '');
+        if (id.length > CLICK_ID_MAX || !CLICK_ID.test(id)) return null;
+        const b = String(base || CLICK_BASE).replace(/\/+$/, '');
+        if (!/^https:\/\//i.test(b)) return null;
+        return `${b}/${encodeURIComponent(id)}/click`;
+    }
+
+    /** Listen (delegated, passive) for clicks on term links and beacon each term once. Returns an uninstall fn. */
+    function installClickBeacon(doc, { base = CLICK_BASE, sendBeacon, fetchFn, navigator: navOption } = {}) {
+        const d = doc || browserDocument;
+        if (!d || typeof d.addEventListener !== 'function') return () => {};
+        const beacon = sendBeacon || (typeof navigator !== 'undefined' ? navigator.sendBeacon?.bind(navigator) : null);
+        const seen = new Set();
+        const onClick = (event) => {
+            const a = event && event.target && typeof event.target.closest === 'function'
+                ? event.target.closest('a[data-ov-term]') : null;
+            if (!a || typeof a.getAttribute !== 'function') return;
+            const url = clickBeaconUrl(a.getAttribute('data-ov-term'), base);
+            const nav = navOption || (typeof navigator !== 'undefined' ? navigator : null);
+            if (nav && (nav.doNotTrack === '1' || nav.globalPrivacyControl === true)) return;
+            if (!url || seen.has(url)) return;
+            seen.add(url);
+            let queued = false;
+            if (beacon) {
+                try { queued = beacon(url) !== false; } catch { queued = false; }
+            }
+            if (!queued) {
+                const send = fetchFn || (typeof fetch === 'function' ? fetch : null);
+                if (send) {
+                    try {
+                        const pending = send(url, { method: 'POST', keepalive: true, mode: 'cors', credentials: 'omit' });
+                        if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+                    } catch { /* a failed count never breaks the click */ }
+                }
+            }
+        };
+        d.addEventListener('click', onClick, { passive: true });
+        return () => { if (typeof d.removeEventListener === 'function') d.removeEventListener('click', onClick); };
+    }
+
+    return { compile, find, linkHtml, linkDom, linkText, jsonLd, clickBeaconUrl, installClickBeacon, SKIP, LIMITS };
 }));
