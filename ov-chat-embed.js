@@ -186,7 +186,10 @@
                     if (typeof o.onReady === 'function') { try { o.onReady(); } catch { /* */ } }
                 }
             } else if (e.data.type === 'ov-chat-escape') {
-                escape();
+                // Only a key pressed in the chat: the frame holds focus then. Focus anywhere else (a field of this page,
+                // the opener after an earlier Escape, the words while the frame is still inert) is the person's, and a
+                // late, repeated or unprompted escape neither moves it nor calls onEscape.
+                if (doc.activeElement === frame) escape();
             } else if (e.data.type === 'ov-chat-signin') {
                 if (typeof o.onSignin === 'function') { try { o.onSignin(); } catch { /* */ } }
             } else if (e.data.type === 'ov-chat-menu') {

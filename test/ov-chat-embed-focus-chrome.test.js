@@ -13,7 +13,9 @@ const serveCss = require('./helpers/serve-css');
 //     or the same path), delivered before the new bootstrap's hello or after it, shows nothing, keeps the new deadline and
 //     leaves focus on the words; open(path) puts a fresh frame in place, so the old room's window is not the frame's; the
 //     new page's own room then shows it and hands focus over, and a stuck replacement still gives way;
-//   - (12-22 review) a click outside while it opens keeps focus outside: the chat takes focus only from the words.
+//   - (12-22 review) a click outside while it opens keeps focus outside: the chat takes focus only from the words;
+//   - (12-23 review) an ov-chat-escape while the frame does not hold focus (a field of this page has it, an Escape already
+//     handled, or the frame is still inert and the words hold it) moves no focus and calls no onEscape.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -48,6 +50,7 @@ const chat = http.createServer((req, res) => {
         const body = `<!doctype html><script>
 let token = false, go = !${hold};
 window.addEventListener('message', (e) => { if (!e.data) return; if (e.data.type === 'ov-chat-token') token = true; if (e.data.type === 'go') go = true;
+    if (e.data.type === 'esc-probe') { parent.postMessage({ type: 'ov-chat-escape' }, '${host}'); parent.postMessage({ type: 'probe-done' }, '${host}'); }
     if (!${stuck} && token && go) location.replace('${to}'); });
 setTimeout(() => parent.postMessage({ type: 'ov-chat-hello', path: '/embed/app' }, '${host}'), ${late});
 </script>`;
@@ -56,6 +59,7 @@ setTimeout(() => parent.postMessage({ type: 'ov-chat-hello', path: '/embed/app' 
     if (u.pathname === '/silent') return res.end('<!doctype html><button>inside</button>');
     return res.end(`<!doctype html><input id="say" autofocus><script>
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ type: 'ov-chat-escape' }, '${host}'); });
+window.addEventListener('message', (e) => { if (e.data && e.data.type === 'esc-probe') { parent.postMessage({ type: 'ov-chat-escape' }, '${host}'); parent.postMessage({ type: 'probe-done' }, '${host}'); } });
 parent.postMessage({ type: 'ov-chat-hello', path: location.pathname }, '${host}');
 </script>`);
 });
@@ -69,7 +73,8 @@ const page = () => `<!doctype html><meta charset="utf-8"><link rel="icon" href="
 <button id="open5">Chat 5</button><div id="box5"></div>
 <button id="open6">Chat 6</button><div id="box6"></div>
 <script>window.__esc = 0; window.__fallback = []; window.__fb3 = []; window.__fb4 = []; window.__ready4 = 0; window.__fb6 = []; window.__ready6 = 0; window.__hellos = [];
-window.addEventListener('message', (e) => { if (e.data && e.data.type === 'ov-chat-hello') window.__hellos.push(e.data.path); });</script>
+window.__probes = 0;
+window.addEventListener('message', (e) => { if (e.data && e.data.type === 'ov-chat-hello') window.__hellos.push(e.data.path); if (e.data && e.data.type === 'probe-done') window.__probes++; });</script>
 <script src="/ov-chat-embed.js"></script>
 <script>
 window.go = () => { document.getElementById('open').focus();
@@ -139,6 +144,22 @@ const KEY = { Tab: 9, Escape: 27 };
         assert.strictEqual(await p.evaluate(where), 'after', 'a forged escape is ignored');
         assert.strictEqual(await p.evaluate('window.__esc'), 1);
 
+        // The frame itself sends ov-chat-escape while focus is not in it (here on 'after', a control of this page, the second
+        // time it sends one): focus stays where the person put it and onEscape is not called. The frame says probe-done
+        // right after its escape; messages from one window arrive in order, so once that is in, the escape was handled.
+        const probe = async (handle) => {
+            const n = await p.evaluate('window.__probes');
+            await p.evaluate(`${handle}.frame.contentWindow.postMessage({ type: 'esc-probe' }, 'http://127.0.0.1:${chatPort}'); 1`);
+            await h.eventually(async () => assert.strictEqual(await p.evaluate('window.__probes'), n + 1, 'the frame answered the probe'), { timeout: 4000 });
+        };
+        await probe('window.__h');
+        assert.strictEqual(await p.evaluate(where), 'after', "an escape from the frame while focus is outside it does not take focus");
+        assert.strictEqual(await p.evaluate('window.__esc'), 1, 'and does not call onEscape');
+        await p.evaluate(`document.getElementById('open').focus(); 1`);
+        await probe('window.__h');
+        assert.strictEqual(await p.evaluate(where), 'open', 'focus already on the opener stays there');
+        assert.strictEqual(await p.evaluate('window.__esc'), 1, 'a repeated escape does not call onEscape again');
+
         // Shown: Tab from the opener enters the chat.
         await p.evaluate(`document.getElementById('open').focus(); 1`);
         await press('Tab');
@@ -154,8 +175,14 @@ const KEY = { Tab: 9, Escape: 27 };
         assert.strictEqual(await p.evaluate(where), 'open2', 'the fallback gives focus back');
 
         // A sign-in step that says hello and never opens a room: its hello does not stop the deadline.
+        const seen3 = await p.evaluate('window.__hellos.length');
         await p.evaluate('window.go3(); 1');
         assert.strictEqual(await p.evaluate(where), 'ov-chat-embed-wait');
+        // The sign-in step is not shown and inert, so no key reached it: its escape leaves focus on the words.
+        await h.eventually(async () => assert.ok((await p.evaluate(`window.__hellos.slice(${seen3}).includes('/embed/app')`))), { timeout: 4000 });
+        await probe('window.__h3');
+        assert.strictEqual(await p.evaluate(`window.__h3.frame.hasAttribute('inert')`), true);
+        assert.strictEqual(await p.evaluate(where), 'ov-chat-embed-wait', "an inert frame's escape does not move focus off the words");
         await h.eventually(async () => assert.deepStrictEqual(await p.evaluate('window.__fb3'), ['no answer'], 'a stuck sign-in step gives way'), { timeout: 6000 });
         assert.strictEqual(await p.evaluate(where), 'open3', 'and focus is back on the opener, not left on "Opening chat"');
 
