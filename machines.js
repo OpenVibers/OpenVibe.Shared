@@ -74,6 +74,9 @@
     let principalValue = host.getAttribute('data-principal-value') || '';
     let selected = options.value || host.getAttribute('data-value') || (host.querySelector('input[type="hidden"]') || {}).value || '';
     let machines = [];
+    // True once Link has answered with the person's computers: before that (loading, signed out, unreachable) an id
+    // could still be one of their own, so nothing is let go on a guess.
+    let listed = false;
     let offers = offersFrom(options.offers || host.getAttribute('data-offers'));
     let state = 'loading';
     const addUrl = (options.addUrl || host.getAttribute('data-add-url') || 'https://openvibe.link/add-computer');
@@ -82,8 +85,9 @@
       let value = hidden ? hidden.value : selected;
       // A held offer cannot be chosen, so it is never the form's choice either: chosen before its minutes ran out, or
       // named by data-value, it is let go (to Auto, or nothing) and the page hears the change. A computer of the
-      // person's own with the same id still wins.
-      const dropped = value && offers.some((o) => o.held && o.id === value) && !machines.some((m) => m.id === value);
+      // person's own with the same id still wins, so this waits for their list (review of #1107: an own computer named
+      // by data-value was let go before the list came back).
+      const dropped = listed && value && offers.some((o) => o.held && o.id === value) && !machines.some((m) => m.id === value);
       if (dropped) { selected = ''; value = ''; principalValue = ''; }
       let html = '';
       const row = (id, checked, glyph, name, meta, sub, cls, held) => `<li class="ovk-row ovmc-row${cls || ''}"><label class="ovk-row--static"><input type="radio" name="${safe(inputName)}__choice" value="${safe(id)}"${checked ? ' checked' : ''}${held ? ' disabled' : ''}><span class="ovmc-ic" aria-hidden="true">${glyph}</span><span class="ovk-row-main"><span class="ovk-row-top"><strong>${safe(name)}</strong>${meta}</span>${sub ? `<span class="ovk-row-sub"><span>${safe(sub)}</span></span>` : ''}</span><span class="ovmc-tick" aria-hidden="true"></span></label></li>`;
@@ -169,6 +173,7 @@
         if (!response.ok) throw new Error(`Link returned ${response.status}`);
         const data = await response.json();
         machines = (Array.isArray(data.machines) ? data.machines : []).filter((m) => m && typeof m.id === 'string' && needsMachine(m, needs));
+        listed = true;
         state = 'ready';
       } catch (_) { state = 'unreachable'; }
       paint();
