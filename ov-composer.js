@@ -73,7 +73,7 @@
     const mods = [];
     // 4.202.0: your settings open in the one window (ov-window.js: a sheet on a phone, swiped down to close), loaded
     // from beside this file; without it, a plain <dialog>.
-    const COMPOSER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-capture.js': 'c41bf2fdc519', 'ov-picker.js': '902c766959cb', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '57c87620992f' };
+    const COMPOSER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-capture.js': '9a9f31d051b1', 'ov-picker.js': '902c766959cb', 'ov-emotes.js': 'c011b8e419c0', 'ov-composer.css': '1c4fffb55833' };
     const selfSrc = (document.currentScript && document.currentScript.src) || '';
     // 4.383.0: the form a tool's panel goes in is the one its button is in now. A site that mounts the composer and moves
     // its parts into its own server form (OpenVibe.Community's composer.js) left the composer's form detached and empty,
@@ -404,7 +404,10 @@
             if (now !== full && now !== shortOf()) full = now;
             const w = text.clientWidth;
             if (!w || !full) return;
-            const next = width(full) > w ? shortOf() : full;
+            // Folded to one row (polish F1): the words keep their long form and the CSS ellipsises them on the row,
+            // instead of the generic short form — the row still says what it is for.
+            const holder = text.closest && text.closest('form');
+            const next = width(full) > w && !(holder && holder.classList.contains('ovc-folded')) ? shortOf() : full;
             if (next !== now) text.placeholder = next;
         };
         new ResizeObserver(fit).observe(text);
@@ -667,7 +670,9 @@
         // Send waits for words or a file, and for uploads to finish.
         const busy = () => files.some((f) => f.progress != null && f.progress < 1 && !f.error);
         function syncSend() {
-            if (!send || form.classList.contains('is-busy')) return;
+            if (!send) return;
+            if (form.classList.contains('is-running')) { send.disabled = false; return; }
+            if (form.classList.contains('is-busy')) return;
             send.disabled = busy() || (!text.value.trim() && !files.length);
             if (wasRequired && text.required && files.length) text.required = false;
             else if (wasRequired && !files.length && !text.required && !form.classList.contains('is-busy')) text.required = true;
@@ -876,6 +881,7 @@
         function runTool(t) { closeSheet(true); try { if (typeof t.run === 'function') t.run(ctx, more, homeForm(more, form)); else pick(t); } catch (err) { console.error(err); } }
         function openSheet(ev) {
             if (sheet) { closeSheet(); return; }
+            const folded = form.classList.contains('ovc-folded');
             const e = env(), spec = plusSpec();
             const ok = (id) => { const t = TOOL[id]; return !!t && !t.builtin && !form.hasAttribute(`data-ovc-no-${id}`) && (typeof t.when !== 'function' || !!t.when(e)) && (typeof t.run === 'function' || t.accept !== undefined); };
             const body = el('div', 'ovc-add-b');
@@ -971,8 +977,9 @@
                 });
             }
             more.setAttribute('aria-expanded', 'true');
-            // From the keyboard (a click with no pointer) focus moves into the sheet; a tap leaves it on the +.
-            if (ev && ev.detail === 0) { const first = sheet.querySelector('.ovc-add-tile, .ovc-add-row'); if (first) first.focus(); }
+            // The compact + does not take pointer focus. Hand it to the tray once it exists, so Escape and Tab
+            // work even on the first tap. An already open composer still keeps its normal touch focus.
+            if (folded || (ev && ev.detail === 0)) sheet.querySelector('.ovc-add-tile, .ovc-add-row')?.focus({ preventScroll: true });
         }
         if (tools && !form.hasAttribute('data-ovc-no-more')) {
             more = el('button', 'ovt-btn ovc-more', PLUS_MARK);
@@ -1011,6 +1018,8 @@
             mic = el('button', 'ovt-btn ovc-mic', svg(IC.mic));
             mic.type = 'button'; mic.setAttribute('aria-label', 'Speak'); mic.title = 'Speak'; mic.setAttribute('aria-pressed', 'false');
             mic.addEventListener('click', () => {
+                // A compact pointer press waits for click before it can move focus or resize the row.
+                if (form.classList.contains('ovc-folded')) mic.focus({ preventScroll: true });
                 if (rec) { rec.stop(); return; }
                 rec = new Speech();
                 rec.lang = document.documentElement.lang || navigator.language || 'en-US';
@@ -1708,6 +1717,7 @@
         styles();
         const name = PRESET[o.preset] ? o.preset : 'post';
         const p = PRESET[name];
+        let foldSheet = null;   // this box's own model/source sheet, not a dialog elsewhere on the page
         const form = el('form', 'ovt-composer ovc-v2');
         form.dataset.preset = name;
         if (o.skin && /^[a-z]{2,16}$/.test(String(o.skin))) form.dataset.ovcSkin = String(o.skin);
@@ -1993,7 +2003,11 @@
             };
             ta.addEventListener('input', paint); paint();
         }
-        const setBusy = (on) => { form.classList.toggle('is-busy', !!on); send.disabled = !!on || (!ta.value.trim() && !api.files().length); };
+        const setBusy = (on) => {
+            form.classList.toggle('is-busy', !!on);
+            send.disabled = !form.classList.contains('is-running') && (!!on || (!ta.value.trim() && !api.files().length));
+            paintFold();
+        };
         const values = () => Object.fromEntries([...chips.querySelectorAll('select')].map((sel) => [sel.name, sel.value]));
         // While a run works the send is Stop (the agents portal's box): a click calls onStop, nothing is sent.
         let stopFn = null;
@@ -2003,7 +2017,12 @@
             stopFn = on ? (typeof onStop === 'function' ? onStop : () => {}) : null;
             form.classList.toggle('is-running', !!on);
             if (on) { send.innerHTML = svg(IC.stop); send.classList.add('ovt-send--round'); send.setAttribute('aria-label', 'Stop'); send.title = 'Stop'; send.disabled = false; }
-            else { send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = ''; api.refresh(); }
+            else {
+                send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = '';
+                if (form.classList.contains('is-busy')) send.disabled = true;
+                api.refresh();
+            }
+            paintFold();
         };
         // One bar above the box at a time: "Editing your message" or "Replying to …" (openvibe.design rule 138: a
         // message's actions are a cluster at its corner, and what they start is said here, in the box).
@@ -2013,6 +2032,7 @@
             if (bar) { bar.remove(); bar = null; }
             form.classList.remove('is-editing', 'is-replying');
             if (f) f();
+            paintFold();
         };
         const showBar = (icon, title, detail, onClose, kind) => {
             clearBar();
@@ -2025,6 +2045,7 @@
             bar.append(t, d, x);
             body.insertBefore(bar, head.parentNode === body ? head.nextSibling : body.firstChild);
             barClose = onClose;
+            paintFold();
         };
         const sendFaceOf = () => { send.innerHTML = sendFace; send.classList.toggle('ovt-send--round', !p.send); send.setAttribute('aria-label', sendLabel); send.title = ''; };
         const edit = (spec = {}) => {
@@ -2078,13 +2099,17 @@
             const dlg = el('dialog', 'ovc-sheet'); dlg.setAttribute('aria-label', title);
             dlg.innerHTML = `<div class="ovc-sheet-h"><b></b><button type="button" class="ovc-bar-x" aria-label="Close">${svg(IC.x)}</button></div><div class="ovc-sheet-b"></div>`;
             dlg.querySelector('b').textContent = title;
-            const close = () => { try { dlg.close(); } catch { /* closed */ } dlg.remove(); };
+            foldSheet = dlg;
+            const endFold = () => { if (foldSheet === dlg) { foldSheet = null; paintFold(); } };
+            const close = () => { try { dlg.close(); } catch { /* closed */ } dlg.remove(); endFold(); };
+            dlg.addEventListener('close', endFold);
             dlg.querySelector('.ovc-bar-x').addEventListener('click', close);
             dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
             dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
             document.body.appendChild(dlg);
             build(dlg.querySelector('.ovc-sheet-b'), close);
             if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+            paintFold();
             return dlg;
         }
         function openModels() {
@@ -2354,7 +2379,42 @@
                 setBusy(false);
                 finishDraft(!keep);
                 api.refresh();
+                if (!keep) setTimeout(() => paintFold(true), 0);
             });
+        }
+        // The empty post folds when left alone. Only this box's open trays, picker anchors or listening mic
+        // hold it open; a separate dialog elsewhere must not. A folded Mic/Add keeps pointer focus from moving
+        // its target before click, including on browsers that synthesize the click after a later touch task.
+        function paintFold(force) {
+            if (name !== 'post') return;
+            const empty = !ta.value.trim() && !api.files().length;
+            const held = !!(bar || editing || replying || foldSheet?.isConnected) || form.classList.contains('is-running') || form.classList.contains('is-busy')
+                || !!form.querySelector('.ovc-mic[aria-pressed="true"], .ovc-more[aria-expanded="true"], .ovc-chip[aria-expanded="true"]');
+            const inside = form.contains(document.activeElement);
+            const folded = empty && !held && (force || !inside);
+            form.classList.toggle('ovc-folded', folded);
+            const want = folded ? 1 : (p.rows || 1);
+            if (ta.rows !== want) ta.rows = want;
+        }
+        if (name === 'post') {
+            form.addEventListener('pointerdown', (e) => {
+                if (e.button === 0 && form.classList.contains('ovc-folded') && e.target.closest?.('.ovc-mic, .ovc-more')) e.preventDefault();
+            }, true);
+            form.addEventListener('focusin', () => paintFold());
+            form.addEventListener('focusout', () => setTimeout(() => paintFold(), 0));
+            form.addEventListener('input', () => paintFold());
+            form.addEventListener('ovc:file-added', () => paintFold());
+            form.addEventListener('ovc:file-removed', () => paintFold());
+            form.addEventListener('reset', () => setTimeout(() => paintFold(), 0));
+            // Enhance's tools and OpenVibePicker publish their state on the owning button/chip. Observe it after
+            // activation rather than guessing from focus (a touch can open a tray without focusing its trigger).
+            const toolsState = typeof MutationObserver === 'function' ? new MutationObserver(() => paintFold()) : null;
+            if (toolsState) {
+                toolsState.observe(form, { subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'aria-pressed'] });
+                const destroy = api.destroy;
+                api.destroy = () => { toolsState.disconnect(); destroy(); };
+            }
+            paintFold();
         }
         return Object.assign(api, { form, text: ta, send, note, setBusy, setRunning, values, edit, reply, bar: contextBar, clearBar, editing: () => !!editing,
             verb: () => verb, setVerb, model: () => model, sources: () => [...sources], answer });

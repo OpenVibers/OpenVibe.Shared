@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.504.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.512.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -82,6 +82,10 @@ uses `/shared`. If the scripts come from OpenVibe.Network, pass
 `openvibe-shared/agent-layer` mounts the agent manifest and public Markdown twins from
 the same server renderer as HTML. See [the three-line mount and service descriptor guide](docs/agent-layer.md).
 
+### Registry terms linker
+
+`openvibe-shared/ov-terms-linker` reads OpenVibe.Network's `/api/v1/terms` registry and links shared terms in page prose with `link(html, options)`, keeping the registry background-refreshed (ETag, timeout, last-good copy) and skipping opted-out, non-public and noindex pages without fetching. See [docs/terms-linker.md](docs/terms-linker.md).
+
 ### Server side: pin a release tarball
 
 ```json
@@ -111,7 +115,8 @@ header, then `## <section>` and, for each page, `### <title>`, `URL: <absolute u
 full plain text — `text` as given (newlines kept) or `html` stripped to text; a page with neither is
 listed with its URL only. Input order is kept and bodies are never clipped. With `maxBytes` it stops
 before the first page that would pass the limit and ends with
-`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out. (Sections in the
+`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out, and so is a page
+or section that passes `train` and anything but `true` (its person said no to AI training). (Sections in the
 2.4.0 shape, `{ title, url, body }` with `maxChars`/`maxTotal`, still render as before.)
 
 ```js
@@ -658,6 +663,20 @@ new.
   full screen, keep focus inside.
 - **Look:** text 25 % larger (50 % at 1600 px and wider) on top of the person's text size, and a thick focus ring in
   the theme's accent. Every rule is scoped to `:root.ov-tv`.
+
+**OpenVibe Find: the one find box and result card (plan-find-1221 step 7, off until a site mounts it).** A page loads
+`ov-find.js` (window `OVFind`) and mounts it with its own endpoint: `<div data-ov-find data-endpoint="/api/find"
+data-profile="shoe_release">`, or `OVFind.mount(el, { endpoint, profile, fields })`. The endpoint must be a path on the
+page's own site: its server holds the key and calls OpenVibe.AI's `POST /v1/find` (`openvibe-sdk/find`), so no key and
+no photo goes anywhere else. Another site's address mounts nothing.
+- **Box:** a link, a few words or a photo (5 MB at most, read on the device and sent once as a data URL). One find at a
+  time: a second press sends nothing more. While it waits, the OpenVibe mark works beside a Stop button.
+- **Card:** what the thing is, each fact with its pages and "Confirmed", "Reported" or "Pages differ", every other value
+  pages give, and our own pages for it ("On OpenVibe"). Labels and types come from `answer.fields` or the site's
+  `fields`, else from the field's name and value, so a new profile needs no code here.
+- **Nothing mixes:** nothing is kept in the browser. Stop, a newer find, leaving the page and another account (or none)
+  drop an answer still on its way, and an account change empties every box. A failed or unreadable answer says so; it
+  is never shown as "Nothing recognised".
 
 **The notification bell in realtime (1.22.0, off by default).** `OpenVibeNavbar.init({ notificationsRealtime: true })`, or `OpenVibeNotifications.init({ realtime: true })` where a site mounts the bell itself, makes the bell hear the person's new notifications as they happen. It uses Network's `network.notification.created` over OpenVibe.Events' realtime stream (ADR-005 amendment 2).
 - **Loading.** notification-ui.js then loads `notification-live.js` from its own directory, so serve it beside notification-ui.js (it is in `files.js`).
@@ -1245,6 +1264,8 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**Term card: `OVTermcard` (browser).** `ov-termcard.js` beside `ov-termcard.css` gives a shared linker term link (`a.ov-term`) its hover/focus card: the term's name and line, its site chip, Read more and Ask Vibe about this. The navbar loads it lazily where a term link is present. The browser global `OVTermcard` exposes `scan`, `show`, `hide`, `termOf`, `siteOf` and `vibeUrl`; links are text-only and https or same-site. Both files are served at `/shared/ov-termcard.js` and `/shared/ov-termcard.css`, and the script is exported as `openvibe-shared/ov-termcard`.
+
 **App row.** `showcase.appRow({ service, frame, extras, order })` renders a navigation row with working links.
 Pass the current menu site ID in `service`. The row uses the menu’s ranked `frame.nav` when supplied and its
 main sites otherwise. Each extra takes `{ id, name, href, icon, text }`. Use menu icon names or a `glyph`
@@ -1371,7 +1392,7 @@ The Locker browser core and the arrange core are generated from the pinned SDK r
 
 <!-- versions:start -->
 - openvibe-contracts: v0.493.0
-- openvibe-sdk: v0.239.0
+- openvibe-sdk: v0.243.0
 <!-- versions:end -->
 
 ### Optional test-result reuse
