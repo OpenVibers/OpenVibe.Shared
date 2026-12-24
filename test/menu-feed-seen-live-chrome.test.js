@@ -23,6 +23,7 @@ window.fetch = async (url) => location.search.includes('down') && String(url).in
     ? new Response(JSON.stringify({ entries: [
         { service: 'live', subject: 'An earlier change', deployed_at: new Date(T0 - 60000).toISOString() },
         { service: 'chat', subject: 'A later change', deployed_at: new Date(T0 - 10000).toISOString() } ] }), { status: 200 })
+    : location.search.includes('live') && String(url).includes('/api/frame/pulse') ? new Response(JSON.stringify({ live: [{ service: 'live', title: 'On air' }], live_now: 1 }), { status: 200 })
     : new Response('{}', { status: 404 });
 window.OpenVibeNotifications = { unread: () => 0, renderMenuNotifications(host, count) { count(0); return { showAll() {} }; } };
 window.OpenVibeDock = { mountInto(host) { return { show() {}, destroy() { host.textContent = ''; } }; } };
@@ -101,6 +102,37 @@ const SEEN = "Number(localStorage.getItem('ovs-feed-seen'))";
             assert.equal(await a.evaluate("localStorage.getItem('ovs-feed-count')"), '1', `${width}px: nor the stored count`);
             await eventually(async () => assert.equal(await c.evaluate(DOT), true, `${width}px: and that tab's dot follows the other tab's count`));
             await c.close(); await a.close();
+
+            // A tab that never read the changes, wearing the dot an open menu told it, after that menu's tab is gone: a
+            // past look whose changelog read failed elsewhere leaves its dot, since one change is still new.
+            const ctx3 = await browser.newContext();
+            const m = await h.openPage(browser, ctx3, { width, height: 800 });
+            await m.goto(`http://127.0.0.1:${server.address().port}/`, { maxMs: 6000 });
+            const d = await h.openPage(browser, ctx3, { width, height: 800 });
+            await d.goto(`http://127.0.0.1:${server.address().port}/?d`, { maxMs: 6000 });
+            await m.evaluate(OPEN);
+            await eventually(async () => assert.equal(await d.evaluate(DOT), true, `${width}px: the other tab wears the open menu's dot`));
+            const t3 = await m.evaluate('T0');
+            await m.close();
+            const e = await h.openPage(browser, ctx3, { width, height: 800 });
+            await e.goto(`http://127.0.0.1:${server.address().port}/?b&down`, { maxMs: 6000 });
+            await e.evaluate(`look(${t3 - 30000})`);
+            await eventually(async () => assert.equal(await d.evaluate(SEEN), t3 - 30000, `${width}px: the look reached the tab without the changes`));
+            assert.equal(await d.evaluate(DOT), true, `${width}px: a tab without the changes never reads a failed count as none`);
+            await e.close(); await d.close();
+
+            // While something is live the Feed tab wears the live dot and no count (paintTabs); a look keeps it so.
+            const lv = await h.openPage(browser, await browser.newContext(), { width, height: 800 });
+            await lv.goto(`http://127.0.0.1:${server.address().port}/?live`, { maxMs: 6000 });
+            await lv.evaluate(OPEN);
+            const LIVE = "!!document.querySelector('.ovs.is-open [data-tab=feed] .ovs-tabdot')";
+            await eventually(async () => assert.equal(await lv.evaluate(LIVE), true, `${width}px: the Feed tab wears the live dot`));
+            assert.equal(await lv.evaluate(COUNT), '', `${width}px: and no count`);
+            await lv.evaluate('look(T0 - 30000)');
+            await eventually(async () => assert.equal(await lv.evaluate(SEEN), await lv.evaluate('T0 - 30000'), `${width}px: the look is kept`));
+            assert.equal(await lv.evaluate(COUNT), '', `${width}px: a look draws no count beside the live dot`);
+            assert.equal(await lv.evaluate(DOT), true, `${width}px: the menu button keeps its dot for the change still new`);
+            await lv.close();
         }
         console.log('menu-feed-seen-live-chrome: a look on another device clears the open menu\'s Feed count at 390 and 1280 px');
     } finally { await browser.close(); server.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); }
