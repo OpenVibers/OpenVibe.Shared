@@ -59,7 +59,9 @@
     --ovf-accent: var(--accent, #3b82f6);
     --ovf-surface: var(--bg-card, var(--bg-secondary, Canvas));
     --ovf-text: var(--text-primary, CanvasText);
-    --ovf-muted: var(--text-muted, var(--text-secondary, color-mix(in srgb, CanvasText 58%, Canvas)));
+    /* The list floats over pictures: its quiet words (group, description, no matches) read the floating tier's quiet text,
+       as OVCombo's do; --text-muted is the fallback on a page without theme-loader.css. */
+    --ovf-muted: var(--ov-glass-soft-text, var(--text-muted, var(--text-secondary, color-mix(in srgb, CanvasText 58%, Canvas))));
     --ovf-line: var(--border, color-mix(in srgb, CanvasText 14%, transparent));
     --ovf-hover: var(--bg-hover, color-mix(in srgb, CanvasText 7%, transparent));
     --ovf-ok: var(--success, #22c55e); --ovf-warn: var(--warning, #f59e0b); --ovf-bad: var(--danger, #ef4444);

@@ -2,7 +2,8 @@
 // Ask 45 (the owner, 12-19): menus, sheets, pickers and the lists that float over content have the glass blur on every
 // site, from the one token set in theme-loader.css, solid where backdrop-filter is missing or transparency or motion is
 // reduced, and their words stay readable over a bright picture. Here the real stylesheets paint a menu (OVDrop), a
-// picker (OpenVibePicker), a window sheet (OVWindow), a suggestion list (OVCombo) and a kit menu over a white, a
+// picker (OpenVibePicker), a window sheet (OVWindow), a suggestion list (OVCombo), a kit menu and a kit sheet, the forms
+// list, the colour picker and the icon picker over a white, a
 // colourful and a black picture in every built-in theme; the words are hidden, Chrome takes the picture, and each word's
 // colour is held against every pixel painted behind it: 4.5:1 or more, not an average.
 const assert = require('node:assert/strict');
@@ -19,13 +20,14 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
 }
 
 const ROOT = path.join(__dirname, '..');
-const CSS = ['theme-loader.css', 'kit.css', 'ov-drop.css', 'ov-picker.css', 'ov-window.css', 'ov-combo.css'];
+const CSS = ['theme-loader.css', 'kit.css', 'ov-drop.css', 'ov-picker.css', 'ov-window.css', 'ov-combo.css', 'ov-forms.css', 'ov-color-picker.css', 'ov-icon-picker.css'];
 // White and black are the two ends any picture lies between; the colourful one is checked at a computer's width.
 const PICTURES = { bright: '#ffffff', ordinary: 'linear-gradient(90deg,#3b6ea5,#c97b4a 30%,#5c8d53 60%,#b04a6b 85%,#d9b45b)', dark: '#000000' };
-const PIECES = ['.ovdrop', '.ovp', '.ovw', '.ovcombo', '.ovk-pop'];
+const PIECES = ['.ovdrop', '.ovp', '.ovw', '.ovcombo', '.ovk-pop', '.ovk-sheet', '.ov-sel-pop', '.ovcp-panel', '.ovip'];
 // What a person reads in each piece: names, quiet labels and second lines.
 const WORDS = ['.ovdrop-label', '.ovdrop-t b', '.ovdrop-t small', '.ovp-title', '.ovp-intro', '.ovp-t b', '.ovp-t small', '.ovw-t',
-    '.ovw-b p', '.ovcombo-sec', '.ovcombo-t b', '.ovcombo-t small', '.ovcombo-none', '.ovk-pop-item'];
+    '.ovw-b p', '.ovcombo-sec', '.ovcombo-t b', '.ovcombo-t small', '.ovcombo-none', '.ovk-pop-item', '.ovk-sheet-head h2', '.ovk-sheet-body p',
+    '.ov-sel-group', '.ov-sel-label', '.ov-sel-desc', '.ov-sel-none', '.ovcp-label', '.ovcp-hash', '.ovip-empty'];
 const here = 'position:relative;inset:auto;left:auto;top:auto;transform:none;opacity:1;margin:0;width:340px;max-width:calc(100vw - 32px)';
 // Far enough apart that one piece's shadow (the sheet's reaches 98 px) never lies under the next: each sees only the picture.
 const pieces = [
@@ -35,6 +37,11 @@ const pieces = [
     `<div class="ovw is-sheet" style="${here};max-height:none"><div class="ovw-h"><h2 class="ovw-t">Share this room</h2></div><div class="ovw-b"><p style="margin:0">Anyone with the link can watch.</p></div></div>`,
     `<div class="ovcombo" style="${here};max-height:none"><p class="ovcombo-sec">People</p><div class="ovcombo-i"><span class="ovcombo-ic"></span><span class="ovcombo-t"><b>Alex</b><small>Seen today</small></span></div><p class="ovcombo-none">No more matches</p></div>`,
     `<div style="position:relative;width:340px;max-width:calc(100vw - 32px)"><div class="ovk-pop" style="position:relative;right:auto;top:auto"><button class="ovk-pop-item">Rename</button></div></div>`,
+    // The markup ov-forms.js, ov-color-picker.js, ov-icon-picker.js and kit.js build (a group, a row with a description, no matches; a label and a hex).
+    `<dialog open class="ovk-sheet" style="${here};max-height:none;display:flex;flex-direction:column"><div class="ovk-sheet-head"><h2>Rename the room</h2></div><div class="ovk-sheet-body"><p style="margin:0">Everyone in it sees the new name.</p></div></dialog>`,
+    `<div class="ov-sel-pop is-open" style="${here}"><ul class="ov-sel-list"><li class="ov-sel-group" role="presentation">Rooms</li><li class="ov-sel-opt"><span class="ov-sel-words"><span class="ov-sel-label">Lobby</span><span class="ov-sel-desc">Everyone starts here</span></span></li><li class="ov-sel-none" role="presentation">Nothing to choose</li></ul></div>`,
+    `<div class="ovcp-panel" style="${here}"><span class="ovcp-label">Recent</span><span><span class="ovcp-hash">#</span>3b82f6</span></div>`,
+    `<div class="ovip" style="${here};max-height:none"><div class="ovip-grid"><p class="ovip-empty">No icon matches</p></div></div>`,
 ].join('');
 const page = (theme, q) => {
     const vars = Object.entries(theme.variables).map(([k, v]) => k + ':' + v).join(';').replace(/"/g, '&quot;');
