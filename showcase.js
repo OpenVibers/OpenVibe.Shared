@@ -720,7 +720,7 @@ function roomMotif(r) {
  * room shares: hero → live proof → rails (Right now, For you…) → feature scenes → explore → for developers → questions →
  * the rest of OpenVibe. Wrapped in .ov-room with the room's accent (rooms.js); what has nothing to show is left out.
  *   room: 'surf' (rooms.js id or host; an unknown one keeps the theme's accent)
- *   hero: { title (≤ 8 words), lede, search: { action, name, placeholder, hints: [typed in turn], label },
+ *   hero: { title (≤ 8 words), lede, search: { action, name, placeholder, hints: [in turn; the first is the placeholder], label },
  *           start: { href, label } (when there is no box), chips: [{ label, href }] (≤ 5), motif (trusted HTML) }
  *   proof: [{ value, label, live: true } | { value, label, asOf: 'Oct 28' }] — real numbers only; 0 or none is left out
  *   rails: [{ id, title, more, items: [kit.card(...)], size }] — kit.rail
@@ -734,9 +734,12 @@ function room({ room: key, hero: h = {}, proof, rails, scenes, explore, dev, faq
     kitLib = kitLib || require('./kit');
     const r = roomsLib.get(key);
     const chips = (h.chips || []).filter((c) => c && c.label && safeHref(c.href)).slice(0, 5);
+    // 12-23 (the owner: a search box is never blank without a word): the first hint is the box's placeholder in the HTML,
+    // so first paint, a page without script and motion Off all show an example; motion.js and ov-trending.js turn the rest.
+    const hints = h.search && has(h.search.hints) ? h.search.hints.map((x) => String(x == null ? '' : x).trim()).filter(Boolean).slice(0, 6) : [];
     const box = h.search && h.search.action ? `<form class="sc-room-box" role="search" method="get" action="${esc(safeHref(h.search.action) || '#')}">`
         + `<label class="sc-sr" for="sc-room-q">${esc(h.search.label || h.search.placeholder || 'Search')}</label>`
-        + `<input id="sc-room-q" type="search" name="${esc(h.search.name || 'q')}" placeholder="${esc(h.search.placeholder || '')}" autocomplete="off" enterkeyhint="search"${has(h.search.hints) ? ` data-ov-typed="${esc(h.search.hints.slice(0, 6).join('|'))}"` : ''}>`
+        + `<input id="sc-room-q" type="search" name="${esc(h.search.name || 'q')}" placeholder="${esc(hints[0] || h.search.placeholder || 'Search')}" autocomplete="off" enterkeyhint="search"${hints.length ? ` data-ov-typed="${esc(hints.join('|'))}"` : ''}>`
         + `<button type="submit" aria-label="${esc(h.search.button || 'Go')}">${kitLib.icon('forward')}</button></form>` : '';
     const start = !box && h.start && safeHref(h.start.href) ? `<div class="sc-actions"><a class="sc-btn sc-primary sc-room-start" href="${esc(safeHref(h.start.href))}">${esc(h.start.label || 'Start')}</a></div>` : '';
     const nums = (proof || []).filter((p) => p && p.label && p.value != null && p.value !== '' && p.value !== 0);
