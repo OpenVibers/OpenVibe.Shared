@@ -380,6 +380,12 @@ function searchTwinFor(url, result = null) {
     return twin.href;
 }
 
+/** A hit whose page (or its nested document) passes `train` and anything but true: its person said no to AI training. */
+function searchResultNoTrain(result) {
+    if (!result || typeof result !== 'object') return false;
+    return [result, result.document, result.doc].some((r) => r && typeof r === 'object' && !mayTrain(r));
+}
+
 /** Explain rows by scope: searched (ok, even with no hits), skipped (with Search's reason), failed, and asked-for scopes never reported. */
 function searchExplainNotes(answer, requested = []) {
     const explain = answer && answer.route && Array.isArray(answer.route.explain) ? answer.route.explain : [];
@@ -483,6 +489,7 @@ function searchMarkdown(q, results, answer = null, context = {}) {
             .replace(/</g, '&lt;').replace(/>/g, '&gt;');
         body.push(`## ${target}${score}`, '');
         if (title) body.push(`**${title.replace(/[*_`\[\]]/g, '\\$&')}**`, '');
+        if (searchResultNoTrain(r)) body.push(`> Content-Signal: ${NO_TRAIN_SIGNAL}`, '');
         if (passage) body.push(passage, '');
         body.push('---', '');
     }
@@ -953,7 +960,14 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
     if (!answer || !Array.isArray(answer.results)) return markdown(503, '# Search is unavailable\n\nThe site index answered unexpectedly.\n', { retryAfter: 30 });
     let results = answer.results.filter((r) => r && typeof r === 'object' && typeof r.url === 'string' && r.url);
     if (site) results = results.filter((r) => searchHostMatches(resultHost(r), site));
-    return markdown(200, searchMarkdown(q, results.slice(0, limit), answer, { scopes }));
+    const shown = results.slice(0, limit);
+    // One passage whose person said no to AI training makes the whole answer say no, in its header too. noTraining adds
+    // noai, noimageai beside an X-Robots-Tag the site set before (a noindex stays), as the twins do.
+    if (shown.some(searchResultNoTrain)) {
+        res.setHeader('Content-Signal', NO_TRAIN_SIGNAL);
+        noTraining(res);
+    }
+    return markdown(200, searchMarkdown(q, shown, answer, { scopes }));
 }
 
 /**

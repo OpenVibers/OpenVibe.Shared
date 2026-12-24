@@ -114,6 +114,12 @@ the layer with `train`:
 - A copy made from the site's own page reads that page's `X-Robots-Tag` and robots meta: `noai` or `noimageai` there
   makes the copy say `ai-train=no`. The same goes for a page `render()` returns without `train` when the route set
   `noTraining(res)` before it, or when its robots meta says so (the meta is read as HTML: `content="index,&#32;noai"` counts).
+- `seo.llmsFull` leaves out a page (`pages: [{ …, train: false }]`) or a whole section that says no: that file is the
+  one AI trainers take whole. The page stays public, and `llms.txt` still links it.
+- The `/.well-known/search` facade keeps such a hit (it stays searchable) and puts
+  `> Content-Signal: search=yes, ai-input=yes, ai-train=no` under it. A hit says no with `train` on the hit or on its
+  `document`/`doc`. One such hit makes the whole answer send `Content-Signal: …, ai-train=no` and
+  `X-Robots-Tag: noai, noimageai`.
 
 A page that does not pass `train` keeps the default, yes (as robots.txt says). A page that passes it and anything but
 `true` (`false`, or `null`/`undefined` from a lookup that failed) says no. Nothing reads the switch here: the site
