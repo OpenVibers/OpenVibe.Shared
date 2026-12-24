@@ -54,7 +54,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': '4bfa0ab1a65d' };
+    const CSS_REV = { 'ov-home.css': '105bea36d498' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
