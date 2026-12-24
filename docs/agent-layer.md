@@ -112,7 +112,8 @@ the layer with `train`:
 - `shell.page({ train: false })`, `seo.headTags({ train: false })` and `seo-types` `describe({ train: false })` put
   `noai, noimageai` in the robots meta. `agentLayer.noTraining(res)` adds the header on a site's own route.
 - A copy made from the site's own page reads that page's `X-Robots-Tag` and robots meta: `noai` or `noimageai` there
-  makes the copy say `ai-train=no`.
+  makes the copy say `ai-train=no`. The same goes for a page `render()` returns without `train` when the route set
+  `noTraining(res)` before it, or when its robots meta says so (the meta is read as HTML: `content="index,&#32;noai"` counts).
 
 A page that does not pass `train` keeps the default, yes (as robots.txt says). A page that passes it and anything but
 `true` (`false`, or `null`/`undefined` from a lookup that failed) says no. Nothing reads the switch here: the site

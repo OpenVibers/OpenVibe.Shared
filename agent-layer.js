@@ -20,6 +20,15 @@ function noTraining(res) {
     const unscoped = (v) => !/^\s*[a-z0-9_-]+\s*:/i.test(v) && noAi(v) === v.split(',').map((d) => d.trim()).filter(Boolean).join(', ');
     if (!had.some(unscoped)) res.setHeader('X-Robots-Tag', had.length ? [...had, noAi('')] : noAi(''));
 }
+/** An attribute's text as a browser reads it: content="index,&#32;noai" is "index, noai". */
+function attrText(raw) {
+    raw = String(raw ?? '');
+    if (!raw.includes('&')) return raw;
+    const doc = parseHTML(`<html><head><meta content="${raw.replace(/"/g, '&quot;')}"></head></html>`).document;
+    return doc.querySelector('meta').getAttribute('content') ?? raw;
+}
+/** Which of noai, noimageai a robots value (decoded) does not have yet. */
+const missingAi = (value) => noAi('').split(', ').filter((d) => !String(value).split(',').some((v) => v.trim().toLowerCase() === d));
 // An attribute name starts after a space, a quote or a slash, so data-name="robots" or data-content="…" is not read as one.
 const ROBOTS_META = /<meta\b(?=[^>]*(?<=[\s"'/])name\s*=\s*["']?robots(?=["'\s/>]))[^>]*>/gi;
 const CONTENT_ATTR = /(?<=[\s"'/])content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
@@ -34,7 +43,9 @@ function noTrainingMeta(html) {
         if (!m) return tag;
         found = true;
         // The value is HTML as the page wrote it (&amp; stays &amp;), kept in its own quotes; an unquoted one is put in double quotes.
-        return tag.replace(CONTENT_ATTR, () => (m[2] != null ? `content='${noAi(m[2])}'` : `content="${noAi(m[1] ?? m[3])}"`));
+        // Only what the decoded value lacks is added: content="index,&#32;noai" already says noai.
+        const add = (raw) => { const miss = missingAi(attrText(raw)); return miss.length ? [String(raw).trim(), ...miss].filter(Boolean).join(', ') : raw; };
+        return tag.replace(CONTENT_ATTR, () => (m[2] != null ? `content='${add(m[2])}'` : `content="${add(m[1] ?? m[3])}"`));
     });
     if (found) return out;
     const meta = `<meta name="robots" content="${noAi('')}">`;
@@ -49,7 +60,7 @@ function noTrainingMeta(html) {
 function saysNoAi(html, header) {
     const no = (v) => /(?:^|[\s,:])no(?:image)?ai(?=$|[\s,])/i.test(String(v || ''));
     if ([].concat(header ?? []).some(no)) return true;
-    return (String(html || '').match(ROBOTS_META) || []).some((tag) => { const m = tag.match(CONTENT_ATTR); return m && no(m[1] ?? m[2] ?? m[3]); });
+    return (String(html || '').match(ROBOTS_META) || []).some((tag) => { const m = tag.match(CONTENT_ATTR); return m && no(attrText(m[1] ?? m[2] ?? m[3])); });
 }
 const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
 // The body both token counts measure: frontmatter plus the blank separator line after it excluded.
@@ -1119,7 +1130,8 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             if (!read) return next();
             let page = docs || (render ? await render(path, { query: url.searchParams }) : null);
             // HTML that says noai already (shell.page({ train: false })) makes the twin and the header say no too.
-            if (page && mayTrain(page) && saysNoAi(page.html)) page = { ...page, train: false };
+            // So does a route that called noTraining(res) before it rendered: the header it set is the person's word too.
+            if (page && mayTrain(page) && saysNoAi(page.html, res.getHeader('X-Robots-Tag'))) page = { ...page, train: false };
             if (!docs && !render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {

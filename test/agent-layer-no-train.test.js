@@ -14,6 +14,8 @@ const descriptor = { id: 'example', name: 'Example', home: 'https://example.com/
 const page = (title, head = '') => `<!doctype html><html><head><title>${title}</title>${head}</head><body><main><h1>${title}</h1><p>Hello</p></main></body></html>`;
 const people = { ann: true, bob: false };
 const app = express();
+// A site that says no itself, before it renders: the header is set by a route ahead of the layer.
+app.use((req, res, next) => { if (/^\/guarded(\.md)?$/.test(req.path)) agent.noTraining(res); next(); });
 agent.mount(app, {
     descriptor,
     render: async (path) => {
@@ -21,6 +23,9 @@ agent.mount(app, {
         if (m && m[1] in people) return { html: page(m[1], '<meta name="robots" content="index, follow">'), train: people[m[1]] };
         if (path === '/@failed') return { html: page('failed'), train: undefined };   // the switch could not be read
         if (path === '/@slow') { await new Promise((r) => setTimeout(r, 40)); return { html: page('slow'), train: false }; }
+        if (path === '/guarded') return { html: page('guarded') };   // no `train`: the header already said no
+        if (path === '/encoded') return { html: page('encoded', '<meta name="robots" content="index,&#32;noai">') };
+        if (path === '/encoded-named') return { html: page('encoded named', '<meta name="robots" content="index&comma;&Tab;noai&comma; noimageai">') };
         if (path === '/plain') return { html: page('plain') };
         if (path === '/headless') return { html: '<!doctype html><html><title>headless</title><body><main><p>Hi</p></main></body></html>', train: false };
         if (path === '/framed') return { html: shell.page({ name: 'Example', title: 'Framed', canonical: 'https://example.com/framed', train: false, body: '<main><h1>Framed</h1></main>' }) };
@@ -30,6 +35,7 @@ agent.mount(app, {
 const pub = (res) => res.set('Cache-Control', 'public, max-age=60').type('html');
 app.get('/own/header', (_req, res) => { agent.noTraining(res); pub(res).send(page('By header')); });
 app.get('/own/meta', (_req, res) => pub(res).send(page('By meta', `<meta name="robots" content="${seo.noAi('index, follow')}">`)));
+app.get('/own/encoded', (_req, res) => pub(res).send(page('Encoded', '<meta name="robots" content="index,&#32;noai">')));
 app.get('/own/open', (_req, res) => pub(res).send(page('Open')));
 
 (async () => {
@@ -79,6 +85,28 @@ app.get('/own/open', (_req, res) => pub(res).send(page('Open')));
             assert.equal(res.status, 200, path);
             assert.equal(res.headers.get('content-signal'), signal, path); assert.equal(frontmatter(text), signal, path);
         }
+
+        // The robots meta is HTML: content="index,&#32;noai" says noai, however it is spelled.
+        for (const path of ['/encoded', '/encoded-named', '/own/encoded']) {
+            ({ res, text } = await twin(`${path}.md`));
+            assert.equal(res.headers.get('content-signal'), NO, path); assert.equal(frontmatter(text), NO, path);
+        }
+        res = await get('/encoded', { accept: 'text/html' }); text = await res.text();
+        assert.equal(res.headers.get('x-robots-tag'), 'noai, noimageai');
+        assert.match(text, /<meta name="robots" content="index,&#32;noai, noimageai">/, 'only what is missing is added');
+        res = await get('/encoded-named', { accept: 'text/html' }); text = await res.text();
+        assert.match(text, /<meta name="robots" content="index&comma;&Tab;noai&comma; noimageai">/, 'a page that said both keeps its meta as it is');
+        assert.equal(agent.saysNoAi('<meta name="robots" content="index,&#32;noai">'), true);
+        assert.equal(agent.saysNoAi('<meta name="robots" content="index,&#32;follow">'), false);
+        assert.equal(agent.noTrainingMeta('<head><meta name="robots" content="index,&#x20;noai,&#32;noimageai"></head>'), '<head><meta name="robots" content="index,&#x20;noai,&#32;noimageai"></head>');
+
+        // A route that called noTraining(res) before an explicit render: the twin says no too, not a second answer.
+        ({ res, text } = await twin('/guarded.md'));
+        assert.equal(res.headers.get('x-robots-tag'), 'noai, noimageai');
+        assert.equal(res.headers.get('content-signal'), NO); assert.equal(frontmatter(text), NO);
+        res = await get('/guarded', { accept: 'text/html' }); text = await res.text();
+        assert.equal(res.headers.get('x-robots-tag'), 'noai, noimageai');
+        assert.match(text, /<meta name="robots" content="noai, noimageai">/);
 
         // Turned off between two visits: the copy kept from the first visit is not confirmed with a 304.
         people.ann = true;
