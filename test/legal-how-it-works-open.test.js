@@ -63,10 +63,14 @@ for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'st
     const privSecs = legal.build('privacy', site).sections;
     const priv = privSecs.map(([h]) => h);
     const said = (h) => words(privSecs.find(([x]) => x === h)[1]);
-    // Its anchor as the page numbers it: a section with its own id ("The chat log", #chat-log) takes no number.
-    let n = 0;
-    const ids = privSecs.map(([, , id]) => id || `s${++n}`);
-    const own = (h) => [h, `/privacy#${ids[priv.indexOf(h)]}`];
+    // A section that names its own anchor (the streaming policy's "The chat log", #chat-log) takes no number: the rest
+    // are s1, s2 … among themselves, so the anchor is the count of unnamed sections up to it, not its place in the list.
+    const own = (h) => {
+        const i = priv.indexOf(h);
+        assert.ok(i >= 0 && !privSecs[i][2], `${site.host}: ${h} is a numbered section`);
+        return [h, `/privacy#s${privSecs.slice(0, i + 1).filter(([, , id]) => !id).length}`];
+    };
+    if (site.profile === 'streaming') assert.ok(privSecs.findIndex(([, , id]) => id === 'chat-log') < priv.indexOf('Who we share with'), 'a named section comes before the cited one');
     const aiSaid = /\bAI\b/.test(said('What we collect'));
     const whoSaid = /payment processors/i.test(said('Who we share with')) && /AI providers/i.test(said('Who we share with'));
     assert.deepStrictEqual(ai.links, aiSaid ? [own('What we collect')] : [LIVE_PRIVACY], `${site.host}: the AI row cites a policy that says it`);

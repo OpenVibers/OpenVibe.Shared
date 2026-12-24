@@ -134,7 +134,7 @@ function terms(site) {
     S.push(['Reporting and moderation', P(`Report content with the report controls where they exist, or write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. Copyright complaints follow the <a href="/dmca">DMCA process</a>. We may remove content, limit features, or suspend accounts that break these terms or put other people or the service at risk, and we may act without notice when the harm is urgent. If you think we got it wrong, reply to the notice or write to the same address and a person will look again.`,
         'A ban a streamer gives in their own channel or chat is the streamer’s: they decide it, not OpenVibe.')]);
     S.push(['Found a problem? Tell us first', P('OpenVibe is built in public and it isn’t finished. If something’s wrong, unsafe or untrue, tell us and we’ll fix it. You don’t need to be nice about it.')
-        + UL(['A ticket on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. This is the best way.',
+        + UL(['A ticket on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>, no account needed. This is the best way.',
             'An unlisted paste on <a href="https://openvibe.community/">OpenVibe.Community</a>, as a guest if you like. Good for logs, screenshots and long reports.',
             'A message in <a href="https://openvibe.chat/">OpenVibe.Chat</a>, to us or in the room.',
             'Your own agent can write it up and send it.'])
@@ -628,10 +628,12 @@ function howItWorks(site = {}) {
     S.push([FOUND_TITLE, foundSomething(), 'found']);
     S.push(['Money', P(
         'Watching, chatting and most tools are free. Some things cost real money to run, like AI models and rented graphics cards. Some paid features use credits (Vibes).')]);
+    // 12-23: a ticket needs no account (OpenVibe.Help#536, "Send it without an account" on /tickets/new, a private link
+    // to read the answer), so neither this list nor the terms' "Tell us first" says it needs a sign-in.
     // 12-18 (the owner: "reorder … ticket first … the email … DM Alex directly … a link that opens DMs with me … any
     // OpenVibe chat … that's like a last idea"): the ways to reach us, best first.
     S.push(['Questions', P('Something unclear, or something wrong? The quickest ways to us, best first:') + `<ol class="ov-how-ask">${[
-        ['ticket', `<b>Open a ticket</b> on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. After signing in, you can open and follow a private conversation with support.`],
+        ['ticket', `<b>Open a ticket</b> on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. No account needed: send it without one and keep the private link to read the answer. Signed in, you follow it in your account.`],
         ['mail', `<b>Email us</b> at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`],
         ['chat', `<b>Message Alex directly</b> on <a href="https://openvibe.chat/messages/new?to=alex">OpenVibe.Chat</a> (a guest signs in first).`],
         ['members', '<b>Ask in any OpenVibe chat</b>: someone usually knows.'],

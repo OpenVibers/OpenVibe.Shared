@@ -199,6 +199,7 @@ function describe(input = {}) {
     const head = seo.headTags({
         title: p.title, description: p.answer, canonical: url, image: p.image, imageAlt: p.imageAlt, type: type.og, siteName,
         titleSuffix: p.titleSuffix === undefined ? ` · ${siteName}` : p.titleSuffix, robots: p.robots, author: p.author && p.author.name, jsonLd,
+        ...(Object.prototype.hasOwnProperty.call(p, 'train') ? { train: p.train } : {}),
     });
     const links = url ? linkHeaderTags(url) : null;
     const lastmod = iso(p.updated) || iso(p.published) || iso(p.media.uploaded) || iso(p.media.started);
