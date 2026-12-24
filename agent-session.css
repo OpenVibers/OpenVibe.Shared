@@ -159,6 +159,11 @@ details[open] > summary .ovas-chev { transform: rotate(90deg); }
 .ovas-att-chip .ovas-att-cap { padding: 0; }
 .ovas-att:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .ovas-att-img:hover, .ovas-att-chip:hover { background: var(--bg-hover, rgba(255,255,255,.06)); }
+/* An image its host has not handed over yet: a calm spot of the same size, no fetch, no tap (it is not a button). */
+.ovas-att-img.is-busy { cursor: default; }
+.ovas-att-img.is-busy:hover { background: var(--ovas-t); }
+.ovas-att-wait { display: grid; place-items: center; width: 136px; height: 92px; background: var(--ovas-t); color: var(--ovas-mut); }
+.ovas-att-wait .ovas-ic { width: 22px; height: 22px; animation: ovasBreathe 1.8s ease-in-out infinite; }
 /* The preview sheet: one attachment, opened by a tap. */
 .ovas-sheet { box-sizing: border-box; position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--bg-primary, #0b1020) 80%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .ovas-sheet[hidden] { display: none; }
@@ -281,3 +286,18 @@ html[data-ov-motion="off"] :is(.ovas-now, .ovas-working i)::before, html[data-ov
 .ovas-say .ovt-c-tools { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ovas-say .ovt-c-note { margin: 0; font-size: 12px; color: var(--ovas-mut, var(--text-secondary, #9fb0cf)); }
 .ovas-say .ovt-c-note:empty { display: none; }
+
+/* ── Plan 126: a sub-agent's own steps, nested under the step that delegated the work ─────────────────────── */
+.ovas-substeps { list-style: none; display: grid; gap: 4px; margin: 6px 0 2px 26px; padding: 0 0 0 12px; border-left: 2px solid var(--ovas-b, rgba(255,255,255,.1)); }
+.ovas-substep { min-width: 0; }
+.ovas-substep-d > summary { display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 2px 4px; border-radius: 8px; cursor: pointer; list-style: none; font-size: 13px; color: var(--text-secondary, #a8b3c4); }
+.ovas-substep-d > summary::-webkit-details-marker { display: none; }
+.ovas-substep-mark { flex: none; width: 16px; text-align: center; font-weight: 800; }
+.ovas-substep[data-s="ok"] .ovas-substep-mark { color: var(--ovas-ok, #22c55e); }
+.ovas-substep[data-s="fail"] .ovas-substep-mark { color: var(--ovas-bad, #ef4444); }
+.ovas-substep[data-s="none"] .ovas-substep-mark { color: var(--ovas-mut, var(--text-secondary, #9fb0cf)); }
+.ovas-substep-d[open] > summary { color: var(--text-primary, #e6edf7); }
+.ovas-substep-t { min-width: 0; overflow-wrap: anywhere; }
+.ovas-substep-body { margin: 2px 4px 6px 23px; font-size: 12.5px; line-height: 1.45; color: var(--ovas-mut, var(--text-secondary, #9fb0cf)); overflow-wrap: anywhere; }
+.ovas-substep-body b { color: var(--text-primary, #e6edf7); font-weight: 700; }
+.ovas-substep-more { font-size: 12px; color: var(--ovas-mut, var(--text-secondary, #9fb0cf)); padding: 2px 4px; }
