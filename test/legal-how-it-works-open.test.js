@@ -63,7 +63,10 @@ for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'st
     const privSecs = legal.build('privacy', site).sections;
     const priv = privSecs.map(([h]) => h);
     const said = (h) => words(privSecs.find(([x]) => x === h)[1]);
-    const own = (h) => [h, `/privacy#s${priv.indexOf(h) + 1}`];
+    // Its anchor as the page numbers it: a section with its own id ("The chat log", #chat-log) takes no number.
+    let n = 0;
+    const ids = privSecs.map(([, , id]) => id || `s${++n}`);
+    const own = (h) => [h, `/privacy#${ids[priv.indexOf(h)]}`];
     const aiSaid = /\bAI\b/.test(said('What we collect'));
     const whoSaid = /payment processors/i.test(said('Who we share with')) && /AI providers/i.test(said('Who we share with'));
     assert.deepStrictEqual(ai.links, aiSaid ? [own('What we collect')] : [LIVE_PRIVACY], `${site.host}: the AI row cites a policy that says it`);
