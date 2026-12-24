@@ -114,6 +114,14 @@ const server = http.createServer((req, res) => {
         pages.push(full);
         await eventually(async () => assert.strictEqual(await full.evaluate(chosen), 'First', 'motion on: it plays by itself'));
         assert.strictEqual(await full.evaluate('document.querySelector(".ov-ghost-show").hidden'), true, 'motion on: no line, no button');
+        // A hidden tab: a Show me scene playing by itself waits too, and plays on once the tab is shown.
+        await full.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); 1");
+        assert.strictEqual(await full.evaluate('!!document.querySelector(".ov-ghost.is-on")'), false, 'a hidden tab: the cursor is not shown');
+        const hiddenAt = await full.evaluate(chosen);
+        assert.deepStrictEqual(await record(full, 3000), [], 'a hidden tab: nothing chosen changes');
+        assert.strictEqual(await full.evaluate(chosen), hiddenAt, 'a hidden tab: the same step still chosen');
+        await full.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); 1");
+        await eventually(async () => assert.notStrictEqual(await full.evaluate(chosen), hiddenAt, 'the tab shown again: it plays on'));
         const offNow = await full.evaluate(`(async () => { document.documentElement.setAttribute('data-ov-motion', 'off'); await new Promise((r) => setTimeout(r, 0)); return ${chosen} === "" && !document.querySelector(".ov-ghost.is-on"); })()`);
         assert.strictEqual(offNow, true, 'Off chosen while it plays: still at once');
         assert.deepStrictEqual(await record(full, 3000), [], 'and it stays still');
@@ -147,6 +155,24 @@ const server = http.createServer((req, res) => {
         assert.strictEqual(trip.lineAway, 'Motion is off, so this demo is still.', 'away at the end: the round is over');
         assert.strictEqual(trip.line, 'Motion is off, so this demo is still.');
         assert.strictEqual(trip.disabled, 'false', 'Show me works again');
+        // The tab hidden just after the last step and shown again: the same, one round, never a second.
+        const tab = await away.evaluate(`new Promise((done) => {
+            const seen = []; let hid = false, lineHidden = '';
+            const mo = new MutationObserver(() => {
+                const now = ${chosen}; if (now !== seen[seen.length - 1]) seen.push(now);
+                if (now === 'Third' && !hid) {
+                    hid = true;
+                    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'));
+                    setTimeout(() => { lineHidden = ${line}; delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }, 400);
+                }
+            });
+            mo.observe(document.querySelector('[data-ov-ghost]'), { subtree: true, attributes: true, attributeFilter: ['data-ov-ghost-on'] });
+            document.querySelector('.ov-ghost-play').click();
+            setTimeout(() => { mo.disconnect(); done({ seen: seen.filter(Boolean), lineHidden, disabled: document.querySelector('.ov-ghost-play').getAttribute('aria-disabled') }); }, 10000);
+        })`, 15000);
+        assert.deepStrictEqual(tab.seen, ['First', 'Second', 'Third'], 'a hidden tab at the end and back: one round, not a second');
+        assert.strictEqual(tab.lineHidden, 'Motion is off, so this demo is still.', 'a hidden tab at the end: the round is over');
+        assert.strictEqual(tab.disabled, 'false', 'Show me works again after a hidden tab');
 
         // The page swaps the scene for a new one and enhances again (in view, then out of view): one line, one Show me.
         const swap = (p) => p.evaluate(`(async () => {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.514.0 — 2026-12-24
+
+- Menu: a tap while the phone menu opens reaches the tab under it (#1094)
+- Link picker: show places the site offers, such as a shared node with its free minutes left (#1107)
+- Ghost cursor: "Show me" plays a still demo on request, and says why it is still (#1129)
+- Frame names: one record of the Frame's names and its old aliases, held by a test (#1083)
+- Run every script CI fetches from Shared through stdin, not only two (plan 360) (#1089)
+- Ask your agent: an unsent question keeps the agent and page it named (plan 122) (#1095)
+- Menu search: this site's own suggestions and results first (#1084)
+
 ## 4.513.0 — 2026-12-24
 
 - Menu: Saved in the menu's own You list (#1037)

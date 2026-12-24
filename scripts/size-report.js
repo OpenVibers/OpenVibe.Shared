@@ -5,6 +5,7 @@
  *
  *   node scripts/size-report.js           # table
  *   node scripts/size-report.js --json    # { "navbar.js": { raw, brotli }, … }
+ *   node scripts/size-report.js --budgets # the release preflight: every budget in scripts/size-budgets.js, exit 1 when one fails
  */
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +24,11 @@ function sizes() {
     return out;
 }
 
-if (require.main === module) {
+if (require.main === module && process.argv.includes('--budgets')) {
+    const { code, lines } = require('./size-budgets').report({ brotli });
+    console.log(lines.join('\n'));
+    process.exitCode = code;
+} else if (require.main === module) {
     const s = sizes();
     if (process.argv.includes('--json')) {
         console.log(JSON.stringify(s, null, 2));

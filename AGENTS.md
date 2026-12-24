@@ -47,6 +47,7 @@ npm test                         # every test/*.test.js, Node 22.22.1 in CI
 npm test -- navbar icons         # only files whose name contains a word
 npm test -- --strict             # a skipped file fails the run
 npm run size                     # raw + brotli (q11) size of every browser file
+npm run size -- --budgets        # release preflight: every brotli budget, "raise by N" when one is over
 node scripts/build-theme-loader.js
 node scripts/build-styles.js
 node scripts/build-navbar-icons.js   # the bar's icons and the ring solids, from glyphs.js
@@ -98,9 +99,11 @@ skipped (and shown as ○, never passed) when Chrome is absent. `test/run.js` us
 - **Releases are immutable.** Bump `package.json` + `CHANGELOG.md` (`Release vX.Y.Z`), commit, tag
   `vX.Y.Z`, push main and the tag. Never move or delete a tag: consumer lockfiles pin its
   integrity. Upgrade Network first, then the sites.
-- **Size budgets are tests:** `navbar.js` 29 KB brotli, `release-watch.js` 5 KB,
-  `release-update.js` 3.5 KB, `web-runtime.js` 6.5 KB. Adding a script to the eager path is a
-  budget change, not a free edit.
+- **Size budgets are tests:** the brotli budgets (`navbar.js`, `dock.js`, the bell's files,
+  `release-watch.js`, `release-update.js`, `web-runtime.js`, `ov-app-row.js` and `.css`) are one table, `scripts/size-budgets.js`, that the
+  size tests read. Run `npm run size -- --budgets` before a release: it checks them all in about a second and
+  says "raise by N" for each one a change outgrew. Adding a script to the eager path is a budget change, not a
+  free edit.
 - **The previous major stays servable** at `/shared/v<major>/<file>`; an unversioned path never
   jumps a major silently (compatibility policy in the README).
 - **CSP:** consumers build headers with `csp.js`; a browser file must not need `eval`, inline script

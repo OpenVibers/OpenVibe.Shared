@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.513.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.514.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -1207,14 +1207,16 @@ npm ci
 npm test                         # every test/*.test.js (fnm exec --using=22.22.1 npm test)
 npm test -- navbar               # only matching files
 npm run size                     # raw + brotli (q11) size of every browser file
+npm run size -- --budgets        # every brotli budget at once, "raise by N" when one is over
 node scripts/build-navbar-icons.js   # the bar's icons and the ring solids, from glyphs.js
 node scripts/build-theme-loader.js
 ```
 
 Tests are plain Node with stubbed browser globals. Some tests guard the release:
 
-- **navbar.js size budget**: 29 KB brotli (`test/nav-icons.test.js`). release-watch.js and
-  release-update.js: 5 KB and 3.5 KB (`test/release-update.test.js`).
+- **Size budgets**: the brotli budgets of navbar.js, dock.js, the bell's files, release-watch.js,
+  release-update.js, web-runtime.js and ov-app-row.js/.css are one table, `scripts/size-budgets.js`, read by their tests
+  and checked together by `npm run size -- --budgets` before a release.
 - **Releases (ADR-016)**: the manifest validates against the installed openvibe-contracts (and
   the 1.1.0 schema), in-place updates are transactional and never replace a region in use, the
   reload rules hold, and the mixed-version matrix runs against real servers
