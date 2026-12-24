@@ -141,13 +141,23 @@ assert.strictEqual(T.clickBeaconUrl(''), null);
     again();
 }
 
-// Registry-shaped IDs from the site, tool and concept families are accepted and one path segment; opt-outs silence both transports;
+// Registry-shaped IDs from every family the registry serves are accepted and one path segment; opt-outs silence both transports;
 // a declined Beacon falls back to a keepalive fetch.
 assert.strictEqual(T.clickBeaconUrl('site:live'), 'https://openvibe.network/api/v1/terms/site%3Alive/click');
 assert.strictEqual(T.clickBeaconUrl('tool:connect'), 'https://openvibe.network/api/v1/terms/tool%3Aconnect/click');
 assert.strictEqual(T.clickBeaconUrl('concept:tailscale-funnel'), 'https://openvibe.network/api/v1/terms/concept%3Atailscale-funnel/click');
 assert.strictEqual(T.clickBeaconUrl('site:'), null);
-assert.strictEqual(T.clickBeaconUrl('other:live'), null);
+assert.strictEqual(T.clickBeaconUrl('other:live'), null, 'a family the registry does not serve builds no URL');
+// Every id shape the Network registry serves counts: products (product:<tld>), harvested docs pages
+// (docs:<site>:<slug>-<hash>) and answered concepts whose slug runs to 80 characters. Before, these links were
+// followed and silently never counted.
+const longConcept = 'concept:' + 'a-very-long-concept-name-that-a-reader-asked-for-and-got-a-page'.padEnd(80, 'x');
+for (const id of ['product:actor', 'docs:live:docs-go-live-in-your-browser-0123456789', 'docs:openvibe.live:docs-whip-abcdef0123', longConcept]) {
+    assert.strictEqual(T.clickBeaconUrl(id), `https://openvibe.network/api/v1/terms/${encodeURIComponent(id)}/click`, `${id} counts`);
+}
+for (const id of ['docs::x', 'docs:live:', ':live', 'site:Live', 'a:b:c:d', 'x'.repeat(121), 'site:live/../admin', 'site:live?x=1']) {
+    assert.strictEqual(T.clickBeaconUrl(id), null, `${id} is not a registry id`);
+}
 // The registry also serves `product:<slug>` and `docs:<siteId>:<slug>-<10 hex>` ids (OpenVibe.Network
 // server/terms/seeds.js), up to its 120-character id limit; review of a924f83b: these sent no beacon at all.
 {
@@ -222,6 +232,41 @@ for (const nav of [{ globalPrivacyControl: true }, { doNotTrack: '1' }]) {
     assert.strictEqual(fetched[0].opts.method, 'POST');
     assert.strictEqual(fetched[0].opts.credentials, 'omit', 'the fetch fallback sends no cookies with a count');
     uninstall();
+}
+
+// Plan 330: the count says nothing about the person (no body, cookies or referrer), and a page turns it on from the
+// script tag only (data-ov-term-clicks), once per document however often the file loads.
+{
+    const fetched = [];
+    const listeners = {};
+    const fakeDoc = { addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener() {} };
+    const uninstall = T.installClickBeacon(fakeDoc, { navigator: {}, fetchFn: (url, opts) => { fetched.push({ url, opts }); return Promise.resolve(); } });
+    listeners.click({ target: { closest: () => ({ getAttribute: () => 'connect' }) } });
+    assert.deepStrictEqual(fetched, [{ url: 'https://openvibe.network/api/v1/terms/connect/click', opts: {
+        method: 'POST', keepalive: true, mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+    } }], 'with no Beacon passed in, one keepalive fetch with no body, no cookies and no referrer');
+    uninstall();
+}
+{
+    const pageDoc = (attrs) => {
+        const doc = { listeners: 0, addEventListener() { doc.listeners++; }, removeEventListener() { doc.listeners--; } };
+        doc.currentScript = attrs && {
+            hasAttribute: (n) => Object.prototype.hasOwnProperty.call(attrs, n),
+            getAttribute: (n) => (Object.prototype.hasOwnProperty.call(attrs, n) ? attrs[n] : null),
+        };
+        return doc;
+    };
+    const off = pageDoc({ src: '/shared/ov-terms.js' });
+    assert.strictEqual(T.autoClicks(off), false, 'no attribute: nothing counts');
+    assert.strictEqual(off.listeners, 0);
+    assert.strictEqual(T.autoClicks(pageDoc(null)), false, 'no current script (a module or a later call): nothing counts');
+    const on = pageDoc({ src: '/shared/ov-terms.js', 'data-ov-term-clicks': '' });
+    assert.strictEqual(T.autoClicks(on), true, 'the attribute turns counting on');
+    assert.strictEqual(T.autoClicks(on), false, 'a second copy of the file adds no second listener');
+    assert.strictEqual(on.listeners, 1);
+    const plain = pageDoc({ 'data-ov-term-clicks': 'http://counts.example/terms' });
+    assert.strictEqual(T.autoClicks(plain), false, 'a base that is not https counts nothing');
+    assert.strictEqual(plain.listeners, 0);
 }
 
 console.log(`ov-terms: links our terms once per section, by the rules; quotes and code untouched; 5k terms over a long post in ${ms.toFixed(1)} ms`);
