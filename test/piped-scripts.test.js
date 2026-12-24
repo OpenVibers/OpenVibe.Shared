@@ -72,8 +72,11 @@ const fixture = (files) => {
     return dir;
 };
 const git = (dir, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=' + os.devNull, ...args], { cwd: dir, stdio: 'pipe' });
-const run = (file, args, cwd = tempDir('cwd')) => {
-    const r = spawnSync(process.execPath, ['-', ...args], { input: scriptSrc(file), cwd, encoding: 'utf8', timeout: 60000 });
+// The host's GitHub Actions variables are not passed on: a script's output must not depend on where the test runs
+// (browser-compat.js prints annotations under GITHUB_ACTIONS). A run that wants them names them in `env`.
+const hostEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GITHUB_/i.test(k)));
+const run = (file, args, cwd = tempDir('cwd'), env = {}) => {
+    const r = spawnSync(process.execPath, ['-', ...args], { input: scriptSrc(file), cwd, env: { ...hostEnv, ...env }, encoding: 'utf8', timeout: 60000 });
     return { code: r.status, out: String(r.stdout || '') + String(r.stderr || ''), stdout: String(r.stdout || '') };
 };
 const loaded = (file, r) => assert.doesNotMatch(r.out, /Cannot find module '\.|SyntaxError|ReferenceError/, `${file} loads piped (${r.out.slice(0, 300)})`);
@@ -126,6 +129,11 @@ const RUNS = {
         assert.strictEqual(r.code, 1, `browser-compat.js --check fails on the bare call piped (${r.out.slice(0, 300)})`);
         assert.match(r.out, /public[\\/]app\.js:1: navigator\.vibrate/);
         assert.doesNotMatch(r.out, /app\.js:2/, 'the guarded call is not listed');
+        // In GitHub Actions the same verdict is an annotation on the line.
+        const gh = run('browser-compat.js', [repo, '--check'], tempDir('cwd'), { GITHUB_ACTIONS: 'true' });
+        assert.strictEqual(gh.code, 1, `browser-compat.js --check fails on the bare call piped in Actions (${gh.out.slice(0, 300)})`);
+        assert.match(gh.out, /^::warning file=public[\\/]app\.js,line=1,title=browser compat::navigator\.vibrate /m);
+        assert.doesNotMatch(gh.out, /line=2/, 'the guarded call is not annotated');
         return true;
     },
     // Saved alone to $RUNNER_TEMP in CI; its own usage line pipes it. Silence here would read as "not pin-only".
