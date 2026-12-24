@@ -48,7 +48,11 @@ const LOCATION = 'Arlington, Washington, United States';
 // Refunds and Contact were written on this day; the older documents keep their own dates.
 // 12-23 (the owner approved the words): terms, privacy and DMCA are one text for every site again, so one date for all three.
 const WORDS_1223 = ['2026-12-23', 'December 23, 2026'];
-const KIND_UPDATED = { terms: WORDS_1223, privacy: WORDS_1223, dmca: WORDS_1223, refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-17', 'December 17, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
+// 12-24: the privacy table's Server logs row got its number after the 12-23 words were released (v4.504.0), so privacy
+// carries its own date: a reader, or two sites on two releases, can tell the texts apart.
+const PRIVACY_1224 = ['2026-12-24', 'December 24, 2026'];
+const TERMS_1224 = ['2026-12-24', 'December 24, 2026'];   // what's generally fine, the AI training switch
+const KIND_UPDATED = { terms: TERMS_1224, privacy: PRIVACY_1224, dmca: WORDS_1223, refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-17', 'December 17, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
 
 // Network's account hub (public/my.html): #accounts has Download your data and Delete your account, #data the AI & Data
 // switches (Keep what I ask AI; Your data choices, where AI training and the open dataset are off until turned on).
@@ -71,6 +75,7 @@ const UL = (items) => `<ul>${items.filter(Boolean).map(i => `<li>${i}</li>`).joi
 
 /** The terms' change history, newest first: one dated line per change of the words. */
 const TERMS_HISTORY = [
+    ['December 24, 2026', 'New: “What’s generally fine”, the list OpenVibe.Live always had, now on every site where people post or stream, and the account switch that keeps your public pages out of AI training.'],
     ['December 23, 2026', 'One text for every site. New: "Found a problem? Tell us first", what is public here (search, AI answers and AI training, and how to keep something out), no putting out other people’s private details, export any time and 30 days’ notice if we ever close, your own API keys, labelled AI characters, and a streamer’s ban being the streamer’s.'],
 ];
 
@@ -119,7 +124,8 @@ function terms(site) {
         `You promise that you have the rights to everything you post and that it does not break the law or anyone's rights.`)]);
     // 12-23: the owner's words. Public is open to search and AI by default (seo.js robotsTxt: Content-Signal ai-train=yes);
     // OpenVibe's own AI training on your content is a separate consent, off until turned on (Network /my, Your data choices).
-    S.push(['What is public here', P(`What is public here is open for search, AI answers and AI training, on by default: our robots.txt invites search engines and AI crawlers to read it. To keep something out, don’t make it public, or delete it; how to take your lines out of the public chat log is in the <a href="/privacy#chat-log">Privacy Policy</a>. OpenVibe’s own use of your content for AI training is off until you turn it on, in <a href="${MY_DATA}">Your data choices</a>.`)]);
+    S.push(['What is public here', P(`What is public here is open for search, AI answers and AI training, on by default: our robots.txt invites search engines and AI crawlers to read it. To keep something out, don’t make it public, or delete it; how to take your lines out of the public chat log is in the <a href="/privacy#chat-log">Privacy Policy</a>. OpenVibe’s own use of your content for AI training is off until you turn it on, in <a href="${MY_DATA}">Your data choices</a>.`,
+        `Public, but not for AI training? Turn off <a href="${MY_DATA}">“Use my public posts for AI training”</a> in your account. Your pages stay public and searchable, and they tell AI companies not to train on them. We can’t undo a copy somebody already made.`)]);
     S.push(['Rules for everyone', P(`OpenVibe leans toward open expression. These limits apply on every site:`) + UL([
         'Nothing illegal where you are or in the United States, where our servers are.',
         'No sexual content involving minors and no sexualisation of minors, ever. We report it to the authorities.',
@@ -129,6 +135,14 @@ function terms(site) {
         'No malware, phishing, spam, fraud, or impersonation of a person or organisation to deceive.',
         'No attempts to disrupt the service, get around bans, rate limits or access controls, or reach other people\'s accounts or data.',
         'No scraping that ignores robots.txt or our rate limits. Respectful crawlers, archives and AI agents are welcome; a machine-readable map is at /llms.txt where available.'])]);
+    // Word for word OpenVibe.Live's own list and note (its /tos until 12-24), so nothing is lost when Live serves this text.
+    if (has(site, 'streaming', 'ugc', 'account')) S.push(['What’s generally fine', UL([
+        'Adult content between consenting adults (keep it legal)',
+        'Profanity, crude humor, offensive jokes, and generally unfiltered internet culture',
+        'Political speech, satire, criticism, parody',
+        'Weird streams, niche content, unconventional creators',
+        'Being controversial, having opinions people disagree with, making things that mainstream platforms won’t host'])
+        + P('“Generally fine” doesn’t mean we won’t act if something crosses into illegal territory. It means we’re not going to ban you for saying something edgy or hosting content that corporate platforms won’t touch. We’re not Twitch. We don’t operate on arbitrary corporate rules.')]);
     if (has(site, 'streaming')) S.push(['Tips and Vibes', P(`Donations, tips and purchases of virtual currency are voluntary and final except where the law requires a refund. Payment processors handle the payment under their own terms. Virtual currencies have no cash value outside the payout rules shown on the site. Creators are responsible for their own taxes, and we may withhold payouts connected to fraud or chargebacks.`)]);
     S.push(['Automated and AI-written text', P(`Some descriptive text on OpenVibe, such as footer blurbs, summaries and suggestions, is written by automated systems and checked by rules rather than by a person. It can be wrong. Do not rely on it for decisions that matter.`, 'AI characters are labelled as AI wherever they chat, post or stream.')]);
     S.push(['Reporting and moderation', P(`Report content with the report controls where they exist, or write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. Copyright complaints follow the <a href="/dmca">DMCA process</a>. We may remove content, limit features, or suspend accounts that break these terms or put other people or the service at risk, and we may act without notice when the harm is urgent. If you think we got it wrong, reply to the notice or write to the same address and a person will look again.`,
@@ -218,13 +232,17 @@ function privacy(site) {
     S.push(['Who we share with', P(`Only the services needed to run the network: hosting (OVH, servers in the United States), network security and delivery (Cloudflare), object storage for media (Backblaze B2 or Cloudflare R2)${has(site, 'streaming') ? ', payment processors, AI providers used for transcription and summaries' : ''}${extra.map((x) => `, ${x}`).join('')}, and email delivery for account messages. They process data on our instructions. We disclose information when the law requires it, and we tell the person affected when we are allowed to. If OpenVibe is ever reorganised or handed to new maintainers, the data moves under the same promises.`)]);
     // One table (12-23). Page views: raw analytics events are pruned after 30 days, rollups stay (Network
     // server/analytics/network.js RETENTION, Shared analytics/pg.js's default). Account deletion: 30 days after asking
-    // (Network server/identity/account-data.js). Server logs: rotated by the server; no repository sets a number of days.
+    // (Network server/identity/account-data.js). Server logs (12-24, on ov-hil1, not set by any repository): nginx's
+    // /etc/logrotate.d/nginx rotates daily and keeps 14 archives (OpenVibe.Host docs/operator-alerts.md, checked live
+    // 12-19). The archives come after the current day's file, so a request logged just after a rotation is deleted by the
+    // 15th rotation after it: about 15 days, not 14. The systemd journal has no day limit, only a size cap of 1 GB
+    // (/etc/systemd/journald.conf.d/openvibe-size.conf).
     const keep = [
         ['Public chat', 'Forever.'],
         ['IP addresses', 'Forever: that is how a ban stays a ban. Never public.'],
         ['Your posts, streams and uploads', 'Until you delete them or your account, plus short-lived caches and backups.'],
         has(site, 'tools') ? ['Tool uploads and results', 'Normally one hour for visitors and 24 hours for signed-in users. Results you have referenced are kept until you remove the reference; results under a retention hold or whose media deletion is still failing are kept longer and retried by the pruner.'] : null,
-        ['Server logs', 'A short rolling window, then deleted.'],
+        ['Server logs', 'Web server logs: about 15 days (the current day’s file and 14 daily archives), then deleted. Our services’ own logs: up to 1 GB in all, and the oldest are deleted first.'],
         ['Page views', '30 days, then only daily totals.'],
         ['The anonymous page count', 'Totals per site and day; nothing personal in it.'],
         ['Your account', `Until you delete it on <a href="${MY_DELETE}">your account page</a>; it goes 30 days after you ask. Records the law makes us keep, such as payment records, are kept for the required period.`],
