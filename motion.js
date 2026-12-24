@@ -98,6 +98,10 @@
         return device && !(d && d.motion === 'reduced') ? WHY.device : WHY.calm;
     }
 
+    // Each Show me line and the scene it belongs to: a scene taken out of the page leaves no dead line behind.
+    const OWNER = typeof WeakMap === 'function' ? new WeakMap() : null;
+    const sweep = () => { if (OWNER) document.querySelectorAll('.ov-ghost-show').forEach((b) => { const s = OWNER.get(b); if (s && !s.isConnected) b.remove(); }); };
+
     function ghost(scene) {
         // A scene marked data-ov-ghost-show (opt-in) never plays by itself under Calm or Off: a line under it says why and
         // its "Show me" plays the demo once, on request. Without the mark nothing changes: Calm plays it, Off never does.
@@ -113,7 +117,7 @@
         cur.setAttribute('aria-hidden', 'true');
         cur.innerHTML = GHOST_SVG;
         scene.appendChild(cur);
-        let i = 0, timer = 0, visible = false, gone = false, asked = false, scoped = false;
+        let i = 0, timer = 0, visible = false, gone = false, asked = false, scoped = false, ending = false;
         const slow = () => (motion() === 'calm' ? 1.5 : 1);
         // It may move: a play the person asked for, or (not stopped by them) by itself where it is allowed to.
         const may = () => asked || (!gone && (!ask || motion() === 'full'));
@@ -131,7 +135,10 @@
             else if (!on && scoped) { scene.removeAttribute('data-fx-demo'); scoped = false; }
         };
         const rest = () => { clearTimeout(timer); cur.classList.remove('is-on'); mark(null); };
-        const done = () => { asked = false; scope(false); refresh(); };
+        const done = () => { asked = false; ending = false; scope(false); refresh(); };
+        // The one round asked for is over: rest (or, where it may, play on by itself). Also when the scene leaves view
+        // between the last step and this, so coming back never starts a second round nobody asked for.
+        const finish = () => { clearTimeout(timer); done(); if (!may()) rest(); else timer = setTimeout(step, 2600 * slow()); };
         const step = () => {
             if (!visible || !may()) return;
             const el = steps[i];
@@ -143,7 +150,7 @@
                 mark(el);
                 i = (i + 1) % steps.length;
                 // A play on request is one round: it rests after the last step, and the button is back.
-                if (i === 0 && asked) { timer = setTimeout(() => { done(); if (!may()) rest(); else timer = setTimeout(step, 2600 * slow()); }, 1300 * slow()); return; }
+                if (i === 0 && asked) { ending = true; timer = setTimeout(finish, 1300 * slow()); return; }
                 timer = setTimeout(step, (i === 0 ? 2600 : 1300) * slow());
             }, 650 * slow());
         };
@@ -177,6 +184,8 @@
             btn.className = 'ov-ghost-play';
             btn.textContent = 'Show me';
             bar.append(words, btn);
+            if (OWNER) OWNER.set(bar, scene);
+            sweep();
             scene.after(bar);
             btn.addEventListener('click', () => {
                 // Pressed again while it plays (a double click, an impatient tap): the one play goes on, none is added.
@@ -205,6 +214,10 @@
         if (typeof IntersectionObserver === 'function') {
             new IntersectionObserver((es) => es.forEach((e) => {
                 const was = visible; visible = e.isIntersecting;
+                // The scene taken out of the page takes its line with it (put back, the line comes back): a page that
+                // swaps the scene and runs enhance() again shows one Show me, not a dead one beside the new.
+                if (bar) { if (!scene.isConnected) bar.remove(); else if (!bar.isConnected) scene.after(bar); }
+                if (!visible && ending) finish();
                 if (visible && !was) { clearTimeout(timer); timer = setTimeout(step, 500); } else if (!visible) { clearTimeout(timer); cur.classList.remove('is-on'); }
             }), { threshold: 0.4 }).observe(scene);
         } else { visible = true; timer = setTimeout(step, 500); }

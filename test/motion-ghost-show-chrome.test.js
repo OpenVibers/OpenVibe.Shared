@@ -18,18 +18,19 @@ if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
     process.exit(0);
 }
 
-const page = ({ motion = '', show = true, calm = false } = {}) => `<!doctype html><html lang="en"${motion ? ` data-ov-motion="${motion}"` : ''}><head><meta charset="utf-8"><title>ghost</title><meta name="viewport" content="width=device-width,initial-scale=1">
+const page = ({ motion = '', show = true, calm = false, long = false } = {}) => `<!doctype html><html lang="en"${motion ? ` data-ov-motion="${motion}"` : ''}><head><meta charset="utf-8"><title>ghost</title><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0;padding:40px 16px;font:15px system-ui}.pick{max-width:340px;display:grid;gap:8px}.row{display:block;padding:12px;border:1px solid #888}</style>
 ${calm ? '<script>window.OpenVibeThemeLoader = { display: { get: () => ({ motion: "reduced" }) } };</script>' : ''}
 <script src="/motion.js" defer></script></head><body><div class="pick" data-ov-ghost${show ? ' data-ov-ghost-show' : ''}>
 <span class="row" data-ov-ghost-step="2">Second</span><span class="row" data-ov-ghost-step="1">First</span><span class="row" data-ov-ghost-step="3">Third</span>
-</div></body></html>`;
+</div>${long ? '<div style="height:4000px"></div>' : ''}</body></html>`;
 const PAGES = {
     '/off': page({ motion: 'off' }),
     '/device': page(),
     '/calm': page({ motion: 'reduced', calm: true }),
     '/full': page(),
     '/plain-off': page({ motion: 'off', show: false }),
+    '/off-long': page({ motion: 'off', long: true }),
 };
 const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
@@ -124,6 +125,43 @@ const server = http.createServer((req, res) => {
         pages.push(plain);
         await wait(1200);
         assert.strictEqual(await plain.evaluate('!document.querySelector(".ov-ghost-show") && !document.querySelector(".ov-ghost")'), true, 'without data-ov-ghost-show: nothing added under Off');
+
+        // Scrolled away just after the last step (before the round had ended) and back: still one round, never a second
+        // nobody asked for under Off; while away the line is already back, not "Showing it once." with Show me dead.
+        const away = await open('/off-long', false);
+        pages.push(away);
+        await eventually(async () => assert.strictEqual(await away.evaluate(line), 'Motion is off, so this demo is still.'));
+        const trip = await away.evaluate(`new Promise((done) => {
+            const seen = []; let gone = false, lineAway = '';
+            const mo = new MutationObserver(() => {
+                const now = ${chosen}; if (now !== seen[seen.length - 1]) seen.push(now);
+                if (now === 'Third' && !gone) { gone = true; scrollTo(0, 3000); setTimeout(() => { lineAway = ${line}; scrollTo(0, 0); }, 400); }
+            });
+            mo.observe(document.querySelector('[data-ov-ghost]'), { subtree: true, attributes: true, attributeFilter: ['data-ov-ghost-on'] });
+            document.querySelector('.ov-ghost-play').click();
+            setTimeout(() => { mo.disconnect(); done({ seen: seen.filter(Boolean), lineAway, line: ${line}, disabled: document.querySelector('.ov-ghost-play').getAttribute('aria-disabled') }); }, 10000);
+        })`, 15000);
+        assert.deepStrictEqual(trip.seen, ['First', 'Second', 'Third'], 'away at the end and back: one round, not a second');
+        assert.strictEqual(trip.lineAway, 'Motion is off, so this demo is still.', 'away at the end: the round is over');
+        assert.strictEqual(trip.line, 'Motion is off, so this demo is still.');
+        assert.strictEqual(trip.disabled, 'false', 'Show me works again');
+
+        // The page swaps the scene for a new one and enhances again (in view, then out of view): one line, one Show me.
+        const swap = (p) => p.evaluate(`(async () => {
+            const old = document.querySelector('[data-ov-ghost]');
+            const fresh = document.createElement('div'); fresh.className = 'pick'; fresh.setAttribute('data-ov-ghost', ''); fresh.setAttribute('data-ov-ghost-show', '');
+            fresh.innerHTML = '<span class="row" data-ov-ghost-step="1">First</span><span class="row" data-ov-ghost-step="2">Second</span>';
+            old.replaceWith(fresh); OpenVibeMotion.enhance(document);
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            return document.querySelectorAll('.ov-ghost-show').length;
+        })()`);
+        assert.strictEqual(await swap(away), 1, 'the scene swapped in view: one Show me, not a dead one beside it');
+        await away.evaluate('scrollTo(0, 3000); 1');
+        assert.strictEqual(await swap(away), 1, 'the scene swapped out of view: one Show me');
+        await away.evaluate('scrollTo(0, 0); 1');
+        await eventually(async () => assert.strictEqual(await away.evaluate(line), 'Motion is off, so this demo is still.', 'the new scene has its line'));
+        await away.evaluate('document.querySelector(".ov-ghost-play").click(); 1');
+        await eventually(async () => assert.strictEqual(await away.evaluate(chosen), 'First', "the line's Show me plays the new scene"));
 
         const errors = pages.flatMap((p) => p.state.errors).filter((e) => !/Failed to load resource/.test(e.text));
         assert.deepStrictEqual(errors, [], JSON.stringify(errors));
