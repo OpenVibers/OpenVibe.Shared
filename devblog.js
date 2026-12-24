@@ -15,7 +15,7 @@
  *   OVDevblog.styleFor(post) / hueFor(text)                       the art a post gets when it does not say
  *   OVDevblog.CSS                                                 the styles (devblog.css is the same text)
  *
- * post: { title, url, summary?, date?, site?, category?: { name, url? }, image?, art?: { style?, hue?, kicker? },
+ * post: { title, url, summary?, date?, site?, category?: { name, url? }, image?, art?: { style?, hue?, kicker?, scene?, words? },
  *         author?: { name, avatar?, url? } }
  * section: { heading, html, author?, image?, id? }   (html is the site's own rendered, trusted body)
  *
@@ -187,7 +187,11 @@
     // The post's own picture, crisp (12-12, the owner on a post page: "where's our custom hero BG"; Codex: the index drew
     // title-only art over the published cover): framed under the art on the banner and the head, the card's picture itself.
     const coverOf = (p, cls, eager) => (safeUrl(p.image) ? `<figure class="${cls}"><img src="${esc(safeUrl(p.image))}" alt="" decoding="async"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}></figure>` : '');
-    const artOf = (post, kicker, decorative = false) => titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
+    // A title made by hand when the post names a scene and title-hand.js is loaded beside this file (Node: require it once; it registers itself
+    // the same way in both). Without it, or when the scene cannot be drawn, the post gets its lettering.
+    const Hand = () => (typeof globalThis !== 'undefined' && globalThis.OVTitleHand) || null;
+    const handOf = (post, decorative, crop) => { const a = post && post.art, H = a && a.scene ? Hand() : null; return H ? H.art({ scene: a.scene, words: a.words, title: post.title, image: safeUrl(post.image), label: post.title, decorative, crop }) : ''; };
+    const artOf = (post, kicker, decorative = false) => handOf(post, decorative) || titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
 
     /** The newest post as the page's banner: art, date, summary, Read more. */
     function hero(post) {
@@ -210,7 +214,8 @@ ${p.image ? (u ? `<a class="ovdb-cover-link" href="${esc(u)}" tabindex="-1" aria
         const p = post || {};
         const u = safeUrl(p.url);
         // With a picture the card shows it (the title is right under it); without one, the title art.
-        const art = safeUrl(p.image)
+        const hand = handOf(p, true, true);
+        const art = hand ? `<span class="ovdb-card-art is-hand" style="${vars(p)}">${hand}</span>` : safeUrl(p.image)
             ? `<span class="ovdb-card-art is-cover" style="${vars(p)}"><img src="${esc(safeUrl(p.image))}" alt="" loading="lazy" decoding="async"></span>`
             : `<span class="ovdb-card-art" style="${vars(p)}">${artOf(p, '')}</span>`;
         return `<li class="ovdb-card" style="${vars(p)}">
@@ -328,6 +333,11 @@ a.ovdb-tag:hover{background:hsl(var(--ovdb-th) 85% 55%)}
 .ovdb-cover-link{display:block;width:100%;border-radius:14px;outline-offset:4px}
 .has-cover .ovdb-head-art,.has-cover .ovdb-hero-art{width:min(100%,700px)}
 .ovdb-card-art.is-cover{padding:0;background:#0c0e12}
+.ovth{display:block;width:100%;height:auto;overflow:visible}
+.ovdb-hero-art:has(.ovth),.ovdb-head-art:has(.ovth){width:min(100%,560px);filter:none}
+.ovdb-card-art.is-hand{padding:12px 14px 0;background:radial-gradient(70% 60% at 55% 12%,hsl(var(--ovdb-h) 60% 20%),transparent),repeating-linear-gradient(-45deg,#0d0d10 0 14px,#111116 14px 16px)}
+.ovdb-card-art.is-hand .ovth{height:100%;overflow:hidden}
+.ovdb-grid:has(.is-hand) .ovdb-card-art{aspect-ratio:4/3}
 .ovdb-card-art.is-cover img{display:block;width:100%;height:100%;object-fit:cover}
 .ovdb-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 0}
 .ovdb-card-t{margin:0;color:var(--text-primary,var(--ovdb-ink));font:900 clamp(20px,2.4vw,26px)/1.15 var(--ovdb-face);letter-spacing:.01em;text-transform:uppercase;text-wrap:balance}
