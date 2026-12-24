@@ -42,8 +42,14 @@ assert.match(FILE_CSS, /\n\.ovf-who\[open\]\{[^}]*border:1px solid/, 'the open c
 for (const [name, css] of [['footer.js', CSS], ['footer.css', FILE_CSS]]) {
     assert.match(css, /\n\.ovf-who-guests li\{max-width:100%;min-width:0\}/, `${name}: a guest's item is no wider than the card`);
     assert.match(css, /\n\.ovf-who-guests a,\.ovf-who-guests li>span\{[^}]*max-width:100%;min-width:0/, `${name}: a guest chip is no wider than the card`);
-    assert.match(css, /\n\.ovf-who-guests a>:is\(span,small\),\.ovf-who-guests li>span>:is\(span,small\)\{[^}]*min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap/, `${name}: a guest's site and doing are cut with an ellipsis`);
+    // Spelled out one selector per element, not :is(span,small): a multi-argument :is() as the subject is tried on every
+    // element of every restyle (test/css-indexed-selectors.test.js).
+    assert.match(css, /\n\.ovf-who-guests a>span,\.ovf-who-guests a>small,\.ovf-who-guests li>span>span,\.ovf-who-guests li>span>small\{[^}]*min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap/, `${name}: a guest's site and doing are cut with an ellipsis`);
     assert.match(css, /\n\.ovf-who-guests b\{flex:none;/, `${name}: the guest's number is never cut`);
+    // The chips never wrap, so both lists keep them out of the card's min-content width: without it a long name widened the
+    // footer's grid and the open card ran past a 390 px window (test/footer-who-card-chrome.test.js measures it).
+    assert.match(css, /\n\.ovf-who-guests\{[^}]*contain:inline-size/, `${name}: the guest chips do not widen the card`);
+    assert.match(css, /\n\.ovf-who-list\{[^}]*contain:inline-size/, `${name}: the member chips do not widen the card`);
 }
 
 // The card's entrance and its reduced/off motion: each item of footer.js's :is() list is in footer.css's spelled-out list,
