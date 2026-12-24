@@ -27,7 +27,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'overlay.css': '7da98e497bdb', 'ov-chat-embed.js': '715a1b336b43' };
+    const CSS_REV = { 'overlay.css': '7da98e497bdb', 'ov-chat-embed.js': '543fc055b615' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
