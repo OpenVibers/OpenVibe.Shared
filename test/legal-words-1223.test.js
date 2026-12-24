@@ -57,6 +57,10 @@ onTwo('terms', [NETWORK, CHAT, LIVE], ['Your own API keys (for example for an AI
     assert.ok(t.html.indexOf('id="s') > 0 && /Change history<\/h2>/.test(t.html), 'the terms carry a change history');
 }
 
+// TERMS: questions and reports go to the contact address; only copyright notices go to the DMCA mailbox.
+assert.ok(!served(NETWORK, '/terms').html.includes('dmca@openvibe.live'), 'the terms send nobody with a question to the copyright mailbox');
+assert.ok(served(NETWORK, '/dmca').html.includes('dmca@openvibe.live'), 'copyright notices keep their own mailbox');
+
 // PRIVACY: the chat log, with the self-serve page, open since 2026-12-23.
 const LOG = [
     'The chat log',
