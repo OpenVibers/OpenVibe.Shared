@@ -28,7 +28,7 @@
 // with nothing skipped prints `N/N test files passed`. Exit status: 1 when a file failed (or, strict, when
 // one skipped), else 0.
 // ═══════════════════════════════════════════════════════════════
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -67,10 +67,57 @@ function resolveSerialParallel(env = process.env) {
     return Number.isInteger(slots) && slots >= 1 ? Math.min(8, slots) : 1;
 }
 
-function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
+// A test runs in its own process group, so everything it started ends with it. Killing the test alone left its children
+// holding the output pipes, and the runner waited for them forever: Network's suite stood 70 minutes behind a file whose
+// limit was 5 (2026-12-22). A group of its own misses the terminal's Ctrl-C, so the runner passes that on.
+const GROUPS = process.platform !== 'win32';
+const LEFT_BEHIND_MS = 3000;   // how long a finished test's children may keep its output open
+const running = new Map();   // a test's process → when it began
+let passingOn = false;
+
+// Windows has no process groups. A living test's tree ends with taskkill; one that has ended left children that still name it as their
+// parent. A process id is used again there, so only those started since the test began are its own.
+const WIN_LIST = 'Get-CimInstance Win32_Process | Where-Object CreationDate | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $(([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())" }';
+
+function descendants(listing, pid, since) {
+    const rows = String(listing || '').split('\n').map((l) => l.trim().split(/\s+/).map(Number)).filter((r) => r.length === 3 && r.every(Number.isFinite));
+    const own = [];
+    for (let from = [pid]; from.length;) {
+        const next = rows.filter(([id, parent, at]) => from.includes(parent) && at >= since && id !== pid && !own.includes(id)).map(([id]) => id);
+        own.push(...next); from = next;
+    }
+    return own;
+}
+
+function killTree(child, since) {
+    if (GROUPS && child.pid) { try { process.kill(-child.pid, 'SIGKILL'); return; } catch { /* the group is gone */ } }
+    if (!GROUPS && child.pid) {
+        const o = { encoding: 'utf8', windowsHide: true, timeout: 20000 };
+        if (child.exitCode === null && child.signalCode === null) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], o);
+        else {
+            const left = descendants(spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WIN_LIST], o).stdout, child.pid, since);
+            for (const pid of left) { try { process.kill(pid, 'SIGKILL'); } catch { /* it ended by itself */ } }
+        }
+    }
+    child.kill('SIGKILL');
+}
+
+function passSignalsOn() {
+    if (passingOn) return;
+    passingOn = true;
+    process.on('exit', () => { for (const [c, since] of running) killTree(c, since); });
+    for (const [name, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.once(name, () => process.exit(code));
+}
+
+function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs, leftBehindMs = LEFT_BEHIND_MS }) {
     return new Promise((resolve) => {
         const started = Date.now();
-        const child = spawn(process.execPath, [...nodeArgs, path.join(dir, file)], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+        passSignalsOn();
+        const child = spawn(process.execPath, [...nodeArgs, path.join(dir, file)], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: GROUPS });
+        running.set(child, started);
+        let left = null;
+        // What still holds the pipes after this is no longer in the group: stop listening, so 'close' comes.
+        const letGo = () => { killTree(child, started); left = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 500); };
         let output = '';
         // Each stream decodes its own bytes: a character split across two chunks stays whole (12-21: Inventory #483's
         // failure output turned "é" into two U+FFFD when a chunk ended inside it).
@@ -78,9 +125,15 @@ function runOne(file, { dir, cwd, env, timeoutMs, nodeArgs }) {
         child.stderr.setEncoding('utf8');
         child.stdout.on('data', (c) => { output += c; });
         child.stderr.on('data', (c) => { output += c; });
-        const timer = setTimeout(() => { output += `\n[run] timed out after ${timeoutMs}ms`; child.kill('SIGKILL'); }, timeoutMs);
+        const timer = setTimeout(() => { output += `\n[run] timed out after ${timeoutMs}ms`; letGo(); }, timeoutMs);
+        child.on('exit', () => {
+            clearTimeout(timer);
+            if (!left) left = setTimeout(() => { output += '\n[run] stopped what this test left running'; letGo(); }, leftBehindMs);
+        });
         child.on('close', (code, signal) => {
             clearTimeout(timer);
+            clearTimeout(left);
+            running.delete(child);
             const ok = code === 0;
             const skips = ok ? skipsIn(output) : [];
             resolve({ file, ok, state: !ok ? 'fail' : skips.length ? 'skip' : 'pass', skips, code: code ?? signal, ms: Date.now() - started, output });
@@ -215,4 +268,4 @@ function main(opts) {
     run(opts).then((r) => process.exit(r.exitCode), (err) => { console.error(err); process.exit(1); });
 }
 
-module.exports = { run, main, skipsIn, resolveParallel, resolveSerialParallel, SKIP_RE };
+module.exports = { run, main, skipsIn, resolveParallel, resolveSerialParallel, descendants, SKIP_RE };
