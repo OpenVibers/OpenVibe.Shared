@@ -301,6 +301,41 @@ function machineFacts({ fetchImpl = globalThis.fetch, now = Date.now, maxAgeMs =
     return machinesCache.pending;
 }
 
+/**
+ * The posts of the blog series "On the record" (12-23, the owner: critics who go public get an answer in public, and this
+ * page shows it), read by each site's server and kept ten minutes: titles, summaries and pictures are the posts' own, so
+ * nobody is named in this code and a new part shows up by itself. null in tests and until the blog has answered once; a
+ * failed refresh keeps the last list. Only addresses on OpenVibe.Blog and OpenVibe.Media are used.
+ */
+const RECORD_URL = (process.env.OV_RECORD_URL || 'https://openvibe.blog/api/v1').replace(/\/+$/, '');
+const recordCache = { at: 0, value: null, pending: null, tried: 0 };
+function recordPosts({ fetchImpl = globalThis.fetch, now = Date.now, maxAgeMs = 600_000, retryMs = 30_000 } = {}) {
+    if (process.env.NODE_ENV === 'test' && !process.env.OV_RECORD_URL) return Promise.resolve(null);
+    const c = recordCache;
+    if ((c.value && now() - c.at < maxAgeMs) || (c.tried && now() - c.tried < retryMs)) return Promise.resolve(c.value);
+    if (c.pending) return c.pending;
+    if (typeof fetchImpl !== 'function') return Promise.resolve(c.value);
+    c.pending = (async () => {
+        try {
+            const read = async (p) => {
+                const res = await fetchImpl(RECORD_URL + p, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(2500) });
+                if (!res.ok) throw new Error(String(res.status));
+                return (await res.json()).posts;
+            };
+            const [posts, pictures] = await Promise.all([read('/blogs/openvibe/posts?series=on-the-record&limit=100'), read('/devblogs?limit=100').catch(() => [])]);
+            if (!Array.isArray(posts)) throw new Error('shape');
+            const pic = new Map((Array.isArray(pictures) ? pictures : []).map((p) => [p && p.id, p && p.figure && p.figure.url]));
+            const list = posts.filter((p) => p && p.series && p.series.slug === 'on-the-record' && /^https:\/\/openvibe\.blog\//.test(p.url || '') && p.title)
+                .sort((a, b) => Number(b.series.position || 0) - Number(a.series.position || 0)).slice(0, 6)
+                .map((p) => ({ title: String(p.title), summary: String(p.summary || ''), url: p.url, picture: /^https:\/\/openvibe\.media\/o\/med_[0-9A-Z]+$/.test(pic.get(p.id) || '') ? pic.get(p.id) : null }));
+            if (list.length) { c.value = list; c.at = now(); }
+        } catch { /* the last answer, or none */ }
+        c.tried = now(); c.pending = null;
+        return c.value;
+    })();
+    return c.pending;
+}
+
 /** One machine in a sentence: its name, size and what it does for everyone, and whether it is up. */
 function machineLine(n) {
     const s = n.specs || {};
@@ -361,6 +396,27 @@ function foundSomething() {
         + `<span class="ov-how-open-links ov-how-say-to">${SAY_TO.map(([icon, href, label]) => `<a href="${href}"><i class="ov-how-ic" data-ov-icon="${icon}" aria-hidden="true"></i>${label}</a>`).join('')}</span>`
         + `<p class="ov-how-say-end">Loud is fine. Rude is fine. Wrong gets an answer, in public, with links. <a href="${ON_THE_RECORD}">Here’s what that looks like</a>.</p></div>`;
 }
+// 12-23 (the owner: "He spent two days reading my docs out loud. Now he's in them." "double down on this"): what one critic
+// typed in public, beside what came back, each chat quote linked to its line in the public chat log. The posts come from
+// the blog (recordPosts), names included; this code names nobody.
+const RECORD_TITLE = 'Our toughest reader';
+const LOG = 'https://openvibe.chat/logs/m/';
+const SAID = [
+    ['“Reported for running a botnet”', 'l21833', 'ChatGPT, asked about it live on the critic’s own screen', '“No supporting evidence found.”', 'Nothing here runs on your computer for other people unless you install Link, pair it and switch lending on.', ['#where', 'Where your things run']],
+    ['“he wants to use your compute”', 'l21123', 'What watching really uses', 'Your browser, to play a video.', 'Lending is a separate app, and every lending switch starts off.', ['https://github.com/OpenVibers/OpenVibe.Link', 'Read the app']],
+    ['“it’s breaking TOS with AI providers”', 'l21127', 'ChatGPT again, same screen', '“Requires additional evidence.”', 'Our products use normal API keys. Your own key runs on your account, on that company’s terms.', ['https://openvibe.exchange/', 'See the models']],
+    ['“scan if my computer’s being hijacked”', null, 'Grok, one minute later', '“I found no sign that another entity is currently controlling this PC.”', 'It was a giant ChatGPT window. The critic had ordered it.', null],
+];
+function onTheRecord(site) {
+    const posts = Array.isArray(site.record) ? site.record : [];
+    const cards = `<div class="ov-how-record">${posts.map((p) => `<a class="ov-how-post" href="${esc(p.url)}">${p.picture ? `<img src="${esc(p.picture)}" alt="" width="1600" height="900" loading="lazy" decoding="async">` : ''}<span class="ov-how-post-t"><b>${esc(p.title)}</b><span>${esc(p.summary)}</span><em>Read it</em></span></a>`).join('')}</div>`;
+    return P('One streamer spent two days reading these docs out loud, live, looking for the catch. Fair enough: that is what they are for. Now they have a chapter about it.')
+        + (posts.length ? cards : `<p class="ov-how-say-end"><a href="${ON_THE_RECORD}">Read the whole story, with receipts</a></p>`)
+        + `<p class="ov-how-said-more"><b>What was said, and what came back:</b></p>`
+        + `<ol class="ov-how-said">${SAID.map(([said, ref, who, back, plain, link]) => `<li><div class="ov-how-said-q"><small>${ref ? 'Typed in a public chat' : 'Typed to Grok, live on stream'}</small><b>${said}</b>${ref ? `<a href="${LOG}${ref}">See the line</a>` : ''}</div>`
+            + `<div class="ov-how-said-a"><small>${who}</small><b>${back}</b><span>${plain}</span>${link ? `<a href="${link[0]}">${link[1]}</a>` : ''}</div></li>`).join('')}</ol>`
+        + '<p class="ov-how-say-end">Found something real? <a href="#found">Say so</a>, and your name goes on the fix instead.</p>';
+}
 function whyOpen(site) {
     // A row cites this site's own privacy section only when that section says what the row says: the shared policy
     // differs by profile, and on Network, Chat, Codes and Coupons "What we collect" says nothing about AI and "Who we
@@ -414,6 +470,7 @@ function howItWorks(site = {}) {
         ['server', '<b>OpenVibe can route AI and GPU work.</b> A job can run on its own machines, rented cloud GPUs, or a community machine only when its owner has switched sharing on and its Link serves other people; the dispatcher checks that before dispatch. You can also point Link at your own hardware. The <a href="https://github.com/OpenVibers/OpenVibe.Bot/blob/main/server/jobs/dispatch.js">dispatcher</a>, <a href="https://github.com/OpenVibers/OpenVibe.Bot/blob/main/server/machine-roles.js">machine roles</a> and <a href="https://github.com/OpenVibers/OpenVibe.Network/blob/main/server/connect/apps/ai.js">AI connector</a> are public.'],
         ['check', '<b>If something is wrong, report it.</b> If a line of code does something it should not, tell us through <a href="https://openvibe.help/">openvibe.help</a>; fixes are public.'],
     ].map(([icon, body]) => `<li class="ov-how-check-item"><i class="ov-how-ic" data-ov-icon="${icon}" aria-hidden="true"></i><span>${body}</span></li>`).join('')}</ol>`]);
+    S.push([RECORD_TITLE, onTheRecord(site), 'on-the-record']);
     S.push(['What a page does on your device', P(
         `You get a page that plays video, shows chat and runs in your tab. The <a href="${ghLine('OpenVibe.Live', 'public/js/stream-player.js', 2748, 2769)}">player</a> can use your graphics chip for ordinary hardware decoding, the same way other video sites can. Playback stops when you close the tab.`,
         'Watching, reading chat and playing in your browser do not install software on your computer. The only OpenVibe app that lends your computer to other people is Link, and only if you install it and switch lending on.')
@@ -521,7 +578,7 @@ ${d.sections.map(([h, html], i) => `<section><h2 id="${ids[i]}">${how ? `<span c
 
 const HOW_ICONS = { 'At a glance': 'map', [WHERE_TITLE]: 'members', 'Seven things to know': 'list', 'What a page does on your device': 'play', 'Where OpenVibe runs': 'server',
     'OpenVibe Link: your computers, working for you': 'computer', 'Common questions': 'help',
-    'Everything is open': 'code', [OPEN_TITLE]: 'shield', [FOUND_TITLE]: 'bug', 'Money': 'coin', 'Questions': 'chat' };
+    'Everything is open': 'code', [OPEN_TITLE]: 'shield', [FOUND_TITLE]: 'bug', [RECORD_TITLE]: 'megaphone', 'Money': 'coin', 'Questions': 'chat' };
 /** The four promises at the top of How OpenVibe works (12-17: the owner asked for it to read positive, with icons). */
 const HOW_PILLARS = [
     ['globe', 'Just watch, chat and play', 'Visiting a site never uses your computer for anyone else. A page runs in your tab, like any website.'],
@@ -655,9 +712,24 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-how-open-links a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:999px;font-weight:600;text-decoration:none}
 .ov-how-open-links a:hover{border-color:var(--accent,#60a5fa);background:color-mix(in srgb,var(--accent,#60a5fa) 10%,transparent)}
 .ov-how-say{margin:12px 0;padding:16px 18px;border:1px solid color-mix(in srgb,var(--accent,#60a5fa) 40%,var(--border,rgba(255,255,255,.1)));border-radius:16px;background:color-mix(in srgb,var(--accent,#60a5fa) 7%,var(--bg-secondary,#111826));line-height:1.75}
-.ov-how-say p{margin:0}.ov-how-say-to{margin:12px 0}.ov-legal .ov-how-say-end{margin:0;color:var(--text-primary,#e6edf7);font-weight:600}
+.ov-how-say p{margin:0}.ov-how-say-to{margin:12px 0}.ov-legal .ov-how-say .ov-how-say-end{margin:0}.ov-legal .ov-how-say-end{margin:12px 0;color:var(--text-primary,#e6edf7);font-weight:600}
 .ov-how-say-end a{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
 @media (min-width:761px){.ov-how-open{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ov-how-said{list-style:none;margin:14px 0;padding:0;display:grid;gap:12px}
+.ov-how-said>li{display:grid;grid-template-columns:minmax(0,1fr);margin:0;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:16px;overflow:hidden;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.5}
+.ov-how-said-q,.ov-how-said-a{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:14px 16px}
+.ov-how-said-q{background:color-mix(in srgb,#ef4444 11%,transparent)}.ov-how-said-a{border-top:1px solid var(--border,rgba(255,255,255,.1))}
+.ov-how-said small{font-size:12.5px;font-weight:600;color:var(--text-secondary,#a8b3c4)}.ov-how-said b{font-size:17px;line-height:1.35;color:var(--text-primary,#e6edf7);overflow-wrap:anywhere}
+.ov-how-said-a b{color:var(--accent-light,var(--accent,#60a5fa))}.ov-how-said a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.ov-legal .ov-how-said-more{margin:18px 0 10px;color:var(--text-primary,#e6edf7)}
+.ov-how-record{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0 0 16px}
+.ov-legal .ov-how-post{display:flex;flex-direction:column;min-width:0;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:18px;overflow:hidden;background:var(--bg-secondary,#111826);color:inherit;text-decoration:none;transition:transform .2s var(--ov-ease-out,ease),border-color .2s}
+.ov-legal .ov-how-post:hover{transform:translateY(-2px);border-color:var(--accent,#60a5fa)}.ov-legal .ov-how-post:active{transform:scale(.99)}
+.ov-how-post img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:var(--bg-tertiary,#1a2436)}
+.ov-how-post-t{display:flex;flex-direction:column;gap:8px;padding:14px 16px 16px}.ov-how-post-t b{font-size:18px;line-height:1.3;color:var(--text-primary,#e6edf7)}
+.ov-how-post-t span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;font-size:14.5px;line-height:1.5;color:var(--text-secondary,#a8b3c4)}
+.ov-how-post-t em{font-style:normal;font-weight:700;color:var(--accent-light,var(--accent,#60a5fa))}
+@media (min-width:761px){.ov-how-said>li{grid-template-columns:repeat(2,minmax(0,1fr))}.ov-how-said-a{border-top:0;border-left:1px solid var(--border,rgba(255,255,255,.1))}.ov-how-record{grid-template-columns:repeat(2,minmax(0,1fr))}}
 html[data-ov-motion="off"] .ov-legal--how *{animation:none!important;transition:none!important}
 html[data-ov-motion="calm"] .ov-how-joint{animation:none}
 `;
@@ -698,9 +770,9 @@ function handler(site) {
         if (kind === 'stats') return stats(req, res, next);
         if (!BUILDERS[kind]) return next();
         if (kind === 'how-it-works') {
-            machineFacts().then((machines) => {
-                const key = `how-it-works@${machines ? machinesCache.at : 0}`;
-                if (!cache.has(key)) { for (const k of cache.keys()) if (k.startsWith('how-it-works@')) cache.delete(k); cache.set(key, page(kind, { ...site, machines })); }
+            Promise.all([machineFacts(), recordPosts()]).then(([machines, record]) => {
+                const key = `how-it-works@${machines ? machinesCache.at : 0}.${record ? recordCache.at : 0}`;
+                if (!cache.has(key)) { for (const k of cache.keys()) if (k.startsWith('how-it-works@')) cache.delete(k); cache.set(key, page(kind, { ...site, machines, record })); }
                 res.set('Content-Type', 'text/html; charset=utf-8');
                 res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
                 res.send(cache.get(key));
@@ -716,4 +788,4 @@ function handler(site) {
 
 const PROFILES = ['streaming', 'tools', 'ugc', 'games', 'hosting', 'account', 'info', 'public', 'service'];
 
-module.exports = { PATHS, TITLES, UPDATED, CONTACT, CONTACT_EMAIL, PROFILES, build, article, page, handler, CSS, machineFacts };
+module.exports = { PATHS, TITLES, UPDATED, CONTACT, CONTACT_EMAIL, PROFILES, build, article, page, handler, CSS, machineFacts, recordPosts };
