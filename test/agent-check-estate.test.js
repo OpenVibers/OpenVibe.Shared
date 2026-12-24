@@ -19,7 +19,8 @@ const page = (main, title = 'Fixture home') => '<!doctype html><html><head>' + s
     '</head><body><nav><a href="/auth/login">Sign in</a></nav>' + main + '<footer>Fixture</footer></body></html>';
 const reply = (body, type = 'text/plain', status = 200) => ({ status, headers: { 'Content-Type': type }, text: async () => body });
 
-function host({ html, title, sitemap = seo.sitemapXml([{ loc: origin + '/' }]) }) {
+// `twin` stands in for the Markdown the home serves; by default it is Shared's own twin of `html`.
+function host({ html, title, sitemap = seo.sitemapXml([{ loc: origin + '/' }]), twin }) {
     const llms = seo.llmsTxt({ name: 'Fixture', summary: 'Free streams and replays.', base: origin, agents: false,
         sections: [{ title: 'Pages', links: [{ title: 'Home', url: '/' }] }] });
     const fetch = async (address, options) => {
@@ -32,7 +33,7 @@ function host({ html, title, sitemap = seo.sitemapXml([{ loc: origin + '/' }]) }
         if (url.pathname === '/llms.txt' || url.pathname === '/llms.txt/') return reply(llms);
         if (url.pathname === '/.well-known/agent.json') return reply(JSON.stringify(agentManifest({ name: 'Fixture', home: origin + '/' })), 'application/json');
         // A site's own render hands the twin its full title, as openvibe.live does.
-        if (url.pathname === '/' && accept === 'text/markdown') return reply(markdownTwin({ html, title, canonical: origin + '/' }), 'text/markdown');
+        if (url.pathname === '/' && accept === 'text/markdown') return reply(twin || markdownTwin({ html, title, canonical: origin + '/' }), 'text/markdown');
         return reply(html, 'text/html');
     };
     return checkHost('site.example', { fetch: (address, options) => fetch(address, options).then((res) => {
@@ -83,6 +84,37 @@ test('a signed-out home that offers sign-in beside its public content is the pub
         const { missing } = await host({ html: page(main) });
         for (const item of ['markdown', 'https', 'utm']) assert.ok(missing.includes(item), label + ' still fails ' + item);
     }
+});
+
+test('a twin that opens with a refusal or a sign-in prompt the home does not carry is not the home', async () => {
+    const html = page('<main><h1>Fixture home</h1>' + about + '</main>');
+    for (const opening of ['Access denied.', 'Authentication required', 'Sign in to continue.']) {
+        // The denial goes on to repeat the home's lead word for word.
+        const twin = markdownTwin({ html: page('<main><h1>Fixture home</h1><p>' + opening + '</p>' + about + '</main>'), canonical: origin + '/' });
+        assert.ok(twin.includes(opening));
+        assert.deepEqual((await host({ html, twin })).missing, ['markdown'], opening);
+    }
+    // A home that itself opens with a refusal is not a public home, however much text follows.
+    const { missing } = await host({ html: page('<main><h1>Fixture home</h1><p>Access denied.</p>' + about + '</main>') });
+    for (const item of ['markdown', 'https', 'utm']) assert.ok(missing.includes(item), 'access denied home still fails ' + item);
+    // The home's own prompt, here inside a link, still opens its own twin.
+    const prompted = page('<main><h1>Write on OpenVibe</h1><p><a href="/auth/login">Sign in</a> to write</p>' + about + '</main>');
+    assert.deepEqual(await flagged({ html: prompted }), []);
+});
+
+test('a paragraph that begins with a number keeps it, as the twin does', async () => {
+    for (const main of [
+        '<main><h1>Fixture home</h1><p>1. Choose a replay</p>' + about + '</main>',
+        '<main><h1>Fixture home</h1><p>2026) A year of replays</p>' + about + '</main>',
+        '<main><h1>Fixture home</h1><ol start="3"><li>Choose a replay</li><li>Watch it</li></ol>' + about + '</main>',
+    ]) {
+        const html = page(main);
+        assert.deepEqual(await flagged({ html }), [], main);
+    }
+    // The number is page text: a twin that drops it does not carry the home's lead.
+    const html = page('<main><h1>Fixture home</h1><p>1. Choose a replay</p>' + about + '</main>');
+    const twin = markdownTwin({ html: page('<main><h1>Fixture home</h1><p>Choose a replay</p>' + about + '</main>'), canonical: origin + '/' });
+    assert.deepEqual((await host({ html, twin })).missing, ['markdown']);
 });
 
 test('a sitemap over 1 MB, within the protocol limit, is the file itself', async () => {

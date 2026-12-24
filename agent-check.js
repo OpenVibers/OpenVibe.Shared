@@ -192,9 +192,11 @@ function validTool(tool) {
             && tool.inputSchema.required.every(nonempty)));
 }
 
-const AUTH_PAGE = /^(?:(?:please )?(?:sign[ -]?in|log[ -]?in)(?=$|\s+to\b|\s*[.|·—–:])|authentication required\b|access denied\b)/i;
+// A prompt to sign in ("Sign in to write") may open a public home beside its content; a refusal never does.
+const SIGN_IN_PROMPT = /^(?:please )?(?:sign[ -]?in|log[ -]?in)(?=$|\s+to\b|\s*[.|·—–:])/i;
+const DENIED = /^(?:authentication required|access denied)\b/i;
 const STATUS_PAGE = /^(?:(?:(?:this|the|our) (?:site|service|page) is |we(?: are|'re|’re) )?(?:(?:under|scheduled|site)\s+)?maintenance\b|(?:we(?:'|’)ll be |be )right back\b|(?:(?:(?:this|the|our) )?(?:service|site|page)(?: is)? )?(?:temporarily )?unavailable\b|(?:page )?not found\b)/i;
-const temporary = (text) => AUTH_PAGE.test(text) || STATUS_PAGE.test(text);
+const temporary = (text) => SIGN_IN_PROMPT.test(text) || DENIED.test(text) || STATUS_PAGE.test(text);
 const NOINDEX = /(?:^|[\s,;:])(?:noindex|none)(?=$|[\s,;])/i;
 const textOf = (value) => String(value || '').replace(/\s+/g, ' ').trim();
 const relIsCanonical = (value) => String(value || '').toLowerCase().split(/\s+/).includes('canonical');
@@ -257,10 +259,11 @@ function homeEvidence(res, text, origin) {
         const body = textOf(main.textContent);
         const first = main.querySelector('p');
         const opening = textOf(first?.textContent);
-        if (!title || !body || temporary(title) || temporary(heading) || STATUS_PAGE.test(opening)) return null;
+        if (!title || !body || temporary(title) || temporary(heading) || STATUS_PAGE.test(opening) || DENIED.test(opening)) return null;
         // A signed-out home often opens with "Sign in to write" or offers a box that posts to sign-in. That is a
         // sign-in page only when it is all there is: less public text than a lead beside it.
-        const toSignIn = [...signInForms(main, origin), ...(AUTH_PAGE.test(opening) ? [first] : [])];
+        const prompt = SIGN_IN_PROMPT.test(opening);
+        const toSignIn = [...signInForms(main, origin), ...(prompt ? [first] : [])];
         for (const node of toSignIn) node.setAttribute(SIGN_IN_MARK, '');
         // The public content after the heading: a Markdown twin has to carry it too.
         const rest = main.cloneNode(true);
@@ -271,11 +274,17 @@ function homeEvidence(res, text, origin) {
             for (const node of beside.querySelectorAll('[' + SIGN_IN_MARK + ']')) node.remove();
             if (plain(beside.textContent).length < LEAD) return null;
         }
-        return { title, heading, body, lead: plain(rest.textContent).slice(0, LEAD) };
+        // The Shared producer writes each ordered-list item with its number ("1. ") and keeps a paragraph's own
+        // digits, so the lead carries the very numbers the twin does.
+        for (const list of rest.querySelectorAll('ol')) {
+            Array.from(list.children).filter((item) => item.localName === 'li').forEach((item, i) =>
+                item.prepend(document.createTextNode(`${Number(list.getAttribute('start') || 1) + i}. `)));
+        }
+        return { title, heading, body, lead: plain(rest.textContent).slice(0, LEAD), prompt: prompt ? plain(opening) : '' };
     } catch { return null; }
 }
 
-// `opening` tests the first text: a home's twin may open with a sign-in prompt the home check already weighed.
+// `opening` tests the first text: a home's twin may open with the very sign-in prompt the home check already weighed.
 function markdownDocument(text, opening = temporary) {
     if (!nonempty(text)) return null;
     let body = text.trim(), metadata = '';
@@ -306,7 +315,9 @@ function llmsEvidence(body) {
 
 function markdownEvidence(found, home, origin) {
     if (!home || found.error || found.res.status !== 200 || mediaType(found.res) !== 'text/markdown') return false;
-    const doc = markdownDocument(found.text, (text) => STATUS_PAGE.test(text));
+    // Only the home's own sign-in prompt may open its twin; any other denial or sign-in text is not the home.
+    const doc = markdownDocument(found.text, (text) => temporary(text)
+        && !(home.prompt && plain(text.replace(/\]\([^)]*\)/g, ']')) === home.prompt));
     if (!doc?.content) return false;
     const canonicals = headerCanonicals(found.res);
     for (const match of doc.metadata.matchAll(/^canonical:[ \t]*(.*?)\r?$/gmi)) {
@@ -324,8 +335,7 @@ function markdownEvidence(found, home, origin) {
     if (!titles.includes(normal(doc.title)) && normal(clip(unescaped(doc.title), 60)) !== normal(home.title)) return false;
     // Actual public content: the home's own text after its heading, before the Shared "For AI agents" notes
     // (a stub or a maintenance twin under the right title carries none of it).
-    // The lead leaves out the page's h1, so the twin's copy of that heading goes too, and the numbers the
-    // twin puts on an ordered list are not page text.
+    // The lead leaves out the page's h1, so the twin's copy of that heading goes too.
     const h1 = plain(home.heading);
     let dropped = false;
     const page = doc.content.split(/^ {0,3}## For AI agents[ \t]*$/m, 1)[0]
@@ -335,7 +345,7 @@ function markdownEvidence(found, home, origin) {
             if (dropped || !h1 || !heading || plain(heading[1]) !== h1) return true;
             dropped = true;
             return false;
-        }).join('\n').replace(/^([ \t]*)\d{1,9}[.)](?=[ \t])/gm, '$1');
+        }).join('\n');
     return !!home.lead && plain(page).includes(home.lead);
 }
 
