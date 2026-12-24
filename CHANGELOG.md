@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.499.0 — 2026-12-23
+
+- Footer online list: link and mark members by their subject (#987)
+- Look panel: a pick stays when the account's answer arrives late (#1098)
+- Read aloud: a volume next to voice and speed (#1054)
+- Feed: a card's picture fills the card edge to edge (#1102)
+- Link names: an address printed outside a link reads as its brand (link cards first) (#1104)
+- TV mode: bring OpenVibe.Live's focus fixes into ov-tv.js (plan 178) (#1100)
+- Feed post: say who wrote each picture's description (alt_source) (#1039)
+- seo-types: follow names the person on their own page (derive username from /@handle) (#906)
+- Readiness: a synthetic check never turns a service green (#997)
+- Brands: RobotStreamer's own mark (#1103)
+
+## 4.498.0 — 2026-12-23
+
+- thread: render one content thread as channel, forum, media grid and feed (#912)
+- Lazy siblings by content hash: footer devblog card, Dock's Chat look/picker/composer, and a closure test (#1082)
+- ov-analytics.js: browser analytics for routes, time, vitals, errors and cross-site clicks (#914)
+- Shared: the shared feed's AI at work highlight card (#920)
+
 ## 4.497.0 — 2026-12-23
 
 - ov-related: suggest shared terms alongside related cards (#915)
