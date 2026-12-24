@@ -141,12 +141,13 @@ assert.strictEqual(T.clickBeaconUrl(''), null);
     again();
 }
 
-// Registry-shaped IDs from every family are accepted and one path segment; opt-outs silence both transports;
+// Registry-shaped IDs from every family the registry serves are accepted and one path segment; opt-outs silence both transports;
 // a declined Beacon falls back to a keepalive fetch.
 assert.strictEqual(T.clickBeaconUrl('site:live'), 'https://openvibe.network/api/v1/terms/site%3Alive/click');
 assert.strictEqual(T.clickBeaconUrl('tool:connect'), 'https://openvibe.network/api/v1/terms/tool%3Aconnect/click');
 assert.strictEqual(T.clickBeaconUrl('concept:tailscale-funnel'), 'https://openvibe.network/api/v1/terms/concept%3Atailscale-funnel/click');
 assert.strictEqual(T.clickBeaconUrl('site:'), null);
+assert.strictEqual(T.clickBeaconUrl('other:live'), null, 'a family the registry does not serve builds no URL');
 // Every id shape the Network registry serves counts: products (product:<tld>), harvested docs pages
 // (docs:<site>:<slug>-<hash>) and answered concepts whose slug runs to 80 characters. Before, these links were
 // followed and silently never counted.
@@ -154,8 +155,46 @@ const longConcept = 'concept:' + 'a-very-long-concept-name-that-a-reader-asked-f
 for (const id of ['product:actor', 'docs:live:docs-go-live-in-your-browser-0123456789', 'docs:openvibe.live:docs-whip-abcdef0123', longConcept]) {
     assert.strictEqual(T.clickBeaconUrl(id), `https://openvibe.network/api/v1/terms/${encodeURIComponent(id)}/click`, `${id} counts`);
 }
-for (const id of ['docs::x', 'docs:live:', ':live', 'site:Live', 'a:b:c:d', 'x'.repeat(T.LIMITS.id + 1), 'site:live/../admin', 'site:live?x=1']) {
+for (const id of ['docs::x', 'docs:live:', ':live', 'site:Live', 'a:b:c:d', 'x'.repeat(121), 'site:live/../admin', 'site:live?x=1']) {
     assert.strictEqual(T.clickBeaconUrl(id), null, `${id} is not a registry id`);
+}
+// The registry also serves `product:<slug>` and `docs:<siteId>:<slug>-<10 hex>` ids (OpenVibe.Network
+// server/terms/seeds.js), up to its 120-character id limit; review of a924f83b: these sent no beacon at all.
+{
+    const docsId = (siteId, path) => {
+        const slug = path.replace(/^\/+/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'index';
+        return `docs:${siteId}:${slug}-${require('crypto').createHash('sha256').update(path).digest('hex').slice(0, 10)}`;
+    };
+    const whip = docsId('live', '/docs/whip');
+    assert.strictEqual(T.clickBeaconUrl('product:live'), 'https://openvibe.network/api/v1/terms/product%3Alive/click');
+    assert.strictEqual(T.clickBeaconUrl(whip), `https://openvibe.network/api/v1/terms/${encodeURIComponent(whip)}/click`);
+    assert.ok(/^docs%3Alive%3Adocs-whip-[0-9a-f]{10}$/.test(T.clickBeaconUrl(whip).split('/')[6]), 'a docs id is one encoded path segment');
+    // A docs id with a host-shaped site id, and the longest the registry serves (120 characters).
+    assert.ok(T.clickBeaconUrl(docsId('openvibe.live', '/docs/go-live-in-your-browser')));
+    const longest = `docs:${'s'.repeat(39)}:${'a'.repeat(64)}-0123456789`;
+    assert.strictEqual(longest.length, 120);
+    assert.ok(T.clickBeaconUrl(longest), 'a 120-character docs id is counted');
+    assert.strictEqual(T.clickBeaconUrl(`docs:${'s'.repeat(40)}:${'a'.repeat(64)}-0123456789`), null, 'past the registry\'s 120 characters: no URL');
+    // Every family follows the registry's limit, not a shorter one: an 80-character concept slug is served.
+    assert.ok(T.clickBeaconUrl(`concept:${'a'.repeat(80)}`), 'a long concept id is counted');
+    assert.ok(T.clickBeaconUrl('a'.repeat(120)), 'a 120-character plain id is counted');
+    assert.strictEqual(T.clickBeaconUrl('a'.repeat(121)), null);
+    // Still never more than one segment, nor a malformed docs id.
+    for (const bad of ['product:', 'product:live/../x', 'docs:live:docs/whip-0123456789', 'docs:live:docs-whip', 'docs:live:docs-whip-012345678g',
+        'docs::docs-whip-0123456789', 'docs:live/x:docs-whip-0123456789', 'product:live?x=1', 'product:live#x', 'product:%2e%2e']) {
+        assert.strictEqual(T.clickBeaconUrl(bad), null, `${bad} builds no URL`);
+    }
+    // A click on a product or docs link sends its beacon.
+    const sent = [];
+    const listeners = {};
+    const uninstall = T.installClickBeacon({ addEventListener: (type, fn) => { listeners[type] = fn; } },
+        { navigator: {}, sendBeacon: (url) => { sent.push(url); return true; } });
+    for (const id of ['product:live', whip]) listeners.click({ target: { closest: () => ({ getAttribute: () => id }) } });
+    assert.deepStrictEqual(sent, [
+        'https://openvibe.network/api/v1/terms/product%3Alive/click',
+        `https://openvibe.network/api/v1/terms/${encodeURIComponent(whip)}/click`,
+    ], 'product and docs links are counted');
+    uninstall();
 }
 for (const nav of [{ globalPrivacyControl: true }, { doNotTrack: '1' }]) {
     const sent = [];
@@ -191,6 +230,7 @@ for (const nav of [{ globalPrivacyControl: true }, { doNotTrack: '1' }]) {
     assert.deepStrictEqual(fetched.map((x) => x.url), ['https://openvibe.network/api/v1/terms/site%3Alive/click']);
     assert.strictEqual(fetched[0].opts.keepalive, true);
     assert.strictEqual(fetched[0].opts.method, 'POST');
+    assert.strictEqual(fetched[0].opts.credentials, 'omit', 'the fetch fallback sends no cookies with a count');
     uninstall();
 }
 

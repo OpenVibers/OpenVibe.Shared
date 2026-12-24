@@ -18,6 +18,16 @@ const homeInput = {
 const live = describe({ ...liveInput, actions: ['watch', 'chat', 'follow'], actionContext: { username: 'alex' } });
 assert.deepEqual(live.problems, [], 'live actions resolve cleanly');
 assert.equal(live.actions.length, 3);
+const bareFollow = describe({ ...liveInput, actions: ['follow'] });
+assert.equal(bareFollow.actions[0].api, 'POST https://openvibe.live/api/streams/channel/alex/follow (Authorization: Bearer <person token>)', 'a canonical Live profile supplies the handle through shared action resolution');
+assert.equal(bareFollow.actions[0].cli, 'npx openvibe follow alex');
+assert.match(actions.resolve('follow', { url: 'https://openvibe.network/@alex' }).api, /\/channel\/alex\/follow/, 'the shared resolver infers handles for Network profiles too');
+assert.match(actions.resolve('follow', { url: 'https://example.org/@alex' }).api, /\/channel\/\{username\}\/follow/, 'the shared resolver refuses foreign hosts');
+assert.match(actions.resolve('follow', { url: 'https://openvibe.live/@alex', username: 'explicit' }).api, /\/channel\/explicit\/follow/, 'the shared resolver keeps explicit page values');
+const bareBlock = hospitality.forAgents({ descriptor: { id: 'live', name: 'OpenVibe.Live', home: 'https://openvibe.live/' },
+    canonical: 'https://openvibe.live/@alex', title: 'Alex is live', actions: ['follow'] });
+assert.match(bareBlock, /Act: Follow:\*\* API `POST https:\/\/openvibe\.live\/api\/streams\/channel\/alex\/follow/, 'forAgents bare action emits the concrete username');
+assert.match(bareBlock, /CLI `npx openvibe follow alex`/, 'forAgents bare action CLI emits the concrete username');
 const watch = live.actions.find((a) => a.id === 'watch');
 assert.equal(watch.api, 'GET https://openvibe.live/@alex (Accept: text/markdown)');
 assert.equal(watch.cli, 'npx openvibe open "https://openvibe.live/@alex"');

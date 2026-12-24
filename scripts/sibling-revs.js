@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 // 4.137.0: every file the navbar loads from beside itself, not ten of them. search.js, dock.js, presence.js and the rest
 // went out without ?v=, so a release reached phones up to a day late (max-age=300, stale-while-revalidate=86400): the
 // owner still saw the old menu hours after the new one shipped (11-07).
-const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
+const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
     'search.js', 'dock.js', 'presence.js', 'panels.js', 'surfaces.js', 'notification-ui.js', 'history.js', 'bottom.js', 'appbar.js', 'release-watch.js', 'ov-icons.js', 'sso-client.js', 'overlay.js', 'ov-home.js', 'nav-slots.js',
     // The scrollbars the navbar itself loads (review #918 (1)): without its own revision the loader
     // served a stale ov-scroll.js from edge caches.
@@ -85,7 +85,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'island.js': { name: 'CSS_REV', files: ['island.css'] },
     'loading.js': { name: 'CSS_REV', files: ['loading.css'] },
     'machines.js': { name: 'CSS_REV', files: ['machines.css'] },
-    'mini.js': { name: 'CSS_REV', files: ['mini.css'] },
+    'mini.js': { name: 'REV', files: ['mini.css', 'ov-float.js', 'ov-float-ui.js'] },
     'motion.js': { name: 'CSS_REV', files: ['motion.css'] },
     'nav-slots.js': { name: 'CSS_REV', files: ['nav-slots.css'] },
     'ov-agent.js': { name: 'CSS_REV', files: ['ov-agent.css'] },
@@ -112,6 +112,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-metrics.js': { name: 'CSS_REV', files: ['ov-metrics.css'] },
     'ov-picker.js': { name: 'CSS_REV', files: ['ov-picker.css'] },
     'ov-related.js': { name: 'CSS_REV', files: ['ov-related.css'] },
+    'ov-termcard.js': { name: 'CSS_REV', files: ['ov-termcard.css'] },
     'ov-run.js': { name: 'CSS_REV', files: ['ov-run.css'] },
     'ov-save.js': { name: 'CSS_REV', files: ['ov-save.css'] },
     'ov-scroll.js': { name: 'CSS_REV', files: ['ov-scroll.css'] },
@@ -123,7 +124,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-tip.js': { name: 'CSS_REV', files: ['ov-tip.css'] },
     'ov-trending.js': { name: 'CSS_REV', files: ['ov-trending.css'] },
     'ov-views.js': { name: 'CSS_REV', files: ['ov-views.css'] },
-    'overlay.js': { name: 'CSS_REV', files: ['overlay.css'] },
+    // M8-PIPCHAT: the mini-player's chat helper, loaded from beside overlay.js by its hash too.
+    'overlay.js': { name: 'CSS_REV', files: ['overlay.css', 'ov-chat-embed.js'] },
     'presence.js': { name: 'CSS_REV', files: ['presence.css'] },
     'purse.js': { name: 'CSS_REV', files: ['purse.css'] },
     'route-transition.js': { name: 'CSS_REV', files: ['route-transition.css'] },
@@ -139,6 +141,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'vibes-pay.js': { name: 'CSS_REV', files: ['vibes-pay.css'] },
     'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
+    'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
     // 12-23 (plan 46): two tables no release refreshed; OVFloat.ui's had kept a sheet two releases old.
     'ov-float-ui.js': { name: 'CSS_REV', files: ['ov-float-ui.css'] },
