@@ -46,7 +46,7 @@
     // 4.203.0 (ask 349, "a better composer system unified across all sites"): Vibe's box is the one composer too, for
     // drafts, "/" commands and your own, the marks, what sends and your settings; its picture keeps its own upload.
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
-    const VIBE_REV = { 'ov-composer.js': 'ac2e3e1f9b41', 'dock-vibe.css': 'f48d37666564' };
+    const VIBE_REV = { 'ov-composer.js': '572f8dff5f76', 'dock-vibe.css': 'f31b9c728030' };
     function joinComposer(form) {
         if (!form || form.ownerDocument !== document) return;   // a popped-out Dock keeps its plain box
         form.setAttribute('data-ovc-no-files', '');
@@ -91,7 +91,7 @@
     // browser without it (Firefox) records instead, up to 30 s, and Chat's /api/vibe/listen turns that into text
     // (OpenVibe.AI's speech-to-text on this network's own machines; the recording is never kept).
     // Everything is set as text; a link is a link only when it is https.
-    const vibe = { panel: null, chat: null, view: 'list', fresh: false, msgs: [], last: 0, timer: 0, busy: false, waitUntil: 0, rec: null, talk: null, generation: 0 };
+    const vibe = { panel: null, chat: null, view: 'list', fresh: false, msgs: [], last: 0, timer: 0, busy: false, waitUntil: 0, sentId: 0, cmpUntil: 0, rec: null, talk: null, generation: 0 };
     const SR = root.SpeechRecognition || root.webkitSpeechRecognition || null;
     const MR = !SR && root.MediaRecorder && root.navigator && root.navigator.mediaDevices && root.navigator.mediaDevices.getUserMedia ? root.MediaRecorder : null;
     const TALK = Boolean(SR || MR);
@@ -150,10 +150,34 @@
         m.results.slice(0, 4).forEach((r, i) => { if (r && (r.kind === 'reminder' || r.kind === 'timer')) box.append(resultChip(m, r, i)); });
         return box;
     }
+    // Plan 58 (one conversation on every site): a question Chat put to one to three models carries their answers
+    // (OpenVibe.Chat /api/vibe/chat: answers [{ model, status writing|finished|failed, text, provider, cost_usd, ms }]).
+    // The Dock shows them as Chat's page does: a card for each model, side by side when there is room, Chat's receipt.
+    const answersOf = (m) => (m && m.from === 'you' && Array.isArray(m.answers) ? m.answers.filter((a) => a && typeof a.model === 'string').slice(0, 3) : []);
+    const writing = (m) => answersOf(m).some((a) => a.status !== 'finished' && a.status !== 'failed');
+    const receipt = (a) => [a.provider, a.cost_usd == null ? null : `$${Number(a.cost_usd).toFixed(4)}`, a.ms == null ? null : `${(Number(a.ms) / 1000).toFixed(1)}s`].filter(Boolean).join(' · ');
+    function compareBlock(m) {
+        const all = answersOf(m);
+        const li = h('li', 'ovdk-cmp'); li.dataset.question = String(Number(m.id));
+        li.setAttribute('aria-label', all.length > 1 ? `${all.length} answers side by side` : `Answer from ${all[0].model}`);
+        all.forEach((a) => {
+            const state = a.status === 'finished' || a.status === 'failed' ? a.status : 'writing';
+            const card = h('section', `ovdk-cmp-a is-${state}`);
+            const head = h('header'); const name = h('b', '', a.model); name.title = a.model; head.append(name);
+            if (state === 'finished' && receipt(a)) head.append(h('small', '', receipt(a)));
+            card.append(head);
+            if (state === 'finished') card.append(linkified(a.text));
+            else card.append(h('p', 'ovdk-cmp-note', state === 'failed' ? String(a.error || 'Could not answer') : 'Writing…'));
+            li.append(card);
+        });
+        return li;
+    }
     function vbubble(m, prev) {
         const mine = m.from === 'you';
-        const li = h('li', `ovdk-msg${mine ? ' is-mine' : ' is-vibe'}${prev && prev.from === m.from ? ' is-cont' : ''}`);
-        if (!mine && !(prev && prev.from === m.from)) li.append(h('span', 'ovdk-who', 'Vibe'));
+        const cont = prev && prev.from === m.from && !answersOf(prev).length;
+        const li = h('li', `ovdk-msg${mine ? ' is-mine' : ' is-vibe'}${cont ? ' is-cont' : ''}`);
+        if (Number(m.id) > 0) li.dataset.id = String(Number(m.id));
+        if (!mine && !cont) li.append(h('span', 'ovdk-who', 'Vibe'));
         li.append(linkified(m.text));
         if (!mine && Array.isArray(m.results) && m.results.length) li.append(results(m));
         if (m.at) li.title = new Date(m.at).toLocaleString();
@@ -199,7 +223,7 @@
         clearTimeout(vibe.timer);
         vibe.view = 'conversation';
         const panel = vibe.panel; if (!panel) return;
-        vibe.msgs = []; vibe.last = 0;
+        vibe.msgs = []; vibe.last = 0; vibe.sentId = 0; vibe.cmpUntil = 0;
         panel.textContent = '';
         const head = h('div', 'ovdk-thread-h ovdk-vibe-h');
         const title = h('b', '', 'Vibe');
@@ -276,7 +300,8 @@
                 if (out.chat) { vibe.chat = out.chat; vibe.fresh = false; away.href = out.chat.url; ctx.save({ vibe: { slug: out.chat.slug, at: new Date().toISOString() } }); }
                 box.value = ''; fit();
                 const empty = list.querySelector('.ovdk-vibe-start'); if (empty) empty.remove();
-                if (out.message && !vibe.msgs.some((x) => x.id === out.message.id)) { list.append(vbubble(out.message, vibe.msgs[vibe.msgs.length - 1])); vibe.msgs.push(out.message); vibe.last = Math.max(vibe.last, out.message.id || 0); }
+                if (out.message && !vibe.msgs.some((x) => x.id === out.message.id)) { place(out.message, null); vibe.msgs.push(out.message); vibe.last = Math.max(vibe.last, out.message.id || 0); }
+                vibe.sentId = (out.message && Number(out.message.id)) || 0;
                 vibe.waitUntil = Date.now() + 90000;
                 list.append(typing);
                 scroll.scrollTop = scroll.scrollHeight;
@@ -288,10 +313,24 @@
         form.addEventListener('submit', (e) => { e.preventDefault(); send(box.value.trim()); });
         joinComposer(form);
 
+        // A message and, when models answered it, their cards under it; showAnswers redraws the cards as answers land.
+        function place(m, before) {
+            list.insertBefore(vbubble(m, vibe.msgs[vibe.msgs.length - 1]), before);
+            if (answersOf(m).length) list.insertBefore(compareBlock(m), before);
+        }
+        function showAnswers(m) {
+            const old = list.querySelector(`.ovdk-cmp[data-question="${Number(m.id)}"]`), block = compareBlock(m);
+            if (old) { old.replaceWith(block); return; }
+            const at = list.querySelector(`.ovdk-msg[data-id="${Number(m.id)}"]`);
+            if (at) at.after(block);
+        }
         async function pull(first) {
             let got;
+            // Answers still being written sit on an earlier question: ask again from just before it until they land.
+            const again = vibe.msgs.filter(writing).map((m) => Number(m.id)).concat(vibe.waitUntil && vibe.sentId ? [vibe.sentId] : []).filter((n) => n > 0);
+            const after = again.length ? Math.min(vibe.last, Math.min(...again) - 1) : vibe.last;
             try {
-                got = vibe.fresh && !vibe.chat ? { chat: null, messages: [] } : await ctx.chatCall(`/api/vibe/chat${vibe.chat ? `?slug=${encodeURIComponent(vibe.chat.slug)}${vibe.last ? `&after=${vibe.last}` : ''}` : ''}`);
+                got = vibe.fresh && !vibe.chat ? { chat: null, messages: [] } : await ctx.chatCall(`/api/vibe/chat${vibe.chat ? `?slug=${encodeURIComponent(vibe.chat.slug)}${after > 0 ? `&after=${after}` : ''}` : ''}`);
             } catch (e) {
                 if (first && generation === vibe.generation) { list.textContent = ''; showFailure(e, () => pull(true)); }
                 return;
@@ -305,8 +344,14 @@
             const atEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
             let answered = false;
             (got.messages || []).forEach((m) => {
-                if (vibe.msgs.some((x) => x.id === m.id)) return;
-                list.insertBefore(vbubble(m, vibe.msgs[vibe.msgs.length - 1]), typing.parentNode === list ? typing : null);
+                const known = vibe.msgs.find((x) => x.id === m.id);
+                if (known) {
+                    if (!answersOf(m).length) return;
+                    if (known.id === vibe.sentId) answered = true;
+                    if (JSON.stringify(known.answers) !== JSON.stringify(m.answers)) { known.answers = m.answers; showAnswers(known); }
+                    return;
+                }
+                place(m, typing.parentNode === list ? typing : null);
                 vibe.msgs.push(m); vibe.last = Math.max(vibe.last, Number(m.id) || 0);
                 if (m.from === 'vibe') answered = true;
                 if (!first && Array.isArray(m.results) && m.results.some((r) => r && r.kind === 'timer') && ctx.refresh) ctx.refresh();
@@ -316,7 +361,7 @@
                 if (!answered && vibe.waitUntil && Date.now() > vibe.waitUntil) {
                     showFailure({ status: 503 }, vibe.chat ? async () => { await ctx.chatCall(`/api/chat/vibe/${encodeURIComponent(vibe.chat.slug)}/retry`, { method: 'POST', body: '{}' }); err.hidden = true; vibe.waitUntil = Date.now() + 90000; list.append(typing); pull(); } : null);
                 }
-                vibe.waitUntil = 0;
+                vibe.waitUntil = 0; vibe.sentId = 0;
             }
             if (first && !vibe.msgs.length) {
                 const start = h('li', 'ovdk-vibe-start');
@@ -340,7 +385,9 @@
             if (first && !vibe.msgs.length) scroll.scrollTop = 0;
             else if (first || atEnd || answered) scroll.scrollTop = scroll.scrollHeight;
             clearTimeout(vibe.timer);
-            if (ctx.active()) vibe.timer = setTimeout(() => pull(), vibe.waitUntil ? 1500 : 15000);
+            if (!vibe.msgs.some(writing)) vibe.cmpUntil = 0; else if (!vibe.cmpUntil) vibe.cmpUntil = Date.now() + 120000;
+            const quick = vibe.waitUntil || (vibe.cmpUntil && Date.now() < vibe.cmpUntil);
+            if (ctx.active()) vibe.timer = setTimeout(() => pull(), quick ? 1500 : 15000);
         }
 
         // The mic: hold to talk (or a click to start and another to stop), Alt+V from anywhere while the Dock is open.

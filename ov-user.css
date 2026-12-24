@@ -50,3 +50,15 @@ html[data-ov-motion=off] .ovu-live::before, html[data-ov-motion=off] .ovu-wait i
 .ovu-here button:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .ovu-here button i { width: 16px; height: 16px; display: inline-grid; place-items: center; }
 .ovu-here button i:empty { display: none; }   /* no gap on a page that has not loaded the glyphs */
+/* the #904 recheck (12-22): on a touch screen every target on the card is a finger's 44 px, both ways (12-23: a one-letter
+   site action was narrower), the fallback dialog's Close included */
+@media (pointer: coarse) { .ovu-here button, .ovu-more a, .ovu-more button, .ovu-sites a, .ovu-acts a, .ovu-close { min-height: 44px; min-width: 44px; justify-content: center; } }
+/* Plan new 194: after a Follow, alerts on this device (Live#332's offer, on every card) */
+.ovu-offer { display: grid; gap: 10px; margin: 2px 16px 0; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent, #3b82f6) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #3b82f6) 30%, transparent); }
+.ovu-offer p { margin: 0; font-size: 13.5px; color: var(--text-primary, #e6edf7); overflow-wrap: anywhere; }
+.ovu-offer-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ovu-offer-acts button { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; cursor: pointer; font-size: 13.5px; font-weight: 650; }
+.ovu-offer-acts .is-main { color: var(--on-accent, #fff); background: var(--accent, #3b82f6); }
+.ovu-offer-acts .is-quiet { color: var(--text-secondary, #a8b3c4); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary, #e6edf7) 14%, transparent); }
+.ovu-offer-acts button:disabled { opacity: .55; cursor: default; }
+.ovu-offer-acts button:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }

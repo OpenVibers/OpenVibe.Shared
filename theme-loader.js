@@ -502,7 +502,7 @@
     const TRY_KEY = 'ov_try';
     const TRY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
     // The try bar's file beside this loader, by content hash (scripts/sibling-revs.js): loaded only while trying.
-    const TRY_REV = { 'theme-try.js': '42a444357de0', 'theme-loader.css': '9daa18e8fbd2' };
+    const TRY_REV = { 'theme-try.js': '42a444357de0', 'theme-loader.css': 'e0baaa036ce2' };
     const tryName = function (id) { return String(id).split('-').map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(' '); };
     function paintTry() {
         applyVars(_trying.vars);
@@ -705,17 +705,20 @@
         const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
         // A per-site look set in OpenVibe.Design ("Games in Neon Tokyo") answers for ?service=<this site> (4.43.0).
         const site = siteService();
+        // 12-23: what this browser held when it asked. A pick made while the answer was on its way (here, in another tab)
+        // is newer than anything the answer can say, whatever the dates (another device's clock may run ahead): it stays.
+        const askedDisplay = displayAt(), askedTheme = themeAt();
         fetch(_config.apiBase + '/api/themes/me/active' + (site ? '?service=' + encodeURIComponent(site) : ''), { headers: headers, credentials: 'include' })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
-                if (data && data.display) {
+                if (data && data.display && displayAt() === askedDisplay) {
                     const cur = readDisplay(); const next = {}; for (const k in DISPLAY_OPTS) next[k] = data.display[k] || cur[k];
                     const serverAt = Number(data.display_at) || 0, localAt = displayAt();
                     const takeServer = serverAt ? serverAt > localAt : !(localAt && Date.now() - localAt < 60000);
                     if (takeServer && JSON.stringify(next) !== JSON.stringify(cur)) { fadeNext(); setDisplay(data.display, { local: true, at: serverAt || localAt }); }
                     else if (serverAt && localAt > serverAt && JSON.stringify(next) !== JSON.stringify(cur)) setDisplay(cur, { at: localAt });   // newer here: the account catches up
                 }
-                if (!data || !data.theme_id) return;
+                if (!data || !data.theme_id || themeAt() !== askedTheme) return;
                 const serverThemeAt = Number(data.theme_at) || 0, localThemeAt = themeAt();
                 if (serverThemeAt ? serverThemeAt < localThemeAt : (localThemeAt && Date.now() - localThemeAt < 60000)) return;   // a newer pick here
                 const serverId = data.theme_id;
@@ -724,7 +727,7 @@
                 const builtin = THEMES[serverId];
                 const settle = function (base) {
                     const vars = custom ? Object.assign({}, base || {}, custom) : (base || null);
-                    if (!vars || !Object.keys(vars).length) return;
+                    if (!vars || !Object.keys(vars).length || themeAt() !== askedTheme) return;   // picked while the catalog answered
                     cacheLocally(serverId, vars, !!custom, serverThemeAt || localThemeAt || 1);   // cacheLocally, not save() — no write-back loop
                     if (_shown.id === serverId && !!_shown.custom === !!custom && JSON.stringify(_shown.vars) === JSON.stringify(vars)) return;
                     fadeNext();

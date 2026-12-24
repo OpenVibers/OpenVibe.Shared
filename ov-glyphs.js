@@ -72,7 +72,7 @@
     const SRC = (document.currentScript && document.currentScript.src) || '';
     let brandState = 0;   // 0 idle, 1 loading, 2 ready, 3 unavailable
     const waiting = new Set();
-    const BRANDS_REV = '72c097eaed7e';
+    const BRANDS_REV = '9e9b27049b8a';
     // A logo far below the fold (a footer's social links) waits until it comes near the screen (4.138.0): most visits
     // never get there, and brands.js is 26 KB. One that is in view, or hidden in a closed fold that opens, loads then.
     let brandSeen = null;

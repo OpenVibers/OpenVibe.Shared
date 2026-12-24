@@ -91,6 +91,10 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
             title: 'alex', chip: 'LIVE', label: 'alex, live, floating',
             btns: [['Close', 44, 44], ['Turn the sound on', 44, 44], ['Chat', 44, 44], ['Open the full page', 44, 44]],
         }, 'one header and one row, each button a named 44 px target');
+        const stable = await p.evaluate(`(() => { const b = document.querySelector('[data-ovfu="sound"]'), svg = b.querySelector('svg');
+            ui.update({ time: '0:05', muted: true }); ui.update({ title: 'alex', time: '0:06', state: 'live', muted: true });
+            return [b.querySelector('svg') === svg, b.getAttribute('aria-label')]; })()`);
+        assert.deepStrictEqual(stable, [true, 'Turn the sound on'], 'updates while the time ticks keep the sound glyph node (a press in progress still clicks)');
         const chipColors = await p.evaluate("(() => { const c = getComputedStyle(document.querySelector('.ovfu-chip')); return [c.backgroundColor, c.color]; })()");
         const ratio = (Math.max(lum(chipColors[0]), lum(chipColors[1])) + 0.05) / (Math.min(lum(chipColors[0]), lum(chipColors[1])) + 0.05);
         assert.ok(ratio >= 4.5, `the LIVE label reads at 4.5:1 or better (${ratio.toFixed(2)}:1)`);
@@ -239,6 +243,12 @@ const WHOLE = `(() => { const b = document.querySelector('#box').getBoundingClie
         await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mp.x, y: mp.y, button: 'left', buttons: 1, clickCount: 1 });
         await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mp.x, y: mp.y, button: 'left', buttons: 0, clickCount: 1 });
         await h.eventually(async () => assert.deepStrictEqual(await m.evaluate('calls'), ['sound'], 'the next click acts'));
+        // a playing video updates the time several times a second: one landing between press and release must not eat the
+        // click (the recheck of #966: the sound glyph was redrawn under the held mouse button, and the click went nowhere)
+        await m.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mp.x, y: mp.y, button: 'left', buttons: 1, clickCount: 1 });
+        await m.evaluate("ui.update({ state: 'vod', time: '0:07' }), true");
+        await m.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mp.x, y: mp.y, button: 'left', buttons: 0, clickCount: 1 });
+        await h.eventually(async () => assert.deepStrictEqual(await m.evaluate('calls'), ['sound', 'sound'], 'a click acts even when the time ticks during it'));
         await m.evaluate("document.querySelector('[data-ovfu=\"close\"]').focus(), document.activeElement.blur(), true");
         await wait(1800);   // past the 1.5 s a blur takes
         assert.strictEqual(await mop(), '1', 'a blur does not hide them under the mouse');
