@@ -1193,7 +1193,7 @@ node scripts/build-theme-loader.js
 Tests are plain Node with stubbed browser globals. Some tests guard the release:
 
 - **Size budgets**: the brotli budgets of navbar.js, dock.js, the bell's files, release-watch.js,
-  release-update.js and web-runtime.js are one table, `scripts/size-budgets.js`, read by their tests
+  release-update.js, web-runtime.js and ov-app-row.js/.css are one table, `scripts/size-budgets.js`, read by their tests
   and checked together by `npm run size -- --budgets` before a release.
 - **Releases (ADR-016)**: the manifest validates against the installed openvibe-contracts (and
   the 1.1.0 schema), in-place updates are transactional and never replace a region in use, the

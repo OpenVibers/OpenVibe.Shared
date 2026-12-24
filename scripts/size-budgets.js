@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The brotli budgets of Shared's browser files, in one table. The size tests assert these numbers
- * (test/nav-icons, dock-size, notification-live, release-update, web-runtime), and the release preflight
+ * (test/nav-icons, dock-size, notification-live, release-update, web-runtime, ov-app-row-chrome), and the release preflight
  * checks all of them at once before a release, so a budget a change outgrew is found in about a second
  * instead of one red CI run per file:
  *
@@ -24,6 +24,8 @@ const BUDGETS = Object.freeze({
     'release-watch.js': 5.5 * KB,      // history in test/release-update.test.js
     'release-update.js': 3.5 * KB,
     'web-runtime.js': 7.0 * KB,        // replaces a site's own loader; history in test/web-runtime.test.js
+    'ov-app-row.js': 6000,             // the home pages' drifting app row; asserted in test/ov-app-row-chrome.test.js
+    'ov-app-row.css': 3000,
 });
 
 const kb2 = (n) => (n / KB).toFixed(2);

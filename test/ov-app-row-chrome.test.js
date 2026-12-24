@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { brotliCompressSync } = require('node:zlib');
 const h = require('../browser-harness');
 const { appRow } = require('../showcase');
 const { menuSites } = require('../search');
@@ -40,9 +39,12 @@ for (const nav of [menuSites(), sites]) {
         assert.ok(Math.min(gap, 360 - gap) >= 25, rendered[i].textContent + ' has a distinct neighbour');
     }
 }
-for (const [file, budget] of [['ov-app-row.js', 6000], ['ov-app-row.css', 3000]]) {
-    const bytes = brotliCompressSync(fs.readFileSync(path.join(__dirname, '..', file))).length;
-    assert.ok(bytes < budget, file + ' Brotli bytes ' + bytes);
+// Brotli budgets from the one table (6000 and 3000 bytes), so `npm run size -- --budgets` checks them too.
+const { BUDGETS } = require('../scripts/size-budgets');
+const { brotli } = require('../scripts/size-report');
+for (const file of ['ov-app-row.js', 'ov-app-row.css']) {
+    const bytes = brotli(fs.readFileSync(path.join(__dirname, '..', file)));
+    assert.ok(bytes <= BUDGETS[file], file + ' Brotli bytes ' + bytes + ', budget ' + BUDGETS[file]);
 }
 if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
     console.log('ov-app-row-chrome: skipped (no Chrome)');

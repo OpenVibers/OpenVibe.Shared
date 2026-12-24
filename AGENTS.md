@@ -100,7 +100,7 @@ skipped (and shown as ○, never passed) when Chrome is absent. `test/run.js` us
   `vX.Y.Z`, push main and the tag. Never move or delete a tag: consumer lockfiles pin its
   integrity. Upgrade Network first, then the sites.
 - **Size budgets are tests:** the brotli budgets (`navbar.js`, `dock.js`, the bell's files,
-  `release-watch.js`, `release-update.js`, `web-runtime.js`) are one table, `scripts/size-budgets.js`, that the
+  `release-watch.js`, `release-update.js`, `web-runtime.js`, `ov-app-row.js` and `.css`) are one table, `scripts/size-budgets.js`, that the
   size tests read. Run `npm run size -- --budgets` before a release: it checks them all in about a second and
   says "raise by N" for each one a change outgrew. Adding a script to the eager path is a budget change, not a
   free edit.

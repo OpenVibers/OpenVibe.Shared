@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const { BUDGETS, check, format, report } = require('../scripts/size-budgets');
-const { BROWSER } = require('../files');
+const { BROWSER, STYLES } = require('../files');
 
 const ROOT = path.join(__dirname, '..');
 const KB = 1024;
@@ -17,7 +17,7 @@ const KB = 1024;
     const files = Object.keys(BUDGETS);
     assert.ok(files.length >= 8, 'every budget a size test asserts is in the table');
     for (const f of files) {
-        assert.ok(BROWSER.includes(f), `${f} is a browser file (files.js)`);
+        assert.ok(BROWSER.includes(f) || STYLES.includes(f), `${f} is a served browser file or stylesheet (files.js)`);
         assert.ok(Number.isFinite(BUDGETS[f]) && BUDGETS[f] > 0, `${f} has a budget in bytes`);
     }
     assert.ok(Object.isFrozen(BUDGETS), 'a test cannot raise a budget at run time');
@@ -62,6 +62,14 @@ const KB = 1024;
     assert.match(out.lines.join('\n'), /could not measure: b\.js \(EACCES\)/);
 }
 
+// ── every size test's budget is in the preflight: a grown ov-app-row.js fails it, as CI would ──
+{
+    const sizesOf = { 'ov-app-row.js': 6001, 'ov-app-row.css': 3001 };
+    const out = report({ brotli: (buf) => buf.length, readFile: (p) => Buffer.alloc(sizesOf[path.basename(p)] || 1) });
+    assert.strictEqual(out.code, 1, 'the preflight fails when the app row outgrew its budget');
+    assert.deepStrictEqual(out.result.over.map((o) => o.file), ['ov-app-row.js', 'ov-app-row.css']);
+}
+
 // ── the preflight on this tree agrees with the size tests ──
 {
     const out = execFileSync(process.execPath, [path.join(ROOT, 'scripts/size-report.js'), '--budgets'], { encoding: 'utf8' });
@@ -85,9 +93,18 @@ console.log(r.lines.join('\\n')); process.exitCode = r.code;`;
     for (const f of fs.readdirSync(path.join(ROOT, 'test')).filter((n) => n.endsWith('.test.js'))) {
         const lines = fs.readFileSync(path.join(ROOT, 'test', f), 'utf8').split('\n');
         lines.forEach((line, i) => {
-            if (!/brotli|BROTLI/.test(line) || /^\s*\/\//.test(line)) return;
+            if (!/brotli/i.test(line) || /^\s*\/\//.test(line)) return;
             assert.ok(!literal.test(line), `${f}:${i + 1} asserts a brotli budget of its own; put it in scripts/size-budgets.js`);
         });
+    }
+    // A test that measures a shipped file's brotli size takes its budget from the table, however it spells the
+    // number (ov-app-row-chrome kept `[['ov-app-row.js', 6000], …]` and `bytes < budget`, which no line rule above
+    // sees, so the preflight said "all budgets hold" over a budget CI would still fail).
+    const measures = /require\((['"])\.\.\/scripts\/size-report\1\)|brotliCompressSync\(\s*fs\.readFileSync/;
+    for (const f of fs.readdirSync(path.join(ROOT, 'test')).filter((n) => n.endsWith('.test.js') && n !== 'size-budgets.test.js')) {
+        const src = fs.readFileSync(path.join(ROOT, 'test', f), 'utf8');
+        if (!measures.test(src)) continue;
+        assert.ok(/require\((['"])\.\.\/scripts\/size-budgets\1\)/.test(src), `${f} measures brotli sizes but not against scripts/size-budgets.js`);
     }
 }
 
