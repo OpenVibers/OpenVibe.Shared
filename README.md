@@ -1154,6 +1154,8 @@ One Share sheet on every site (plan track Q): a sheet from the bottom on a phone
   Hacker News and LINE; a QR code made on the device; Start at 1:23; embed code.
 - **Who can open it, for the owner:** Everyone, Anyone with the link, Specific people by @name (Can view or Can edit,
   with an end date) and Only me; access requests; transfer of ownership with the recipient's say-so.
+  A service whose rules let more people in (a private Wiki page is read by the wiki's roles) sends its own words for a
+  choice in `audience_words`.
 
 Put `<button data-ov-share-sheet data-title="…">Share</button>` on a page: the navbar loads the sheet on the first
 press. Add `data-kind` and `data-id` where the service mounts `openvibe-sdk/share`'s router. See
