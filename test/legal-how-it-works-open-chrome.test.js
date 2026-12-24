@@ -53,7 +53,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
                 const rows = [...document.querySelectorAll('.ov-how-open > li')];
                 const chips = [...document.querySelectorAll('.ov-how-open-links a')].map((a) => ({ text: a.textContent, h: a.getBoundingClientRect().height, w: a.getBoundingClientRect().width }));
                 // A link inside a sentence: each line of it, and whether a tap 2 px inside its padding still lands on it.
-                const inline = [...document.querySelectorAll('.ov-how-say-end a')].map((a) => {
+                const inline = [...document.querySelectorAll('.ov-how-say .ov-how-say-end a')].map((a) => {
                     a.scrollIntoView({ block: 'center' });
                     return [...a.getClientRects()].map((r) => {
                         const x = r.left + Math.min(r.width / 2, 6), hit = (y) => { const e = document.elementFromPoint(x, y); return !!(e && e.closest('a') === a); };
@@ -69,7 +69,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
                     pairs: {
                         title: ink('.ov-how-open-txt > b', '.ov-how-open > li'), text: ink('.ov-how-open-txt > span', '.ov-how-open > li'),
                         chip: ink('.ov-how-open-links a', '.ov-how-open > li'), say: ink('.ov-how-say p', '.ov-how-say'),
-                        end: ink('.ov-how-say-end', '.ov-how-say'), link: ink('.ov-how-say-end a', '.ov-how-say'), to: ink('.ov-how-say-to a', '.ov-how-say'),
+                        end: ink('.ov-how-say .ov-how-say-end', '.ov-how-say'), link: ink('.ov-how-say .ov-how-say-end a', '.ov-how-say'), to: ink('.ov-how-say-to a', '.ov-how-say'),
                     },
                     overflow: document.documentElement.scrollWidth - innerWidth,
                 };
