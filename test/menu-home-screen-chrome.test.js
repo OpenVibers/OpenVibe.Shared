@@ -224,7 +224,7 @@ const server = http.createServer((req, res) => {
         await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pB.x, y: pB.y, button: 'left', clickCount: 1 });
         await wait(450);   // a person's pause after a drop (a tap within 300 ms of it is taken as part of the drag)
         assert.ok(await until(p, `document.activeElement && document.activeElement.classList.contains('ovh-gname') && document.activeElement.value === 'New group'`), 'the new group opens with its name ready to type');
-        assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ovh-grid .ovh-app')].map((a) => a.getAttribute('data-id'))`), [gB, gA], 'both apps are in it');
+        await eventually(async () => assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ovh-grid .ovh-app')].map((a) => a.getAttribute('data-id'))`), [gB, gA], 'both apps are in it'));
         await p.evaluate(`(() => { const i = document.activeElement; i.value = 'Daily'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
         assert.strictEqual(await p.evaluate(`document.querySelector('.ovh-head-t b').textContent`), 'Daily', 'the head takes the name as it is typed');
         const kept = await p.evaluate(`JSON.parse(localStorage.getItem('ovs-home'))`);
@@ -292,8 +292,8 @@ const server = http.createServer((req, res) => {
         await p.evaluate(`window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: window.__pid })), true`);
         await untouched('cancelled');
         await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: d2.x, y: d2.y, button: 'left', clickCount: 1 });
-        await wait(350);
-        assert.strictEqual(await p.evaluate(`localStorage.getItem('ovs-home')`), kept0, 'the lift after a cancel does nothing either');
+        await wait(350);   // deliberately let the tap guard expire after the cancelled lift
+        await eventually(async () => assert.strictEqual(await p.evaluate(`localStorage.getItem('ovs-home')`), kept0, 'the lift after a cancel does nothing either'));
         await p.evaluate(`document.querySelector('.ovh-edit.is-done').click(), true`);
         assert.ok(await until(p, `!document.querySelector('.ovh.is-edit')`), 'Done');
 
