@@ -115,7 +115,8 @@ header, then `## <section>` and, for each page, `### <title>`, `URL: <absolute u
 full plain text — `text` as given (newlines kept) or `html` stripped to text; a page with neither is
 listed with its URL only. Input order is kept and bodies are never clipped. With `maxBytes` it stops
 before the first page that would pass the limit and ends with
-`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out. (Sections in the
+`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out, and so is a page
+or section that passes `train` and anything but `true` (its person said no to AI training). (Sections in the
 2.4.0 shape, `{ title, url, body }` with `maxChars`/`maxTotal`, still render as before.)
 
 ```js
