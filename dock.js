@@ -545,9 +545,19 @@
         return el;
     };
     const titleEl = (c) => titleInto(h('b', ''), c);
+    // The Dock's own thread and list (not Chat's framed app, which keeps its own session) are drawn again for a new account.
+    function accountChanged() {
+        leaveChat();
+        chats.list = null;
+        const panel = chats.panel;
+        if (!panel || !panel.isConnected || (chatApp_.wrap && chatApp_.wrap.parentElement === panel)) return;
+        panel.textContent = '';
+        if (panelActive('chats')) chatList();
+    }
     async function chatList() {
         leaveChat();
         const panel = chats.panel; if (!panel) return;
+        const who = reader();
         if (!chats.list) { panel.innerHTML = '<div class="ovdk-wait"><span></span></div>'; }
         const sharing = chats.draft && canWriteChat() ? load('dock-share.js', () => !!(root.OpenVibeDockShare && root.OpenVibeDockShare.bar)) : null;
         try {
@@ -556,6 +566,7 @@
             const [dm, ai, people, srv, glob] = await Promise.all([chatCall('/api/dm/conversations'), Promise.resolve(null), friendsCall('').catch(() => chatCall('/api/dm/contacts').catch(() => null)), chatCall('/api/chat/servers?limit=30').catch(() => null),
                 markJob.then((mk) => (mk.unread != null || !mk.id ? null : chatCall(`/api/chat/global/history?after_id=${mk.id}&limit=100`).catch(() => null)))]);
             const mark = await markJob;
+            if (who !== reader()) return; // fetched for the account before: the next one's list is drawn instead
             chats.globalMore = !!mark.more || !!(glob && glob.complete === false);
             chats.globalNew = mark.unread != null ? mark.unread
                 : glob && Array.isArray(glob.messages) ? glob.messages.filter((m) => m && !m.is_deleted && m.message && Number(m.id) > mark.id && !isMe(m)).length : 0;
@@ -564,9 +575,9 @@
             chats.people = people && Array.isArray(people.mutual) ? { friends: people.mutual, requests: people.requests || [], asked: people.asked || [], network: true } : people && Array.isArray(people.friends) ? people : null;
             chats.list = dm.conversations || [];
             chats.vibeSummary = ai && ai.count ? { kind: 'vibe', count: ai.count, latest: ai.conversations && ai.conversations[0], last_message_at: ai.conversations && ai.conversations[0] && ai.conversations[0].last_message_at } : null;
-        } catch (e) { if (panel !== chats.panel || !panelActive('chats') || chats.view) return; panel.textContent = ''; panel.append(h('div', 'ovdk-none', e.status === 401 ? 'Sign in to Chat to see your conversations.' : 'Your chats did not load. Check your connection, then open them again.')); return; }   // chatFoot went in 4.200.0; its call here threw after the words (11-28)
+        } catch (e) { if (panel !== chats.panel || !panelActive('chats') || chats.view || who !== reader()) return; panel.textContent = ''; panel.append(h('div', 'ovdk-none', e.status === 401 ? 'Sign in to Chat to see your conversations.' : 'Your chats did not load. Check your connection, then open them again.')); return; }   // chatFoot went in 4.200.0; its call here threw after the words (11-28)
         if (sharing) await sharing;
-        if (panel !== chats.panel || !panelActive('chats') || chats.view) return;
+        if (panel !== chats.panel || !panelActive('chats') || chats.view || who !== reader()) return;
         panel.textContent = '';
         if (chats.draft && canWriteChat() && root.OpenVibeDockShare) panel.append(root.OpenVibeDockShare.bar({ draft: chats.draft, h, chatCall, host: inline, cancel: () => { chats.draft = null; chatList(); }, open: (id) => { chats.list = null; return openChat(String(id), true); } }));
         // 4.263.0: no row of its own for "Open in Chat" (it held one icon over the segments); Messages ends with the way there.
@@ -1759,7 +1770,12 @@
             if (typeof was === 'function') { try { was(null); } catch { /* */ } paintBar(null); }
             return;
         }
+        const before = reader();
         o = { ...o, ...opts };
+        // Another account (a switch in another tab mounts the Dock again with the new person's token): the open thread and
+        // the list were fetched for the one before, so they go and the chats are drawn again for this one. Each account
+        // acknowledges only the messages it fetched itself.
+        if ((before && before !== reader()) || (chats.view && chats.view.owner !== reader())) accountChanged();
         styles();
         offerSearchRows();
         const kept = store();

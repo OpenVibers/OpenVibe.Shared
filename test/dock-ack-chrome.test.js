@@ -143,6 +143,9 @@ const settleResponse = async (p, release) => {
     await dom(p, 'completed>' + count, 'response reached the browser');
     await p.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
 };
+// The navbar mounting the Dock again for a second synthetic account (an account switch in another tab), or the first one.
+const mountOther = 'OpenVibeDock.mount({token:()=>"synthetic-other-token",me:"other",meSubject:"usr_01JAB2C3D4E5F6G7H8J9K0OTHR"})';
+const mountFirst = 'OpenVibeDock.mount({token:()=>"synthetic-dock-token",me:"sample",meSubject:' + JSON.stringify(people[0].subject) + '})';
 const cases = {
     'ordinary upload belongs to its original view': async (p) => {
         state.rows = [row(1)];
@@ -245,15 +248,40 @@ const cases = {
         await step(p); await polls(p);
         await dom(p, '[...document.querySelectorAll(".ovdk-msg")].some(x=>x.dataset.id==="2")', 'the hidden page draws message 2');
         // Another tab switched accounts: the navbar mounts the Dock again with the new person's token (mountDock).
-        await p.evaluate('OpenVibeDock.mount({token:()=>"synthetic-other-token",me:"other",meSubject:"usr_01JAB2C3D4E5F6G7H8J9K0OTHR"})');
+        await p.evaluate(mountOther);
         await p.evaluate('pageVisibility="visible";document.dispatchEvent(new Event("visibilitychange"))');
-        await wait(300);
+        assert.equal(await p.evaluate('polls.size + document.querySelectorAll(".ovdk-msg").length'), 0, "the first account's thread and its poll went with the switch");
+        await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', "the second account's list");
         assert.deepEqual(state.reads.slice(1).map(r => [r.auth, r.incoming]), [], 'message 2 was drawn for the first account; the next one did not read it');
-        // The first account mounted again (an ordinary navbar render): what it was shown is read, as it.
-        await p.evaluate('OpenVibeDock.mount({token:()=>"synthetic-dock-token",me:"sample",meSubject:' + JSON.stringify(people[0].subject) + '})');
-        await step(p);
+        // The first account mounted again: nothing is sent for it until it opens the conversation and is shown it, as it.
+        await p.evaluate(mountFirst);
+        assert.equal(await p.evaluate('polls.size'), 0, 'no thread polls for the first account');
+        await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', "the first account's list");
+        assert.equal(state.reads.length, 1, 'no receipt for what the first account is not shown');
+        await opened(p, 0);
         await until(() => state.reads.length === 2, 'receipt for the first account');
-        assert.deepEqual([state.reads[1].auth, state.reads[1].incoming], ['Bearer synthetic-dock-token', [2]]);
+        assert.deepEqual([state.reads[1].auth, state.reads[1].incoming], ['Bearer synthetic-dock-token', [1, 2]]);
+    },
+    'a second account in the same conversation reads its own messages, never into the first account': async (p) => {
+        state.rows = [row(1)];
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'first receipt');
+        await polls(p);
+        state.rows.push(row(2));
+        // Another tab switched to a second account that is in the same conversation: the navbar mounts the Dock again.
+        await p.evaluate(mountOther);
+        // Its view is gone at once: no poll is left to fetch with the second account's token into the first one's receipts.
+        assert.equal(await p.evaluate('polls.size'), 0, "the first account's view never polls with the second account's token");
+        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg").length'), 0, "the first account's thread is not left on screen");
+        // The second account opens the conversation: it fetches and reads what it is shown, as itself.
+        await opened(p, 0);
+        await until(() => state.reads.length === 2, "the second account's receipt");
+        assert.deepEqual([state.reads[1].auth, state.reads[1].incoming], ['Bearer synthetic-other-token', [1, 2]]);
+        // Back to the first account: nothing the second one saw is sent as the first.
+        await p.evaluate(mountFirst);
+        assert.equal(await p.evaluate('polls.size + document.querySelectorAll(".ovdk-msg").length'), 0, "the second account's thread and its poll went with the switch back");
+        await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', "the first account's list");
+        assert.deepEqual(state.reads.slice(2).map(r => [r.auth, r.incoming]), [], 'no receipt as the first account for a message it was not shown');
     },
     'batch 501, never the unread tail': async (p) => {
         state.rows = ids.slice(0, 50).map(row);
