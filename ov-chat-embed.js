@@ -15,6 +15,9 @@
        wait: 'Opening chat',      the words beside the mark while it opens
        onSignin: () => {},        Chat's "Sign in" pressed (the page signs the person in, then handle.sendToken())
        onFallback: (why) => {},   the frame cannot work here (no answer, or this browser keeps no sign-in in a frame)
+       keepRoom: false,           true: when this browser keeps no sign-in in the frame, the room opens again for a guest
+                                  (read-only, as Chat shows it signed out) and onGuest('not signed in') runs, not onFallback
+       onGuest: (why) => {},      the room stays but nobody is signed in inside it (keepRoom only)
        onReady: () => {},         Chat's own page is up
        opener: button,            the control that opened the chat (else whatever had focus outside the box at mount)
        onEscape: () => {},        Escape in the chat with nothing of Chat's own to close: focus is back on the opener
@@ -116,7 +119,7 @@
         wait.append(mark, words);
         wrap.append(frame, wait);
         box.appendChild(wrap);
-        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0, menuWait: 0, menuAsk: false, want: false, gone: false, booted: false };
+        const st = { sent: false, failed: false, guest: false, timer: 0, refresh: 0, mo: null, soon: 0, menuWait: 0, menuAsk: false, want: false, gone: false, booted: false };
         const inside = () => { const a = doc.activeElement; return !!a && (a === frame || wrap.contains(a)); };
         const restore = () => {
             if (!opener || !opener.isConnected || opener.disabled || typeof opener.focus !== 'function') return false;
@@ -132,7 +135,7 @@
         const tokenNow = async () => { try { return typeof o.token === 'function' ? ((await o.token()) || null) : null; } catch { return null; } };
         const post = (msg, target) => { const w = target || frame.contentWindow; if (w) { try { w.postMessage(msg, origin); } catch { /* the frame went away */ } } };
         const sendLook = (target) => post(look(o), target);
-        const sendToken = async (target) => { const t = await tokenNow(); st.sent = !!t; post({ type: 'ov-chat-token', token: t }, target); };
+        const sendToken = async (target) => { const t = st.guest ? null : await tokenNow(); st.sent = !!t; post({ type: 'ov-chat-token', token: t }, target); };
         // The navbar may draw after Chat's hello (it loads deferred): told as soon as it is there, for up to 10 s.
         const offerMenu = (target, n) => {
             clearTimeout(st.menuWait);
@@ -195,7 +198,17 @@
             } else if (e.data.type === 'ov-chat-menu') {
                 pressMenu(e.source);
             } else if (e.data.type === 'ov-chat-ready') {
-                if (st.sent && !e.data.signed_in) fallback('not signed in');
+                if (!st.sent || e.data.signed_in) return;
+                // This browser kept no sign-in in the frame (Chat's bootstrap then stops at its own link and never opens the
+                // room). keepRoom (off unless a page asks): the room opens again for a guest ({ token: null } signs the frame
+                // out, Chat shows the room read-only) and the page is told, instead of the whole room giving way.
+                if (!o.keepRoom || st.guest) { fallback('not signed in'); return; }
+                // The guest's page is a fresh frame with its own deadline, as every open(path) is (main's 12-23 rule):
+                // a late message of the signed-in attempt then comes from a window that is no longer the frame's.
+                st.guest = true;
+                wrap.classList.add('is-guest');
+                api.open(o.path);
+                if (typeof o.onGuest === 'function') { try { o.onGuest('not signed in'); } catch { /* the page's own */ } }
             }
         };
         root.addEventListener('message', onMessage);

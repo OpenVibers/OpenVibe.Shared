@@ -27,7 +27,7 @@
  */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'overlay.css': '31a03ba6cb53' };
+    const CSS_REV = { 'overlay.css': '7da98e497bdb', 'ov-chat-embed.js': '715a1b336b43' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -81,7 +81,7 @@
         if (!src) return null;
         const out = { id: clean(d.id || 'card', 40).replace(/[^a-z0-9_-]/gi, '') || 'card', src, title: clean(d.title, 80), live: !!d.live, sound: !!d.sound };
         const href = safeSrc(d.href); if (href) out.href = href;
-        const side = d.side && safeSrc(d.side.src); if (side) out.side = { src: side, title: clean(d.side.title, 80) };
+        const side = d.side && safeSrc(d.side.src); if (side) { out.side = { src: side, title: clean(d.side.title, 80) }; if (typeof d.side.channel === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(d.side.channel)) out.side.channel = d.side.channel; }
         if (Number(d.aspect) > 0.3 && Number(d.aspect) < 4) out.aspect = Number(d.aspect);
         return out;
     }
@@ -218,11 +218,107 @@
     }
 
     // ── The side frame (a chat beside the picture; a sheet above the app bar on a phone) ──
+    // A live channel's chat is OpenVibe.Chat's embeddable room for that channel (M8-PIPCHAT), never Live's own
+    // page in a frame: openvibe.live refuses framing in Firefox, and the room is Chat's to draw on every site.
+    // The channel is named by the declarer (side.channel) or read from the Live URL older cards carry
+    // (/popout/<name>, /@<name>, /embed/<name>); the embed signs in silently with this site's Network token
+    // (OpenVibeNavbar.token(), the same source the dock and Chat's other embeds use).
+    const CHAT_USER_RE = /^[A-Za-z0-9._-]{1,80}$/;
+    function liveChannelOf(side) {
+        if (!side) return null;
+        if (typeof side.channel === 'string' && CHAT_USER_RE.test(side.channel)) return side.channel;
+        try {
+            const u = new URL(String(side.src || ''), root.location.href);
+            const host = u.hostname;
+            const live = /(^|\.)openvibe\.live$/.test(host) || host === 'localhost' || host === '127.0.0.1';
+            if (!live) return null;
+            const m = /^\/(?:popout|embed|channel|@)\/([^/?#]+)/.exec(u.pathname) || /^\/@([^/?#]+)/.exec(u.pathname);
+            const name = m && decodeURIComponent(m[1]);
+            return name && CHAT_USER_RE.test(name) ? name : null;
+        } catch { return null; }
+    }
+    const chatBase = () => String(root.OpenVibeChatBase || 'https://openvibe.chat').replace(/\/+$/, '');
+    const chatToken = () => { try { return root.OpenVibeNavbar && root.OpenVibeNavbar.token ? root.OpenVibeNavbar.token() : null; } catch { return null; } };
+    // The helper goes by its content hash like every sibling (a release gives it a new URL, so no edge keeps an old copy
+    // past a deploy), and a failed download is tried once more at once; a load that still fails is forgotten, so the
+    // next time the chat opens it is fetched again instead of falling back for the rest of the page's life.
+    let chatEmbedLoading = null;
+    function loadChatEmbedOnce() {
+        return new Promise((ok) => {
+            const sc = document.createElement('script');
+            const at = /^(https?:\/\/[^?#]*\/)/.exec(CSS_SELF);
+            const rev = CSS_REV['ov-chat-embed.js'];
+            sc.src = (at ? at[1] : '/shared/') + 'ov-chat-embed.js' + (rev ? '?v=' + rev : '');
+            sc.onload = () => ok(root.OpenVibeChatEmbed || null);
+            sc.onerror = () => { sc.remove(); ok(null); };
+            document.head.appendChild(sc);
+        });
+    }
+    function loadChatEmbed() {
+        if (root.OpenVibeChatEmbed) return Promise.resolve(root.OpenVibeChatEmbed);
+        if (!chatEmbedLoading) {
+            chatEmbedLoading = loadChatEmbedOnce().then((api) => api || loadChatEmbedOnce()).then((api) => {
+                if (!api) chatEmbedLoading = null;
+                return api;
+            });
+        }
+        return chatEmbedLoading;
+    }
+    function channelLink(channel) {
+        const a = document.createElement('a');
+        a.href = `${chatBase()}/channel/${encodeURIComponent(channel)}`;
+        a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = 'Open the channel chat';
+        return a;
+    }
+    function sideChatFallback(holder, channel) {
+        holder.textContent = '';
+        const p = document.createElement('p'); p.className = 'ovo-side-fallback';
+        p.appendChild(document.createTextNode('Chat could not load here. '));
+        p.appendChild(channelLink(channel));
+        holder.appendChild(p);
+    }
+    // This browser keeps no sign-in inside the frame: the room stays, read-only, and a line under it says where to talk.
+    function sideChatGuest(holder, channel) {
+        if (holder.querySelector('.ovo-side-note')) return;
+        const p = document.createElement('p'); p.className = 'ovo-side-note'; p.setAttribute('role', 'status');
+        p.appendChild(document.createTextNode('This browser keeps no sign-in inside the player, so you are reading as a guest. '));
+        p.appendChild(channelLink(channel));
+        holder.appendChild(p);
+    }
+    async function sideChat(c, holder, channel) {
+        const api = await loadChatEmbed();
+        if (!c.side || c.side.querySelector('.ovo-side-chat') !== holder) return;   // closed (or replaced) while loading
+        if (!api || typeof api.mount !== 'function') { sideChatFallback(holder, channel); return; }
+        let guest = false;
+        try {
+            c.chatEmbed = api.mount(holder, {
+                base: chatBase(),
+                path: `/channel/${encodeURIComponent(channel)}`,
+                shell: 'channel',
+                title: c.d.side.title || `${channel} chat`,
+                token: chatToken,
+                // A sign-in this browser cannot keep in the frame leaves the room readable, never gone (keepRoom).
+                keepRoom: true,
+                onGuest: () => { guest = true; if (c.side && c.side.querySelector('.ovo-side-chat') === holder) sideChatGuest(holder, channel); },
+                // Chat's "Sign in" pressed inside the frame: the host signs the person in (the navbar's
+                // login button runs the site's own onLogin — the same wiring ov-home.js uses); the frame
+                // takes the fresh token on its next hello/refresh. As a guest the frame cannot keep any sign-in, so the
+                // press goes to the link that opens the chat on its own instead of a sign-in that would not stick.
+                onSignin: () => {
+                    if (guest) { const a = holder.querySelector('.ovo-side-note a'); if (a) a.focus(); return; }
+                    const b = document.getElementById('openvibe-login-btn'); if (b && typeof b.click === 'function') b.click();
+                },
+                onFallback: () => { if (c.chatEmbed) { try { c.chatEmbed.destroy(); } catch { /* */ } c.chatEmbed = null; } if (c.side && c.side.querySelector('.ovo-side-chat') === holder) sideChatFallback(holder, channel); },
+            });
+        } catch { sideChatFallback(holder, channel); }
+    }
     function toggleSide(c, force) {
         const open = force != null ? force : !c.side;
         const btn = c.el.querySelector('[data-ovo="side"]');
         if (!open) {
             const s = c.side; c.side = null;
+            if (c.chatEmbed) { try { c.chatEmbed.destroy(); } catch { /* */ } c.chatEmbed = null; }
             if (c.sideSurface) { c.sideSurface.destroy(); c.sideSurface = null; }
             if (btn) btn.setAttribute('aria-pressed', 'false');
             if (s) { s.classList.remove('is-open'); setTimeout(() => s.remove(), reduced() ? 0 : 260); if (cards.has(c.id)) settle(c, c.corner, c.w); }
@@ -236,14 +332,26 @@
         const t = document.createElement('span'); t.textContent = c.d.side.title || `${c.d.title} · chat`;
         const x = button('Close', ICON.close, () => toggleSide(c, false));
         h.append(t, x);
-        const f = frame(c.d.side.src, c.d.side.title || 'Chat');
-        f.style.pointerEvents = 'auto';
-        s.append(h, f);
-        document.body.appendChild(s);
-        c.side = s;
+        const channel = liveChannelOf(c.d.side);
+        if (channel) {
+            const holder = document.createElement('div');
+            holder.className = 'ovo-side-chat';
+            s.append(h, holder);
+            document.body.appendChild(s);
+            c.side = s;
+            sideChat(c, holder, channel);
+        } else {
+            const f = frame(c.d.side.src, c.d.side.title || 'Chat');
+            f.style.pointerEvents = 'auto';
+            s.append(h, f);
+            document.body.appendChild(s);
+            c.side = s;
+        }
         if (btn) btn.setAttribute('aria-pressed', 'true');
         placeSide(c);
-        if (phone()) { const r = s.getBoundingClientRect(), b = bounds(); place(c, c.corner[1] === 'l' ? b.left : b.right - c.w, Math.max(b.top, r.top - heightOf(c, c.w) - 8), c.w, true); }
+        // The sheet's own top, not its box while it slides in (the closed state is moved and scaled, so the box then sat
+        // lower and the picture's bottom went under the chat at 390 px).
+        if (phone()) { const b = bounds(); place(c, c.corner[1] === 'l' ? b.left : b.right - c.w, Math.max(b.top, s.offsetTop - heightOf(c, c.w) - 8), c.w, true); }
         requestAnimationFrame(() => requestAnimationFrame(() => s.classList.add('is-open')));
     }
     function placeSide(c) {
