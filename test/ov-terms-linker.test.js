@@ -317,6 +317,10 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
             noVersion: { count: 1, terms: [TERMS[0]] },
             noVersion2: { count: 1, terms: [TERMS[1]] },
             allInvalid: { version: 'v3', count: 2, terms: [{ id: '', label: 'Broken' }, null] },
+            // Clean as records, but compile() links none of them: a bad deploy must not unlink every page.
+            httpUrls: { version: 'v4', count: 2, terms: TERMS.map((t) => ({ ...t, url: t.url.replace('https:', 'http:') })) },
+            scriptUrls: { version: 'v5', count: 2, terms: TERMS.map((t) => ({ ...t, url: 'javascript:alert(1)' })) },
+            shortNames: { version: 'v6', count: 1, terms: [{ id: 'x', label: 'X', url: 'https://x.test/' }] },
         };
         const warnings = [];
         const linker = createLinker({
@@ -327,7 +331,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
         const goodKey = linker.version();
         assert.strictEqual(goodKey, 'v1');
         assert.match(linker.link('<p>We use OpenVibe Connect here.</p>').html, /class="ov-term"/);
-        for (const bad of ['short', 'extra', 'emptyBad', 'noCount', 'allInvalid']) {
+        for (const bad of ['short', 'extra', 'emptyBad', 'noCount', 'allInvalid', 'httpUrls', 'scriptUrls', 'shortNames']) {
             mode = bad;
             at += 1001;
             const kept = await linker.refresh();

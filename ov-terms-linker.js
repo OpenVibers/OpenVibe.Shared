@@ -463,6 +463,11 @@ function createLinker({
                 }
                 const matcher = OVTerms.compile(cleaned, { version: version || null });
                 compilations++;
+                // compile() drops terms cleanTerm() keeps (a non-HTTPS/non-root-relative url, a too-short
+                // name): a non-empty registry that compiles to nothing is a bad deploy, never an empty list.
+                if (!matcher || (!matcher.size && doc.count > 0)) {
+                    throw new Error('terms registry answered no usable terms');
+                }
                 cache = { version, etag, canon, base: version || etag || '', key: keyFor(version, etag, canon), matcher, fetchedAt: now() };
                 failedAt = null;
                 return matcher;

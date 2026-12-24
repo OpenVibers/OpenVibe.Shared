@@ -29,7 +29,8 @@ const cacheKey = terms.version();            // registry version for page cache 
 `link` is synchronous and never waits on the network. The first eligible call starts one bounded
 background refresh (single flight, ETag/If-None-Match, 5 s timeout by default, 2 MiB body cap read from the
 body stream — a web `ReadableStream` or an async-iterable Node stream — 30 s retry floor after a failure). A 304, 5xx, bad JSON/document, partial/count-mismatched reply (the document's
-`count` must match `terms.length`; only an explicit `count: 0` empty list is accepted as empty) or timeout
+`count` must match `terms.length`; only an explicit `count: 0` empty list is accepted as empty, so a non-empty
+list in which no term is linkable — say every url `http:` or `javascript:` — is refused) or timeout
 keeps the last good compiled matcher, releases the rejected response body, and leaves it untouched; an
 unchanged 200 document reuses the matcher. `version()` names the accepted content for page-cache keys and
 changes whenever accepted terms change, even under the same or absent registry version/ETag; the same
