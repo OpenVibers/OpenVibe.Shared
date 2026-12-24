@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.501.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.504.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -1156,6 +1156,28 @@ run.on('ended', (out) => console.log(out.summary));
 - `approve: 'first'` fills the box for the person to send.
 - The navbar loads the file once a page has a `[data-ov-agent]` button. `OVAgent.spawn` works before that too.
 
+### The sound player (`ov-audio.js`)
+
+One player for any sound file: a 48 px play button, the drawn wave (the part heard is lit), the time left, and the words.
+Press a line of the words to play from there; the line being said is lit. One sound plays at a time. It is the same
+markup and behaviour as an OpenVibe.Publishing audio block (`blocks-audio.js`, `.ov-audio`), so a post's recording and
+a site's sound read as one player; whichever script loads first drives every `[data-ov-audio]` figure.
+
+```js
+const fig = OVAudio.create({ src: '/m/talk.opus', seconds: 75, by: 'Ana', when: 'Dec 22', peaks: '0a4z…',
+    lines: [{ at: 0, text: 'Hello' }, { at: 4, text: 'Then this' }] });
+list.append(fig);
+OVAudio.create({ src: URL.createObjectURL(file), measure: file });   // a file just picked: its wave is measured here
+```
+
+- `peaks`: the wave, one character a bar, `0` (silent) to `z` (loudest), 8 to 240 bars. `OVAudio.peaks(samples, bars)`
+  makes one from samples and `OVAudio.measure(blobOrBuffer, bars)` from a sound file, on the device.
+- `measure` is off by default. `true` fetches `src` once to measure it; a Blob or ArrayBuffer measures that, with no
+  request. Without peaks the wave is a flat row of bars.
+- `OVAudio.html(options)` gives the markup as a string; load `ov-audio.css` beside it (`create` links it itself).
+- Only an http(s), `blob:` or same-site path plays. Any other source keeps the words and says the recording is not
+  available.
+
 ## Development
 
 ```bash
@@ -1296,7 +1318,7 @@ vendored or rsynced from Network.
 ## Depends on
 
 - `jsonwebtoken` (the only runtime dependency, for `auth-client`)
-- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.491.0 is a devDependency
+- OpenVibe.Contracts (the release manifest contract; `openvibe-contracts` v0.493.0 is a devDependency
   the tests validate against)
 - in the browser, at run time: OpenVibe.Network (sessions, notifications and realtime tickets, the
   changelog feed) and OpenVibe.Events (the realtime stream for the notification bell)
@@ -1348,7 +1370,7 @@ Part of the [OpenVibe network](https://openvibe.network). Built in the open by [
 The Locker browser core and the arrange core are generated from the pinned SDK release (`node scripts/build-locker-core.js`, `node scripts/build-arrange-core.js`); after an SDK pin bump, run both and commit the result.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.491.0
+- openvibe-contracts: v0.493.0
 - openvibe-sdk: v0.239.0
 <!-- versions:end -->
 
