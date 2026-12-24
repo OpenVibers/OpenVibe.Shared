@@ -940,7 +940,10 @@ New in 4.190: `ov-drop.js` is the one dropdown (`OVDrop.open(anchor, items,
   gain or spend at an element (inside a dialog too), `.count(el, from, to,
   format)` counts a number, `data-purse="coins|vibes|balance"` gives a holder
   the currency's colour as `--pc`. `machines.js` is the one picker of a person's
-  Link computers (`[data-ov-machines]` or `OpenVibeMachines.mount`). `OVUpload`
+  Link computers (`[data-ov-machines]` or `OpenVibeMachines.mount`); `data-offers`
+  (or `options.offers`, `setOffers`) adds places the site offers after them, such
+  as a shared node with its free minutes left: `{ id, name, sub, badge, held }`,
+  where a held one is shown but cannot be chosen. `OVUpload`
   takes `checkDuplicate(file, sha256)` and tells a person they already have a
   file. The footer strip reads `/api/frame/online`.
   The balances (4.189): one pill, `#openvibe-chips-all`, at every width, with
