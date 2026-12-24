@@ -20,20 +20,30 @@ function noTraining(res) {
     const unscoped = (v) => !/^\s*[a-z0-9_-]+\s*:/i.test(v) && noAi(v) === v.split(',').map((d) => d.trim()).filter(Boolean).join(', ');
     if (!had.some(unscoped)) res.setHeader('X-Robots-Tag', had.length ? [...had, noAi('')] : noAi(''));
 }
-const ROBOTS_META = /<meta\b(?=[^>]*\bname\s*=\s*["']?robots(?=["'\s/>]))[^>]*>/gi;
-const CONTENT_ATTR = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
-/** The page's robots meta with noai, noimageai in it: each robots meta gets them, or one is added at the end of <head>. */
+// An attribute name starts after a space, a quote or a slash, so data-name="robots" or data-content="…" is not read as one.
+const ROBOTS_META = /<meta\b(?=[^>]*(?<=[\s"'/])name\s*=\s*["']?robots(?=["'\s/>]))[^>]*>/gi;
+const CONTENT_ATTR = /(?<=[\s"'/])content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+// Where a new robots meta goes when the page has none: inside <head>, even when the page leaves out </head> or <head> (HTML allows
+// both). In front of <!doctype html> it would put the page in quirks mode.
+const HEAD_SPOTS = [[/<\/head\s*>/i, 'before'], [/<head\b[^>]*>/i, 'after'], [/<html\b[^>]*>/i, 'after'], [/<!doctype\b[^>]*>/i, 'after']];
+/** The page's robots meta with noai, noimageai in it: each robots meta gets them, or one is added in <head>. */
 function noTrainingMeta(html) {
     let found = false;
     const out = String(html).replace(ROBOTS_META, (tag) => {
         const m = tag.match(CONTENT_ATTR);
         if (!m) return tag;
         found = true;
-        return tag.replace(CONTENT_ATTR, `content="${esc(noAi(m[1] ?? m[2] ?? m[3]))}"`);
+        // The value is HTML as the page wrote it (&amp; stays &amp;), kept in its own quotes; an unquoted one is put in double quotes.
+        return tag.replace(CONTENT_ATTR, () => (m[2] != null ? `content='${noAi(m[2])}'` : `content="${noAi(m[1] ?? m[3])}"`));
     });
     if (found) return out;
     const meta = `<meta name="robots" content="${noAi('')}">`;
-    return /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${meta}\n</head>`) : meta + out;
+    for (const [spot, side] of HEAD_SPOTS) {
+        const at = out.match(spot);
+        if (at) return side === 'before' ? out.slice(0, at.index) + `${meta}\n` + out.slice(at.index)
+            : out.slice(0, at.index + at[0].length) + meta + out.slice(at.index + at[0].length);
+    }
+    return meta + out;
 }
 /** Did the page say no to AI training itself, by its X-Robots-Tag or its robots meta (noai or noimageai)? */
 function saysNoAi(html, header) {

@@ -22,6 +22,7 @@ agent.mount(app, {
         if (path === '/@failed') return { html: page('failed'), train: undefined };   // the switch could not be read
         if (path === '/@slow') { await new Promise((r) => setTimeout(r, 40)); return { html: page('slow'), train: false }; }
         if (path === '/plain') return { html: page('plain') };
+        if (path === '/headless') return { html: '<!doctype html><html><title>headless</title><body><main><p>Hi</p></main></body></html>', train: false };
         if (path === '/framed') return { html: shell.page({ name: 'Example', title: 'Framed', canonical: 'https://example.com/framed', train: false, body: '<main><h1>Framed</h1></main>' }) };
         return null;
     },
@@ -108,6 +109,25 @@ app.get('/own/open', (_req, res) => pub(res).send(page('Open')));
         assert.deepEqual(headers['X-Robots-Tag'], ['googlebot: noindex', 'noai, noimageai'], 'a bot-scoped value stays scoped, and the words go in once');
         assert.equal(agent.saysNoAi('<meta name="robots-extra" content="noai">'), false);
         assert.equal(agent.saysNoAi('<meta content=\'index, noimageai\' name=robots>'), true);
+        // HTML may leave out </head> and <head>: the new meta still goes inside the head, never in front of <!doctype html>
+        // (that would put the person's page in quirks mode).
+        assert.equal(agent.noTrainingMeta('<!doctype html><html lang="en"><title>t</title><p>hi'),
+            '<!doctype html><html lang="en"><meta name="robots" content="noai, noimageai"><title>t</title><p>hi');
+        assert.equal(agent.noTrainingMeta('<!doctype html><title>t</title><p>hi'), '<!doctype html><meta name="robots" content="noai, noimageai"><title>t</title><p>hi');
+        assert.equal(agent.noTrainingMeta('<!DOCTYPE html><html><head><title>t</title><body>'), '<!DOCTYPE html><html><head><meta name="robots" content="noai, noimageai"><title>t</title><body>');
+        res = await get('/headless', { accept: 'text/html' }); text = await res.text();
+        assert.ok(text.startsWith('<!doctype html><html><meta name="robots" content="noai, noimageai">'), text.slice(0, 80));
+        // The value is kept as the page wrote it: &amp; is not encoded a second time, $& is not a replacement pattern,
+        // and its own quotes stay.
+        assert.equal(agent.noTrainingMeta('<head><meta name="robots" content="a &amp; b"></head>'), '<head><meta name="robots" content="a &amp; b, noai, noimageai"></head>');
+        assert.equal(agent.noTrainingMeta('<head><meta name="robots" content="x$&"></head>'), '<head><meta name="robots" content="x$&, noai, noimageai"></head>');
+        assert.equal(agent.noTrainingMeta('<head><meta name=robots content=\'say "no"\'></head>'), '<head><meta name=robots content=\'say "no", noai, noimageai\'></head>');
+        // data-name="robots" and data-content are not the robots meta: the page gets a real one, and saysNoAi does not read them.
+        assert.equal(agent.noTrainingMeta('<head><meta data-name="robots" content="index"></head>'),
+            '<head><meta data-name="robots" content="index"><meta name="robots" content="noai, noimageai">\n</head>');
+        assert.equal(agent.noTrainingMeta('<head><meta name="robots" data-content="x" content="index"></head>'),
+            '<head><meta name="robots" data-content="x" content="index, noai, noimageai"></head>');
+        assert.equal(agent.saysNoAi('<meta data-name="robots" content="noai"><meta name="robots" content="index">'), false);
         console.log('agent-layer-no-train: ok');
     } finally { server.close(); }
 })().catch((error) => { console.error(error); process.exit(1); });
