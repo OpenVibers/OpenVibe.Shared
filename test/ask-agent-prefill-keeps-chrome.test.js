@@ -64,6 +64,8 @@ const server = http.createServer((req, res) => {
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ov-ask-prefill-')) });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const until = async (p, expr, what, ms = 10000) => { const end = Date.now() + ms; for (;;) { const v = await p.evaluate(expr); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await wait(60); } };
+    // A thing that must not happen is watched for the whole window, not checked once after a guessed sleep.
+    const holds = async (p, expr, what, ms) => { const end = Date.now() + ms; for (;;) { assert.ok(await p.evaluate(expr), what); if (Date.now() >= end) return; await wait(60); } };
     const POSTS = `window.__calls.filter((c) => c.u === 'https://openvibe.network/api/frame/runs' && c.m === 'POST')`;
     const posts = (p) => p.evaluate(`${POSTS}.map((c) => JSON.parse(c.body || '{}'))`);
     const messages = (p) => p.evaluate(`window.__calls.filter((c) => c.m === 'POST' && /\\/runs\\/[^/]+\\/messages/.test(c.u)).length`);
@@ -101,8 +103,7 @@ const server = http.createServer((req, res) => {
 
             // The button fills the box, unsent, with Codes shown as who answers.
             await press(p);
-            await wait(300);
-            assert.strictEqual((await posts(p)).length, 0, `${width}: the question waits: nothing is sent`);
+            await holds(p, `${POSTS}.length === 0`, `${width}: the question waits: nothing is sent`, 300);
             assert.ok(await p.evaluate(`!!document.querySelector('.ovs-door-host .ovse-hello-face.is-code')`), `${width}: the hello is Codes'`);
             assert.ok(await p.evaluate(`document.querySelector('.ovs-door-host .ovse-codes').classList.contains('is-on')`), `${width}: Codes' row is marked`);
             assert.strictEqual(await p.evaluate(`JSON.parse(localStorage.getItem('ov:composer:run') || '{}').agent`), undefined, `${width}: the person's own kept choice is not changed`);
@@ -129,8 +130,7 @@ const server = http.createServer((req, res) => {
                 OpenVibeSearch.ask('First question', { agent: 'codes', context: c, prefill: true });
                 OpenVibeSearch.ask('Second question', { agent: 'actor', context: c, prefill: true }); return 1; })()`);
             await boxHas(p, 'Second question', 'the later words in the box');
-            await wait(400);
-            assert.strictEqual(await p.evaluate(`${box}.value`), 'Second question', `${width}: the earlier words do not come back over the later ones`);
+            await holds(p, `(() => { const t = ${box}; return !!t && t.value === 'Second question'; })()`, `${width}: the earlier words do not come back over the later ones`, 400);
             const both = await sendNth(p, 5);
             assert.deepStrictEqual([both.agent, both.text, both.context && both.context.url], ['actor', 'Second question', 'https://x.test/a'], `${width}: the later ask is sent`);
 
