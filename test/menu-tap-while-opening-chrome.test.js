@@ -92,9 +92,10 @@ async function tap(p, x, y) {
         await openFrozen(p, 10);
         assert.strictEqual(await p.evaluate(under(feed.x, feed.y)), 'background', 'the circle has not reached Feed yet: a tap there lands on the background');
         await tap(p, feed.x, feed.y);
-        await wait(300);
-        assert.ok(await p.evaluate(OPEN), 'a tap while the menu opens does not close it');
         await eventually(async () => assert.strictEqual(await p.evaluate(`${tabSel('feed')}.getAttribute('aria-selected')`), 'true', 'the tap chose Feed, the tab under the finger'));
+        // The tap's press came before the click that chose Feed, and a close starts on that press (is-closing at once, or
+        // is-open gone), so with Feed chosen a close would already show: no sleep needed to see that none began.
+        assert.ok(await p.evaluate(`!!document.querySelector('.ovs.is-open:not(.is-closing)')`), 'a tap while the menu opens does not close it');
         await resume(p);
         assert.strictEqual(await until(p, `${under(feed.x, feed.y)} === 'tab' && 'tab'`, 3000), 'tab', 'the opening plays on to the end after the tap');
         await closeMenu(p);
