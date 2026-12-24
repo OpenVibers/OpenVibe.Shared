@@ -87,7 +87,8 @@ const hw = H.art({ scene: 'homework', words: { text: 'Clips stay in order', wron
 const at = (re) => [...hw.matchAll(re)].map((m) => +m[1]);
 const redStarts = at(/stroke="#d3271b"[^>]*>(?:<g [^>]*>)?<path [^>]*--t:([\d.]+)s/g), allEnds = at(/--t:([\d.]+)s;--l:[\d.]+s/g);
 assert.ok(redStarts.length && Math.min(...at(/stroke="#24408e"[^>]*>(?:<g [^>]*>)?<path [^>]*--t:([\d.]+)s/g)) === 0 && Math.min(...redStarts) > 0.5 && Math.max(...allEnds) <= 1.6, 'the pupil writes first, the teacher\'s red pen after');
-assert.ok(D.CSS.includes('html[data-ov-motion=reduced] .ovth-live *,html[data-ov-motion=off] .ovth-live *{animation:none!important}') && D.CSS.includes('prefers-reduced-motion:reduce'), 'Calm and Off draw it finished');
+assert.ok(D.CSS.includes('html[data-ov-motion=off] .ovth-live *{animation:none!important}'), 'Off draws it finished');
+assert.ok(!/\.ovth-live[^{]*\{[^}]*animation:none/.test(D.CSS.replace('html[data-ov-motion=off] .ovth-live *{animation:none!important}', '')), 'only Off stops it: Calm and a device asking for less still see it made (motion-setting.test.js)');
 const plain = { ...post, art: { scene: 'box', words: {} } };
 assert.ok(D.postHead(plain).includes('ovdb-art-svg') && D.card(plain).includes('<img'), 'without its words the post looks as before');
 const kit = globalThis.OVTitleHand; delete globalThis.OVTitleHand;

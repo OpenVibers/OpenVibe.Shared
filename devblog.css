@@ -82,7 +82,8 @@ html[data-ov-motion=off] .ovdb *{animation:none!important;transition:none!import
 /* A title made by hand comes alive on its post's own page (title-hand.js live, 12-23), once, within 1.6 s: the pen writes
    stroke by stroke (stroke-dashoffset), cut-outs land with a small turn, tape sticks, the red pen last. Only transform,
    opacity and stroke-dashoffset move; a moving copy has no filter and gives way to the still one (ovth-sw) when done.
-   Calm keeps the art's fade and shows the title finished; Off shows it still; without this CSS it is finished too. */
+   It plays under Calm too (it ends; only Off stops motion, motion-setting.test.js); Off shows it still, and without
+   this CSS it is finished. */
 .ovth-live .ovth-w{stroke-dasharray:1 1.2;animation:ovth-write var(--l) var(--t) cubic-bezier(.5,.1,.5,.9) backwards}
 .ovth-live .ovth-mv{animation:ovth-held 0s var(--t) backwards}
 .ovth-live .ovth-sw{animation:ovth-hide 0s var(--t) backwards}
@@ -93,6 +94,5 @@ html[data-ov-motion=off] .ovdb *{animation:none!important;transition:none!import
 @keyframes ovth-hide{from,to{opacity:0}}
 @keyframes ovth-land{from{opacity:0;transform:translateY(-14px) rotate(var(--r)) scale(1.2)}45%{opacity:1}}
 @keyframes ovth-stick{from{opacity:0;transform:rotate(var(--r)) scale(1.3)}60%{opacity:.9}}
-html[data-ov-motion=reduced] .ovth-live *,html[data-ov-motion=off] .ovth-live *{animation:none!important}
-@media (prefers-reduced-motion:reduce){html:not([data-ov-motion=full]) .ovth-live *{animation:none!important}}
+html[data-ov-motion=off] .ovth-live *{animation:none!important}
 @media (max-width:600px){.ovdb-sec-h .ovdb-author{margin:0 0 6px}.ovdb-sec-tag{padding:10px 14px 8px}}

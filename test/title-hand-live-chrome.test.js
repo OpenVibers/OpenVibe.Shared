@@ -5,7 +5,8 @@
 //     stroke-dashoffset move; nothing moves under (or carrying) a displacement or chalk filter; all of it ends by 1.6 s;
 //     the red pen starts only after everything else is done;
 //   • 1.9 s later nothing moves, and what is left is exactly the still picture a card or a banner shows (same DOM);
-//   • Calm keeps the art's fade and draws the title finished; Off and a device asking for less motion move nothing;
+//   • Calm and a device asking for less motion play it too (it ends; only Off stops motion: motion-setting.test.js);
+//     Off moves nothing and draws the title finished;
 //   • a card never comes alive; nothing scrolls sideways at 390 or 1280 px, dark or light.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -119,17 +120,29 @@ const server = http.createServer((req, res) => {
             for (let i = 0; i < posts.length; i++) assert.deepEqual(JSON.parse(await page.evaluate(CARD(i))), { live: false, count: 0 }, `${posts[i].art.scene}: a card never comes alive`);
             await page.close();
         }
-        for (const [motion, reduce, head] of [['reduced', false, 1], ['off', false, 0], ['auto', true, 1]]) {
+        // Calm and a device asking for less: the same title comes alive (the end state is the one proven above, same CSS).
+        for (const [motion, reduce] of [['reduced', false], ['auto', true]]) {
             const page = await open(390, 'dark', motion, reduce);
             for (let i = 0; i < posts.length; i++) {
                 const { start: s } = JSON.parse(await page.evaluate(PROBE(i, false)));
                 const at = `${posts[i].art.scene} with motion ${motion}${reduce ? ' (the device asks for less)' : ''}`;
+                assert.ok(s.live && s.count > 20 && s.head === 1, `${at}: it still comes alive (${s.count} moving), the art fades in`);
+                assert.ok(s.writes > 10 && s.unwritten > s.writes * 0.9 && s.stillShown === 0, `${at}: the pen starts with nothing written (${s.unwritten}/${s.writes})`);
+                assert.ok(s.end > 1200 && s.end <= 1601, `${at}: done within 1.6 s (${s.end} ms)`);
+            }
+            await page.close();
+        }
+        {
+            const page = await open(390, 'dark', 'off', false);
+            for (let i = 0; i < posts.length; i++) {
+                const { start: s } = JSON.parse(await page.evaluate(PROBE(i, false)));
+                const at = `${posts[i].art.scene} with motion off`;
                 assert.equal(s.count, 0, `${at}: nothing in the title moves`);
-                assert.equal(s.head, head, `${at}: ${head ? 'the art still fades in' : 'the art stands still'}`);
+                assert.equal(s.head, 0, `${at}: the art stands still`);
                 assert.deepEqual([s.stillShown, s.copyShown, s.unwritten, s.unlanded], [s.swaps, 0, 0, 0], `${at}: the title is drawn finished`);
             }
             await page.close();
         }
-        console.log(`title-hand-live-chrome: ${posts.length} scenes come alive within 1.6 s and end as their still picture; Calm, Off and a calm device draw them finished; cards stay still`);
+        console.log(`title-hand-live-chrome: ${posts.length} scenes come alive within 1.6 s and end as their still picture, under Calm and a calm device too; Off draws them finished; cards stay still`);
     } finally { await browser.close(); server.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 })().catch((e) => { console.error(e); process.exit(1); });
