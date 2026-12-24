@@ -2,7 +2,7 @@
 const serveCss = require('./helpers/serve-css');
 // The feed, polished (4.456.0; the owner's shot of Live's "On OpenVibe now", 12-16). In real Chrome, with navbar.js:
 //   - "instead of this tiny icon use the actual branding from the site it came from, short or long name format depending
-//     on space": a card's site is its brand (the mark and OpenVibe.Community, or Community where the card is narrow); a
+//     on space": a card's site is its brand (the mark and Community: Ask 44, 12-19, the mark says OpenVibe already); a
 //     site's own card says its brand as its name, without a second mark beside its face;
 //   - "ideally everything in feed has that": a run (deals) has the row too: views, reply, like and share of what it shows
 //     first;
@@ -85,15 +85,17 @@ const server = http.createServer((req, res) => {
             const line = deal && deal.querySelector('.ovfd-who small');
             const order = line ? [...line.querySelectorAll('.ov-site-chip, time.ovh-ago, .ovfd-line')].map((x) => x.matches('time') ? 'time' : x.matches('.ovfd-line') ? 'line' : 'site') : [];
             const t = line && line.querySelector('time.ovh-ago');
-            return { chip: !!chip, long: chip && chip.querySelector('.ovsc-long').textContent, short: chip && chip.querySelector('.ovsc-short').textContent,
-                oneShown: chip && [chip.querySelector('.ovsc-long'), chip.querySelector('.ovsc-short')].filter(shown).length, mark: !!(chip && chip.querySelector('.ov-mark')),
+            return { chip: !!chip, name: chip && chip.innerText.replace(/\\s+/g, ''), tip: chip && chip.title,
+                names: chip && [...chip.querySelectorAll('.ovsc-name')].filter(shown).length, mark: !!(chip && chip.querySelector('.ov-mark')),
                 siteTitle: title && title.textContent.replace(/\\s+/g, ''), siteTitleMark: !!(title && title.querySelector('.ov-mark')),
                 head: deal && deal.querySelector('.ovfd-who > b') && deal.querySelector('.ovfd-who > b').textContent, twice: deal ? [...deal.querySelectorAll('.ovfd-title')].length : -1,
                 order, timeTip: !!(t && t.getAttribute('data-ov-tip') && t.dateTime) };
         })())`));
         assert.ok(brand.chip, "a person's card says its site as the site's brand");
-        assert.deepStrictEqual([brand.long, brand.short], ['OpenVibe.Community', 'Community'], 'the long name and the short one');
-        assert.strictEqual(brand.oneShown, 1, 'one of them shows, by the room the card has');
+        // Ask 44 (the owner, 12-19: "app names without the OpenVibe. prefix where the mark already says it"): beside the
+        // mark the short name, at any width; the whole name is its tooltip.
+        assert.deepStrictEqual([brand.name, brand.tip], ['Community', 'OpenVibe.Community'], 'the short name beside the mark, the whole one as its tooltip');
+        assert.strictEqual(brand.names, 1, 'one name shows');
         assert.ok(brand.mark, "with the site's mark");
         // 4.47x (the owner, 12-19: "OpenVibe.Deals is the first text … it should probably be the second text and should be
         // consistent"): a site's own card says what it is first, then its site, then the time (live, with the whole moment
