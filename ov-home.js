@@ -54,7 +54,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': '4d0aa25909de' };
+    const CSS_REV = { 'ov-home.css': '4bfa0ab1a65d' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -1550,7 +1550,11 @@
                         if (/^image\//.test(f.type)) {
                             const prepared = await preparePicture(f);
                             const media_id = await upload(`${o.frameBase || FRAME}/attachments`, prepared.file);
-                            pictures.push({ media_id, alt: ((pics.get(f) && pics.get(f).value) || '').trim().slice(0, 300) });
+                            const alt = ((pics.get(f) && pics.get(f).value) || '').trim().slice(0, 300);
+                            // Who wrote it (plan 115): 'ai' when it is Caption it's words, unchanged, so Community can say
+                            // an AI description is AI's; 'person' when they are the poster's; none without a description.
+                            const source = api.ctx.altSource ? api.ctx.altSource(f, alt) : '';
+                            pictures.push(source ? { media_id, alt, alt_source: source } : { media_id, alt });
                         } else attachments.push(await upload('https://openvibe.media/api/v1/attachments', f));
                     }
                     c.send.textContent = 'Posting';
@@ -1560,7 +1564,8 @@
                         const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify(body) });
                         const j = await r.json().catch(() => ({}));
                         if (!r.ok) throw new Error(j.detail || 'It did not post. Try again in a moment.');
-                        pics.clear();
+                        // The composer takes the sent pictures away (ovc:file-removed drops their fields); a picture
+                        // added while this one went keeps its description for the next post.
                         api.ctx.note('Posted. It is on your profile and in the Feed.');
                         if (o.onPosted) o.onPosted(j);
                     } finally { c.send.textContent = 'Post'; }
@@ -1581,7 +1586,10 @@
                 const field = pics.get(e.detail.file);
                 if (field && !field.value.trim() && e.detail.alt) field.value = e.detail.alt;
             });
-            c.form.addEventListener('ovc:file-removed', (e) => { pics.delete(e.detail.file); });
+            // A picture over 2560 px is swapped for a smaller copy as it is added: its description goes with it (plan 115).
+            // The first key stays, for a post already started with the picture as it was.
+            c.form.addEventListener('ovc:file-changed', (e) => { const field = pics.get(e.detail.was); if (field) pics.set(e.detail.file, field); });
+            c.form.addEventListener('ovc:file-removed', (e) => { for (const [k, field] of pics) if (k === e.detail.file || (e.detail.chip && e.detail.chip.contains(field))) pics.delete(k); });
         };
         if (root.OpenVibeComposer && root.OpenVibeComposer.mount) start();
         else if (typeof o.sibling === 'function') {
