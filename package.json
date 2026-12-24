@@ -112,6 +112,7 @@
     "./ov-qr": "./ov-qr.js",
     "./ov-share": "./ov-share.js",
     "./ov-terms": "./ov-terms-server.js",
+    "./ov-terms-linker": "./ov-terms-linker.js",
     "./ov-scroll": "./ov-scroll.js",
     "./ov-view-switch": "./ov-view-switch.js",
     "./ov-chat-embed": "./ov-chat-embed.js",
@@ -247,6 +248,7 @@
     "templates/",
     "CHANGELOG.md",
     "docs/agent-layer.md",
+    "docs/terms-linker.md",
     "docs/vibes-pay.md"
   ],
   "scripts": {
