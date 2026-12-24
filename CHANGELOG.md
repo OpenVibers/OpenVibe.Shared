@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.505.0 — 2026-12-23
+
+- Titles made by hand come alive on a post's own page (#1120)
+
 ## 4.504.0 — 2026-12-23
 
 - How it works: our toughest reader, what was said and what came back (#1131)
