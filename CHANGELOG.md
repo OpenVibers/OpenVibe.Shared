@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.509.0 — 2026-12-24
+
+- Privacy: the Server logs row says how long production keeps them (#1142)
+- Agent layer: a site sets its own Content-Signal per page (#1145)
+
 ## 4.508.0 — 2026-12-24
 
 - llms-full and agent search: honour a page's train: false (#1143)
