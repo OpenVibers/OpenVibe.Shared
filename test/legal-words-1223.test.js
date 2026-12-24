@@ -93,7 +93,7 @@ onTwo('privacy', [NETWORK, LIVE, INFO], [
     'IP addresses Forever: that is how a ban stays a ban. Never public.',
     'Your posts, streams and uploads Until you delete them or your account',
     'Page views 30 days, then only daily totals.',
-    'Server logs A short rolling window, then deleted.',
+    'Server logs Web server logs: 14 days, then deleted.',
     'it goes 30 days after you ask.',
 ]);
 for (const site of [NETWORK, LIVE, CHAT]) {

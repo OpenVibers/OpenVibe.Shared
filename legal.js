@@ -218,13 +218,15 @@ function privacy(site) {
     S.push(['Who we share with', P(`Only the services needed to run the network: hosting (OVH, servers in the United States), network security and delivery (Cloudflare), object storage for media (Backblaze B2 or Cloudflare R2)${has(site, 'streaming') ? ', payment processors, AI providers used for transcription and summaries' : ''}${extra.map((x) => `, ${x}`).join('')}, and email delivery for account messages. They process data on our instructions. We disclose information when the law requires it, and we tell the person affected when we are allowed to. If OpenVibe is ever reorganised or handed to new maintainers, the data moves under the same promises.`)]);
     // One table (12-23). Page views: raw analytics events are pruned after 30 days, rollups stay (Network
     // server/analytics/network.js RETENTION, Shared analytics/pg.js's default). Account deletion: 30 days after asking
-    // (Network server/identity/account-data.js). Server logs: rotated by the server; no repository sets a number of days.
+    // (Network server/identity/account-data.js). Server logs (12-24, on ov-hil1, not set by any repository): nginx's
+    // /etc/logrotate.d/nginx rotates daily and keeps 14 (OpenVibe.Host docs/operator-alerts.md, checked live 12-19); the
+    // systemd journal has no day limit, only a size cap of 1 GB (/etc/systemd/journald.conf.d/openvibe-size.conf).
     const keep = [
         ['Public chat', 'Forever.'],
         ['IP addresses', 'Forever: that is how a ban stays a ban. Never public.'],
         ['Your posts, streams and uploads', 'Until you delete them or your account, plus short-lived caches and backups.'],
         has(site, 'tools') ? ['Tool uploads and results', 'Normally one hour for visitors and 24 hours for signed-in users. Results you have referenced are kept until you remove the reference; results under a retention hold or whose media deletion is still failing are kept longer and retried by the pruner.'] : null,
-        ['Server logs', 'A short rolling window, then deleted.'],
+        ['Server logs', 'Web server logs: 14 days, then deleted. Our services’ own logs: up to 1 GB in all, and the oldest are deleted first.'],
         ['Page views', '30 days, then only daily totals.'],
         ['The anonymous page count', 'Totals per site and day; nothing personal in it.'],
         ['Your account', `Until you delete it on <a href="${MY_DELETE}">your account page</a>; it goes 30 days after you ask. Records the law makes us keep, such as payment records, are kept for the required period.`],
