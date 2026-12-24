@@ -14,8 +14,11 @@ const ROOT = path.join(__dirname, '..');
 // 4.137.0: every file the navbar loads from beside itself, not ten of them. search.js, dock.js, presence.js and the rest
 // went out without ?v=, so a release reached phones up to a day late (max-age=300, stale-while-revalidate=86400): the
 // owner still saw the old menu hours after the new one shipped (11-07).
-const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
+const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-termcard.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
     'search.js', 'dock.js', 'presence.js', 'panels.js', 'surfaces.js', 'notification-ui.js', 'history.js', 'bottom.js', 'appbar.js', 'release-watch.js', 'ov-icons.js', 'sso-client.js', 'overlay.js', 'ov-home.js', 'nav-slots.js',
+    // The scrollbars the navbar itself loads (review #918 (1)): without its own revision the loader
+    // served a stale ov-scroll.js from edge caches.
+    'ov-scroll.js',
     // 4.173.0: the wallet sheet (4.170.0) went out without ?v=, so a fix to it reached phones up to a day late.
     'ov-wallet.js', 'ov-wallet.css',
     // 4.189.0: the balances pill's icons and effects.
@@ -51,10 +54,15 @@ const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', '
     // 4.335.0: rich content in an answer (ov-session.js loads it only when an answer has something to show).
     'ov-embeds.js',
     // 12-16: the navbar's look as a file beside it, so no script creates a <style> element.
-    'navbar.css'];
+    'navbar.css',
+    // 12-23 (plan 46): what the navbar, search.js and the menu's Vibe fetch through siblingV() with no hash yet: the guide,
+    // the picker and the voice.
+    'guide.js', 'ov-picker.js', 'ov-speak.js',
+    // Plan 178: TV mode, loaded only where a site said tv: true and the browser opted in with ?tv=1.
+    'ov-tv.js'];
 // The files dock.js and notification-ui.js load from beside themselves: their own tables, in their own files.
 const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] },
-    'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css'] },
+    'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css', 'ov-chat-embed.js', 'ov-picker.js', 'ov-composer.js'] },
     'notification-ui.js': { name: 'NOTIFY_REV', files: ['notification-live.js', 'notification-ui.css'] },
     'ov-feed.js': { name: 'FEED_REV', files: ['ov-feed.css'] },
     'ov-arrange.js': { name: 'ARRANGE_CORE_REV', files: ['ov-arrange-core.js', 'ov-arrange.css'] },
@@ -77,7 +85,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'island.js': { name: 'CSS_REV', files: ['island.css'] },
     'loading.js': { name: 'CSS_REV', files: ['loading.css'] },
     'machines.js': { name: 'CSS_REV', files: ['machines.css'] },
-    'mini.js': { name: 'CSS_REV', files: ['mini.css'] },
+    'mini.js': { name: 'REV', files: ['mini.css', 'ov-float.js', 'ov-float-ui.js'] },
     'motion.js': { name: 'CSS_REV', files: ['motion.css'] },
     'nav-slots.js': { name: 'CSS_REV', files: ['nav-slots.css'] },
     'ov-agent.js': { name: 'CSS_REV', files: ['ov-agent.css'] },
@@ -104,21 +112,27 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-metrics.js': { name: 'CSS_REV', files: ['ov-metrics.css'] },
     'ov-picker.js': { name: 'CSS_REV', files: ['ov-picker.css'] },
     'ov-related.js': { name: 'CSS_REV', files: ['ov-related.css'] },
+    'ov-termcard.js': { name: 'CSS_REV', files: ['ov-termcard.css'] },
     'ov-run.js': { name: 'CSS_REV', files: ['ov-run.css'] },
     'ov-save.js': { name: 'CSS_REV', files: ['ov-save.css'] },
     'ov-scroll.js': { name: 'CSS_REV', files: ['ov-scroll.css'] },
+    'ov-tv.js': { name: 'CSS_REV', files: ['ov-tv.css'] },
+    'ov-find.js': { name: 'CSS_REV', files: ['ov-find.css', 'ov-mark.js'] },
+    'kit-web.js': { name: 'KITWEB_REV', files: ['ov-scroll.js'] },
     'ov-session.js': { name: 'CSS_REV', files: ['ov-session.css'] },
     'ov-stage.js': { name: 'CSS_REV', files: ['ov-stage.css'] },
     'ov-tabs.js': { name: 'CSS_REV', files: ['ov-tabs.css'] },
     'ov-tip.js': { name: 'CSS_REV', files: ['ov-tip.css'] },
     'ov-trending.js': { name: 'CSS_REV', files: ['ov-trending.css'] },
     'ov-views.js': { name: 'CSS_REV', files: ['ov-views.css'] },
-    'overlay.js': { name: 'CSS_REV', files: ['overlay.css'] },
+    // M8-PIPCHAT: the mini-player's chat helper, loaded from beside overlay.js by its hash too.
+    'overlay.js': { name: 'CSS_REV', files: ['overlay.css', 'ov-chat-embed.js'] },
     'presence.js': { name: 'CSS_REV', files: ['presence.css'] },
     'purse.js': { name: 'CSS_REV', files: ['purse.css'] },
     'route-transition.js': { name: 'CSS_REV', files: ['route-transition.css'] },
     'search.js': { name: 'CSS_REV', files: ['search.css'] },
-    'shipped.js': { name: 'CSS_REV', files: ['shipped.css'] },
+    // 12-23 (plan 46): the footer's devblog card went out with its query cut off, so it was never by hash.
+    'shipped.js': { name: 'CSS_REV', files: ['shipped.css', 'devblog.js', 'devblog.css'] },
     'soft.js': { name: 'CSS_REV', files: ['soft.css'] },
     'surfaces.js': { name: 'CSS_REV', files: ['surfaces.css'] },
     'tooltip.js': { name: 'CSS_REV', files: ['tooltip.css'] },
@@ -128,7 +142,11 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'vibes-pay.js': { name: 'CSS_REV', files: ['vibes-pay.css'] },
     'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
-    'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] } };
+    'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
+    'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
+    // 12-23 (plan 46): two tables no release refreshed; OVFloat.ui's had kept a sheet two releases old.
+    'ov-float-ui.js': { name: 'CSS_REV', files: ['ov-float-ui.css'] },
+    'ov-view-switch.js': { name: 'CSS_REV', files: ['ov-view-switch.css'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {

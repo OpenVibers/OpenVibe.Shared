@@ -231,7 +231,7 @@
      * serves its own pinned copy at /shared/ gets its own), else the network's copy.
      */
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'link-names.js': '3116b08c8f48', 'ov-related.js': '842c14888eeb', 'ov-mark.js': 'edc0bdd156ac', 'ov-glyphs.js': '808f3557a60b', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '8ade1fc8e948', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': '434796b9dbd3', 'kit-web.js': 'f5b489a40257', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'd4a5a8b64060', 'ov-forms.css': 'e45384fcf761', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '9668b7cee5d8', 'dock.js': '5dd43b2719da', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'dc20e59b181f', 'notification-ui.js': 'e3eb004c1bba', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'd044d425a8dd', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '7a931651b660', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '5e1639882435', 'ov-home.js': 'c91c6a2c0f93', 'nav-slots.js': '007df880306d', 'ov-wallet.js': '61987e3c0bda', 'ov-wallet.css': '6fde16ab0478', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': 'c68248ceb45f', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '975e08e959d4', 'ov-tip.js': '380d44a3b2c2', 'ov-arrange.js': 'f895b68d2c97', 'soft.js': 'c312b72b35ff', 'ov-run.js': '8a996c88674a', 'ov-composer.js': 'ac2e3e1f9b41', 'ov-timeline.js': '03dd6961db75', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'c91f0a0f99c8', 'ov-session.js': '163278a7aeca', 'ov-guest-ask.js': '6c7a4927d8c3', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'dafd2a6628ed' };
+    const SIBLING_REV = { 'ov-upload.js': 'ccb1823c8ea1', 'link-names.js': '77a5b01042d5', 'ov-related.js': '548a344ab1d8', 'ov-termcard.js': 'e261d2e977f9', 'ov-mark.js': 'edc0bdd156ac', 'ov-glyphs.js': 'cc6f4475b967', 'ov-brand.woff2': '3b4e6a8a5878', 'ov-look.js': '93facb0574c1', 'ov-fx.js': '9a3d701e6a5c', 'ov-labels.js': '138529c1fc7e', 'ov-emotes.js': 'c011b8e419c0', 'ov-views.js': '580395a54a0f', 'kit-web.js': '9e08c1fccf0b', 'ov-forms.js': 'f967f31bc2db', 'ov-color-picker.js': '81adb0e358f1', 'ov-color-picker.css': 'bc07f08a95e8', 'ov-forms.css': 'ff4846daaecb', 'ov-share.js': '61ffa4061faf', 'ov-share.css': 'd609a71f611a', 'search.js': '2b011602fa11', 'dock.js': 'e47ca6312ce5', 'presence.js': '125ccf557b31', 'panels.js': '7ef633ac20b2', 'surfaces.js': 'dc20e59b181f', 'notification-ui.js': 'e3eb004c1bba', 'history.js': 'f9fb9e096c65', 'bottom.js': '6d22bd5d8290', 'appbar.js': 'd044d425a8dd', 'release-watch.js': '25f02a3f0684', 'ov-icons.js': '7a931651b660', 'sso-client.js': 'f574ac3331a5', 'overlay.js': '3a2525053ea9', 'ov-home.js': '97580e015f67', 'nav-slots.js': '007df880306d', 'ov-scroll.js': '95eb84505eb9', 'ov-wallet.js': '525861442770', 'ov-wallet.css': '6fde16ab0478', 'purse.js': '767668ee41a8', 'ov-harness.js': '21441805b224', 'ov-trending.js': '55d5e19d37a1', 'ov-compat.js': 'cf1d654db278', 'ov-agent.js': '7b9a33ea6108', 'ov-drop.js': '9cc6ada69b13', 'ov-tip.js': '380d44a3b2c2', 'ov-arrange.js': '41dfd64006d2', 'soft.js': 'c312b72b35ff', 'ov-run.js': '13602b7304a4', 'ov-composer.js': 'f17a512c651a', 'ov-timeline.js': '03dd6961db75', 'items.js': 'e4f0d3b7d257', 'items.css': '9924f167fa20', 'ov-gate.js': 'c91f0a0f99c8', 'ov-session.js': 'dd8ab8f3a272', 'ov-guest-ask.js': '12d77b34ffee', 'ov-face.js': '8d590c3ff076', 'ov-embeds.js': '862becad2653', 'navbar.css': 'dafd2a6628ed', 'guide.js': 'b562f77f64c6', 'ov-picker.js': '902c766959cb', 'ov-speak.js': 'fcfbe7b50909', 'ov-tv.js': '24aae1cebbb5' };
     // A crawler that renders the page reads it whole without the bar's extras: of Googlebot's 29,772 visits in ten days 25 % read a page and
     // 52 % went to these scripts and their live data (2026-12-06, real Googlebot by its published addresses). The page's own content never
     // comes from here. CUBOT is a phone, not a bot.
@@ -342,6 +342,7 @@
     //   ov-gate.js     one-time confirmations (4.418.0)       [data-ov-gate]
     //   ov-emotes.js   OpenVibe's emotes in people's words    [data-ov-emotes]   (plan 2.4, 12-09)
     //   ov-views.js    view impressions and counts            [data-ov-view]     (12-16, the owner's two view counts)
+    //   ov-termcard.js the term card on the linker's links    a.ov-term          (plan-link-graph-1218 piece 1)
     //   kit-web.js     the kit's strips, menus and sheets     KIT_MARKUP          (4.382.0, UI notes #266 #267)
     const ON_MARKUP = [
         { id: 'ov-labels-loader', file: 'ov-labels.js', sel: '[data-ov-labels]', has: () => root.OVLabels },
@@ -351,10 +352,13 @@
         { id: 'ov-kitweb-loader', file: 'kit-web.js', sel: KIT_MARKUP, has: () => root.OpenVibeKitWeb || document.querySelector('script[src*="kit-web.js"]') },
         // 4.419.0 (12-12, plan 10r c): an item's relatives on the other sites, where a page marks the place.
         { id: 'ov-related-loader', file: 'ov-related.js', sel: '[data-ov-related]', has: () => root.OVRelated },
+        // plan-link-graph-1218 piece 1: a link the shared term linker drew gets its hover/focus card.
+        { id: 'ov-termcard-loader', file: 'ov-termcard.js', sel: 'a.ov-term', has: () => root.OVTermcard },
         // 12-18 (the owner: "capitalize and nicely format them based on how the branding of their website does it, eg
         // GitHub instead of github … openvibe.video -> OpenVibe.Video … everywhere globally"): a link that shows an
-        // address shows the site's name, on every site (link-names.js).
-        { id: 'ov-linknames-loader', file: 'link-names.js', sel: 'a[href]', has: () => root.OVLinkNames },
+        // address shows the site's name, on every site (link-names.js); 12-23 (Ask 47): and so does an address a page prints
+        // outside a link, marked data-ov-address (a link card's site line).
+        { id: 'ov-linknames-loader', file: 'link-names.js', sel: 'a[href], [data-ov-address]', has: () => root.OVLinkNames },
         // 4.419.0 (12-12, plan 10b): a plain upload form marked data-ov-upload gets the meter, retries and kept file
         // (OVUpload.enhance, 4.417.0) with no script tag of the site's own; a site that loads ov-upload.js itself keeps it.
         { id: 'ov-upload-loader', file: 'ov-upload.js', sel: 'form[data-ov-upload]', has: () => root.OVUpload || document.querySelector('script[src*="ov-upload.js"]') },
@@ -900,18 +904,36 @@
     // ({ metricsUrl, url, inPlace }).
     function loadScrollbars() {
         try {
-            if (root.OpenVibeScroll || document.getElementById('ov-scroll-loader')) return;
+            // One loader (review #918 (1)): kit-web.js and a page's own ov-scroll script tag load it too —
+            // any pending ov-scroll script (by loader id or by src) means the single load is spoken for.
+            // Opt-out-only pages never fetch it (review #918 (3)).
+            const pending = () => root.OpenVibeScroll || document.getElementById('ov-scroll-loader') || document.querySelector('script[src*="ov-scroll.js"]');
+            const wanted = () => document.querySelector('[data-ov-scroll]:not([data-ov-scroll="off"])');
+            if (pending()) return;
             const go = () => {
-                if (root.OpenVibeScroll || document.getElementById('ov-scroll-loader')) return;
+                if (pending()) return;
                 const sc = document.createElement('script'); sc.id = 'ov-scroll-loader'; sc.src = siblingV('ov-scroll.js'); sc.async = true;
                 document.head.appendChild(sc);
             };
-            if (document.querySelector('[data-ov-scroll]')) return go();
+            if (wanted()) return go();
             // Not yet: an SPA draws its routes later. Watch for the first one, then stop watching.
             if (typeof MutationObserver !== 'function') return;
-            const mo = new MutationObserver(() => { if (document.querySelector('[data-ov-scroll]')) { mo.disconnect(); go(); } });
+            const mo = new MutationObserver(() => { if (wanted()) { mo.disconnect(); go(); } });
             mo.observe(document.documentElement, { childList: true, subtree: true });
         } catch { /* the native scrollbars stay */ }
+    }
+    // TV mode (plan 178): a site that says init({ tv: true }) lets a browser opt in with ?tv=1 (remembered there; ?tv=0
+    // ends it). Only then ov-tv.js loads: arrow-key focus for a remote and text read from across a room. Off by default.
+    function loadTv() {
+        try {
+            if (root.OVTv || document.getElementById('ov-tv-loader')) return;
+            const q = new URLSearchParams((root.location && root.location.search) || '').get('tv');
+            let on = q === '1';
+            try { if (q === '0') localStorage.removeItem('ov_tv'); else if (!on) on = localStorage.getItem('ov_tv') === '1'; } catch { /* storage off */ }
+            if (!on) return;
+            const sc = document.createElement('script'); sc.id = 'ov-tv-loader'; sc.src = siblingV('ov-tv.js'); sc.async = true;
+            document.head.appendChild(sc);
+        } catch { /* the page stays as it is */ }
     }
     function loadReleaseWatch() {
         try {
@@ -1430,7 +1452,7 @@
             // site that turns the menu off (search: false) or asks for it (drawer: 'legacy').
             burger.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (_config.search !== false && _config.drawer !== 'legacy') { if (menuOpen() && root.OpenVibeSearch) root.OpenVibeSearch.close(); else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent'); } else openSearch('', 'here', burger); return; }
+                if (siteMenuOn()) { toggleSiteMenu(burger); return; }
                 const open = drawer.classList.toggle('open'); burger.setAttribute('aria-expanded', String(open)); if (open) loadOvIcons(drawer);
             });
             drawer.addEventListener('click', (e) => {
@@ -1619,10 +1641,20 @@
         try { history.replaceState(history.state, '', root.location.pathname + root.location.search + (rest === '#' ? '' : rest)); } catch { /* the address keeps it */ }
         openMenuAt(m[1]);
     }
-    function openMenuOn(id) {
-        if (menuOpen() && root.OpenVibeSearch && root.OpenVibeSearch.door && root.OpenVibeSearch.door(id)) return;
+    /** The menu button's press, wherever it comes from (the burger; a page's own button beside its title, ask 34, 12-20:
+     *  "the SAME shared site menu as the navbar's, not a second one of its own"): closes an open menu, opens the agent's
+     *  door when it waits for you, else the menu on this site's pages. done(ok), when given, hears whether it happened:
+     *  false when the menu's script could not load (the first press loads it), so a page's own button can offer its own. */
+    const siteMenuOn = () => _config.search !== false && _config.drawer !== 'legacy';
+    function toggleSiteMenu(fromEl, done) {
+        if (menuOpen() && root.OpenVibeSearch) { root.OpenVibeSearch.close(); if (done) done(true); }
+        else if (_menuStatus && _menuStatus.tone === 'waiting') { root.__ovNeedsYou = Date.now(); openMenuOn('agent', done); }
+        else openSearch('', 'here', fromEl || null, null, null, null, done);
+    }
+    function openMenuOn(id, done) {
+        if (menuOpen() && root.OpenVibeSearch && root.OpenVibeSearch.door && root.OpenVibeSearch.door(id)) { if (done) done(true); return; }
         const orbs = _navEl && _navEl.querySelectorAll ? [..._navEl.querySelectorAll('#openvibe-burger.ovnav-orb, #openvibe-search-btn')] : [];
-        openSearch('', 'here', orbs.find((x) => x.getBoundingClientRect && x.getBoundingClientRect().width > 0) || null, null, id);
+        openSearch('', 'here', orbs.find((x) => x.getBoundingClientRect && x.getBoundingClientRect().width > 0) || null, null, id, null, done);
     }
     function loadDock(then) {
         if (root.OpenVibeDock) return then();
@@ -1646,12 +1678,21 @@
         if (document.getElementById('ov-presence-loader')) return;
         const sc = document.createElement('script'); sc.id = 'ov-presence-loader'; sc.src = siblingV('presence.js'); sc.async = true; sc.onload = go; document.head.appendChild(sc);
     }
-    // Load portable cards on arrival or on request.
-    function loadOverlay(then) {
+    // Load portable cards on arrival or on request. A script that fails (or loads without OVOverlay) settles every waiter
+    // with `failed` and leaves no tag behind, so the next press loads it again instead of waiting on a dead tag.
+    function loadOverlay(then, failed) {
         if (root.OVOverlay) { if (then) then(root.OVOverlay); return; }
         let sc = document.getElementById('ov-overlay-loader');
-        if (!sc) { sc = document.createElement('script'); sc.id = 'ov-overlay-loader'; sc.src = siblingV('overlay.js'); sc.async = true; document.head.appendChild(sc); }
-        if (then) sc.addEventListener('load', () => { if (root.OVOverlay) then(root.OVOverlay); }, { once: true });
+        if (!sc) {
+            sc = document.createElement('script'); sc.id = 'ov-overlay-loader'; sc.src = siblingV('overlay.js'); sc.async = true;
+            const drop = () => { if (!root.OVOverlay) sc.remove(); };
+            sc.addEventListener('load', drop, { once: true }); sc.addEventListener('error', drop, { once: true });
+            document.head.appendChild(sc);
+        }
+        if (!then) return;
+        const no = () => { if (failed) failed(new Error('The floating card could not load')); };
+        sc.addEventListener('load', () => { if (root.OVOverlay) then(root.OVOverlay); else no(); }, { once: true });
+        sc.addEventListener('error', no, { once: true });
     }
     function watchOverlays() {
         let waiting = false;
@@ -2894,6 +2935,10 @@
 
     // Search (search.js, loaded on first use). _config.search: false, or { owner, label, page }.
     let _searchLoading = false;
+    // Who waits for the load under way (OpenVibeNavbar.toggleMenu's callers): each hears once, true when the menu opened,
+    // false when search.js failed to load or to open, so a press during the load is answered by that load.
+    let _searchAfter = [];
+    const searchSettled = (ok) => { const w = _searchAfter; _searchAfter = []; for (const f of w) { try { f(ok); } catch { /* theirs */ } } };
     // Warm the menu (4.137.0): search.js by its hashed URL is cached for good, so fetching it early costs one download per
     // release. At idle after the page settles (not on Save-Data or 2G), and at once when a finger or pointer reaches the
     // burger or the orb; the first open then has nothing to wait for.
@@ -2914,7 +2959,8 @@
         if (typeof root.requestIdleCallback === 'function') root.requestIdleCallback(go, { timeout: 8000 }); else setTimeout(go, 6000);
     }
     /** The OpenVibe menu (search.js, loaded on first use): search, every site and every tool. tab: 'you' | 'sites' | 'tools'. */
-    function openSearch(q, tab, fromEl, section, door, extra) {
+    function openSearch(q, tab, fromEl, section, door, extra, done) {
+        if (typeof done === 'function') _searchAfter.push(done);
         // The orb that waves while the menu loads: the one pressed (the phone's menu button is an orb too, 4.148.0).
         // The visible one: on a desktop #openvibe-search-btn has no box (the burger is the menu's button there), and
         // anchoring to it put the menu at x=0 (4.464.0).
@@ -2934,7 +2980,11 @@
         };
         const go = () => {
             if (orb) orb.classList.remove('is-busy');
-            if (!root.OpenVibeSearch) return;
+            if (!root.OpenVibeSearch) return searchSettled(false);
+            let ok = false;
+            try { opened(); ok = true; } finally { searchSettled(ok); }
+        };
+        const opened = () => {
             if (_navEl) { _navEl.classList.remove('ovnav-hide'); navHidden(false); }
             root.OpenVibeSearch.open({ ...(extra || {}), service: _config.service, scope: Object.assign({ owner: _config.service }, _config.search || {}), links: flatLinks(rawLinks()), q, tab, from: fromEl || null, section, door,
                 frame: OVFrame.get(), token: _config.token, apiBase: _config.apiBase, runsBase: dockBase(), user: _config.user, icons: (scope) => loadOvIcons(scope), anchor: anchor(), navIcon, sibling: siblingV,
@@ -2954,7 +3004,7 @@
         if (_searchLoading) return;
         _searchLoading = true;
         if (orb) orb.classList.add('is-busy');
-        try { const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true; sc.onload = go; sc.onerror = () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); }; document.head.appendChild(sc); } catch { _searchLoading = false; }
+        try { const sc = document.createElement('script'); sc.src = siblingV('search.js'); sc.async = true; sc.onload = go; sc.onerror = () => { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }; document.head.appendChild(sc); } catch { _searchLoading = false; if (orb) orb.classList.remove('is-busy'); searchSettled(false); }
     }
     const menuOpen = () => !!(typeof document !== 'undefined' && document.querySelector && document.querySelector('.ovs.is-open'));
 
@@ -3269,9 +3319,9 @@
         /** The mark works while something loads (an SPA's route, a long action): busy(true), then busy(false). */
         busy(on) { busy(!!on); },
         /** A floating card (overlay.js): OpenVibeNavbar.overlay({ id, src, title, href, live, side }) → Promise<handle|null>. */
-        overlay(desc) { return new Promise((ok) => loadOverlay((O) => ok(O.open(desc)))); },
-        /** The overlay host itself, loaded (for declare / close / list): Promise<OVOverlay>. */
-        overlays() { return new Promise((ok) => loadOverlay(ok)); },
+        overlay(desc) { return new Promise((ok, no) => loadOverlay((O) => { try { ok(O.open(desc)); } catch (e) { no(e); } }, no)); },
+        /** The overlay host itself, loaded (for declare / close / list): Promise<OVOverlay>; rejects when it cannot load. */
+        overlays() { return new Promise((ok, no) => loadOverlay(ok, no)); },
         /** 4.453.0: a link to another OpenVibe site drawn as that site (its mark, its two-toned name): an <a>, or null. */
         siteChip(url, opts) { return siteChip(url, opts || {}); },
         // 4.456.0: the same brand as a span (inside a card's link), long and short names.
@@ -3304,6 +3354,7 @@
             if (typeof document !== 'undefined') setTimeout(warmMenuLater, 3000);
             // ov-scroll.js (4.454.0) where a page asks for it ([data-ov-scroll]), now or once its markup arrives.
             if (typeof document !== 'undefined' && _config.scrollbars !== false) setTimeout(loadScrollbars, 600);
+            if (typeof document !== 'undefined' && _config.tv === true) loadTv();
             // A page that passes a user keeps control; otherwise the user comes from the shared SSO state, then a re-render.
             // auth: 'external' — the site signs people in itself (Live) and tells us with setUser().
             if (_config.auth === 'external') { if (_config.user) { recordHistory(); enableHandoff(); } }
@@ -3432,6 +3483,15 @@
         /** The menu at an address: a place, or place/part ('you/notifications', 'you/apps', 'vibe'; 4.223.0, parts 4.229.0).
          *  The same address works as data-ov-menu="…" on any element and as #ov-menu=… at the end of a page's address. */
         openMenu(p, fromEl) { openMenuAt(p || 'you', fromEl); },
+        /** Press the menu button: the same menu, rows and place as the bar's (a sheet on a phone, a panel from the button
+         *  on a computer); it closes the menu when open. A promise of true once it opened or closed, false when this site
+         *  has no shared menu (search: false) or the menu could not load (the first press loads it). */
+        toggleMenu() {
+            if (!_navEl || !siteMenuOn()) return Promise.resolve(false);
+            return new Promise((done) => { try { toggleSiteMenu(null, (ok) => done(ok === true)); } catch { done(false); } });
+        },
+        /** Has this page the shared menu toggleMenu() opens (a drawn bar, search not off)? */
+        hasMenu() { return !!_navEl && siteMenuOn(); },
         /** What an address opens: { door } or { tab, part } (for a site's own button that wants to show where it goes). */
         menuAddress,
         pop: popFrom,
