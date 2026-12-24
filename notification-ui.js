@@ -13,7 +13,8 @@
 //        GET /api/notifications/unread-count, /unread-by-tab (the counts on the bell's tabs)
 // Realtime (init({ realtime: true }), off by default): notification-live.js, loaded from beside this file, hears the
 //        person's network.notification.created over OpenVibe.Events with a ticket from POST /api/v1/realtime/ticket;
-//        each event or gap re-reads the count. Polling stays: every 15 s without a stream, every 2 min with one.
+//        each event or gap re-reads the count; the person's network.feed.seen (a look at the Feed on any device) is
+//        passed on as the document event openvibe-feed-seen { seen_at } for the menu. Polling stays: every 15 s without a stream, every 2 min with one.
 // Writes: POST /:id/read, /read-batch, /read-all, /:id/dismiss, /api/push/{subscribe,unsubscribe}
 // Keyed notices (M28): a server-updated row carries notif_key, count, first_at/last_at and state;
 //        the row shows its sightings count and last update, a resolved one reads settled, and its menu
@@ -1705,6 +1706,12 @@
                 ticketUrl: `${_config.apiBase}/api/v1/realtime/ticket`,
                 token: () => tokenValue(),
                 credentials: isCrossOrigin() ? 'omit' : 'include',
+                // The menu's Feed count (search.js): a look at the Feed on another device clears it here too.
+                topics: ['network.feed.seen'],
+                onEvent: (ev) => {
+                    if (ev.event_type !== 'network.feed.seen' || !ev.payload || typeof ev.payload.seen_at !== 'string') return;
+                    try { document.dispatchEvent(new CustomEvent('openvibe-feed-seen', { detail: { seen_at: ev.payload.seen_at } })); } catch { /* */ }
+                },
                 onNotification: () => soon(false),
                 onGap: () => soon(true),
             });

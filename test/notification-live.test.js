@@ -286,6 +286,19 @@ const created = (subject, over = {}) => ({
         p.es.send(23, created(BOB));
         assert.deepStrictEqual(p.timeouts().filter((ms) => ms === 300), []);
 
+        // The menu's Feed count: the same stream asks for the person's network.feed.seen and passes each on as
+        // openvibe-feed-seen { seen_at }; another person's, or one without a time, never reaches the menu, and no
+        // re-read of the bell's count follows.
+        assert.strictEqual(new URL(p.es.url).searchParams.get('topics'), 'network.notification.*,network.feed.seen', 'one stream, the Feed look on it');
+        const looks = []; p.document.addEventListener('openvibe-feed-seen', (e) => looks.push(e.detail));
+        const look = (subject, payload) => ({ ...created(subject), event_type: 'network.feed.seen', actor: { type: 'user', id: subject }, payload });
+        p.es.send(25, look(ALICE, { seen_at: '2026-09-26T18:00:05.000Z' }));
+        p.es.send(26, look(BOB, { seen_at: '2026-09-26T18:00:06.000Z' }));
+        p.es.send(27, look(ALICE, {}));
+        p.es.send(28, { ...look(ALICE, { seen_at: '2026-09-26T18:00:07.000Z' }), event_type: 'network.feed.cleared' });
+        assert.deepStrictEqual(looks.map((d) => d.seen_at), ['2026-09-26T18:00:05.000Z'], "only the person's own look, with its time");
+        assert.deepStrictEqual(p.timeouts().filter((ms) => ms === 300), [], 'a Feed look is not a notice');
+
         // A poll already in flight when the event arrives may predate it: the re-read waits for it, then runs.
         let release; p.state.slow = new Promise((r) => { release = r; });
         p.tick(120000);                                   // the 2-min safety poll starts (and hangs)
