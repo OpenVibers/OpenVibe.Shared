@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.503.0 — 2026-12-23
+
+- How it works: "Why it's open" and "Found something? Say so" cards (#1126)
+
 ## 4.502.0 — 2026-12-23
 
 - Agent check: stop flagging good estate homes (recheck of #940) (#1073)
