@@ -316,6 +316,10 @@ function machineLine(n) {
 // main server, OpenVibe's official nodes, the shared nodes people lend) and the three ways your own computer can work,
 // just you, with friends or with everybody, and what each one shares. Every fact is from Link's README ("Sharing,
 // plainly"), docs/access-and-agents.md, docs/connect.md and Network's Your machines (public/js/my/machines.js).
+// Who decides a shared node (12-23, from the servers): Run places jobs, desks and sessions on one only for a person who
+// turned on Use community machines too (OpenVibe.Run server/placement-choices.js); AI places a run on one only when the
+// request asks for community capacity (OpenVibe.AI server/runs.js), whatever that switch says. A lender's AI models are
+// offered by the Link ai plugin's own switch alone (OpenVibe.Bot server/api/v1.js svc:ai), not openvibe.link's.
 const WHERE_TITLE = 'Where things run, and who it is for';
 const whereWays = () => [
     ['computer', 'Just you', 'Where Link starts', 'on',
@@ -325,14 +329,14 @@ const whereWays = () => [
         `A friend’s computer can <a href="${ghLine('OpenVibe.Link', 'docs/access-and-agents.md', 3, 17)}">ask to reach yours</a>: you pick the parts (screen, a private desk, your agents, sandbox jobs) and the time, up to 30 days, and can take it back. Or put one app on the web for people you pick, with <a href="${ghLine('OpenVibe.Link', 'docs/connect.md', 3, 4)}">OpenVibe Connect</a>.`,
         'Only what you approved, with only them.'],
     ['globe', 'With everybody', 'If you lend it', 'off',
-        `Switch lending on, on that computer and on <a href="https://openvibe.link/">openvibe.link</a> (For other people). Their tasks run in a sandbox of their own, without your home folder; <a href="${ghLine('OpenVibe.Link', 'README.md', 12, 22)}">lent browsers</a> use your internet; your AI models answer people who chose community computers, labelled Community.`,
+        `Tasks and <a href="${ghLine('OpenVibe.Link', 'README.md', 12, 22)}">lent browsers</a> need a switch on it and on <a href="https://openvibe.link/">openvibe.link</a> (For other people). Tasks run in their own sandbox, without your home folder; lent browsers use your internet. AI models need only the computer’s switch, and answer community requests, labelled Community.`,
         'Spare power, your public internet address (for lent browsers) and the prompts sent to your model. Switching off stops new work.'],
 ];
 function whereItRuns() {
     const ring = (cls, [icon, title, tag, tone], inner = '') => `<div class="ov-how-ring ov-how-ring--${cls}"><span class="ov-how-ring-h"><i class="ov-how-ic" data-ov-icon="${icon}" aria-hidden="true"></i><b>${title}</b><em class="ov-how-tag ov-how-tag--${tone}">${tag}</em></span>${inner}</div>`;
     const ways = whereWays();
     const [you, friends, all] = ways;
-    return P('The sites run on OpenVibe’s <b>main server</b>, rented at OVH in the United States; heavy work like coding and AI runs on its <b>official nodes</b>. <b>Shared nodes</b> are computers people lend through Link; your work uses one only if you turn on <b>Use community machines too</b> in <a href="https://openvibe.network/my/machines">Your machines</a>. With Link, your own computer works three ways, each wider one off until you switch it on:')
+    return P('The sites run on OpenVibe’s <b>main server</b>, rented at OVH in the United States; heavy work like coding and AI runs on its <b>official nodes</b>. <b>Shared nodes</b> are computers people lend through Link; your jobs and desks use one only if you turn on <b>Use community machines too</b> in <a href="https://openvibe.network/my/machines">Your machines</a>; AI, only if a request asks for them. With Link, your own computer works three ways, each wider one off until you switch it on:')
         + `<figure class="ov-how-where" role="img" aria-label="OpenVibe’s main server and official nodes serve everyone. With Link, your computer works for just you, or also for friends you pick, or also for everybody, as a shared node.">`
         + `<div class="ov-how-where-ov"><span><i class="ov-how-ic" data-ov-icon="server" aria-hidden="true"></i>Main server</span><span><i class="ov-how-ic" data-ov-icon="cpu" aria-hidden="true"></i>Official nodes</span><small>OpenVibe’s, for everyone</small></div>`
         + ring('all', all, ring('friends', friends, ring('you', you)))
@@ -377,7 +381,7 @@ function howItWorks(site = {}) {
         + UL([
             '<b>The servers.</b> The sites live on a server rented at OVH in the United States, with Cloudflare in front for security and delivery.',
             '<b>Official nodes.</b> OpenVibe\'s own machines take the heavy work (coding tasks, agents\' browsers, AI models, checks) so the sites stay quick. Only OpenVibe\'s owner can mark a machine official, and every machine that does work for other people is on the public machine list.',
-            '<b>Community machines.</b> Other people\'s computers, lent through OpenVibe Link. <b>Everyone starts on official machines only.</b> Your work goes to a community machine only if you turn that on for yourself, in Your machines on <a href="https://openvibe.network/my/machines">openvibe.network</a>.',
+            '<b>Community machines.</b> Other people\'s computers, lent through OpenVibe Link. <b>Everyone starts on official machines only.</b> Your jobs and desks go to a community machine only if you turn that on for yourself, in Your machines on <a href="https://openvibe.network/my/machines">openvibe.network</a>; an AI request goes to one only if it asks for community computers.',
         ])
         + (live ? P(`The last report lists ${official.length} official machine${official.length === 1 ? '' : 's'} serving everyone${community.length ? `, plus ${community.length} community machine${community.length === 1 ? '' : 's'} lent by people who chose to share` : ', with no community machines listed'}. Each line is what that machine's Link last told <a href="https://openvibe.bot/api/v1/nodes">the public machine list</a>. The page caches that list for a minute and keeps the last successful report when a refresh fails:`)
             + (official.length ? `<ul class="ov-legal-machines">${official.map((n) => `<li>${machineLine(n)}</li>`).join('')}</ul>` : '')

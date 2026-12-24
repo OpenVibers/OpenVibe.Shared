@@ -16,7 +16,7 @@ const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 // Where things run: the main server, the official nodes, and the shared nodes, which you only use if you turn them on.
 assert.match(text, /The sites run on OpenVibe’s main server , rented at OVH in the United States; heavy work like coding and AI runs on its official nodes \./);
-assert.match(text, /Shared nodes are computers people lend through Link; your work uses one only if you turn on Use community machines too in Your machines \./);
+assert.match(text, /Shared nodes are computers people lend through Link; your jobs and desks use one only if you turn on Use community machines too in Your machines ; AI, only if a request asks for them\./);
 assert.match(text, /your own computer works three ways, each wider one off until you switch it on/);
 assert.match(html, /href="https:\/\/openvibe\.network\/my\/machines">Your machines<\/a>/);
 
@@ -52,10 +52,25 @@ assert.strictEqual(ways[2][1], 'Spare power, your public internet address (for l
 assert.match(text, /it works for you alone/);
 assert.match(text, /the time, up to 30 days, and can take it back/);
 assert.match(text, /put one app on the web for people you pick, with OpenVibe Connect/);
-assert.match(text, /Switch lending on, on that computer and on openvibe\.link \(For other people\)/);
-assert.match(text, /in a sandbox of their own, without your home folder/);
+assert.match(text, /Tasks and lent browsers need a switch on it and on openvibe\.link \(For other people\)/);
+assert.match(text, /AI models need only the computer’s switch, and answer community requests, labelled Community/);
+assert.match(text, /Tasks run in their own sandbox, without your home folder/);
 assert.match(text, /lent browsers use your internet/);
 assert.match(text, /labelled Community/);
+// 12-23, from the servers: the Your machines switch decides only Run's placement (jobs, desks, sessions: OpenVibe.Run
+// server/placement-choices.js). An AI run goes to a person's machine when its request asks for community capacity
+// (OpenVibe.AI server/runs.js body.community / x-openvibe-community), whatever that switch says; and a lender's models
+// are offered by the Link ai plugin's switch alone (OpenVibe.Bot server/api/v1.js svc:ai), with no openvibe.link switch.
+// So the page must not say all your work waits for that switch, nor that offering AI needs openvibe.link: on any part.
+for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' }, { id: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' }]) {
+    const all = legal.build('how-it-works', site).sections.map(([h, x]) => [h, x.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')]);
+    for (const [h, t] of all) {
+        assert.doesNotMatch(t, /your work (uses|goes to) (one|a community machine) only if you turn/i, `${h}: AI does not wait for Your machines`);
+        assert.doesNotMatch(t, /Switch lending on, on that computer and on openvibe\.link/, `${h}: AI models need no openvibe.link switch`);
+    }
+    const runs = (all.find(([h]) => h === 'Where OpenVibe runs') || [])[1] || '';
+    assert.match(runs, /Your jobs and desks go to a community machine only if you turn that on for yourself, in Your machines on openvibe\.network ; an AI request goes to one only if it asks for community computers\./);
+}
 // No promises the code does not make (the same words the page's other tests keep out).
 assert.doesNotMatch(text, /\bnever\b|guarantee|always|none of your sign-ins or keys|100%/i);
 
