@@ -99,10 +99,14 @@ const server = http.createServer((req, res) => {
     const base = `http://127.0.0.1:${server.address().port}`;
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aichoice-'));
     const browser = await h.launch({ tmpDir });
+    // Each navigation still waits until nothing is loading or in flight (the mount GET included); only the idle
+    // margin after that is short, as in the other Chrome files: the default 0.3 s + 0.6 s on each of ~45 loads
+    // was most of this file's run and pushed it past the runner's 90 s.
+    const NAV = { minMs: 20, quietMs: 80, maxMs: 5000 };
     const until = async (p, fn, ms = 8000) => { const t0 = Date.now(); for (;;) { const v = await p.evaluate(fn).catch(() => null); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timed out: ' + fn); await new Promise((r) => setTimeout(r, 60)); } };
     try {
         const p = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 900 });
-        await p.goto(base + '/', { maxMs: 5000 });
+        await p.goto(base + '/', NAV);
         await p.evaluate(`document.querySelector('[data-ai-open]').click()`);
         await until(p, `!!document.querySelector('.ov-ai-find')`);
         // Only what the page can run.
@@ -154,14 +158,14 @@ const server = http.createServer((req, res) => {
         await p.close();
         // A page that runs every source shows every list.
         const q = await h.openPage(browser, await browser.newContext(), { width: 390, height: 800 });
-        await q.goto(base + '/all', { maxMs: 5000 });
+        await q.goto(base + '/all', NAV);
         await q.evaluate(`document.querySelector('[data-ai-open]').click()`);
         await until(q, `document.querySelectorAll('.ov-ai-options h3').length >= 3`);
         assert.equal(await q.evaluate(`[...document.querySelectorAll('.ov-ai-options h3')].map((h) => h.textContent).join('|')`), 'Models|Your keys|Your machines');
         // Saving without a click on a model must not pin the catalogue example. A server-rendered
         // per-run choice also survives both hydration and reopening the sheet.
         for (const [path, label, expected] of [['/auto', 'Auto', MODES.picked], ['/pin', 'Qwen3 Max', PIN]]) {
-            await q.goto(base + path, { maxMs: 5000 });
+            await q.goto(base + path, NAV);
             await q.evaluate(`document.querySelector('[data-ai-open]').click()`);
             await until(q, `!!document.querySelector('.ov-ai-sheet footer .ovk-btn--primary')`);
             await q.evaluate(`document.querySelector('.ov-ai-sheet footer .ovk-btn--primary').click()`);
@@ -205,7 +209,7 @@ const server = http.createServer((req, res) => {
                         assert.deepEqual(saved.shift(), { path: `${endpoint}/${task}`, body: expected }, `${task} at ${width}px ${themeMode}`);
                     };
                     remote.delete(task);
-                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}`, { maxMs: 5000 });
+                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}`, NAV);
                     await open();
                     assert.deepEqual(await tab.evaluate(`[innerWidth, document.documentElement.scrollWidth, document.documentElement.dataset.themeMode]`), [width, width, themeMode]);
                     assert.equal(await tab.evaluate(label), 'Auto');
@@ -238,7 +242,7 @@ const server = http.createServer((req, res) => {
                     const pick = (name) => tab.evaluate(`[...document.querySelectorAll('.ov-ai-option')].find(b => b.querySelector('strong').firstChild.textContent.trim() === ${JSON.stringify(name)}).click()`);
                     remote.set(task, held ? PIN : MODES.choice);
                     if (held) heldRead = { task };
-                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}&preset=1`, { maxMs: 5000 });
+                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}&preset=1`, NAV);
                     if (held) {
                         for (let i = 0; i < 100 && !heldRead.finish; i++) await new Promise(r => setTimeout(r, 50));
                         assert.equal(typeof heldRead.finish, 'function', 'the mount GET is held before opening');
@@ -280,7 +284,7 @@ const server = http.createServer((req, res) => {
                     ['account changes after modal opens', '1', PIN, MODES.choice],
                 ]) {
                     remote.set(task, initial);
-                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}${preset ? `&preset=${preset}` : ''}`, { maxMs: 5000 });
+                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}${preset ? `&preset=${preset}` : ''}`, NAV);
                     await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
                     await until(tab, `!!document.querySelector('.ov-ai-find')`);
                     if (next) remote.set(task, next);
@@ -314,7 +318,7 @@ const server = http.createServer((req, res) => {
                 {
                     const at = `${width}px ${themeMode} Compare toggle, then the account default changes`;
                     remote.set(task, PIN);
-                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}`, { maxMs: 5000 });
+                    await tab.goto(`${base}/saved?task=${task}&theme=${theme}`, NAV);
                     await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
                     await until(tab, `!!document.querySelector('.ov-ai-find')`);
                     await compareSwitch(); await compareSwitch();
@@ -335,7 +339,7 @@ const server = http.createServer((req, res) => {
                     assert.deepEqual(remote.get(task), MODES.choice, at);
                 }
 
-                await tab.goto(`${base}/prefill-aliases?theme=${theme}`, { maxMs: 5000 });
+                await tab.goto(`${base}/prefill-aliases?theme=${theme}`, NAV);
                 await tab.evaluate(`document.querySelector('[data-ai-open]').click()`);
                 await until(tab, `!!document.querySelector('.ov-ai-find')`);
                 const choices = () => tab.evaluate(`JSON.parse(document.querySelector('[data-ai-value]').value)`);
@@ -385,7 +389,7 @@ const server = http.createServer((req, res) => {
         const status = () => race.evaluate('document.querySelector(".ov-ai-status").textContent');
         const waitNode = async fn => { for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 50)); } throw new Error('fixture did not receive the controlled save'); };
         remote.delete('image.picture');
-        await race.goto(base + '/saved?task=image.picture&theme=paper', { maxMs: 5000 });
+        await race.goto(base + '/saved?task=image.picture&theme=paper', NAV);
         await open(); await ready(); await choose('DeepSeek Chat');
         heldSave = { path: `${BLOG_SAVED}/image.picture` };
         await save(); await waitNode(() => heldSave.finish);
@@ -412,7 +416,7 @@ const server = http.createServer((req, res) => {
         assert.deepEqual(remote.get('image.picture'), PIN);
 
         remote.delete('chat.reply');
-        await race.goto(base + '/saved?task=chat.reply&theme=paper&preset=1', { maxMs: 5000 });
+        await race.goto(base + '/saved?task=chat.reply&theme=paper&preset=1', NAV);
         await until(race, 'document.querySelector("[data-ai-label]").textContent === "Qwen3 Max"');
         remote.set('chat.reply', MODES.choice);
         await open(); await ready();
@@ -425,7 +429,7 @@ const server = http.createServer((req, res) => {
         assert.deepEqual(saved.shift().body, PIN, 'an explicit selection can replace the default');
 
         for (const [url, expected] of [['/prefill-compare', [PIN, MODES.choice]], ['/prefill-cheapest', MODES.recommended_pick]]) {
-            await race.goto(base + url, { maxMs: 5000 });
+            await race.goto(base + url, NAV);
             await open(); await ready();
             assert.deepEqual(await race.evaluate('JSON.parse(document.querySelector("[data-ai-value]").value)'), expected);
             assert.equal(await race.evaluate('window.events.length'), 0, 'mount/open is not a user choice');
