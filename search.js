@@ -3252,17 +3252,19 @@
         try { return fn(); } finally { for (const [a, t] of back) { try { a.currentTime = t; } catch { /* */ } } }
     }
     const PRESSABLE = 'a[href], button, input, select, textarea, summary, label, [role="tab"], [role="button"], [role="option"], [role="menuitem"]';
-    // A tap's click, taken while the menu is still moving (see the mousedown above): when what will be under the finger
-    // is another control than the one hit now (the background, the panel between sliding tabs, a neighbour), that
-    // control gets the tap instead. A key's click (detail 0) and a script's click (not trusted) are left alone.
+    // A tap's click, taken while the menu is still moving (see the mousedown above): when the tap hit no control (the
+    // background, the panel between sliding tabs) and a control will be under the finger once the menu has settled, that
+    // control gets the tap instead. A tap that hit a control is that control's: the person sees it under the finger (a
+    // pointer hovers it), so a row still rising into place is not traded for the row that will be there (a click on
+    // Network while the Feed door's rows rose opened Live). A key's click (detail 0) and a script's click (not trusted)
+    // are left alone.
     function settledTap(e) {
         if (!e.isTrusted || !e.detail || !el.classList.contains('is-open') || el.classList.contains('is-closing')) return;
+        if (e.target && e.target.closest && e.target.closest(PRESSABLE)) return;
         const panel = el.querySelector('.ovs-panel');
         const hit = panel && settled(() => document.elementFromPoint(e.clientX, e.clientY));
         const want = hit && hit.closest ? hit.closest(PRESSABLE) : null;
         if (!want || !panel.contains(want)) return;
-        const now = e.target && e.target.closest ? e.target.closest(PRESSABLE) : null;
-        if (want === now) return;
         e.preventDefault(); e.stopPropagation();
         if (want.matches('input, select, textarea')) want.focus(); else want.click();
     }

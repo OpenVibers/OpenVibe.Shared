@@ -129,7 +129,35 @@ async function tap(p, x, y) {
         await wide.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: out.x, y: out.y, button: 'left', clickCount: 1 });
         await wide.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: out.x, y: out.y, button: 'left', clickCount: 1 });
         assert.ok(await until(wide, `!${OPEN}`, 4000), 'a click on the background beside the panel closes the menu');
-        console.log('menu-tap-while-opening-chrome: a tap while the phone menu opens chooses the tab under it; a click beside the wide panel still closes it');
+
+        // A click on a control the pointer is on is that control's, even while it still moves: the Feed door's rows rise
+        // 6 px into place (ovs-rise), and a click on one row's lower edge, where the next row will be, opened the next
+        // row (a click on Network opened Live). Held still 60 ms into the rise; links are recorded, not followed.
+        await wide.evaluate(`(() => { window.__opened = []; document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[href]'); if (a) { window.__opened.push(a.textContent.trim()); e.preventDefault(); } }); return 1; })()`);
+        await pressBurger(wide);
+        assert.ok(await until(wide, `!!(${tabSel('feed')})`), 'the wide menu opened with its doors');
+        await wait(1200);
+        const fd = await wide.evaluate(box('feed'));
+        await wide.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: fd.x, y: fd.y });
+        await wide.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: fd.x, y: fd.y, button: 'left', clickCount: 1 });
+        await wide.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: fd.x, y: fd.y, button: 'left', clickCount: 1 });
+        assert.ok(await until(wide, `${ANIMS}.some((a) => a.animationName === 'ovs-rise' && a.playState === 'running') && (${ANIMS}.forEach((a) => { if (a.playState === 'running') { a.pause(); a.currentTime = 60; } }), true)`, 3000), "the Feed door's rows rise in");
+        const row = await wide.evaluate(`(() => {
+            const PR = 'a[href], button, input, select, textarea, summary, label, [role="tab"], [role="button"], [role="option"], [role="menuitem"]';
+            const list = ${ANIMS}, at = list.map((a) => a.currentTime), seen = [];
+            for (let y = 100; y < innerHeight; y += 1) for (let x = 20; x < innerWidth; x += 10) { const e = document.elementFromPoint(x, y); const n = e && e.closest && e.closest('.ovs-panel a.ovs-opt'); if (n) seen.push([x, y, n]); }
+            list.forEach((a) => { const end = a.effect.getComputedTiming().endTime; if (Number.isFinite(end)) a.currentTime = end; });
+            let found = null;
+            for (const [x, y, n] of seen) { const e = document.elementFromPoint(x, y); const s = e && e.closest && e.closest(PR); if (s && s !== n && s.matches('a.ovs-opt')) { found = { x, y, now: n.textContent.trim(), later: s.textContent.trim() }; break; } }
+            list.forEach((a, i) => { a.currentTime = at[i]; });
+            return found;
+        })()`);
+        assert.ok(row && row.now !== row.later, `a point on a rising row where the next row will be: ${JSON.stringify(row)}`);
+        await wide.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: row.x, y: row.y });
+        await wide.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: row.x, y: row.y, button: 'left', clickCount: 1 });
+        await wide.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: row.x, y: row.y, button: 'left', clickCount: 1 });
+        await eventually(async () => assert.deepStrictEqual(await wide.evaluate('window.__opened'), [row.now], `the click opened the row under the pointer, not the one rising into its place: ${JSON.stringify(row)}`));
+        console.log('menu-tap-while-opening-chrome: a tap while the phone menu opens chooses the tab under it; a click beside the wide panel still closes it; a click on a rising row opens that row');
     } finally {
         await browser.close();
         server.close();
