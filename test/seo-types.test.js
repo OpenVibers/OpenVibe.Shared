@@ -82,6 +82,27 @@ assert.deepEqual(failures, [], 'every type renders cleanly');
 assert.equal(describe({ ...base, type: 'home', path: '/', searchUrl: 'https://openvibe.tools/search?q={q}' }).jsonLd[0].potentialAction['@type'], 'SearchAction');
 assert.equal(describe({ ...base, type: 'article', news: true }).jsonLd[0]['@type'], 'NewsArticle');
 
+// Follow on a person's own page names them: the username derives from supported canonical Live/Network
+// /@handle routes, an explicit actionContext or action context username wins, and invalid hosts/routes/handles
+// or non-person pages keep the {username} template.
+const followPage = describe({ ...base, site: 'live', type: 'live', path: '/@alex', media: { started: '2026-12-17T10:00:00Z' }, image: 'https://openvibe.live/t.jpg', actions: ['follow'] });
+assert.deepEqual(followPage.problems, []);
+assert.ok(followPage.actions[0].api.includes('/channel/alex/follow'), `follow names the person: ${followPage.actions[0].api}`);
+assert.ok(followPage.actions[0].cli.includes('npx openvibe follow alex'), `follow cli names the person: ${followPage.actions[0].cli}`);
+const followOverride = describe({ ...base, site: 'network', type: 'profile', path: '/@alex', author: { name: 'Alex' }, actions: ['follow'], actionContext: { username: 'bob' } });
+assert.ok(followOverride.actions[0].api.includes('/channel/bob/follow'), 'explicit actionContext username wins over the path');
+const followEntryOverride = describe({ ...base, site: 'live', type: 'live', path: '/@alex', media: { started: '2026-12-17T10:00:00Z' }, image: 'https://openvibe.live/t.jpg', actions: [{ id: 'follow', context: { username: 'carol' } }] });
+assert.ok(followEntryOverride.actions[0].api.includes('/channel/carol/follow'), 'explicit action entry username wins over the path');
+const watchPage = describe({ ...base, site: 'live', type: 'live', path: '/watch', media: { started: '2026-12-17T10:00:00Z' }, image: 'https://openvibe.live/t.jpg', actions: ['follow'] });
+assert.ok(watchPage.actions[0].api.includes('/channel/{username}/follow'), 'a non-person page keeps the fill-in template');
+const foreignProfile = describe({ ...base, site: 'live', type: 'profile', url: 'https://example.org/@alex', author: { name: 'Alex' }, actions: ['follow'] });
+assert.ok(foreignProfile.actions[0].api.includes('/channel/{username}/follow'), 'a foreign host cannot supply a person handle');
+const shortHandle = describe({ ...base, site: 'live', type: 'live', path: '/@ab', media: { started: '2026-12-17T10:00:00Z' }, image: 'https://openvibe.live/t.jpg', actions: ['follow'] });
+assert.ok(shortHandle.actions[0].api.includes('/channel/{username}/follow'), 'an invalid handle keeps the template');
+const extraPath = describe({ ...base, site: 'live', type: 'live', path: '/@alex/extra', media: { started: '2026-12-17T10:00:00Z' }, image: 'https://openvibe.live/t.jpg', actions: ['follow'] });
+assert.ok(extraPath.actions[0].api.includes('/channel/{username}/follow'), 'a route outside /@handle keeps the template');
+const otherSite = describe({ ...base, site: 'tools', type: 'live', path: '/@alex', media: { started: '2026-12-17T10:00:00Z' }, image: 'https://openvibe.live/t.jpg', actions: ['follow'] });
+assert.ok(otherSite.actions[0].api.includes('/channel/{username}/follow'), 'only supported Live/Network person hosts infer a handle');
 // Reading ease: plain sentences score high, dense ones low.
 assert.ok(readingEase('Make a QR code for any link. It is free.') > 70);
 assert.ok(readingEase('Comprehensive multidimensional infrastructure leverages heterogeneous methodologies.') < 30);

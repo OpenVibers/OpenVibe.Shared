@@ -37,7 +37,7 @@
     }
 
     const NETWORK = 'https://openvibe.network';
-    const USER_REV = { 'ov-window.js': '9818342d1117', 'ov-user.css': '821a60703c1d' };
+    const USER_REV = { 'ov-window.js': '2bdef0b671fe', 'ov-user.css': '58594f9620af' };
     const selfSrc = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function styles(doc) { cssLink('ovu-styles', 'ov-user.css', USER_REV['ov-user.css'], doc); }
     // The banner's hue: from the name, so a person's card always wears the same colour.
@@ -100,6 +100,15 @@
         ITEMS.set(key, item);
         return () => { if (ITEMS.get(key) === item) ITEMS.delete(key); };
     }
+    // Review 3 of #904: items a page registered through the old API (OpenVibeUserMenu) before this file loaded count on every
+    // card, however it opened; this file's own registration wins for the same id.
+    function registered() {
+        const legacy = (() => { try { const M = root.OpenVibeUserMenu; return M && typeof M.items === 'function' ? M.items() : []; } catch { return []; } })();
+        const all = new Map();
+        for (const it of legacy) if (it && /^[a-zA-Z0-9_-]{1,48}$/.test(String(it.id || '')) && typeof it.label === 'string' && typeof it.onSelect === 'function') all.set(it.id, { id: it.id, label: it.label.slice(0, 80), icon: /^[a-z][a-z0-9-]{1,40}$/.test(it.icon || '') ? it.icon : '', onSelect: it.onSelect, when: null });
+        for (const it of ITEMS.values()) all.set(it.id, it);
+        return all;
+    }
     function siteItems(section, person) {
         const doc = section.ownerDocument;
         // A site item never repeats an action Network already put on the card (review of #904: Chat's own Message and
@@ -114,25 +123,26 @@
             ['follow', 'unfollow', 'following'], ['mute', 'unmute'], ['block', 'unblock'], ['report', 'reported'],
             ['profile', 'view profile', 'open profile'], ['call', 'voice call', 'ring']];
         for (const fam of FAMILIES) if (fam.some((w) => taken.has(w))) for (const w of fam) taken.add(w);
-        // Review 3 of #904: items a page registered through the old API (OpenVibeUserMenu) before this file loaded count
-        // on every card, however it opened; this file's own registration wins for the same id.
-        const legacy = (() => { try { const M = root.OpenVibeUserMenu; return M && typeof M.items === 'function' ? M.items() : []; } catch { return []; } })();
-        const all = new Map();
-        for (const it of legacy) if (it && /^[a-zA-Z0-9_-]{1,48}$/.test(String(it.id || '')) && typeof it.label === 'string' && typeof it.onSelect === 'function') all.set(it.id, { id: it.id, label: it.label.slice(0, 80), icon: /^[a-z][a-z0-9-]{1,40}$/.test(it.icon || '') ? it.icon : '', onSelect: it.onSelect, when: null });
-        for (const it of ITEMS.values()) all.set(it.id, it);
-        const here = [...all.values()].filter((it) => {
-            if (taken.has(norm(it.id)) || taken.has(norm(it.label))) return false;
-            try { return !it.when || it.when({ ...person }) !== false; } catch { return false; }
-        });
+        const all = registered();
+        const shows = (it) => { try { return !it.when || it.when({ ...person }) !== false; } catch { return false; } };
+        const here = [...all.values()].filter((it) => !(taken.has(norm(it.id)) || taken.has(norm(it.label))) && shows(it));
         if (!here.length) return;
         const row = element(doc, 'div', undefined, 'ovu-here'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'On this site');
         for (const it of here) {
             const b = element(doc, 'button', undefined, ''); b.type = 'button';
             if (it.icon) { const i = element(doc, 'i'); i.setAttribute('data-ov-icon', it.icon); i.setAttribute('aria-hidden', 'true'); b.appendChild(i); }
             b.appendChild(element(doc, 'span', it.label));
+            // the card closes before the item runs (as the classic card's does): its window gives the focus back to the name
+            // that opened it, so an item that moves the focus (a Mention into the composer) keeps it. The item is the one
+            // registered now (as the classic card looks it up at the press): one the site took back while the card was open
+            // (it signed out, left the room its moderation was for) runs nothing, and so does one it replaced under the same id
+            // (the #904 recheck, 12-23: "Add here" taken back and "Remove here" registered in its place made a press on the
+            // still-shown "Add here" run "Remove here"): only the item this button shows runs.
             b.addEventListener('click', () => {
-                try { it.onSelect({ ...person }); } catch (err) { console.error('[OVUser] a site item failed:', err); }
                 if (typeof section.__ovuDone === 'function') section.__ovuDone();
+                const now = registered().get(it.id);
+                if (!now || !(now === it || (now.label === it.label && now.onSelect === it.onSelect)) || !shows(now)) return;
+                try { now.onSelect({ ...person }); } catch (err) { console.error('[OVUser] a site item failed:', err); }
             });
             row.appendChild(b);
         }
@@ -375,10 +385,12 @@
                     const cleanup = () => { if (gone) return; gone = true; if (mounted) mounted.destroy(); if (win) { const w = win; win = null; w.close(); } if (close === cleanup) close = null; giveSlot(cleanup); };
                     if (!takeSlot(ticket, cleanup)) { gone = true; return; }
                     close = cleanup;
+                    // the #904 recheck (12-22): a site item chosen on the card closes it (onDone), as OVUser.show's does, so a
+                    // second press never runs it again
                     // review 6 of #904: the window's own X runs the same cleanup (the slot is given back), and a card or window
                     // that fails to build leaves nothing behind but the profile link
                     try {
-                        mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                        mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id, onDone: cleanup });
                         const w = W.open({ id: 'ov-user-card', kind: 'panel', size: 'sm', bare: true, title: `@${username}`, body: host, from: trigger, onClose: () => { win = null; cleanup(); } });
                         // review 9 of #904: a close() during the window's initial focus already ran cleanup: close what was opened
                         if (gone) { try { w && w.close(); } catch { /* already gone */ } } else win = w;
@@ -393,7 +405,7 @@
             const dialog = element(doc, 'dialog');
             if (typeof dialog.showModal !== 'function') return false;
             dialog.setAttribute('aria-label', `User @${username}`);
-            const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet'); dismiss.type = 'button';
+            const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet ovu-close'); dismiss.type = 'button';
             const host = element(doc, 'div');
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
             let gone = false, mounted = null;
@@ -413,7 +425,7 @@
             // reviews 7-8 of #904: the card is built after its cleanup exists; a builder or showModal that throws leaves
             // nothing behind, and the click goes where its link goes
             try {
-                mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id });
+                mounted = card(host, { ...options, username, subject_id: renderedSubject(trigger) ?? options.subject_id, onDone: cleanup });
                 dismiss.addEventListener('click', cleanup);
                 dialog.addEventListener('cancel', cleanup);
                 dialog.addEventListener('close', cleanup);
