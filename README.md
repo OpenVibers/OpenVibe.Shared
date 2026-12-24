@@ -1250,6 +1250,8 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**Term card: `OVTermcard` (browser).** `ov-termcard.js` beside `ov-termcard.css` gives a shared linker term link (`a.ov-term`) its hover/focus card: the term's name and line, its site chip, Read more and Ask Vibe about this. The navbar loads it lazily where a term link is present. The browser global `OVTermcard` exposes `scan`, `show`, `hide`, `termOf`, `siteOf` and `vibeUrl`; links are text-only and https or same-site. Both files are served at `/shared/ov-termcard.js` and `/shared/ov-termcard.css`, and the script is exported as `openvibe-shared/ov-termcard`.
+
 **App row.** `showcase.appRow({ service, frame, extras, order })` renders a navigation row with working links.
 Pass the current menu site ID in `service`. The row uses the menu’s ranked `frame.nav` when supplied and its
 main sites otherwise. Each extra takes `{ id, name, href, icon, text }`. Use menu icon names or a `glyph`

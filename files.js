@@ -89,6 +89,7 @@ const BROWSER = Object.freeze([
     'ov-connectors.js',     // 12-20: OVConnectors, the cards for linked accounts and outside places (restreams, apps, keys), on every site
     'link-names.js',        // a link that shows an address shows the site's name: GitHub, PayPal, OpenVibe.Video (navbar.js loads it)
     'ov-terms.js',          // the network's term linker (plan-link-graph-1218): our terms link to our pages, server or browser
+    'ov-termcard.js',       // the hover/focus card on the linker's term links (plan-link-graph-1218): name, line, site, actions
     'ov-embeds.js',         // 4.335.0: OVEmbeds, rich content in an agent's answer (link cards, charts, live HTML previews)       // 4.320.0: OVLinkCard, the card under a chat message that carries an address (Chat, Live, the menu)
     'ov-run.js',            // 4.224.0: the one run thread (OpenVibeRun), loaded beside the navbar
     'ov-harness.js',        // 4.257.0: the coding-harness layout over ov-run.js (projects, threads, changes): openvibe.codes
@@ -228,6 +229,7 @@ const STYLES = Object.freeze([
     'ov-metrics.css',
     'ov-picker.css',
     'ov-related.css',
+    'ov-termcard.css',
     'ov-run.css',
     'ov-save.css',
     'ov-scroll.css',
