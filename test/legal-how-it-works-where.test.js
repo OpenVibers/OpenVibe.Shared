@@ -72,8 +72,15 @@ assert.ok(words <= 300, `short: ${words} words`);
 // The whole page carries it with its heading icon and table of contents, on every site.
 for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' }, { id: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' }]) {
     const page = legal.page('how-it-works', site);
-    assert.match(page, /<a href="#s2">Where things run, and who it is for<\/a>/);
-    assert.match(page, /<h2 id="s2"><span class="ov-how-htile"><i data-ov-icon="members" aria-hidden="true"><\/i><\/span>Where things run, and who it is for<\/h2>/);
+    assert.match(page, /<a href="#where">Where things run, and who it is for<\/a>/);
+    assert.match(page, /<h2 id="where"><span class="ov-how-htile"><i data-ov-icon="members" aria-hidden="true"><\/i><\/span>Where things run, and who it is for<\/h2>/);
+    // The numbered anchors people already link to stay on the part they named before this one came: #s2 is still
+    // "Seven things to know", and every later #sN is the same part as before.
+    const before = legal.build('how-it-works', site).sections.map(([h]) => h).filter((h) => h !== TITLE);
+    const anchored = [...page.matchAll(/<h2 id="(s\d+)">(?:<span class="ov-how-htile">[\s\S]*?<\/span>)?([^<]+)<\/h2>/g)].map((m) => [m[1], m[2]]);
+    assert.deepStrictEqual(anchored, before.map((h, i) => [`s${i + 1}`, h.replace(/&/g, '&amp;')]), 'numbered anchors unmoved');
+    assert.match(page, /<h2 id="s2">[\s\S]*?Seven things to know<\/h2>/);
+    assert.match(page, /<a href="#s2">Seven things to know<\/a>/);
     assert.match(page, /\.ov-how-ring\{/, 'its styles ship with the page');
 }
 console.log(`how it works, where things run: one picture, three ways and what each shares, ${words} words`);

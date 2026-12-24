@@ -10,7 +10,6 @@ const path = require('path');
 const h = require('../browser-harness');
 const legal = require('../legal');
 const { BUILTIN_THEMES } = require('../builtin-themes');
-if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) { console.log('legal-how-it-works-where-chrome: skipped (no Chrome; set CHROME_BIN)'); process.exit(0); }
 
 const theme = (id) => BUILTIN_THEMES.find((t) => t.id === id || t.slug === id);
 const lum = (rgb) => {
@@ -22,18 +21,34 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
 
 (async () => {
     const html = legal.page('how-it-works', { host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' });
-    const root = path.join(__dirname, '..');
+    // Only the page's own scripts, read once into memory: the request path is a key, never part of a file path, so
+    // nothing else on this machine can be read through the port while the test runs.
+    const ASSETS = new Map([...html.matchAll(/<script src="\/shared\/([\w.-]+\.js)"/g)].map(([, name]) => ['/shared/' + name, fs.readFileSync(path.join(__dirname, '..', name))]));
+    assert.deepStrictEqual([...ASSETS.keys()].sort(), ['/shared/footer.js', '/shared/navbar.js', '/shared/ov-glyphs.js', '/shared/theme-loader.js']);
     const server = http.createServer((req, res) => {
-        if (req.url === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end(html); }
-        if (req.url.startsWith('/shared/')) {
-            const rel = decodeURIComponent(String(req.url).split('?')[0].slice('/shared/'.length)).replace(/^[/\\]+/, '');
-            const file = path.join(root, rel);
-            if (fs.existsSync(file) && fs.statSync(file).isFile()) { res.end(fs.readFileSync(file)); return; }
-        }
+        const at = String(req.url).split('?')[0];
+        if (at === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end(html); }
+        const body = ASSETS.get(at);
+        if (body) { res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); return res.end(body); }
         res.statusCode = 404; res.end('not found');
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const base = 'http://127.0.0.1:' + server.address().port;
+    const fetchRaw = (p) => new Promise((resolve, reject) => {
+        http.get({ host: '127.0.0.1', port: server.address().port, path: p }, (res) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => resolve([res.statusCode, Buffer.concat(b).toString()])); }).on('error', reject);
+    });
+    // Nothing outside those scripts: no climbing out of the checkout, no other file in it.
+    for (const p of ['/shared/..%2F..%2F..%2F..%2F..%2F..%2Fetc%2Fhosts', '/shared/../package.json', '/shared/%2e%2e/package.json',
+        '/shared/' + encodeURIComponent(path.join(__dirname, '..', 'package.json')), '/shared/package.json', '/shared/legal.js', '/shared/test/run.js', '/package.json']) {
+        const [status] = await fetchRaw(p);
+        assert.strictEqual(status, 404, `the fixture serves only the page's scripts: ${p} gave ${status}`);
+    }
+    assert.strictEqual((await fetchRaw('/shared/ov-glyphs.js?v=1'))[0], 200, 'the page\'s own scripts still load');
+    if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
+        await new Promise((resolve) => server.close(resolve));
+        console.log('legal-how-it-works-where-chrome: fixture confined; Chrome part skipped (no Chrome; set CHROME_BIN)');
+        return;
+    }
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-how-where-'));
     const browser = await h.launch({ tmpDir: tmp });
     try {
@@ -44,12 +59,12 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
             await page.evaluate(`(() => { const v = ${JSON.stringify(theme(id).variables)}; for (const k in v) document.documentElement.style.setProperty(k, v[k]); document.documentElement.dataset.ovMotion = 'off'; return 1; })()`);
             await h.eventually(async () => assert.ok(await page.evaluate(`document.querySelectorAll('.ov-how-where i[data-ov-icon] svg, .ov-how-ways i[data-ov-icon] svg').length >= 8`), 'glyphs mounted'));
             const got = JSON.parse(await page.evaluate(`JSON.stringify((() => {
-                const sec = document.getElementById('s2').closest('section');
+                const sec = document.getElementById('where').closest('section');
                 const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
                 const ring = (k) => box(document.querySelector('.ov-how-ring--' + k));
                 const ways = [...sec.querySelectorAll('.ov-how-ways > li')];
                 return {
-                    heading: document.getElementById('s2').textContent.trim(),
+                    heading: document.getElementById('where').textContent.trim(),
                     section: box(sec),
                     rings: { all: ring('all'), friends: ring('friends'), you: ring('you') },
                     ways: ways.map(box), wayText: ways.map((e) => e.querySelector('b').textContent),

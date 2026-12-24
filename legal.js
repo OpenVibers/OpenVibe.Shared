@@ -355,7 +355,8 @@ function howItWorks(site = {}) {
         ['members', 'Friends and community', 'Computers people chose to share: with you, or with everyone.', 'If you choose them', 'off'],
     ].map(([icon, title, body, tag, tone], i) => `${i ? '<span class="ov-how-joint" aria-hidden="true"></span>' : ''}<div class="ov-how-step${tone === 'off' ? ' ov-how-step--opt' : ''}" role="listitem"><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><b>${title}</b><span>${body}</span><em class="ov-how-tag${tone ? ` ov-how-tag--${tone}` : ''}">${tag}</em></div>`).join('')}</div>`
         + P(`OpenVibe is an independent, open-source network: live streaming, chat and friends, a feed, AI agents, coding, tools, games and more, on one account. All of its code is public at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>. It began as one developer\'s passion project, a community has grown around it, and it is still paid for out of pocket, built for the people who use it rather than for growth. The plan is for it to become both a small company (an LLC) and a nonprofit, charitable side.`)]);
-    S.push([WHERE_TITLE, whereItRuns()]);
+    // Its own anchor (#where), so the numbered ones readers already link to (#s2 "Seven things to know" …) stay put.
+    S.push([WHERE_TITLE, whereItRuns(), 'where']);
     S.push(['Seven things to know', `<ol class="ov-how-check">${[
         ['code', '<b>Everything is open source.</b> The code is at <a href="https://github.com/OpenVibers">github.com/OpenVibers</a>, so you can read what a page does instead of guessing.'],
         ['play', `<b>Watching and chatting install nothing.</b> Just watching a stream or reading chat does not turn on your camera or microphone. You can choose to use them in the broadcaster, including its preview, or use the <a href="${ghLine('OpenVibe.Shared', 'ov-composer.js', 1263, 1285)}">composer camera</a> to take a photo or clip for a post. Tap a mic to <a href="${ghLine('OpenVibe.Shared', 'ov-composer.js', 981, 1000)}">dictate a message</a>, <a href="${ghLine('OpenVibe.Shared', 'search.js', 1734, 1746)}">speak a search</a> or <a href="${ghLine('OpenVibe.Shared', 'dock-vibe.js', 346, 375)}">talk to Vibe</a>. Your browser controls permission; when it cannot transcribe speech itself, Vibe can send the short recording to OpenVibe for transcription.`],
@@ -430,7 +431,7 @@ function stats(site) {
 
 const BUILDERS = { terms, privacy, dmca, refunds, contact, 'how-it-works': howItWorks, stats };
 
-/** { title, description, sections: [[heading, html]], updated } for one document of one site (site.machines: machineFacts()). */
+/** { title, description, sections: [[heading, html, anchor?]], updated } for one document of one site (site.machines: machineFacts()). */
 function build(kind, site) {
     if (!BUILDERS[kind]) throw new Error('Unknown legal document: ' + kind);
     const s = Object.assign({ profile: 'info' }, site);
@@ -445,14 +446,18 @@ function article(kind, site) {
     const d = build(kind, site);
     const others = Object.keys(TITLES).filter(k => k !== kind);
     const how = kind === 'how-it-works';
+    // A section may name its own anchor; the rest are numbered s1, s2 … among themselves, so adding a named one never
+    // moves a numbered anchor someone already linked to.
+    let n = 0;
+    const ids = d.sections.map(([, , id]) => id || `s${++n}`);
     const toc = how
-        ? `<nav class="ov-how-toc" aria-label="On this page">${d.sections.map(([h], i) => `<a href="#s${i + 1}">${esc(h)}</a>`).join('')}</nav>`
-        : `<nav class="ov-legal-toc" aria-label="On this page"><ol>${d.sections.map(([h], i) => `<li><a href="#s${i + 1}">${esc(h)}</a></li>`).join('')}</ol></nav>`;
+        ? `<nav class="ov-how-toc" aria-label="On this page">${d.sections.map(([h], i) => `<a href="#${ids[i]}">${esc(h)}</a>`).join('')}</nav>`
+        : `<nav class="ov-legal-toc" aria-label="On this page"><ol>${d.sections.map(([h], i) => `<li><a href="#${ids[i]}">${esc(h)}</a></li>`).join('')}</ol></nav>`;
     const hero = how ? `<p class="ov-how-lede">OpenVibe is open source and built in the open. Here’s how it works, in plain words, with links to the code.</p>
 <ul class="ov-how-pillars">${HOW_PILLARS.map(([icon, title, body]) => `<li><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><div><b>${title}</b><span>${body}</span></div></li>`).join('')}</ul>` : '';
     const html = `<article class="ov-legal${how ? ' ov-legal--how' : ''}"><p class="ov-legal-kicker">${esc(site.name)}</p><h1>${esc(d.heading)}</h1>${how ? '' : `<p class="ov-legal-date">Last updated <time datetime="${d.updated}">${d.updatedText}</time></p>`}
 ${hero}${toc}
-${d.sections.map(([h, html], i) => `<section><h2 id="s${i + 1}">${how ? `<span class="ov-how-htile"><i data-ov-icon="${HOW_ICONS[h] || 'info'}" aria-hidden="true"></i></span>` : ''}${esc(h)}</h2>${html}</section>`).join('\n')}
+${d.sections.map(([h, html], i) => `<section><h2 id="${ids[i]}">${how ? `<span class="ov-how-htile"><i data-ov-icon="${HOW_ICONS[h] || 'info'}" aria-hidden="true"></i></span>` : ''}${esc(h)}</h2>${html}</section>`).join('\n')}
 <nav class="ov-legal-more" aria-label="Other policies">${others.map(k => `<a href="/${k}">${esc(TITLES[k])}</a>`).join('')}<a href="https://openvibe.network/">About OpenVibe</a></nav></article>`;
     return require('./link-names').html(html);   // 12-18: GitHub, PayPal … as their sites write them
 }
