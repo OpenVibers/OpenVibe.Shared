@@ -13,7 +13,33 @@ const SIGNAL = 'search=yes, ai-input=yes, ai-train=yes';
 // The same words for a page whose person said no to AI training (seo.mayTrain: `train` given and not true).
 const NO_TRAIN_SIGNAL = 'search=yes, ai-input=yes, ai-train=no';
 const { noAi, mayTrain } = require('./seo');
-const signalFor = (page) => (mayTrain(page) ? SIGNAL : NO_TRAIN_SIGNAL);
+// A site may set a page's own Content-Signal (render() → { signal }, a header a route set before the layer, or the header of
+// the site's own page a copy is made from). Each use it names is kept, a "no" from any of them wins, and a page that says no
+// to training says ai-train=no whatever the site wrote. A value that cannot be read (garbled, empty, or null from a lookup that
+// failed) is not a yes: it counts as this one.
+const UNREADABLE_SIGNAL = 'search=yes, ai-input=no, ai-train=no';
+const hasSignal = (o) => Boolean(o) && Object.prototype.hasOwnProperty.call(o, 'signal');
+function readSignal(value) {
+    if (typeof value !== 'string' && !(Array.isArray(value) && value.length && value.every((v) => typeof v === 'string'))) return null;
+    const uses = new Map();
+    for (const part of [].concat(value).join(',').split(',')) {
+        const m = /^\s*([a-z][a-z0-9-]{0,31})\s*=\s*(yes|no)\s*$/i.exec(part);
+        if (!m) return null;
+        const [key, said] = [m[1].toLowerCase(), m[2].toLowerCase()];
+        if (uses.get(key) !== 'no') uses.set(key, said);
+    }
+    return uses;
+}
+/** The one Content-Signal for a page: the site's values (none: the default yes), merged so a "no" wins, ai-train=no unless it may train. */
+function contentSignal(given, train) {
+    const uses = given.length ? new Map() : readSignal(SIGNAL);
+    for (const value of given) {
+        for (const [key, said] of readSignal(value) || readSignal(UNREADABLE_SIGNAL)) if (uses.get(key) !== 'no') uses.set(key, said);
+    }
+    if (!train) uses.set('ai-train', 'no');
+    return [...uses].map(([key, said]) => `${key}=${said}`).join(', ');
+}
+const signalFor = (page, train = mayTrain(page)) => contentSignal(hasSignal(page) ? [page.signal] : [], train);
 /** X-Robots-Tag gets noai, noimageai as a value of its own, so a bot-scoped value the route set ("googlebot: noindex") stays scoped. */
 function noTraining(res) {
     const had = [].concat(res.getHeader('X-Robots-Tag') ?? []).map(String).filter(Boolean);
@@ -177,7 +203,7 @@ function markdownTwin(input) {
     const content = walk(document.querySelector('main') || document.body).replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
     const forAgents = agents ? '\n\n' + require('./agent-hospitality').forAgents({ descriptor: agents, canonical, title, updated }) + '\n' : '';
     const rest = `# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
-    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${signalFor(mayTrain(input) && !saysNoAi(html) ? input : { train: false })}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
+    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${signalFor(input, mayTrain(input) && !saysNoAi(html))}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
 }
 
 // Where a page sends someone it wants to know first. It has no public page, so no twin: a crawler was sent on to /auth/login.md (4.370.1).
@@ -226,7 +252,9 @@ function publicPage(req, path) {
                 if (!kept && !INDEXED.test(html)) return resolve(null);
                 // A page that says no to AI training (its header or its robots meta) has a twin that says no too.
                 return resolve({ status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null,
-                    ...(saysNoAi(html, res.headers['x-robots-tag']) ? { train: false } : {}) });
+                    ...(saysNoAi(html, res.headers['x-robots-tag']) ? { train: false } : {}),
+                    // The page's own Content-Signal goes on its copy too.
+                    ...(res.headers['content-signal'] !== undefined ? { signal: res.headers['content-signal'] } : {}) });
             });
             res.on('error', () => resolve(null));
         });
@@ -1060,9 +1088,10 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         });
     };
     const done = () => { const next = line.shift(); if (next) next.go(); else running -= 1; };
-    // The body with its tag, or a 304 for a reader who has this one already.
-    const tagged = (req, res, kind, body) => {
-        const tag = `W/"${kind}-${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 22)}"`;
+    // The body with its tag, or a 304 for a reader who has this one already. `also` is what the answer says beside its body (an
+    // HTML page's own Content-Signal): a page whose signal changed is not confirmed with a 304 for the copy read before.
+    const tagged = (req, res, kind, body, also = '') => {
+        const tag = `W/"${kind}-${crypto.createHash('sha1').update(body).update(also ? `\n${also}` : '').digest('base64url').slice(0, 22)}"`;
         res.setHeader('ETag', tag);
         if (String(req.headers['if-none-match'] || '').split(/,\s*/).some((t) => t === tag || t === '*')) { res.statusCode = 304; res.removeHeader('Content-Type'); return res.end(); }
         return res.end(req.method === 'HEAD' ? undefined : body);
@@ -1174,6 +1203,16 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             // HTML that says noai already (shell.page({ train: false })) makes the twin and the header say no too.
             // So does a route that called noTraining(res) before it rendered: the header it set is the person's word too.
             if (page && mayTrain(page) && saysNoAi(page.html, res.getHeader('X-Robots-Tag'))) page = { ...page, train: false };
+            // The site's own Content-Signal for this page: render()'s `signal` and a header a route set before the layer, read
+            // now (after render), merged into one value the header and the frontmatter both say.
+            const sited = (p) => {
+                const given = [];
+                if (hasSignal(p)) given.push(p.signal);
+                const preset = res.getHeader('Content-Signal');
+                if (preset !== undefined) given.push(preset);
+                return given.length ? { ...p, signal: contentSignal(given, mayTrain(p)) } : p;
+            };
+            if (page) page = sited(page);
             if (!docs && !render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {
@@ -1212,7 +1251,8 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
                 }
                 if (!own.html) return none(own.status);
                 if (!allowTwin(res, path)) return;
-                const ownPage = { html: own.html, canonical, updated: own.updated, agents, ...(own.train === false ? { train: false } : {}) };
+                const ownPage = sited({ html: own.html, canonical, updated: own.updated, agents, ...(own.train === false ? { train: false } : {}),
+                    ...(hasSignal(own) ? { signal: own.signal } : {}) });
                 return send(req, res, markdownTwin(ownPage), { negotiated: !named || !own.kept, canonical, page: ownPage });
             }
             if (isTwin && !allowTwin(res, path)) return;
@@ -1223,12 +1263,14 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             res.setHeader('Cache-Control', 'public, max-age=300');
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
             if (!mayTrain(page)) noTraining(res);
+            const signal = hasSignal(page) ? signalFor(page) : '';
+            if (signal) res.setHeader('Content-Signal', signal);
             const html = mayTrain(page) ? page.html : noTrainingMeta(page.html);
             const body = html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
-            return tagged(req, res, 'html', body);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
+            return tagged(req, res, 'html', body, signal);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
         }).catch(error => { if (!closed()) next(error); });
     };
     app.use(layer);
 }
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL, NO_TRAIN_SIGNAL, noTraining, noTrainingMeta, saysNoAi, authorsMayTrain };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL, NO_TRAIN_SIGNAL, UNREADABLE_SIGNAL, contentSignal, noTraining, noTrainingMeta, saysNoAi, authorsMayTrain };

@@ -133,6 +133,21 @@ author's no. For a site's own HTML route, `await agentLayer.authorsMayTrain(aiTr
 answer to pass as `shell.page({ train })`; that page's Markdown copy then says no as well. Shared does not load the SDK
 itself: the site makes the reader (`createAiTraining`) and feeds it `network.ai_training.changed` events.
 
+### A page's own Content-Signal
+
+A site can set the `Content-Signal` a page sends, in three ways; the layer no longer writes its fixed words over them:
+
+- `render()` returns `{ html, signal: 'search=yes, ai-input=no, ai-train=no' }`.
+- A route ahead of the layer sets the header (`res.setHeader('Content-Signal', …)`) for the page and its copy.
+- The site's own page, the one a copy is made from, sends the header.
+
+The copy's header, its frontmatter `signal:` and (for a page `render()` answers) the HTML page all say the one value.
+Each use the site names is kept (names are read in lower case). When two sources disagree, "no" wins, and a page that
+says no to training (`train`, `noai`) says `ai-train=no` whatever the site wrote. A value that cannot be read (garbled,
+empty, or `null`/`undefined` from a lookup that failed) is not a yes: it counts as `search=yes, ai-input=no,
+ai-train=no` (`UNREADABLE_SIGNAL`). A page that sets none keeps today's words. `contentSignal(values, train)` is the
+rule, for a site's own routes.
+
 `linkHeaderTags(canonical, llms?)` returns `{ head, header }`; `twinUrl(url)` constructs
 an alternate URL. `seo` also exports `agentManifest`, `markdownTwin`, `linkHeaderTags`.
 For AGT-5 use `seo.llmsTxt({ ..., markdown: true, optional: [...] })` **after** mounting
