@@ -48,7 +48,10 @@ const LOCATION = 'Arlington, Washington, United States';
 // Refunds and Contact were written on this day; the older documents keep their own dates.
 // 12-23 (the owner approved the words): terms, privacy and DMCA are one text for every site again, so one date for all three.
 const WORDS_1223 = ['2026-12-23', 'December 23, 2026'];
-const KIND_UPDATED = { terms: WORDS_1223, privacy: WORDS_1223, dmca: WORDS_1223, refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-17', 'December 17, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
+// 12-24: the privacy table's Server logs row got its number after the 12-23 words were released (v4.504.0), so privacy
+// carries its own date: a reader, or two sites on two releases, can tell the texts apart.
+const PRIVACY_1224 = ['2026-12-24', 'December 24, 2026'];
+const KIND_UPDATED = { terms: WORDS_1223, privacy: PRIVACY_1224, dmca: WORDS_1223, refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-17', 'December 17, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
 
 // Network's account hub (public/my.html): #accounts has Download your data and Delete your account, #data the AI & Data
 // switches (Keep what I ask AI; Your data choices, where AI training and the open dataset are off until turned on).
@@ -219,14 +222,16 @@ function privacy(site) {
     // One table (12-23). Page views: raw analytics events are pruned after 30 days, rollups stay (Network
     // server/analytics/network.js RETENTION, Shared analytics/pg.js's default). Account deletion: 30 days after asking
     // (Network server/identity/account-data.js). Server logs (12-24, on ov-hil1, not set by any repository): nginx's
-    // /etc/logrotate.d/nginx rotates daily and keeps 14 (OpenVibe.Host docs/operator-alerts.md, checked live 12-19); the
-    // systemd journal has no day limit, only a size cap of 1 GB (/etc/systemd/journald.conf.d/openvibe-size.conf).
+    // /etc/logrotate.d/nginx rotates daily and keeps 14 archives (OpenVibe.Host docs/operator-alerts.md, checked live
+    // 12-19). The archives come after the current day's file, so a request logged just after a rotation is deleted by the
+    // 15th rotation after it: about 15 days, not 14. The systemd journal has no day limit, only a size cap of 1 GB
+    // (/etc/systemd/journald.conf.d/openvibe-size.conf).
     const keep = [
         ['Public chat', 'Forever.'],
         ['IP addresses', 'Forever: that is how a ban stays a ban. Never public.'],
         ['Your posts, streams and uploads', 'Until you delete them or your account, plus short-lived caches and backups.'],
         has(site, 'tools') ? ['Tool uploads and results', 'Normally one hour for visitors and 24 hours for signed-in users. Results you have referenced are kept until you remove the reference; results under a retention hold or whose media deletion is still failing are kept longer and retried by the pruner.'] : null,
-        ['Server logs', 'Web server logs: 14 days, then deleted. Our services’ own logs: up to 1 GB in all, and the oldest are deleted first.'],
+        ['Server logs', 'Web server logs: about 15 days (the current day’s file and 14 daily archives), then deleted. Our services’ own logs: up to 1 GB in all, and the oldest are deleted first.'],
         ['Page views', '30 days, then only daily totals.'],
         ['The anonymous page count', 'Totals per site and day; nothing personal in it.'],
         ['Your account', `Until you delete it on <a href="${MY_DELETE}">your account page</a>; it goes 30 days after you ask. Records the law makes us keep, such as payment records, are kept for the required period.`],
