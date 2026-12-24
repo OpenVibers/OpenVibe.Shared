@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.506.0 — 2026-12-24
+
+- Legal: a ticket on OpenVibe.Help needs no account (#1133)
+- Agent layer: a page sets the no-training signals per person (#1134)
+- Dock: a DM that comes while the page is hidden is read only once it is shown (#1074)
+- How it works: the AI companies, from OpenVibe.AI's one list (#1135)
+- Terms linker: one shared server-side registry linker for all sites (#993)
+- Guest ask: carry Network's quota receipt, and tell a refusal and an empty reply from an answer (#1062)
+
 ## 4.505.0 — 2026-12-23
 
 - Titles made by hand come alive on a post's own page (#1120)
