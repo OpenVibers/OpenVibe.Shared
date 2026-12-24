@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.513.0 — 2026-12-24
+
+- Menu: Saved in the menu's own You list (#1037)
+- Action Center: one stage order across Actor, Codes and AI (plan 61) (#1105)
+- Player: store captions on/off and language through OVPlayerPrefs (#1091)
+
 ## 4.512.0 — 2026-12-24
 
 - ov-terms: count term link clicks from the page's script tag, off by default (#1066)
