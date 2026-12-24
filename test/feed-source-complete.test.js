@@ -161,6 +161,27 @@ const { createFeedSource, FEED_PATH } = require('../feed-source');
         assert.deepStrictEqual(d.items.map((x) => x.title), ['Tool a'], 'the first copy is served');
         notWhole(d, 'malformed', 'twins that disagree');
 
+        // A list() that ignores limit (Tools gives every tool it has) costs a public GET a privacy scan, not a read of every
+        // row: only the first 1000 are read whole. A private twin anywhere still withholds, and such a list is never whole.
+        let reads = 0;
+        const counted = (id, more) => {
+            const x = row(id, more);
+            const url = x.url;
+            delete x.url;
+            Object.defineProperty(x, 'url', { enumerable: true, get() { reads++; return url; } });
+            return x;
+        };
+        const table = Array.from({ length: 20000 }, (_, i) => counted(`t${i}`, { at: new Date(Date.parse(at) - i * 1000).toISOString() }));
+        table.push(row('t1', { visibility: 'private' }));
+        for (const shape of [table, { items: table, complete: true }]) {
+            answer = shape;
+            reads = 0;
+            d = await read('?limit=3');
+            assert.ok(reads <= 1000, `a 20000-row list() reads at most 1000 rows whole, read ${reads}`);
+            assert.deepStrictEqual(d.items.map((x) => x.id), ['t0', 't2', 't3'], 'the newest, and a private twin past every limit withholds');
+            notWhole(d, Array.isArray(shape) ? 'legacy' : 'continued', 'a list longer than the limit');
+        }
+
         // The ETag covers coverage and the flag: the same items, whole or not, are two answers.
         answer = { items: [row('a')], complete: true };
         r = await get('?limit=5');

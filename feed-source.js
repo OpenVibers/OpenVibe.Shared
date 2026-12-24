@@ -33,7 +33,7 @@
  *                  only with total equal to its items); an empty list is truly empty only so.
  *     A failing list(), or one that gives no list, answers 503 feed.unavailable (no-store), never an empty list.
  *     Twins: one thing is one type:id. A private twin withholds the thing whatever the order; else the first copy is
- *     served. Network may remove what a list no longer holds only on complete. The ETag covers coverage, complete and
+ *     served. Every row is scanned for privacy, but only the first 1000 are read whole (a list() may ignore limit). Network may remove what a list no longer holds only on complete. The ETag covers coverage, complete and
  *     total, so a 304 never stands for an answer with other coverage.
  *     Stateless: GET and HEAD read no session or cookie and never answer Set-Cookie, even behind session middleware.
  *
@@ -47,6 +47,8 @@ const KINDS = Object.freeze(['post', 'pic', 'clip', 'video', 'live', 'meme', 'de
 const ID = /^[A-Za-z0-9._:~-]{1,160}$/;
 const TYPE = /^[a-z][a-z0-9_-]{0,39}$/;
 const SUBJECT = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+// The most rows of one list() read whole (ten times the largest limit); the rest are only scanned for privacy.
+const READ_MAX = 1000;
 // The words that say a list goes on, the same the feed's reader reads: any of them set to anything but false or null (an
 // invalid value too) is a continuation, whatever complete says.
 const CONTINUED = Object.freeze(['next', 'next_cursor', 'cursor', 'more', 'has_more', 'partial', 'truncated']);
@@ -156,12 +158,16 @@ function createFeedSource({ site, siteName = '', origin = '', list, now = () => 
         const claimed = !legacy && answer.complete === true && !goesOn && totalAgrees;
         // Twins share one identity (type:id). A private twin withholds the thing (privacy wins whatever the order); the
         // first public copy is the one served; twins that disagree make the list contradict itself.
+        // Every row is scanned for privacy (cheap), but only the first READ_MAX are read whole: a list() that ignores limit
+        // and gives its whole table (Tools gives every tool it has) costs one GET a scan, not a parse and sort of every
+        // row. A list that long is cut, never complete (complete needs fewer rows than the limit, at most 100).
         const privateIds = new Set();
         for (const x of rows) if (isPrivate(x)) { const k = identity(x); if (k) privateIds.add(k); }
         const byId = new Map();
         let malformed = false;
         let conflict = false;
-        for (const x of rows) {
+        for (let i = 0; i < rows.length && i < READ_MAX; i++) {
+            const x = rows[i];
             if (isPrivate(x)) continue;
             const it = normaliseItem(x, { origin });
             if (!it) { malformed = true; continue; }
@@ -171,8 +177,7 @@ function createFeedSource({ site, siteName = '', origin = '', list, now = () => 
             if (!first) byId.set(k, it);
             else if (JSON.stringify(first) !== JSON.stringify(it)) conflict = true;
         }
-        const all = [...byId.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-        const items = all.slice(0, limit);
+        const items = [...byId.values()].map((it) => [Date.parse(it.at), it]).sort((a, b) => b[0] - a[0]).slice(0, limit).map((e) => e[1]);
         // complete only on verified coverage: the site claimed it, gave fewer rows than the limit (a list cut at the limit
         // proves nothing), and every row was read whole with no twin contradicting another. A short list alone never is.
         let coverage;

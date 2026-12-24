@@ -27,6 +27,9 @@ app.get(FEED_PATH, createFeedSource({
 
 - `items`: the newest public things, newest first, at most `limit`. A malformed row (no https address on the site, no
   title, no time, a bad id or type) is left out, so one bad row never breaks the list.
+- A `list()` may give more rows than `limit` (Tools gives every tool it has). Every row is scanned for privacy, but
+  only the first 1000 are read whole, so one public GET costs a scan, not a parse and sort of a whole table. Such a
+  list is cut, never `complete`.
 - Twins: one thing is one `type:id`. When a twin is marked private the thing is withheld, whichever copy comes first.
   Otherwise the first copy is served; identical twins are one thing.
 - `coverage` says what the answer can prove, and the wire says it in the fields the feed's reader (Network
