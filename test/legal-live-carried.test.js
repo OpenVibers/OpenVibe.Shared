@@ -17,10 +17,12 @@ const section = (site, title) => {
 const live = { id: 'live', service: 'live', host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' };
 
 const collect = section(live, 'What we collect');
-assert.match(collect, /The speech in a stream is turned into text on our own server, not sent to an outside transcription service/);
+assert.match(collect, /The speech in a stream is turned into text by our own software, on our server or on a computer we run, not sent to an outside transcription service/);
 assert.match(collect, /still pictures from a stream may be sent to an AI provider to say what is on screen/);
-assert.match(collect, /Page speed\. When you open a page, your browser reports how fast it loaded and the text of any script error, with the page’s address and your screen width\./);
+assert.match(collect, /Page speed\. When you open a page, your browser reports how fast it loaded, which part of the page was slow to answer or to show \(its kind and its name in the page, how often, and the longest wait\) and the text of any script error, with the page’s address and your screen width\./);
 assert.match(collect, /No IP address or account is kept with it/);
+// rum.js also keeps which element was slow (inp_on, lcp_on, cls_on): the page may not say it keeps "only" the numbers.
+assert.ok(!/only the numbers/.test(collect), 'no "only": the slow parts are kept too');
 // Live server/web/rum.js keeps, with each error's count, the kind of page and the browser family and major version it
 // last came from (errorWhere, browserOf(user-agent); /metrics live_rum_errors{browser="safari-ios 17"}). The page must
 // say so, and must not promise that no browser name is kept.
@@ -37,7 +39,7 @@ assert.match(share, /When you restream, your stream goes to the platforms you co
 // The served page says it too, once each.
 let body = null;
 legal.handler(live)({ path: '/privacy' }, { set() {}, send: (b) => { body = String(b); } }, () => { throw new Error('/privacy fell through'); });
-for (const s of ['on our own server, not sent to an outside transcription service', '<b>Page speed.</b>', 'When you restream, your stream goes to the platforms you connect']) {
+for (const s of ['on a computer we run, not sent to an outside transcription service', '<b>Page speed.</b>', 'When you restream, your stream goes to the platforms you connect']) {
     assert.strictEqual(body.split(s).length - 1, 1, `the page says "${s}" once`);
 }
 
