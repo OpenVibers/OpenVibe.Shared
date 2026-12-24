@@ -381,9 +381,10 @@
         else want = document.body;
         if (want && inst.el.parentNode !== want) {
             const v = inst.el.querySelector('video');
+            const playing = !!(v && !v.paused && !v.ended);
             want.appendChild(inst.el);
-            // A media element moved in one task keeps playing; play() covers a browser that paused it.
-            if (v && v.paused) v.play().catch(() => {});
+            // Moving an element keeps its playback state; only resume a video that was already playing if the move paused it.
+            if (playing && v.paused) v.play().catch(() => {});
         }
     }
 
@@ -559,14 +560,16 @@
             // Over the page from the first move, at the same place on screen, so it can go anywhere.
             const r = drag.r;
             const layer = document.fullscreenElement || document.body;
+            const v = el.querySelector('video');
+            const playing = !!(v && !v.paused && !v.ended);
             if (el.parentNode !== layer) layer.appendChild(el);
             // Moving the element in the DOM releases any pointer capture it had; take the pointers it is following back.
             for (const id of pts.keys()) { try { el.setPointerCapture(id); } catch { /* a pointer the browser no longer tracks */ } }
             el.classList.add('is-dragging', 'is-lifted');
             el.style.transition = 'none';
             el.style.left = `${r.left}px`; el.style.top = `${r.top}px`; el.style.width = `${r.width}px`;
-            const v = el.querySelector('video');
-            if (v && v.paused) v.play().catch(() => {});
+            // Lifting moves the box in the DOM; keep a paused video paused (and never turn sound on).
+            if (playing && v.paused) v.play().catch(() => {});
             if (typeof inst.options.onLift === 'function') { try { inst.options.onLift(inst.api); } catch { /* */ } }
         };
         const showActive = () => {
