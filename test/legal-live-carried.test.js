@@ -20,9 +20,18 @@ const collect = section(live, 'What we collect');
 assert.match(collect, /The speech in a stream is turned into text on our own server, not sent to an outside transcription service/);
 assert.match(collect, /still pictures from a stream may be sent to an AI provider to say what is on screen/);
 assert.match(collect, /Page speed\. When you open a page, your browser reports how fast it loaded and the text of any script error, with the page’s address and your screen width\./);
-assert.match(collect, /No IP address, account or browser name is kept with it/);
+assert.match(collect, /No IP address or account is kept with it/);
+// Live server/web/rum.js keeps, with each error's count, the kind of page and the browser family and major version it
+// last came from (errorWhere, browserOf(user-agent); /metrics live_rum_errors{browser="safari-ios 17"}). The page must
+// say so, and must not promise that no browser name is kept.
+assert.ok(!/browser name/i.test(collect), 'the page-speed item does not say no browser name is kept: rum.js keeps one per error');
+assert.match(collect, /a count of each error with the kind of page and the browser and version it last came from/);
 
 const share = section(live, 'Who we share with');
+// One page, one answer on where speech goes: "What we collect" says stream speech is not sent to an outside
+// transcription service, so "Who we share with" must not list AI providers used for transcription.
+assert.ok(!/transcri/i.test(share), `"Who we share with" names no transcription provider: ${share}`);
+assert.match(share, /AI providers used for summaries and to describe stream pictures/);
 assert.match(share, /When you restream, your stream goes to the platforms you connect, such as Twitch, YouTube and Kick, with the account or stream key you gave us\. What happens to it there follows their own privacy policies\./);
 
 // The served page says it too, once each.
