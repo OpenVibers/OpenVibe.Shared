@@ -3700,6 +3700,9 @@
             // take the words as its next message and drop it.
             const held = holdOf(choice);
             if (held) blank(held);
+            // A later ask that names nobody (the Dock's, the menu's) replaces a button's held one: its words go to the
+            // person's own pick, not to the agent and page the earlier button named.
+            else if (state.held) { if (!state.run && !state.pending) blank(); else state.held = null; }
             const g = ++prefillGen;
             const put = (n = 0) => {
                 if (g !== prefillGen) return;
