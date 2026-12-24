@@ -89,6 +89,19 @@ app.get('/own/open', (_req, res) => pub(res).send(page('Open')));
         signals.dee = NO_AI;
         res = await get('/@dee.md', { 'if-none-match': tag });
         assert.equal(res.status, 200); assert.equal(res.headers.get('content-signal'), NO_AI); assert.equal(frontmatter(await res.text()), NO_AI);
+        // The same for the HTML page render() answers: its body is the same, its signal is not, so its tag is not either.
+        signals.dee = YES;
+        res = await get('/@dee', { accept: 'text/html' }); await res.text();
+        const htmlTag = res.headers.get('etag');
+        signals.dee = NO_AI;
+        res = await get('/@dee', { accept: 'text/html', 'if-none-match': htmlTag });
+        assert.equal(res.status, 200, 'a changed signal on the HTML page is not a 304'); assert.equal(res.headers.get('content-signal'), NO_AI);
+        assert.notEqual(res.headers.get('etag'), htmlTag); await res.text();
+        // Unchanged, it is still a 304; and a page that sets no signal keeps the tag of its body alone, as before.
+        assert.equal((await get('/@dee', { accept: 'text/html', 'if-none-match': res.headers.get('etag') })).status, 304);
+        res = await get('/plain', { accept: 'text/html' });
+        const plainBody = await res.text();
+        assert.equal(res.headers.get('etag'), `W/"html-${require('node:crypto').createHash('sha1').update(plainBody).digest('base64url').slice(0, 22)}"`);
 
         // Asked at once, a slow one included: each page gets its own words.
         const all = await Promise.all(['/@slow.md', '/plain.md', '/@carl.md', '/no-train.md'].map((p) => twin(p)));

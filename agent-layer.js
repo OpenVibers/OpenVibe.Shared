@@ -1053,9 +1053,10 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         });
     };
     const done = () => { const next = line.shift(); if (next) next.go(); else running -= 1; };
-    // The body with its tag, or a 304 for a reader who has this one already.
-    const tagged = (req, res, kind, body) => {
-        const tag = `W/"${kind}-${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 22)}"`;
+    // The body with its tag, or a 304 for a reader who has this one already. `also` is what the answer says beside its body (an
+    // HTML page's own Content-Signal): a page whose signal changed is not confirmed with a 304 for the copy read before.
+    const tagged = (req, res, kind, body, also = '') => {
+        const tag = `W/"${kind}-${crypto.createHash('sha1').update(body).update(also ? `\n${also}` : '').digest('base64url').slice(0, 22)}"`;
         res.setHeader('ETag', tag);
         if (String(req.headers['if-none-match'] || '').split(/,\s*/).some((t) => t === tag || t === '*')) { res.statusCode = 304; res.removeHeader('Content-Type'); return res.end(); }
         return res.end(req.method === 'HEAD' ? undefined : body);
@@ -1220,10 +1221,11 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             res.setHeader('Cache-Control', 'public, max-age=300');
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
             if (!mayTrain(page)) noTraining(res);
-            if (hasSignal(page)) res.setHeader('Content-Signal', signalFor(page));
+            const signal = hasSignal(page) ? signalFor(page) : '';
+            if (signal) res.setHeader('Content-Signal', signal);
             const html = mayTrain(page) ? page.html : noTrainingMeta(page.html);
             const body = html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
-            return tagged(req, res, 'html', body);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
+            return tagged(req, res, 'html', body, signal);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
         }).catch(error => { if (!closed()) next(error); });
     };
     app.use(layer);
