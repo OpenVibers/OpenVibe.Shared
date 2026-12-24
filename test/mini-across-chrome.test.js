@@ -33,7 +33,8 @@ const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const host = String(req.headers.host || '').split(':')[0];
-    if (u.pathname === '/mini.js' || u.pathname === '/player.js' || u.pathname === '/link-names.js') return file(res, u.pathname.slice(1), 'application/javascript');
+    // The small player's card and its chrome (ov-float.js, ov-float-ui.js), as mini.js loads them beside itself.
+    if (['/mini.js', '/player.js', '/link-names.js', '/ov-float.js', '/ov-float-ui.js'].includes(u.pathname)) return file(res, u.pathname.slice(1), 'application/javascript');
     if (u.pathname === '/player.css') return file(res, 'player.css', 'text/css');
     if (/\.webm$/.test(u.pathname)) media.push([host, u.pathname, (() => { try { return new URL(req.headers.referer).hostname; } catch { return ''; } })()]);
     if (u.pathname === '/clip.webm') return file(res, 'test/fixtures/ov-sync-clock.webm', 'video/webm');
@@ -92,14 +93,17 @@ const server = http.createServer((req, res) => {
         await page.evaluate(`document.getElementById('go').click()`);
         assert.ok(await until(`location.host === 'openvibe.live:${port}' && !!document.querySelector('.ovmini video') && document.querySelector('.ovmini video').readyState >= 2`), 'the small player on OpenVibe.Live');
         assert.ok(await until(`document.querySelector('.ovmini video').currentTime >= ${at - 0.3} && !document.querySelector('.ovmini video').paused`), 'from the same second, playing as it was');
+        assert.ok(await until(`!!document.querySelector('.ovmini .ovfu')`), 'the card has the shared chrome');
         const m = await page.evaluate(`(() => { const e = document.querySelector('.ovmini'), r = OpenVibeMini.record();
-            return { label: e.getAttribute('aria-label'), by: e.querySelector('.ovmini-by').textContent, back: e.querySelector('.ovmini-text').getAttribute('href'), href: location.href, from: r && r.from, pub: r && r.pub }; })()`);
-        assert.equal(m.label, 'From OpenVibe.Video: The harbour at night', 'it says where it came from, never "still playing"');
-        assert.match(m.by, /^Kim · from OpenVibe\.Video · \d+:\d\d/);
-        assert.deepEqual([m.back, m.href, m.from, m.pub], [`${V}/watch`, `${L}/`, 'openvibe.video', true], 'the way back is the video\'s own page; the fragment is gone');
+            return { label: e.getAttribute('aria-label'), title: e.querySelector('.ovfu-title').textContent, tip: e.title, chip: e.querySelector('.ovfu-chip').textContent, href: location.href, from: r && r.from, pub: r && r.pub }; })()`);
+        assert.equal(m.label, 'From OpenVibe.Video: The harbour at night by Kim. Press Space to pause.', 'it says where it came from, never "still playing"');
+        assert.equal(m.title, 'The harbour at night · from OpenVibe.Video', 'and shows it on the card');
+        assert.equal(m.tip, 'The harbour at night · Kim · from OpenVibe.Video');
+        assert.match(m.chip, /^\d+:\d\d$/);
+        assert.deepEqual([m.href, m.from, m.pub], [`${L}/`, 'openvibe.video', true], 'the fragment is gone');
 
         // Paused there, and on to the first site's front page: paused, at its second.
-        await page.evaluate(`document.querySelector('.ovmini [data-m="play"]').click()`);
+        await page.evaluate(`document.querySelector('.ovmini video').click()`);
         assert.ok(await until(`document.querySelector('.ovmini video').paused && OpenVibeMini.record().playing === false`), 'paused, and written down');
         const second = await page.evaluate(`OpenVibeMini.record().t`);
         await page.evaluate(`document.getElementById('go').click()`);
@@ -117,7 +121,8 @@ const server = http.createServer((req, res) => {
         await page.goto(`${L}/`, { maxMs: 6000 });
         assert.ok(await until(`!!document.querySelector('.ovmini video') && document.querySelector('.ovmini video').readyState >= 1`), 'still on OpenVibe.Live in this tab');
         const back = await page.evaluate(`OpenVibeMini.record().t`);
-        await page.evaluate(`document.querySelector('.ovmini-text').click()`);
+        assert.ok(await until(`!!document.querySelector('.ovmini [data-ovfu="open"]')`), 'the card has its way back');
+        await page.evaluate(`document.querySelector('.ovmini [data-ovfu="open"]').click()`);
         assert.ok(await until(`location.href === '${V}/watch' && document.getElementById('v').readyState >= 1 && Math.abs(document.getElementById('v').currentTime - ${back}) < 0.3`), 'its own page takes the second back');
         assert.equal(await settled(`!document.querySelector('.ovmini') && OpenVibeMini.record() === null`), true, 'and draws no small player');
 
@@ -151,10 +156,11 @@ const server = http.createServer((req, res) => {
         await phone.evaluate(`(() => { HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('not allowed', 'NotAllowedError')); };
             OpenVibeMini.open({ page: '${V}/watch', src: '${V}/clip.webm', title: 'The harbour at night', by: 'Kim', t: 1, playing: true, from: 'openvibe.video', pub: true }); })()`);
         const untilP = async (expr) => { const end = Date.now() + 6000; while (Date.now() < end) { let v = false; try { v = await phone.evaluate(expr); } catch { v = false; } if (v) return v; await wait(60); } return false; };
-        assert.ok(await untilP(`document.querySelector('.ovmini-by') && document.querySelector('.ovmini-by').textContent === 'Press play to go on'`), 'the browser would not start it: it says so');
+        assert.ok(await untilP(`!!document.querySelector('.ovmini .ovfu-title') && document.querySelector('.ovmini .ovfu-title').textContent === 'Press play to go on'`), 'the browser would not start it: it says so');
+        assert.match(await phone.evaluate(`document.querySelector('.ovmini').getAttribute('aria-label')`), /^From OpenVibe\.Video: The harbour at night by Kim\. Press play to go on\.$/);
         assert.ok(await untilP(`document.querySelector('.ovmini').getAnimations().every((a) => a.playState === 'finished')`), 'its entrance is over: it is measured where it rests');
-        const p = await phone.evaluate(`({ play: document.querySelector('.ovmini [data-m="play"]').getAttribute('aria-label'), btn: document.querySelector('.ovmini [data-m="play"]').getBoundingClientRect().height, over: document.documentElement.scrollWidth - innerWidth })`);
-        assert.deepEqual(p, { play: 'Play', btn: 44, over: 0 }, 'its button says Play, a thumb can press it, nothing scrolls sideways');
+        const p = await phone.evaluate(`({ paused: document.querySelector('.ovmini video').paused, btn: ['close', 'sound', 'open'].map((k) => Math.round(document.querySelector('.ovmini [data-ovfu="' + k + '"]').getBoundingClientRect().height)), over: document.documentElement.scrollWidth - innerWidth })`);
+        assert.deepEqual(p, { paused: true, btn: [44, 44, 44], over: 0 }, 'it waits for a press, a thumb can press its buttons, nothing scrolls sideways');
         // ── The review of b30ffb27, at 390 and 1280 px, in Paper and in Vibe ──
         for (const width of [390, 1280]) for (const theme of ['paper', 'vibe']) {
             const at0 = `${width}px ${theme}`;
@@ -202,7 +208,7 @@ const server = http.createServer((req, res) => {
             await backAgain('not named there', true, second);
 
             // A site that is down: Back brings it back, paused as it was paused.
-            await pg.evaluate(`document.querySelector('.ovmini [data-m="play"]').click()`);
+            await pg.evaluate(`document.querySelector('.ovmini video').click()`);
             assert.ok(await on(`${MV}.paused && OpenVibeMini.record().playing === false`), `${at0}: paused, and written down`);
             second = await pg.evaluate(`OpenVibeMini.record().t`);
             await follow(`${L}/down`);
@@ -212,7 +218,7 @@ const server = http.createServer((req, res) => {
 
             // Only between the video's own site and the other one: OpenVibe.Live takes it (it names OpenVibe.Video and
             // OpenVibe.TV), but never passes OpenVibe.Video's video on to OpenVibe.TV, even though OpenVibe.TV names both.
-            await pg.evaluate(`document.querySelector('.ovmini [data-m="play"]').click()`);
+            await pg.evaluate(`document.querySelector('.ovmini video').click()`);
             assert.ok(await on(`!${MV}.paused`));
             await follow(`${L}/?across=${encodeURIComponent('openvibe.video openvibe.tv')}`);
             assert.ok(await on(`location.host === 'openvibe.live:${port}' && !!${MV} && ${MV}.readyState >= 2 && !${MV}.paused`), `${at0}: OpenVibe.Live takes it`);
@@ -226,10 +232,11 @@ const server = http.createServer((req, res) => {
             await carried('?kind=auto');
             await pg.evaluate(`document.getElementById('go').click()`);
             assert.ok(await on(`location.host === 'openvibe.live:${port}' && !!${MV} && ${MV}.readyState >= 2 && !${MV}.paused`), `${at0}: on OpenVibe.Live`);
-            await pg.evaluate(`(() => { const v = ${MV}; v.playbackRate = 1.5; v.volume = 0.4; document.querySelector('.ovmini [data-m="play"]').click(); })()`);
+            await pg.evaluate(`(() => { const v = ${MV}; v.playbackRate = 1.5; v.volume = 0.4; document.querySelector('.ovmini video').click(); })()`);
             assert.ok(await on(`(() => { const r = OpenVibeMini.record(); return ${MV}.paused && r.playing === false && r.rate === 1.5 && Math.abs(r.vol - 0.4) < 0.001; })()`), `${at0}: paused at 1.5×, volume 0.4, written down`);
             second = await pg.evaluate(`OpenVibeMini.record().t`);
-            await pg.evaluate(`document.querySelector('.ovmini-text').click()`);
+            assert.ok(await on(`!!document.querySelector('.ovmini [data-ovfu="open"]')`), `${at0}: the card has its way back`);
+            await pg.evaluate(`document.querySelector('.ovmini [data-ovfu="open"]').click()`);
             assert.ok(await on(`location.href === '${V}/watch?kind=auto' && document.getElementById('v').readyState === 4`), `${at0}: its own page, loaded`);
             const own = await pg.evaluate(`(() => { const v = document.getElementById('v'); return { paused: v.paused, near: Math.abs(v.currentTime - ${second}) < 0.3, rate: v.playbackRate, vol: Math.round(v.volume * 100) / 100, mini: !!document.querySelector('.ovmini'), rec: OpenVibeMini.record() }; })()`);
             assert.deepEqual(own, { paused: true, near: true, rate: 1.5, vol: 0.4, mini: false, rec: null }, `${at0}: paused at its second, with its speed and volume`);
@@ -266,8 +273,8 @@ const server = http.createServer((req, res) => {
                     a.dispatchEvent(new Event('pause')); a.dispatchEvent(new Event('volumechange')); a.dispatchEvent(new Event('error'));
                     await tick();
                     const r = OpenVibeMini.record(), box = b.closest('.ovmini');
-                    const out = { one: document.querySelectorAll('.ovmini:not(.is-leaving)').length, title: box.querySelector('.ovmini-title').textContent, muted: b.muted, startsOnB: plays.filter((p) => p.v === b).length,
-                        broken: box.classList.contains('is-broken'), said: /Press play|Open its page/.test(box.querySelector('.ovmini-by').textContent), page: r && r.page, recMuted: r && r.muted };
+                    const out = { one: document.querySelectorAll('.ovmini:not(.is-leaving)').length, title: box.title, muted: b.muted, startsOnB: plays.filter((p) => p.v === b).length,
+                        broken: box.classList.contains('is-broken'), said: /Press play|Open its page/.test(box.getAttribute('aria-label') + ' ' + ((box.querySelector('.ovfu-title') || {}).textContent || '')), page: r && r.page, recMuted: r && r.muted };
                     OpenVibeMini.close();
                     return out;
                 })()`);
