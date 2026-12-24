@@ -7,8 +7,9 @@
  * Node and in the browser: our own marker alphabet (strokes, no font file), paper, tape, labels, scribbles. The seed is
  * the title, so a post keeps its look and no two posts share one.
  *
- *   OVTitleHand.art({ scene, words, title, image?, seed?, label?, crop? })   -> '<svg …>', or '' when the scene cannot be drawn
- *                                                                       (crop: a card's window onto its top)
+ *   OVTitleHand.art({ scene, words, title, image?, seed?, label?, crop?, live? })   -> '<svg …>', or '' when the scene cannot be drawn
+ *                                                                       (crop: a card's window onto its top; live: a post's
+ *                                                                       own page, where it is made in front of you once)
  *   OVTitleHand.SCENES                                                 -> { name: { about, slots: { slot: { max, about, needed? } } } }
  *   OVTitleHand.clean(scene, words)                                    -> only known slots, trimmed to their length, or null
  *
@@ -36,6 +37,36 @@
     function rng(seed) {
         let h = hash(seed);
         return () => { h = (h + 0x6D2B79F5) >>> 0; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    }
+
+    // ── Coming alive (live: a post's own page, 12-23) ───────────
+    // While a live picture is drawn, L holds its cues: the pen writes stroke by stroke, cut-outs and stickers land one
+    // after another, tape sticks, and the red pen (RED) comes last. A cue is a start and a length in its lane; they are
+    // written as placeholders and set in seconds once the whole picture is known, so it all fits in BUDGET. Everything
+    // drawn live is drawn still as well: the still copy is the finished picture (no script, no CSS, Calm and Off show
+    // it), the moving copy has no filter and gives way to it when it is done, so no filter is redrawn while it moves.
+    // The drawing never asks the dice for anything extra here, so a live title ends as exactly the picture it always is.
+    let L = null;
+    const BUDGET = 1.6, RED = new Set(['#d3271b', '#b3170f', '#e8261a']);
+    const cue = (len, step, red) => { const lane = red ? L.red : L.main; L.cues.push({ red, t: lane.t, l: len }); lane.t += step; return L.cues.length - 1; };
+    const tok = (i, k) => `\u0001${i}${k}\u0002`;
+    const timed = (i, extra = '') => ` style="--t:${tok(i, 't')};--l:${tok(i, 'l')}${extra}"`;
+    /** A stroke that writes itself. */
+    const writes = (len, step, red) => ` class="ovth-w" pathLength="1"${timed(cue(len, step, red))}`;
+    /** The still copy waits, hidden, until the moving copy made since `from` is done, then takes its place. */
+    function swap(still, moving, from) {
+        if (L.cues.length === from) return still;
+        const end = ` style="--t:${tok(L.cues.length - 1, 'e')}"`;
+        return still.replace(/^<(\w+)/, `<$1 class="ovth-sw"${end}`) + moving.replace(/^<(\w+)/, `<$1 class="ovth-mv" opacity="0"${end}`);
+    }
+    /** A thing that lands (a cut-out letter, a sticker, a label; tape sticks): `svg` is one element. */
+    const lands = (svg, len, step, turn, kind = 'ovth-in') => (L ? `<g class="${kind}"${timed(cue(len, step), `;--r:${turn}deg`)}>${svg}</g>` : svg);
+    const still = (draw) => { const keep = L; L = null; try { return draw(); } finally { L = keep; } };
+    /** The placeholders in seconds: the red lane after the rest, the whole squeezed into BUDGET. */
+    function settle(svg) {
+        const main = Math.max(0, ...L.cues.filter((c) => !c.red).map((c) => c.t + c.l));
+        const end = Math.max(main, ...L.cues.filter((c) => c.red).map((c) => main + c.t + c.l)), k = end > BUDGET ? BUDGET / end : 1;
+        return svg.replace(/\u0001(\d+)([tle])\u0002/g, (_, i, f) => { const c = L.cues[i], t = (c.red ? main : 0) + c.t; return `${+((f === 't' ? t : f === 'l' ? c.l : t + c.l) * k).toFixed(3)}s`; });
     }
 
     // ── The hand ──────────────────────────────────────────────
@@ -73,15 +104,21 @@
     /** Handwriting on the baseline y at cap height `cap`: no letter comes out the same twice. */
     function ink(s, x, y, cap, o) {
         const k = cap / 14, w = o.w || cap * 0.14;
-        let cx = x, out = '';
+        let cx = x, out = '', live = '';
+        const from = L ? L.cues.length : 0, red = RED.has(o.c);
         for (const c of fold(s)) {
             if (c === ' ') { cx += SPACE * k; continue; }
             const g = G[c] || G['-'], r = o.r, rot = (r() - 0.5) * (o.wild == null ? 6 : o.wild), sc = 1 + (r() - 0.5) * 0.11;
-            const d = g.slice(1).map((p) => p.replace(/-?\d*\.?\d+/g, (v) => ` ${n(+v + (r() - 0.5) * 0.5)}`)).join('');
-            out += `<path d="${d}" transform="translate(${n(cx)} ${n(y - cap + (r() - 0.5) * cap * 0.1)}) rotate(${n(rot)} ${n(g[0] * k / 2)} ${n(cap / 2)}) scale(${n(k * sc)})" stroke-width="${n(w / k / sc * (1 + (r() - 0.5) * 0.16))}"/>`;
+            const parts = g.slice(1).map((p) => p.replace(/-?\d*\.?\d+/g, (v) => ` ${n(+v + (r() - 0.5) * 0.5)}`));
+            const at = `transform="translate(${n(cx)} ${n(y - cap + (r() - 0.5) * cap * 0.1)}) rotate(${n(rot)} ${n(g[0] * k / 2)} ${n(cap / 2)}) scale(${n(k * sc)})" stroke-width="${n(w / k / sc * (1 + (r() - 0.5) * 0.16))}"`;
+            out += `<path d="${parts.join('')}" ${at}/>`;
+            if (L) live += `<g ${at}>${parts.map((d) => `<path d="${d}"${writes(0.14, 0.055, red)}/>`).join('')}</g>`;
             cx += (g[0] + LEAD) * k;
         }
-        return `<g fill="none" stroke="${o.c}" stroke-linecap="round" stroke-linejoin="round"${o.f ? ` filter="url(#${o.f})"` : ''}>${out}</g>`;
+        const head = `fill="none" stroke="${o.c}" stroke-linecap="round" stroke-linejoin="round"`, done = `<g ${head}${o.f ? ` filter="url(#${o.f})"` : ''}>${out}</g>`;
+        if (!L) return done;
+        (red ? L.red : L.main).t += 0.12;
+        return swap(done, `<g ${head}>${live}</g>`, from);
     }
     /** The cap height at which one line fits `width`, at most `max`. */
     const fit = (s, width, max) => Math.min(max, max * width / Math.max(1, inkW(s, max)));
@@ -106,16 +143,23 @@
         }
         return { cap: min, lines: wrap(text, width, min).slice(0, rows) };
     }
-    const pen = (d, c, w, f) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${f ? ` filter="url(#${f})"` : ''}/>`;
+    /** One line in pen (`fill` for a drawing that is filled, `more` for its last attributes). */
+    function pen(d, c, w, f, fill = 'none', more = '') {
+        const line = `<path d="${d}" fill="${fill}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`, done = `${line}${f ? ` filter="url(#${f})"` : ''}${more}/>`;
+        if (!L) return done;
+        const from = L.cues.length;
+        return swap(done, `<g>${line}${more}${writes(RED.has(c) ? 0.42 : 0.3, RED.has(c) ? 0.36 : 0.16, RED.has(c))}/></g>`, from);
+    }
 
     // ── Things on the desk ────────────────────────────────────
     const wob = (r, j) => (r() - 0.5) * j;
     const patch = (r, x, y, w, h, j) => [[x, y], [x + w / 2, y], [x + w, y], [x + w, y + h / 2], [x + w, y + h], [x + w / 2, y + h], [x, y + h], [x, y + h / 2]].map(([a, b]) => `${n(a + wob(r, j))},${n(b + wob(r, j))}`).join(' ');
-    const tape = (x, y, a, w = 46) => `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(a)})"><path d="M0 0 L${w} 0 L${w - 2} 4 L${w} 8 L${w - 2} 12 L${w} 15 L0 15 L2 11 L0 7 L2 3 Z" fill="#f3ebc2" fill-opacity=".62"/></g>`;
+    const tape = (x, y, a, w = 46) => lands(tapeOf(x, y, a, w), 0.26, 0.1, a > 0 ? 4 : -4, 'ovth-in ovth-tp');
+    const tapeOf = (x, y, a, w) => `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(a)})"><path d="M0 0 L${w} 0 L${w - 2} 4 L${w} 8 L${w - 2} 12 L${w} 15 L0 15 L2 11 L0 7 L2 3 Z" fill="#f3ebc2" fill-opacity=".62"/></g>`;
     /** An embossed strip out of a label maker. */
     function strip(text, x, y, h, c, rot, f) {
         const s = String(text).toUpperCase().slice(0, 30), w = n(s.length * h * 0.56 + h * 0.9);
-        return { w, svg: `<g transform="rotate(${n(rot)} ${n(x + w / 2)} ${n(y + h / 2)})" filter="url(#${f}sh)"><rect x="${n(x)}" y="${n(y)}" width="${w}" height="${h}" rx="1.4" fill="${c}"/><rect x="${n(x)}" y="${n(y)}" width="${w}" height="${n(h * 0.3)}" fill="#fff" fill-opacity=".13"/><text x="${n(x + w / 2)}" y="${n(y + h * 0.72)}" text-anchor="middle" textLength="${n(w - h * 0.9)}" font-family="'Courier New','Droid Sans Mono',monospace" font-weight="700" font-size="${n(h * 0.64)}" fill="#fff" stroke="#fff" stroke-width=".35">${esc(s)}</text></g>` };
+        return { w, svg: lands(`<g transform="rotate(${n(rot)} ${n(x + w / 2)} ${n(y + h / 2)})" filter="url(#${f}sh)"><rect x="${n(x)}" y="${n(y)}" width="${w}" height="${h}" rx="1.4" fill="${c}"/><rect x="${n(x)}" y="${n(y)}" width="${w}" height="${n(h * 0.3)}" fill="#fff" fill-opacity=".13"/><text x="${n(x + w / 2)}" y="${n(y + h * 0.72)}" text-anchor="middle" textLength="${n(w - h * 0.9)}" font-family="'Courier New','Droid Sans Mono',monospace" font-weight="700" font-size="${n(h * 0.64)}" fill="#fff" stroke="#fff" stroke-width=".35">${esc(s)}</text></g>`, 0.3, 0.1, rot > 0 ? 5 : -5) };
     }
     const STRIPS = ['#b3170f', '#0f766e', '#1d4ed8', '#23252e', '#7c2d92', '#a16207'];
     const ring = (x, y, k) => `<g fill="none" stroke="#7a4b1d"><ellipse cx="${x}" cy="${y}" rx="${n(27 * k)}" ry="${n(25 * k)}" stroke-opacity=".2" stroke-width="4.5"/><ellipse cx="${x + 1.5}" cy="${y + 1}" rx="${n(28 * k)}" ry="${n(25 * k)}" stroke-opacity=".14" stroke-width="1.4"/></g>`;
@@ -130,13 +174,13 @@
         for (const ch of word) {
             if (/[“”’'.,:;]/.test(ch)) {
                 const q = /[“”]/.test(ch), w = size * 0.42;
-                out += `<text x="${n(cx + w / 2)}" y="${n(y + size * (q ? 1.02 : 0.92))}" text-anchor="middle" font-family="Georgia,'Noto Serif',serif" font-weight="900" font-size="${n(size * (q ? 1.4 : 1.15))}" fill="#c4281c">${esc(ch)}</text>`;
+                out += lands(`<text x="${n(cx + w / 2)}" y="${n(y + size * (q ? 1.02 : 0.92))}" text-anchor="middle" font-family="Georgia,'Noto Serif',serif" font-weight="900" font-size="${n(size * (q ? 1.4 : 1.15))}" fill="#c4281c">${esc(ch)}</text>`, 0.3, 0.05, 8);
                 cx += w; continue;
             }
             const up = ch.toUpperCase(), low = r() < 0.22 && /[A-Z]/.test(up) && !/[IJL]/.test(up), w = size * cutCW(up), h = size * (1.08 + r() * 0.16);
             let i; do i = Math.floor(r() * PAPERS.length); while (i === last.i); last.i = i;
             const [bg, fg] = PAPERS[i], [fam, wt, st] = FACES[Math.floor(r() * FACES.length)], fs = size * (0.92 + r() * 0.16);
-            out += `<g transform="translate(0 ${n(wob(r, size * 0.16))}) rotate(${n(wob(r, 13))} ${n(cx + w / 2)} ${n(y + h / 2)})"><polygon points="${patch(r, cx, y, w, h, size * 0.13)}" fill="${bg}" filter="url(#${f}sh)"/>${r() < 0.24 ? `<path d="M${n(cx + 2)} ${n(y + h * 0.26)}h${n(w - 4)}M${n(cx + 2)} ${n(y + h * 0.52)}h${n(w - 4)}M${n(cx + 2)} ${n(y + h * 0.78)}h${n(w - 4)}" stroke="${fg}" stroke-opacity=".16"/>` : ''}<text x="${n(cx + w / 2)}" y="${n(y + h / 2 + fs * 0.345)}" text-anchor="middle" textLength="${n(w * 0.74)}" lengthAdjust="spacingAndGlyphs" font-family="${fam}" font-weight="${wt}"${st ? ` font-style="${st}"` : ''} font-size="${n(fs)}" fill="${fg}">${esc(low ? ch.toLowerCase() : up)}</text></g>`;
+            out += lands(`<g transform="translate(0 ${n(wob(r, size * 0.16))}) rotate(${n(wob(r, 13))} ${n(cx + w / 2)} ${n(y + h / 2)})"><polygon points="${patch(r, cx, y, w, h, size * 0.13)}" fill="${bg}" filter="url(#${f}sh)"/>${r() < 0.24 ? `<path d="M${n(cx + 2)} ${n(y + h * 0.26)}h${n(w - 4)}M${n(cx + 2)} ${n(y + h * 0.52)}h${n(w - 4)}M${n(cx + 2)} ${n(y + h * 0.78)}h${n(w - 4)}" stroke="${fg}" stroke-opacity=".16"/>` : ''}<text x="${n(cx + w / 2)}" y="${n(y + h / 2 + fs * 0.345)}" text-anchor="middle" textLength="${n(w * 0.74)}" lengthAdjust="spacingAndGlyphs" font-family="${fam}" font-weight="${wt}"${st ? ` font-style="${st}"` : ''} font-size="${n(fs)}" fill="${fg}">${esc(low ? ch.toLowerCase() : up)}</text></g>`, 0.34, 0.075, L && L.cues.length % 2 ? 7 : -6);
             cx += w + size * 0.045;
         }
         return out;
@@ -144,7 +188,7 @@
 
     // Small drawings, 60 x 46, one pen.
     const DOODLES = { __proto__: null,
-        spooked: (c, p) => `${pen('M2 2 Q30 -1 58 1 Q60 18 58 35 Q30 37 1 35 Q-1 18 2 2Z', c, 2.4).replace('fill="none"', `fill="${p}"`)}${pen('M22 36 Q22 42 17 45 Q30 46 43 45 Q38 42 38 36', c, 2.4)}<path d="M10 9 Q30 5 50 9 Q53 20 48 29 Q30 33 12 29 Q7 20 10 9" fill="${c}"/><ellipse cx="22" cy="17" rx="5.4" ry="4" fill="${p}"/><ellipse cx="38" cy="17" rx="5.4" ry="4" fill="${p}"/><circle cx="23.6" cy="17.4" r="1.7" fill="${c}"/><circle cx="39.6" cy="17.4" r="1.7" fill="${c}"/>${pen('M24 25 Q30 22.6 36 25', p, 1.8)}`,
+        spooked: (c, p) => `${pen('M2 2 Q30 -1 58 1 Q60 18 58 35 Q30 37 1 35 Q-1 18 2 2Z', c, 2.4, '', p)}${pen('M22 36 Q22 42 17 45 Q30 46 43 45 Q38 42 38 36', c, 2.4)}<path d="M10 9 Q30 5 50 9 Q53 20 48 29 Q30 33 12 29 Q7 20 10 9" fill="${c}"/><ellipse cx="22" cy="17" rx="5.4" ry="4" fill="${p}"/><ellipse cx="38" cy="17" rx="5.4" ry="4" fill="${p}"/><circle cx="23.6" cy="17.4" r="1.7" fill="${c}"/><circle cx="39.6" cy="17.4" r="1.7" fill="${c}"/>${pen('M24 25 Q30 22.6 36 25', p, 1.8)}`,
         chart: (c) => `${pen('M4 44 L4 2', c, 2.6)}${pen('M2 42 L58 41', c, 2.6)}${pen('M8 36 L18 27 L26 31 L37 16 L43 21 L54 5', c, 3.2)}${pen('M45 5 L55 4 L55 14', c, 3.2)}`,
         bug: (c) => `${pen('M30 12 Q16 12 16 26 Q18 42 30 42 Q42 42 44 26 Q44 12 30 12Z', c, 2.6)}${pen('M30 13 L30 41 M17 22 L6 17 M16 30 L4 31 M19 37 L9 44 M43 22 L54 17 M44 30 L56 31 M41 37 L51 44', c, 2.2)}${pen('M23 12 Q22 4 17 3 M37 12 Q38 4 43 3', c, 2.2)}`,
         eye: (c) => `${pen('M3 24 Q30 -2 57 24 Q30 48 3 24Z', c, 2.6)}<circle cx="30" cy="23" r="9" fill="${c}"/>`,
@@ -184,7 +228,7 @@
             if (rows.length <= (words.length > 9 ? 6 : 4) && words.every((q) => cutW(q, size) <= 356)) break;
         }
         const wide = (row) => row.reduce((a, q) => a + cutW(q, size), 0) + size * 0.34 * (row.length - 1), rh = size * 1.3, top = y + 6, h = rows.length * rh + 34;
-        s += `<g filter="url(#${f}sh)"><path d="M6 ${top} L392 ${top + 6} L388 ${n(top + h - 2)} L250 ${n(top + h + 2)} L120 ${n(top + h - 4)} L10 ${n(top + h)} Z" fill="#d9c7a3" filter="url(#${f}tn)"/></g>${pen(`M10 ${n(top + h / 2)} Q200 ${n(top + h / 2 - 7)} 388 ${n(top + h / 2 + 1)}`, '#6b5530', 1.4).replace('/>', ' stroke-opacity=".22"/>')}${pen(`M203 ${top + 6} Q197 ${n(top + h / 2)} 202 ${n(top + h - 3)}`, '#fff', 1.8).replace('/>', ' stroke-opacity=".28"/>')}${ring(338, n(top + h - 30), 1)}`;
+        s += `<g filter="url(#${f}sh)"><path d="M6 ${top} L392 ${top + 6} L388 ${n(top + h - 2)} L250 ${n(top + h + 2)} L120 ${n(top + h - 4)} L10 ${n(top + h)} Z" fill="#d9c7a3" filter="url(#${f}tn)"/></g>${pen(`M10 ${n(top + h / 2)} Q200 ${n(top + h / 2 - 7)} 388 ${n(top + h / 2 + 1)}`, '#6b5530', 1.4, '', 'none', ' stroke-opacity=".22"')}${pen(`M203 ${top + 6} Q197 ${n(top + h / 2)} 202 ${n(top + h - 3)}`, '#fff', 1.8, '', 'none', ' stroke-opacity=".28"')}${ring(338, n(top + h - 30), 1)}`;
         const last = { i: -1 }, free = rows.map((row, i) => [372 - wide(row), i]).sort((a, b) => b[0] - a[0])[0];
         rows.forEach((row, i) => { let x = i === free[1] && free[0] > 120 ? 20 : (W - wide(row)) / 2; for (const word of row) { s += cut(word, x, top + 14 + i * rh, size, r, f, last); x += cutW(word, size) + size * 0.34; } });
         const at = 20 + wide(rows[free[1]]) + 12, fy = top + 14 + free[1] * rh, red = '#b3170f';
@@ -246,7 +290,7 @@
         if (w.small) { const cap = fit(`${w.small} ${w.struck || ''}`, 336, 16); s += ink(w.small, 34, 62, cap, { c: dim, r, f: ch }); if (w.struck) { const x = 34 + inkW(`${w.small} `, cap) + 12, xw = inkW(w.struck, cap); s += ink(w.struck, x, 62, cap, { c: '#e6a8a0', r, f: ch }) + pen(`M${n(x - 6)} ${n(62 - cap * 0.4)} Q${n(x + xw / 2)} ${n(62 - cap)} ${n(x + xw + 6)} ${n(62 - cap * 0.5)} M${n(x - 3)} ${n(64)} Q${n(x + xw / 2)} ${n(62 - cap * 0.5)} ${n(x + xw + 4)} ${n(62 - cap)}`, '#e6a8a0', 3, ch); } }
         b.lines.forEach((l, i) => { const y = top + b.cap + i * b.cap * 1.4, key = i === b.lines.length - 1; s += ink(l, 34, y, b.cap, { c: key ? yel : cl, r, wild: 5, f: ch }); if (key) s += pen(`M36 ${n(y + 9)} Q${n(36 + inkW(l, b.cap) / 2)} ${n(y + 4)} ${n(34 + inkW(l, b.cap))} ${n(y + 8)} M44 ${n(y + 15)} Q${n(40 + inkW(l, b.cap) / 2)} ${n(y + 10)} ${n(18 + inkW(l, b.cap))} ${n(y + 14)}`, yel, 3, ch); });
         if (more) more.lines.forEach((l, i) => { s += ink(l, 34, top + b.lines.length * b.cap * 1.4 + 26 + more.cap + i * more.cap * 1.7, more.cap, { c: i ? dim : cl, r, wild: 5, f: ch }); });
-        if (w.doodle && DOODLES[w.doodle]) { const k = more ? 1.9 : 1.7; s += `<g filter="url(#${ch})">${doodle(w.doodle, 370 - 60 * k, H - 6 - 46 * k, k, wob(r, 5), '#9fe0b8')}</g>`; }
+        if (w.doodle && DOODLES[w.doodle]) { const k = more ? 1.9 : 1.7; const at = [370 - 60 * k, H - 6 - 46 * k, k, wob(r, 5), '#9fe0b8'], done = `<g filter="url(#${ch})">${still(() => doodle(w.doodle, ...at))}</g>`; const from = L ? L.cues.length : 0; s += L ? swap(done, `<g>${doodle(w.doodle, ...at)}</g>`, from) : done; }
         s += `<rect x="40" y="${n(H + 9)}" width="34" height="8" rx="3.4" fill="#f7f4ea"/><rect x="82" y="${n(H + 10)}" width="22" height="7" rx="3" fill="${yel}"/><rect x="300" y="${n(H + 4)}" width="58" height="14" rx="3" fill="#5a4a3e"/><rect x="300" y="${n(H + 13)}" width="58" height="6" rx="2" fill="#d8d2c4"/>`;
         return [s + label(w, f, r, 12, 5, true), H + 30];
     } };
@@ -298,7 +342,7 @@
         let s = '', i = Math.floor(r() * 5), y = 30; const lum = (c) => { const v = parseInt(c.slice(1), 16); return ((v >> 16) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11); };
         for (const row of rows) {
             const total = row.reduce((a, g) => a + g[1] - 6, 6), start = Math.max(6, (W - total) / 2 + wob(r, 30)); let sx = Math.min(start, 394 - total); if (sx < 4) sx = 4;
-            for (const [g, gw] of row) { const c = sets[i++ % 5], ty = y + wob(r, 8), pill = r() < 0.45, rx = pill ? fs * 0.62 : 9, dark = lum(c) > 130 ? '#17151a' : '#fbf8f1'; s += `<g transform="rotate(${n(wob(r, 11))} ${n(sx + gw / 2)} ${n(ty + fs * 0.6)})"><g filter="url(#${f}sh)"><rect x="${n(sx - 4)}" y="${n(ty - 4)}" width="${n(gw + 8)}" height="${n(fs * 1.24 + 8)}" rx="${n(rx + 4)}" fill="#fff"/></g><rect x="${n(sx)}" y="${n(ty)}" width="${n(gw)}" height="${n(fs * 1.24)}" rx="${n(rx)}" fill="${c}"/><path d="M${n(sx + rx)} ${n(ty + 4)} H${n(sx + gw - rx)}" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/><text x="${n(sx + gw / 2)}" y="${n(ty + fs * 0.96)}" text-anchor="middle" textLength="${n(gw - fs * 0.6)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',sans-serif" font-weight="900" font-size="${n(fs)}" fill="${dark}">${esc(g.toUpperCase())}</text></g>`; sx += gw - 6; }
+            for (const [g, gw] of row) { const c = sets[i++ % 5], ty = y + wob(r, 8), pill = r() < 0.45, rx = pill ? fs * 0.62 : 9, dark = lum(c) > 130 ? '#17151a' : '#fbf8f1'; s += lands(`<g transform="rotate(${n(wob(r, 11))} ${n(sx + gw / 2)} ${n(ty + fs * 0.6)})"><g filter="url(#${f}sh)"><rect x="${n(sx - 4)}" y="${n(ty - 4)}" width="${n(gw + 8)}" height="${n(fs * 1.24 + 8)}" rx="${n(rx + 4)}" fill="#fff"/></g><rect x="${n(sx)}" y="${n(ty)}" width="${n(gw)}" height="${n(fs * 1.24)}" rx="${n(rx)}" fill="${c}"/><path d="M${n(sx + rx)} ${n(ty + 4)} H${n(sx + gw - rx)}" stroke="#fff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/><text x="${n(sx + gw / 2)}" y="${n(ty + fs * 0.96)}" text-anchor="middle" textLength="${n(gw - fs * 0.6)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',sans-serif" font-weight="900" font-size="${n(fs)}" fill="${dark}">${esc(g.toUpperCase())}</text></g>`, 0.36, 0.13, L && L.cues.length % 2 ? 12 : -10); sx += gw - 6; }
             y += fs * 1.24 + 8;
         }
         if (w.doodle && DOODLES[w.doodle]) s += `<g transform="rotate(8 340 ${n(y + 24)})"><g filter="url(#${f}sh)"><circle cx="344" cy="${n(y + 26)}" r="35" fill="#fff"/></g><circle cx="344" cy="${n(y + 26)}" r="31" fill="${sets[(i + 2) % 5]}"/>${doodle(w.doodle, 321, y + 8, 0.76, 0, lum(sets[(i + 2) % 5]) > 130 ? '#17151a' : '#fbf8f1', '#fff')}</g>`;
@@ -314,7 +358,8 @@
         for (const [k, rule] of Object.entries(sc.slots)) {
             const v = String(words[k] == null ? '' : words[k]).replace(/\s+/g, ' ').trim().slice(0, rule.max).trim();
             if (v && (k !== 'doodle' || DOODLES[v])) out[k] = v;
-            if (rule.needed && (!out[k] || !writable(out[k]))) return null;
+            // A | is only a line break: a needed line of nothing but breaks has no words to draw (the ransom note had no rows).
+            if (rule.needed && (!out[k] || !/[^\s|]/.test(out[k]) || !writable(out[k]))) return null;
         }
         if (out.struck) delete out.gold;   // one plate: crossed out wins
         return out;
@@ -324,11 +369,17 @@
     /** The scene as one SVG, or '' (unknown scene, a needed line missing, a photo without a picture): the caller draws its plain title then. */
     function art(opts) {
         const o = opts || {}, sc = S[o.scene], words = clean(o.scene, o.words);
-        const image = /^(https:\/\/|\/(?!\/))/i.test(String(o.image || '')) ? String(o.image) : '';
+        // The addresses devblog.js's safeUrl keeps for the post's cover (http, https, protocol-relative, same site), so a post
+        // whose cover shows also gets its print; anything else (javascript:, data:) has no picture.
+        const src = String(o.image || '').trim(), image = /^(https?:)?\/\//i.test(src) || (src.startsWith('/') && !src.startsWith('//')) ? src : '';
         if (!sc || !words || (sc.picture && !image)) return '';
         const seed = hash(`${o.seed || o.title || ''}|${o.scene}|${JSON.stringify(words)}`), f = `ovth${seed.toString(36)}`;
-        const [body, h] = sc.draw(words, rng(seed), f, image);
-        return `<svg class="ovth ovth-${o.scene}" viewBox="-8 0 416 ${Math.ceil(h)}"${o.crop ? ' preserveAspectRatio="xMidYMin slice"' : ''}${o.decorative ? ' aria-hidden="true"' : ` role="img" aria-label="${esc(o.label || o.title || '')}"`} xmlns="http://www.w3.org/2000/svg"><defs>${DEFS(f, seed)}</defs>${body}</svg>`;
+        L = o.live ? { cues: [], main: { t: 0 }, red: { t: 0 } } : null;
+        try {
+            const [body, h] = sc.draw(words, rng(seed), f, image);
+            const svg = `<svg class="ovth ovth-${o.scene}${L ? ' ovth-live' : ''}" viewBox="-8 0 416 ${Math.ceil(h)}"${o.crop ? ' preserveAspectRatio="xMidYMin slice"' : ''}${o.decorative ? ' aria-hidden="true"' : ` role="img" aria-label="${esc(o.label || o.title || '')}"`} xmlns="http://www.w3.org/2000/svg"><defs>${DEFS(f, seed)}</defs>${body}</svg>`;
+            return L ? settle(svg) : svg;
+        } finally { L = null; }
     }
 
     return { art, clean, SCENES, DOODLES: Object.keys(DOODLES), writable };

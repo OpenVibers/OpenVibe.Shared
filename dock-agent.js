@@ -45,6 +45,7 @@
     // Do not turn on before verified Live, Codes and Link receipt support is deployed.
     // A partial API response, mount option or URL flag cannot activate this control.
     const WIPE_ENABLED = false;
+    const FLOAT_TITLE = 'Keep watching in a small window that follows you';
     const wipeBooks = new Map();
     const streamId = (a) => String(a && a.id || '');
     const wipeId = (value) => typeof value === 'string' && WIPE_ID.test(value) ? value : null;
@@ -156,12 +157,15 @@
         const step = h('div', 'ovda-meta ovda-step');
         const meta = h('div', 'ovda-meta');
         meta.tabIndex = -1;
+        // A control that failed says so in words on the panel: a button's title never shows on a phone.
+        const note = h('div', 'ovda-meta ovda-note');
+        note.setAttribute('role', 'status');
         const wipeStatus = h('div', 'ovda-meta ovda-wipe-status');
         wipeStatus.setAttribute('role', 'status');
         wipeStatus.tabIndex = -1;
         const acts = h('div', 'ovda-acts');
         const head = h('div', 'ovda-head');
-        head.append(line, meta, wipeStatus, step, acts);
+        head.append(line, meta, note, wipeStatus, step, acts);
         const body = h('div');
         body.append(stage, head);
         container.append(body);
@@ -209,6 +213,8 @@
             const a = attempt();
             const notice = messageOf(a);
             if (wipeStatus.textContent !== notice) wipeStatus.textContent = notice;
+            const failure = has ? [...errors.values()].at(-1) || '' : '';
+            if (note.textContent !== failure) note.textContent = failure;
             container.classList.toggle('on', has || !!notice);
             // Hand off before removal; the browser may choose another button if a focused action disappears.
             if (focusedAction === 'wipe' && (!canWipe() || focus.dataset.stream !== streamId(agent))) {
@@ -347,7 +353,7 @@
                 b.type = 'button';
                 b.dataset.act = 'float';
                 b.innerHTML = `${svg(G.float)}Float`;
-                b.title = 'Keep watching in a small window that follows you';
+                b.title = FLOAT_TITLE;
                 addAction(b);
             }
             if (agent.page_url && /^https:\/\/openvibe\.live\//.test(agent.page_url)) {
@@ -447,16 +453,38 @@
             }
         }
 
+        // Only a refusal (a 4xx) says a control did not work. No answer, a timeout or a 5xx may come after Live applied it:
+        // Codes answers 502 when the view it reads again after the control fails, so that is "not confirmed".
+        const unconfirmed = (e) => !(e?.status >= 400 && e.status < 500 && e.status !== 408);
+
         async function control(what, btn, body = {}) {
             if (!agent || agent.state === 'ended' || !btn || btn.disabled
                     || btn.dataset.stream !== streamId(agent) || pending.has(what)) return;
-            const run = generation, priorReset = controlApplied;
+            const run = generation, priorReset = controlApplied, label = btn.textContent.trim() || what, stream = streamId(agent);
+            const current = () => !gone && run === generation && priorReset === controlApplied;
             pending.add(what);
             errors.delete(what);
+            note.textContent = [...errors.values()].at(-1) || '';
             btn.setAttribute('aria-disabled', 'true');
+            let recheck = false;
             try {
-                const doc = await api(`/api/v1/me/agent-view/${what}`, { method: 'POST', json: true, body });
-                if (gone || run !== generation || priorReset !== controlApplied) return;
+                // End cannot be undone, and Codes ends whichever stream is current: read it again first, and send End only
+                // while the stream on screen is still the current one. Every control also names that stream (stream_id).
+                if (what === 'end') {
+                    let now;
+                    try { now = dataOf(await api('/api/v1/me/agent-view')); } catch { now = undefined; }
+                    if (!current()) return;
+                    if (now === undefined) { errors.set(what, 'End was not sent: your stream could not be checked. Try again.'); return; }
+                    if (!now || streamId(now) !== stream || now.state === 'ended') {
+                        const moved = now && streamId(now) !== stream && now.state !== 'ended';
+                        if (now && streamId(now) === stream) frameUrl = '';
+                        updateView(now);
+                        if (moved) { errors.set(what, 'End was not sent: another stream is current now. Check it before you end it.'); paint(); }
+                        return;
+                    }
+                }
+                const doc = await api(`/api/v1/me/agent-view/${what}`, { method: 'POST', json: true, body: { ...body, stream_id: stream } });
+                if (!current()) return;
                 const next = dataOf(doc);
                 if (next && streamId(next) === streamId(agent)) {
                     if (what === 'end' && next.state === 'ended') {
@@ -475,12 +503,20 @@
                 // Let the next status read settle it rather than borrowing another snapshot.
                 needsRead = true;
             } catch (e) {
-                if (!gone && run === generation) errors.set(what, e?.message || 'That did not work. Try again.');
+                if (!gone && run === generation) {
+                    recheck = unconfirmed(e) || e?.status === 409;
+                    errors.set(what, unconfirmed(e)
+                        ? `${label} could not be confirmed: ${e?.message || 'no answer.'}`
+                        : `${label} did not work: ${e?.message || 'try again.'}`);
+                }
             } finally {
                 if (!gone && run === generation) {
                     pending.delete(what);
                     paint();
-                    schedule();
+                    // What happened is what the stream reports now: read it at once rather than at the next poll.
+                    if (recheck) needsRead = true;
+                    if (recheck && !busy) refresh();
+                    else schedule();
                 }
             }
         }
@@ -540,12 +576,24 @@
 
         function floatIt(btn) {
             const embed = agent && typeof agent.embed_url === 'string' && EMBED.test(agent.embed_url) ? agent.embed_url : null;
-            const nav = root.OpenVibeNavbar;
-            if (!embed || !nav || typeof nav.overlay !== 'function') { btn.title = 'Floating is not available on this page.'; return; }
+            const nav = root.OpenVibeNavbar, run = generation;
+            // Like the other controls, a failed Float is words on the panel (a phone never shows a title), for this stream only.
+            const failed = (why) => {
+                if (gone || run !== generation) return;
+                errors.set('float', `Float did not work: ${why}`);
+                paint();
+            };
+            errors.delete('float');
+            note.textContent = [...errors.values()].at(-1) || '';
+            btn.title = FLOAT_TITLE;
+            if (!embed || !nav || typeof nav.overlay !== 'function') { failed('floating is not available on this page.'); return; }
             const pageUrl = agent.page_url && /^https:\/\/openvibe\.live\//.test(agent.page_url) ? agent.page_url : null;
-            nav.overlay({ id: 'agent', src: embed, title: (agent.task && agent.task.title) || agent.title || 'Your agent', live: agent.state === 'live', href: pageUrl || undefined })
-                .then((card) => { if (card && root.OpenVibeDock && typeof root.OpenVibeDock.close === 'function') root.OpenVibeDock.close(); })
-                .catch(() => { btn.title = 'That did not work. Try again.'; });
+            new Promise((ok) => ok(nav.overlay({ id: 'agent', src: embed, title: (agent.task && agent.task.title) || agent.title || 'Your agent', live: agent.state === 'live', href: pageUrl || undefined })))
+                .then((card) => {
+                    if (!card) { failed('try again.'); return; }
+                    if (root.OpenVibeDock && typeof root.OpenVibeDock.close === 'function') root.OpenVibeDock.close();
+                })
+                .catch(() => failed('try again.'));
         }
 
         const unlisten = wipes?.listen(syncWipe);
