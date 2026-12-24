@@ -7,7 +7,9 @@ const serveCss = require('./helpers/serve-css');
 //   • a double tap while the browser opens the mic: one microphone, one recording;
 //   • leaving while recording (the Dock closed, another tab: pause()): the mic is let go at once, nothing is heard or asked;
 //     leaving while the browser still opens the mic: it is let go as it opens, nothing is recorded;
+//   • held and let go before the browser opened the mic: it is let go as it opens, nothing is recorded;
 //   • leaving while the words are on their way back: they are never asked;
+//   • with speech recognition, talk() (Alt+V) listens only for the conversation showing, not the list or a paused tab;
 //   • a timer Vibe started: its chip on Vibe's own answer, Undo with its name, one undo for two clicks, the timer read
 //     again; Undo only for a day; one undone already in another tab reads stopped and the timer is read again.
 // Skipped (exit 0) without Chrome or with OV_SKIP_BROWSER=1.
@@ -37,10 +39,15 @@ let msgs = vibeMsgs();
 // Before dock-vibe.js: no speech recognition (Firefox's case), the fake microphone opened after a moment (as a browser
 // asking for it does), every stream it gave kept to look at, and the 30 s cap moved on to ?cap= ms.
 const PRELUDE = `
-for (const k of ['SpeechRecognition', 'webkitSpeechRecognition']) { try { delete window[k]; } catch (e) {} if (window[k]) window[k] = undefined; }
+window.recognitions = 0;
+// ?sr: a browser with speech recognition (Chrome's case), a stand-in that counts the times it starts listening.
+class FakeSR { start() { window.recognitions++; } stop() { setTimeout(() => this.onend && this.onend(), 0); } abort() { this.stop(); } }
+for (const k of ['SpeechRecognition', 'webkitSpeechRecognition']) { try { delete window[k]; } catch (e) {} if (window[k]) window[k] = undefined; if (location.search.includes('sr')) window[k] = FakeSR; }
 window.mics = []; window.caps = []; window.refreshes = 0;
 const realMic = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-navigator.mediaDevices.getUserMedia = async (c) => { await new Promise((r) => setTimeout(r, 300)); const s = await realMic(c); window.mics.push(s); return s; };
+// ?open= ms: a browser slower to open the mic (a Bluetooth headset, its own prompt).
+const openMs = Number(new URLSearchParams(location.search).get('open')) || 300;
+navigator.mediaDevices.getUserMedia = async (c) => { await new Promise((r) => setTimeout(r, openMs)); const s = await realMic(c); window.mics.push(s); return s; };
 const capMs = Number(new URLSearchParams(location.search).get('cap')) || 0;
 const realTimeout = window.setTimeout;
 window.setTimeout = function (f, ms, ...a) { if (ms === 30000) { window.caps.push(ms); if (capMs) ms = capMs; } return realTimeout.call(window, f, ms, ...a); };
@@ -176,6 +183,15 @@ const micState = (p) => p.evaluate(`({ opened: window.mics.length, live: window.
         s = await micState(p);
         assert.deepStrictEqual([listened.length, asked.length, s.live, s.caps.length], [0, 0, 0, 0], `left before the mic opened: nothing recorded (${JSON.stringify(s)})`);
 
+        // 4c. Held and let go before the browser opened the mic (it takes 1.5 s here): letting go is the end. The mic is let
+        // go as it opens, nothing is recorded, heard or asked; it used to record on to the 30 s cap and ask what it heard.
+        await fresh('?cap=1200&open=1500');
+        await p.evaluate(`(() => { const now = Date.now; ${MIC}.dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }));
+            Date.now = () => now() + 600; try { ${MIC}.dispatchEvent(new PointerEvent('pointerup', { button: 0, bubbles: true })); } finally { Date.now = now; } })()`);
+        await until(async () => { const m = await micState(p); return m.opened === 1 && m.live === 0; }, 'the mic opened after letting go, and let go at once', 4000);
+        s = await micState(p);
+        assert.deepStrictEqual([listened.length, asked.length, s.live, s.on, s.caps.length], [0, 0, 0, false, 0], `let go before the mic opened: nothing recorded (${JSON.stringify(s)})`);
+
         // 5. Leaving while the words are on their way back: they are never asked.
         await fresh();
         listenDelay = 1200;
@@ -212,6 +228,23 @@ const micState = (p) => p.evaluate(`({ opened: window.mics.length, live: window.
         seen = await chips();
         assert.deepStrictEqual(seen[1], [{ text: 'Timer stopped: Focus', undo: null }, { text: 'Timer stopped: Tea', undo: null }], `undone elsewhere reads stopped: ${JSON.stringify(seen)}`);
         assert.strictEqual(await p.evaluate('window.refreshes'), 2, 'and the Dock reads the timer again');
+        // 7. With speech recognition (Alt+V, dock.js calls talk()): it listens in a conversation, never for a view that
+        // is gone. Back to the list of chats, Alt+V used to start the last conversation's recognition, unseen.
+        await p.goto(base + '?sr', { maxMs: 6000 });
+        await until(() => p.evaluate("!!document.querySelector('.ovdk-vibe-new')"), 'the list of chats (speech recognition)');
+        await p.evaluate("document.querySelector('.ovdk-vibe-new').click()");
+        await until(() => p.evaluate(`!!${MIC}`), 'the mic (speech recognition)');
+        await p.evaluate('window.api.talk()');
+        assert.strictEqual(await p.evaluate('window.recognitions'), 1, 'talk() listens in a conversation');
+        await p.evaluate('window.api.talk()');
+        await until(() => p.evaluate(`${MIC}.getAttribute('aria-pressed') === 'false'`), 'the recognition ended');
+        await p.evaluate("document.querySelector('.ovdk-vibe-back').click()");
+        await until(() => p.evaluate("!!document.querySelector('.ovdk-vibe-new')"), 'back on the list');
+        await p.evaluate('window.api.talk()');
+        assert.strictEqual(await p.evaluate('window.recognitions'), 1, 'talk() on the list of chats does not listen');
+        await p.evaluate('window.api.pause()');
+        await p.evaluate('window.api.talk()');
+        assert.strictEqual(await p.evaluate('window.recognitions'), 1, 'talk() after leaving does not listen');
         console.log('dock-vibe-voice-chrome: a press, a tap capped at 30 s, a double tap, leaving while recording or hearing, and timer Undo all hold');
     } finally {
         await browser.close();

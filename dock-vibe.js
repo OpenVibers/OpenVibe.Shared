@@ -402,22 +402,24 @@
 
         // The mic: hold to talk (or a click to start and another to stop), Alt+V from anywhere while the Dock is open.
         if (mic) {
-            let said = '', heard = false, opening = false;
-            const stop = () => { if (vibe.rec) { try { vibe.rec.stop(); } catch { /* */ } } };
+            let said = '', heard = false, opening = false, letGo = false;
+            // Let go (or the cap): the recording ends. Let go while the browser still opens the mic: it is let go as it opens.
+            const stop = () => { if (vibe.rec) { try { vibe.rec.stop(); } catch { /* */ } } else if (opening) letGo = true; };
             const on = (yes) => { mic.classList.toggle('is-on', yes); mic.setAttribute('aria-pressed', yes ? 'true' : 'false'); };
             const fail = (text) => { err.textContent = text; err.hidden = false; };
             // No speech recognition in this browser: record, then Chat's /api/vibe/listen says what was said. One recording
             // at a time, and only for this view: leaving it (the Dock closed, another tab, Back, a new chat) ends the
             // recording and drops it, unheard and unsent, even when the leaving came while the mic or the answer was on its way.
+            // Letting go before the mic opened is the end too: nothing is recorded after it.
             const record = async () => {
                 if (opening) return;
                 const type = REC_TYPES.find((t) => { try { return MR.isTypeSupported(t); } catch { return false; } }) || '';
                 let stream;
-                opening = true;
+                opening = true; letGo = false;
                 try { stream = await root.navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) {
                     return fail(e && e.name === 'NotAllowedError' ? 'The microphone is off for this site: allow it in the browser to talk to Vibe.' : 'No microphone was found.');
                 } finally { opening = false; }
-                if (generation !== vibe.generation) { stream.getTracks().forEach((t) => t.stop()); return; }
+                if (letGo || generation !== vibe.generation) { stream.getTracks().forEach((t) => t.stop()); return; }
                 const chunks = [];
                 let r;
                 try { r = new MR(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 }); } catch { stream.getTracks().forEach((t) => t.stop()); return fail('This browser cannot record here.'); }
@@ -445,6 +447,8 @@
                 try { r.start(); } catch { vibe.rec = null; on(false); stream.getTracks().forEach((t) => t.stop()); }
             };
             const start = () => {
+                // Alt+V (talk()) reaches the last conversation's mic: on the list of chats or a paused tab it does not listen.
+                if (generation !== vibe.generation) return;
                 if (vibe.rec) return stop();
                 if (!SR) return record();
                 const r = new SR();
