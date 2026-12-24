@@ -133,7 +133,7 @@ for (const site of [NETWORK, LIVE]) {
     const d = served(site, '/dmca');
     has(d, 'A closed account can be looked at again: write to the same address and a person reviews it.', site.host);
     assert.ok(!/no appeal/i.test(d.text), 'no "no appeal"');
-    for (const [kind, day] of [['terms', '2026-12-24'], ['privacy', '2026-12-24'], ['dmca', '2026-12-23']]) assert.strictEqual(legal.build(kind, site).updated, day, `${site.host}/${kind} is dated ${day}`);
+    for (const [kind, day] of [['terms', '2026-12-24'], ['privacy', '2026-12-24'], ['dmca', '2026-12-24']]) assert.strictEqual(legal.build(kind, site).updated, day, `${site.host}/${kind} is dated ${day}`);
 }
 // The table wraps at 390 px instead of scrolling sideways, with theme tokens only.
 assert.ok(/\.ov-legal-keep table\{width:100%;border-collapse:collapse;table-layout:fixed/.test(legal.CSS) && /\.ov-legal-keep th,\.ov-legal-keep td\{[^}]*overflow-wrap:anywhere/.test(legal.CSS), 'the table fits a phone');
