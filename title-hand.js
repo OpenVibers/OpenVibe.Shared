@@ -316,6 +316,7 @@
             if (v && (k !== 'doodle' || DOODLES[v])) out[k] = v;
             if (rule.needed && (!out[k] || !writable(out[k]))) return null;
         }
+        if (out.struck) delete out.gold;   // one plate: crossed out wins
         return out;
     }
     const DEFS = (f, seed) => `<filter id="${f}sh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx=".8" dy="2" stdDeviation="1.3" flood-color="#000" flood-opacity=".55"/></filter><filter id="${f}mk" x="-6%" y="-12%" width="112%" height="124%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="${seed % 97}" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.1"/></filter><filter id="${f}tn" x="-4%" y="-12%" width="108%" height="124%"><feTurbulence type="fractalNoise" baseFrequency=".07" numOctaves="3" seed="${seed % 89}" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7"/></filter><filter id="${f}ch" x="-4%" y="-10%" width="108%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="${seed % 83}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.6 2.7" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>`;
