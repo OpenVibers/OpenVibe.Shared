@@ -1624,13 +1624,23 @@
         if (!words && !(files && files.length)) return;
         if (!signedInTop() && words && !(files && files.length) && !agent && gansEl && el && el.classList.contains('is-open')) { guestAsk(words); return; }
         if (!canDoor() || !signedInTop()) { location.href = `https://openvibe.chat/vibe${words ? `?ask=${encodeURIComponent(words)}` : ''}`; return; }
+        // Words that wait for the person (approve first, files to add) from a page's button with the menu closed: it opens on
+        // Vibe the way the Dock's ask opens it, so the box is seen.
+        if ((how.prefill || (files && files.length)) && !(el && el.classList.contains('is-open')) && typeof root.OpenVibeDock.open === 'function') { try { root.OpenVibeDock.open({ tab: 'vibe' }); } catch { /* */ } }
         if (input) { input.value = ''; paintGhost(); syncTools(); }
         toggleYou(false);
         openDoor('vibe');
+        // Who it names, the model and the page it was asked on: they go with the send, or wait in the box with the words
+        // for the person to send (approve first, files to add, a start that failed).
+        const choice = {};
+        if (agent) choice.agent = agent;
+        if (how.model) choice.model = how.model;
+        if (how.context) choice.context = how.context;
+        const held = Object.keys(choice).length ? choice : undefined;
         const go = (n = 0) => {
             if (!runView) { if (n < 80) setTimeout(() => go(n + 1), 50); return; }
             if (files && files.length) {
-                try { runView.prefill(words); } catch { /* */ }
+                try { runView.prefill(words, held); } catch { /* */ }
                 const put = (k = 0) => {
                     const f = doorHost && doorHost.querySelector('.ovr-compose form');
                     if (f && f.__ovc && typeof f.__ovc.add === 'function') { f.__ovc.add(files); return; }
@@ -1639,12 +1649,8 @@
                 put();
                 return;
             }
-            if (how.prefill) { try { runView.prefill(words); } catch { /* */ } return; }
-            const choice = {};
-            if (agent) choice.agent = agent;
-            if (how.model) choice.model = how.model;
-            if (how.context) choice.context = how.context;
-            Promise.resolve(runView.start(words, null, Object.keys(choice).length ? choice : undefined)).catch(() => { try { runView.prefill(words); } catch { /* */ } });
+            if (how.prefill) { try { runView.prefill(words, held); } catch { /* */ } return; }
+            Promise.resolve(runView.start(words, null, held)).catch(() => { try { runView.prefill(words, held); } catch { /* */ } });
         };
         go();
     }
