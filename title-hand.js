@@ -207,17 +207,19 @@
 
     /** His own words, cut out of magazines under a jab in marker. */
     S.ransom = { about: 'a ransom note: somebody\'s own words cut out of magazines, under a jab in marker', slots: {
-        quote: { max: 60, needed: true, about: 'the words cut out, exactly as said' }, jab: { max: 16, about: 'marker above it' }, struck: { max: 12, about: 'a gold word crossed out' },
+        quote: { max: 60, needed: true, about: 'the words cut out, exactly as said' }, jab: { max: 16, about: 'marker above it' }, struck: { max: 12, about: 'a gold word crossed out' }, gold: { max: 14, about: 'gold words that stay, with a crown on (instead of struck)' },
         sticky: { max: 8, about: 'on a yellow note' }, aside: { max: 32, about: 'a pen note with an arrow at the words' }, when: { max: 18, about: 'day and time on a label' }, doodle: { max: 12, about: 'one drawing' }, label: { max: 30, about: 'the label strip' } },
     draw(w, r, f) {
         let s = label(w, f, r, 12, 8), y = 26;
         if (w.jab) { const cap = fit(w.jab, w.sticky ? 262 : 366, 34); s += `<g transform="rotate(-3 120 70)">${ink(w.jab, 14, y + 52, cap, { c: '#f7f1e4', f: `${f}mk`, r, w: cap * 0.17 })}</g>`; }
         if (w.sticky) s += `<g transform="rotate(4 330 60)"><g filter="url(#${f}sh)"><path d="M286 30 L372 27 L375 84 Q340 92 289 88 Z" fill="#ffe066"/></g><path d="M286 30 L372 27 L372.6 39 L286.4 42 Z" fill-opacity=".07"/>${ink(w.sticky, 330 - inkW(w.sticky, fit(w.sticky, 70, 22)) / 2, 73, fit(w.sticky, 70, 22), { c: '#1d1a12', w: 4, r, wild: 4 })}</g>`;
-        if (w.jab || w.sticky) y = 88;
-        if (w.struck) {
-            const t = String(w.struck).toUpperCase(), tw = Math.min(330, t.length * 46);
-            s += `<defs><linearGradient id="${f}au" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".3" stop-color="#e2ab2f"/><stop offset=".5" stop-color="#fff0a6"/><stop offset=".72" stop-color="#b87a12"/><stop offset="1" stop-color="#f6d365"/></linearGradient></defs><g transform="translate(0 ${y - 88}) rotate(-2 200 130)"><rect x="14" y="96" width="${tw + 22}" height="62" fill="#1a1620" filter="url(#${f}tn)"/><text x="${n(25 + tw / 2)}" y="149" text-anchor="middle" textLength="${n(tw)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',sans-serif" font-weight="900" font-size="64" fill="url(#${f}au)" stroke="#5d3c06">${esc(t)}</text>${pen(`M8 134 Q${n(tw * 0.3)} 116 ${n(tw * 0.55)} 130 T${n(tw + 34)} 118`, '#e8261a', 7, `${f}mk`)}${pen(`M${n(tw + 30)} 140 Q${n(tw * 0.7)} 124 ${n(tw * 0.45)} 142 T10 118`, '#e8261a', 7, `${f}mk`)}</g>`;
-            s += `<g transform="translate(${n(tw + 24)} ${y + 4}) rotate(34) scale(1.12)"><path d="M0 26 L-3 4 L9 14 L17 -2 L26 13 L38 2 L35 26 Z" fill="#ffd23f" stroke="#1a1408" stroke-width="2.6" stroke-linejoin="round" filter="url(#${f}mk)"/><circle cx="17" cy="-4" r="2.6" fill="#e8261a"/></g>`; y += 82;
+        if (w.jab || w.sticky) y = 88; else if (w.gold) y = 46;
+        const plate = w.struck || w.gold;
+        if (plate) {
+            const t = String(plate).toUpperCase(), tw = Math.min(336, t.length * 46);
+            s += `<defs><linearGradient id="${f}au" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".3" stop-color="#e2ab2f"/><stop offset=".5" stop-color="#fff0a6"/><stop offset=".72" stop-color="#b87a12"/><stop offset="1" stop-color="#f6d365"/></linearGradient></defs><g transform="translate(0 ${y - 88}) rotate(-2 200 130)"><rect x="14" y="96" width="${tw + 22}" height="62" fill="#1a1620" filter="url(#${f}tn)"/><text x="${n(25 + tw / 2)}" y="149" text-anchor="middle" textLength="${n(tw)}" lengthAdjust="spacingAndGlyphs" font-family="'OV Brand','Nunito',sans-serif" font-weight="900" font-size="64" fill="url(#${f}au)" stroke="#5d3c06">${esc(t)}</text>${w.struck ? `${pen(`M8 134 Q${n(tw * 0.3)} 116 ${n(tw * 0.55)} 130 T${n(tw + 34)} 118`, '#e8261a', 7, `${f}mk`)}${pen(`M${n(tw + 30)} 140 Q${n(tw * 0.7)} 124 ${n(tw * 0.45)} 142 T10 118`, '#e8261a', 7, `${f}mk`)}` : ''}</g>`;
+            // struck: the crown slides off; gold: it still sits on the first letter, a little too large
+            s += `<g transform="${w.struck ? `translate(${n(tw + 24)} ${y + 4}) rotate(34) scale(1.12)` : `translate(12 ${y - 10}) rotate(-17) scale(1.25)`}"><path d="M0 26 L-3 4 L9 14 L17 -2 L26 13 L38 2 L35 26 Z" fill="#ffd23f" stroke="#1a1408" stroke-width="2.6" stroke-linejoin="round" filter="url(#${f}mk)"/><circle cx="17" cy="-4" r="2.6" fill="#e8261a"/></g>`; y += 82;
         }
         const words = String(w.quote).replace(/'/g, '’').replace(/\|/g, ' ').split(/\s+/).filter(Boolean); let size = 50, rows;
         for (; size > 16; size -= 1) { // as big as the note allows, in at most five rows
@@ -359,6 +361,7 @@
             // A | is only a line break: a needed line of nothing but breaks has no words to draw (the ransom note had no rows).
             if (rule.needed && (!out[k] || !/[^\s|]/.test(out[k]) || !writable(out[k]))) return null;
         }
+        if (out.struck) delete out.gold;   // one plate: crossed out wins
         return out;
     }
     const DEFS = (f, seed) => `<filter id="${f}sh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx=".8" dy="2" stdDeviation="1.3" flood-color="#000" flood-opacity=".55"/></filter><filter id="${f}mk" x="-6%" y="-12%" width="112%" height="124%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="${seed % 97}" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.1"/></filter><filter id="${f}tn" x="-4%" y="-12%" width="108%" height="124%"><feTurbulence type="fractalNoise" baseFrequency=".07" numOctaves="3" seed="${seed % 89}" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7"/></filter><filter id="${f}ch" x="-4%" y="-10%" width="108%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="${seed % 83}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.6 2.7" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>`;

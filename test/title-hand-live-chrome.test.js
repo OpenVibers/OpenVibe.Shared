@@ -21,6 +21,8 @@ const ROOT = path.join(__dirname, '..');
 const LINE = 'Clips stay in order: 4 of 4, “really”';
 const posts = Object.entries(H.SCENES).map(([scene, sc]) => ({ title: `${scene}: ${LINE}`, url: `/p/${scene}`, image: sc.picture ? '/pic.svg' : '',
     art: { scene, words: Object.fromEntries(Object.entries(sc.slots).map(([k, v]) => [k, k === 'doodle' ? 'chart' : k === 'items' ? 'Clips=GONE|Faster replays' : LINE.slice(0, v.max)])) } }));
+// The gold plate that stays, crown on (#1122): no red pen across it, and it ends as its still picture too.
+{ const r = posts.find((p) => p.art.scene === 'ransom'), { struck, ...words } = r.art.words; posts.push({ ...r, title: `ransom gold: ${LINE}`, url: '/p/ransom-gold', art: { scene: 'ransom', words: { ...words, gold: 'Supreme being' } } }); }
 const tpl = (id, html) => `<template id="${id}">${html}</template>`;
 const doc = (mode, motion) => `<!doctype html><html lang="en" data-theme-mode="${mode}"${motion ? ` data-ov-motion="${motion}"` : ''}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><link rel="stylesheet" href="/shared/devblog.css"></head>

@@ -141,10 +141,12 @@
             }).join('');
             body = `${marks}${rows.map((r) => t(r, `${font} fill="url(#${id}p)" stroke="${hsl(h, 85, 90)}" stroke-width="3.2" stroke-linejoin="round"`)).join('')}`;
         } else if (style === 'stamp') {
-            defs = `<filter id="${id}r" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${hash(o.title) % 97}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.35" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
+            // Worn, not washed out: the grain takes specks from the ink where the noise peaks (alpha over .5 starts to fade, gone at .75).
+            // At -2.2/1.35 it let a quarter of the ink through, and a title was pink dust on paper (the owner's phone, 12-23).
+            defs = `<filter id="${id}r" x="-5%" y="-10%" width="110%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${hash(o.title) % 97}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -4 3" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
 <filter id="${id}t" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="${hash(o.title) % 89}"/><feDisplacementMap in="SourceGraphic" scale="22"/></filter>`;
             const band = rows.map((r) => `<rect x="${(W - r.w) / 2 - 36}" y="${r.y - size * 0.86}" width="${r.w + 72}" height="${size * 1.04}" fill="${hsl(h, 20, 92)}"/>`).join('');
-            body = `<g transform="rotate(-3.2 ${W / 2} ${H / 2})"><g filter="url(#${id}t)">${band}</g><g filter="url(#${id}r)">${rows.map((r) => t(r, `${font} fill="${hsl(h, 78, 40)}"`)).join('')}</g></g>`;
+            body = `<g transform="rotate(-3.2 ${W / 2} ${H / 2})"><g filter="url(#${id}t)">${band}</g><g filter="url(#${id}r)">${rows.map((r) => t(r, `${font} fill="${hsl(h, 82, 31)}"`)).join('')}</g></g>`;
         } else {
             defs = `<linearGradient id="${id}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".42" stop-color="${hsl(h, 22, 78)}"/><stop offset=".5" stop-color="${hsl(h, 30, 34)}"/><stop offset=".62" stop-color="${hsl(h, 25, 62)}"/><stop offset="1" stop-color="${hsl(h, 35, 92)}"/></linearGradient>
 <filter id="${id}s" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="${hsl(h, 80, 10)}" flood-opacity=".75"/></filter>`;

@@ -63,6 +63,22 @@ for (const image of ['http://cdn.example/m/1.png', 'https://cdn.example/m/1.png'
 }
 for (const image of ['javascript:alert(1)', 'data:image/png;base64,AA', 'ftp://x/y.png', 'm/1.png']) assert.strictEqual(H.art({ scene: 'photo', words: { text: 'x' }, image }), '', `no print of ${image}`);
 
+// One gold plate: crossed out with its crown sliding off, or standing with the crown on; both asked for is crossed out.
+const RED = /stroke="#e8261a" stroke-width="7"/g, plate = (w) => H.art({ scene: 'ransom', title: 'T', words: { quote: '“why”', ...w } });
+assert.ok(plate({ gold: 'Supreme being' }).includes('>SUPREME BEING</text>') && !RED.test(plate({ gold: 'Supreme being' })) && plate({ gold: 'Supreme being' }).includes('rotate(-17)'), 'gold stands, the crown sits');
+assert.ok(plate({ struck: 'Supreme' }).includes('>SUPREME</text>') && plate({ struck: 'Supreme' }).match(RED).length === 2 && plate({ struck: 'Supreme' }).includes('rotate(34)'), 'struck is crossed out, the crown slides');
+assert.strictEqual(plate({ struck: 'Supreme', gold: 'Being' }), plate({ struck: 'Supreme' }), 'both: crossed out, and drawn no differently');
+assert.ok(!/#ffd23f" stroke="#1a1408"/.test(plate({})), 'neither: no crown');
+// Live, the gold plate is drawn as it stands: every cue set within 1.6 s, crown on, no red pen across it, and a live
+// draw leaves the still plate alone (the Chrome test checks it ends as that still picture).
+{
+    const w = { gold: 'Supreme being', jab: 'he said it' }, still = plate(w), live = H.art({ scene: 'ransom', title: 'T', words: { quote: '“why”', ...w }, live: true });
+    const cues = [...live.matchAll(/--t:([\d.]+)s;--l:([\d.]+)s/g)].map((m) => +m[1] + +m[2]);
+    assert.ok(live.includes('ovth-live') && !/\u0001|\u0002|NaN/.test(live) && cues.length > 10 && Math.max(...cues) <= 1.6, `gold, live: ${cues.length} cues, done at ${Math.max(...cues)} s`);
+    assert.ok(live.includes('>SUPREME BEING</text>') && live.includes('rotate(-17)') && live.match(RED) === null, 'gold, live: it stands, crown on, not crossed out');
+    assert.strictEqual(plate(w), still, 'gold: a live plate leaves the still one alone');
+}
+
 const post = { title: 'Your videos moved', url: '/p/1', image: '/m/1.png', art: { scene: 'box', words: { text: 'Your videos moved', to: 'our own server' } } };
 assert.ok(D.postHead(post).includes('ovth-box') && D.postHead(post).includes('<span class="ovdb-sr">Your videos moved</span>'), 'the page keeps its real heading');
 assert.ok(D.hero(post).includes('ovth-box') && D.card(post).includes('is-hand') && D.card(post).includes('xMidYMin slice') && !D.card(post).includes('<img'), 'a card shows the made title, not the stock cover');
