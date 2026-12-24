@@ -76,7 +76,7 @@
     // coding agent; Auto lets the route choose.
     const MODES = [['auto', 'Auto', 'spark'], ['chat', 'Chat', 'chat'], ['agent', 'Agent', 'robot'], ['code', 'Code', 'code']];
     'use strict';
-    const CSS_REV = { 'ov-session.css': 'c13dde61d005' };
+    const CSS_REV = { 'ov-session.css': '813fffc4896a' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
