@@ -28,7 +28,7 @@
 (function (root) {
     'use strict';
     if (typeof document === 'undefined') return;
-    const CSS_REV = { 'ov-float-ui.css': '8303115ff2ca' };
+    const CSS_REV = { 'ov-float-ui.css': 'a39a8fd37a26' };
     const SELF = (document.currentScript && document.currentScript.src) || '';
     function styles() {
         if (document.getElementById('ov-float-ui-style')) return;

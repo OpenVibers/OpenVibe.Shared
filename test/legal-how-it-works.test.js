@@ -90,7 +90,8 @@ const privacy = legal.page('privacy', { host: 'openvibe.network', name: 'OpenVib
 assert.match(privacy, /Read the code:/);
 assert.match(privacy, /account deletion and retention/);
 
-assert.ok(!/\b(he|she|his|her)\b/i.test(text.slice(text.indexOf('At a glance'), text.indexOf('Questions'))), 'the founder without pronouns');
+// 12-23: the critic's own words ("he wants to use your compute") are quotes; the check is about the page's words.
+assert.ok(!/\b(he|she|his|her)\b/i.test(text.slice(text.indexOf('At a glance'), text.indexOf('Questions')).replace(/“[^”]*”/g, ' ')), 'the founder without pronouns');
 
 // The handler serves it like the other documents.
 let sent = null;
@@ -140,3 +141,46 @@ assert.strictEqual((footer.match(/\$\{HOW\}/g) || []).length, 3, 'in each of the
     assert.match((plain.sections.find(([x]) => x === 'Where OpenVibe runs') || [])[1], /the public machine list<\/a>\./);
 }
 console.log('how OpenVibe works: one plain page, every claim a viewer can hold us to, linked from every footer');
+
+// 12-23 (the owner: "I don't see him in the 'how it works' yet … double down on this"): what one critic said on stream beside
+// what came back, and the blog series, read from the blog. This code names nobody: the names are in the posts.
+{
+    const site = { name: 'OpenVibe', host: 'openvibe.network' };
+    const sec = (d) => (d.sections.find(([x]) => x === 'Our toughest reader') || [])[1] || '';
+    const heads = legal.build('how-it-works', site).sections;
+    assert.strictEqual((heads.find(([x]) => x === 'Our toughest reader') || [])[2], 'on-the-record', 'its own anchor, so the numbered ones stay put');
+    assert.strictEqual(heads.findIndex(([x]) => x === 'Our toughest reader'), heads.findIndex(([x]) => x === 'Seven things to know') + 1, 'near the top');
+    const plain = sec(legal.build('how-it-works', site));
+    for (const [said, back] of [['Reported for running a botnet', 'No supporting evidence found.'], ['he wants to use your compute', 'Your browser, to play a video.'], ['it’s breaking TOS with AI providers', 'Requires additional evidence.'], ['scan if my computer’s being hijacked', 'I found no sign that another entity is currently controlling this PC.']]) {
+        assert.ok(plain.includes(said) && plain.includes(back), said);
+    }
+    assert.strictEqual((plain.match(/https:\/\/openvibe\.chat\/logs\/m\/l\d+/g) || []).length, 3, 'three quotes link to their line in the log');
+    assert.ok(plain.includes('https://openvibe.blog/@openvibe/series/on-the-record'), 'no posts yet: a link to the series');
+    const record = [{ title: 'Part <two>', summary: 'A & B', url: 'https://openvibe.blog/@openvibe/two', picture: 'https://openvibe.media/o/med_01AAAAAAAAAAAAAAAAAAAAAAAA' }, { title: 'Part one', summary: '', url: 'https://openvibe.blog/@openvibe/one', picture: null }];
+    const full = sec(legal.build('how-it-works', { ...site, record }));
+    assert.strictEqual((full.match(/class="ov-how-post"/g) || []).length, 2, 'every part is a card');
+    assert.ok(full.includes('Part &lt;two&gt;') && full.includes('A &amp; B') && !full.includes('<two>'), 'a post\'s words are escaped');
+    assert.strictEqual((full.match(/<img /g) || []).length, 1, 'no broken picture for a post without one');
+}
+(async () => {
+    process.env.OV_RECORD_URL = 'https://blog.test/api/v1';
+    delete require.cache[require.resolve('../legal')];
+    const fresh = require('../legal');
+    const part = (id, position, slug = 'on-the-record', url = `https://openvibe.blog/@openvibe/${id}`) => ({ id, title: id, summary: 's', url, series: slug ? { slug, position } : null });
+    let up = true, calls = 0, clock = 1e6;
+    const fetchImpl = async (u) => {
+        calls++;
+        if (!up) throw new Error('down');
+        const posts = u.includes('/devblogs') ? [{ id: 'b', figure: { url: 'https://openvibe.media/o/med_01BBBBBBBBBBBBBBBBBBBBBBBB' } }, { id: 'a', figure: { url: 'https://elsewhere.example/x.png' } }]
+            : [part('a', 1), part('b', 2), part('other', 3, 'patch-notes'), part('none', 4, null), part('away', 5, 'on-the-record', 'https://elsewhere.example/')];
+        return { ok: true, json: async () => ({ posts }) };
+    };
+    const opts = { fetchImpl, now: () => clock };
+    const got = await fresh.recordPosts(opts);
+    assert.deepStrictEqual(got.map((p) => [p.title, p.picture]), [['b', 'https://openvibe.media/o/med_01BBBBBBBBBBBBBBBBBBBBBBBB'], ['a', null]], 'the series only, newest part first, our own addresses only');
+    const before = calls; await fresh.recordPosts(opts); assert.strictEqual(calls, before, 'kept for ten minutes');
+    clock += 700_000; up = false;
+    assert.deepStrictEqual((await fresh.recordPosts(opts)).map((p) => p.title), ['b', 'a'], 'the blog is down: the last list stays');
+    const after = calls; await fresh.recordPosts(opts); assert.strictEqual(calls, after, 'and it is not asked again at once');
+    delete process.env.OV_RECORD_URL;
+})().catch((e) => { console.error(e); process.exit(1); });
