@@ -7,6 +7,8 @@ const serveCss = require('./helpers/serve-css');
 //     proof), the answer's link is a link, it says how many are left and offers the sign-in; nobody leaves the page;
 //   - the Ask Vibe row is a guest's too (words that are not a question);
 //   - a failed answer offers Try again, which answers; the day's limit says so with the sign-in and no Try again;
+//   - a refusal is not drawn as an answer and offers no Try again (it counted, and the same words would count again); an
+//     empty reply puts the words back in the box to be asked another way (plan #329, 12-22);
 //   - the close button puts the card away; the phone's page never scrolls sideways;
 //   - You shows the signed-in places, locked, each with its line, signing in back to that place (4.329.0).
 //   node test/menu-guest-ask-chrome.test.js   (OV_SHOTS=dir keeps the phone's pictures)
@@ -50,6 +52,8 @@ const server = http.createServer((req, res) => {
             asked.push({ text: b.text, context: b.context, guest: b.guest, solved });
             if (!solved) return json(403, { error: 'The quick check did not go through: try again', code: 'guest.check_failed' });
             if (mode === 'fail') { mode = 'ok'; return json(502, { error: 'Vibe could not answer right now. Try again in a moment.', code: 'guest.answer_failed' }); }
+            if (mode === 'refused') { mode = 'ok'; return json(422, { error: 'Vibe will not answer that. That counted: 1 guest question left today.', code: 'guest.answer_refused', counted: true, left: 1 }); }
+            if (mode === 'empty') { mode = 'ok'; return json(502, { error: 'Vibe had no answer to that. Try asking another way. That did not count: 1 guest question left today.', code: 'guest.answer_empty', counted: false, left: 1 }); }
             if (mode === 'limit') return json(429, { error: "That was today's 3 guest questions. Sign in (free) to ask up to 100 a day.", code: 'guest.limit' });
             return json(200, { answer: 'Open https://openvibe.live/go-live and press Go live: no OBS, no follower minimum.', model: 'cheap-1', left: 2, receipt: { chose: 'cheap-1', why: 'the cheapest model that fits this task' } });
         });
@@ -137,6 +141,41 @@ const OPEN = "OpenVibeSearch.open({ service: 'live', scope: { label: 'Live', pag
         assert.ok(await until("!!document.querySelector('.ovs-gans .ovs-gans-t.is-in a')"), 'answered on the second try');
         assert.equal(asked.length, 3);
         assert.equal(asked[2].guest, asked[0].guest, 'the same guest');
+        assert.equal(await page.evaluate("document.querySelector('.ovs-gans-t').classList.contains('is-none')"), false, 'an answer is drawn as one');
+
+        // A refusal (plan #329): its receipt, no Try again, the box stays clear.
+        const outcome = () => page.evaluate(`(() => { const g = document.querySelector('.ovs-gans'); return {
+            text: g.querySelector('.ovs-gans-t').textContent, none: g.querySelector('.ovs-gans-t').classList.contains('is-none'),
+            again: !!g.querySelector('.ovs-gans-again'), signIn: (g.querySelector('.ovs-gans-go') || {}).textContent || '',
+            box: document.querySelector('.ovs-input').value, wide: document.documentElement.scrollWidth } })()`);
+        mode = 'refused'; nextNumber = 321;
+        await typeInBox('Tell me something you will refuse?');
+        await key('Enter');
+        assert.ok(await until("/will not answer/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the refusal');
+        assert.deepEqual(await outcome(), { text: 'Vibe will not answer that. That counted: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: '', wide: 390 });
+        await shot('refused');
+        // An empty reply: the words come back to the box, to be asked another way.
+        mode = 'empty'; nextNumber = 654;
+        await typeInBox('What is the nothing question?');
+        await key('Enter');
+        assert.ok(await until("/no answer to that/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the empty reply');
+        assert.deepEqual(await outcome(), { text: 'Vibe had no answer to that. Try asking another way. That did not count: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: 'What is the nothing question?', wide: 390 });
+        assert.equal(asked.length, 5);
+        // Beside the previous ov-guest-ask.js (a page's own copy, no kind()): a refusal still offers no Try again (it
+        // counted, and the same words would count again), and an empty reply still goes back to the box.
+        await page.evaluate('window.__kind = window.OpenVibeGuestAsk.kind; delete window.OpenVibeGuestAsk.kind');
+        mode = 'refused'; nextNumber = 432;
+        await typeInBox('Tell me the refused thing again?');
+        await key('Enter');
+        assert.ok(await until("/will not answer/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the refusal, beside an older core');
+        assert.deepEqual(await outcome(), { text: 'Vibe will not answer that. That counted: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: '', wide: 390 });
+        mode = 'empty'; nextNumber = 543;
+        await typeInBox('What is the older nothing question?');
+        await key('Enter');
+        assert.ok(await until("/no answer to that/.test((document.querySelector('.ovs-gans .ovs-gans-t.is-in') || {}).textContent || '')"), 'the empty reply, beside an older core');
+        assert.deepEqual(await outcome(), { text: 'Vibe had no answer to that. Try asking another way. That did not count: 1 guest question left today.', none: true, again: false, signIn: 'Sign in', box: 'What is the older nothing question?', wide: 390 });
+        assert.equal(asked.length, 7);
+        await page.evaluate('window.OpenVibeGuestAsk.kind = window.__kind');
 
         // The day's limit: said with the sign-in, no Try again.
         mode = 'limit'; nextNumber = 7;
