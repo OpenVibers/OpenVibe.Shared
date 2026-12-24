@@ -151,20 +151,57 @@
     const gap = (n) => '(?=([ \\t]*(?:\\r?\\n[ \\t]*)?))\\' + n;
     const TITLE = '(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'|\\((?:[^()\\\\]|\\\\.)*\\))';
     // A mail address is one literal too, its local part included (openvibe+support@example.com): a local part is made
-    // only of characters the lead refuses (word, dot, plus, dash), so each run is tried from one place.
+    // only of characters the lead refuses (word, dot, plus, dash), so each run is tried from one place. A link's '](' is
+    // only found here; linkEnd reads its destination, because a regular expression cannot count nested parentheses.
     const URL_LITERAL = new RegExp('(^|[^\\w+.-])((?:[a-z][a-z0-9+.-]*:\\/\\/[^\\s<>]*|mailto:[^\\s<>]+|www\\.[^\\s<>]+|' +
         '[\\w.+-]+@(?:[a-z0-9-]+\\.)+[a-z]{2,24}|' +
-        '(?:[a-z0-9-]+\\.)+[a-z]{2,24}(?::\\d+)?(?:\\/[^\\s<>]*|[?#][^\\s<>]+)))|' +
-        '\\]\\(' + gap(3) + '(?:<[^<>\\n]*>|(?:[^\\s()\\\\]|\\\\.|\\((?:[^\\s()\\\\]|\\\\.)*\\))*)' +
-        '(?:(?=\\s)' + gap(4) + TITLE + gap(5) + '|' + gap(6) + ')\\)|' +
-        '(?:^|\\n)[ ]{0,3}\\[(?:[^\\]\\\\\\n]|\\\\.)+\\]:' + gap(7) + '(?:<[^<>\\n]*>|\\S+)', 'gi');
+        '(?:[a-z0-9-]+\\.)+[a-z]{2,24}(?::\\d+)?(?:\\/[^\\s<>]*|[?#][^\\s<>]+)))|(\\]\\()|' +
+        '(?:^|\\n)[ ]{0,3}\\[(?:[^\\]\\\\\\n]|\\\\.)+\\]:' + gap(4) + '(?:<[^<>\\n]*>|\\S+)', 'gi');
+    const GAP = /[ \t]*(?:\r?\n[ \t]*)?/y;
+    const TITLE_AT = new RegExp(TITLE, 'y');
+    const ANGLE_AT = /<[^<>\n]*>/y;
+    const skip = (re, s, i) => { re.lastIndex = i; return re.exec(s) ? re.lastIndex : -1; };
+    // CommonMark's limit (cmark's too): a destination nests at most 32 parentheses deep. It also keeps the scan linear:
+    // at any character, the '](' scans still running have different depths, so at most 33 of them read it.
+    const DEST_DEPTH = 32;
+    // The end of an inline link's '(destination "title")' whose '(' ends just before i, or -1 when it is not a link.
+    function linkEnd(s, i) {
+        const d = skip(GAP, s, i);
+        let e = skip(ANGLE_AT, s, d);
+        if (e >= 0) e = linkTail(s, e);
+        if (e >= 0) return e;
+        // A bare destination: no spaces, a backslash escapes the next character, parentheses balanced.
+        let depth = 0, j = d;
+        for (; j < s.length; j++) {
+            const c = s[j];
+            if (c === '\\' && j + 1 < s.length && !/[\n\r\u2028\u2029]/.test(s[j + 1])) { j++; continue; }
+            if (c === '\\' || /\s/.test(c)) break;
+            if (c === '(' && ++depth > DEST_DEPTH) return -1;
+            if (c === ')' && depth-- === 0) break;
+        }
+        return depth > 0 ? -1 : linkTail(s, j);
+    }
+    function linkTail(s, j) {
+        let k = skip(GAP, s, j);
+        if (k > j) {
+            const t = skip(TITLE_AT, s, k);
+            if (t >= 0) k = skip(GAP, s, t);
+        }
+        return s[k] === ')' ? k + 1 : -1;
+    }
     function caseText(part) {
         let out = '', at = 0, m;
         URL_LITERAL.lastIndex = 0;
         while ((m = URL_LITERAL.exec(part))) {
+            let end = URL_LITERAL.lastIndex;
+            if (m[3]) {
+                end = linkEnd(part, end);
+                if (end < 0) { URL_LITERAL.lastIndex = m.index + 1; continue; }
+                URL_LITERAL.lastIndex = end;
+            }
             const start = m.index + (m[2] ? m[1].length : 0);
-            out += brandCase(part.slice(at, start)) + part.slice(start, URL_LITERAL.lastIndex);
-            at = URL_LITERAL.lastIndex;
+            out += brandCase(part.slice(at, start)) + part.slice(start, end);
+            at = end;
         }
         return out + brandCase(part.slice(at));
     }
@@ -172,16 +209,37 @@
     // the same character at least as long, so shorter markers inside it stay code; an inline span opened by n backticks
     // closes at the next run of exactly n, across lines. An unclosed fence, or an unclosed run of three or more, keeps the
     // rest literal; an unclosed run of one or two is just backticks in the prose.
-    const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})/;
+    // A fence can open inside a block quote ('> ~~~') or a list item ('- ~~~', '1. ~~~'), quotes first: each of its lines
+    // then starts with the same '>' markers, its closing line may sit as far in as the item's content plus three, and the
+    // first line without the markers ends the quote and with it the code (an unclosed fence in a quote ends there).
+    // The markers are read one at a time with sticky expressions, never as one repeated group: spaces between two markers
+    // could be split between them in every possible way, which took seconds on '>  ' twenty-five times.
+    const QUOTE_MARK = / {0,3}>[ ]?/y;
+    const LIST_MARK = / {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4}/y;
+    const FENCE_MARK = / {0,3}(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})/y;
+    const skipAll = (re, s, i) => { let n = 0; for (let e; (e = skip(re, s, i)) >= 0; n++) i = e; return [i, n]; };
+    function fenceEnd(s, at, quotes, indent, mark) {
+        const close = new RegExp(' {0,' + (indent + 3) + '}' + (mark[0] === '`' ? '`' : '~') + '{' + mark.length + ',}[ \\t]*(?=\\r?\\n|$)', 'y');
+        while (at < s.length) {   // s[at] is the line break before the next line
+            let p = at + 1;
+            for (let q = 0; q < quotes; q++) if ((p = skip(QUOTE_MARK, s, p)) < 0) return at + 1;
+            at = s.indexOf('\n', p);
+            if (at < 0) at = s.length;
+            if (skip(close, s, p) >= 0) return at;
+        }
+        return s.length;
+    }
     function codeEnd(s, i) {
         const lineStart = i === 0 || s[i - 1] === '\n';
         if (lineStart) {
-            const f = FENCE_OPEN.exec(s.slice(i, s.indexOf('\n', i) < 0 ? s.length : s.indexOf('\n', i)));
+            const [inQuote, quotes] = skipAll(QUOTE_MARK, s, i);
+            const [inList] = skipAll(LIST_MARK, s, inQuote);
+            FENCE_MARK.lastIndex = inList;
+            const f = FENCE_MARK.exec(s);
             if (f) {
-                const close = new RegExp('\\n {0,3}' + (f[1][0] === '`' ? '`' : '~') + '{' + f[1].length + ',}[ \\t]*(?=\\r?\\n|$)', 'g');
-                close.lastIndex = i;
-                const c = close.exec(s);
-                return c ? close.lastIndex : s.length;
+                let eol = s.indexOf('\n', inList);
+                if (eol < 0) eol = s.length;
+                return fenceEnd(s, eol, quotes, inList - inQuote, f[1]);
             }
         }
         if (s[i] !== '`') return -1;
@@ -199,7 +257,7 @@
         for (let i = 0; i < s.length;) {
             if (s[i] === '\\' && s[i + 1] === '`') { i += 2; continue; }
             const atLine = i === 0 || s[i - 1] === '\n';
-            if (s[i] !== '`' && !(atLine && (s[i] === ' ' || s[i] === '~'))) { i++; continue; }
+            if (s[i] !== '`' && !atLine) { i++; continue; }
             const end = codeEnd(s, i);
             if (end < 0) { i++; continue; }
             const code = s.slice(i, end);
