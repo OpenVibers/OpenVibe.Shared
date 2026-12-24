@@ -305,8 +305,14 @@
             // Billing names each provider and the hosts its hosted checkout may use; an older answer (plain names)
             // still lists the provider but allows no checkout host, so the sheet fails closed rather than guess.
             const providers = (offers.providers || []).map((p) => (typeof p === 'string' ? { name: p, hosts: [] } : p)).filter((p) => p && p.name);
+            // Nothing to pay with: words and Got it, as a closed answer has. When a fresh read takes the providers away while the
+            // person types in the form (the review of #1012), focus goes to Got it in it, never out of the sheet with the form.
             if (!providers.length || (kind === 'topup' && !topup.enabled)) {
-                form.append(el('p', '', 'Checkout is not available right now. Please try again later.')); body.prepend(form); return;
+                form.classList.add('is-closed');
+                const done = button('Got it', () => dismiss(form, kind), 'ov-wallet-button');
+                form.append(el('p', '', 'Checkout is not available right now. Please try again later.'), done); body.prepend(form);
+                if (focus) { form.scrollIntoView({ block: 'start' }); done.focus({ preventScroll: true }); }
+                return;
             }
             const providerLabel = el('label', '', 'Pay with'), provider = el('select');
             for (const p of providers) { const option = el('option', '', p.name === 'stripe' ? 'Card' : p.name); option.value = p.name; provider.append(option); }

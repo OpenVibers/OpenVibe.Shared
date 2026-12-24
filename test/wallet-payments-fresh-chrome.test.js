@@ -9,6 +9,7 @@
 // (4) dismiss-after-freeze: Got it in a notice that a freeze drew after the tap sends focus to the Wallet heading, since
 // Add Vibes is disabled. (5) chosen-provider: a Card purchase does not follow another listed provider's checkout host.
 // (6) closed-after-read: a purchase Billing refuses because payments closed after the read shows Billing's notice instead.
+// (7) providers-vanish: providers gone from a fresh read while the person types in the form leave focus on its Got it.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -225,7 +226,31 @@ const CONTROL = {
             assert.ok(await p.evaluate(`document.documentElement.scrollWidth - innerWidth`) <= 0, `${name}: nothing sideways`);
             await f.close();
         }
-        console.log('wallet-payments-fresh-chrome: a kept checkout follows the fresh answer (closed, unknown, failure, open) with the balance kept; the words at once, no focus taken; focus kept through a redraw (focus-on-fresh-redraw); dismissal after a freeze keeps focus in the sheet; a purchase follows only the chosen provider\'s host; a purchase refused as closed shows Billing\'s notice');
+        // (7) providers-vanish (the review of #1012 (4)): the person types in the open Vibes form while a store purchase's
+        // wallet read is out; that answer lists no provider. The form is drawn again as "not available" with Got it, and
+        // focus goes to Got it in it, never out of the sheet. Before: the redrawn form had no control and focus fell out.
+        for (const width of [390, 1280]) {
+            const name = `providers-vanish ${width}`;
+            const f = fixture({ v2: true });
+            const p = await page(await f.start(), width);
+            await openFresh(p);
+            f.hold(WALLET);
+            await p.evaluate(`document.querySelector('.ov-wallet-item .ov-wallet-price:not(:disabled)').click()`);
+            await eventually(async () => assert.ok(f.calls.some((c) => /^\/api\/v1\/store\/[^/]+\/buy$/.test(c.path)), `${name}: the item bought`), { timeout: 15000 });
+            await p.evaluate(`(${addVibes}).click()`);
+            await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout input[type=number]')`), `${name}: the purchase form`), { timeout: 15000 });
+            await p.evaluate(`(() => { const i = document.querySelector('.ov-wallet-checkout input[type=number]'); i.focus(); i.select(); return true; })()`);
+            await p.send('Input.insertText', { text: '25' });
+            assert.strictEqual(await p.evaluate(`document.activeElement === document.querySelector('.ov-wallet-checkout input[type=number]')`), true, `${name}: typing in the form`);
+            f.setProviders([]); f.release(WALLET);
+            await eventually(async () => assert.strictEqual(await p.evaluate(`(document.querySelector('.ov-wallet-checkout p') || {}).textContent`), 'Checkout is not available right now. Please try again later.', `${name}: the form gives way`), { timeout: 15000 });
+            assert.strictEqual(await p.evaluate(CONTROLS), 0, `${name}: nothing left to buy with`);
+            assert.deepStrictEqual(await p.evaluate(`[document.querySelector('.ov-wallet-checkout').contains(document.activeElement), document.activeElement.textContent]`), [true, 'Got it'], `${name}: focus on Got it in the form`);
+            await p.evaluate(`document.activeElement.click()`);
+            assert.deepStrictEqual(await p.evaluate(`[document.querySelectorAll('.ov-wallet-checkout').length, document.activeElement === (${addVibes})]`), [0, true], `${name}: Got it returns to Add Vibes`);
+            await f.close();
+        }
+        console.log('wallet-payments-fresh-chrome: a kept checkout follows the fresh answer (closed, unknown, failure, open) with the balance kept; the words at once, no focus taken; focus kept through a redraw (focus-on-fresh-redraw); dismissal after a freeze keeps focus in the sheet; a purchase follows only the chosen provider\'s host; a purchase refused as closed shows Billing\'s notice; providers gone while typing leave focus on Got it');
     } finally {
         await browser.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
