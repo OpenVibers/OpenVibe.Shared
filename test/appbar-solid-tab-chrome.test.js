@@ -4,7 +4,10 @@
 // three filled, because the scales had no solid twin. In a real headless Chrome at a phone's width:
 //   - a first visit to each place fills that tab's icon (lines off, the solid drawing shown) and leaves the others line;
 //   - a person whose device kept the bar's glyphs from before (a cache with no ov-glyphs.js hash, or another one) gets
-//     the filled Rules tab too: the cached drawing without its solid is dropped and taken again from ov-glyphs.js.
+//     the filled Rules tab too: the cached drawing without its solid is dropped and taken again from ov-glyphs.js;
+//   - a tab whose icon ov-glyphs.js draws (<i data-ov-icon> in .ovnav-ab-ic, before the bar has the glyph cached) is filled
+//     too when it is the open one: ov-glyphs.css fills only an icon whose own parent is .is-here, and that wore the line
+//     drawing until the bar happened to draw itself again, so the open tab was filled on some loads and not others.
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -29,6 +32,13 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <script src="/shared/navbar.js"></script>
 <script>OpenVibeNavbar.init({ service: 'design', auth: 'external', apiBase: 'https://openvibe.network', user: null, links: ${JSON.stringify(BAR)}, appBar: ${JSON.stringify(BAR)}, countViews: false, notifications: false, presence: false, dock: false, wallet: false, messages: false, releaseWatch: false, search: false });</script>
 </body></html>`;
+// The bar's tabs exactly as navbar.js writes them while the bar has no drawing of its own for a glyph: ov-glyphs.js draws
+// them, and nothing draws the bar again afterwards.
+const DRAWN = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drawn</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/shared/ov-glyphs.css"><link rel="stylesheet" href="/shared/appbar.css"></head><body style="margin:0">
+<nav class="ovnav-appbar" aria-label="App">${BAR.map((t) => `<a href="${t.href}" class="ovnav-ab${t.label === 'Rules' ? ' is-here' : ''}"><span class="ovnav-ab-ic"><i class="ovnav-ic" data-ov-icon="${t.icon}" aria-hidden="true"></i></span><span class="ovnav-ab-l">${t.label}</span></a>`).join('')}</nav>
+<script src="/shared/ov-glyphs.js"></script>
+</body></html>`;
 const server = http.createServer((req, res) => {
     const u = req.url.split('?')[0];
     if (u.startsWith('/shared/')) {
@@ -40,7 +50,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(404); return res.end();
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    return res.end(u === '/blank' ? '<!doctype html><title>blank</title><link rel="icon" href="data:,">' : PAGE);
+    return res.end(u === '/blank' ? '<!doctype html><title>blank</title><link rel="icon" href="data:,">' : u === '/drawn' ? DRAWN : PAGE);
 });
 
 // Each tab: its label, whether it is the open one, and how its icon paints (the lines' width, the solid group shown).
@@ -48,7 +58,7 @@ const TABS = `[...document.querySelectorAll('a.ovnav-ab')].map((a) => {
     const svg = a.querySelector('.ovnav-ab-ic svg'), s = svg && svg.querySelector('.ovg-s');
     return { label: a.textContent.trim(), here: a.classList.contains('is-here'), drawn: !!(svg && svg.childElementCount),
         lines: svg ? getComputedStyle(svg).strokeWidth : null,
-        solid: !!(s && getComputedStyle(s).display !== 'none' && getComputedStyle(s).visibility !== 'hidden' && s.getBBox().width >= 12) };
+        solid: !!(s && getComputedStyle(s).display !== 'none' && getComputedStyle(s).visibility !== 'hidden' && getComputedStyle(s).clipPath === 'none' && s.getBBox().width >= 12) };
 })`;
 
 (async () => {
@@ -102,7 +112,21 @@ const TABS = `[...document.querySelectorAll('a.ovnav-ab')].map((a) => {
             assert.strictEqual(kept.glyphs && kept.glyphs.scale && kept.glyphs.scale[1], glyphs.solid('scale'), 'with the scales\' solid twin');
             await p.close();
         }
-        console.log('appbar-solid-tab-chrome: the open tab wears its solid twin on See, Make, Rules and Use; an old cache of the bar\'s glyphs is taken again');
+        // The tabs ov-glyphs.js draws: the open one is filled (lines off, the solid shown, not clipped away), the rest stay line.
+        {
+            const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 800 });
+            await p.goto(`${base}/drawn`, { maxMs: 8000 });
+            let tabs = [];
+            for (let n = 0; n < 100 && !(tabs.length === 4 && tabs.every((t) => t.drawn)); n++) { if (n) await new Promise((ok) => setTimeout(ok, 60)); tabs = await p.evaluate(TABS); }
+            assert.strictEqual(tabs.length, 4, `four drawn tabs (${JSON.stringify(tabs)})`);
+            for (const t of tabs) {
+                assert.ok(t.drawn, `${t.label} is drawn by ov-glyphs.js`);
+                if (t.here) assert.ok(t.solid && t.lines === '0px', `the open tab drawn by ov-glyphs.js wears its solid drawing (${JSON.stringify(t)})`);
+                else assert.ok(!t.solid && t.lines !== '0px', `${t.label}, drawn by ov-glyphs.js, stays a line drawing (${JSON.stringify(t)})`);
+            }
+            await p.close();
+        }
+        console.log('appbar-solid-tab-chrome: the open tab wears its solid twin on See, Make, Rules and Use, drawn by the bar or by ov-glyphs.js; an old cache of the bar\'s glyphs is taken again');
     } finally {
         await browser.close();
         server.close();
