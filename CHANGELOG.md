@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.508.0 — 2026-12-24
+
+- llms-full and agent search: honour a page's train: false (#1143)
+- Agent layer: the no-training signals for a page's authors, from the SDK reader (#1144)
+- Shared: the hover/focus term card for the shared linker's links (#921)
+- Keep Auto on model-picker save instead of pinning its catalog estimate (#805)
+
 ## 4.507.0 — 2026-12-24
 
 - Terms: what's generally fine, and the AI training switch (#1147)
