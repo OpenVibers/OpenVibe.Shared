@@ -66,7 +66,7 @@
     function styleOnce(doc) { cssLink('ov-arrange-styles', 'ov-arrange.css', ARRANGE_CORE_REV['ov-arrange.css'], doc); }
 
     // ── The SDK's rules, as a browser sibling (scripts/build-arrange-core.js) ─────────────────────────
-    const ARRANGE_CORE_REV = { 'ov-arrange-core.js': 'aeb81434b25b', 'ov-arrange.css': 'e63a4e59e3af' };
+    const ARRANGE_CORE_REV = { 'ov-arrange-core.js': '6436a2d68669', 'ov-arrange.css': 'e63a4e59e3af' };
     let coreLoading = null;
     function loadCore(opts) {
         if (opts && opts.core) return Promise.resolve(opts.core);

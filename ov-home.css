@@ -709,7 +709,7 @@ html[data-ov-motion=off] .ovfd-glimpse-more svg { transition: none; }
 .ovfd-group:not(:has(img)) .ovfd-group-i::before{content:'';flex:none;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.55}
 .ovfd-group-i span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ovfd-group-more{font-size:12px;color:var(--text-muted,#93a0b4)}
-.ovfd-card{display:grid;gap:8px;padding:10px;border-radius:16px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent);box-shadow:inset 0 0 0 1px var(--border,rgba(255,255,255,.08));color:inherit;text-decoration:none;min-width:0}
+.ovfd-card{--ovfd-px:10px;display:grid;gap:8px;padding:10px var(--ovfd-px);border-radius:16px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent);box-shadow:inset 0 0 0 1px var(--border,rgba(255,255,255,.08));color:inherit;text-decoration:none;min-width:0}
 @media (hover:hover){.ovfd-card:hover{background:color-mix(in srgb,var(--text-primary,#e8ecf3) 7%,transparent)}}
 .ovfd-head{display:flex;align-items:center;gap:8px;min-width:0}
 .ovfd-face{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--accent,#3b82f6);color:#fff;font-weight:800;font-size:15px}
@@ -846,7 +846,7 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 .ovfd-nameline .ovfd-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px;font-weight:800}
 .ovfd-lvl{flex:none;display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:800;letter-spacing:.02em;color:#fde68a;background:linear-gradient(135deg,color-mix(in srgb,#f59e0b 32%,transparent),color-mix(in srgb,#f59e0b 14%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,#f59e0b 40%,transparent)}
 .ovfd-post{display:grid;border-radius:18px;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent);box-shadow:inset 0 0 0 1px var(--border,rgba(255,255,255,.08));min-width:0;overflow:hidden}
-.ovfd-post>.ovfd-card{border-radius:18px 18px 0 0;background:none;box-shadow:none;padding:12px 12px 8px}
+.ovfd-post>.ovfd-card{--ovfd-px:12px;border-radius:18px 18px 0 0;background:none;box-shadow:none;padding:12px var(--ovfd-px) 8px}
 .ovfd-post .ovfd-face{width:42px;height:42px}
 .ovfd-post .ovfd-media{border-radius:14px}
 .ovfd-post>.ovfd-act,.ovfd-post>.ovfd-update{border-radius:18px 18px 0 0}
@@ -860,7 +860,7 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 .ovfd-post>.ovfd-acts .ovfd-act-n:empty{display:none}
 .ovfd-post>.ovfd-acts .ovfd-act-b.is-done{color:var(--accent,#2dd4bf)}
 /* 12-12: the head runs the card's full width (the icons left the corner for the row under it). */
-.ovfd-post>.ovfd-card{border-radius:18px 18px 0 0;padding:12px 12px 8px}
+.ovfd-post>.ovfd-card{--ovfd-px:12px;border-radius:18px 18px 0 0;padding:12px var(--ovfd-px) 8px}
 
 .ovfd-post>.ovfd-act,.ovfd-post>.ovfd-update{border-radius:18px}
 /* The site's domain where the card has room, its short name where it does not (12-11). */
@@ -905,6 +905,14 @@ html[data-ov-motion=off] .ovfd-reel-i{animation:none}
 .ovfd-group.is-deals .ovfd-group-ph.is-deal{width:56px;height:56px;border-radius:12px}
 .ovfd-group.is-deals .ovfd-group-t{flex:1 1 auto}.ovfd-row-views{display:inline-flex;align-items:center;gap:3px;margin-left:auto;color:var(--text-muted,#93a0b4)}.ovfd-row-views .ovfd-gl{width:13px;height:13px}
 .ovfd-group.is-deals .ovfd-price{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
+/* Coupon restrictions distinguish similar offers and must stay readable at every card width. */
+.ovfd-card.is-coupon .ovfd-title,.ovfd-card.is-coupon .ovfd-text,.ovfd-group.is-coupons .ovfd-group-n,.ovfd-group.is-coupons .ovfd-group-terms{display:block;white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.ovfd-card.is-coupon .ovfd-who>b{white-space:normal;overflow-wrap:anywhere}
+.ovfd-group.is-coupons a.ovfd-group-i,.ovfd-group.is-coupons a.ovfd-group-more{min-height:44px;text-decoration:none}
+.ovfd-group.is-coupons .ovfd-group-terms{color:var(--text-secondary,#a8b3c4);line-height:1.4}
+a.ovfd-card.is-coupon:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:-2px}
+.ovfd-group.is-coupons a:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
+@container (min-width:520px){.ovfd-group.is-coupons .ovfd-group-sum{grid-column:1/-1}}
 .ovfd-group.is-deals .ovfd-group-more{justify-self:stretch;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin-top:2px;border-radius:12px;background:color-mix(in srgb,var(--accent,#3b82f6) 12%,transparent);transition:background-color .18s}
 .ovfd-group.is-deals .ovfd-group-more .ovfd-gl{width:16px;height:16px;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
 .ovfd-card:hover .ovfd-group.is-deals .ovfd-group-more{background:color-mix(in srgb,var(--accent,#3b82f6) 18%,transparent)}
@@ -947,7 +955,8 @@ html[data-ov-motion=off] :is(.ovfd-chip),html[data-ov-motion=off] :is(.ovfd-act-
 .ovfd .ovfd-face,.ovfd .ovfd-post .ovfd-face{width:46px;height:46px;font-size:17px}
 .ovfd .ovfd-face.is-site>.ov-appicon{--ova-size:46px}
 .ovfd .ovfd-act .ovfd-face,.ovfd .ovfd-tile,.ovfd .ovfd-tile-wrap,.ovfd .ovfd-tile-wrap .ovfd-face{width:46px;height:46px}
-.ovfd .ovfd-head{gap:11px}
+/* Ask 44 (design rule heading-icon-gap, the owner 12-19): 12 px between a card's face or icon and its words, as a line row keeps. */
+.ovfd .ovfd-head{gap:12px}
 .ovfd .ovfd-who>b,.ovfd .ovfd-nameline .ovfd-name{font-size:15px}
 .ovfd .ov-site-chip.is-badge{font-size:12.5px;line-height:1.3;padding:0 7px 0 2px;margin-right:2px;vertical-align:-.28em}
 .ovfd .ov-site-chip.is-badge.is-bare{padding-left:7px}
@@ -977,11 +986,16 @@ html[data-ov-motion=off] .ovfd-post,html[data-ov-motion=off] .ovfd-post:hover{tr
 .ovfd .ovfd-list.is-masonry>*{margin:0;break-inside:auto}
 .ovfd .ovfd-list.is-masonry>.ovfd-day,.ovfd .ovfd-list.is-masonry>.ovfd-section{grid-column:1/-1}
 .ovfd-media .ovfd-ended{left:auto;right:8px}
+/* Your own groups (plan 214): the app a held one would group with is ringed and grows; the held icon says what a drop does. */
+.ovh.is-edit .ovh-grid:not(.ovh-recent) .ovh-app.is-merge .ovh-ic { animation: none !important; transform: scale(1.12); box-shadow: 0 0 0 3px var(--accent, #3b82f6), 0 0 0 7px color-mix(in srgb, var(--accent, #3b82f6) 28%, transparent); transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), box-shadow .18s; }
+html[data-ov-motion=off] .ovh.is-edit .ovh-grid:not(.ovh-recent) .ovh-app.is-merge .ovh-ic { transition: none; }
+.ovh-ghost[data-merge]::after { content: attr(data-merge); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); max-width: 60vw; padding: 4px 10px; border-radius: 999px; background: var(--accent-strong, var(--accent, #2563eb)); color: var(--on-accent-strong, #fff); font: 700 12.5px/1.3 Inter, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ovh-gname { box-sizing: border-box; display: block; margin-bottom: 10px; font-size: 16px; }
 /* 12-20 (plan-ai-activity-1217 build order 4): one "AI at work" highlight above the For you cards. It stays out of
    glimpses, searches and filtered feeds, so one screen of feed shows at most one; the card links to Network's live page. */
 .ovfd-aiwork{display:block;margin:0 0 10px}
 .ovfd-aiwork[hidden]{display:none}
-.ovfd-aiwork>.ovfd-card{display:grid;gap:7px;padding:12px 14px;border-radius:18px;border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 32%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent),color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent));color:var(--text-primary,#e6edf7);text-decoration:none;transition:border-color .18s,transform .18s,background .18s}
+.ovfd-aiwork>.ovfd-card{--ovfd-px:14px;display:grid;gap:7px;padding:12px var(--ovfd-px);border-radius:18px;border:1px solid color-mix(in srgb,var(--accent,#3b82f6) 32%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#3b82f6) 14%,transparent),color-mix(in srgb,var(--text-primary,#e8ecf3) 4%,transparent));color:var(--text-primary,#e6edf7);text-decoration:none;transition:border-color .18s,transform .18s,background .18s}
 .ovfd-aiwork>.ovfd-card:hover,.ovfd-aiwork>.ovfd-card:focus-visible{border-color:color-mix(in srgb,var(--accent,#3b82f6) 58%,transparent);transform:translateY(calc(-1px * var(--ov-move,1)))}
 .ovfd-aiwork>.ovfd-card:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
 .ovfd-aiwork .ovfd-aiwork-face{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:color-mix(in srgb,var(--accent,#3b82f6) 24%,transparent);color:var(--accent-light,var(--accent,#60a5fa))}
@@ -993,3 +1007,29 @@ html[data-ov-motion=off] .ovfd-post,html[data-ov-motion=off] .ovfd-post:hover{tr
 .ovfd-aiwork-more{justify-self:start;font-size:13px;font-weight:750;color:var(--text-primary,#e6edf7);text-decoration:underline;text-underline-offset:2px}
 html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card{transition:none}
 html[data-ov-motion=off] .ovfd-aiwork>.ovfd-card:hover{transform:none}
+/* Ask 52 (the owner, 12-19): a card's picture fills the card's whole width, edge to edge, with no bars of card at its
+   sides; portrait pictures too. It reaches out over the card's side padding (--ovfd-px, kept beside each padding),
+   and its place is kept by the aspect-ratio ov-home.js sets before it loads, so nothing jumps.
+   test/feed-pictures-full-width-chrome.test.js measures it. */
+.ovfd-card>.ovfd-media{margin-inline:calc(-1 * var(--ovfd-px,10px));border-radius:0}
+/* Ask 46 (the owner, 12-19): a blog post is set apart: a wider card of its own (masonry gives it two columns), its cover, its
+   title and two lines; its cover beside its words where the card is wide. The posts after it come in under it as rows.
+   Beside its words the cover keeps Ask 52's edge on the card's side only: out to the card's left edge, its gap to the words kept. */
+.ovfd-post.ovfd-blog{background:color-mix(in srgb,var(--accent,#3b82f6) 6%,color-mix(in srgb,var(--text-primary,#e8ecf3) 3%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent,#3b82f6) 32%,transparent)}
+.ovfd-blog .ovfd-blog-a .ovfd-title{font-size:17px;line-height:1.3}
+.ovfd-blog .ovfd-blog-a .ovfd-text.is-lede{-webkit-line-clamp:2;line-clamp:2}
+@container (min-width:560px){.ovfd-blog-a{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:repeat(3,auto) 1fr;column-gap:16px;align-content:start}.ovfd-blog-a>.ovfd-media{grid-column:1;grid-row:1/span 4;align-self:start;margin-inline:calc(-1 * var(--ovfd-px,10px)) 0}.ovfd-blog-a>:not(.ovfd-media){grid-column:2}}
+.ovfd-blog-more{list-style:none;margin:0;padding:0 6px 6px;display:grid;gap:2px}
+.ovfd-blog-more>li{min-width:0;animation:ovfd-blog-in .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(80ms + var(--i,0) * 90ms)}
+.ovfd-blog-more.is-wait>li{animation-play-state:paused}
+.ovfd-blog-row{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 8px;border-radius:12px;color:inherit;text-decoration:none;min-width:0}
+.ovfd-blog-row:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:-2px}
+@media (hover:hover){.ovfd-blog-row:hover{background:color-mix(in srgb,var(--accent,#3b82f6) 10%,transparent)}}
+.ovfd-blog-ph{flex:none;display:grid;place-items:center;width:64px;height:36px;border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--text-primary,#e8ecf3) 6%,transparent)}
+.ovfd-blog-ph img{width:100%;height:100%;object-fit:cover}
+.ovfd-blog-w{min-width:0;display:grid;gap:1px}.ovfd-blog-w b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ovfd-blog-w small{font-size:12px;color:var(--text-muted,#93a0b4)}
+@keyframes ovfd-blog-in{from{opacity:0;transform:translateY(calc(10px * var(--ov-move,1)))}to{opacity:1;transform:none}}
+@keyframes ovfd-blog-fade{from{opacity:0}to{opacity:1}}
+html[data-ov-motion=reduced] .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}
+@media (prefers-reduced-motion:reduce){html:not([data-ov-motion]) .ovfd-blog-more>li{animation-name:ovfd-blog-fade;animation-duration:.3s}}
+html[data-ov-motion=off] .ovfd-blog-more>li{animation:none}

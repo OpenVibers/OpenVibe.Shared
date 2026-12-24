@@ -38,7 +38,7 @@
     'use strict';
     if (typeof window === 'undefined' || window.OpenVibePlayer) return;
     const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
-    const CREDENTIALS_REV = { 'credentials.js': '89997b85f528' };
+    const CREDENTIALS_REV = { 'credentials.js': 'a3c8cf4fc2d4' };
 
     const SVG = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="${d}"/></svg>`;
     // Material Icons Round (Apache-2.0): one filled, rounded set, so every control reads at the same weight.
@@ -149,6 +149,46 @@
     }
     function storeCaptionLang(v) {
         try { localStorage.setItem(CAPTION_LANG_KEY, typeof v === 'string' ? v : JSON.stringify(v)); } catch { /* private window */ }
+        storeCaptionPrefs(v);
+    }
+    // The one set of player choices (OVPlayerPrefs, player-prefs.js) when the page has loaded it: captions on/off and
+    // the language are stored there too, so a signed-in viewer's choice follows them to the other sites, as the Live
+    // overlay's already does (AI-MEDIA-01). This file never loads it: without it, the per-site key above is the only store.
+    const playerPrefs = () => { const p = window.OVPlayerPrefs; return p && typeof p.get === 'function' && typeof p.set === 'function' ? p : null; };
+    function storeCaptionPrefs(v) {
+        const P = playerPrefs();
+        if (!P) return;
+        try {
+            if (v === 'off') { P.set('captions', false); return; }
+            const lang = v && typeof v === 'object' && typeof v.lang === 'string' ? v.lang.toLowerCase() : '';
+            // A track with no usable language code (a label only) clears the synced language: the label stays in the
+            // per-site key, which the read below falls back to.
+            if (!lang || P.set('captionLang', lang) !== lang) P.set('captionLang', 'auto');
+            P.set('captions', true);
+        } catch { /* the per-site key still holds the choice */ }
+    }
+    /** The saved caption choice: a captions/captionLang the viewer set through OVPlayerPrefs (on any site) beats this
+     *  site's older per-site copy; with neither set there, or no OVPlayerPrefs, the per-site key decides as before. */
+    function captionChoiceStored() {
+        const legacy = captionLangStored();
+        const P = playerPrefs();
+        if (!P) return legacy;
+        try {
+            const set = P._state ? P._state().v : null;
+            if (!set || !('captions' in set || 'captionLang' in set)) return legacy;
+            const caps = P.get('captions');
+            if (caps === false) return { off: true };
+            // An On the viewer set there (not the default) is kept even when no track has its language, or it names
+            // none ('auto'): an older per-site Off must not leave this player dark (`on` → the nearest track).
+            const on = 'captions' in set && caps === true;
+            const lang = P.get('captionLang');
+            if (typeof lang === 'string' && lang && lang !== 'auto') {
+                const label = legacy && !legacy.off && typeof legacy.lang === 'string' && legacy.lang.toLowerCase() === lang ? legacy.label : '';
+                return { lang, label: label || '', on };
+            }
+            if (legacy && !legacy.off) return on ? { ...legacy, on } : legacy;
+            return on ? { on } : null;
+        } catch { return legacy; }
     }
     function captionLangName(lang) {
         if (typeof lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(lang)) return lang || '';
@@ -789,7 +829,7 @@
             // restoring the saved language here would turn captions back on after
             // the overlay hid them — duplicate captions, or text left visible after Off.
             if (ccBtn.hasAttribute('data-ov-caption-options')) return;
-            const pref = captionLangStored();
+            const pref = captionChoiceStored();
             if (!pref) return;
             const tracks = captionTracks(video);
             if (!tracks.length) return;
@@ -800,7 +840,9 @@
                 || tracks.find((t) => langEq(t))
                 || tracks.find((t) => labelEq(t))
                 || tracks.find((t) => pref.lang && t.label && t.label.toLowerCase() === String(pref.lang).toLowerCase())
-                || null;
+                || (pref.on && !tracks.some((t) => t.mode === 'showing')
+                    ? tracks.find((t) => pref.lang && t.language && t.language.toLowerCase().split('-')[0] === String(pref.lang).toLowerCase().split('-')[0]) || tracks[0]
+                    : null);
             if (!match) return;
             for (const t of tracks) t.mode = t === match ? 'showing' : 'hidden';
         }
@@ -1291,6 +1333,15 @@
             video.textTracks.addEventListener('addtrack', onTracks);
             video.textTracks.addEventListener('change', onTracks);
         }
+        // A caption choice that lands later (the account's, pulled after the first frame; another player or tab) applies
+        // here until the viewer chooses in this player; a player that has left the page stops listening.
+        const onCaptionPrefs = (e) => {
+            if (!video.isConnected) { window.removeEventListener('ov-player-prefs', onCaptionPrefs); return; }
+            const k = e && e.detail && e.detail.key;
+            if (k !== 'captions' && k !== 'captionLang') return;
+            applyCaptionPreference(); paintCaptions();
+        };
+        window.addEventListener('ov-player-prefs', onCaptionPrefs);
         document.addEventListener('fullscreenchange', paintFull);
         document.addEventListener('webkitfullscreenchange', paintFull);
 
