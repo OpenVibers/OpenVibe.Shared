@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.511.0 — 2026-12-24
+
+- Home: make and name your own app groups by drag or keys (#1005)
+- ov-find: the one find box and result card for every site (plan-find-1221 step 7) (#1088)
+- Privacy (streaming): carry over the three facts only Live's own page said (#1151)
+- Capture: Firefox screen recordings reach review (no sound codec for a soundless video) (#999)
+
 ## 4.510.0 — 2026-12-24
 
 - ov-terms: click beacon for aggregate term counts (link graph piece 7) (#916)
