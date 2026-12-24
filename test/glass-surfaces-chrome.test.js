@@ -35,7 +35,7 @@ const server = http.createServer((req, res) => {
     const t = u.searchParams.get('mode') === 'light' ? light : theme;
     const tokens = Object.entries(t.variables).map(([key, value]) => key + ':' + value).join(';');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end('<!doctype html><html data-ov-motion="off" data-theme-mode="' + t.mode + '"><head><meta name="viewport" content="width=device-width,initial-scale=1">'
+    res.end('<!doctype html><html data-theme-mode="' + t.mode + '"><head><meta name="viewport" content="width=device-width,initial-scale=1">'
         + '<style>html{' + tokens + ';color-scheme:' + t.mode + '}body{margin:0;padding:16px;background:var(--bg-primary);color:var(--text-primary);font:16px system-ui}</style>'
         + css.map((name) => '<link rel="stylesheet" href="/' + name + (u.searchParams.has('fallback') ? '?fallback=1' : '') + '">').join('')
         + scripts.map((name) => '<script src="/' + name + '"></script>').join('') + '</head><body>'
@@ -105,9 +105,11 @@ const measure = String.raw`(() => {
                     const visible = await p.evaluate(measure);
                     for (const key of ['fold', 'home', 'field', 'intent', 'dropdown']) {
                         const s = visible[key];
-                        assert.strictEqual(s.filter, 'blur(14px) saturate(1.4)', mode + '/' + width + ' ' + key);
+                        // A menu floats over content: the denser floating tier, its backdrop toned toward the panel (glass-float-chrome).
+                        const float = key === 'dropdown';
+                        assert.strictEqual(s.filter, float ? 'blur(14px) saturate(1.4) ' + (mode === 'light' ? 'contrast(0.18) brightness(1.7)' : 'brightness(0.3)') : 'blur(14px) saturate(1.4)', mode + '/' + width + ' ' + key);
                         assert.match(s.image, /linear-gradient/, key + ' has a sheen');
-                        assert.equal(s.alpha, 153, key + ' uses a 60% tint');
+                        assert.equal(s.alpha, float ? 217 : 153, key + (float ? ' uses an 85% tint' : ' uses a 60% tint'));
                         assert.ok(s.contrast >= 4.5, key + ' has AA text contrast: ' + s.contrast);
                         assert.doesNotMatch(s.transition, /backdrop-filter/, key + ' never animates the backdrop filter');
                     }

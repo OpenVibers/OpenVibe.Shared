@@ -48,7 +48,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': '83388fb0dcaa' };
+    const CSS_REV = { 'search.css': '04e9f8e2ede2' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -1211,6 +1211,16 @@
             { title: 'Themes', url: 'https://openvibe.network/themes', site: 'theme', kind: 'you' },
         ];
     }
+    // Saved (plan 83): what you kept on any site (ov-save.js). ov-home's You has it at the head of History and in your
+    // account menu; this list is You when ov-home is not there, so it carries Saved too, after Files (once, if the
+    // frame's own list already has it). Only ever called for a signed-in person.
+    const SAVED_URL = 'https://openvibe.network/saved';
+    function withSaved(list) {
+        if (list.some((y) => String(y.url).split(/[?#]/)[0].replace(/\/$/, '') === SAVED_URL)) return list;
+        const saved = { title: 'Saved', url: SAVED_URL, site: 'star', kind: 'you' };
+        const at = list.findIndex((y) => y.title === 'Files');
+        return at < 0 ? list.concat(saved) : list.slice(0, at + 1).concat(saved, list.slice(at + 1));
+    }
     // ── Site cards: a site's own live piece of the menu (the owner, 11-07: "content aware … on Download, a little
     // download thing … or create custom elements"). A page pushes { id, title, render(el, api) } onto
     // window.OpenVibeMenuCards (a queue, so it works before search.js loads) or calls OpenVibeSearch.registerCard().
@@ -1577,9 +1587,19 @@
             } catch (err) {
                 if (!current() || (err && err.code === 'guest.cancelled')) return;
                 show((err && err.message) || 'Vibe could not answer right now. Try again in a moment.');
-                const limited = !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported');
-                if (limited) foot.append(signIn('Sign in (free)'));
-                else foot.append(again(), signIn('Sign in'));
+                // Plan #329 (12-22): a refusal or an empty reply is not an answer, and Network's words say whether it counted.
+                // A refusal counted, and the same words would count again for the same refusal: no Try again. An empty
+                // reply goes back to the box to be asked another way. Nothing left today: only the sign-in.
+                const G = root.OpenVibeGuestAsk;
+                // Beside an older ov-guest-ask.js (no kind()), its .code still tells a refusal and an empty reply.
+                const kind = G && typeof G.kind === 'function' ? G.kind(err)
+                    : !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported') ? 'limited'
+                        : err && err.code === 'guest.answer_refused' ? 'refused' : err && err.code === 'guest.answer_empty' ? 'empty' : 'failed';
+                if (kind !== 'failed') body.classList.add('is-none');
+                if (kind === 'empty' && input && !input.value) { input.value = words; paintGhost(); syncTools(); schedule(words); }
+                if (kind === 'limited') foot.append(signIn('Sign in (free)'));
+                else if (kind === 'failed') foot.append(again(), signIn('Sign in'));
+                else foot.append(signIn('Sign in'));
             }
             foot.hidden = false;
         })();
@@ -2479,7 +2499,7 @@
             if (!(ctx.user && !ctx.user.is_anon) && typeof ctx.display === 'function') groups.push({ title: '', as: 'display', items: [], section: 'display' });
             return groups;
         }
-        if (ctx.user && !ctx.user.is_anon) groups.push({ title: 'Your workspace', as: 'apps', items: youItems(), section: 'you' });
+        if (ctx.user && !ctx.user.is_anon) groups.push({ title: 'Your workspace', as: 'apps', items: withSaved(youItems()), section: 'you' });
         const yours = mine && mine.services.some((x) => x.count > 0);
         // Without their own history, developer services are not places to visit: they come up here once used.
         const dockPool = yours ? ranked : ranked.filter((x) => x.group !== 'build' || useOf(x.id));

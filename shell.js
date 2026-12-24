@@ -82,7 +82,7 @@ function scripts(o = {}) {
  * Compose a whole page. Options:
  *   name / service      the site's service name (navbar init, noscript-nav brand, footer default)
  *   lang ('en')         `<html lang>`
- *   title, siteName, description, canonical, image, imageAlt, type, robots, keywords, author,
+ *   title, siteName, description, canonical, image, imageAlt, type, robots, train, keywords, author,
  *   themeColor, twitterSite, locale, titleSuffix, alternates, jsonLd      → `seo.headTags`
  *   summary             a one-line AI summary; when given, `seo.pageSummary`'s head goes in <head>
  *                       and its <noscript> block at the top of <body> (facts/url/updated feed it)
@@ -172,6 +172,7 @@ function page(o = {}) {
         robots: o.robots, keywords: o.keywords, author: o.author, themeColor: o.themeColor,
         twitterSite: o.twitterSite, locale: o.locale, titleSuffix: o.titleSuffix,
         alternates: o.alternates, jsonLd: o.jsonLd,
+        ...(Object.prototype.hasOwnProperty.call(o, 'train') ? { train: o.train } : {}),
     });
     const bodyAttributes = { ...(o.bodyClass ? { class: o.bodyClass } : {}), ...(o.bodyAttributes || {}) };
     return [

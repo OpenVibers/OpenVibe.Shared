@@ -1,0 +1,56 @@
+/* openvibe-shared/ov-find.css — the find box and its result card (ov-find.js links it). Phone first, theme tokens
+   only, both modes from the same tokens; every control is 44 px tall. */
+.ovfn { display: grid; gap: 12px; min-width: 0; max-width: 760px; color: var(--text-primary); }
+.ovfn-box { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0; }
+.ovfn-q { flex: 1 1 14rem; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--bg-input, var(--bg-secondary)); color: var(--text-primary); font: inherit; font-size: 16px; }
+.ovfn-q::placeholder { color: var(--text-muted); }
+.ovfn-q:focus-visible, .ovfn-btn:focus-visible, .ovfn a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ovfn-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px;
+  box-sizing: border-box; padding: 0 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card);
+  color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.ovfn-btn:hover { border-color: var(--accent); }
+.ovfn-go { border-color: transparent; background: var(--accent); color: var(--on-accent, var(--text-primary)); }
+.ovfn-go[aria-disabled="true"] { opacity: .6; cursor: default; }
+.ovfn-picked { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-secondary); font-size: 14px; }
+.ovfn-picked[hidden] { display: none; }
+.ovfn-picked > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovfn-out { display: grid; gap: 12px; min-width: 0; }
+.ovfn-out:empty { display: none; }
+.ovfn-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--text-secondary); }
+.ovfn-fail, .ovfn-none { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; color: var(--text-secondary); }
+.ovfn-fail { color: var(--danger-text, var(--danger)); }
+.ovfn-result { display: grid; gap: 12px; min-width: 0; }
+.ovfn-card { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card); }
+.ovfn-head { margin-bottom: 10px; }
+.ovfn-name { margin: 0; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.ovfn-meta { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; text-transform: capitalize; }
+.ovfn-facts { display: grid; gap: 10px; margin: 0; }
+.ovfn-fact { display: grid; gap: 2px; min-width: 0; }
+.ovfn-fact > dt { color: var(--text-secondary); font-size: 13px; }
+.ovfn-fact > dd { display: grid; gap: 4px; min-width: 0; margin: 0; }
+.ovfn-val { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.ovfn-v { font-weight: 600; overflow-wrap: anywhere; color: var(--text-primary); }
+.ovfn-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.ovfn-st { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--bg-secondary); color: var(--text-secondary); }
+.ovfn-val[data-status="confirmed"] .ovfn-st { color: var(--success-text, var(--success)); }
+.ovfn-val[data-status="disputed"] .ovfn-st { color: var(--warning-text, var(--warning)); }
+.ovfn-src { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
+.ovfn-page { display: inline-flex; align-items: center; color: var(--accent); font-size: 13px; overflow-wrap: anywhere; }
+.ovfn-alt { display: grid; gap: 4px; padding-left: 10px; border-left: 2px solid var(--warning); }
+.ovfn-alt-l { color: var(--warning-text, var(--warning)); font-size: 12px; font-weight: 600; }
+.ovfn-ours { margin-top: 12px; }
+.ovfn-ours > h4 { margin: 0 0 4px; font-size: 13px; color: var(--text-secondary); }
+.ovfn-ours > ul { margin: 0; padding: 0; list-style: none; }
+.ovfn-our { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 44px; color: var(--accent); overflow-wrap: anywhere; }
+.ovfn-our > small { color: var(--text-muted); }
+.ovfn-gaps { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 14px; }
+/* A finger needs room: on touch screens each page link is a 44 px target too. */
+@media (pointer: coarse) {
+    .ovfn-page, a.ovfn-v { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+}
+@media (min-width: 720px) {
+    .ovfn-fact { grid-template-columns: 10rem minmax(0, 1fr); gap: 12px; }
+    .ovfn-card { padding: 18px; }
+}
