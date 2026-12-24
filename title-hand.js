@@ -13,6 +13,7 @@
  *   OVTitleHand.SCENES                                                 -> { name: { about, slots: { slot: { max, about, needed? } } } }
  *   OVTitleHand.clean(scene, words)                                    -> only known slots, trimmed to their length, or null
  *
+ * Loaded beside devblog.js (in Node: require('openvibe-shared/title-hand') once), it draws the posts that name a scene.
  * `words` are the scene's own short lines (never the whole summary); every one is optional but the `needed` ones. A | in the
  * big words is a line break.
  */
@@ -92,7 +93,7 @@
         '&': [10, 'M9.6 14 Q3 6 2.6 3 Q3 -.4 5.4 .4 Q7.4 2 4 5.6 Q-.6 9 .8 12 Q4 16 8.6 8.6'], '+': [8, 'M4 3.6 Q4.2 7 4 10.8', 'M.4 7.4 Q4 7 7.8 7.2'], '=': [8, 'M.6 5.2 Q4 4.8 7.6 5', 'M.6 9.6 Q4 9.2 7.6 9.4'],
         '#': [10, 'M3.6 1 Q3 7 2.2 13', 'M7.6 1 Q7 7 6.2 13', 'M.6 4.8 Q5 4.4 9.8 4.6', 'M.2 9.4 Q5 9 9.2 9.2'], '%': [11, 'M9.6 .4 Q5 7 1.4 13.6', 'M2.8 .6 Q.4 1 .8 3.4 Q3 5.6 4.6 3 Q4.8 .6 2.6 .6', 'M8.6 9 Q6.2 9.6 6.6 12 Q8.8 14.4 10.4 11.6 Q10.4 9 8.4 9'],
         '@': [13, 'M9 9.4 Q5 11 4.4 7.4 Q5 4 8.6 5 Q8.4 9.6 10.4 9.4 Q13 8 12 4 Q9.6 -.6 5 .6 Q-.4 3 .6 8.6 Q2.6 14.8 10 13.4'], '$': [9, 'M8.4 3.2 Q6.4 .8 3.6 1.4 Q.4 2.4 1.4 4.8 Q2.4 6.4 5.4 7 Q9.2 8.2 8.4 10.6 Q7.2 13.4 3.4 12.8 Q1.2 12.4 .3 10.8', 'M4.8 -.8 Q4.9 7 4.6 14.8'],
-        '→': [15, 'M.4 7.4 Q7 6.6 14 7', 'M9.8 3 Q12.6 4.8 14.4 7 Q12 9 9.6 11.6'], '*': [7, 'M3.5 1 L3.5 7', 'M.8 2.4 L6.2 5.6', 'M6.2 2.4 L.8 5.6'],
+        '*': [7, 'M3.5 1 L3.5 7', 'M.8 2.4 L6.2 5.6', 'M6.2 2.4 L.8 5.6'],
     };
     const FOLD = { 'À': 'A', 'Á': 'A', 'Â': 'A', 'Ã': 'A', 'Ä': 'A', 'Å': 'A', 'Ç': 'C', 'È': 'E', 'É': 'E', 'Ê': 'E', 'Ë': 'E', 'Ì': 'I', 'Í': 'I', 'Î': 'I', 'Ï': 'I', 'Ñ': 'N', 'Ò': 'O', 'Ó': 'O', 'Ô': 'O', 'Õ': 'O', 'Ö': 'O', 'Ø': 'O', 'Ù': 'U', 'Ú': 'U', 'Û': 'U', 'Ü': 'U', 'Ý': 'Y', '’': "'", '‘': "'", '–': '-', '…': '...', '·': '-', '"': '”' };
     const fold = (s) => [...String(s == null ? '' : s).replace(/(^|[\s(])"/g, '$1“').toUpperCase()].map((c) => FOLD[c] || c).join('');

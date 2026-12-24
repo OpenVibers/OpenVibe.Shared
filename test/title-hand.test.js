@@ -74,4 +74,8 @@ assert.ok(redStarts.length && Math.min(...at(/stroke="#24408e"[^>]*>(?:<g [^>]*>
 assert.ok(D.CSS.includes('html[data-ov-motion=reduced] .ovth-live *,html[data-ov-motion=off] .ovth-live *{animation:none!important}') && D.CSS.includes('prefers-reduced-motion:reduce'), 'Calm and Off draw it finished');
 const plain = { ...post, art: { scene: 'box', words: {} } };
 assert.ok(D.postHead(plain).includes('ovdb-art-svg') && D.card(plain).includes('<img'), 'without its words the post looks as before');
+const kit = globalThis.OVTitleHand; delete globalThis.OVTitleHand;
+assert.ok(D.postHead(post).includes('ovdb-art-svg') && D.card(post).includes('<img'), 'a page that has not loaded the kit draws the lettering');
+globalThis.OVTitleHand = kit;
+assert.ok(D.postHead(post).includes('ovth-box'), 'and the made title from the moment it has');
 console.log(`title-hand: ${Object.keys(H.SCENES).length} scenes, one hand each`);

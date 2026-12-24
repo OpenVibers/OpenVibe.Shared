@@ -189,9 +189,10 @@
     // The post's own picture, crisp (12-12, the owner on a post page: "where's our custom hero BG"; Codex: the index drew
     // title-only art over the published cover): framed under the art on the banner and the head, the card's picture itself.
     const coverOf = (p, cls, eager) => (safeUrl(p.image) ? `<figure class="${cls}"><img src="${esc(safeUrl(p.image))}" alt="" decoding="async"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}></figure>` : '');
-    // A title made by hand (title-hand.js, 12-23) when the post names a scene and the kit is there (a page that did not load it draws the treatment).
-    // The kit is OVTitleHand, read when drawing: a page's <script src="title-hand.js">, or on a server openvibe-shared/devblog
+    // A title made by hand when the post names a scene and title-hand.js is loaded beside this file (it registers itself the same way in
+    // both): a page's <script src="title-hand.js">; in Node require('openvibe-shared/title-hand') once, or openvibe-shared/devblog
     // (devblog-server.js), which loads it first. This file is served to browsers, so it never require()s (browser-bundles.test.js).
+    // Without it, or when the scene cannot be drawn, the post gets its lettering.
     const Hand = () => (typeof globalThis !== 'undefined' && globalThis.OVTitleHand) || null;
     // live: only on the post's own page (its head) is it made in front of you, once; a banner or a card shows it finished.
     // A scene that throws on odd words takes the plain treatment: one post's title never fails the whole page or grid.
