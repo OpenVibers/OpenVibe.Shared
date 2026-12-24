@@ -29,6 +29,13 @@ for (const [name, sc] of Object.entries(H.SCENES)) {
 assert.strictEqual(H.art({ scene: 'photo', words: { text: 'x' }, image: 'javascript:alert(1)' }), '', 'a print needs a picture');
 assert.deepStrictEqual([H.art({ scene: 'nope', words: {} }), H.clean('chalk', { text: 'a'.repeat(99), other: 'x', doodle: 'toString' })], ['', { text: 'a'.repeat(48) }]);
 
+// One gold plate: crossed out with its crown sliding off, or standing with the crown on; both asked for is crossed out.
+const RED = /stroke="#e8261a" stroke-width="7"/g, plate = (w) => H.art({ scene: 'ransom', title: 'T', words: { quote: '“why”', ...w } });
+assert.ok(plate({ gold: 'Supreme being' }).includes('>SUPREME BEING</text>') && !RED.test(plate({ gold: 'Supreme being' })) && plate({ gold: 'Supreme being' }).includes('rotate(-17)'), 'gold stands, the crown sits');
+assert.ok(plate({ struck: 'Supreme' }).includes('>SUPREME</text>') && plate({ struck: 'Supreme' }).match(RED).length === 2 && plate({ struck: 'Supreme' }).includes('rotate(34)'), 'struck is crossed out, the crown slides');
+assert.strictEqual(plate({ struck: 'Supreme', gold: 'Being' }), plate({ struck: 'Supreme' }), 'both: crossed out, and drawn no differently');
+assert.ok(!/#ffd23f" stroke="#1a1408"/.test(plate({})), 'neither: no crown');
+
 const post = { title: 'Your videos moved', url: '/p/1', image: '/m/1.png', art: { scene: 'box', words: { text: 'Your videos moved', to: 'our own server' } } };
 assert.ok(D.postHead(post).includes('ovth-box') && D.postHead(post).includes('<span class="ovdb-sr">Your videos moved</span>'), 'the page keeps its real heading');
 assert.ok(D.hero(post).includes('ovth-box') && D.card(post).includes('is-hand') && D.card(post).includes('xMidYMin slice') && !D.card(post).includes('<img'), 'a card shows the made title, not the stock cover');
