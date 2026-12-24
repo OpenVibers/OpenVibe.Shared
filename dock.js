@@ -147,7 +147,7 @@
     }
 
     // Each sibling's content hash (scripts/sibling-revs.js writes it), so a release gives each a new URL.
-    const DOCK_REV = { 'ov-chat-cards.js': '2c29cbdd785b', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'fdb7663b215e', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '7406b2140772', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': 'a8f69341f059', 'dock-agent.js': 'b63cd2cdbfab', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '7b9898598d58', 'dock.css': '7df3cc10c4d5', 'ov-chat-embed.js': '852aecc8059e', 'ov-picker.js': '902c766959cb', 'ov-composer.js': '572f8dff5f76' };
+    const DOCK_REV = { 'ov-chat-cards.js': '2c29cbdd785b', 'ov-tabs.js': 'bbf1fe8ebd07', 'dock-vibe.js': 'fdb7663b215e', 'dock-code.js': 'ba1b159899ae', 'dock-mount.js': 'c5fca805030f', 'dock-runs.js': '3ff0c3bcaa8f', 'ai-marks-client.js': 'f4a880a9f206', 'action-center.js': '7406b2140772', 'dock-timeline.js': '4ffacf69e9df', 'dock-actor.js': 'a8f69341f059', 'dock-agent.js': 'b63cd2cdbfab', 'dock-timer.js': 'ad50f65c80e6', 'dock-share.js': 'b4a37eaf16c0', 'dock-card.js': '40e27865adb6', 'dock-chat-edits.js': '6cf8c6b6daa5', 'ov-linkcard.js': '7b9898598d58', 'dock.css': '7df3cc10c4d5', 'ov-chat-embed.js': '67b82c87a768', 'ov-picker.js': '902c766959cb', 'ov-composer.js': '572f8dff5f76' };
     function load(src, test) {
         return new Promise((ok) => {
             if (test()) return ok(true);
@@ -347,6 +347,9 @@
     }
     const chatBase = () => String(o.chatBase || 'https://openvibe.chat').replace(/\/+$/, '');
     const me = () => String(o.me || '');
+    // Who reads a DM thread: another tab can switch accounts while this one is hidden, and the navbar mounts the Dock again
+    // with the new person's token; messages drawn for the first account are never acknowledged as the next one.
+    const reader = () => String(o.meSubject || o.me || '');
     const scopes = () => Array.isArray(o.scopes) ? o.scopes : null;
     const canWriteChat = () => !scopes() || scopes().includes('chat.write');
     const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -542,9 +545,19 @@
         return el;
     };
     const titleEl = (c) => titleInto(h('b', ''), c);
+    // The Dock's own thread and list (not Chat's framed app, which keeps its own session) are drawn again for a new account.
+    function accountChanged() {
+        leaveChat();
+        chats.list = null;
+        const panel = chats.panel;
+        if (!panel || !panel.isConnected || (chatApp_.wrap && chatApp_.wrap.parentElement === panel)) return;
+        panel.textContent = '';
+        if (panelActive('chats')) chatList();
+    }
     async function chatList() {
         leaveChat();
         const panel = chats.panel; if (!panel) return;
+        const who = reader();
         if (!chats.list) { panel.innerHTML = '<div class="ovdk-wait"><span></span></div>'; }
         const sharing = chats.draft && canWriteChat() ? load('dock-share.js', () => !!(root.OpenVibeDockShare && root.OpenVibeDockShare.bar)) : null;
         try {
@@ -553,6 +566,7 @@
             const [dm, ai, people, srv, glob] = await Promise.all([chatCall('/api/dm/conversations'), Promise.resolve(null), friendsCall('').catch(() => chatCall('/api/dm/contacts').catch(() => null)), chatCall('/api/chat/servers?limit=30').catch(() => null),
                 markJob.then((mk) => (mk.unread != null || !mk.id ? null : chatCall(`/api/chat/global/history?after_id=${mk.id}&limit=100`).catch(() => null)))]);
             const mark = await markJob;
+            if (who !== reader()) return; // fetched for the account before: the next one's list is drawn instead
             chats.globalMore = !!mark.more || !!(glob && glob.complete === false);
             chats.globalNew = mark.unread != null ? mark.unread
                 : glob && Array.isArray(glob.messages) ? glob.messages.filter((m) => m && !m.is_deleted && m.message && Number(m.id) > mark.id && !isMe(m)).length : 0;
@@ -561,9 +575,9 @@
             chats.people = people && Array.isArray(people.mutual) ? { friends: people.mutual, requests: people.requests || [], asked: people.asked || [], network: true } : people && Array.isArray(people.friends) ? people : null;
             chats.list = dm.conversations || [];
             chats.vibeSummary = ai && ai.count ? { kind: 'vibe', count: ai.count, latest: ai.conversations && ai.conversations[0], last_message_at: ai.conversations && ai.conversations[0] && ai.conversations[0].last_message_at } : null;
-        } catch (e) { if (panel !== chats.panel || !panelActive('chats') || chats.view) return; panel.textContent = ''; panel.append(h('div', 'ovdk-none', e.status === 401 ? 'Sign in to Chat to see your conversations.' : 'Your chats did not load. Check your connection, then open them again.')); return; }   // chatFoot went in 4.200.0; its call here threw after the words (11-28)
+        } catch (e) { if (panel !== chats.panel || !panelActive('chats') || chats.view || who !== reader()) return; panel.textContent = ''; panel.append(h('div', 'ovdk-none', e.status === 401 ? 'Sign in to Chat to see your conversations.' : 'Your chats did not load. Check your connection, then open them again.')); return; }   // chatFoot went in 4.200.0; its call here threw after the words (11-28)
         if (sharing) await sharing;
-        if (panel !== chats.panel || !panelActive('chats') || chats.view) return;
+        if (panel !== chats.panel || !panelActive('chats') || chats.view || who !== reader()) return;
         panel.textContent = '';
         if (chats.draft && canWriteChat() && root.OpenVibeDockShare) panel.append(root.OpenVibeDockShare.bar({ draft: chats.draft, h, chatCall, host: inline, cancel: () => { chats.draft = null; chatList(); }, open: (id) => { chats.list = null; return openChat(String(id), true); } }));
         // 4.263.0: no row of its own for "Open in Chat" (it held one icon over the segments); Messages ends with the way there.
@@ -1419,10 +1433,12 @@
         const list = h('ol', 'ovdk-msgs'); list.setAttribute('aria-live', 'polite');
         const scroll = h('div', 'ovdk-scroll ovdk-thread'); scroll.append(list);
         // Each opening gets its own cursor, messages and receipts, even when the same DM is reopened.
-        const view = { id: String(id), list, scroll, msgs: [], seen: new Set(), last: 0, initial: true, pending: new Set() };
+        // Its receipts belong to the account it was opened for (owner), not to one the Dock is mounted for later.
+        const view = { id: String(id), list, scroll, msgs: [], seen: new Set(), last: 0, initial: true, pending: new Set(), owner: reader() };
         chats.view = view;
         const active = () => chatActive(view);
         const request = (suffix, init) => chatCall(`/api/dm/conversations/${encodeURIComponent(view.id)}${suffix}`, { ...init, active });
+        view.request = request;
         const draft = chats.draft && canWriteChat() ? chats.draft.text : '';
         chats.draft = null;
         if (remember) save({ chat: view.id });
@@ -1583,9 +1599,14 @@
         });
         return view.pull;
     }
+    // A message that came while the page was hidden is drawn but not read yet: the sender would see it seen and the
+    // person would lose its unread mark (the Global tab waits the same way). Shown again, the thread acks what it holds.
+    const shown = () => document.visibilityState !== 'hidden';
+    const mayAck = (view) => chatActive(view) && shown() && view.owner === reader();
+    document.addEventListener('visibilitychange', () => { const view = chats.view; if (view && shown()) void acknowledge(view, view.request); });
     /** Retry even after a failed GET. One in-flight receipt, bounded to Chat's accepted size. */
     async function acknowledge(view, request, empty = false) {
-        if (!chatActive(view) || view.acking || (!view.pending.size && !empty)) return;
+        if (!mayAck(view) || view.acking || (!view.pending.size && !empty)) return;
         view.acking = true;
         try {
             do {
@@ -1597,7 +1618,7 @@
                 for (const id of ids) if (accepted.has(id)) view.pending.delete(id);
                 readUnread();
                 if (!ids.every((id) => accepted.has(id))) return; // retry the remainder on the next pull
-            } while (view.pending.size);
+            } while (view.pending.size && mayAck(view));
         } catch { /* keep this batch, including failures after an earlier batch was accepted */ }
         finally { view.acking = false; }
     }
@@ -1749,7 +1770,12 @@
             if (typeof was === 'function') { try { was(null); } catch { /* */ } paintBar(null); }
             return;
         }
+        const before = reader();
         o = { ...o, ...opts };
+        // Another account (a switch in another tab mounts the Dock again with the new person's token): the open thread and
+        // the list were fetched for the one before, so they go and the chats are drawn again for this one. Each account
+        // acknowledges only the messages it fetched itself.
+        if ((before && before !== reader()) || (chats.view && chats.view.owner !== reader())) accountChanged();
         styles();
         offerSearchRows();
         const kept = store();

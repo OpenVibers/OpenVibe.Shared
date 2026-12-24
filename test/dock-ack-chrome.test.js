@@ -32,6 +32,8 @@ function html(nav, theme) {
         // Capture only the five-second DM poll, not auth/save/edit/paint timers. Releasing loopback responses is separate.
         'const later=setTimeout, cancel=clearTimeout; let tick=1e7; window.polls=new Map(); window.setTimeout=(fn,ms,...a)=>{if(ms!==5000 || typeof fn!=="function" || !String(fn).includes("=> pull(")) return later(fn,ms,...a); const id=tick++; polls.set(id,()=>{polls.delete(id);fn(...a);}); return id;};window.clearTimeout=(id)=>polls.delete(id)||cancel(id);' +
         'const nativeFetch=fetch;window.completed=0;window.readsSettled=0;window.fetch=async (...a)=>{const u=new URL(a[0], location.href);if(u.origin!==location.origin) return new Response("{}",{status:404});const r=await nativeFetch(...a);if(/\\/api\\/dm\\/conversations\\/\\d+\\/(messages|read)/.test(u.pathname)){const isRead=u.pathname.endsWith("/read"),json=r.json.bind(r);r.json=async()=>{try{return await json();}finally{completed++;if(isRead)later(()=>{readsSettled++;},0);}};}return r;};' +
+        // The page's visibility, switchable by a case (headless Chrome is always visible).
+        'window.pageVisibility="visible";Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>window.pageVisibility});Object.defineProperty(document,"hidden",{configurable:true,get:()=>window.pageVisibility==="hidden"});' +
         // Browser File and the real picker/submit UI; only replace the provider upload with a held promise.
         'window.uploads=[];window.OpenVibeComposer={uploadToMedia(file,progress,signal){return new Promise(resolve=>uploads.push({resolve,signal}));}};' +
         '</script><script src="/theme-loader.js"></script><body><style>body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:16px system-ui}</style>' +
@@ -75,7 +77,8 @@ const server = http.createServer(async (req, res) => {
         let raw = '';
         for await (const chunk of req) raw += chunk;
         const body = JSON.parse(raw);
-        assert.equal(req.headers.authorization, 'Bearer synthetic-dock-token');
+        // A case may switch the Dock to a second synthetic account; any other token is a fault.
+        assert.ok(['Bearer synthetic-dock-token', 'Bearer synthetic-other-token'].includes(req.headers.authorization));
         if (dm[2] === 'messages') {
             f.sends.push({ conv: Number(dm[1]), body });
             const held = f.nextSends.shift();
@@ -86,7 +89,7 @@ const server = http.createServer(async (req, res) => {
         const incoming = body.message_ids;
         const accepted = next?.accepted || (incoming || []).slice(0, 500);
         const answer = () => json(next?.status || 200, { ok: true, accepted });
-        f.reads.push({ conv: Number(dm[1]), incoming, accepted, status: next?.status || 200 });
+        f.reads.push({ conv: Number(dm[1]), incoming, accepted, status: next?.status || 200, auth: req.headers.authorization });
         if (next?.hold) {
             f.heldReads.add(next);
             next.release = () => { f.heldReads.delete(next); answer(); };
@@ -140,6 +143,9 @@ const settleResponse = async (p, release) => {
     await dom(p, 'completed>' + count, 'response reached the browser');
     await p.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
 };
+// The navbar mounting the Dock again for a second synthetic account (an account switch in another tab), or the first one.
+const mountOther = 'OpenVibeDock.mount({token:()=>"synthetic-other-token",me:"other",meSubject:"usr_01JAB2C3D4E5F6G7H8J9K0OTHR"})';
+const mountFirst = 'OpenVibeDock.mount({token:()=>"synthetic-dock-token",me:"sample",meSubject:' + JSON.stringify(people[0].subject) + '})';
 const cases = {
     'ordinary upload belongs to its original view': async (p) => {
         state.rows = [row(1)];
@@ -216,6 +222,66 @@ const cases = {
         assert.deepEqual(state.reads[3].incoming, [2]);
         await step(p); await polls(p);
         assert.equal(state.reads.length, 4, 'confirmed IDs do not get resent');
+    },
+    'a message that comes while the page is hidden is read only once it is shown': async (p) => {
+        state.rows = [row(1)];
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'first receipt');
+        await p.evaluate('pageVisibility="hidden";document.dispatchEvent(new Event("visibilitychange"))');
+        state.rows.push(row(2));
+        await step(p); await polls(p);
+        await dom(p, '[...document.querySelectorAll(".ovdk-msg")].some(x=>x.dataset.id==="2")', 'the hidden page still draws the new message');
+        await wait(300);
+        assert.equal(state.reads.length, 1, 'no receipt while the page is hidden');
+        await step(p); await polls(p); await wait(150);
+        assert.equal(state.reads.length, 1, 'a later poll while hidden sends no receipt either');
+        await p.evaluate('pageVisibility="visible";document.dispatchEvent(new Event("visibilitychange"))');
+        await until(() => state.reads.length === 2, 'receipt once shown');
+        assert.deepEqual(state.reads[1].incoming, [2]);
+    },
+    'a receipt held while hidden is never sent as the account that came after': async (p) => {
+        state.rows = [row(1)];
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'first receipt');
+        await p.evaluate('pageVisibility="hidden";document.dispatchEvent(new Event("visibilitychange"))');
+        state.rows.push(row(2));
+        await step(p); await polls(p);
+        await dom(p, '[...document.querySelectorAll(".ovdk-msg")].some(x=>x.dataset.id==="2")', 'the hidden page draws message 2');
+        // Another tab switched accounts: the navbar mounts the Dock again with the new person's token (mountDock).
+        await p.evaluate(mountOther);
+        await p.evaluate('pageVisibility="visible";document.dispatchEvent(new Event("visibilitychange"))');
+        assert.equal(await p.evaluate('polls.size + document.querySelectorAll(".ovdk-msg").length'), 0, "the first account's thread and its poll went with the switch");
+        await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', "the second account's list");
+        assert.deepEqual(state.reads.slice(1).map(r => [r.auth, r.incoming]), [], 'message 2 was drawn for the first account; the next one did not read it');
+        // The first account mounted again: nothing is sent for it until it opens the conversation and is shown it, as it.
+        await p.evaluate(mountFirst);
+        assert.equal(await p.evaluate('polls.size'), 0, 'no thread polls for the first account');
+        await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', "the first account's list");
+        assert.equal(state.reads.length, 1, 'no receipt for what the first account is not shown');
+        await opened(p, 0);
+        await until(() => state.reads.length === 2, 'receipt for the first account');
+        assert.deepEqual([state.reads[1].auth, state.reads[1].incoming], ['Bearer synthetic-dock-token', [1, 2]]);
+    },
+    'a second account in the same conversation reads its own messages, never into the first account': async (p) => {
+        state.rows = [row(1)];
+        await openDock(p);
+        await until(() => state.reads.length === 1, 'first receipt');
+        await polls(p);
+        state.rows.push(row(2));
+        // Another tab switched to a second account that is in the same conversation: the navbar mounts the Dock again.
+        await p.evaluate(mountOther);
+        // Its view is gone at once: no poll is left to fetch with the second account's token into the first one's receipts.
+        assert.equal(await p.evaluate('polls.size'), 0, "the first account's view never polls with the second account's token");
+        assert.equal(await p.evaluate('document.querySelectorAll(".ovdk-msg").length'), 0, "the first account's thread is not left on screen");
+        // The second account opens the conversation: it fetches and reads what it is shown, as itself.
+        await opened(p, 0);
+        await until(() => state.reads.length === 2, "the second account's receipt");
+        assert.deepEqual([state.reads[1].auth, state.reads[1].incoming], ['Bearer synthetic-other-token', [1, 2]]);
+        // Back to the first account: nothing the second one saw is sent as the first.
+        await p.evaluate(mountFirst);
+        assert.equal(await p.evaluate('polls.size + document.querySelectorAll(".ovdk-msg").length'), 0, "the second account's thread and its poll went with the switch back");
+        await dom(p, 'document.querySelectorAll(".ovdk-chat").length === 2', "the first account's list");
+        assert.deepEqual(state.reads.slice(2).map(r => [r.auth, r.incoming]), [], 'no receipt as the first account for a message it was not shown');
     },
     'batch 501, never the unread tail': async (p) => {
         state.rows = ids.slice(0, 50).map(row);

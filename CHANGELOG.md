@@ -1,5 +1,27 @@
 # Changelog
 
+## 4.505.0 — 2026-12-23
+
+- Titles made by hand come alive on a post's own page (#1120)
+- Test: the closing link is measured in its own card (#1137)
+
+## 4.504.0 — 2026-12-23
+
+- How it works: our toughest reader, what was said and what came back (#1131)
+- Legal: the owner's 12-23 words on every site's terms, privacy and DMCA (#1127)
+
+## 4.503.0 — 2026-12-23
+
+- How it works: "Why it's open" and "Found something? Say so" cards (#1126)
+
+## 4.502.0 — 2026-12-23
+
+- Agent check: stop flagging good estate homes (recheck of #940) (#1073)
+- Chat embed: the button beside Global chat can open the site's own menu (#1112)
+- How OpenVibe works: where things run, and who it is for (Ask 41) (#1115)
+- Sound player with a drawn waveform (OVAudio) (#1050)
+- Person card: after a Follow, offer alerts on this device (#1044)
+
 ## 4.501.0 — 2026-12-23
 
 - Feed: a blog post is set apart, and the posts after it come in under it (#1106)
