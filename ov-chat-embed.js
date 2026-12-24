@@ -22,7 +22,14 @@
    origin only and only to that frame (Chat keeps it as a Partitioned cookie) when each Chat page says hello, renewed every
    half hour; this page's look (its theme's colours, light or dark, blend, shell) before the token and again when the
    theme changes; the frame shown once Chat's own page (not its sign-in step) is up; onFallback after 12 s of silence or
-   when the browser kept no sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js. */
+   when the browser kept no sign-in. Chat's side: OpenVibe.Chat public/web/embed-app.js.
+
+   The site menu (ask 34, 12-20, the owner: the button beside Global Chat opens "the SAME shared site menu as the navbar's,
+   not a second one of its own"): once this page's navbar has its menu, each Chat page that says hello is told so,
+   { type: 'ov-chat-menu-host', menu: true }; Chat's { type: 'ov-chat-menu' } then presses the bar's menu button
+   (OpenVibeNavbar.toggleMenu: the same rows, order and look, a sheet on a phone, a panel on a computer, closed by Escape
+   or a tap outside). A frame that is not on screen is not heard; a menu that cannot open (no shared menu, or its script
+   failed to load on the first press) answers menu: false, once per press, and Chat keeps its own. */
 (function (root) {
     'use strict';
     const CSS_REV = { 'ov-chat-embed.css': '683a611972a7' };
@@ -61,6 +68,11 @@
         } catch { /* the colours stay Chat's */ }
         return out;
     }
+    /** This page's navbar, when it has the shared menu to open. */
+    function siteMenu() {
+        const n = root.OpenVibeNavbar;
+        return n && typeof n.toggleMenu === 'function' && typeof n.hasMenu === 'function' && n.hasMenu() ? n : null;
+    }
     function mount(box, opts) {
         const o = Object.assign({ path: '/', shell: 'app', base: 'https://openvibe.chat', blend: true, wait: 'Opening chat', timeoutMs: 12000 }, opts || {});
         if (!box || !doc) return null;
@@ -80,11 +92,32 @@
         wait.append(mark, words);
         wrap.append(frame, wait);
         box.appendChild(wrap);
-        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0 };
+        const st = { sent: false, failed: false, timer: 0, refresh: 0, mo: null, soon: 0, menuWait: 0, menuAsk: false, gone: false };
         const tokenNow = async () => { try { return typeof o.token === 'function' ? ((await o.token()) || null) : null; } catch { return null; } };
         const post = (msg, target) => { const w = target || frame.contentWindow; if (w) { try { w.postMessage(msg, origin); } catch { /* the frame went away */ } } };
         const sendLook = (target) => post(look(o), target);
         const sendToken = async (target) => { const t = await tokenNow(); st.sent = !!t; post({ type: 'ov-chat-token', token: t }, target); };
+        // The navbar may draw after Chat's hello (it loads deferred): told as soon as it is there, for up to 10 s.
+        const offerMenu = (target, n) => {
+            clearTimeout(st.menuWait);
+            if (siteMenu()) post({ type: 'ov-chat-menu-host', menu: true }, target);
+            else if ((n || 0) < 40) st.menuWait = setTimeout(() => offerMenu(target, (n || 0) + 1), 250);
+        };
+        const pressMenu = (target) => {
+            // Only the chat on screen: a request from a frame the page has hidden (another route) opens nothing.
+            if (!wrap.isConnected || !frame.getClientRects().length) return;
+            // A press while the menu's script loads is the same press (as the bar's button pressed twice then): one answer.
+            if (st.menuAsk) return;
+            const n = siteMenu();
+            let asked;
+            try { asked = n ? Promise.resolve(n.toggleMenu()) : Promise.resolve(false); } catch { asked = Promise.resolve(false); }
+            st.menuAsk = true;
+            // The menu opened, or not: only false (no menu, the load failed, a throw) withdraws the offer, so Chat opens its own.
+            asked.then((ok) => ok === true, () => false).then((ok) => {
+                st.menuAsk = false;
+                if (!ok && !st.gone) post({ type: 'ov-chat-menu-host', menu: false }, target);
+            });
+        };
         const fallback = (why) => {
             if (st.failed) return;
             st.failed = true;
@@ -97,12 +130,15 @@
                 clearTimeout(st.timer);
                 sendLook(e.source);
                 sendToken(e.source);
+                offerMenu(e.source);
                 if (e.data.path && !/^\/embed\//.test(String(e.data.path)) && !wrap.classList.contains('is-ready')) {
                     wrap.classList.add('is-ready');
                     if (typeof o.onReady === 'function') { try { o.onReady(); } catch { /* */ } }
                 }
             } else if (e.data.type === 'ov-chat-signin') {
                 if (typeof o.onSignin === 'function') { try { o.onSignin(); } catch { /* */ } }
+            } else if (e.data.type === 'ov-chat-menu') {
+                pressMenu(e.source);
             } else if (e.data.type === 'ov-chat-ready') {
                 if (st.sent && !e.data.signed_in) fallback('not signed in');
             }
@@ -121,7 +157,8 @@
             sendToken: () => sendToken(),
             sendLook: () => sendLook(),
             destroy() {
-                clearTimeout(st.timer); clearInterval(st.refresh); clearTimeout(st.soon);
+                st.gone = true;
+                clearTimeout(st.timer); clearInterval(st.refresh); clearTimeout(st.soon); clearTimeout(st.menuWait);
                 if (st.mo) st.mo.disconnect();
                 root.removeEventListener('message', onMessage);
                 wrap.remove();
