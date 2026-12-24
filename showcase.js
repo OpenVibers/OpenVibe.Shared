@@ -13,7 +13,8 @@
  *     + sc.code({ title, lede, samples: [{ label, lang, code }] })
  *     + sc.demo({ title, lede, iframe: { src, title, height } })            (or html: trusted markup)
  *     + sc.compare({ title, lede, columns: ['OpenVibe', 'Elsewhere'], rows: [{ label, values: [true, 'paid add-on'] }] })
- *     + sc.pricing({ title, lede, tiers: [{ name, price, per, items, action, highlight }], note })
+ *     + sc.pricing({ title, lede, tiers: [{ name, price, per, items, action, highlight }], note, own })   own: true or
+ *                  { licence, source, licenceHref, selfHost, hosted }: self-hosting, the licence, export and delete
  *     + sc.limits({ title, lede, columns, rows: [{ label, values }], source })   pricing that equals the API's limits
  *     + sc.stories({ title, items: [{ who, text, outcome }] })
  *     + sc.stats({ title, items: [{ value, label, href, icon }] })           a strip of real numbers (three across on a phone)
@@ -275,11 +276,41 @@ function compare({ id: sid, title, lede, columns, rows, icon: secIcon } = {}) {
     return `<section class="sc-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'chart')}${tableWrap(title, h)}<table class="sc-table${columns.length <= 2 ? ' sc-few' : ''}"><thead><tr><th scope="col"><span class="sr-only">Feature</span></th>${columns.map((c, i) => `<th scope="col"${i === 0 ? ' class="sc-us"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th>${columns.map((_, i) => `<td${i === 0 ? ' class="sc-us"' : ''}>${cell((r.values || [])[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
 }
 
-/** Plans side by side. A price of 0 reads "Free". */
-function pricing({ id: sid, title, lede, tiers, note, icon: secIcon } = {}) {
+/** Plans side by side. A price of 0 reads "Free". `own` adds what a buyer keeps either way (see ownBlock). */
+function pricing({ id: sid, title, lede, tiers, note, icon: secIcon, own } = {}) {
     if (!has(tiers)) return '';
     const h = `sc-${slug(title)}`;
-    return `<section class="sc-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'coin')}<div class="sc-tiers">${tiers.map((t) => `<div class="sc-tier${t.highlight ? ' sc-hl' : ''}"><b class="sc-tier-name">${esc(t.name)}</b><p class="sc-price">${t.price === 0 || t.price === '0' ? 'Free' : esc(t.price)}${t.per && !(t.price === 0 || t.price === '0') ? `<small> / ${esc(t.per)}</small>` : ''}</p>${has(t.items) ? `<ul>${t.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${t.action ? actions([{ ...t.action, primary: t.highlight }], 'sc-actions sc-tier-act') : ''}</div>`).join('')}</div>${note ? `<p class="sc-note">${esc(note)}</p>` : ''}</section>`;
+    return `<section class="sc-sec"${id(sid)}${labelled(title, h)}>${head(title, lede, h, secIcon || 'coin')}<div class="sc-tiers">${tiers.map((t) => `<div class="sc-tier${t.highlight ? ' sc-hl' : ''}"><b class="sc-tier-name">${esc(t.name)}</b><p class="sc-price">${t.price === 0 || t.price === '0' ? 'Free' : esc(t.price)}${t.per && !(t.price === 0 || t.price === '0') ? `<small> / ${esc(t.per)}</small>` : ''}</p>${has(t.items) ? `<ul>${t.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${t.action ? actions([{ ...t.action, primary: t.highlight }], 'sc-actions sc-tier-act') : ''}</div>`).join('')}</div>${note ? `<p class="sc-note">${esc(note)}</p>` : ''}${ownBlock(own, h)}</section>`;
+}
+
+// Where a person downloads everything OpenVibe keeps about them and deletes the account: both cards are on Network's
+// account page, in Accounts (ADR-033; /my#delete opens the same place).
+const DATA_HREF = 'https://openvibe.network/my#accounts';
+/**
+ * Plan 336: what a buyer keeps whatever they pay, under the plans. Off unless the page passes `own`:
+ *   own: true                     only "Your data": download it or delete the account (Network's page, always real)
+ *   own: { licence: 'MIT', source: 'https://github.com/OpenVibers/OpenVibe.X', licenceHref, selfHost, hosted, data, title }
+ * "Run it yourself" and "What a plan pays for" appear only with both a licence and a safe source link: the page never
+ * calls code open that it cannot point to. Every link must be https or a path on this site, or it is left out.
+ */
+function ownBlock(own, h) {
+    if (!own) return '';
+    const o = own === true ? {} : own;
+    const g = (n) => { glyphSet = glyphSet || require('./glyphs'); return glyphSet.svg(n, { size: 20 }); };
+    const link = (href, label) => (safeHref(href) ? `<a href="${esc(safeHref(href))}">${esc(label)}</a>` : '');
+    const item = (glyph, name, text, links) => `<li class="sc-own-i"><b>${g(glyph)}<span>${esc(name)}</span></b><p>${esc(text)}</p>${links.filter(Boolean).length ? `<p class="sc-own-links">${links.filter(Boolean).join('')}</p>` : ''}</li>`;
+    const licence = String(o.licence || '').trim().slice(0, 40);
+    const open = licence && safeHref(o.source);
+    const rows = [];
+    if (open) {
+        rows.push(item('code', 'Run it yourself', `The code is open under the ${licence} licence. Run it on your own machine for free.`,
+            [link(o.source, 'Source code'), link(o.licenceHref, 'Licence'), link(o.selfHost, 'How to host it')]));
+        rows.push(item('cloud', 'What a plan pays for', String(o.hosted || 'A plan pays for us to host it for you: we run the servers and keep it up to date.').slice(0, 200), []));
+    }
+    rows.push(item('download', 'Your data', 'Download a copy of your data, or delete your account, whenever you like.',
+        [link(safeHref(o.data) || DATA_HREF, 'Download or delete')]));
+    const oh = `${h}-own`;
+    return `<div class="sc-own" role="group" aria-labelledby="${oh}"><h3 id="${oh}">${esc(String(o.title || (open ? 'Open code, your data' : 'Your data is yours')).slice(0, 60))}</h3><ul>${rows.join('')}</ul></div>`;
 }
 
 /**
@@ -892,6 +923,12 @@ a.sc-card:hover .sc-ic,a.sc-card:focus-visible .sc-ic{scale:1.06}.sc-ic{transiti
 .sc-price{margin:6px 0 10px;font-size:28px;font-weight:800}.sc-price small{font-size:14px;font-weight:600;color:var(--text-secondary,#96a7c2)}
 .sc-tier ul{margin:0;padding-left:18px;color:var(--text-secondary,#96a7c2);font-size:14px;line-height:1.6}
 .sc-tier-act{margin-top:auto;padding-top:14px}
+.sc-own{margin-top:18px}.sc-own h3{margin:0 0 10px;font-size:16px;color:var(--text-primary,#e6edf7)}
+.sc-own ul{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));margin:0;padding:0;list-style:none}
+.sc-own-i{min-width:0;padding:16px;border-radius:16px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828);overflow-wrap:anywhere}
+.sc-own-i b{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--text-primary,#e6edf7)}.sc-own-i b svg{flex:none;color:var(--accent,#3b82f6)}
+.sc-own-i p{margin:6px 0 0;font-size:14px;line-height:1.5;color:var(--text-secondary,#96a7c2)}
+.sc-own-links{display:flex;flex-wrap:wrap;gap:0 16px}.sc-own-links a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--accent-light,#60a5fa)}
 .sc-stories{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .sc-story{margin:0;padding:18px;border-radius:16px;border:1px solid var(--border,rgba(255,255,255,.08));background:var(--bg-secondary,#101828)}
 .sc-story blockquote{margin:0;font-size:15px;line-height:1.55}.sc-story figcaption{margin-top:10px;font-weight:700;font-size:13.5px}
