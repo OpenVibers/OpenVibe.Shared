@@ -1284,8 +1284,9 @@
             const to = (kid && kid.ref) || (s.kind === 'child' && s.child_run);
             if (to) {
                 n.classList.add('is-link'); n.setAttribute('role', 'button'); n.tabIndex = 0;
-                n.addEventListener('click', () => open(to));
-                n.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(to); } });
+                // A sub-agent's own steps inside the row (paintSubSteps) open in place: a tap or a key on one is not the row's.
+                n.addEventListener('click', (e) => { if (e.target instanceof Element && e.target.closest('.ovr-substeps')) return; open(to); });
+                n.addEventListener('keydown', (e) => { if (e.target !== n) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(to); } });
             }
             paintSubSteps(n, s);
             return n;
