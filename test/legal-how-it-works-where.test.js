@@ -91,7 +91,8 @@ for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'st
     assert.match(page, /<h2 id="where"><span class="ov-how-htile"><i data-ov-icon="members" aria-hidden="true"><\/i><\/span>Where things run, and who it is for<\/h2>/);
     // The numbered anchors people already link to stay on the part they named before this one came: #s2 is still
     // "Seven things to know", and every later #sN is the same part as before.
-    const before = legal.build('how-it-works', site).sections.map(([h]) => h).filter((h) => h !== TITLE);
+    // (Every part with its own anchor, this one and the later ones, is left out of the numbering.)
+    const before = legal.build('how-it-works', site).sections.filter(([, , id]) => !id).map(([h]) => h);
     const anchored = [...page.matchAll(/<h2 id="(s\d+)">(?:<span class="ov-how-htile">[\s\S]*?<\/span>)?([^<]+)<\/h2>/g)].map((m) => [m[1], m[2]]);
     assert.deepStrictEqual(anchored, before.map((h, i) => [`s${i + 1}`, h.replace(/&/g, '&amp;')]), 'numbered anchors unmoved');
     assert.match(page, /<h2 id="s2">[\s\S]*?Seven things to know<\/h2>/);
