@@ -38,7 +38,7 @@
 
     if (typeof document === 'undefined' || root.OVWindow) return;
     const HERE = document.currentScript && document.currentScript.src;
-    const WINDOW_REV = { 'ov-float.js': '0d76dd8e7e7c', 'ov-window.css': 'f193957a48be' };
+    const WINDOW_REV = { 'ov-float.js': 'd485c749e443', 'ov-window.css': 'f193957a48be' };
 
     const STYLES = ['glass', 'solid', 'outline'];
 
