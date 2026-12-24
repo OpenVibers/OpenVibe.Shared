@@ -955,7 +955,8 @@ html[data-ov-motion=off] :is(.ovfd-chip),html[data-ov-motion=off] :is(.ovfd-act-
 .ovfd .ovfd-face,.ovfd .ovfd-post .ovfd-face{width:46px;height:46px;font-size:17px}
 .ovfd .ovfd-face.is-site>.ov-appicon{--ova-size:46px}
 .ovfd .ovfd-act .ovfd-face,.ovfd .ovfd-tile,.ovfd .ovfd-tile-wrap,.ovfd .ovfd-tile-wrap .ovfd-face{width:46px;height:46px}
-.ovfd .ovfd-head{gap:11px}
+/* Ask 44 (design rule heading-icon-gap, the owner 12-19): 12 px between a card's face or icon and its words, as a line row keeps. */
+.ovfd .ovfd-head{gap:12px}
 .ovfd .ovfd-who>b,.ovfd .ovfd-nameline .ovfd-name{font-size:15px}
 .ovfd .ov-site-chip.is-badge{font-size:12.5px;line-height:1.3;padding:0 7px 0 2px;margin-right:2px;vertical-align:-.28em}
 .ovfd .ov-site-chip.is-badge.is-bare{padding-left:7px}
