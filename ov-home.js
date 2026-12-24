@@ -2427,7 +2427,7 @@
         // Its views are the row's first cell now (12-12): not said again inside the card.
         if (el.querySelectorAll) el.querySelectorAll('.ovfd-act-views, .ovfd-counts .ovfd-views, .ovfd-counts [aria-label$="watched"]').forEach((v) => { const box = v.parentElement; v.remove(); if (box && box.classList.contains('ovfd-counts') && !box.children.length) box.remove(); });
         const line = el.classList && el.classList.contains('ovfd-act');
-        const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}`);
+        const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         post.append(el, actsOf(c, url, o));
         return post;
     }
@@ -2440,7 +2440,7 @@
         const items = c && c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const focus = items.find((x) => cardRef(x)) || null;
         const target = focus ? { ...focus, counts: { ...(focus.counts || {}), views: Number(c.counts && c.counts.views) || Number(focus.counts && focus.counts.views) || 0 } } : { ...c, id: '' };
-        const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run`);
+        const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
         post.append(el, actsOf(target, url, o, { talk: !!focus }));
         return post;
@@ -2524,15 +2524,17 @@
         // 4.456.0 (the owner, on an ended "went live" card: "so it doesnt look empty, add earliest thumbnail available from
         // that stream itself, have it update if empty at first"): a stream is a picture card, its first frame when there is
         // one (Network), the site's art until then, tried again as the frame arrives.
-        if (ACTS.has(kind) && kind !== 'stream' && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
-        if (kind === 'update' && !(c.media && safe(c.media.thumb))) {
+        // A blog post is a card of its own even without a cover (isBlogPost): never an activity line or an update row.
+        const blogPost = isBlogPost(c);
+        if (ACTS.has(kind) && kind !== 'stream' && !blogPost && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
+        if (kind === 'update' && !blogPost && !(c.media && safe(c.media.thumb))) {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
             const sm = h('small', ''); joinMeta(sm, [brandOf(c), timeEl(c.at, { relative: true, site: c.site_name || c.site })]);
             const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), sm);
             a.append(ic, t); return withTalk(a, c, url, o, kind);
         }
-        const a = h('a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}`); a.href = url;
+        const a = h('a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${blogPost ? ' ovfd-blog-a' : ''}`); a.href = url;
         if (kind === 'rundown') a.setAttribute('aria-label', `The Rundown: ${String(c.title || '').replace(/^Rundown:\s*/i, '').slice(0, 160)}`);
         const head = h('span', 'ovfd-head');
         const face = h('span', 'ovfd-face');
@@ -2600,7 +2602,7 @@
             const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; box.append(img);
             // A picture that does not load leaves no empty frame (11-14, the owner: "broken images").
             img.onerror = () => {
-                if (!['clip', 'video', 'live', 'stream'].includes(kind)) { box.classList.add('is-broken'); return; }
+                if (!['clip', 'video', 'live', 'stream'].includes(kind) && !blogPost) { box.classList.add('is-broken'); return; }
                 box.classList.add('is-empty'); mediaArt(box, c.site);
                 // A stream's first frame may not be there yet: asked again a few times, and drawn when it comes.
                 const tries = Number(img.dataset.tries || 0);
@@ -2616,7 +2618,7 @@
             if (kind === 'stream' && /\/replay\//.test(url)) box.append(h('span', 'ovfd-len ovfd-ended', 'Replay'));
             a.append(box);
             if (kind === 'clip' || kind === 'video' || kind === 'live') watchPreview(box, c);
-        } else if ((kind === 'live' && c.live_now) || kind === 'stream') {
+        } else if ((kind === 'live' && c.live_now) || kind === 'stream' || blogPost) {
             const box = h('span', 'ovfd-media is-empty'); box.style.aspectRatio = String(16 / 9);
             mediaArt(box, c.site || 'live');
             if (c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
@@ -2656,6 +2658,43 @@
         if (many && kind === 'deal' && many.querySelector('.ovfd-group-sum')) return withActs(a, c, url, o);
         if (people || counts) { const row = counts || h('span', 'ovfd-counts'); if (people) row.prepend(people); a.append(row); }
         return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind);
+    }
+    /**
+     * Ask 46 (the owner, 12-19): a blog post is set apart from the other cards: a wider card of its own (two columns of a
+     * grid that has them; its cover beside its words where the card is wide), with its cover, its title and two lines.
+     */
+    function isBlogPost(c) { return !!c && String(c.kind || '') === 'update' && String(c.site || '') === 'blog' && !!safe(c.url); }
+    /**
+     * The blog posts right after it in the feed (the same day, nothing else between) are not a flat list of the same card:
+     * they come in under it, one after another, as rows of their own (each its cover, title and time, a link to it).
+     * Every one is shown: a page keeps its time order and drops or holds back nothing. Motion follows html[data-ov-motion].
+     */
+    function blogRun(items, o) {
+        const card = feedCard(items[0], o);
+        if (!card || items.length < 2) return card;
+        const ol = h('ol', 'ovfd-blog-more'); ol.setAttribute('aria-label', 'More posts');
+        items.slice(1).forEach((x, i) => {
+            const li = h('li', ''); li.style.setProperty('--i', String(i));
+            const a = h('a', 'ovfd-blog-row'); a.href = safe(x.url);
+            const ph = h('span', 'ovfd-blog-ph');
+            const thumb = x.media && safe(x.media.thumb);
+            if (thumb && /^https:/.test(thumb)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; img.onerror = () => { img.remove(); ph.append(siteIcon('blog', 24)); }; ph.append(img); }
+            else ph.append(siteIcon('blog', 24));
+            const words = h('span', 'ovfd-blog-w');
+            words.append(h('b', '', String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 160)));
+            const meta = h('small', ''); joinMeta(meta, [x.actor && x.actor.name ? String(x.actor.name).slice(0, 60) : '', cardTime(x)]); words.append(meta);
+            a.append(ph, words); li.append(a); ol.append(li);
+        });
+        // They come in as they come into view (paused until then); a page with no observer shows them coming in at once.
+        if (typeof IntersectionObserver === 'function') {
+            ol.classList.add('is-wait');
+            const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { ol.classList.remove('is-wait'); io.disconnect(); } });
+            io.observe(ol);
+        }
+        // Under the post's own words, above its row of reply, heart and share.
+        const acts = card.querySelector(':scope > .ovfd-acts');
+        card.insertBefore(ol, acts || null);
+        return card;
     }
     /** 4.226.0, the one feed's new kinds (feed.item@1). A report is its number, large, with which way it moved. */
     function statOf(c) {
@@ -2805,11 +2844,19 @@
     function masonry(list, min) {
         if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
         list.classList.add('is-masonry');
-        list.style.setProperty('--ovfd-col', `${Math.max(160, Math.min(520, min))}px`);
+        const COL = Math.max(160, Math.min(520, min));
+        list.style.setProperty('--ovfd-col', `${COL}px`);
         const GAP = 14, ROW = 4;
         const fit = (card) => {
             if (!card.isConnected) return;
             if (card.classList.contains('ovfd-day') || card.classList.contains('ovfd-section')) { card.style.gridRowEnd = ''; return; }
+            // A blog post is two columns wide where the grid has two (Ask 46); on one column it is the column, never wider.
+            // The columns the room makes (auto-fill), not the computed tracks: those count the one a span itself adds.
+            if (card.classList.contains('ovfd-blog')) {
+                const cols = Math.floor((list.clientWidth + GAP) / (COL + GAP));
+                const span = cols >= 2 ? 'span 2' : '';
+                if (card.style.gridColumnEnd !== span) card.style.gridColumnEnd = span;
+            }
             const hgt = card.getBoundingClientRect().height;
             card.style.gridRowEnd = `span ${Math.max(1, Math.ceil((hgt + GAP) / ROW))}`;
         };
@@ -3372,8 +3419,11 @@
             const past = (x) => x && (x.kind === 'stream' || (x.kind === 'live' && !x.live_now)) && safe(x.url);
             let run = [];
             // A site's updates in a row, without pictures, fold into one card of rows (12-12: "less spam … consolidate").
-            const updateish = (x) => x && x.kind === 'update' && !(x.media && safe(x.media.thumb)) && safe(x.url);
+            const updateish = (x) => x && x.kind === 'update' && !isBlogPost(x) && !(x.media && safe(x.media.thumb)) && safe(x.url);
             let urun = [];
+            // Blog posts back to back (the same day: a day line flushes them) are one post set apart, the rest under it (Ask 46).
+            let brun = [];
+            const flushBlogs = () => { if (brun.length) add(brun[0], blogRun(brun, o)); brun = []; };
             const flushUpdates = () => {
                 if (urun.length >= 3) {
                     const views = urun.reduce((sum, x) => sum + (Number(x.counts && x.counts.views) || 0), 0);
@@ -3388,7 +3438,7 @@
                 } else run.forEach((x) => add(x, feedCard(x, o)));
                 run = [];
             };
-            const flush = () => { flushUpdates(); flushLives(); decorate(); };
+            const flush = () => { flushUpdates(); flushLives(); flushBlogs(); decorate(); };
             // Date by date (the owner, 11-09): a quiet day line where the day changes. The network's trending cards
             // (no time of their own) sit between, under the day they were woven into.
             // 4.334.0 (the owner, 11-21: "the way everything is organized and listed and ordered is … broken … It needs to be
@@ -3417,8 +3467,9 @@
                 if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); add(x.ovfdPulse[0], withActs(pulseCard(x.ovfdPulse, o), { kind: 'report', url: x.ovfdPulse[0].url, counts: {} }, safe(x.ovfdPulse[0].url) || 'https://openvibe.report', o)); return; }
                 if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); add(x.ovfdSame[0], withActs(sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), url: x.ovfdSame[0].url, counts: {}, group: { items: x.ovfdSame } }, safe(x.ovfdSame[0].url), o)); return; }
                 mark(x);
-                if (past(x) && !kind) { flushUpdates(); run.push(x); return; }
-                if (updateish(x) && !kind) { flushLives(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
+                if (past(x) && !kind) { flushUpdates(); flushBlogs(); run.push(x); return; }
+                if (updateish(x) && !kind) { flushLives(); flushBlogs(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
+                if (isBlogPost(x) && !kind) { flushUpdates(); flushLives(); brun.push(x); return; }
                 flush(); add(x, feedCard(x, o));
             });
             flush();
