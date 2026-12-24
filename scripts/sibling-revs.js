@@ -85,7 +85,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'island.js': { name: 'CSS_REV', files: ['island.css'] },
     'loading.js': { name: 'CSS_REV', files: ['loading.css'] },
     'machines.js': { name: 'CSS_REV', files: ['machines.css'] },
-    'mini.js': { name: 'CSS_REV', files: ['mini.css'] },
+    'mini.js': { name: 'REV', files: ['mini.css', 'ov-float.js', 'ov-float-ui.js'] },
     'motion.js': { name: 'CSS_REV', files: ['motion.css'] },
     'nav-slots.js': { name: 'CSS_REV', files: ['nav-slots.css'] },
     'ov-agent.js': { name: 'CSS_REV', files: ['ov-agent.css'] },
@@ -139,6 +139,7 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'vibes-pay.js': { name: 'CSS_REV', files: ['vibes-pay.css'] },
     'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
+    'ov-audio.js': { name: 'CSS_REV', files: ['ov-audio.css'] },
     'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
     // 12-23 (plan 46): two tables no release refreshed; OVFloat.ui's had kept a sheet two releases old.
     'ov-float-ui.js': { name: 'CSS_REV', files: ['ov-float-ui.css'] },

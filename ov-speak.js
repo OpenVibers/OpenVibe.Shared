@@ -9,7 +9,8 @@
  *   openvibe  OpenVibe's natural voices (Google, Polly) through the Frame's POST /speech, charged by the character to
  *             the person's own AI allowance, then their Balance
  *
- *   OpenVibeSpeak.prefs()               → { on, engine: 'device'|'openvibe', voice, rate }
+ *   OpenVibeSpeak.prefs()               → { on, engine: 'device'|'openvibe', voice, rate, volume }
+ *                                       (volume 0.1–1, 1 by default: how loud the words are, on either voice)
  *   OpenVibeSpeak.save(partial)         → the prefs, saved (and an 'ov-speak-prefs' event on window)
  *   OpenVibeSpeak.configure({ base, headers })   where the Frame is and how to sign a request (for openvibe)
  *   OpenVibeSpeak.say(text, { who })    queue words (markdown, code and links made speakable; `who` read first)
@@ -24,7 +25,9 @@
     'use strict';
     if (root.OpenVibeSpeak) return;
     const KEY = 'ov:speak';
-    const DEFAULTS = { on: false, engine: 'device', voice: '', rate: 1 };
+    const DEFAULTS = { on: false, engine: 'device', voice: '', rate: 1, volume: 1 };
+    // Never 0: a person who wants silence turns reading off, so a voice that is on is always heard.
+    const loud = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.min(1, Math.max(0.1, n)) : 1; };
     // OpenVibe's voices (OpenVibe.AI server/providers/speech.js ids; WaveNet and Neural are the natural ones).
     const VOICES = [
         { id: 'gc_wave_queen', name: 'Wave Queen', line: 'Warm, American' },
@@ -41,14 +44,16 @@
     const tell = () => { for (const fn of listeners) { try { fn({ speaking: busy, error: lastError }); } catch { /* a listener's own fault */ } } };
 
     function prefs() {
-        try { return { ...DEFAULTS, ...JSON.parse(root.localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; }
+        try { const p = { ...DEFAULTS, ...JSON.parse(root.localStorage.getItem(KEY) || '{}') }; p.volume = loud(p.volume); return p; } catch { return { ...DEFAULTS }; }
     }
     function save(partial) {
         const next = { ...prefs(), ...(partial || {}) };
         next.rate = Math.min(2, Math.max(0.5, Number(next.rate) || 1));
         next.engine = next.engine === 'openvibe' ? 'openvibe' : 'device';
+        next.volume = loud(next.volume);
         try { root.localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* no storage: this page only */ }
         if (!next.on) stop();
+        else if (audio) audio.volume = next.volume; // an OpenVibe voice reading now changes at once
         try { root.dispatchEvent(new CustomEvent('ov-speak-prefs', { detail: next })); } catch { /* old browser */ }
         return next;
     }
@@ -95,6 +100,7 @@
             const v = p.voice && root.speechSynthesis.getVoices().find((x) => x.name === p.voice);
             if (v) { u.voice = v; u.lang = v.lang; }
             u.rate = p.rate;
+            u.volume = prefs().volume;
             let ended = false;
             const end = () => { if (!ended) { ended = true; done(); } };
             u.onend = end; u.onerror = end;
@@ -121,6 +127,7 @@
         return new Promise((done) => {
             if (ticket !== stopped) { URL.revokeObjectURL(url); return done(); }
             audio = new Audio(url);
+            audio.volume = prefs().volume; // read as each piece starts: a change mid-answer holds
             const end = () => { URL.revokeObjectURL(url); audio = null; done(); };
             audio.onended = end; audio.onerror = end;
             audio.play().catch(end);
