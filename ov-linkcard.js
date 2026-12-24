@@ -52,10 +52,19 @@
     const MEDIA = /^https:\/\/openvibe\.media\/[^\s"'<>]+$/;
     const httpsUrl = (v) => { try { const u = new URL(String(v)); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
     const text = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+    /**
+     * The card's site: the name the page gives itself, as written, or else its address. 12-23 (Ask 47, the owner: links
+     * written like the brand, GitHub.com, PayPal.com, OpenVibe.Video): the address is marked data-ov-address, so
+     * link-names.js writes it as its site does (now when it is loaded, else when the navbar loads it); an address it does
+     * not know stays as typed.
+     */
     const siteOf = (e, href) => {
         const named = text(e.site_name, 60);
-        if (named) return named;
-        try { return new URL(href).hostname.replace(/^www\./, ''); } catch { return ''; }
+        if (named) return { name: named, address: false };
+        let host = '';
+        try { host = new URL(href).hostname.replace(/^www\./, ''); } catch { return { name: '', address: false }; }
+        const L = root.OVLinkNames;
+        return { name: L && typeof L.text === 'function' ? L.text(host) : host, address: true };
     };
 
     const CSS = `
@@ -144,7 +153,11 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
         const site = el('span', 'ovlc-site');
         if (e.live === true) site.appendChild(el('span', 'ovlc-live', 'LIVE'));
         const by = text(e.by, 60);
-        site.appendChild(el('span', '', [siteOf(e, href), by ? `by ${by}` : '', e.live === true ? viewersOf(e.viewers) : ''].filter(Boolean).join(' · ')));
+        const from = siteOf(e, href), rest = [by ? `by ${by}` : '', e.live === true ? viewersOf(e.viewers) : ''].filter(Boolean);
+        const said = el('span');
+        if (from.address) { const at = el('span', '', from.name); at.setAttribute('data-ov-address', ''); said.appendChild(at); } else if (from.name) said.textContent = from.name;
+        if (rest.length) said.appendChild(document.createTextNode((from.name ? ' · ' : '') + rest.join(' · ')));
+        site.appendChild(said);
         body.appendChild(site);
         const link = el('a', 'ovlc-title', title);
         link.href = href; link.target = '_blank'; link.rel = 'noopener nofollow ugc';
@@ -191,7 +204,9 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
         const kind = KINDS.includes(e.kind) ? e.kind : 'link';
         const pic = typeof e.image === 'string' && MEDIA.test(e.image) ? httpsUrl(e.image) : '';
         const by = text(e.by, 60);
-        const site = [siteOf(e, href), by ? `by ${by}` : '', e.live === true ? viewersOf(e.viewers) : ''].filter(Boolean).join(' · ');
+        const from = siteOf(e, href), rest = [by ? `by ${by}` : '', e.live === true ? viewersOf(e.viewers) : ''].filter(Boolean);
+        const site = (from.address ? `<span data-ov-address>${escHtml(from.name)}</span>` : escHtml(from.name))
+            + escHtml((from.name && rest.length ? ' · ' : '') + rest.join(' · '));
         const line = text(e.description, 300);
         const len = kind === 'video' ? lengthOf(e.duration) : '';
         const price = text(e.price, 24), was = price ? text(e.was, 24) : '';
@@ -201,7 +216,7 @@ html[data-ov-motion="off"] .ovlc:hover, html[data-ov-motion="off"] .ovlc:focus-w
             + (pic ? `<span class="ovlc-pic"><img src="${escHtml(pic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-ovlc-pic>`
                 + (kind === 'video' || kind === 'live' ? `<span class="ovlc-play">${PLAY}</span>` : '') + (len ? `<span class="ovlc-len">${escHtml(len)}</span>` : '') + '</span>' : '')
             + '<span class="ovlc-body"><span class="ovlc-site">'
-            + (e.live === true ? '<span class="ovlc-live">LIVE</span>' : '') + `<span>${escHtml(site)}</span></span>`
+            + (e.live === true ? '<span class="ovlc-live">LIVE</span>' : '') + `<span>${site}</span></span>`
             + `<a class="ovlc-title" href="${escHtml(href)}" target="_blank" rel="noopener nofollow ugc">${escHtml(title)}</a>`
             + (price ? `<p class="ovlc-price"><b>${escHtml(price)}</b>${was ? `<s>${escHtml(was)}</s>` : ''}</p>` : '')
             + (line ? `<p class="ovlc-line">${escHtml(line)}</p>` : '') + '</span>'
