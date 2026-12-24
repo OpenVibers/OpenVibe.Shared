@@ -5,7 +5,7 @@ const serveCss = require('./helpers/serve-css');
 //   long-press starts Edit and the same press drags an app to a new place; in Edit the arrow keys move the focused
 //   app and − takes it off Home; All apps (N), an app library of group cards, puts it back with a long press (+ only
 //   while arranging); the Tools folder shows tools with their own icons
-//   and the count of all; the arrangement is kept on the device and sent to Network (PUT /api/v1/me/home-screen);
+//   and the count of all; your own groups (hold an app over another, name it; Shift and an arrow; − takes one out); the arrangement is kept on the device and sent to Network (PUT /api/v1/me/home-screen);
 //   signed in, the Actor strip is on top (or the invitation) and Recent shows the last places opened.
 //   Feed: today's numbers when Network answers, the wall from Community's pulse with back-to-back "went live" items in
 //   one row of names, Show more when there is more, and the composer only when Community says the person can post.
@@ -41,7 +41,8 @@ const FEED_V2 = { items: [
 ], next_cursor: null };
 const TODAY = { people: { today: 1204, series: [800, 900, 1000, 1204] }, streams: { today: 37, series: [20, 30, 37] }, posts: { today: 210 }, videos: { today: 12 } };
 
-const page = (signed) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home</title><link rel="icon" href="data:,">
+const signedUser = (privateProfile) => `{ id: 'u1', subject: 'usr_01JAB2C3D4E5F6G7H8J9K0MNPQ', username: 'ada', display_name: 'Ada', profile_public: ${privateProfile ? 0 : 1} }`;
+const page = (signed, privateProfile = false) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home</title><link rel="icon" href="data:,">
 <script>
   window.__calls = [];
   const J = (b, ok = true, status = 200) => Promise.resolve({ ok, status, json: async () => b });
@@ -78,7 +79,7 @@ const page = (signed) => `<!doctype html><html lang="en"><head><meta charset="ut
   };
 </script>
 <script src="/shared/navbar.js" defer></script></head><body><div id="navbar-mount"></div>
-<script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: ${signed ? "{ id: 'u1', username: 'ada', display_name: 'Ada' }" : 'null'}, token: ${signed ? "'tok-1'" : 'null'}, links: [{ label: 'Rooms', href: '/rooms' }], countViews: false, notifications: false }); });</script>
+<script>document.addEventListener('DOMContentLoaded', function () { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} OpenVibeNavbar.init({ service: 'site', user: ${signed ? signedUser(privateProfile) : 'null'}, token: ${signed ? "'tok-1'" : 'null'}, links: [{ label: 'Rooms', href: '/rooms' }], countViews: false, notifications: false }); });</script>
 </body></html>`;
 
 const server = http.createServer((req, res) => {
@@ -89,7 +90,7 @@ const server = http.createServer((req, res) => {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }
         res.writeHead(200, { 'content-type': m[1].endsWith('.js') ? 'application/javascript' : 'application/octet-stream' }); return res.end(fs.readFileSync(path.join(ROOT, m[1])));
     }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.searchParams.has('signed')));
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(page(u.searchParams.has('signed'), u.searchParams.has('private')));
 });
 
 (async () => {
@@ -204,6 +205,98 @@ const server = http.createServer((req, res) => {
         assert.ok((await order(p)).includes(keyed[0]), 'All apps put it back on Home');
         assert.doesNotMatch(await p.evaluate(`document.querySelector('.ovs-input').placeholder`), /^Find among/, 'back on Home, the pill searches OpenVibe again');
 
+        // Your own groups (plan 214): in Edit, an app held over another's middle shows "New group"; dropped there the two
+        // become a group in that place, which opens with its name ready to type. Shift and an arrow puts the focused app
+        // in the group beside it; − in the group takes an app back out.
+        await p.evaluate(`document.querySelector('.ovh-edit:not(.ovh-set)').click(), true`);
+        assert.ok(await until(p, `!!document.querySelector('.ovh.is-edit')`), 'Edit is on');
+        await wait(300);
+        const pre = (await order(p)).filter((id) => !id.startsWith('folder:'));
+        const [gA, gB] = pre;
+        await still(p, `.ovh-grid .ovh-app[data-id="${gA}"]`);
+        const pA = await center(p, `.ovh-grid .ovh-app[data-id="${gA}"]`);
+        const pB = await center(p, `.ovh-grid .ovh-app[data-id="${gB}"]`);
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pA.x, y: pA.y });
+        await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pA.x, y: pA.y, button: 'left', clickCount: 1 });
+        for (let k = 1; k <= 6; k++) { await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pA.x + ((pB.x - pA.x) * k) / 6, y: pA.y + ((pB.y - pA.y) * k) / 6, button: 'left' }); await wait(40); }
+        assert.ok(await until(p, `!!document.querySelector('.ovh-app.is-merge[data-id="${gB}"]') && document.querySelector('.ovh-ghost').getAttribute('data-merge') === 'New group'`, 3000), 'held over an app, the preview: it is ringed and the held icon says New group');
+        assert.deepStrictEqual((await order(p)).filter((id) => !id.startsWith('folder:')).slice(0, 2), [gA, gB], 'and nothing moved under it');
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pB.x, y: pB.y, button: 'left', clickCount: 1 });
+        await wait(450);   // a person's pause after a drop (a tap within 300 ms of it is taken as part of the drag)
+        assert.ok(await until(p, `document.activeElement && document.activeElement.classList.contains('ovh-gname') && document.activeElement.value === 'New group'`), 'the new group opens with its name ready to type');
+        await eventually(async () => assert.deepStrictEqual(await p.evaluate(`[...document.querySelectorAll('.ovh-grid .ovh-app')].map((a) => a.getAttribute('data-id'))`), [gB, gA], 'both apps are in it'));
+        await p.evaluate(`(() => { const i = document.activeElement; i.value = 'Daily'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+        assert.strictEqual(await p.evaluate(`document.querySelector('.ovh-head-t b').textContent`), 'Daily', 'the head takes the name as it is typed');
+        const kept = await p.evaluate(`JSON.parse(localStorage.getItem('ovs-home'))`);
+        const mine = kept.folders.find((f) => f.name === 'Daily');
+        assert.ok(mine && /^my-[a-z0-9-]+$/.test(mine.id) && mine.apps.join() === [gB, gA].join(), `the named group is kept (${JSON.stringify(kept.folders.slice(-1))})`);
+        assert.ok(kept.home.includes(`folder:${mine.id}`) && !kept.home.includes(gA) && !kept.home.includes(gB), 'it took their place on Home');
+        await p.evaluate(`document.querySelector('.ovh-back').click(), true`);
+        const fsel = `.ovh-grid .ovh-app[data-id="folder:${mine.id}"]`;
+        assert.ok(await until(p, `!!document.querySelector('${fsel}') && document.querySelector('${fsel} .ovh-name').textContent === 'Daily'`), 'Home shows the group by its name');
+        // The keys: Shift and ArrowLeft on the app after the group puts it in.
+        const withG = await order(p);
+        const gC = withG[withG.indexOf(`folder:${mine.id}`) + 1];
+        assert.ok(gC && !gC.startsWith('folder:'), `an app follows the group (${withG})`);
+        await p.evaluate(`(() => { const t = document.querySelector('.ovh-grid .ovh-app[data-id="${gC}"]'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true })); })()`);
+        assert.ok(await until(p, `!document.querySelector('.ovh-grid .ovh-app[data-id="${gC}"]') && document.activeElement && document.activeElement.getAttribute('data-id') === 'folder:${mine.id}'`), 'Shift and an arrow put it in the group, and the group has the focus');
+        assert.match(await p.evaluate(`document.querySelector('.ovh-toast').textContent`), /is in Daily$/, 'and says so');
+        // − in the group takes an app back out, onto Home after the group.
+        await p.evaluate(`document.querySelector('${fsel}').click(), true`);
+        assert.ok(await until(p, `!!document.querySelector('.ovh-gname')`), 'in Edit, a tap opens the group');
+        await p.evaluate(`document.querySelector('.ovh-grid .ovh-app[data-id="${gA}"] .ovh-badge').click(), true`);
+        assert.deepStrictEqual(await p.evaluate(`JSON.parse(localStorage.getItem('ovs-home')).folders.find((f) => f.id === '${mine.id}').apps`), [gB, gC], 'taken out of the group');
+        await p.evaluate(`document.querySelector('.ovh-back').click(), true`);
+        const after = await order(p);
+        assert.strictEqual(after[after.indexOf(`folder:${mine.id}`) + 1], gA, 'and back on Home after it');
+        await eventually(async () => assert.ok(await p.evaluate(`document.documentElement.scrollWidth <= 390`), 'no sideways scroll while grouping'));
+        // gesture-cancel (review of 12-22): a drag is the finger that took the app. Let go off the grid, or cancelled (the
+        // browser takes the touch), Home is as it was and nothing is saved; another finger's moves and lifts do nothing.
+        await p.evaluate(`window.addEventListener('pointerdown', (e) => { window.__pid = e.pointerId; }, true), true`);
+        const kept0 = await p.evaluate(`localStorage.getItem('ovs-home')`);
+        const order0 = await order(p);
+        const gSrc = order0.find((id) => !id.startsWith('folder:'));
+        const gDst = order0.find((id) => id.startsWith('folder:') && !id.startsWith('folder:my-') && order0.indexOf(id) > order0.indexOf(gSrc));
+        const take = async () => {
+            await wait(350);   // past the last drop's tap guard
+            await still(p, `.ovh-grid .ovh-app[data-id="${gSrc}"]`);
+            const s0 = await center(p, `.ovh-grid .ovh-app[data-id="${gSrc}"]`);
+            const d0 = await center(p, `.ovh-grid .ovh-app[data-id="${gDst}"]`);
+            await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s0.x, y: s0.y });
+            await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: s0.x, y: s0.y, button: 'left', clickCount: 1 });
+            for (let k = 1; k <= 6; k++) { await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s0.x + ((d0.x - s0.x) * k) / 6, y: s0.y + ((d0.y - s0.y) * k) / 6, button: 'left' }); await wait(40); }
+            assert.ok(await until(p, `!!document.querySelector('.ovh-ghost') && [...document.querySelectorAll('.ovh-grid:not(.ovh-recent) .ovh-app')].findIndex((a) => a.getAttribute('data-id') === '${gSrc}') === ${order0.indexOf(gDst)}`, 3000), 'held over a place, the grid makes room');
+            return d0;
+        };
+        const untouched = async (why) => {
+            assert.ok(await until(p, `!document.querySelector('.ovh-ghost')`, 3000), `${why}: the drag is over`);
+            assert.deepStrictEqual(await order(p), order0, `${why}: Home is as it was`);
+            assert.strictEqual(await p.evaluate(`localStorage.getItem('ovs-home')`), kept0, `${why}: nothing is saved`);
+        };
+        // Let go off the grid.
+        const d1 = await take();
+        const off = await p.evaluate(`(() => { const r = document.querySelector('.ovh-grid:not(.ovh-recent)').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.bottom + 24 < innerHeight - 4 ? r.bottom + 24 : r.top - 24) }; })()`);
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round((d1.x + off.x) / 2), y: Math.round((d1.y + off.y) / 2), button: 'left' });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: off.x, y: off.y, button: 'left' });
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: off.x, y: off.y, button: 'left', clickCount: 1 });
+        await untouched('let go off the grid');
+        // A second finger moves and lifts: the held app stays held, where it was.
+        const d2 = await take();
+        const ghostAt = `(() => { const g = document.querySelector('.ovh-ghost'); return g ? g.style.left + ',' + g.style.top : ''; })()`;
+        const held = await p.evaluate(ghostAt);
+        await p.evaluate(`(() => { const o = { bubbles: true, pointerId: window.__pid + 40, pointerType: 'touch', clientX: 12, clientY: ${d2.y} }; window.dispatchEvent(new PointerEvent('pointermove', o)); window.dispatchEvent(new PointerEvent('pointerup', o)); })()`);
+        assert.strictEqual(await p.evaluate(ghostAt), held, "another finger's move does not move the held app");
+        assert.ok(await p.evaluate(`!!document.querySelector('.ovh-ghost')`), "another finger's lift does not drop it");
+        assert.strictEqual(await p.evaluate(`localStorage.getItem('ovs-home')`), kept0, 'and saves nothing');
+        // Then the browser cancels the held one.
+        await p.evaluate(`window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: window.__pid })), true`);
+        await untouched('cancelled');
+        await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: d2.x, y: d2.y, button: 'left', clickCount: 1 });
+        await wait(350);   // deliberately let the tap guard expire after the cancelled lift
+        await eventually(async () => assert.strictEqual(await p.evaluate(`localStorage.getItem('ovs-home')`), kept0, 'the lift after a cancel does nothing either'));
+        await p.evaluate(`document.querySelector('.ovh-edit.is-done').click(), true`);
+        assert.ok(await until(p, `!document.querySelector('.ovh.is-edit')`), 'Done');
+
         // The Tools folder: tools with their own icons, and the count of all.
         await p.evaluate(`document.querySelector('.ovh-grid .ovh-app[data-id="folder:tools"]').click(), true`);
         assert.ok(await until(p, `!!document.querySelector('.ovh-head b') && document.querySelector('.ovh-head b').textContent === 'Quick tools'`), 'the folder opened');
@@ -292,6 +385,24 @@ const server = http.createServer((req, res) => {
         // tab … put the apps more front facing … the first tab"; "waste of space"; "compact"): your row holds every round
         // button (this site's own first, as icons), one AI notice, then one row of tabs with All and Edit at its end.
         await eventually(async () => assert.strictEqual(await s.evaluate(`document.querySelector('.ovh-me .ovh-who-txt b').textContent`), 'Ada', 'your name on top'));
+        const meLink = await s.evaluate(`(() => { const a = document.querySelector('.ovh-me .ovh-who'); return { href: a.getAttribute('href'), text: a.textContent }; })()`);
+        assert.strictEqual(meLink.href, 'https://openvibe.network/u/usr_01JAB2C3D4E5F6G7H8J9K0MNPQ', 'the profile link uses the subject when known');
+        assert.match(meLink.text, /@ada/, 'the visible handle stays');
+        {
+            // A private profile has no /u/<subject> page: both Home "Your profile" links use its minimal /@handle page.
+            const sp = await h.openPage(browser, context, { width: 390, height: 844, block: blocked });
+            try {
+                await sp.goto(`${base}/?signed=1&private=1`, { maxMs: 6000 });
+                assert.ok(await until(sp, `!!document.getElementById('openvibe-burger')`), 'the private-profile navbar is up');
+                await openTab(sp, 'you');
+                await eventually(async () => assert.strictEqual(await sp.evaluate(`document.querySelector('.ovh-me .ovh-who').getAttribute('href')`), 'https://openvibe.network/@ada', 'a private self profile link stays on the minimal handle page'));
+                const privateLink = await sp.evaluate(`(() => { const a = document.querySelector('.ovh-me .ovh-who'); return { href: a.getAttribute('href'), text: a.textContent }; })()`);
+                assert.ok(!privateLink.href.includes('usr_'), 'the private link does not expose or target the stable subject route');
+                assert.match(privateLink.text, /@ada/, 'the visible handle stays for a private profile');
+                await sp.evaluate(`document.querySelector('.ovh-acct').click(), true`);
+                await eventually(async () => assert.strictEqual(await sp.evaluate(`(() => { const a = [...document.querySelectorAll('.ovh-acct-menu:not([hidden]) a.ovh-acct-i')].find((x) => x.textContent === 'Your profile'); return a && a.getAttribute('href'); })()`), 'https://openvibe.network/@ada', 'the account menu Your profile link also stays usable for a private profile'));
+            } finally { await sp.close(); }
+        }
         await eventually(async () => assert.ok(await s.evaluate(`!document.querySelector('.ovs .ovh-account, .ovs .openvibe-navbar-dropdown, .ovs .ud-grid')`), 'the old account block and its grid of tiles are not in the menu'));
         // 4.237.0 (the owner, 11-13: "completely redesign this card … the buttons are below"): one slim row (you, Display,
         // your account's menu); the menu holds profile, settings, switch and Sign out; the site's own are apps in the grid.

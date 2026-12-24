@@ -512,4 +512,176 @@ function page({ sidebar: side = '', head: top = '', turns = [], empty = '', comp
 ${body}</section>${pan ? `${pan}<div class="ovt-panel-scrim" data-ovt-panel-scrim hidden></div>` : ''}</div>`;
 }
 
-module.exports = { page, sidebar, head, turn, divider, work, answer, card, panel, composer, renderThread, files, face, group, groupOf, icon, esc };
+// ── One thread, four views (plan-connected-content-1219 pieces 3 and 5) ───────────────────────────────────────────
+// A thread of posts is one object; the same data renders as a Discord-like channel, a forum topic, a media-first
+// grid with comments, or feed cards. The radio switcher works without script (CSS :has over the checked radio),
+// and ov-thread.js restores the view remembered per place in localStorage (key `ov.contentView:<place>`).
+const CONTENT_VIEWS = Object.freeze(['channel', 'forum', 'media-grid', 'feed']);
+const CONTENT_VIEW_LABELS = Object.freeze({ channel: 'Channel', forum: 'Forum', 'media-grid': 'Media', feed: 'Feed' });
+function normalizeContentView(view) { return view === 'media' ? 'media-grid' : String(view == null ? '' : view); }
+// A page can render several content threads with omitted, identical or colliding ids/places. Radio groups and tab/panel
+// ids are document-wide, so never reuse a base within this process; forum post ids stay tied to the stable thread base.
+// A generated "a-2" must also never equal a later public base "a-2" (or another generated one), so every id handed
+// out is remembered and a candidate is only used when no earlier thread took it.
+const _radioBases = new Map();
+const _radioUsed = new Set();
+function uniqueRadioBase(base) {
+    const key = String(base || '').slice(0, 64) || 'ovcv-thread';
+    let n = _radioBases.get(key) || 0;
+    let out;
+    do {
+        n++;
+        const suffix = n === 1 ? '' : `-${n}`;
+        out = `${key.slice(0, Math.max(1, 64 - suffix.length))}${suffix}`;
+    } while (_radioUsed.has(out));
+    if (!_radioBases.has(key) && _radioBases.size >= 1000) _radioBases.delete(_radioBases.keys().next().value);
+    _radioBases.set(key, n);
+    if (_radioUsed.size >= 10000) _radioUsed.delete(_radioUsed.values().next().value);
+    _radioUsed.add(out);
+    return out;
+}
+function contentKeyPart(key, index) {
+    const raw = String(key == null || key === '' ? `item-${index + 1}` : key);
+    if (/^[A-Za-z0-9_-]{1,48}$/.test(raw)) return raw;
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return `k${(h >>> 0).toString(36)}`;
+}
+
+function contentHref(value) {
+    const u = String(value == null ? '' : value).trim();
+    if (!u || /[\s"'<>\\]/.test(u)) return null;
+    return /^https:\/\/[^\s]+$/i.test(u) || /^\/(?!\/)[^\s]*$/.test(u) ? u : null;
+}
+function contentAuthor(a) {
+    if (typeof a === 'string' && a.trim()) return a.trim();
+    if (a && typeof a === 'object') {
+        const name = a.name || a.display_name || a.username;
+        if (typeof name === 'string' && name.trim()) return name.trim();
+    }
+    return 'guest';
+}
+function contentMediaOf(row) {
+    const raw = Array.isArray(row.media) ? row.media : row.media ? [row.media] : [];
+    const out = [];
+    for (const item of raw) {
+        const m = typeof item === 'string' ? { url: item } : item;
+        if (!m || typeof m !== 'object') continue;
+        const url = contentHref(m.url || m.src || m.href);
+        if (!url) continue;
+        const rawKind = m.kind || m.type || (/\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#]|$)/i.test(url) ? 'image' : 'file');
+        const kind = /^image/i.test(String(rawKind)) ? 'image' : /^video/i.test(String(rawKind)) ? 'video' : 'file';
+        out.push({ url, kind, alt: String(m.alt || m.title || m.name || ''), href: contentHref(m.href || m.url) || url });
+    }
+    return out;
+}
+function contentRepliesOf(row) {
+    const raw = Array.isArray(row.replies) ? row.replies : Array.isArray(row.comments) ? row.comments : [];
+    return raw.map((r, i) => {
+        const c = typeof r === 'string' ? { text: r } : r && typeof r === 'object' ? r : null;
+        if (!c) return null;
+        return {
+            key: String(c.id == null ? `reply-${i + 1}` : c.id),
+            author: contentAuthor(c.author),
+            at: String(c.at || c.when || c.created_at || ''),
+            text: String(c.text == null ? (c.body == null ? (c.message == null ? '' : c.message) : c.body) : c.text),
+            media: contentMediaOf(c),
+        };
+    }).filter(Boolean);
+}
+function contentItemsOf(thread) {
+    const raw = thread && (Array.isArray(thread.items) ? thread.items : Array.isArray(thread.posts) ? thread.posts : Array.isArray(thread.messages) ? thread.messages : []);
+    return (raw || []).map((p, i) => {
+        const row = typeof p === 'string' ? { text: p } : p && typeof p === 'object' ? p : {};
+        return {
+            key: String(row.id == null ? `item-${i + 1}` : row.id),
+            author: contentAuthor(row.author),
+            at: String(row.at || row.when || row.created_at || row.timestamp || ''),
+            text: String(row.text == null ? (row.body == null ? (row.message == null ? '' : row.message) : row.body) : row.text),
+            url: contentHref(row.url),
+            media: contentMediaOf(row),
+            replies: contentRepliesOf(row),
+        };
+    });
+}
+function contentMediaHtml(media, cls = 'ovcv-media') {
+    if (!media || !media.length) return '';
+    return `<ul class="${cls}">${media.map((m) => `<li class="ovcv-media-item ovcv-media-${m.kind}">${m.kind === 'image'
+        ? `<img src="${esc(m.url)}" alt="${esc(m.alt)}" loading="lazy">`
+        : m.kind === 'video'
+            ? `<video controls preload="metadata" src="${esc(m.url)}"></video>`
+            : `<a class="ovcv-file" href="${esc(m.href)}" target="_blank" rel="noopener">${esc(m.alt || 'File')}</a>`}</li>`).join('')}</ul>`;
+}
+function contentRepliesHtml(replies, variant) {
+    if (!replies || !replies.length) return '';
+    return `<ul class="ovcv-replies ovcv-replies--${variant}">${replies.map((r) => `<li class="ovcv-reply" data-reply="${esc(r.key)}">`
+        + `<div class="ovcv-reply-head"><b class="ovcv-author">${esc(r.author)}</b>${r.at ? `<time class="ovcv-when">${esc(r.at)}</time>` : ''}</div>`
+        + (r.text ? `<p class="ovcv-reply-text">${esc(r.text)}</p>` : '') + (r.media.length ? contentMediaHtml(r.media, 'ovcv-media ovcv-media--reply') : '')
+        + '</li>').join('')}</ul>`;
+}
+function contentHeadHtml(item) {
+    return `<div class="ovcv-item-head"><span class="ovcv-author">${esc(item.author)}</span>${item.at ? `<time class="ovcv-when">${esc(item.at)}</time>` : ''}${item.url ? `<a class="ovcv-item-link" href="${esc(item.url)}">Open</a>` : ''}</div>`;
+}
+function renderContentView(view, items, idBase, postBase = idBase) {
+    if (!items.length) {
+        const empty = { channel: 'No messages yet.', forum: 'No posts yet.', 'media-grid': 'Nothing shared yet.', feed: 'Nothing here yet.' }[view];
+        return `<p class="ovcv-empty">${empty}</p>`;
+    }
+    if (view === 'channel') {
+        return `<ol class="ovcv-channel">${items.map((it) => `<li class="ovcv-msg" data-item="${esc(it.key)}">${contentHeadHtml(it)}`
+            + (it.text ? `<p class="ovcv-text">${esc(it.text)}</p>` : '') + contentMediaHtml(it.media, 'ovcv-media ovcv-media--inline')
+            + contentRepliesHtml(it.replies, 'channel') + '</li>').join('')}</ol>`;
+    }
+    if (view === 'forum') {
+        return `<ol class="ovcv-forum">${items.map((it, i) => {
+            const postId = `${postBase}-post-${contentKeyPart(it.key, i)}`;
+            return `<li class="ovcv-post" id="${esc(postId)}" data-item="${esc(it.key)}">`
+                + `<article class="ovcv-post-card"><header class="ovcv-post-head"><a class="ovcv-n" href="${esc(`#${postId}`)}">#${i + 1}</a>`
+            + `<span class="ovcv-author">${esc(it.author)}</span>${it.at ? `<time class="ovcv-when">${esc(it.at)}</time>` : ''}`
+                + (it.url ? `<a class="ovcv-item-link" href="${esc(it.url)}">Open</a>` : '') + '</header>'
+                + (it.text ? `<p class="ovcv-text">${esc(it.text)}</p>` : '') + contentMediaHtml(it.media, 'ovcv-media ovcv-media--forum')
+                + contentRepliesHtml(it.replies, 'forum') + '</article></li>';
+        }).join('')}</ol>`;
+    }
+    if (view === 'media-grid') {
+        return `<div class="ovcv-media-grid">${items.map((it) => `<article class="ovcv-media-card" data-item="${esc(it.key)}">`
+            + (it.media.length ? contentMediaHtml(it.media, 'ovcv-media ovcv-media--grid') : '<p class="ovcv-media-text">Text post</p>')
+            + contentHeadHtml(it) + (it.text ? `<p class="ovcv-text">${esc(it.text)}</p>` : '') + contentRepliesHtml(it.replies, 'media')
+            + '</article>').join('')}</div>`;
+    }
+    return `<div class="ovcv-feed">${items.map((it) => `<article class="ovcv-feed-card" data-item="${esc(it.key)}">${contentHeadHtml(it)}`
+        + (it.text ? `<p class="ovcv-text">${esc(it.text)}</p>` : '') + contentMediaHtml(it.media, 'ovcv-media ovcv-media--feed')
+        + `<p class="ovcv-feed-meta">${it.replies.length ? `${it.replies.length} ${it.replies.length === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</p>`
+        + contentRepliesHtml(it.replies, 'feed') + '</article>').join('')}</div>`;
+}
+
+/**
+ * Render one content thread in four skins over the same data. The caller passes the thread object:
+ *   { id?, place?, title?, view?, items: [{ id?, author, text, at?, url?, media?: [{ url, alt?, kind? }], replies?: [...] }] }
+ * `title` is a heading when set; `view`/`options.view` is the initial skin; `place`/`options.place` is the key whose
+ * chosen view is remembered in localStorage by ov-thread.js. Every string is escaped and media URLs must be https or
+ * a local absolute path; nothing from the data is trusted as markup.
+ */
+function renderContentThread(thread = {}, options = {}) {
+    const data = thread && typeof thread === 'object' ? thread : {};
+    const opts = options && typeof options === 'object' ? options : {};
+    const items = contentItemsOf(data);
+    const askedRaw = Array.isArray(opts.views) ? opts.views : Array.isArray(data.views) ? data.views : CONTENT_VIEWS;
+    const asked = askedRaw.map(normalizeContentView).filter((v) => CONTENT_VIEWS.includes(v));
+    const views = asked.length ? CONTENT_VIEWS.filter((v) => asked.includes(v)) : CONTENT_VIEWS;
+    const wantedRaw = opts.view || opts.view_hint || data.view || data.view_hint || data.preferred_view || (data.view_hints && data.view_hints.default) || (data.viewHints && data.viewHints.default);
+    const wanted = normalizeContentView(wantedRaw);
+    const initial = views.includes(wanted) ? wanted : views[0];
+    const place = String(opts.place != null ? opts.place : data.place != null ? data.place : data.id != null ? data.id : 'thread').slice(0, 120) || 'thread';
+    const stableBase = String(opts.id || `ovcv-${place}`).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'ovcv-thread';
+    const idBase = uniqueRadioBase(stableBase);
+    const name = `${idBase}-view`;
+    const title = typeof data.title === 'string' && data.title.trim() ? `<h2 class="ovcv-title">${esc(data.title.trim())}</h2>` : '';
+    const tabs = views.map((view) => `<input class="ovcv-radio" type="radio" name="${esc(name)}" id="${esc(`${idBase}-tab-${view}`)}" value="${view}" data-ovcv-view="${view}"${view === initial ? ' checked' : ''}>`
+        + `<label class="ovcv-tab" for="${esc(`${idBase}-tab-${view}`)}">${esc(CONTENT_VIEW_LABELS[view])}</label>`).join('');
+    const panels = views.map((view) => `<section class="ovcv-panel" id="${esc(`${idBase}-panel-${view}`)}" data-ovcv-panel="${view}" aria-label="${esc(CONTENT_VIEW_LABELS[view])} view">${renderContentView(view, items, idBase, stableBase)}</section>`).join('');
+    return `<div class="ovcv" data-ovcv data-ovcv-place="${esc(place)}" data-ovcv-current="${esc(initial)}">${title}`
+        + `<fieldset class="ovcv-switch"><legend class="ovcv-sr">View</legend>${tabs}</fieldset>${panels}</div>`;
+}
+
+module.exports = { page, sidebar, head, turn, divider, work, answer, card, panel, composer, renderThread, renderContentThread, CONTENT_VIEWS, files, face, group, groupOf, icon, esc };
