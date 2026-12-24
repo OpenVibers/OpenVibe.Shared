@@ -79,7 +79,12 @@
     const addUrl = (options.addUrl || host.getAttribute('data-add-url') || 'https://openvibe.link/add-computer');
     function paint() {
       const hidden = host.querySelector('input[type="hidden"]');
-      const value = hidden ? hidden.value : selected;
+      let value = hidden ? hidden.value : selected;
+      // A held offer cannot be chosen, so it is never the form's choice either: chosen before its minutes ran out, or
+      // named by data-value, it is let go (to Auto, or nothing) and the page hears the change. A computer of the
+      // person's own with the same id still wins.
+      const dropped = value && offers.some((o) => o.held && o.id === value) && !machines.some((m) => m.id === value);
+      if (dropped) { selected = ''; value = ''; principalValue = ''; }
       let html = '';
       const row = (id, checked, glyph, name, meta, sub, cls, held) => `<li class="ovk-row ovmc-row${cls || ''}"><label class="ovk-row--static"><input type="radio" name="${safe(inputName)}__choice" value="${safe(id)}"${checked ? ' checked' : ''}${held ? ' disabled' : ''}><span class="ovmc-ic" aria-hidden="true">${glyph}</span><span class="ovk-row-main"><span class="ovk-row-top"><strong>${safe(name)}</strong>${meta}</span>${sub ? `<span class="ovk-row-sub"><span>${safe(sub)}</span></span>` : ''}</span><span class="ovmc-tick" aria-hidden="true"></span></label></li>`;
       const auto = (checked) => (autoLabel ? row('', checked, G.auto, autoLabel, '', 'OpenVibe picks where it runs') : '');
@@ -137,6 +142,7 @@
         }
         host.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { id: selected, machine: chosen || null, offer: chosen ? null : (offers.find((o) => o.id === selected) || null) } }));
       }));
+      if (dropped) host.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { id: '', machine: null, offer: null } }));
     }
     let waited = false;
     async function load() {

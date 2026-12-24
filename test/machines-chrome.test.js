@@ -69,9 +69,14 @@ const server = http.createServer((req, res) => {
     assert.ok(await offer.evaluate(`document.querySelector('.ovmc-offer').getBoundingClientRect().height >= 44`), 'a 44 px target');
     assert.ok(await offer.evaluate(`document.documentElement.scrollWidth <= window.innerWidth`), 'no sideways scroll at 390 px');
     // Minutes used up, learned later: the row stays, held, and cannot be chosen.
+    await offer.evaluate(`window.__ovmcChanges = []; document.querySelector('[data-ov-machines]').addEventListener('change', (e) => { if (e.detail) window.__ovmcChanges.push(e.detail.id); })`);
     await offer.evaluate(`document.querySelector('[data-ov-machines]').setAttribute('data-offers', JSON.stringify([{ id: 'shared', name: 'OpenVibe shared node', badge: 'Used up today', held: true }]))`);
     assert.ok(await untilOffer(`document.querySelector('.ovmc-offer .ovmc-badge') && document.querySelector('.ovmc-offer .ovmc-badge').textContent === 'Used up today'`), 'a late update repaints the row');
     assert.equal(await offer.evaluate(`document.querySelector('input[type=radio][value="shared"]').disabled`), true, 'a used-up shared node cannot be chosen');
+    // It was chosen before its minutes ran out: it is let go, not sent with the form, and the page hears it.
+    assert.equal(await offer.evaluate(`document.querySelector('input[type=hidden][name=machine]').value`), '', 'a used-up shared node is not the form\'s choice');
+    assert.equal(await offer.evaluate(`document.querySelector('input[type=radio][value="shared"]').checked`), false, 'the held row is not ticked');
+    assert.deepEqual(JSON.parse(await offer.evaluate(`JSON.stringify(window.__ovmcChanges)`)), [''], 'one change event lets the held choice go');
     // No computer of their own: the shared node is a choice, so Start does not rest.
     const offerNone = await h.openPage(browser, await browser.newContext(), { width: 390, height: 800 });
     await offerNone.goto(`http://127.0.0.1:${server.address().port}/offers-none`, { maxMs: 5000 });
