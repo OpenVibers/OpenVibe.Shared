@@ -394,6 +394,7 @@ html[data-ov-motion="off"] .ovse-sb-pane, html[data-ov-motion="off"] .ovse-sb-li
 .ovse-switch.is-on .ovse-switch-k { background: var(--accent, #3b82f6); }
 .ovse-switch.is-on .ovse-switch-k::after { transform: translateX(18px); background: var(--on-accent, #fff); }
 .ovse-speak-note { display: block; margin: 2px 4px 4px; font-size: 12.5px; color: var(--text-muted, #8b8b96); }
+.ovse-speaksheet .ovse-use-tab { min-height: 44px; } /* Voice from, Speed and Volume: finger-sized choices */
 .ovse-speaksheet .ovse-use-row { cursor: pointer; }
 .ovse-speaksheet .ovse-use-row.is-on { border-color: color-mix(in srgb, var(--accent, #3b82f6) 60%, transparent); background: color-mix(in srgb, var(--accent, #3b82f6) 9%, transparent); }
 html[data-ov-motion="off"] .ovse-speak.is-speaking .ovse-g, html[data-ov-motion="off"] .ovse-switch-k, html[data-ov-motion="off"] .ovse-switch-k::after { animation: none; transition: none; }
