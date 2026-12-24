@@ -7,7 +7,10 @@ const serveCss = require('./helpers/serve-css');
 //   - a real click on the button in the frame opens the menu the burger opens: the same rows in the same order, the same
 //     class and the same box (a sheet at 390 px, a panel from the menu button at 1280 px);
 //   - Escape closes it, and so does a tap outside on a computer; asked twice, it opens then closes, like the burger;
-//   - a frame the page has hidden opens nothing; a site with no shared menu (search: false) answers menu: false.
+//   - a frame the page has hidden opens nothing; a site with no shared menu (search: false) answers menu: false;
+//   - the first press on the page is the button beside Global chat, before the menu's script is here: it opens the menu
+//     once that loads, and when that load fails Chat hears menu: false once (a second press during the load is the same
+//     press), the bar's button stops waving, and the next press loads it again.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -45,10 +48,21 @@ const page = (search) => `<!doctype html><html lang="en"><head><meta charset="ut
 <script>window.__h = OpenVibeChatEmbed.mount(document.getElementById('box'), { base: 'http://127.0.0.1:${chatPort}', path: '/' });
 setTimeout(() => OpenVibeNavbar.init({ service: 'site', user: null, links: ${JSON.stringify(LINKS)}, countViews: false, notifications: false${search ? '' : ', search: false'} }), 700);</script>
 </body></html>`;
+// On a page opened with ?held=1 the menu's script (search.js, loaded by the first press) waits here until the test answers
+// it: fail() or serve(). Its idle prefetch gets a 404, so the press itself has to load it.
+const held = [];
+let onHeld = null;
+const nextHeld = () => new Promise((ok) => { if (held.length) ok(held.shift()); else onHeld = ok; });
 const host = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     const m = /^\/shared\/([a-z0-9-]+\.js)$/.exec(u.pathname);
+    if (m && m[1] === 'search.js' && /[?&]held=1/.test(String(req.headers.referer || ''))) {
+        if (req.headers['sec-fetch-dest'] !== 'script') { res.writeHead(404); return res.end(); }
+        const one = { fail: () => { res.writeHead(503); res.end(); }, serve: () => { res.writeHead(200, { 'content-type': 'application/javascript' }); res.end(fs.readFileSync(path.join(ROOT, 'search.js'))); } };
+        if (onHeld) { const f = onHeld; onHeld = null; f(one); } else held.push(one);
+        return;
+    }
     if (m) {
         if (!fs.existsSync(path.join(ROOT, m[1]))) { res.writeHead(404); return res.end(); }
         res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end(fs.readFileSync(path.join(ROOT, m[1])));
@@ -84,6 +98,17 @@ async function askFromFrame(p, base, mark) {
     await p.send('Runtime.evaluate', { expression: `parent.postMessage({ type: 'ov-chat-menu' }, '${base}')${then}`, contextId: world.executionContextId });
 }
 
+/** The frame posts a mark the host keeps, asking nothing: once it is there, every answer the host sent before it is too. */
+async function markFromFrame(p, base, mark) {
+    const frames = await p.send('Page.getFrameTree');
+    const child = frames.frameTree.childFrames[0];
+    const world = await p.send('Page.createIsolatedWorld', { frameId: child.frame.id });
+    await p.send('Runtime.evaluate', { expression: `parent.postMessage({ type: 'echo', got: { mark: ${JSON.stringify(mark)} } }, '${base}')`, contextId: world.executionContextId });
+    assert.ok(await until(p, `window.__echo.some((m) => m.mark === ${JSON.stringify(mark)})`), `the frame's mark ${mark} is back`);
+}
+const FALSES = `window.__echo.filter((m) => m.menu === false).length`;
+const AT = `(() => { const r = document.querySelector('#box iframe').getBoundingClientRect(); return [r.left + 8 + 22, r.top + 6 + 22]; })()`;
+
 (async () => {
     await new Promise((ok) => chat.listen(0, '127.0.0.1', ok));
     await new Promise((ok) => host.listen(0, '127.0.0.1', ok));
@@ -98,7 +123,18 @@ async function askFromFrame(p, base, mark) {
             await p.goto(`${base}/chat`, { maxMs: 6000 });
             assert.ok(await until(p, `window.__echo.some((m) => m.menu === true)`), `${w}: the host tells Chat it has the site menu once its navbar is drawn`);
             // The button in the frame, where it is on screen.
-            const at = await p.evaluate(`(() => { const r = document.querySelector('#box iframe').getBoundingClientRect(); return [r.left + 8 + 22, r.top + 6 + 22]; })()`);
+            const at = await p.evaluate(AT);
+
+            // The first press on the page is the button beside Global chat: the menu's script is not here yet, and it
+            // opens once that press has loaded it.
+            assert.strictEqual(await p.evaluate(`typeof OpenVibeSearch`), 'undefined', `${w}: the menu's script loads on the first press`);
+            await click(p, at[0], at[1]);
+            assert.ok(await until(p, OPEN), `${w}: the first press, beside Global chat, opens the site menu`);
+            assert.strictEqual(await p.evaluate(`document.getElementById('openvibe-burger').getAttribute('aria-expanded')`), 'true', `${w}: the bar's button says it is open`);
+            await key(p, 'Escape');
+            assert.ok(await until(p, CLOSED, 3000), `${w}: Escape closes the first one`);
+            await markFromFrame(p, base, `first-${w}`);
+            assert.strictEqual(await p.evaluate(FALSES), 0, `${w}: a menu that opened never tells Chat menu: false`);
 
             // The menu the burger opens, as the reference: its second opening (the first fetches what it shows below the
             // rows, so it grows once, whoever opened it).
@@ -156,6 +192,34 @@ async function askFromFrame(p, base, mark) {
             assert.ok(await until(p, `window.__echo.some((m) => m.mark === 'hidden')`), `${w}: the hidden chat's ask has been handled`);
             assert.ok(await p.evaluate(`${CLOSED} && document.getElementById('openvibe-burger').getAttribute('aria-expanded') !== 'true'`), `${w}: a hidden chat opens no menu`);
             await p.close();
+        }
+
+        // The menu's script fails to load on the first press: Chat hears menu: false, once, and opens its own.
+        for (const [w, hgt] of [[390, 844], [1280, 900]]) {
+            const r = await h.openPage(browser, context, { width: w, height: hgt, block: ['*openvibe.tools*', '*openvibe.media*', '*jsdelivr*'] });
+            await r.goto(`${base}/chat?held=1`, { maxMs: 6000 });
+            assert.ok(await until(r, `window.__echo.some((m) => m.menu === true)`), `${w} held: the host offers the menu`);
+            assert.strictEqual(await r.evaluate(`typeof OpenVibeSearch`), 'undefined', `${w} held: the menu's script is not here before the press`);
+            const at = await r.evaluate(AT);
+            await click(r, at[0], at[1]);
+            const first = await nextHeld();
+            // Pressed again while it loads: the same press (the bar's own button does the same), one answer.
+            await askFromFrame(r, base, `again-${w}`);
+            assert.ok(await until(r, `window.__echo.some((m) => m.mark === 'again-${w}')`), `${w} held: the second press has been handled`);
+            assert.strictEqual(await r.evaluate(FALSES), 0, `${w} held: nothing is answered while the script loads`);
+            assert.ok(await r.evaluate(`!!document.querySelector('.openvibe-navbar .is-busy')`), `${w} held: the bar's menu button waves while it loads`);
+            first.fail();
+            assert.ok(await until(r, `${FALSES} > 0`), `${w} held: a failed load tells Chat menu: false`);
+            await markFromFrame(r, base, `failed-${w}`);
+            assert.strictEqual(await r.evaluate(FALSES), 1, `${w} held: once, for the two presses`);
+            assert.ok(await r.evaluate(`${CLOSED} && !document.querySelector('.openvibe-navbar .is-busy') && document.getElementById('openvibe-burger').getAttribute('aria-expanded') !== 'true'`), `${w} held: no menu, the button stopped waving`);
+            // The next press loads it again; this time it comes, and the menu opens with no menu: false.
+            await click(r, at[0], at[1]);
+            (await nextHeld()).serve();
+            assert.ok(await until(r, OPEN), `${w} held: the next press opens the site menu`);
+            await markFromFrame(r, base, `served-${w}`);
+            assert.strictEqual(await r.evaluate(FALSES), 1, `${w} held: an opened menu adds no menu: false`);
+            await r.close();
         }
 
         // A site with no shared menu: the frame hears menu: false only when it asks, and keeps its own.
