@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.516.0 — 2026-12-24
+
+- config: contracts' problem titles and request/trace ids on admin errors (#1057)
+
 ## 4.515.0 — 2026-12-24
 
 - Pricing block: optional section on self-hosting, the licence, and download or delete (#1060)
