@@ -594,6 +594,7 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-how-ways>li{display:flow-root;margin:0;padding:12px 14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.55}
 .ov-legal--how .ov-how-ways>li>.ov-how-ic{float:left;display:grid;place-items:center;width:32px;height:32px;margin:0 10px 2px 0;border-radius:10px;font-size:18px;background:color-mix(in srgb,var(--accent,#60a5fa) 14%,transparent)}
 .ov-legal .ov-how-shares{margin:6px 0 0;color:var(--text-primary,#e6edf7)}
+@media (max-width:760px){.ov-how-ways>li{padding:10px 12px;font-size:14px;line-height:1.45}}
 @media (min-width:761px){.ov-how-ways{grid-template-columns:repeat(3,minmax(0,1fr))}.ov-legal--how .ov-how-ways>li>.ov-how-ic{float:none;margin:0 0 8px}}
 html[data-ov-motion="off"] .ov-legal--how *{animation:none!important;transition:none!important}
 html[data-ov-motion="calm"] .ov-how-joint{animation:none}
