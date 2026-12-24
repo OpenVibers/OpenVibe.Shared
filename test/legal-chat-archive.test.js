@@ -12,15 +12,15 @@ const text = (kind, site) => legal.build(kind, site).sections.map(([h, html]) =>
 const chat = (extra) => Object.assign({ id: 'chat', host: 'openvibe.chat', name: 'OpenVibe.Chat', profile: 'ugc' }, extra);
 const net = (extra) => Object.assign({ id: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' }, extra);
 
-// Preparing (the default): the archive pages are not mounted, so the page says so.
+// Preparing ('soon'): the archive pages are not mounted, so the page says so.
 {
-    const p = text('privacy', chat());
+    const p = text('privacy', chat({ archive: 'soon' }));
     assert.match(p, /is preparing a public archive/, 'the archive is announced, not promised as open');
     assert.match(p, /At launch, anyone will be able to read and search it/, 'reading is a launch promise');
     assert.doesNotMatch(p, /Anyone can read and search it/, 'no live promise before the pages are mounted');
     assert.match(p, /will have a switch called/, 'the switch comes with the archive');
     assert.doesNotMatch(p, /Request removal/, 'no removal form is promised before the pages exist');
-    assert.strictEqual(legal.build('privacy', chat()).updated, '2026-12-23', 'the preparing page carries the 12-23 words\' date');
+    assert.strictEqual(legal.build('privacy', chat({ archive: 'soon' })).updated, '2026-12-23', 'the preparing page carries the 12-23 words\' date');
 }
 
 // Live: the pages are mounted, so the page says the archive is there and names the routes.
@@ -49,21 +49,22 @@ const net = (extra) => Object.assign({ id: 'network', host: 'openvibe.network', 
 
 // Before the archive opens, the page points at no removal form or finished switch: its links are the launch ones.
 {
-    const p = text('privacy', chat());
+    const p = text('privacy', chat({ archive: 'soon' }));
     assert.match(p, /the proposed settings switch/, 'the switch is still called proposed');
     assert.doesNotMatch(p, /the removal requests|server\/archive\/removal\.js/, 'no link to a form nobody can use yet');
 }
 
 // Network (and every site) carries the chat log, in the same state as Chat's own page.
 {
-    const p = text('privacy', net());
+    const p = text('privacy', net({ archive: 'soon' }));
     assert.match(p, /When the public log at .* opens/, 'network keeps the launch wording before the launch');
     assert.doesNotMatch(p, /Every line has its own link|Request removal/, 'network does not promise reading or a form before the launch');
-    const pl = text('privacy', net({ archive: 'live' }));
+    assert.match(text('privacy', net()), /Every line has its own link, you can search it[\s\S]*openvibe\.chat\/logs\/mine/, 'open is the default since 2026-12-23');
+    const pl = text('privacy', net({ logsMine: false }));
     assert.match(pl, /Every line has its own link, you can search it/, 'network states it when the archive is live');
     assert.doesNotMatch(pl, /When the public log|when the log opens/, 'no launch wording is left when it is live');
     assert.match(pl, /press “Request removal” on the line/, 'the removal form is named once it is there');
-    assert.doesNotMatch(pl, /logs\/mine/, 'the self-serve page is not named until the site says it is there');
+    assert.doesNotMatch(pl, /logs\/mine/, 'the self-serve page is not named by a site that says it is not there');
 }
 
 // No other site claims an archive it does not have.

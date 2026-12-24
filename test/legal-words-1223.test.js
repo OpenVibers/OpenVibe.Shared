@@ -57,28 +57,29 @@ onTwo('terms', [NETWORK, CHAT, LIVE], ['Your own API keys (for example for an AI
     assert.ok(t.html.indexOf('id="s') > 0 && /Change history<\/h2>/.test(t.html), 'the terms carry a change history');
 }
 
-// PRIVACY: the chat log, with the self-serve page, once a site says the archive and /logs/mine are there.
+// PRIVACY: the chat log, with the self-serve page, open since 2026-12-23.
 const LOG = [
     'The chat log',
     'Public chat is public here, and we keep it. That includes chat from other sites when a streamer connects them, like RobotStreamer or Kick. Every line has its own link, you can search it, and search engines and AI may read it.',
     'We keep the name you typed under, the message, the time and the room. We don’t show IP addresses, and private messages are never in it.',
     // link-names.js shows a link as its site's name: the address reads OpenVibe.Chat/logs/mine, the link goes to https://openvibe.chat/logs/mine.
-    'Want something gone? Prove the name is yours with a code in chat at OpenVibe.Chat/logs/mine and take out your lines yourself, or switch the log off for that name. For anything else press “Request removal” on the line; no account needed, a person reads it.',
+    'Want something gone? Prove the name is yours with a code in chat at OpenVibe.Chat/logs/mine and take out your lines yourself. With an account, you can also switch the log off for your own name in Chat settings. For anything else press “Request removal” on the line; no account needed, a person reads it.',
     'We don’t change what people wrote. Private details, like somebody’s real name or home, get a black bar.',
 ];
-const open = (s) => ({ ...s, archive: 'live', logsMine: true });
+const open = (s) => s; // the default since 2026-12-23
+const soon = (s) => ({ ...s, archive: 'soon' });
 onTwo('privacy', [open(NETWORK), open(CHAT), open(LIVE)], LOG);
 for (const site of [open(NETWORK), open(LIVE)]) assert.ok(served(site, '/privacy').html.includes('<a href="https://openvibe.chat/logs/mine">'), `${site.host}: the self-serve page is linked`);
-// Before /logs/mine is there (the default), no page sends anybody to it; before the archive opens, nothing is promised.
-for (const site of [NETWORK, CHAT, LIVE, { ...CHAT, archive: 'live' }]) {
+// A site that says /logs/mine is not there, or that the log opens soon: no page sends anybody to it; before the archive opens, nothing is promised.
+for (const site of [soon(NETWORK), soon(CHAT), soon(LIVE), { ...CHAT, logsMine: false }]) {
     const p = served(site, '/privacy');
     assert.ok(!p.text.includes('/logs/mine'), `${site.host}: no self-serve page promised before it exists`);
     has(p, 'Public chat is public here, and we keep it.', site.host);
     has(p, 'Private details, like somebody’s real name or home, get a black bar.', site.host);
 }
-assert.ok(!served(NETWORK, '/privacy').text.includes('Every line has its own link'), 'no live log promised before the archive opens');
-assert.ok(!served(NETWORK, '/privacy').text.includes('Request removal'), 'no removal form promised before the archive opens');
-has(served({ ...NETWORK, archive: 'live' }, '/privacy'), 'For anything else press “Request removal” on the line; no account needed, a person reads it.', 'network, live');
+assert.ok(!served(soon(NETWORK), '/privacy').text.includes('Every line has its own link'), 'no live log promised before the archive opens');
+assert.ok(!served(soon(NETWORK), '/privacy').text.includes('Request removal'), 'no removal form promised before the archive opens');
+has(served({ ...NETWORK, logsMine: false }, '/privacy'), 'For anything else press “Request removal” on the line; no account needed, a person reads it.', 'network, live');
 
 // PRIVACY: AI on by default, with the real switches; one keep table; deletion and questions where they really go.
 onTwo('privacy', [NETWORK, LIVE, INFO], [

@@ -18,9 +18,9 @@
 //   ai         true when it sends what people give it to AI models
 //   processors extra third parties, a list: ['the streaming platforms you send to']
 //
-// Every site's privacy page carries the chat log, in the state the site says (both off by default):
-//   archive    'live' once OpenVibe.Chat's /logs pages are open to everyone; before that the words are a launch promise
-//   logsMine   true once openvibe.chat/logs/mine (prove a relayed name, take out its lines) is there; only then is it named
+// Every site's privacy page carries the chat log, open since 2026-12-23 (both on by default):
+//   archive    OpenVibe.Chat's /logs pages are open to everyone; 'soon' turns the words into a launch promise again
+//   logsMine   openvibe.chat/logs/mine (prove a relayed name, take out its lines); false when it is not there, and it is not named
 //
 //   const legal = require('openvibe-shared/legal');
 //   app.get(legal.PATHS, legal.handler({ host: 'openvibe.tools', name: 'OpenVibe.Tools', profile: 'tools' }));
@@ -177,7 +177,7 @@ function privacy(site) {
     // The site says which state the archive is in: site.archive is 'live' when the archive pages
     // are mounted and 'preparing' before that. The page must not promise an archive that is not
     // there, and must not call a live archive a preparation.
-    const archiveLive = site.archive === 'live';
+    const archiveLive = site.archive !== 'soon'; // open since 2026-12-23; a site can still say 'soon'
     if (site.id === 'chat') S.push(['The public chat archive',
         P(archiveLive
             ? `OpenVibe.Chat has a public archive at <a href="https://openvibe.chat/logs">openvibe.chat/logs</a>. Anyone can read and search it, and OpenVibe makes eligible archive pages available to search engines. The archive holds global chat and the messages of rooms and server channels that are public when the archive is read. If a room becomes public, earlier messages can be included; if it becomes private, its messages no longer appear. Stream channel chat is not included until Live can confirm which streams are public. Global chat uses the name stored with the message when available; room messages use the account’s current display name when available. Guests appear as "guest", and relayed viewers (for example from Kick or RobotStreamer) appear under the name they posted with and their platform badge.`
@@ -195,13 +195,13 @@ function privacy(site) {
             : `<b>Relayed viewers and guests</b> have no OpenVibe account to switch. To request removal of specific messages, contact support at <a href="https://openvibe.help/">openvibe.help</a> and say which messages and why.`)]);
     // The chat log (12-23, the owner's words), on every site: public chat is network-wide. It follows the same state as
     // the archive section above (site.archive), and the self-serve page at /logs/mine is named only when the site says
-    // it is there (site.logsMine, off by default): no page promises a page that is not there.
-    const logsMine = archiveLive && site.logsMine === true;
+    // it is there (site.logsMine, on by default): no page promises a page that is not there.
+    const logsMine = archiveLive && site.logsMine !== false;
     S.push(['The chat log', P(`Public chat is public here, and we keep it. That includes chat from other sites when a streamer connects them, like RobotStreamer or Kick. ${archiveLive
             ? 'Every line has its own link, you can search it, and search engines and AI may read it.'
             : 'When the public log at <a href="https://openvibe.chat/logs">openvibe.chat/logs</a> opens, every line will have its own link, you will be able to search it, and search engines and AI may read it.'}`,
         'We keep the name you typed under, the message, the time and the room. We don’t show IP addresses, and private messages are never in it.',
-        logsMine ? 'Want something gone? Prove the name is yours with a code in chat at <a href="https://openvibe.chat/logs/mine">https://openvibe.chat/logs/mine</a> and take out your lines yourself, or switch the log off for that name. For anything else press “Request removal” on the line; no account needed, a person reads it.'
+        logsMine ? `Want something gone? Prove the name is yours with a code in chat at <a href="https://openvibe.chat/logs/mine">https://openvibe.chat/logs/mine</a> and take out your lines yourself. With an account, you can also switch the log off for your own name in <a href="${CHAT_SETTINGS}">Chat settings</a>. For anything else press “Request removal” on the line; no account needed, a person reads it.`
             : archiveLive ? `Want something gone? With an account, switch the log off for your name in <a href="${CHAT_SETTINGS}">Chat settings</a>. For anything else press “Request removal” on the line; no account needed, a person reads it.`
             : 'Want something gone? Ask on <a href="https://openvibe.help/">OpenVibe.Help</a> and say which lines and why; no account needed, a person reads it.',
         'We don’t change what people wrote. Private details, like somebody’s real name or home, get a black bar.'), 'chat-log']);
