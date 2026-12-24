@@ -8,6 +8,7 @@
 // control is disabled now (adding paused); focus outside the cards (the window's Close) is left alone.
 // (4) dismiss-after-freeze: Got it in a notice that a freeze drew after the tap sends focus to the Wallet heading, since
 // Add Vibes is disabled. (5) chosen-provider: a Card purchase does not follow another listed provider's checkout host.
+// (6) closed-after-read: a purchase Billing refuses because payments closed after the read shows Billing's notice instead.
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -199,7 +200,32 @@ const CONTROL = {
             assert.strictEqual(await p.evaluate(`location.origin`), base, 'chosen-provider: the page did not leave');
             await f.close();
         }
-        console.log('wallet-payments-fresh-chrome: a kept checkout follows the fresh answer (closed, unknown, failure, open) with the balance kept; the words at once, no focus taken; focus kept through a redraw (focus-on-fresh-redraw); dismissal after a freeze keeps focus in the sheet; a purchase follows only the chosen provider\'s host');
+        // (6) closed-after-read: the sheet read payments open, then Billing closed them; the purchase answers 409
+        // billing.payments_closed with its words (details.payments). The form gives way to Billing's notice, nothing to fill
+        // in or press but Got it, focus in it; the refusal stays in the status. Before: the form kept its prices and its button.
+        for (const width of [390, 1280]) {
+            const name = `closed-after-read ${width}`;
+            const f = fixture({ v2: true });
+            const refusal = 'We\u2019re not taking payments yet: OpenVibe is still being built. Nothing was charged.';
+            f.refuseBuy({ type: 'https://openvibe.network/problems/billing.payments_closed', title: 'Conflict', status: 409, code: 'billing.payments_closed',
+                detail: refusal, error: refusal, details: { payments: { open: false, ...words } } });
+            const p = await page(await f.start(), width);
+            await openFresh(p);
+            await p.evaluate(`(${addVibes}).click()`);
+            await eventually(async () => assert.ok(await p.evaluate(`!!document.querySelector('.ov-wallet-checkout [type=submit]')`), `${name}: the purchase form`), { timeout: 15000 });
+            await p.evaluate(`document.querySelector('.ov-wallet-checkout [type=submit]').click()`);
+            await eventually(async () => assert.strictEqual(await p.evaluate(`document.querySelector('.ov-wallet-status').textContent`), refusal, `${name}: the refusal is said`), { timeout: 15000 });
+            await eventually(async () => assert.strictEqual(await p.evaluate(TITLE), words.title, `${name}: Billing's words in place of the form`), { timeout: 15000 });
+            assert.strictEqual(await p.evaluate(CONTROLS), 0, `${name}: nothing left to buy with`);
+            assert.strictEqual(await p.evaluate(`document.activeElement.textContent`), 'Got it', `${name}: focus on Got it`);
+            assert.strictEqual(f.calls.filter((c) => c.path === '/api/v1/me/vibes/buy').length, 1, `${name}: one purchase asked`);
+            await p.evaluate(`(${addVibes}).click()`);
+            await eventually(async () => assert.strictEqual(await p.evaluate(TITLE), words.title, `${name}: Add Vibes again shows the notice`));
+            assert.strictEqual(await p.evaluate(CONTROLS), 0, `${name}: still nothing to buy with`);
+            assert.ok(await p.evaluate(`document.documentElement.scrollWidth - innerWidth`) <= 0, `${name}: nothing sideways`);
+            await f.close();
+        }
+        console.log('wallet-payments-fresh-chrome: a kept checkout follows the fresh answer (closed, unknown, failure, open) with the balance kept; the words at once, no focus taken; focus kept through a redraw (focus-on-fresh-redraw); dismissal after a freeze keeps focus in the sheet; a purchase follows only the chosen provider\'s host; a purchase refused as closed shows Billing\'s notice');
     } finally {
         await browser.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });

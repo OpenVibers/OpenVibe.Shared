@@ -195,7 +195,8 @@
                 headers: { ...(publicRead || !token ? {} : { Authorization: `Bearer ${token}` }), ...(payload ? { 'Content-Type': 'application/json' } : {}) },
                 ...(payload ? { body: JSON.stringify(payload) } : {}) });
             const value = await r.json(); identity();
-            if (!r.ok) throw new Error(value.detail || 'This is temporarily unavailable. Please try again.');
+            // A refusal keeps Billing's code and its own data (billing.payments_closed carries details.payments, its words).
+            if (!r.ok) throw Object.assign(new Error(value.detail || 'This is temporarily unavailable. Please try again.'), { code: value.code, details: value.details });
             return value;
         }
         // What went wrong, in a person's words: a program's own error (a TypeError from a read that came back in another
@@ -382,7 +383,18 @@
                     const result = await request(kind === 'vibes' ? '/api/v1/me/vibes/buy' : '/api/v1/me/wallet/topups', 'POST', attempt);
                     if (!checkoutAllowed(result.checkout_url, providers, attempt.provider)) throw new Error('Checkout is unavailable.');
                     root.location.assign(result.checkout_url);
-                } catch (e) { message(e); submit.disabled = false; }
+                } catch (e) {
+                    submit.disabled = false;
+                    // Billing closed payments after this sheet read them (the review of #1012): its refusal says so with its
+                    // words; the checkout shows them in place of the form, as a fresh closed answer would, until the next read.
+                    const closed = e && e.code === 'billing.payments_closed' && e.details && e.details.payments;
+                    if (closed && closed.open === false && closed.title && live && !disposed) {
+                        data = { ...data, checkout: { ...(data.checkout || {}), payments: closed, providers: [] } };
+                        const now = document.activeElement;
+                        if (form.isConnected) checkout(kind, { focus: !now || now === document.body || form.contains(now) });
+                    }
+                    message(e);
+                }
             });
             body.prepend(form); if (focus) { form.scrollIntoView({ block: 'start' }); input.focus(); }
         }
