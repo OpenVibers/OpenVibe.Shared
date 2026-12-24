@@ -355,7 +355,8 @@
         for (const [k, rule] of Object.entries(sc.slots)) {
             const v = String(words[k] == null ? '' : words[k]).replace(/\s+/g, ' ').trim().slice(0, rule.max).trim();
             if (v && (k !== 'doodle' || DOODLES[v])) out[k] = v;
-            if (rule.needed && (!out[k] || !writable(out[k]))) return null;
+            // A | is only a line break: a needed line of nothing but breaks has no words to draw (the ransom note had no rows).
+            if (rule.needed && (!out[k] || !/[^\s|]/.test(out[k]) || !writable(out[k]))) return null;
         }
         return out;
     }
@@ -364,7 +365,9 @@
     /** The scene as one SVG, or '' (unknown scene, a needed line missing, a photo without a picture): the caller draws its plain title then. */
     function art(opts) {
         const o = opts || {}, sc = S[o.scene], words = clean(o.scene, o.words);
-        const image = /^(https:\/\/|\/(?!\/))/i.test(String(o.image || '')) ? String(o.image) : '';
+        // The addresses devblog.js's safeUrl keeps for the post's cover (http, https, protocol-relative, same site), so a post
+        // whose cover shows also gets its print; anything else (javascript:, data:) has no picture.
+        const src = String(o.image || '').trim(), image = /^(https?:)?\/\//i.test(src) || (src.startsWith('/') && !src.startsWith('//')) ? src : '';
         if (!sc || !words || (sc.picture && !image)) return '';
         const seed = hash(`${o.seed || o.title || ''}|${o.scene}|${JSON.stringify(words)}`), f = `ovth${seed.toString(36)}`;
         L = o.live ? { cues: [], main: { t: 0 }, red: { t: 0 } } : null;

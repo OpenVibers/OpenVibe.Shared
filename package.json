@@ -148,7 +148,7 @@
     "./serve": "./serve.js",
     "./shell": "./shell.js",
     "./showcase": "./showcase.js",
-    "./devblog": "./devblog.js",
+    "./devblog": "./devblog-server.js",
     "./title-hand": "./title-hand.js",
     "./devblog.css": "./devblog.css",
     "./ov-feed.css": "./ov-feed.css",

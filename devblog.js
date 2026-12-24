@@ -3,7 +3,9 @@
  * extravagant … in a modular way shared across sites … and people like Maticus can tell his bot to use our system").
  *
  * Every piece is a string, built the same way in Node (a site renders its blog on the server, for readers and search
- * engines) and in the browser (a site's "Recent updates" card, a bot's post preview):
+ * engines) and in the browser (a site's "Recent updates" card, a bot's post preview). A post's art.scene is drawn by
+ * title-hand.js when it is there: require('openvibe-shared/devblog') brings it on a server (devblog-server.js); a page
+ * loads title-hand.js before this file, or gets the plain treatment:
  *
  *   OVDevblog.titleArt({ title, kicker?, style?, hue?, seed? })   the post's title as poster art (SVG)
  *   OVDevblog.hero(post)                                          the newest post as the page's banner
@@ -188,9 +190,16 @@
     // title-only art over the published cover): framed under the art on the banner and the head, the card's picture itself.
     const coverOf = (p, cls, eager) => (safeUrl(p.image) ? `<figure class="${cls}"><img src="${esc(safeUrl(p.image))}" alt="" decoding="async"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}></figure>` : '');
     // A title made by hand (title-hand.js, 12-23) when the post names a scene and the kit is there (a page that did not load it draws the treatment).
-    const Hand = () => { if (typeof require === 'function') { try { return require('./title-hand'); } catch { /* a bundle without it */ } } return (typeof globalThis !== 'undefined' && globalThis.OVTitleHand) || null; };
+    // The kit is OVTitleHand, read when drawing: a page's <script src="title-hand.js">, or on a server openvibe-shared/devblog
+    // (devblog-server.js), which loads it first. This file is served to browsers, so it never require()s (browser-bundles.test.js).
+    const Hand = () => (typeof globalThis !== 'undefined' && globalThis.OVTitleHand) || null;
     // live: only on the post's own page (its head) is it made in front of you, once; a banner or a card shows it finished.
-    const handOf = (post, decorative, crop, live) => { const a = post && post.art, H = a && a.scene ? Hand() : null; return H ? H.art({ scene: a.scene, words: a.words, title: post.title, image: safeUrl(post.image), label: post.title, decorative, crop, live }) : ''; };
+    // A scene that throws on odd words takes the plain treatment: one post's title never fails the whole page or grid.
+    const handOf = (post, decorative, crop, live) => {
+        const a = post && post.art, H = a && a.scene ? Hand() : null;
+        if (!H || typeof H.art !== 'function') return '';
+        try { return H.art({ scene: a.scene, words: a.words, title: post.title, image: safeUrl(post.image), label: post.title, decorative, crop, live }) || ''; } catch { return ''; }
+    };
     const artOf = (post, kicker, decorative = false, live = false) => handOf(post, decorative, false, live) || titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
 
     /** The newest post as the page's banner: art, date, summary, Read more. */

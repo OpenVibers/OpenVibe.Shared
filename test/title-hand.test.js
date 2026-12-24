@@ -37,6 +37,32 @@ for (const [name, sc] of Object.entries(H.SCENES)) {
 assert.strictEqual(H.art({ scene: 'photo', words: { text: 'x' }, image: 'javascript:alert(1)' }), '', 'a print needs a picture');
 assert.deepStrictEqual([H.art({ scene: 'nope', words: {} }), H.clean('chalk', { text: 'a'.repeat(99), other: 'x', doodle: 'toString' })], ['', { text: 'a'.repeat(48) }]);
 
+// PR #1120 review (2): a needed line of nothing but | breaks has no words; every scene steps aside ('') instead of
+// throwing (the ransom note had no rows and crashed), and the blog kit draws the plain title, page and grid intact.
+for (const [name, sc] of Object.entries(H.SCENES)) {
+    const needed = Object.keys(sc.slots).find((k) => sc.slots[k].needed);
+    for (const v of ['|', '| | |', ' || ']) {
+        assert.strictEqual(H.clean(name, { [needed]: v }), null, `${name}: "${v}" is no ${needed}`);
+        assert.strictEqual(H.art({ scene: name, words: { [needed]: v }, title: 'T', image: '/m/1.png' }), '', `${name}: "${v}" draws nothing`);
+    }
+}
+{
+    const odd = { title: 'Odd words', url: '/p/odd', art: { scene: 'ransom', words: { quote: '|' } } };
+    assert.ok(D.postHead(odd).includes('ovdb-art-svg') && D.card(odd).includes('ovdb-art-svg') && D.grid([odd]).includes('ovdb-card'), 'the plain title for words the hand cannot draw');
+    // And a kit that throws anyway (a newer scene, a bug) never takes the page down with it.
+    const real = globalThis.OVTitleHand;
+    globalThis.OVTitleHand = { art() { throw new TypeError('boom'); } };
+    try { assert.ok(D.postHead(odd).includes('ovdb-art-svg') && D.hero(odd).includes('ovdb-art-svg') && D.card(odd).includes('ovdb-art-svg'), 'a scene that throws gets the plain title'); } finally { globalThis.OVTitleHand = real; }
+}
+// PR #1120 review (3): the print takes every picture the blog kit shows as the cover (devblog.js safeUrl): http too.
+for (const image of ['http://cdn.example/m/1.png', 'https://cdn.example/m/1.png', '//cdn.example/m/1.png', '/m/1.png', ' /m/1.png ']) {
+    const svg = H.art({ scene: 'photo', words: { text: 'Look at it' }, title: 'T', image });
+    assert.ok(svg.includes(`<image href="${image.trim()}"`), `a print of ${image}`);
+    const p = { title: 'Look', url: '/p/l', image, art: { scene: 'photo', words: { text: 'Look at it' } } };
+    assert.ok(D.postHead(p).includes('ovth-photo') && D.card(p).includes('ovth-photo'), `the post with ${image} keeps its made title`);
+}
+for (const image of ['javascript:alert(1)', 'data:image/png;base64,AA', 'ftp://x/y.png', 'm/1.png']) assert.strictEqual(H.art({ scene: 'photo', words: { text: 'x' }, image }), '', `no print of ${image}`);
+
 const post = { title: 'Your videos moved', url: '/p/1', image: '/m/1.png', art: { scene: 'box', words: { text: 'Your videos moved', to: 'our own server' } } };
 assert.ok(D.postHead(post).includes('ovth-box') && D.postHead(post).includes('<span class="ovdb-sr">Your videos moved</span>'), 'the page keeps its real heading');
 assert.ok(D.hero(post).includes('ovth-box') && D.card(post).includes('is-hand') && D.card(post).includes('xMidYMin slice') && !D.card(post).includes('<img'), 'a card shows the made title, not the stock cover');
