@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.512.0 — 2026-12-24
+
+- ov-terms: count term link clicks from the page's script tag, off by default (#1066)
+- Dock agent: a failed control says so on the panel, not only in a tooltip (#1071)
+- Shared feed composer: one compact row that expands when tapped (polish F1) (#931)
+- Legal: carry over what only OpenVibe.Live's own pages still said (#1154)
+
 ## 4.511.0 — 2026-12-24
 
 - Home: make and name your own app groups by drag or keys (#1005)
