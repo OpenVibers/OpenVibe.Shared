@@ -99,5 +99,56 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) 
         assert.deepStrictEqual(shown.map((el) => el.dataset.service), ['codes'], 'and lists the failed Codes task');
     }
 
+    // ── an answer that failed or came back partial does not choose the tab ─────
+    // The first open while Network answers 503 (or the person is signed out) shows the error; the next answer, from the
+    // refresh button, must still open on the first stage with something in it, not on the Running the error left.
+    const popover = (answers) => {
+        const { ctx, document } = sandbox();
+        ctx.fetch = async () => { const a = answers.shift(); return { ok: a.status === 200, status: a.status, json: async () => a.body }; };
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'action-center.js'), 'utf8'), ctx, { filename: 'action-center.js' });
+        const selected = () => [...document.querySelectorAll('[role="tab"]')].filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.dataset.tab);
+        const refresh = async () => { document.querySelector('[data-act="refresh"]').dispatchEvent(new ctx.Event('click')); await settle(); };
+        return { ctx, document, selected, refresh };
+    };
+    {
+        const p = popover([
+            { status: 503, body: { title: 'Service unavailable' } },
+            { status: 200, body: docOf({ failed: [item('codes', 'failed', 5)], done: [item('ai', 'done', 1)] }) },
+        ]);
+        p.ctx.OpenVibeActionCenter.open({ token: 't', apiBase: 'https://openvibe.network' });
+        await settle();
+        assert.match(p.document.querySelector('.ovac-list').textContent, /Could not load your agents/, 'the 503 is said');
+        await p.refresh();
+        assert.deepStrictEqual(p.selected(), ['failed'], 'after a 503, the next answer opens on what failed, not on an empty Running');
+    }
+    {
+        // Actor timed out, so its wait is missing: the pick from that answer is not final. When Actor answers, what
+        // waits on the person is shown first. A tab the person picked is kept.
+        const partial = docOf({ done: [item('ai', 'done', 1)] });
+        partial.sources.actor = 'timeout'; partial.partial = true;
+        const full = docOf({ waiting: [item('actor', 'waiting', 2, { kind: 'approval' })], done: [item('ai', 'done', 1)] });
+        const p = popover([{ status: 200, body: partial }, { status: 200, body: full }, { status: 200, body: full }]);
+        p.ctx.OpenVibeActionCenter.open({ token: 't', apiBase: 'https://openvibe.network' });
+        await settle();
+        assert.deepStrictEqual(p.selected(), ['done'], 'from the partial answer: the first stage it has');
+        await p.refresh();
+        assert.deepStrictEqual(p.selected(), ['waiting'], 'when Actor answers, its wait comes first');
+        p.document.querySelector('[role="tab"][data-tab="done"]').dispatchEvent(new p.ctx.Event('click'));
+        await p.refresh();
+        assert.deepStrictEqual(p.selected(), ['done'], 'a tab the person picked stays picked');
+    }
+    {
+        // The person picks a tab while the first answer is an error: their pick is kept when the feed answers.
+        const p = popover([
+            { status: 401, body: { title: 'sign in' } },
+            { status: 200, body: docOf({ waiting: [item('actor', 'waiting', 2, { kind: 'approval' })] }) },
+        ]);
+        p.ctx.OpenVibeActionCenter.open({ token: 't', apiBase: 'https://openvibe.network' });
+        await settle();
+        p.document.querySelector('[role="tab"][data-tab="scheduled"]').dispatchEvent(new p.ctx.Event('click'));
+        await p.refresh();
+        assert.deepStrictEqual(p.selected(), ['scheduled'], 'the person\'s pick during an error is kept');
+    }
+
     console.log('action-center-stage-order: ok');
 })().catch((err) => { console.error(err); process.exit(1); });
