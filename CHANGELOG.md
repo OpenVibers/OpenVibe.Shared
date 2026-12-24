@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.515.0 — 2026-12-24
+
+- Pricing block: optional section on self-hosting, the licence, and download or delete (#1060)
+- Kit: the fold's arrow carries its own 20 px size (#1078)
+- Offer card: the offer's own terms and its source, each on its own line (#1079)
+- Size budgets: one table and a release preflight that says "raise by N" (#1090)
+- Ghost cursor: play only while seen, once under Calm, never under Off (#1058)
+- Dock: show your one unread session report and drop it once you follow it (#1077)
+- Dock Code tab: a finished task links its session report (#1063)
+
 ## 4.514.0 — 2026-12-24
 
 - Menu: a tap while the phone menu opens reaches the tab under it (#1094)
