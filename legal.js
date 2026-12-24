@@ -48,7 +48,11 @@ const LOCATION = 'Arlington, Washington, United States';
 // Refunds and Contact were written on this day; the older documents keep their own dates.
 // 12-23 (the owner approved the words): terms, privacy and DMCA are one text for every site again, so one date for all three.
 const WORDS_1223 = ['2026-12-23', 'December 23, 2026'];
-const KIND_UPDATED = { terms: WORDS_1223, privacy: WORDS_1223, dmca: WORDS_1223, refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-17', 'December 17, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
+// 12-24: the privacy table's Server logs row got its number after the 12-23 words were released (v4.504.0), so privacy
+// carries its own date: a reader, or two sites on two releases, can tell the texts apart.
+const PRIVACY_1224 = ['2026-12-24', 'December 24, 2026'];
+const TERMS_1224 = ['2026-12-24', 'December 24, 2026'];   // what's generally fine, the AI training switch
+const KIND_UPDATED = { terms: TERMS_1224, privacy: PRIVACY_1224, dmca: WORDS_1223, refunds: ['2026-12-05', 'December 5, 2026'], contact: ['2026-12-05', 'December 5, 2026'], 'how-it-works': ['2026-12-17', 'December 17, 2026'], stats: ['2026-12-13', 'December 13, 2026'] };
 
 // Network's account hub (public/my.html): #accounts has Download your data and Delete your account, #data the AI & Data
 // switches (Keep what I ask AI; Your data choices, where AI training and the open dataset are off until turned on).
@@ -71,6 +75,7 @@ const UL = (items) => `<ul>${items.filter(Boolean).map(i => `<li>${i}</li>`).joi
 
 /** The terms' change history, newest first: one dated line per change of the words. */
 const TERMS_HISTORY = [
+    ['December 24, 2026', 'New: “What’s generally fine”, the list OpenVibe.Live always had, now on every site where people post or stream, and the account switch that keeps your public pages out of AI training.'],
     ['December 23, 2026', 'One text for every site. New: "Found a problem? Tell us first", what is public here (search, AI answers and AI training, and how to keep something out), no putting out other people’s private details, export any time and 30 days’ notice if we ever close, your own API keys, labelled AI characters, and a streamer’s ban being the streamer’s.'],
 ];
 
@@ -119,7 +124,8 @@ function terms(site) {
         `You promise that you have the rights to everything you post and that it does not break the law or anyone's rights.`)]);
     // 12-23: the owner's words. Public is open to search and AI by default (seo.js robotsTxt: Content-Signal ai-train=yes);
     // OpenVibe's own AI training on your content is a separate consent, off until turned on (Network /my, Your data choices).
-    S.push(['What is public here', P(`What is public here is open for search, AI answers and AI training, on by default: our robots.txt invites search engines and AI crawlers to read it. To keep something out, don’t make it public, or delete it; how to take your lines out of the public chat log is in the <a href="/privacy#chat-log">Privacy Policy</a>. OpenVibe’s own use of your content for AI training is off until you turn it on, in <a href="${MY_DATA}">Your data choices</a>.`)]);
+    S.push(['What is public here', P(`What is public here is open for search, AI answers and AI training, on by default: our robots.txt invites search engines and AI crawlers to read it. To keep something out, don’t make it public, or delete it; how to take your lines out of the public chat log is in the <a href="/privacy#chat-log">Privacy Policy</a>. OpenVibe’s own use of your content for AI training is off until you turn it on, in <a href="${MY_DATA}">Your data choices</a>.`,
+        `Public, but not for AI training? Turn off <a href="${MY_DATA}">“Use my public posts for AI training”</a> in your account. Your pages stay public and searchable, and they tell AI companies not to train on them. We can’t undo a copy somebody already made.`)]);
     S.push(['Rules for everyone', P(`OpenVibe leans toward open expression. These limits apply on every site:`) + UL([
         'Nothing illegal where you are or in the United States, where our servers are.',
         'No sexual content involving minors and no sexualisation of minors, ever. We report it to the authorities.',
@@ -129,12 +135,20 @@ function terms(site) {
         'No malware, phishing, spam, fraud, or impersonation of a person or organisation to deceive.',
         'No attempts to disrupt the service, get around bans, rate limits or access controls, or reach other people\'s accounts or data.',
         'No scraping that ignores robots.txt or our rate limits. Respectful crawlers, archives and AI agents are welcome; a machine-readable map is at /llms.txt where available.'])]);
+    // Word for word OpenVibe.Live's own list and note (its /tos until 12-24), so nothing is lost when Live serves this text.
+    if (has(site, 'streaming', 'ugc', 'account')) S.push(['What’s generally fine', UL([
+        'Adult content between consenting adults (keep it legal)',
+        'Profanity, crude humor, offensive jokes, and generally unfiltered internet culture',
+        'Political speech, satire, criticism, parody',
+        'Weird streams, niche content, unconventional creators',
+        'Being controversial, having opinions people disagree with, making things that mainstream platforms won’t host'])
+        + P('“Generally fine” doesn’t mean we won’t act if something crosses into illegal territory. It means we’re not going to ban you for saying something edgy or hosting content that corporate platforms won’t touch. We’re not Twitch. We don’t operate on arbitrary corporate rules.')]);
     if (has(site, 'streaming')) S.push(['Tips and Vibes', P(`Donations, tips and purchases of virtual currency are voluntary and final except where the law requires a refund. Payment processors handle the payment under their own terms. Virtual currencies have no cash value outside the payout rules shown on the site. Creators are responsible for their own taxes, and we may withhold payouts connected to fraud or chargebacks.`)]);
     S.push(['Automated and AI-written text', P(`Some descriptive text on OpenVibe, such as footer blurbs, summaries and suggestions, is written by automated systems and checked by rules rather than by a person. It can be wrong. Do not rely on it for decisions that matter.`, 'AI characters are labelled as AI wherever they chat, post or stream.')]);
     S.push(['Reporting and moderation', P(`Report content with the report controls where they exist, or write to <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>. Copyright complaints follow the <a href="/dmca">DMCA process</a>. We may remove content, limit features, or suspend accounts that break these terms or put other people or the service at risk, and we may act without notice when the harm is urgent. If you think we got it wrong, reply to the notice or write to the same address and a person will look again.`,
         'A ban a streamer gives in their own channel or chat is the streamer’s: they decide it, not OpenVibe.')]);
     S.push(['Found a problem? Tell us first', P('OpenVibe is built in public and it isn’t finished. If something’s wrong, unsafe or untrue, tell us and we’ll fix it. You don’t need to be nice about it.')
-        + UL(['A ticket on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. This is the best way.',
+        + UL(['A ticket on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>, no account needed. This is the best way.',
             'An unlisted paste on <a href="https://openvibe.community/">OpenVibe.Community</a>, as a guest if you like. Good for logs, screenshots and long reports.',
             'A message in <a href="https://openvibe.chat/">OpenVibe.Chat</a>, to us or in the room.',
             'Your own agent can write it up and send it.'])
@@ -218,13 +232,17 @@ function privacy(site) {
     S.push(['Who we share with', P(`Only the services needed to run the network: hosting (OVH, servers in the United States), network security and delivery (Cloudflare), object storage for media (Backblaze B2 or Cloudflare R2)${has(site, 'streaming') ? ', payment processors, AI providers used for transcription and summaries' : ''}${extra.map((x) => `, ${x}`).join('')}, and email delivery for account messages. They process data on our instructions. We disclose information when the law requires it, and we tell the person affected when we are allowed to. If OpenVibe is ever reorganised or handed to new maintainers, the data moves under the same promises.`)]);
     // One table (12-23). Page views: raw analytics events are pruned after 30 days, rollups stay (Network
     // server/analytics/network.js RETENTION, Shared analytics/pg.js's default). Account deletion: 30 days after asking
-    // (Network server/identity/account-data.js). Server logs: rotated by the server; no repository sets a number of days.
+    // (Network server/identity/account-data.js). Server logs (12-24, on ov-hil1, not set by any repository): nginx's
+    // /etc/logrotate.d/nginx rotates daily and keeps 14 archives (OpenVibe.Host docs/operator-alerts.md, checked live
+    // 12-19). The archives come after the current day's file, so a request logged just after a rotation is deleted by the
+    // 15th rotation after it: about 15 days, not 14. The systemd journal has no day limit, only a size cap of 1 GB
+    // (/etc/systemd/journald.conf.d/openvibe-size.conf).
     const keep = [
         ['Public chat', 'Forever.'],
         ['IP addresses', 'Forever: that is how a ban stays a ban. Never public.'],
         ['Your posts, streams and uploads', 'Until you delete them or your account, plus short-lived caches and backups.'],
         has(site, 'tools') ? ['Tool uploads and results', 'Normally one hour for visitors and 24 hours for signed-in users. Results you have referenced are kept until you remove the reference; results under a retention hold or whose media deletion is still failing are kept longer and retried by the pruner.'] : null,
-        ['Server logs', 'A short rolling window, then deleted.'],
+        ['Server logs', 'Web server logs: about 15 days (the current day’s file and 14 daily archives), then deleted. Our services’ own logs: up to 1 GB in all, and the oldest are deleted first.'],
         ['Page views', '30 days, then only daily totals.'],
         ['The anonymous page count', 'Totals per site and day; nothing personal in it.'],
         ['Your account', `Until you delete it on <a href="${MY_DELETE}">your account page</a>; it goes 30 days after you ask. Records the law makes us keep, such as payment records, are kept for the required period.`],
@@ -392,6 +410,63 @@ function recordPosts({ fetchImpl = globalThis.fetch, now = Date.now, maxAgeMs = 
     return c.pending;
 }
 
+/**
+ * The AI companies OpenVibe sends work to now: OpenVibe.AI's one public list (GET /api/v1/ai-companies, the same one
+ * OpenVibe.Network's /privacy reads), read by each site's server and kept an hour. null in tests and until AI has
+ * answered once. Whatever is not a good list (a 503, a timeout, HTML, a missing `companies`, lines none of which can be
+ * read) keeps the last good list. An empty `companies` in a 200 is a good list: AI answers a failed read with a 503, never
+ * an empty list, so an empty one means it sends work to nobody now, and the page says so rather than keep naming the
+ * companies of an hour ago. Only plain words, https links and a YYYY-MM-DD day are kept from each line; every use is kept
+ * (AI names twelve kinds), up to 24 as a bound on a huge answer.
+ */
+const AI_COMPANIES_URL = process.env.OV_AI_COMPANIES_URL || 'https://ai.openvibe.services/api/v1/ai-companies';
+const aiCache = { at: 0, value: null, pending: null, tried: 0 };
+const httpsOnly = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : null);
+function aiCompanyOf(c) {
+    if (!c || typeof c.company !== 'string' || !c.company.trim() || typeof c.says !== 'string' || !c.says.trim()) return null;
+    const src = (f) => (f && typeof f === 'object' ? httpsOnly(f.source) : null);
+    return { company: c.company.trim().slice(0, 120), says: c.says.trim().slice(0, 300),
+        uses: (Array.isArray(c.uses) ? c.uses : []).filter((u) => typeof u === 'string' && u.trim()).slice(0, 24).map((u) => u.slice(0, 60)),
+        policy: httpsOnly(c.policy_url), source: src(c.keeps) || src(c.trains),
+        checked: typeof c.checked_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.checked_on) ? c.checked_on : null };
+}
+function aiCompanies({ fetchImpl = globalThis.fetch, now = Date.now, maxAgeMs = 3_600_000, retryMs = 60_000 } = {}) {
+    if (process.env.NODE_ENV === 'test' && !process.env.OV_AI_COMPANIES_URL) return Promise.resolve(null);
+    const c = aiCache;
+    if ((c.value && now() - c.at < maxAgeMs) || (c.tried && now() - c.tried < retryMs)) return Promise.resolve(c.value);
+    if (c.pending) return c.pending;
+    if (typeof fetchImpl !== 'function') return Promise.resolve(c.value);
+    c.pending = (async () => {
+        try {
+            const r = await fetchImpl(AI_COMPANIES_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(2500) });
+            if (!r.ok) throw new Error(String(r.status));
+            const j = await r.json();
+            if (!j || !Array.isArray(j.companies)) throw new Error('shape');
+            const list = j.companies.map(aiCompanyOf).filter(Boolean);
+            if (list.length || !j.companies.length) { c.value = list; c.at = now(); }
+        } catch { /* the last good list, or none */ }
+        c.tried = now(); c.pending = null;
+        return c.value;
+    })();
+    return c.pending;
+}
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const dayText = (d) => `${MONTHS[Number(d.slice(5, 7)) - 1] || ''} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
+/** The list in "Why it's open": one line per company, in AI's own words, with its links; or where to read it. */
+function aiCompanyList(site) {
+    const list = Array.isArray(site.aiCompanies) ? site.aiCompanies : null;
+    const from = `<a href="${esc(AI_COMPANIES_URL)}">OpenVibe.AI’s public list</a>`;
+    if (!list) return P(`Which AI companies those are, and what each one keeps, is in ${from}.`);
+    if (!list.length) return P(`<b>We send work to no AI company now</b>, says ${from}.`);
+    return P(`<b>The AI companies we send work to now</b>, from ${from}:`)
+        + `<ul class="ov-how-ai">${list.map((c) => {
+            const links = [[c.policy, 'Their policy'], [c.source !== c.policy ? c.source : null, 'Where we read it']].filter(([u]) => u);
+            const more = [c.uses.length ? `For ${c.uses.join(', ')}.` : '', c.checked ? `Checked ${dayText(c.checked)}.` : ''].filter(Boolean).join(' ');
+            return `<li class="ov-how-ai-co"><b>${esc(c.company)}</b><span>${esc(c.says)}</span>${more ? `<small>${esc(more)}</small>` : ''}`
+                + (links.length ? `<span class="ov-how-open-links">${links.map(([u, l]) => `<a href="${esc(u)}">${l}</a>`).join('')}</span>` : '') + '</li>';
+        }).join('')}</ul>`;
+}
+
 /** One machine in a sentence: its name, size and what it does for everyone, and whether it is up. */
 function machineLine(n) {
     const s = n.specs || {};
@@ -497,7 +572,8 @@ function whyOpen(site) {
             [['https://openvibe.network/my/machines', 'Your machines'], ['https://openvibe.link/', 'Lending'], ['https://openvibe.link/#browsing', 'Browsing'], ['https://openvibe.network/history', 'History']]],
     ];
     return P('Open means you can check us. Here is what that covers, with a link for each.')
-        + `<ul class="ov-how-open">${rows.map(([icon, title, body, links]) => `<li><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><span class="ov-how-open-txt"><b>${title}</b><span>${body}</span><span class="ov-how-open-links">${links.map(([href, label]) => `<a href="${href}">${label}</a>`).join('')}</span></span></li>`).join('')}</ul>`;
+        + `<ul class="ov-how-open">${rows.map(([icon, title, body, links]) => `<li><span class="ov-how-tile"><i data-ov-icon="${icon}" aria-hidden="true"></i></span><span class="ov-how-open-txt"><b>${title}</b><span>${body}</span><span class="ov-how-open-links">${links.map(([href, label]) => `<a href="${href}">${label}</a>`).join('')}</span></span></li>`).join('')}</ul>`
+        + aiCompanyList(site);
 }
 
 function howItWorks(site = {}) {
@@ -570,10 +646,12 @@ function howItWorks(site = {}) {
     S.push([FOUND_TITLE, foundSomething(), 'found']);
     S.push(['Money', P(
         'Watching, chatting and most tools are free. Some things cost real money to run, like AI models and rented graphics cards. Some paid features use credits (Vibes).')]);
+    // 12-23: a ticket needs no account (OpenVibe.Help#536, "Send it without an account" on /tickets/new, a private link
+    // to read the answer), so neither this list nor the terms' "Tell us first" says it needs a sign-in.
     // 12-18 (the owner: "reorder … ticket first … the email … DM Alex directly … a link that opens DMs with me … any
     // OpenVibe chat … that's like a last idea"): the ways to reach us, best first.
     S.push(['Questions', P('Something unclear, or something wrong? The quickest ways to us, best first:') + `<ol class="ov-how-ask">${[
-        ['ticket', `<b>Open a ticket</b> on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. After signing in, you can open and follow a private conversation with support.`],
+        ['ticket', `<b>Open a ticket</b> on <a href="https://openvibe.help/tickets/new">OpenVibe.Help</a>. No account needed: send it without one and keep the private link to read the answer. Signed in, you follow it in your account.`],
         ['mail', `<b>Email us</b> at <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.`],
         ['chat', `<b>Message Alex directly</b> on <a href="https://openvibe.chat/messages/new?to=alex">OpenVibe.Chat</a> (a guest signs in first).`],
         ['members', '<b>Ask in any OpenVibe chat</b>: someone usually knows.'],
@@ -595,7 +673,7 @@ function stats(site) {
 
 const BUILDERS = { terms, privacy, dmca, refunds, contact, 'how-it-works': howItWorks, stats };
 
-/** { title, description, sections: [[heading, html, anchor?]], updated } for one document of one site (site.machines: machineFacts()). */
+/** { title, description, sections: [[heading, html, anchor?]], updated } for one document of one site (site.machines: machineFacts(), site.record: recordPosts(), site.aiCompanies: aiCompanies()). */
 function build(kind, site) {
     if (!BUILDERS[kind]) throw new Error('Unknown legal document: ' + kind);
     const s = Object.assign({ profile: 'info' }, site);
@@ -761,6 +839,7 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-how-ways>li{display:flow-root;margin:0;padding:12px 14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.55}
 .ov-legal--how .ov-how-ways>li>.ov-how-ic{float:left;display:grid;place-items:center;width:32px;height:32px;margin:0 10px 2px 0;border-radius:10px;font-size:18px;background:color-mix(in srgb,var(--accent,#60a5fa) 14%,transparent)}
 .ov-legal .ov-how-shares{margin:6px 0 0;color:var(--text-primary,#e6edf7)}
+@media (max-width:760px){.ov-how-ways>li{padding:10px 12px;font-size:14px;line-height:1.45}}
 @media (min-width:761px){.ov-how-ways{grid-template-columns:repeat(3,minmax(0,1fr))}.ov-legal--how .ov-how-ways>li>.ov-how-ic{float:none;margin:0 0 8px}}
 .ov-how-open{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
 .ov-how-open>li{display:flex;gap:12px;align-items:flex-start;margin:0;padding:14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.55}
@@ -772,6 +851,10 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#
 .ov-how-say p{margin:0}.ov-how-say-to{margin:12px 0}.ov-legal .ov-how-say .ov-how-say-end{margin:0}.ov-legal .ov-how-say-end{margin:12px 0;color:var(--text-primary,#e6edf7);font-weight:600}
 .ov-how-say-end a{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
 @media (min-width:761px){.ov-how-open{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ov-how-ai{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
+.ov-how-ai>li{display:grid;align-content:start;justify-items:start;gap:4px;min-width:0;margin:0;padding:12px 14px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:14px;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}
+.ov-how-ai b{font-size:15.5px;color:var(--text-primary,#e6edf7)}.ov-how-ai small{font-size:13px;color:var(--text-muted,#7d8aa0)}.ov-how-ai .ov-how-open-links{margin-top:2px}
+@media (min-width:761px){.ov-how-ai{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ov-how-said{list-style:none;margin:14px 0;padding:0;display:grid;gap:12px}
 .ov-how-said>li{display:grid;grid-template-columns:minmax(0,1fr);margin:0;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:16px;overflow:hidden;background:var(--bg-secondary,#111826);font-size:14.5px;line-height:1.5}
 .ov-how-said-q,.ov-how-said-a{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:14px 16px}
@@ -827,9 +910,9 @@ function handler(site) {
         if (kind === 'stats') return stats(req, res, next);
         if (!BUILDERS[kind]) return next();
         if (kind === 'how-it-works') {
-            Promise.all([machineFacts(), recordPosts()]).then(([machines, record]) => {
-                const key = `how-it-works@${machines ? machinesCache.at : 0}.${record ? recordCache.at : 0}`;
-                if (!cache.has(key)) { for (const k of cache.keys()) if (k.startsWith('how-it-works@')) cache.delete(k); cache.set(key, page(kind, { ...site, machines, record })); }
+            Promise.all([machineFacts(), recordPosts(), aiCompanies()]).then(([machines, record, companies]) => {
+                const key = `how-it-works@${machines ? machinesCache.at : 0}.${record ? recordCache.at : 0}.${companies ? aiCache.at : 0}`;
+                if (!cache.has(key)) { for (const k of cache.keys()) if (k.startsWith('how-it-works@')) cache.delete(k); cache.set(key, page(kind, { ...site, machines, record, aiCompanies: companies })); }
                 res.set('Content-Type', 'text/html; charset=utf-8');
                 res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600');
                 res.send(cache.get(key));
@@ -845,4 +928,4 @@ function handler(site) {
 
 const PROFILES = ['streaming', 'tools', 'ugc', 'games', 'hosting', 'account', 'info', 'public', 'service'];
 
-module.exports = { PATHS, TITLES, UPDATED, CONTACT, CONTACT_EMAIL, PROFILES, build, article, page, handler, CSS, machineFacts, recordPosts };
+module.exports = { PATHS, TITLES, UPDATED, CONTACT, CONTACT_EMAIL, PROFILES, build, article, page, handler, CSS, machineFacts, recordPosts, aiCompanies };

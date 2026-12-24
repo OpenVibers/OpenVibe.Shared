@@ -1,5 +1,46 @@
 # Changelog
 
+## 4.510.0 — 2026-12-24
+
+- ov-terms: click beacon for aggregate term counts (link graph piece 7) (#916)
+
+## 4.509.0 — 2026-12-24
+
+- Privacy: the Server logs row says how long production keeps them (#1142)
+- Agent layer: a site sets its own Content-Signal per page (#1145)
+
+## 4.508.0 — 2026-12-24
+
+- llms-full and agent search: honour a page's train: false (#1143)
+- Agent layer: the no-training signals for a page's authors, from the SDK reader (#1144)
+- Shared: the hover/focus term card for the shared linker's links (#921)
+- Keep Auto on model-picker save instead of pinning its catalog estimate (#805)
+
+## 4.507.0 — 2026-12-24
+
+- Terms: what's generally fine, and the AI training switch (#1147)
+
+## 4.506.0 — 2026-12-24
+
+- Legal: a ticket on OpenVibe.Help needs no account (#1133)
+- Agent layer: a page sets the no-training signals per person (#1134)
+- Dock: a DM that comes while the page is hidden is read only once it is shown (#1074)
+- How it works: the AI companies, from OpenVibe.AI's one list (#1135)
+- Terms linker: one shared server-side registry linker for all sites (#993)
+- Guest ask: carry Network's quota receipt, and tell a refusal and an empty reply from an answer (#1062)
+- Chat embed: focus never strands behind the frame and returns to its opener (#990)
+- Shared mini-player: chat opens Chat's channel embed, never Live's page (M8-PIPCHAT) (#933)
+
+## 4.505.0 — 2026-12-23
+
+- Titles made by hand come alive on a post's own page (#1120)
+- Test: the closing link is measured in its own card (#1137)
+
+## 4.504.0 — 2026-12-23
+
+- How it works: our toughest reader, what was said and what came back (#1131)
+- Legal: the owner's 12-23 words on every site's terms, privacy and DMCA (#1127)
+
 ## 4.503.0 — 2026-12-23
 
 - How it works: "Why it's open" and "Found something? Say so" cards (#1126)

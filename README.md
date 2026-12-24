@@ -5,7 +5,7 @@
 **Docs:** https://openvibe.services · **For AI:** https://openvibe.network/llms.txt
 **Install and test:** `npm ci && npm test`
 
-**Status:** alpha, v4.503.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
+**Status:** alpha, v4.510.0 (every release is a tag; see [CHANGELOG.md](CHANGELOG.md)). Every deployed
 consumer installs a tagged release and none keeps a vendored copy
 ([docs/migration-plan.md](docs/migration-plan.md) is done); each repository's `package.json` names
 the tag it pins.
@@ -82,6 +82,10 @@ uses `/shared`. If the scripts come from OpenVibe.Network, pass
 `openvibe-shared/agent-layer` mounts the agent manifest and public Markdown twins from
 the same server renderer as HTML. See [the three-line mount and service descriptor guide](docs/agent-layer.md).
 
+### Registry terms linker
+
+`openvibe-shared/ov-terms-linker` reads OpenVibe.Network's `/api/v1/terms` registry and links shared terms in page prose with `link(html, options)`, keeping the registry background-refreshed (ETag, timeout, last-good copy) and skipping opted-out, non-public and noindex pages without fetching. See [docs/terms-linker.md](docs/terms-linker.md).
+
 ### Server side: pin a release tarball
 
 ```json
@@ -111,7 +115,8 @@ header, then `## <section>` and, for each page, `### <title>`, `URL: <absolute u
 full plain text — `text` as given (newlines kept) or `html` stripped to text; a page with neither is
 listed with its URL only. Input order is kept and bodies are never clipped. With `maxBytes` it stops
 before the first page that would pass the limit and ends with
-`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out. (Sections in the
+`(truncated: N more pages at <base>/llms.txt)`. Sections with no pages are left out, and so is a page
+or section that passes `train` and anything but `true` (its person said no to AI training). (Sections in the
 2.4.0 shape, `{ title, url, body }` with `maxChars`/`maxTotal`, still render as before.)
 
 ```js
@@ -1245,6 +1250,8 @@ tag's tree either way.
 - A new browser file is added to `files.js` in the same release, so sites that serve from
   `node_modules` pick it up.
 
+**Term card: `OVTermcard` (browser).** `ov-termcard.js` beside `ov-termcard.css` gives a shared linker term link (`a.ov-term`) its hover/focus card: the term's name and line, its site chip, Read more and Ask Vibe about this. The navbar loads it lazily where a term link is present. The browser global `OVTermcard` exposes `scan`, `show`, `hide`, `termOf`, `siteOf` and `vibeUrl`; links are text-only and https or same-site. Both files are served at `/shared/ov-termcard.js` and `/shared/ov-termcard.css`, and the script is exported as `openvibe-shared/ov-termcard`.
+
 **App row.** `showcase.appRow({ service, frame, extras, order })` renders a navigation row with working links.
 Pass the current menu site ID in `service`. The row uses the menu’s ranked `frame.nav` when supplied and its
 main sites otherwise. Each extra takes `{ id, name, href, icon, text }`. Use menu icon names or a `glyph`
@@ -1371,7 +1378,7 @@ The Locker browser core and the arrange core are generated from the pinned SDK r
 
 <!-- versions:start -->
 - openvibe-contracts: v0.493.0
-- openvibe-sdk: v0.239.0
+- openvibe-sdk: v0.243.0
 <!-- versions:end -->
 
 ### Optional test-result reuse

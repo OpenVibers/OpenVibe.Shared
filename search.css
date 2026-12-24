@@ -422,6 +422,7 @@ html[data-ov-motion=off] .ovs-opt .ovs-lock { transition: none; transform: none;
 .ovs-gans-t { margin: 0; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-primary, #e8ecf3); }
 .ovs-gans-t.is-in { animation: ovs-rise .28s cubic-bezier(.2, .8, .2, 1) both; }
 .ovs-gans-t a { color: var(--accent-light, var(--accent, #60a5fa)); text-underline-offset: 2px; }
+.ovs-gans-t.is-none { color: var(--text-secondary, #a8b3c4); }
 .ovs-gans-t.is-wait { display: flex; align-items: center; gap: 10px; color: var(--text-secondary, #a8b3c4); }
 .ovs-gans-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .ovs-gans-why { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-secondary, #a8b3c4); }
