@@ -3,13 +3,12 @@
 // A footer drawn in the browser (init(), since #813) links footer.css instead, so every such site kept the old card:
 // names and "on Live · N watching" clipped at 390 px, no card surface, the old heading. Nothing compared the two copies.
 // Here every rule of the card in footer.js is in footer.css too, word for word (footer.css spells an :is() list out as one
-// selector per item, for has-rules-cost; those are compared item by item), and footer.css is loaded by its current hash.
+// selector per item, for has-rules-cost; those are compared item by item), and footer.css is loaded by the hash the release writes.
 //   node test/footer-who-file-css.test.js
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { hashAsset } = require('../assets');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'footer.js'), 'utf8');
 const FILE_CSS = fs.readFileSync(path.join(__dirname, '..', 'footer.css'), 'utf8');
@@ -62,8 +61,13 @@ for (const [re, spelled] of lists) {
     for (const i of items) assert.ok(FILE_CSS.includes(spelled(i)), `footer.css has ${spelled(i)}`);
 }
 
-// (3) A browser-drawn footer fetches footer.css by its current hash, so no cache keeps the old card.
-const rev = /const FOOTER_REV = \{[^}]*'footer\.css': '([0-9a-f]+)'/.exec(SRC);
-assert.ok(rev && rev[1] === hashAsset(FILE_CSS), 'FOOTER_REV names footer.css by its current hash (node scripts/sibling-revs.js)');
+// (3) A browser-drawn footer fetches footer.css by its hash, so no cache keeps the old card. The release writes that hash
+// (scripts/sibling-revs.js, #1056), not a pull request: here footer.css is linked through FOOTER_REV and the release's
+// table covers it, so the release that ships this card gives footer.css a new URL.
+const rev = /const FOOTER_REV = \{[^}]*'footer\.css': '([0-9a-f]{12})'/.exec(SRC);
+assert.ok(rev, 'FOOTER_REV names footer.css with a hash');
+assert.ok(SRC.includes("cssLink('ovf-css', 'footer.css', FOOTER_REV['footer.css'])"), 'init() links footer.css by FOOTER_REV');
+const { OWN } = require('../scripts/sibling-revs');
+assert.ok(OWN['footer.js'] && OWN['footer.js'].name === 'FOOTER_REV' && OWN['footer.js'].files.includes('footer.css'), 'the release rewrites FOOTER_REV[footer.css]');
 
-console.log(`footer-who-file-css: footer.css carries all ${rules.length} of the who's-here card's rules, guest chips stay inside the card, and its hash is current`);
+console.log(`footer-who-file-css: footer.css carries all ${rules.length} of the who's-here card's rules, guest chips stay inside the card, and it loads by the hash the release writes`);

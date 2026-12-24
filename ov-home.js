@@ -54,7 +54,7 @@
         return true;
     };
 
-    const CSS_REV = { 'ov-home.css': '4bfa0ab1a65d' };
+    const CSS_REV = { 'ov-home.css': '105bea36d498' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -291,6 +291,12 @@
             if (b) {
                 // Beside the site's own face (a card nobody posted) the mark would say it twice: the name alone.
                 if (!mark) { const m = b.querySelector('.ov-mark'); if (m) m.remove(); b.classList.add('is-bare'); }
+                // Ask 44 (the owner, 12-19: "app names without the OpenVibe. prefix"): beside the mark, which already says
+                // OpenVibe, the short name alone at every width (Live, not OpenVibe.Live); the whole name stays its tooltip.
+                else {
+                    const long = b.querySelector('.ovsc-long'), short = b.querySelector('.ovsc-short');
+                    if (long && short && short.textContent) { long.remove(); short.classList.remove('ovsc-short'); b.classList.add('is-short'); }
+                }
                 return b;
             }
         }
@@ -1997,16 +2003,18 @@
         const body = h('span', 'ovfd-act-txt');
         body.append(h('b', '', String(title || c.title || '').slice(0, 200)));
         const meta = h('small', '');
-        if (mark) meta.append(mark); else if (icon) meta.append(glyph(icon));
-        meta.append(document.createTextNode(' '));
+        const brand = site ? brandOf(siteC || c) : null;
+        // The kind's glyph only where no site chip leads the line (the chip and the row's own tile say it already).
+        if (!brand) { if (mark) meta.append(mark); else if (icon) meta.append(glyph(icon)); meta.append(document.createTextNode(' ')); }
         // The words in one box that wraps, so the views at the end are never the part cut (4.413.0: "👁 2" lost its 2 at 390
-        // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting), and the
-        // time apart from them (the owner: "put time separate from the streamed text").
+        // when the site's name was long; 4.438.0, the owner: "avoid '...' truncation": it wraps rather than cutting).
+        // Ask 44 (the owner, 12-19: one order in every card): the site's chip, the time, then what happened, as a card's
+        // head says them; the time was apart at the end of a line and the site after the words.
         const words = h('span', 'ovfd-act-mt');
-        joinMeta(words, [what, site ? brandOf(siteC || c) : '']);
+        // The kind's word only when it adds something ("Chat · 4 PM · Chat" said the site twice), as a site's card does.
+        const sameWord = brand && String(what || '').trim().toLowerCase() === String((siteC || c).site_name || '').trim().toLowerCase();
+        joinMeta(words, [brand, cardTime(c, 'ovfd-act-when'), sameWord ? '' : what]);
         meta.append(words);
-        const time = cardTime(c, 'ovfd-act-when');
-        if (time) meta.append(time);
         // A line's views too (4.259.0: every card in the feed says how many saw it), at the end of its meta line.
         const seenBy = countsRow(c.counts).querySelector('.ovfd-views, [aria-label$="watched"]');
         if (seenBy) { seenBy.classList.add('ovfd-act-views'); meta.append(seenBy); }
@@ -2038,7 +2046,7 @@
                 tile = h('span', 'ovfd-tile ovfd-tile-date');
                 tile.append(h('small', '', d.toLocaleDateString('en-US', { month: 'short' })), h('b', '', String(d.getDate())));
             } else tile = faceOf(c.actor ? c : { site: c.site || 'today' });
-            return actRow(c, { tile, title: m ? m[2] : title, what: m && m[1] === 'Live' ? 'Stream on the calendar' : 'Event', icon: 'calendar', text: at ? startsLine(c, at) : c.text, site: false });
+            return actRow(c, { tile, title: m ? m[2] : title, what: m && m[1] === 'Live' ? 'Stream on the calendar' : 'Event', icon: 'calendar', text: at ? startsLine(c, at) : c.text });
         }
         if (kind === 'quest') {
             const m = /^Finished a quest:\s*(.+)$/.exec(title);
@@ -2047,15 +2055,16 @@
         }
         if (kind === 'wiki') {
             const m = /^Wiki:\s*([^/]{1,40}?)\s*\/\s*(.+)$/.exec(title);
-            return actRow(c, { tile: faceOf(c), title: m ? cap(tidy(m[2])) : title, what: m ? `${who ? `${who} · ` : ''}Wiki page in ${tidy(m[1])}` : `${who ? `${who} · ` : ''}Wiki page`, icon: 'page', text: c.text, site: false });
+            // Its chip says Wiki, so the words say whose page, not "Wiki page" again.
+            return actRow(c, { tile: faceOf(c), title: m ? cap(tidy(m[2])) : title, what: `Page${m ? ` in ${tidy(m[1])}` : ''}${who ? ` by ${who}` : ''}`, icon: 'page', text: c.text });
         }
         if (kind === 'update') return actRow(c, { tile: faceOf({ site: c.site || 'ov' }), what: 'Update', text: c.text });
         if (kind === 'stream') {
             const t = title.replace(/^.{1,60}? went live:?\s*/i, '');
             // 12-12 (the owner: "redundant"): a title that names the person needs no "Alex streamed" under it.
-            // 4.438.0 (the owner: "icon is too tiny … using lil OV logo icon … went OV Live"): the site's own mark and
-            // "went live", the site's name not again beside its mark.
-            return actRow(c, { tile: faceOf(c), title: t || `${who} went live`, what: who && !(t || '').includes(who) ? `${who} went live` : 'Went live', mark: ovMarkEl(16, c.site || 'live'), site: false });
+            // 4.438.0 (the owner: "icon is too tiny … using lil OV logo icon … went OV Live"): the site's own mark, now its
+            // chip (the mark and Live, Ask 44), then the time and "went live", in the order every card says them.
+            return actRow(c, { tile: faceOf(c), title: t || `${who} went live`, what: who && !(t || '').includes(who) ? `${who} went live` : 'Went live' });
         }
         return null;
     }
@@ -2427,7 +2436,7 @@
         // Its views are the row's first cell now (12-12): not said again inside the card.
         if (el.querySelectorAll) el.querySelectorAll('.ovfd-act-views, .ovfd-counts .ovfd-views, .ovfd-counts [aria-label$="watched"]').forEach((v) => { const box = v.parentElement; v.remove(); if (box && box.classList.contains('ovfd-counts') && !box.children.length) box.remove(); });
         const line = el.classList && el.classList.contains('ovfd-act');
-        const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}`);
+        const post = h('article', `ovfd-post ovfd-k-${kind.replace(/[^a-z]/g, '')}${line ? ' is-line' : ''}${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         post.append(el, actsOf(c, url, o));
         return post;
     }
@@ -2440,7 +2449,7 @@
         const items = c && c.group && Array.isArray(c.group.items) ? c.group.items : [];
         const focus = items.find((x) => cardRef(x)) || null;
         const target = focus ? { ...focus, counts: { ...(focus.counts || {}), views: Number(c.counts && c.counts.views) || Number(focus.counts && focus.counts.views) || 0 } } : { ...c, id: '' };
-        const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run`);
+        const post = h('article', `ovfd-post ovfd-k-${String(c.kind || 'post').replace(/[^a-z]/g, '')} is-run${isBlogPost(c) ? ' ovfd-blog' : ''}`);
         if (el.querySelectorAll) el.querySelectorAll(':scope > .ovfd-counts .ovfd-views').forEach((v) => { const box = v.parentElement; v.remove(); if (box && !box.childElementCount) box.remove(); });
         post.append(el, actsOf(target, url, o, { talk: !!focus }));
         return post;
@@ -2524,15 +2533,21 @@
         // 4.456.0 (the owner, on an ended "went live" card: "so it doesnt look empty, add earliest thumbnail available from
         // that stream itself, have it update if empty at first"): a stream is a picture card, its first frame when there is
         // one (Network), the site's art until then, tried again as the frame arrives.
-        if (ACTS.has(kind) && kind !== 'stream' && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
-        if (kind === 'update' && !(c.media && safe(c.media.thumb))) {
+        // A blog post is a card of its own even without a cover (isBlogPost): never an activity line or an update row.
+        const blogPost = isBlogPost(c);
+        if (ACTS.has(kind) && kind !== 'stream' && !blogPost && !(c.media && safe(c.media.thumb))) return withTalk(activity(c), c, url, o, kind);
+        if (kind === 'update' && !blogPost && !(c.media && safe(c.media.thumb))) {
             const a = h('a', 'ovfd-update'); a.href = url;
             const ic = h('span', 'ovh-ic'); ic.append(siteIcon(c.site || 'ov', 20));
             const sm = h('small', ''); joinMeta(sm, [brandOf(c), timeEl(c.at, { relative: true, site: c.site_name || c.site })]);
             const t = h('span', 'ovfd-update-txt'); t.append(h('b', '', String(c.title || '').slice(0, 160)), sm);
             a.append(ic, t); return withTalk(a, c, url, o, kind);
         }
-        const a = h('a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}`); a.href = url;
+        const coupon = kind === 'deal' && c.site === 'coupons';
+        const couponRun = coupon && Array.isArray(c.group?.items) && c.group.items.length >= 2;
+        // The run contains one real link per offer, never links inside a card-wide anchor.
+        const a = h(couponRun ? 'div' : 'a', `ovfd-card ovfd-k-${kind.replace(/[^a-z]/g, '')}${coupon ? ' is-coupon' : ''}${blogPost ? ' ovfd-blog-a' : ''}`);
+        if (!couponRun) a.href = url;
         if (kind === 'rundown') a.setAttribute('aria-label', `The Rundown: ${String(c.title || '').replace(/^Rundown:\s*/i, '').slice(0, 160)}`);
         const head = h('span', 'ovfd-head');
         const face = h('span', 'ovfd-face');
@@ -2552,7 +2567,7 @@
             const about = (c.subject && typeof c.subject === 'object' && c.subject.name ? String(c.subject.name) : '') || (c.actor && c.actor.name && !/^system$/i.test(String(c.actor.name)) ? String(c.actor.name) : '')
                 || (/^Rundown:\s*([^:]{1,40}?)\s*(?:prep|:)/i.exec(String(c.title || '')) || [])[1] || '';
             who.append(h('b', '', 'The Rundown'));
-            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), about ? `about ${about}` : 'from today’s streams', cardTime(c)]);
+            joinMeta(meta, [brandOf({ url: 'https://openvibe.live/rundown', site: 'live' }), cardTime(c), about ? `about ${about}` : 'from today’s streams']);
             a.classList.add('ovfd-k-rundown');
         } else if (personOf(c)) {
             const p = personOf(c);
@@ -2574,11 +2589,13 @@
             // card its title first and the site after it: "make it all consistent throughout each feed item"): every card
             // says what it is first, then the site (its chip), the time and the site's live line, in that order. A site's
             // own card lifts its headline ("34 new deals this hour") into the first line; it is not said twice below.
-            if (siteNamed && String(c.title || '').trim()) { lifted = String(c.title).trim().slice(0, 160); who.replaceChildren(h('b', '', lifted)); }
+            const titleLimit = coupon ? 300 : 160;
+            if (siteNamed && String(c.title || '').trim()) { lifted = String(c.title).trim().slice(0, titleLimit); who.replaceChildren(h('b', '', lifted)); }
             else if (siteNamed) { const bt = brandOf(c, { mark: false }); bt.classList.add('ovfd-brand-title'); who.replaceChildren(bt); }
             // "3 people joined today" counts accounts: OpenVibe.Report keeps those numbers, so its chip says where they live.
             const brandC = kind === 'member' ? { ...c, site: 'report', url: 'https://openvibe.report/' } : c;
-            joinMeta(meta, [siteNamed && !lifted ? '' : brandOf(brandC, { mark: false }), what, cardTime(c)]);
+            // Ask 44: the time right after the site, then the kind's word ("Jobs", "Post"), as every other card.
+            joinMeta(meta, [siteNamed && !lifted ? '' : brandOf(brandC, { mark: false }), cardTime(c), what]);
             // The site's live line ("79 new deals today") lands here once the feed has it (siteLines, plan §AB.46).
             if (SITE_ID.test(String(c.site || ''))) meta.setAttribute('data-ovfd-site', String(c.site));
         }
@@ -2600,7 +2617,7 @@
             const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; box.append(img);
             // A picture that does not load leaves no empty frame (11-14, the owner: "broken images").
             img.onerror = () => {
-                if (!['clip', 'video', 'live', 'stream'].includes(kind)) { box.classList.add('is-broken'); return; }
+                if (!['clip', 'video', 'live', 'stream'].includes(kind) && !blogPost) { box.classList.add('is-broken'); return; }
                 box.classList.add('is-empty'); mediaArt(box, c.site);
                 // A stream's first frame may not be there yet: asked again a few times, and drawn when it comes.
                 const tries = Number(img.dataset.tries || 0);
@@ -2616,7 +2633,7 @@
             if (kind === 'stream' && /\/replay\//.test(url)) box.append(h('span', 'ovfd-len ovfd-ended', 'Replay'));
             a.append(box);
             if (kind === 'clip' || kind === 'video' || kind === 'live') watchPreview(box, c);
-        } else if ((kind === 'live' && c.live_now) || kind === 'stream') {
+        } else if ((kind === 'live' && c.live_now) || kind === 'stream' || blogPost) {
             const box = h('span', 'ovfd-media is-empty'); box.style.aspectRatio = String(16 / 9);
             mediaArt(box, c.site || 'live');
             if (c.counts && c.counts.viewers) box.append(h('span', 'ovfd-len ovfd-viewers', `${count(c.counts.viewers)} watching`));
@@ -2631,15 +2648,19 @@
         if (kind === 'post' && /^Status:\s*/.test(title) && c.text && String(c.text).startsWith(title.replace(/^Status:\s*/, '').replace(/…$/, '').slice(0, 40))) title = '';
         if (kind === 'live' || kind === 'stream') title = title.replace(/^.{1,60}? went live:?\s*/i, '') || title;
         if (kind === 'rundown') title = title.replace(/^Rundown:\s*/i, '') || title;
-        if (title && title.trim().slice(0, 160) !== lifted) a.append(h('b', 'ovfd-title', title.slice(0, 200)));
+        if (title && title.trim().slice(0, coupon ? 300 : 160) !== lifted) a.append(h('b', 'ovfd-title', title.slice(0, coupon ? 300 : 200)));
         if (reel && reel.same && reel.same !== title) a.append(h('small', 'ovfd-reel-same', reel.same.slice(0, 120)));
         if (kind === 'report') { const st = statOf(c); if (st) a.append(st); }
         // A card without a person says its text in the line under its name already (not twice).
         const textInMeta = !personOf(c) && kind === 'member' && !!c.text;
         // An update (a blog post) says its opening lines under its picture too (12-11, the owner: "the blog ones should
         // have the image … and formatting where it shows … the first section").
-        if (c.text && (kind === 'post' || kind === 'update' || !thumb) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' ? ' is-lede' : ''}`, String(c.text).slice(0, 500)));
-        const many = reel ? null : groupList(c);
+        if (coupon) {
+            // The first offer's legacy text on a run is not a summary of every offer.
+            const terms = couponTerms(c.text);
+            if (!couponRun && terms) a.append(h('p', 'ovfd-text', terms));
+        } else if (c.text && (kind === 'post' || kind === 'update' || !thumb) && kind !== 'report' && !textInMeta) a.append(h('p', `ovfd-text${kind === 'update' ? ' is-lede' : ''}`, String(c.text).slice(0, 500)));
+        const many = reel ? null : groupList(c, couponRun ? url : null);
         if (many) a.append(many);
         // A run of deals says its count in its own link ("See all 37 deals"), not again under it.
         const people = many && kind === 'deal' ? null : peopleOf(kind, c);
@@ -2656,6 +2677,43 @@
         if (many && kind === 'deal' && many.querySelector('.ovfd-group-sum')) return withActs(a, c, url, o);
         if (people || counts) { const row = counts || h('span', 'ovfd-counts'); if (people) row.prepend(people); a.append(row); }
         return many ? withActs(a, c, url, o) : withTalk(a, c, url, o, kind);
+    }
+    /**
+     * Ask 46 (the owner, 12-19): a blog post is set apart from the other cards: a wider card of its own (two columns of a
+     * grid that has them; its cover beside its words where the card is wide), with its cover, its title and two lines.
+     */
+    function isBlogPost(c) { return !!c && String(c.kind || '') === 'update' && String(c.site || '') === 'blog' && !!safe(c.url); }
+    /**
+     * The blog posts right after it in the feed (the same day, nothing else between) are not a flat list of the same card:
+     * they come in under it, one after another, as rows of their own (each its cover, title and time, a link to it).
+     * Every one is shown: a page keeps its time order and drops or holds back nothing. Motion follows html[data-ov-motion].
+     */
+    function blogRun(items, o) {
+        const card = feedCard(items[0], o);
+        if (!card || items.length < 2) return card;
+        const ol = h('ol', 'ovfd-blog-more'); ol.setAttribute('aria-label', 'More posts');
+        items.slice(1).forEach((x, i) => {
+            const li = h('li', ''); li.style.setProperty('--i', String(i));
+            const a = h('a', 'ovfd-blog-row'); a.href = safe(x.url);
+            const ph = h('span', 'ovfd-blog-ph');
+            const thumb = x.media && safe(x.media.thumb);
+            if (thumb && /^https:/.test(thumb)) { const img = h('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.src = thumb; img.onerror = () => { img.remove(); ph.append(siteIcon('blog', 24)); }; ph.append(img); }
+            else ph.append(siteIcon('blog', 24));
+            const words = h('span', 'ovfd-blog-w');
+            words.append(h('b', '', String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 160)));
+            const meta = h('small', ''); joinMeta(meta, [x.actor && x.actor.name ? String(x.actor.name).slice(0, 60) : '', cardTime(x)]); words.append(meta);
+            a.append(ph, words); li.append(a); ol.append(li);
+        });
+        // They come in as they come into view (paused until then); a page with no observer shows them coming in at once.
+        if (typeof IntersectionObserver === 'function') {
+            ol.classList.add('is-wait');
+            const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { ol.classList.remove('is-wait'); io.disconnect(); } });
+            io.observe(ol);
+        }
+        // Under the post's own words, above its row of reply, heart and share.
+        const acts = card.querySelector(':scope > .ovfd-acts');
+        card.insertBefore(ol, acts || null);
+        return card;
     }
     /** 4.226.0, the one feed's new kinds (feed.item@1). A report is its number, large, with which way it moved. */
     function statOf(c) {
@@ -2723,8 +2781,14 @@
         });
         return { reel, same };
     }
-    /** A folded run of the same kind (new jobs, new deals): its first three, each to its own page. */
-    function groupList(c) {
+    // Network's optional group item text uses the same plain, bounded offer copy as a single card.
+    function couponTerms(text) {
+        if (typeof text !== 'string') return '';
+        const plain = text.replace(/\s+/g, ' ').trim();
+        return plain.length <= 280 ? plain : [...plain].slice(0, 280).join('');
+    }
+    /** A folded run of the same kind. Coupons keep a separate link and readable terms for every supplied offer. */
+    function groupList(c, couponUrl) {
         const g = c.group && Array.isArray(c.group.items) ? c.group.items : [];
         if (g.length < 2) return null;
         const list = h('span', 'ovfd-group');
@@ -2733,6 +2797,7 @@
         const money = (p) => { try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: p.currency }).format(Number(p.amount)); } catch { return `${Number(p.amount).toFixed(2)} ${p.currency}`; } };
         const isDeal = c.kind === 'deal';
         if (isDeal) list.classList.add('is-deals');
+        if (couponUrl) list.classList.add('is-coupons');
         // 4.261.0 (the owner, 11-15: "improve … redo … views … total views"): the run says how many saw it in all (the
         // feed's group.views when Network sends it, feed.item@1 1.3.0, else the card's own views), each row its own views.
         const viewsOf = (x) => (x && Number.isFinite(Number(x.views)) ? Math.max(0, Number(x.views)) : null);
@@ -2743,8 +2808,17 @@
             sum.append(glyph('eye'), h('b', '', count(total)), document.createTextNode(` views across ${num(Number(c.group.count))} deals`));
             list.append(sum);
         }
-        g.slice(0, isDeal ? 4 : 3).forEach((x, i) => {
-            const row = h('span', 'ovfd-group-i');
+        const ids = new Set(), urls = new Set();
+        const rows = couponUrl ? g.flatMap((x) => {
+            const href = x && safe(x.url);
+            if (!href || urls.has(href) || (x.id && ids.has(x.id))) return [];
+            urls.add(href);
+            if (x.id) ids.add(x.id);
+            return [{ x, href }];
+        }) : g.slice(0, isDeal ? 4 : 3).map((x) => ({ x }));
+        rows.forEach(({ x, href }, i) => {
+            const row = h(href ? 'a' : 'span', 'ovfd-group-i');
+            if (href) row.href = href;
             row.style.setProperty('--i', String(i));
             const th = pic(x);
             // Rows line up: where one has a picture, the others hold its place (a deal's: its store's first letter).
@@ -2754,13 +2828,19 @@
             }
             else if (isDeal) { const ph = h('i', 'ovfd-group-ph is-deal'); ph.append(glyph('tag')); row.append(ph); }
             else if (anyPic) { const ph = h('i', 'ovfd-group-ph'); ph.append(siteIcon(c.site || 'ov', 20)); row.append(ph); }
-            const t = h('span', 'ovfd-group-t'); t.append(h('span', 'ovfd-group-n', String(x.title || '').replace(/\s+[—-]\s+[^—-]{2,40}$/, '').slice(0, 120)));
+            const t = h('span', 'ovfd-group-t');
+            const title = String(x.title || '');
+            t.append(h('span', 'ovfd-group-n', couponUrl ? title.slice(0, 300) || 'View offer' : title.replace(/\s+[—-]\s+[^—-]{2,40}$/, '').slice(0, 120)));
+            if (couponUrl) {
+                const terms = couponTerms(x.text) || (href === couponUrl ? couponTerms(c.text) : '');
+                if (terms && terms !== title) t.append(h('span', 'ovfd-group-terms', terms));
+            }
             if (isDeal) {
                 const line = h('span', 'ovfd-price');
                 const p = x.price && Number.isFinite(Number(x.price.amount)) && /^[A-Z]{3}$/.test(String(x.price.currency || '')) ? x.price : null;
                 if (p) line.append(h('b', '', Number(p.amount) === 0 ? 'Free' : money(p)));
                 if (p && Number(x.was) > Number(p.amount)) { line.append(h('s', '', money({ amount: x.was, currency: p.currency }))); line.append(h('em', '', `-${Math.round((1 - Number(p.amount) / Number(x.was)) * 100)}%`)); }
-                const store = x.store || (/\s[—-]\s([^—-]{2,40})$/.exec(String(x.title || '')) || [])[1];
+                const store = x.store || (!couponUrl && (/\s[—-]\s([^—-]{2,40})$/.exec(String(x.title || '')) || [])[1]);
                 if (store) line.append(h('small', '', String(store).slice(0, 40)));
                 const seen = viewsOf(x);
                 if (seen != null) { const vv = h('small', 'ovfd-row-views'); vv.setAttribute('aria-label', `${num(seen)} views`); vv.append(glyph('eye'), document.createTextNode(count(seen))); line.append(vv); }
@@ -2769,7 +2849,14 @@
             row.append(t);
             list.append(row);
         });
-        const more = Number(c.group.count) - Math.min(c.kind === 'deal' ? 4 : 3, g.length);
+        const more = Number(c.group.count) - rows.length;
+        if (couponUrl) {
+            if (more > 0 && !urls.has(couponUrl)) {
+                const all = h('a', 'ovfd-group-more', `See all ${num(Number(c.group.count))} offers`);
+                all.href = couponUrl; all.append(glyph('go')); list.append(all);
+            }
+            return list;
+        }
         if (more > 0) list.append(h('small', 'ovfd-group-more', `and ${num(more)} more`));
         if (more > 0 && isDeal) { list.lastChild.textContent = `See all ${num(Number(c.group.count))} deals`; list.lastChild.append(glyph('go')); }
         return list;
@@ -2805,11 +2892,19 @@
     function masonry(list, min) {
         if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
         list.classList.add('is-masonry');
-        list.style.setProperty('--ovfd-col', `${Math.max(160, Math.min(520, min))}px`);
+        const COL = Math.max(160, Math.min(520, min));
+        list.style.setProperty('--ovfd-col', `${COL}px`);
         const GAP = 14, ROW = 4;
         const fit = (card) => {
             if (!card.isConnected) return;
             if (card.classList.contains('ovfd-day') || card.classList.contains('ovfd-section')) { card.style.gridRowEnd = ''; return; }
+            // A blog post is two columns wide where the grid has two (Ask 46); on one column it is the column, never wider.
+            // The columns the room makes (auto-fill), not the computed tracks: those count the one a span itself adds.
+            if (card.classList.contains('ovfd-blog')) {
+                const cols = Math.floor((list.clientWidth + GAP) / (COL + GAP));
+                const span = cols >= 2 ? 'span 2' : '';
+                if (card.style.gridColumnEnd !== span) card.style.gridColumnEnd = span;
+            }
             const hgt = card.getBoundingClientRect().height;
             card.style.gridRowEnd = `span ${Math.max(1, Math.ceil((hgt + GAP) / ROW))}`;
         };
@@ -3372,8 +3467,11 @@
             const past = (x) => x && (x.kind === 'stream' || (x.kind === 'live' && !x.live_now)) && safe(x.url);
             let run = [];
             // A site's updates in a row, without pictures, fold into one card of rows (12-12: "less spam … consolidate").
-            const updateish = (x) => x && x.kind === 'update' && !(x.media && safe(x.media.thumb)) && safe(x.url);
+            const updateish = (x) => x && x.kind === 'update' && !isBlogPost(x) && !(x.media && safe(x.media.thumb)) && safe(x.url);
             let urun = [];
+            // Blog posts back to back (the same day: a day line flushes them) are one post set apart, the rest under it (Ask 46).
+            let brun = [];
+            const flushBlogs = () => { if (brun.length) add(brun[0], blogRun(brun, o)); brun = []; };
             const flushUpdates = () => {
                 if (urun.length >= 3) {
                     const views = urun.reduce((sum, x) => sum + (Number(x.counts && x.counts.views) || 0), 0);
@@ -3388,7 +3486,7 @@
                 } else run.forEach((x) => add(x, feedCard(x, o)));
                 run = [];
             };
-            const flush = () => { flushUpdates(); flushLives(); decorate(); };
+            const flush = () => { flushUpdates(); flushLives(); flushBlogs(); decorate(); };
             // Date by date (the owner, 11-09): a quiet day line where the day changes. The network's trending cards
             // (no time of their own) sit between, under the day they were woven into.
             // 4.334.0 (the owner, 11-21: "the way everything is organized and listed and ordered is … broken … It needs to be
@@ -3417,8 +3515,9 @@
                 if (x.ovfdPulse) { mark(x.ovfdPulse[0]); flush(); add(x.ovfdPulse[0], withActs(pulseCard(x.ovfdPulse, o), { kind: 'report', url: x.ovfdPulse[0].url, counts: {} }, safe(x.ovfdPulse[0].url) || 'https://openvibe.report', o)); return; }
                 if (x.ovfdSame) { mark(x.ovfdSame[0]); flush(); add(x.ovfdSame[0], withActs(sameCard(x.ovfdSame, o), { kind: String(x.ovfdSame[0].kind || 'post'), url: x.ovfdSame[0].url, counts: {}, group: { items: x.ovfdSame } }, safe(x.ovfdSame[0].url), o)); return; }
                 mark(x);
-                if (past(x) && !kind) { flushUpdates(); run.push(x); return; }
-                if (updateish(x) && !kind) { flushLives(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
+                if (past(x) && !kind) { flushUpdates(); flushBlogs(); run.push(x); return; }
+                if (updateish(x) && !kind) { flushLives(); flushBlogs(); if (urun.length && urun[0].site !== x.site) flushUpdates(); urun.push(x); return; }
+                if (isBlogPost(x) && !kind) { flushUpdates(); flushLives(); brun.push(x); return; }
                 flush(); add(x, feedCard(x, o));
             });
             flush();
