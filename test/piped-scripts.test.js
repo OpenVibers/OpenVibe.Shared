@@ -72,8 +72,11 @@ const fixture = (files) => {
     return dir;
 };
 const git = (dir, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=' + os.devNull, ...args], { cwd: dir, stdio: 'pipe' });
-const run = (file, args, cwd = tempDir('cwd')) => {
-    const r = spawnSync(process.execPath, ['-', ...args], { input: scriptSrc(file), cwd, encoding: 'utf8', timeout: 60000 });
+// The scripts word their findings for GitHub when GITHUB_ACTIONS is set, so a run says which reader it is for, and
+// a test run in CI reads the same as one on a laptop.
+const runEnv = (extra) => { const env = { ...process.env, ...extra }; for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k]; return env; };
+const run = (file, args, cwd = tempDir('cwd'), env = { GITHUB_ACTIONS: undefined }) => {
+    const r = spawnSync(process.execPath, ['-', ...args], { input: scriptSrc(file), cwd, encoding: 'utf8', timeout: 60000, env: runEnv(env) });
     return { code: r.status, out: String(r.stdout || '') + String(r.stderr || ''), stdout: String(r.stdout || '') };
 };
 const loaded = (file, r) => assert.doesNotMatch(r.out, /Cannot find module '\.|SyntaxError|ReferenceError/, `${file} loads piped (${r.out.slice(0, 300)})`);
@@ -126,6 +129,11 @@ const RUNS = {
         assert.strictEqual(r.code, 1, `browser-compat.js --check fails on the bare call piped (${r.out.slice(0, 300)})`);
         assert.match(r.out, /public[\\/]app\.js:1: navigator\.vibrate/);
         assert.doesNotMatch(r.out, /app\.js:2/, 'the guarded call is not listed');
+        // In GitHub Actions the same finding is an annotation on the file and line, and the guarded call is still left out.
+        const gh = run('browser-compat.js', [repo, '--check'], tempDir('cwd'), { GITHUB_ACTIONS: 'true' });
+        assert.strictEqual(gh.code, 1, `browser-compat.js --check fails on the bare call piped in Actions (${gh.out.slice(0, 300)})`);
+        assert.match(gh.out, /^::warning file=public[\\/]app\.js,line=1,title=browser compat::navigator\.vibrate /m);
+        assert.doesNotMatch(gh.out, /line=2/, 'the guarded call is not annotated');
         return true;
     },
     // Saved alone to $RUNNER_TEMP in CI; its own usage line pipes it. Silence here would read as "not pin-only".
