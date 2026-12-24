@@ -453,17 +453,38 @@
             }
         }
 
+        // Only a refusal (a 4xx) says a control did not work. No answer, a timeout or a 5xx may come after Live applied it:
+        // Codes answers 502 when the view it reads again after the control fails, so that is "not confirmed".
+        const unconfirmed = (e) => !(e?.status >= 400 && e.status < 500 && e.status !== 408);
+
         async function control(what, btn, body = {}) {
             if (!agent || agent.state === 'ended' || !btn || btn.disabled
                     || btn.dataset.stream !== streamId(agent) || pending.has(what)) return;
-            const run = generation, priorReset = controlApplied, label = btn.textContent.trim() || what;
+            const run = generation, priorReset = controlApplied, label = btn.textContent.trim() || what, stream = streamId(agent);
+            const current = () => !gone && run === generation && priorReset === controlApplied;
             pending.add(what);
             errors.delete(what);
             note.textContent = [...errors.values()].at(-1) || '';
             btn.setAttribute('aria-disabled', 'true');
+            let recheck = false;
             try {
-                const doc = await api(`/api/v1/me/agent-view/${what}`, { method: 'POST', json: true, body });
-                if (gone || run !== generation || priorReset !== controlApplied) return;
+                // End cannot be undone, and Codes ends whichever stream is current: read it again first, and send End only
+                // while the stream on screen is still the current one. Every control also names that stream (stream_id).
+                if (what === 'end') {
+                    let now;
+                    try { now = dataOf(await api('/api/v1/me/agent-view')); } catch { now = undefined; }
+                    if (!current()) return;
+                    if (now === undefined) { errors.set(what, 'End was not sent: your stream could not be checked. Try again.'); return; }
+                    if (!now || streamId(now) !== stream || now.state === 'ended') {
+                        const moved = now && streamId(now) !== stream && now.state !== 'ended';
+                        if (now && streamId(now) === stream) frameUrl = '';
+                        updateView(now);
+                        if (moved) { errors.set(what, 'End was not sent: another stream is current now. Check it before you end it.'); paint(); }
+                        return;
+                    }
+                }
+                const doc = await api(`/api/v1/me/agent-view/${what}`, { method: 'POST', json: true, body: { ...body, stream_id: stream } });
+                if (!current()) return;
                 const next = dataOf(doc);
                 if (next && streamId(next) === streamId(agent)) {
                     if (what === 'end' && next.state === 'ended') {
@@ -482,12 +503,20 @@
                 // Let the next status read settle it rather than borrowing another snapshot.
                 needsRead = true;
             } catch (e) {
-                if (!gone && run === generation) errors.set(what, `${label} did not work: ${e?.message || 'try again.'}`);
+                if (!gone && run === generation) {
+                    recheck = unconfirmed(e) || e?.status === 409;
+                    errors.set(what, unconfirmed(e)
+                        ? `${label} could not be confirmed: ${e?.message || 'no answer.'}`
+                        : `${label} did not work: ${e?.message || 'try again.'}`);
+                }
             } finally {
                 if (!gone && run === generation) {
                     pending.delete(what);
                     paint();
-                    schedule();
+                    // What happened is what the stream reports now: read it at once rather than at the next poll.
+                    if (recheck) needsRead = true;
+                    if (recheck && !busy) refresh();
+                    else schedule();
                 }
             }
         }

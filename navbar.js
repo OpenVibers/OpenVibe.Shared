@@ -1665,12 +1665,21 @@
         if (document.getElementById('ov-presence-loader')) return;
         const sc = document.createElement('script'); sc.id = 'ov-presence-loader'; sc.src = siblingV('presence.js'); sc.async = true; sc.onload = go; document.head.appendChild(sc);
     }
-    // Load portable cards on arrival or on request.
-    function loadOverlay(then) {
+    // Load portable cards on arrival or on request. A script that fails (or loads without OVOverlay) settles every waiter
+    // with `failed` and leaves no tag behind, so the next press loads it again instead of waiting on a dead tag.
+    function loadOverlay(then, failed) {
         if (root.OVOverlay) { if (then) then(root.OVOverlay); return; }
         let sc = document.getElementById('ov-overlay-loader');
-        if (!sc) { sc = document.createElement('script'); sc.id = 'ov-overlay-loader'; sc.src = siblingV('overlay.js'); sc.async = true; document.head.appendChild(sc); }
-        if (then) sc.addEventListener('load', () => { if (root.OVOverlay) then(root.OVOverlay); }, { once: true });
+        if (!sc) {
+            sc = document.createElement('script'); sc.id = 'ov-overlay-loader'; sc.src = siblingV('overlay.js'); sc.async = true;
+            const drop = () => { if (!root.OVOverlay) sc.remove(); };
+            sc.addEventListener('load', drop, { once: true }); sc.addEventListener('error', drop, { once: true });
+            document.head.appendChild(sc);
+        }
+        if (!then) return;
+        const no = () => { if (failed) failed(new Error('The floating card could not load')); };
+        sc.addEventListener('load', () => { if (root.OVOverlay) then(root.OVOverlay); else no(); }, { once: true });
+        sc.addEventListener('error', no, { once: true });
     }
     function watchOverlays() {
         let waiting = false;
@@ -3288,9 +3297,9 @@
         /** The mark works while something loads (an SPA's route, a long action): busy(true), then busy(false). */
         busy(on) { busy(!!on); },
         /** A floating card (overlay.js): OpenVibeNavbar.overlay({ id, src, title, href, live, side }) → Promise<handle|null>. */
-        overlay(desc) { return new Promise((ok) => loadOverlay((O) => ok(O.open(desc)))); },
-        /** The overlay host itself, loaded (for declare / close / list): Promise<OVOverlay>. */
-        overlays() { return new Promise((ok) => loadOverlay(ok)); },
+        overlay(desc) { return new Promise((ok, no) => loadOverlay((O) => { try { ok(O.open(desc)); } catch (e) { no(e); } }, no)); },
+        /** The overlay host itself, loaded (for declare / close / list): Promise<OVOverlay>; rejects when it cannot load. */
+        overlays() { return new Promise((ok, no) => loadOverlay(ok, no)); },
         /** 4.453.0: a link to another OpenVibe site drawn as that site (its mark, its two-toned name): an <a>, or null. */
         siteChip(url, opts) { return siteChip(url, opts || {}); },
         // 4.456.0: the same brand as a span (inside a card's link), long and short names.
