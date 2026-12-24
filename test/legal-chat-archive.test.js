@@ -20,7 +20,7 @@ const net = (extra) => Object.assign({ id: 'network', host: 'openvibe.network', 
     assert.doesNotMatch(p, /Anyone can read and search it/, 'no live promise before the pages are mounted');
     assert.match(p, /will have a switch called/, 'the switch comes with the archive');
     assert.doesNotMatch(p, /Request removal/, 'no removal form is promised before the pages exist');
-    assert.strictEqual(legal.build('privacy', chat({ archive: 'soon' })).updated, '2026-12-23', 'the preparing page carries the 12-23 words\' date');
+    assert.strictEqual(legal.build('privacy', chat({ archive: 'soon' })).updated, '2026-12-24', 'the preparing page carries the newest privacy words\' date');
 }
 
 // Live: the pages are mounted, so the page says the archive is there and names the routes.
@@ -35,7 +35,7 @@ const net = (extra) => Object.assign({ id: 'network', host: 'openvibe.network', 
     assert.match(p, /Every archived message carries a/, 'the guest and relayed route is named');
     assert.match(p, /Request removal/, 'the removal request is named');
     assert.match(p, /openvibe.help/, 'support stays the fallback');
-    assert.strictEqual(legal.build('privacy', chat({ archive: 'live' })).updated, '2026-12-23', 'the live page carries the date of the newest words');
+    assert.strictEqual(legal.build('privacy', chat({ archive: 'live' })).updated, '2026-12-24', 'the live page carries the date of the newest words');
 }
 
 // The code the words point at: the rules, the switch and the removal requests - not a proposal.
