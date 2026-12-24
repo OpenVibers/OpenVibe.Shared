@@ -1151,7 +1151,8 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             if (!read) return next();
             let page = docs || (render ? await render(path, { query: url.searchParams }) : null);
             // A page that names its authors (render() → { authors: ['usr_…'] }) says no when any of them turned AI training off.
-            if (page && Object.prototype.hasOwnProperty.call(page, 'authors')) {
+            // Named is named also when it comes from the page's class (a getter) or prototype, not only from its own fields.
+            if (page && typeof page === 'object' && 'authors' in page) {
                 const may = await authorsMayTrain(aiTraining, page.authors);
                 if (closed()) return;
                 if (!may) page = { ...page, train: false };

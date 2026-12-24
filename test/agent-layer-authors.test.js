@@ -38,7 +38,13 @@ const pages = {
     '/lookup-failed': { authors: [ANN, null] }, '/authors-undefined': { authors: undefined }, '/guest': { authors: ['guest-1'] },
     '/said-yes': { authors: [BOB], train: true }, '/plain': {},
 };
-const render = async (path) => (pages[path] ? { html: page(path), ...pages[path] } : null);
+// A page a site builds from its model: the authors come from a getter on the class, not from a field of the object.
+class PostPage {
+    constructor(path, by) { this.html = page(path); this.by = by; }
+    get authors() { return this.by; }
+}
+const classPages = { '/class/bob': [BOB], '/class/ann': [ANN] };
+const render = async (path) => (classPages[path] ? new PostPage(path, classPages[path]) : pages[path] ? { html: page(path), ...pages[path] } : null);
 const pub = (res) => res.set('Cache-Control', 'public, max-age=60').type('html');
 
 const app = express();
@@ -91,6 +97,9 @@ const listen = async (a) => { const s = a.listen(0, '127.0.0.1'); await new Prom
         assert.equal(await says(main, '/plain'), YES);
         // A lookup that failed on the site's side, a guest, and a page that said train: true about an author who is off: no.
         for (const path of ['/lookup-failed', '/authors-undefined', '/guest', '/said-yes']) assert.equal(await says(main, path), NO, path);
+        // Authors named by the page's class are asked too: Bob is off, Ann on.
+        assert.equal(await says(main, '/class/bob'), NO, 'a getter names Bob');
+        assert.equal(await says(main, '/class/ann'), YES, 'a getter names Ann');
 
         // Network is down and the reader never heard of Dan: no. Once it is back (the quiet window passed), Dan's yes counts.
         down = true;
