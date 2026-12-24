@@ -62,7 +62,7 @@
         Bash: 'command', bash: 'command', run_command: 'command', shell: 'command', exec: 'command',
         Read: 'read', read_file: 'read', Grep: 'search', grep: 'search', Glob: 'search', LS: 'search', list_files: 'search', search: 'search',
         Edit: 'edit', MultiEdit: 'edit', edit_file: 'edit', NotebookEdit: 'edit', Write: 'write', write_file: 'write', apply_patch: 'edit',
-        WebFetch: 'web', WebSearch: 'web', Task: 'agent', Agent: 'agent', TodoWrite: 'plan',
+        WebFetch: 'web', WebSearch: 'web', Task: 'agent', Agent: 'agent', delegate: 'agent', TodoWrite: 'plan',
     };
     // A tool no table knows is judged by the words of its name (run_shell, readFile, web-fetch), never by letters inside
     // a word ("Frobnicate" is not a cat).
@@ -125,7 +125,7 @@
         if (e.step === 'handoff') return [{ t: 'handoff', from: null, to: e.agent || null, reason: text, ...agent }];
         if (e.step === 'check') return [{ t: 'note', level: /^checked/i.test(text) ? 'info' : 'warning', text, ...agent }];
         if (e.step === 'tool_call') return [{ t: 'tool', name: String(e.tool || 'tool'), what: typeof e.input === 'string' ? cut(e.input, 300) : '', input: e.input && typeof e.input === 'object' ? e.input : { description: typeof e.input === 'string' ? cut(e.input, 300) : '' }, ...att, ...agent }];
-        if (e.step === 'tool_result') return [{ t: 'tool_result', name: String(e.tool || 'tool'), ok: !e.is_error, output: cut(e.text, 8000), ...att, ...agent }];
+        if (e.step === 'tool_result') return [{ t: 'tool_result', ...(e.call_id ? { id: String(e.call_id) } : {}), name: String(e.tool || 'tool'), ok: !e.is_error, output: cut(e.text, 8000), ...(e.sub_steps && typeof e.sub_steps === 'object' ? { sub_steps: e.sub_steps } : {}), ...att, ...agent }];
         return text ? [{ t: 'text', text, ...agent }] : [];
     }
 
@@ -148,7 +148,8 @@
             case 'TEXT_MESSAGE_CONTENT': case 'TEXT_MESSAGE_CHUNK': return [{ t: 'text_delta', id: id('messageId', 'message_id'), delta: String(e.delta || '') }];
             case 'TOOL_CALL_START': return [{ t: 'tool', id: id('toolCallId', 'tool_call_id'), name: String(pick(e, 'toolCallName', 'tool_call_name') || 'tool'), input: {}, title: ov.title ? cut(ov.title, 160) : '', kind: ov.kind || null }];
             case 'TOOL_CALL_ARGS': case 'TOOL_CALL_CHUNK': return [{ t: 'tool_args', id: id('toolCallId', 'tool_call_id'), delta: String(e.delta || '') }];
-            case 'TOOL_CALL_RESULT': return [...src, { t: 'tool_result', id: id('toolCallId', 'tool_call_id'), ok: !ov.error, output: cut(typeof e.content === 'string' ? e.content : JSON.stringify(e.content || ''), 8000), duration_ms: Number(ov.duration_ms) || 0, cost_usd: Number(ov.cost_usd) || 0 }];
+            case 'TOOL_CALL_RESULT': return [...src, { t: 'tool_result', id: id('toolCallId', 'tool_call_id'), ok: !ov.error, output: cut(typeof e.content === 'string' ? e.content : JSON.stringify(e.content || ''), 8000), duration_ms: Number(ov.duration_ms) || 0, cost_usd: Number(ov.cost_usd) || 0,
+                ...(ov.sub_steps && typeof ov.sub_steps === 'object' ? { sub_steps: ov.sub_steps } : {}) }];
             case 'REASONING_START': case 'REASONING_MESSAGE_START': return [{ t: 'thinking', id: id('messageId', 'message_id') || 'r' }];
             case 'REASONING_MESSAGE_CONTENT': case 'REASONING_MESSAGE_CHUNK': return [{ t: 'thinking_delta', id: id('messageId', 'message_id') || 'r', delta: String(e.delta || '') }];
             case 'REASONING_END': case 'REASONING_MESSAGE_END': return [{ t: 'thinking', id: id('messageId', 'message_id') || 'r', done: true }];
@@ -458,12 +459,59 @@
             const url = i.url || (/^https?:\/\//.test(String(i.description || step.what || '')) ? i.description || step.what : '');
             out.title = asked ? `Looked up ${asked}` : `Opened ${String(url).replace(/^https?:\/\//, '').slice(0, 60)}`; out.sub = asked ? '' : String(url);
         }
-        else if (k === 'agent') { out.title = String(i.description || 'A helper agent'); out.sub = i.subagent_type ? `${i.subagent_type} helper` : 'helper'; out.preview = String(i.prompt || ''); }
+        else if (k === 'agent') {
+            if (String(step.name || '').toLowerCase() === 'delegate') { out.title = 'Sub-agent'; out.sub = String(step.what || ''); }
+            else { out.title = String(i.description || 'A helper agent'); out.sub = i.subagent_type ? `${i.subagent_type} helper` : 'helper'; out.preview = String(i.prompt || ''); }
+        }
         else if (k === 'plan') { out.title = 'Updated the plan'; }
         else { out.title = String(step.name || 'Tool'); out.sub = String(step.what || ''); }
         if (!out.title) out.title = String(step.what || step.name || 'Step');
         if (step.title) out.title = String(step.title);   // the agent's own words for it (AG-UI metadata.ov.title)
         return out;
+    }
+
+    // ── A sub-agent's own steps (plan 126) ───────────────────────────────────────────────────────────────
+    // `sub_steps` on a tool_result line is the structured list an Actor run carries for a delegate (list of
+    // { title, full, ok }, plus `more`). Each step is one nested row under the step that did the work: Done.,
+    // Failed., or no result recorded (never shown as a success). Only structured data is read; never text.
+    function subStepsOf(value) {
+        if (!value || typeof value !== 'object' || !Array.isArray(value.list)) return null;
+        const list = value.list.slice(0, 12).filter((st) => st && typeof st === 'object' && typeof st.title === 'string' && st.title.trim()).map((st) => {
+            const title = cut(st.title.replace(/\s+/g, ' ').trim(), 160);
+            const full = typeof st.full === 'string' && st.full.trim() ? cut(st.full.replace(/\s+/g, ' ').trim(), 1200) : title;
+            return { title, full, ok: st.ok === true ? true : st.ok === false ? false : null };
+        });
+        const more = Number.isInteger(value.more) && value.more > 0 ? value.more : 0;
+        return list.length || more ? { list, more } : null;
+    }
+    function subStatus(ok) { return ok === true ? 'Done.' : ok === false ? 'Failed.' : 'No result was recorded for this step.'; }
+    function paintSubSteps(step, raw) {
+        const sub = subStepsOf(raw);
+        if (!sub || !step || !step.el) return;
+        step.subSteps = sub;
+        const old = step.el.querySelector(':scope > .ovas-substeps');
+        if (old) old.remove();
+        const ol = el('ol', 'ovas-substeps');
+        ol.setAttribute('aria-label', 'Sub-agent steps');
+        for (const st of sub.list) {
+            const state = st.ok === true ? 'ok' : st.ok === false ? 'fail' : 'none';
+            const li = el('li', 'ovas-substep');
+            li.dataset.s = state;
+            const d = el('details', 'ovas-substep-d');
+            const sm = el('summary');
+            const mark = el('span', 'ovas-substep-mark');
+            mark.setAttribute('aria-hidden', 'true');
+            mark.textContent = st.ok === true ? '\u2713' : st.ok === false ? '\u2715' : '\u00b7';
+            sm.append(mark, el('span', 'ovas-substep-t', st.title));
+            d.appendChild(sm);
+            const body = el('p', 'ovas-substep-body');
+            body.append(el('b', '', subStatus(st.ok)), document.createTextNode(' ' + st.full));
+            d.appendChild(body);
+            li.appendChild(d); ol.appendChild(li);
+        }
+        if (sub.more) ol.appendChild(el('li', 'ovas-substep ovas-substep-more', `And ${sub.more} more step${sub.more === 1 ? '' : 's'} by the sub-agent`));
+        step.el.appendChild(ol);
+        if (sub.list.some((st) => st.ok === false)) step.el.open = true;
     }
 
     // ── Styles: agent-session.css, from beside this script (theme tokens; light and dark) ─────────────────
@@ -899,7 +947,9 @@
                     else { step.outEl.hidden = true; step.outLabel.hidden = true; }
                 }
                 if (!step.ok) { S.problems++; if (step.el) step.el.open = true; }
-                setStepState(step); if (step.group) paintGroup(step.group); paintHead(); return;
+                setStepState(step); if (step.group) paintGroup(step.group);
+                if (x.sub_steps && typeof x.sub_steps === 'object') paintSubSteps(step, x.sub_steps);
+                paintHead(); return;
             }
             if (x.t === 'handoff') {
                 const li = el('li', 'ovas-handoff'); li.dataset.k = 'handoff'; li.dataset.p = '1';

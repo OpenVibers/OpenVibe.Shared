@@ -1272,11 +1272,11 @@
         }
         // ── Read aloud (4.308.0; the owner, 11-17: "a feature for the sessions and codes and actor and etc where it will read
         // out it's messages using text to speech if configured"). ov-speak.js reads; the person turns it on, picks this
-        // device's voices (free, nothing leaves it) or OpenVibe's voices (the Frame's /speech, by the character), a voice
-        // and a speed. A session then reads each new answer as it finishes (in a group, who said it first), never the
+        // device's voices (free, nothing leaves it) or OpenVibe's voices (the Frame's /speech, by the character), a voice,
+        // a speed and a volume. A session then reads each new answer as it finishes (in a group, who said it first), never the
         // history it opened with; a tap on the speaker stops it. ──
         let speaker = null;
-        const speakPrefs = () => { try { return { on: false, engine: 'device', voice: '', rate: 1, ...JSON.parse(localStorage.getItem('ov:speak') || '{}') }; } catch { return { on: false }; } };
+        const speakPrefs = () => { try { return { on: false, engine: 'device', voice: '', rate: 1, volume: 1, ...JSON.parse(localStorage.getItem('ov:speak') || '{}') }; } catch { return { on: false }; } };
         async function speakNow() {
             if (speaker) return speaker;
             const S = await need(o, 'ov-speak.js', 'OpenVibeSpeak');
@@ -1348,6 +1348,10 @@
                     });
                     const sp = sec('Speed', 'clock');
                     sp.append(chips([[0.8, '0.8×'], [1, '1×'], [1.25, '1.25×'], [1.5, '1.5×']], Number(pr.rate) || 1, async (v) => { const S = await speakNow(); if (S) S.save({ rate: v }); draw(); }));
+                    // How loud, on either voice (never silent: off is the switch above). A voice reading now changes at once; Try it
+                    // hears it (a tap here never asks OpenVibe's voices, so it never costs).
+                    const vol = sec('Volume', 'speaker');
+                    vol.append(chips([[0.25, 'Low'], [0.5, 'Half'], [0.75, 'High'], [1, 'Full']], Number(pr.volume) || 1, async (v) => { const S = await speakNow(); if (S) S.save({ volume: v }); draw(); }));
                     const tryB = btn('ovse-setup-all', 'Try it', 'play', 'Try it');
                     tryB.addEventListener('click', async () => { const S = await speakNow(); if (S) { S.stop(); S.say('This is how answers will sound.'); } });
                     b.append(tryB);
