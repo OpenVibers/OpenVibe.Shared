@@ -189,8 +189,9 @@
     const coverOf = (p, cls, eager) => (safeUrl(p.image) ? `<figure class="${cls}"><img src="${esc(safeUrl(p.image))}" alt="" decoding="async"${eager ? ' fetchpriority="high"' : ' loading="lazy"'}></figure>` : '');
     // A title made by hand (title-hand.js, 12-23) when the post names a scene and the kit is there (a page that did not load it draws the treatment).
     const Hand = () => { if (typeof require === 'function') { try { return require('./title-hand'); } catch { /* a bundle without it */ } } return (typeof globalThis !== 'undefined' && globalThis.OVTitleHand) || null; };
-    const handOf = (post, decorative, crop) => { const a = post && post.art, H = a && a.scene ? Hand() : null; return H ? H.art({ scene: a.scene, words: a.words, title: post.title, image: safeUrl(post.image), label: post.title, decorative, crop }) : ''; };
-    const artOf = (post, kicker, decorative = false) => handOf(post, decorative) || titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
+    // live: only on the post's own page (its head) is it made in front of you, once; a banner or a card shows it finished.
+    const handOf = (post, decorative, crop, live) => { const a = post && post.art, H = a && a.scene ? Hand() : null; return H ? H.art({ scene: a.scene, words: a.words, title: post.title, image: safeUrl(post.image), label: post.title, decorative, crop, live }) : ''; };
+    const artOf = (post, kicker, decorative = false, live = false) => handOf(post, decorative, false, live) || titleArt({ title: post.title, style: styleFor(post), hue: hueOf(post), kicker: kicker != null ? kicker : (post.art && post.art.kicker) || '', label: post.title, decorative });
 
     /** The newest post as the page's banner: art, date, summary, Read more. */
     function hero(post) {
@@ -232,7 +233,7 @@ ${p.summary ? `<p class="ovdb-card-s">${esc(p.summary)}</p>` : ''}
         return `<header class="ovdb ovdb-head${p.image ? ' has-bg has-cover' : ''}" style="${vars(p, bgOf(p.image))}">
 <div class="ovdb-hero-bg" aria-hidden="true"></div>
 <div class="ovdb-head-in">
-<h1 class="ovdb-head-art">${artOf(p, null, true)}<span class="ovdb-sr">${esc(p.title)}</span></h1>
+<h1 class="ovdb-head-art">${artOf(p, null, true, true)}<span class="ovdb-sr">${esc(p.title)}</span></h1>
 ${p.summary ? `<p class="ovdb-hero-sum">${esc(p.summary)}</p>` : ''}
 <p class="ovdb-hero-meta">${dateChip(p.date, false)}${tag(p.category)}${authorChip(p.author)}</p>
 ${coverOf(p, 'ovdb-cover', true)}
@@ -372,6 +373,22 @@ html[data-theme-mode=light] .ovdb-sec-panel blockquote strong:only-child{color:v
 .ovdb-hero-art,.ovdb-head-art{animation:ovdb-in .7s cubic-bezier(.2,.8,.2,1) both}
 html[data-ov-motion=reduced] .ovdb-hero-art,html[data-ov-motion=reduced] .ovdb-head-art,html[data-ov-motion=reduced] .ovdb-cover{animation-duration:.25s}
 html[data-ov-motion=off] .ovdb *{animation:none!important;transition:none!important}
+/* A title made by hand comes alive on its post's own page (title-hand.js live, 12-23), once, within 1.6 s: the pen writes
+   stroke by stroke (stroke-dashoffset), cut-outs land with a small turn, tape sticks, the red pen last. Only transform,
+   opacity and stroke-dashoffset move; a moving copy has no filter and gives way to the still one (ovth-sw) when done.
+   Calm keeps the art's fade and shows the title finished; Off shows it still; without this CSS it is finished too. */
+.ovth-live .ovth-w{stroke-dasharray:1 1.2;animation:ovth-write var(--l) var(--t) cubic-bezier(.5,.1,.5,.9) backwards}
+.ovth-live .ovth-mv{animation:ovth-held 0s var(--t) backwards}
+.ovth-live .ovth-sw{animation:ovth-hide 0s var(--t) backwards}
+.ovth-live .ovth-in{transform-box:fill-box;transform-origin:50% 50%;animation:ovth-land var(--l) var(--t) cubic-bezier(.2,.9,.3,1.2) backwards}
+.ovth-live .ovth-tp{animation-name:ovth-stick}
+@keyframes ovth-write{from{stroke-dashoffset:1.1}to{stroke-dashoffset:0}}
+@keyframes ovth-held{from,to{opacity:1}}
+@keyframes ovth-hide{from,to{opacity:0}}
+@keyframes ovth-land{from{opacity:0;transform:translateY(-14px) rotate(var(--r)) scale(1.2)}45%{opacity:1}}
+@keyframes ovth-stick{from{opacity:0;transform:rotate(var(--r)) scale(1.3)}60%{opacity:.9}}
+html[data-ov-motion=reduced] .ovth-live *,html[data-ov-motion=off] .ovth-live *{animation:none!important}
+@media (prefers-reduced-motion:reduce){html:not([data-ov-motion=full]) .ovth-live *{animation:none!important}}
 @media (max-width:600px){.ovdb-sec-h .ovdb-author{margin:0 0 6px}.ovdb-sec-tag{padding:10px 14px 8px}}
 `;
     return { titleArt, hero, card, grid, postHead, section, splitSections, styleFor, hueFor, lines, STYLES, CSS, esc, dateParts };
