@@ -33,7 +33,7 @@
     }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
-    const CSS_REV = { 'shipped.css': '6dda4d3c8c3b', 'devblog.js': 'dd41020b276b', 'devblog.css': '0c5bc2d9773b' };
+    const CSS_REV = { 'shipped.css': '6dda4d3c8c3b', 'devblog.js': 'eca38fac7be7', 'devblog.css': 'dfe76d7f3912' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {

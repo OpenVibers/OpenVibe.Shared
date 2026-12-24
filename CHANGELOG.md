@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.500.0 — 2026-12-23
+
+- OVConnectors: Retry and the add tile run once per tap (#1067)
+- Agent layer: Vary: Accept on every page, the same refusal in Markdown, /docs/agents (Ask 39) (#1108)
+- Shared: move the small player onto OVFloat and the shared chrome (#981)
+- Blog titles made by hand: ransom notes, graded homework, cassettes, chalkboards (#1118)
+
 ## 4.499.0 — 2026-12-23
 
 - Footer online list: link and mark members by their subject (#987)
