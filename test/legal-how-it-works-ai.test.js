@@ -67,7 +67,6 @@ const own = { id: 'own', company: 'OpenVibe (its own machines)', says: 'OpenVibe
         ['a 503', json({ type: 'ai.companies_unavailable' }, 503)],
         ['a dropped request', () => { throw new Error('ECONNRESET'); }],
         ['an HTML maintenance page', () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } })],
-        ['an empty list', json({ companies: [], count: 0 })],
         ['no list at all', json({ ok: true })],
         ['lines with no words', json({ companies: [{ id: 'x' }] })],
     ]) {
@@ -86,6 +85,24 @@ const own = { id: 'own', company: 'OpenVibe (its own machines)', says: 'OpenVibe
     reply = json({ companies: [{ ...openai, company: 'Anthropic', policy_url: 'https://www.anthropic.com/legal/privacy' }, own] });
     const next = await legal.aiCompanies(opts);
     assert.deepStrictEqual(next.map((c) => c.company), ['Anthropic', 'OpenVibe (its own machines)']);
+
+    // An empty list in a 200 is AI's answer, not a failure (AI answers a failed read with a 503): it sends work to nobody
+    // now, so the page says so and no longer names the companies of an hour ago.
+    clock += 61 * 60_000;
+    reply = json({ companies: [], count: 0 });
+    const nobody = await legal.aiCompanies(opts);
+    assert.deepStrictEqual(nobody, [], 'an empty list replaces the last one');
+    const nobodyHtml = open({ ...site, aiCompanies: nobody });
+    assert.deepStrictEqual(lines(nobodyHtml), [], 'no company of an hour ago is named');
+    assert.match(nobodyHtml, /<b>We send work to no AI company now<\/b>, says <a href="https:\/\/ai\.test\/api\/v1\/ai-companies">OpenVibe\.AI’s public list<\/a>\./);
+    // And a company that is used for many things shows every use (AI names twelve kinds of use).
+    clock += 61 * 60_000;
+    const twelve = ['chat and writing', 'reading pictures', 'matching search', 'speech to text', 'making pictures', 'video', 'reading aloud',
+        'ranking search results', 'answering yes/no and multiple-choice questions', 'searching the web', 'finding pictures on the web', 'matching pictures'];
+    reply = json({ companies: [{ ...openai, company: 'Google', uses: twelve }] });
+    const google = await legal.aiCompanies(opts);
+    assert.deepStrictEqual(google[0].uses, twelve, 'no use is dropped');
+    assert.strictEqual(lines(open({ ...site, aiCompanies: google }))[0].more, `For ${twelve.join(', ')}. Checked December 1, 2026.`);
 
     // The page the sites serve: the handler reads the same list and the page changes when the list does.
     const served = async () => {
@@ -106,6 +123,12 @@ const own = { id: 'own', company: 'OpenVibe (its own machines)', says: 'OpenVibe
         const page = await served();
         assert.match(page, /<li class="ov-how-ai-co"><b>Mistral AI<\/b>/, 'and keeps it when AI is down');
         assert.match(page, /\.ov-how-ai>li\{/, 'its styles ship with the page');
+        // AI answers that it sends work to nobody now: the served page says so, and Mistral AI is gone from it.
+        wall += 2 * 3_600_000;
+        globalThis.fetch = async () => json({ companies: [], count: 0 })();
+        const empty = await served();
+        assert.doesNotMatch(empty, /<li class="ov-how-ai-co">/, 'the served page names no company');
+        assert.match(empty, /We send work to no AI company now/);
         // A site's own `ai` flag (its privacy policy names its AI providers, which "Why it's open" cites) is its own: AI
         // down and no list yet, the served page is the page that site gets without the list.
         delete require.cache[require.resolve('../legal')];

@@ -395,9 +395,11 @@ function recordPosts({ fetchImpl = globalThis.fetch, now = Date.now, maxAgeMs = 
 /**
  * The AI companies OpenVibe sends work to now: OpenVibe.AI's one public list (GET /api/v1/ai-companies, the same one
  * OpenVibe.Network's /privacy reads), read by each site's server and kept an hour. null in tests and until AI has
- * answered once. Whatever is not a good list (a 503, a timeout, HTML, a missing or empty `companies`) keeps the last good
- * list: AI says a failed read is a 503, never an empty list, so an empty one is not read as "nobody". Only plain words,
- * https links and a YYYY-MM-DD day are kept from each line.
+ * answered once. Whatever is not a good list (a 503, a timeout, HTML, a missing `companies`, lines none of which can be
+ * read) keeps the last good list. An empty `companies` in a 200 is a good list: AI answers a failed read with a 503, never
+ * an empty list, so an empty one means it sends work to nobody now, and the page says so rather than keep naming the
+ * companies of an hour ago. Only plain words, https links and a YYYY-MM-DD day are kept from each line; every use is kept
+ * (AI names twelve kinds), up to 24 as a bound on a huge answer.
  */
 const AI_COMPANIES_URL = process.env.OV_AI_COMPANIES_URL || 'https://ai.openvibe.services/api/v1/ai-companies';
 const aiCache = { at: 0, value: null, pending: null, tried: 0 };
@@ -406,7 +408,7 @@ function aiCompanyOf(c) {
     if (!c || typeof c.company !== 'string' || !c.company.trim() || typeof c.says !== 'string' || !c.says.trim()) return null;
     const src = (f) => (f && typeof f === 'object' ? httpsOnly(f.source) : null);
     return { company: c.company.trim().slice(0, 120), says: c.says.trim().slice(0, 300),
-        uses: (Array.isArray(c.uses) ? c.uses : []).filter((u) => typeof u === 'string' && u.trim()).slice(0, 8).map((u) => u.slice(0, 60)),
+        uses: (Array.isArray(c.uses) ? c.uses : []).filter((u) => typeof u === 'string' && u.trim()).slice(0, 24).map((u) => u.slice(0, 60)),
         policy: httpsOnly(c.policy_url), source: src(c.keeps) || src(c.trains),
         checked: typeof c.checked_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.checked_on) ? c.checked_on : null };
 }
@@ -423,7 +425,7 @@ function aiCompanies({ fetchImpl = globalThis.fetch, now = Date.now, maxAgeMs = 
             const j = await r.json();
             if (!j || !Array.isArray(j.companies)) throw new Error('shape');
             const list = j.companies.map(aiCompanyOf).filter(Boolean);
-            if (list.length) { c.value = list; c.at = now(); }
+            if (list.length || !j.companies.length) { c.value = list; c.at = now(); }
         } catch { /* the last good list, or none */ }
         c.tried = now(); c.pending = null;
         return c.value;
@@ -436,7 +438,8 @@ const dayText = (d) => `${MONTHS[Number(d.slice(5, 7)) - 1] || ''} ${Number(d.sl
 function aiCompanyList(site) {
     const list = Array.isArray(site.aiCompanies) ? site.aiCompanies : null;
     const from = `<a href="${esc(AI_COMPANIES_URL)}">OpenVibe.AI’s public list</a>`;
-    if (!list || !list.length) return P(`Which AI companies those are, and what each one keeps, is in ${from}.`);
+    if (!list) return P(`Which AI companies those are, and what each one keeps, is in ${from}.`);
+    if (!list.length) return P(`<b>We send work to no AI company now</b>, says ${from}.`);
     return P(`<b>The AI companies we send work to now</b>, from ${from}:`)
         + `<ul class="ov-how-ai">${list.map((c) => {
             const links = [[c.policy, 'Their policy'], [c.source !== c.policy ? c.source : null, 'Where we read it']].filter(([u]) => u);
