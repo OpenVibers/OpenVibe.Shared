@@ -3,7 +3,9 @@
 // Writes navbar.js's SIBLING_REV: the content hash (openvibe-shared/assets hashAsset) of each file the navbar loads from
 // beside itself, so a release gives each a new URL (?v=) that sites serve as immutable, and nobody is left on a copy an
 // edge cached before the deploy (the Pair's first hour, 2026-10-31). Re-run after any of them changes:
-// node scripts/sibling-revs.js (test/sibling-revs.test.js checks the constant is current).
+// node scripts/sibling-revs.js. The release makes them (openvibe-agents release-train.py), a pull request does not: only a tag is
+// ever served, and one line that every pull request rewrote made any two of them conflict or go red together (2026-12-22). The
+// script notes the version it ran for in sibling-revs.json; test/sibling-revs.test.js holds a release to that. --check: exit 1 when stale.
 const fs = require('fs');
 const path = require('path');
 const { hashAsset } = require('../assets');
@@ -14,6 +16,9 @@ const ROOT = path.join(__dirname, '..');
 // owner still saw the old menu hours after the new one shipped (11-07).
 const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', 'ov-glyphs.js', 'ov-brand.woff2', 'ov-look.js', 'ov-fx.js', 'ov-labels.js', 'ov-emotes.js', 'ov-views.js', 'kit-web.js', 'ov-forms.js', 'ov-color-picker.js', 'ov-color-picker.css', 'ov-forms.css', 'ov-share.js', 'ov-share.css',
     'search.js', 'dock.js', 'presence.js', 'panels.js', 'surfaces.js', 'notification-ui.js', 'history.js', 'bottom.js', 'appbar.js', 'release-watch.js', 'ov-icons.js', 'sso-client.js', 'overlay.js', 'ov-home.js', 'nav-slots.js',
+    // The scrollbars the navbar itself loads (review #918 (1)): without its own revision the loader
+    // served a stale ov-scroll.js from edge caches.
+    'ov-scroll.js',
     // 4.173.0: the wallet sheet (4.170.0) went out without ?v=, so a fix to it reached phones up to a day late.
     'ov-wallet.js', 'ov-wallet.css',
     // 4.189.0: the balances pill's icons and effects.
@@ -49,10 +54,15 @@ const FILES = ['ov-upload.js', 'link-names.js', 'ov-related.js', 'ov-mark.js', '
     // 4.335.0: rich content in an answer (ov-session.js loads it only when an answer has something to show).
     'ov-embeds.js',
     // 12-16: the navbar's look as a file beside it, so no script creates a <style> element.
-    'navbar.css'];
+    'navbar.css',
+    // 12-23 (plan 46): what the navbar, search.js and the menu's Vibe fetch through siblingV() with no hash yet: the guide,
+    // the picker and the voice.
+    'guide.js', 'ov-picker.js', 'ov-speak.js',
+    // Plan 178: TV mode, loaded only where a site said tv: true and the browser opted in with ?tv=1.
+    'ov-tv.js'];
 // The files dock.js and notification-ui.js load from beside themselves: their own tables, in their own files.
 const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] },
-    'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css'] },
+    'theme-loader.js': { name: 'TRY_REV', files: ['theme-try.js', 'theme-loader.css'] }, 'dock.js': { name: 'DOCK_REV', files: ['ov-chat-cards.js', 'ov-tabs.js', 'dock-vibe.js', 'dock-code.js', 'dock-mount.js', 'dock-runs.js', 'ai-marks-client.js', 'action-center.js', 'dock-timeline.js', 'dock-actor.js', 'dock-agent.js', 'dock-timer.js', 'dock-share.js', 'dock-card.js', 'dock-chat-edits.js', 'ov-linkcard.js', 'dock.css', 'ov-chat-embed.js', 'ov-picker.js', 'ov-composer.js'] },
     'notification-ui.js': { name: 'NOTIFY_REV', files: ['notification-live.js', 'notification-ui.css'] },
     'ov-feed.js': { name: 'FEED_REV', files: ['ov-feed.css'] },
     'ov-arrange.js': { name: 'ARRANGE_CORE_REV', files: ['ov-arrange-core.js', 'ov-arrange.css'] },
@@ -105,6 +115,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'ov-run.js': { name: 'CSS_REV', files: ['ov-run.css'] },
     'ov-save.js': { name: 'CSS_REV', files: ['ov-save.css'] },
     'ov-scroll.js': { name: 'CSS_REV', files: ['ov-scroll.css'] },
+    'ov-tv.js': { name: 'CSS_REV', files: ['ov-tv.css'] },
+    'kit-web.js': { name: 'KITWEB_REV', files: ['ov-scroll.js'] },
     'ov-session.js': { name: 'CSS_REV', files: ['ov-session.css'] },
     'ov-stage.js': { name: 'CSS_REV', files: ['ov-stage.css'] },
     'ov-tabs.js': { name: 'CSS_REV', files: ['ov-tabs.css'] },
@@ -117,7 +129,8 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'purse.js': { name: 'CSS_REV', files: ['purse.css'] },
     'route-transition.js': { name: 'CSS_REV', files: ['route-transition.css'] },
     'search.js': { name: 'CSS_REV', files: ['search.css'] },
-    'shipped.js': { name: 'CSS_REV', files: ['shipped.css'] },
+    // 12-23 (plan 46): the footer's devblog card went out with its query cut off, so it was never by hash.
+    'shipped.js': { name: 'CSS_REV', files: ['shipped.css', 'devblog.js', 'devblog.css'] },
     'soft.js': { name: 'CSS_REV', files: ['soft.css'] },
     'surfaces.js': { name: 'CSS_REV', files: ['surfaces.css'] },
     'tooltip.js': { name: 'CSS_REV', files: ['tooltip.css'] },
@@ -127,7 +140,10 @@ const OWN = { 'player.js': { name: 'CREDENTIALS_REV', files: ['credentials.js'] 
     'vibes-pay.js': { name: 'CSS_REV', files: ['vibes-pay.css'] },
     'web-runtime.js': { name: 'CSS_REV', files: ['web-runtime.css'] },
     'ov-captions.js': { name: 'CSS_REV', files: ['ov-captions.css'] },
-    'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] } };
+    'ov-timeline.js': { name: 'CSS_REV', files: ['ov-timeline.css'] },
+    // 12-23 (plan 46): two tables no release refreshed; OVFloat.ui's had kept a sheet two releases old.
+    'ov-float-ui.js': { name: 'CSS_REV', files: ['ov-float-ui.css'] },
+    'ov-view-switch.js': { name: 'CSS_REV', files: ['ov-view-switch.css'] } };
 const table = (name, files) => `    const ${name} = { ${files.map((f) => `'${f}': '${hashAsset(fs.readFileSync(path.join(ROOT, f)))}'`).join(', ')} };`;
 function writeOwn() {
     for (const [file, { name, files }] of Object.entries(OWN)) {
@@ -141,21 +157,38 @@ function writeOwn() {
 const revs = () => Object.fromEntries(FILES.map((f) => [f, hashAsset(fs.readFileSync(path.join(ROOT, f)))]));
 const line = (r) => `    const SIBLING_REV = { ${FILES.map((f) => `'${f}': '${r[f]}'`).join(', ')} };`;
 
-if (require.main === module) {
+const VERSION_FILE = path.join(__dirname, 'sibling-revs.json');
+// What is out of date, by file: [] when every hash matches the files beside it.
+function stale() {
+    const has = (file, text) => fs.readFileSync(path.join(ROOT, file), 'utf8').includes(text);
+    const out = has('navbar.js', line(revs())) ? [] : ['navbar.js'];
+    if (!has('navbar.css', `url(ov-brand.woff2?v=${revs()['ov-brand.woff2']})`)) out.push('navbar.css');
+    for (const [file, { name, files }] of Object.entries(OWN)) if (!has(file, table(name, files).trimStart())) out.push(file);
+    return out;
+}
+function write() {
     // navbar.css names the brand face with the same content hash as SIBLING_REV.
-    const fontRev = hashAsset(fs.readFileSync(path.join(ROOT, 'ov-brand.woff2')));
     const cssPath = path.join(ROOT, 'navbar.css');
-    if (fs.existsSync(cssPath)) {
-        const navCss = fs.readFileSync(cssPath, 'utf8');
-        const nextCss = navCss.replace(/ov-brand\.woff2\?v=[0-9a-f]{12}/g, 'ov-brand.woff2?v=' + fontRev);
-        if (nextCss !== navCss) fs.writeFileSync(cssPath, nextCss);
-    }
+    const navCss = fs.readFileSync(cssPath, 'utf8');
+    fs.writeFileSync(cssPath, navCss.replace(/ov-brand\.woff2\?v=[0-9a-f]{12}/g, 'ov-brand.woff2?v=' + revs()['ov-brand.woff2']));
     writeOwn();
     const p = path.join(ROOT, 'navbar.js');
     const src = fs.readFileSync(p, 'utf8');
     const next = src.replace(/^ {4}const SIBLING_REV = \{[^\n]*\};$/m, line(revs()));
     if (next === src && !src.includes(line(revs()))) throw new Error('navbar.js has no SIBLING_REV line to update');
     fs.writeFileSync(p, next);
+}
+
+if (require.main === module) {
+    if (process.argv.includes('--check')) {
+        const left = stale();
+        console.log(left.length ? `stale: ${left.join(', ')}` : 'current');
+        process.exit(left.length ? 1 : 0);
+    }
+    // A table can name a file that carries a table of its own (dock.js names dock-code.js): repeat until nothing changes.
+    for (let pass = 0; pass < 8 && (pass === 0 || stale().length); pass += 1) write();
+    if (stale().length) throw new Error(`still stale after 8 passes: ${stale().join(', ')}`);
+    fs.writeFileSync(VERSION_FILE, `${JSON.stringify({ version: require('../package.json').version })}\n`);
     console.log(line(revs()).trim());
 }
-module.exports = { FILES, OWN, revs, line, table };
+module.exports = { FILES, OWN, revs, line, table, stale };
