@@ -72,13 +72,16 @@ async function key(p, k) {
     for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: k === 'Escape' ? 27 : 0 });
 }
 
-/** Chat's page asks for the menu itself (what its button does), whatever covers the frame. */
-async function askFromFrame(p, base) {
+/** Chat's page asks for the menu itself (what its button does), whatever covers the frame. With `mark`, the frame then
+ *  posts an echo the host page keeps: messages from one window arrive in order, so once the mark is there the host has
+ *  handled the ask (a check that nothing happened waits for that, not for a guessed time). */
+async function askFromFrame(p, base, mark) {
     const frames = await p.send('Page.getFrameTree');
     const child = frames.frameTree.childFrames && frames.frameTree.childFrames[0];
     assert.ok(child, 'the chat frame is there');
     const world = await p.send('Page.createIsolatedWorld', { frameId: child.frame.id });
-    await p.send('Runtime.evaluate', { expression: `parent.postMessage({ type: 'ov-chat-menu' }, '${base}')`, contextId: world.executionContextId });
+    const then = mark ? `; parent.postMessage({ type: 'echo', got: { mark: ${JSON.stringify(mark)} } }, '${base}')` : '';
+    await p.send('Runtime.evaluate', { expression: `parent.postMessage({ type: 'ov-chat-menu' }, '${base}')${then}`, contextId: world.executionContextId });
 }
 
 (async () => {
@@ -133,8 +136,7 @@ async function askFromFrame(p, base) {
             if (w >= 1000) {
                 await click(p, at[0], at[1]);
                 assert.ok(await until(p, OPEN), `${w}: opens again`);
-                await wait(400);
-                assert.strictEqual(await p.evaluate(`document.elementFromPoint(40, innerHeight - 40) === document.querySelector('.ovs.is-open')`), true, `${w}: the page beside the panel is outside it`);
+                assert.strictEqual(await until(p, `document.elementFromPoint(40, innerHeight - 40) === document.querySelector('.ovs.is-open')`), true, `${w}: the page beside the panel is outside it`);
                 await click(p, 40, hgt - 40);
                 assert.ok(await until(p, CLOSED, 3000), `${w}: a tap outside closes it`);
                 await wait(400);
@@ -150,20 +152,21 @@ async function askFromFrame(p, base) {
 
             // A frame the page has hidden (another route of a one-page site) opens nothing.
             await p.evaluate(`document.getElementById('box').style.display = 'none', true`);
-            await askFromFrame(p, base);
-            await wait(600);
-            assert.ok(await p.evaluate(CLOSED), `${w}: a hidden chat opens no menu`);
+            await askFromFrame(p, base, 'hidden');
+            assert.ok(await until(p, `window.__echo.some((m) => m.mark === 'hidden')`), `${w}: the hidden chat's ask has been handled`);
+            assert.ok(await p.evaluate(`${CLOSED} && document.getElementById('openvibe-burger').getAttribute('aria-expanded') !== 'true'`), `${w}: a hidden chat opens no menu`);
             await p.close();
         }
 
         // A site with no shared menu: the frame hears menu: false only when it asks, and keeps its own.
         const q = await h.openPage(browser, context, { width: 390, height: 844 });
         await q.goto(`${base}/chat?nomenu=1`, { maxMs: 6000 });
-        await wait(1200);
-        assert.ok(!(await q.evaluate(`window.__echo.some((m) => m.menu === true)`)), 'no menu: Chat is never told there is one');
+        // The bar is drawn (it is what would tell Chat) and Chat's page is up, its button under the pointer.
+        assert.ok(await until(q, `!!document.getElementById('openvibe-burger') && OpenVibeNavbar.hasMenu() === false && !!document.querySelector('#box .is-ready')`), 'no menu: the bar is drawn, without the shared menu');
         const at = await q.evaluate(`(() => { const r = document.querySelector('#box iframe').getBoundingClientRect(); return [r.left + 30, r.top + 28]; })()`);
         await click(q, at[0], at[1]);
         assert.ok(await until(q, `window.__echo.some((m) => m.menu === false)`), 'no menu: asked, it answers menu: false');
+        assert.ok(!(await q.evaluate(`window.__echo.some((m) => m.menu === true)`)), 'no menu: Chat is never told there is one');
         assert.ok(await q.evaluate(CLOSED), 'and opens nothing');
         await q.close();
         console.log('chat-embed-site-menu-chrome: the button beside Global chat opens the bar\'s own menu at 390 and 1280; Escape and a tap outside close it');
