@@ -93,14 +93,66 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     offLegacy();
     press(w3, 'Legacy ban');
     assert.deepStrictEqual(taken, ['kick Example'], 'an old-API item unregistered while the card was open runs nothing');
+    // The #904 recheck (12-23): an item replaced under the same id while the card was open ("Add here" taken back, "Remove
+    // here" put in its place) never runs the new callback from the old button; the next card shows the new item.
+    let offHere = OVUser.register({ id: 'room-here', label: 'Add here', onSelect: (p) => taken.push('add ' + p.username) });
+    w3 = await openCard();
+    offHere();
+    offHere = OVUser.register({ id: 'room-here', label: 'Remove here', onSelect: (p) => taken.push('remove ' + p.username) });
+    press(w3, 'Add here');
+    assert.deepStrictEqual(taken, ['kick Example'], 'the stale "Add here" runs neither its own callback nor "Remove here"');
+    assert.strictEqual(w3.closed, 1, 'and the card closes');
+    w3 = await openCard();
+    press(w3, 'Remove here');
+    assert.deepStrictEqual(taken, ['kick Example', 'remove Example'], 'the card opened after the change shows and runs "Remove here"');
+    offHere();
+    // the same through the old API (its items read at the press, not bridged)
+    let offOld = UC.OpenVibeUserMenu.register({ id: 'legacy-here', label: 'Legacy add', onSelect: (p) => taken.push('legacy add ' + p.username) });
+    w3 = await openCard();
+    offOld();
+    offOld = UC.OpenVibeUserMenu.register({ id: 'legacy-here', label: 'Legacy remove', onSelect: (p) => taken.push('legacy remove ' + p.username) });
+    press(w3, 'Legacy add');
+    assert.deepStrictEqual(taken, ['kick Example', 'remove Example'], 'an old-API item replaced under its id runs nothing from the old button');
+    offOld();
+    // an item registered again exactly as it was (same label, same callback) still runs
+    const again = (p) => taken.push('again ' + p.username);
+    let offAgain = OVUser.register({ id: 'room-again', label: 'Again', onSelect: again });
+    w3 = await openCard();
+    offAgain(); offAgain = OVUser.register({ id: 'room-again', label: 'Again', onSelect: again });
+    press(w3, 'Again');
+    assert.deepStrictEqual(taken.slice(-1), ['again Example'], 'the same item registered again runs');
+    offAgain();
     unbind3(); offKick();
     delete globalThis.OVWindow;
+
+    // The classic card (user-card.js, when the one card cannot open) looks its item up at the press as well: a button whose
+    // item was replaced under the same id runs nothing, not the replacement.
+    globalThis.OVUser = { show: async () => null, register: () => () => {} };
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, user: { id: 7, username: 'Example', role: 'user', subject_id: person.subject } }) });
+    UC.init({ apiBase: 'https://openvibe.network' });
+    const classic = [];
+    let offC = UC.OpenVibeUserMenu.register({ id: 'classic-here', label: 'Add here', onSelect: (p) => classic.push('add ' + p.username) });
+    const openClassic = async () => { UC.clearCache(); await UC.show('Example', 5, 6); const c = document.querySelector('.openvibe-usercard'); assert.ok(c, 'the classic card is painted'); return c; };
+    const pressClassic = (c, label) => { const b = [...c.querySelectorAll('[data-act="site"]')].find((x) => x.textContent.trim() === label); assert.ok(b, `${label} is on the classic card`); b.dispatchEvent(new window.Event('click')); };
+    let c = await openClassic();
+    offC();
+    offC = UC.OpenVibeUserMenu.register({ id: 'classic-here', label: 'Remove here', onSelect: (p) => classic.push('remove ' + p.username) });
+    pressClassic(c, 'Add here');
+    assert.deepStrictEqual(classic, [], 'the classic card\'s stale "Add here" runs neither callback');
+    assert.strictEqual(document.querySelector('.openvibe-usercard'), null, 'and the classic card closes');
+    c = await openClassic();
+    pressClassic(c, 'Remove here');
+    assert.deepStrictEqual(classic, ['remove Example'], 'the classic card opened after the change runs "Remove here" once');
+    offC();
+    delete globalThis.OVUser; delete globalThis.fetch;
 
     // Touch: 44 px targets on the card.
     const css = fs.readFileSync(path.join(__dirname, '..', 'ov-user.css'), 'utf8');
     const coarse = /@media \(pointer: ?coarse\) ?\{([^{}]*)\{([^}]*)\}\s*\}/.exec(css);
     assert.ok(coarse, 'the card has a touch-screen rule');
-    for (const sel of ['.ovu-here button', '.ovu-more a', '.ovu-more button', '.ovu-sites a', '.ovu-acts a']) assert.ok(coarse[1].includes(sel), `${sel} is in the touch rule`);
-    assert.match(coarse[2], /min-height: ?44px/, 'at 44 px');
-    console.log('person-card-site-item-closes: a site item closes the bound card (window and dialog); 44 px touch targets: passed');
+    for (const sel of ['.ovu-here button', '.ovu-more a', '.ovu-more button', '.ovu-sites a', '.ovu-acts a', '.ovu-close']) assert.ok(coarse[1].includes(sel), `${sel} is in the touch rule`);
+    assert.match(coarse[2], /min-height: ?44px/, 'at 44 px tall');
+    assert.match(coarse[2], /min-width: ?44px/, 'and 44 px wide (a one-letter site action)');
+    assert.match(fs.readFileSync(path.join(__dirname, '..', 'ov-user.js'), 'utf8'), /'Close', '[^']*\bovu-close\b/, 'the fallback dialog\'s Close wears the rule');
+    console.log('person-card-site-item-closes: a site item closes the bound card (window and dialog), runs only the item its button shows (also on the classic card); 44 px touch targets: passed');
 })().catch((err) => { console.error(err); process.exit(1); });

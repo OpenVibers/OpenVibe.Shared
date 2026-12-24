@@ -1,6 +1,7 @@
 'use strict';
 // The person card as it is mounted (ov-user.js in the one window, or the fallback dialog) in a real headless Chrome, the
-// #904 recheck: on a touch screen every target on it is a finger's 44 px, the window's × included (it was 36); a mouse
+// #904 recheck: on a touch screen every target on it is a finger's 44 px both ways (a one-letter site action too), the
+// window's × (it was 36) and the fallback dialog's Close included; a mouse
 // keeps the sizes it had. A site item closes the card before it runs, so an item that moves the focus (a Mention into the
 // composer) keeps it: the window gave the focus back to the name after the item ran, so what was typed next went nowhere.
 const assert = require('node:assert/strict');
@@ -21,6 +22,7 @@ const person = { username: 'Example', display_name: 'Example', subject: '${S}', 
   actions: [{ id: 'follow', label: 'Follow', method: 'POST', path: '/api/v1/people/${S}/follow' }] };
 window.ran = [];
 OVUser.register({ id: 'mention', label: 'Mention', onSelect: (p) => { window.ran.push(p.username); const c = document.getElementById('composer'); c.value += '@' + p.username + ' '; c.focus(); } });
+OVUser.register({ id: 'one-letter', label: 'A', onSelect: () => {} });   // a one-letter site action is a finger wide too
 OVUser.bind(document, { token: 't', fetchImpl: async () => ({ ok: true, json: async () => person }) });
 </script>`;
 const server = http.createServer((req, res) => {
@@ -33,7 +35,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end(page(req.url.includes('nowin') ? 'nowin' : 'win'));
 });
-const SIZES = `[...document.querySelectorAll('.ovw-x, .ovu-here button, .ovu-more a, .ovu-more button, .ovu-sites a, .ovu-acts a')].map((e) => [e.classList.contains('ovw-x') ? 'x' : e.textContent.trim(), e.offsetWidth, e.offsetHeight])`;
+const SIZES = `[...document.querySelectorAll('.ovw-x, dialog > .ovu-close, .ovu-here button, .ovu-more a, .ovu-more button, .ovu-sites a, .ovu-acts a')].map((e) => [e.classList.contains('ovw-x') ? 'x' : e.textContent.trim(), e.offsetWidth, e.offsetHeight])`;
 (async () => {
     await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
     const base = `http://127.0.0.1:${server.address().port}/`;
@@ -51,7 +53,7 @@ const SIZES = `[...document.querySelectorAll('.ovw-x, .ovu-here button, .ovu-mor
             // measured once the window's and the card's stylesheets have loaded (eventually retries until then)
             await h.eventually(async () => {
                 const sizes = Object.fromEntries((await p.evaluate(SIZES)).map(([k, w, hh]) => [k, [w, hh]]));
-                assert.deepEqual(Object.keys(sizes).sort(), (url.includes('nowin') ? [] : ['x']).concat(['Chat', 'Channel', 'Follow', 'Mention', 'Profile']).sort(), `every target is there (${where})`);
+                assert.deepEqual(Object.keys(sizes).sort(), (url.includes('nowin') ? ['Close'] : ['x']).concat(['A', 'Chat', 'Channel', 'Follow', 'Mention', 'Profile']).sort(), `every target is there (${where})`);
                 if (coarse) {
                     for (const [k, [w, hh]] of Object.entries(sizes)) assert.ok(hh >= 44 && w >= 44, `${k} is a finger's 44 px on a touch screen (${w}×${hh}, ${where})`);
                 } else {

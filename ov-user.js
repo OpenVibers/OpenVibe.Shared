@@ -135,11 +135,13 @@
             // the card closes before the item runs (as the classic card's does): its window gives the focus back to the name
             // that opened it, so an item that moves the focus (a Mention into the composer) keeps it. The item is the one
             // registered now (as the classic card looks it up at the press): one the site took back while the card was open
-            // (it signed out, left the room its moderation was for) runs nothing.
+            // (it signed out, left the room its moderation was for) runs nothing, and so does one it replaced under the same id
+            // (the #904 recheck, 12-23: "Add here" taken back and "Remove here" registered in its place made a press on the
+            // still-shown "Add here" run "Remove here"): only the item this button shows runs.
             b.addEventListener('click', () => {
                 if (typeof section.__ovuDone === 'function') section.__ovuDone();
                 const now = registered().get(it.id);
-                if (!now || !shows(now)) return;
+                if (!now || !(now === it || (now.label === it.label && now.onSelect === it.onSelect)) || !shows(now)) return;
                 try { now.onSelect({ ...person }); } catch (err) { console.error('[OVUser] a site item failed:', err); }
             });
             row.appendChild(b);
@@ -403,7 +405,7 @@
             const dialog = element(doc, 'dialog');
             if (typeof dialog.showModal !== 'function') return false;
             dialog.setAttribute('aria-label', `User @${username}`);
-            const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet'); dismiss.type = 'button';
+            const dismiss = element(doc, 'button', 'Close', 'ovk-btn ovk-btn--quiet ovu-close'); dismiss.type = 'button';
             const host = element(doc, 'div');
             dialog.append(dismiss, host); doc.body.appendChild(dialog);
             let gone = false, mounted = null;
