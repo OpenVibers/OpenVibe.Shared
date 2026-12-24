@@ -1,5 +1,111 @@
 # Changelog
 
+## 4.513.0 — 2026-12-24
+
+- Menu: Saved in the menu's own You list (#1037)
+- Action Center: one stage order across Actor, Codes and AI (plan 61) (#1105)
+- Player: store captions on/off and language through OVPlayerPrefs (#1091)
+
+## 4.512.0 — 2026-12-24
+
+- ov-terms: count term link clicks from the page's script tag, off by default (#1066)
+- Dock agent: a failed control says so on the panel, not only in a tooltip (#1071)
+- Shared feed composer: one compact row that expands when tapped (polish F1) (#931)
+- Legal: carry over what only OpenVibe.Live's own pages still said (#1154)
+
+## 4.511.0 — 2026-12-24
+
+- Home: make and name your own app groups by drag or keys (#1005)
+- ov-find: the one find box and result card for every site (plan-find-1221 step 7) (#1088)
+- Privacy (streaming): carry over the three facts only Live's own page said (#1151)
+- Capture: Firefox screen recordings reach review (no sound codec for a soundless video) (#999)
+
+## 4.510.0 — 2026-12-24
+
+- ov-terms: click beacon for aggregate term counts (link graph piece 7) (#916)
+
+## 4.509.0 — 2026-12-24
+
+- Privacy: the Server logs row says how long production keeps them (#1142)
+- Agent layer: a site sets its own Content-Signal per page (#1145)
+
+## 4.508.0 — 2026-12-24
+
+- llms-full and agent search: honour a page's train: false (#1143)
+- Agent layer: the no-training signals for a page's authors, from the SDK reader (#1144)
+- Shared: the hover/focus term card for the shared linker's links (#921)
+- Keep Auto on model-picker save instead of pinning its catalog estimate (#805)
+
+## 4.507.0 — 2026-12-24
+
+- Terms: what's generally fine, and the AI training switch (#1147)
+
+## 4.506.0 — 2026-12-24
+
+- Legal: a ticket on OpenVibe.Help needs no account (#1133)
+- Agent layer: a page sets the no-training signals per person (#1134)
+- Dock: a DM that comes while the page is hidden is read only once it is shown (#1074)
+- How it works: the AI companies, from OpenVibe.AI's one list (#1135)
+- Terms linker: one shared server-side registry linker for all sites (#993)
+- Guest ask: carry Network's quota receipt, and tell a refusal and an empty reply from an answer (#1062)
+- Chat embed: focus never strands behind the frame and returns to its opener (#990)
+- Shared mini-player: chat opens Chat's channel embed, never Live's page (M8-PIPCHAT) (#933)
+
+## 4.505.0 — 2026-12-23
+
+- Titles made by hand come alive on a post's own page (#1120)
+- Test: the closing link is measured in its own card (#1137)
+
+## 4.504.0 — 2026-12-23
+
+- How it works: our toughest reader, what was said and what came back (#1131)
+- Legal: the owner's 12-23 words on every site's terms, privacy and DMCA (#1127)
+
+## 4.503.0 — 2026-12-23
+
+- How it works: "Why it's open" and "Found something? Say so" cards (#1126)
+
+## 4.502.0 — 2026-12-23
+
+- Agent check: stop flagging good estate homes (recheck of #940) (#1073)
+- Chat embed: the button beside Global chat can open the site's own menu (#1112)
+- How OpenVibe works: where things run, and who it is for (Ask 41) (#1115)
+- Sound player with a drawn waveform (OVAudio) (#1050)
+- Person card: after a Follow, offer alerts on this device (#1044)
+
+## 4.501.0 — 2026-12-23
+
+- Feed: a blog post is set apart, and the posts after it come in under it (#1106)
+- text-policy: the live profile counts preteens as children (owner's policy call) (#1109)
+- Show canonical coupon links and material terms in the shared feed (#975)
+- Person card: a site item closes the card however it opened; 44 px touch targets (#1061)
+- Feed cards: one header order, short names beside the mark, 12 px of air (#1113)
+- Search boxes: never blank without a word (#1114)
+- Stamped blog titles are inked, not dusted (#1117)
+- Glass for menus, sheets and pickers: one shared floating tier, readable over any picture, solid when asked (#1111)
+- Credentials: no false "check failed" on a genuine signed poster (#1068)
+- Ransom titles: a gold plate that stays, crown on (#1122)
+
+## 4.500.0 — 2026-12-23
+
+- OVConnectors: Retry and the add tile run once per tap (#1067)
+- Agent layer: Vary: Accept on every page, the same refusal in Markdown, /docs/agents (Ask 39) (#1108)
+- Shared: move the small player onto OVFloat and the shared chrome (#981)
+- Blog titles made by hand: ransom notes, graded homework, cassettes, chalkboards (#1118)
+
+## 4.499.0 — 2026-12-23
+
+- Footer online list: link and mark members by their subject (#987)
+- Look panel: a pick stays when the account's answer arrives late (#1098)
+- Read aloud: a volume next to voice and speed (#1054)
+- Feed: a card's picture fills the card edge to edge (#1102)
+- Link names: an address printed outside a link reads as its brand (link cards first) (#1104)
+- TV mode: bring OpenVibe.Live's focus fixes into ov-tv.js (plan 178) (#1100)
+- Feed post: say who wrote each picture's description (alt_source) (#1039)
+- seo-types: follow names the person on their own page (derive username from /@handle) (#906)
+- Readiness: a synthetic check never turns a service green (#997)
+- Brands: RobotStreamer's own mark (#1103)
+
 ## 4.498.0 — 2026-12-23
 
 - thread: render one content thread as channel, forum, media grid and feed (#912)

@@ -48,7 +48,7 @@
     }
     // END username helpers
 
-    const CSS_REV = { 'search.css': '83388fb0dcaa' };
+    const CSS_REV = { 'search.css': '04e9f8e2ede2' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -412,7 +412,18 @@
         actsEl = el.querySelector('.ovs-acts');
         rtabsEl = el.querySelector('.ovs-rtabs');
         rtabsEl.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-rtab]'); if (b) { showResults(rq, b.getAttribute('data-rtab')); input.focus(); } });
-        el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
+        // Plan card 83: while the menu opens, its sheet is clipped to a circle growing from the button and its tabs slide in.
+        // A clip or a transform moves where a tap lands, not only what shows: a tap on Feed outside the circle reached the
+        // background and closed the menu. So a press inside the panel's settled box is never the background, and its
+        // click goes to what will be under the finger once the menu has settled.
+        el.addEventListener('mousedown', (e) => {
+            if (e.target !== el) return;
+            const panel = el.querySelector('.ovs-panel');
+            const r = panel && settled(() => panel.getBoundingClientRect());
+            if (r && e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) return;
+            close();
+        });
+        el.addEventListener('click', settledTap, true);
         closeEl = el.querySelector('.ovs-x');
         closeEl.addEventListener('click', close);
         wireTop();
@@ -1211,6 +1222,16 @@
             { title: 'Themes', url: 'https://openvibe.network/themes', site: 'theme', kind: 'you' },
         ];
     }
+    // Saved (plan 83): what you kept on any site (ov-save.js). ov-home's You has it at the head of History and in your
+    // account menu; this list is You when ov-home is not there, so it carries Saved too, after Files (once, if the
+    // frame's own list already has it). Only ever called for a signed-in person.
+    const SAVED_URL = 'https://openvibe.network/saved';
+    function withSaved(list) {
+        if (list.some((y) => String(y.url).split(/[?#]/)[0].replace(/\/$/, '') === SAVED_URL)) return list;
+        const saved = { title: 'Saved', url: SAVED_URL, site: 'star', kind: 'you' };
+        const at = list.findIndex((y) => y.title === 'Files');
+        return at < 0 ? list.concat(saved) : list.slice(0, at + 1).concat(saved, list.slice(at + 1));
+    }
     // ── Site cards: a site's own live piece of the menu (the owner, 11-07: "content aware … on Download, a little
     // download thing … or create custom elements"). A page pushes { id, title, render(el, api) } onto
     // window.OpenVibeMenuCards (a queue, so it works before search.js loads) or calls OpenVibeSearch.registerCard().
@@ -1577,9 +1598,19 @@
             } catch (err) {
                 if (!current() || (err && err.code === 'guest.cancelled')) return;
                 show((err && err.message) || 'Vibe could not answer right now. Try again in a moment.');
-                const limited = !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported');
-                if (limited) foot.append(signIn('Sign in (free)'));
-                else foot.append(again(), signIn('Sign in'));
+                // Plan #329 (12-22): a refusal or an empty reply is not an answer, and Network's words say whether it counted.
+                // A refusal counted, and the same words would count again for the same refusal: no Try again. An empty
+                // reply goes back to the box to be asked another way. Nothing left today: only the sign-in.
+                const G = root.OpenVibeGuestAsk;
+                // Beside an older ov-guest-ask.js (no kind()), its .code still tells a refusal and an empty reply.
+                const kind = G && typeof G.kind === 'function' ? G.kind(err)
+                    : !!err && (err.status === 429 || err.status === 503 || err.code === 'guest.check_unsupported') ? 'limited'
+                        : err && err.code === 'guest.answer_refused' ? 'refused' : err && err.code === 'guest.answer_empty' ? 'empty' : 'failed';
+                if (kind !== 'failed') body.classList.add('is-none');
+                if (kind === 'empty' && input && !input.value) { input.value = words; paintGhost(); syncTools(); schedule(words); }
+                if (kind === 'limited') foot.append(signIn('Sign in (free)'));
+                else if (kind === 'failed') foot.append(again(), signIn('Sign in'));
+                else foot.append(signIn('Sign in'));
             }
             foot.hidden = false;
         })();
@@ -1593,16 +1624,26 @@
         if (!words && !(files && files.length)) return;
         if (!signedInTop() && words && !(files && files.length) && !agent && gansEl && el && el.classList.contains('is-open')) { guestAsk(words); return; }
         if (!canDoor() || !signedInTop()) { location.href = `https://openvibe.chat/vibe${words ? `?ask=${encodeURIComponent(words)}` : ''}`; return; }
+        // Words that wait for the person (approve first, files to add) from a page's button with the menu closed: it opens on
+        // Vibe the way the Dock's ask opens it, so the box is seen.
+        if ((how.prefill || (files && files.length)) && !(el && el.classList.contains('is-open')) && typeof root.OpenVibeDock.open === 'function') { try { root.OpenVibeDock.open({ tab: 'vibe' }); } catch { /* */ } }
         if (input) { input.value = ''; paintGhost(); syncTools(); }
         toggleYou(false);
         openDoor('vibe');
+        // Who it names, the model and the page it was asked on: they go with the send, or wait in the box with the words
+        // for the person to send (approve first, files to add, a start that failed).
+        const choice = {};
+        if (agent) choice.agent = agent;
+        if (how.model) choice.model = how.model;
+        if (how.context) choice.context = how.context;
+        const held = Object.keys(choice).length ? choice : undefined;
         const seq = doorSeq;
         const go = (n = 0) => {
             // Closed before Vibe loaded: the person walked away, so nothing is filled in or sent later.
             if (seq !== doorSeq) return;
             if (!runView) { if (n < 80) setTimeout(() => go(n + 1), 50); return; }
             if (files && files.length) {
-                askBox(words);
+                askBox(words, held);
                 const put = (k = 0) => {
                     const f = doorHost && doorHost.querySelector('.ovr-compose form');
                     if (f && f.__ovc && typeof f.__ovc.add === 'function') { f.__ovc.add(files); return; }
@@ -1611,12 +1652,8 @@
                 put();
                 return;
             }
-            if (how.prefill) { askBox(words); return; }
-            const choice = {};
-            if (agent) choice.agent = agent;
-            if (how.model) choice.model = how.model;
-            if (how.context) choice.context = how.context;
-            Promise.resolve(runView.start(words, null, Object.keys(choice).length ? choice : undefined)).catch(() => { try { runView.prefill(words); } catch { /* */ } });
+            if (how.prefill) { askBox(words, held); return; }
+            Promise.resolve(runView.start(words, null, held)).catch(() => { try { runView.prefill(words, held); } catch { /* */ } });
         };
         go();
     }
@@ -1921,8 +1958,9 @@
     let closedAt = -Infinity;   // when the menu last closed (an Ask from before it is dropped: prefill)   // one more each time the person leaves the menu's place (an Ask waiting for Vibe is dropped)
     /** A question from the page, in a NEW session's box, unsent: an open session is not where it goes (it would be sent
      *  to that session's agent, not the one the person picked for a new session). */
-    function askBox(words) {
-        try { const st = runView.state; if (st && st.ref) runView.blank(); runView.prefill(words); } catch { /* */ }
+    function askBox(words, choice) {
+        // The choice (who a page's button named, its model and page) is held by prefill for the new session's send.
+        try { const st = runView.state; if (st && st.ref) runView.blank(); runView.prefill(words, choice); } catch { /* */ }
     }
     /** One of the Dock's panels in a slot of the run view (the Dock lends one at a time). */
     function lend(slot, how) {
@@ -2492,7 +2530,7 @@
             if (!(ctx.user && !ctx.user.is_anon) && typeof ctx.display === 'function') groups.push({ title: '', as: 'display', items: [], section: 'display' });
             return groups;
         }
-        if (ctx.user && !ctx.user.is_anon) groups.push({ title: 'Your workspace', as: 'apps', items: youItems(), section: 'you' });
+        if (ctx.user && !ctx.user.is_anon) groups.push({ title: 'Your workspace', as: 'apps', items: withSaved(youItems()), section: 'you' });
         const yours = mine && mine.services.some((x) => x.count > 0);
         // Without their own history, developer services are not places to visit: they come up here once used.
         const dockPool = yours ? ranked : ranked.filter((x) => x.group !== 'build' || useOf(x.id));
@@ -3233,6 +3271,42 @@
             return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
         }
         return null;
+    }
+    /**
+     * fn() read as the menu will be once its opening has played: every finite animation in it is moved to its end, fn
+     * runs, and each is put back where it was, in the same task (nothing is drawn in between, nothing restarts).
+     * Undefined when nothing in the menu is moving: what is there now is what is there.
+     */
+    function settled(fn) {
+        let list = [];
+        try { list = typeof el.getAnimations === 'function' ? el.getAnimations({ subtree: true }) : []; } catch { list = []; }
+        const back = [];
+        for (const a of list) {
+            let end = NaN;
+            try { end = a.effect ? a.effect.getComputedTiming().endTime : NaN; } catch { end = NaN; }
+            if (!Number.isFinite(end) || a.currentTime == null || a.currentTime >= end) continue;
+            back.push([a, a.currentTime]);
+            try { a.currentTime = end; } catch { /* */ }
+        }
+        if (!back.length) return undefined;
+        try { return fn(); } finally { for (const [a, t] of back) { try { a.currentTime = t; } catch { /* */ } } }
+    }
+    const PRESSABLE = 'a[href], button, input, select, textarea, summary, label, [role="tab"], [role="button"], [role="option"], [role="menuitem"]';
+    // A tap's click, taken while the menu is still moving (see the mousedown above): when the tap hit no control (the
+    // background, the panel between sliding tabs) and a control will be under the finger once the menu has settled, that
+    // control gets the tap instead. A tap that hit a control is that control's: the person sees it under the finger (a
+    // pointer hovers it), so a row still rising into place is not traded for the row that will be there (a click on
+    // Network while the Feed door's rows rose opened Live). A key's click (detail 0) and a script's click (not trusted)
+    // are left alone.
+    function settledTap(e) {
+        if (!e.isTrusted || !e.detail || !el.classList.contains('is-open') || el.classList.contains('is-closing')) return;
+        if (e.target && e.target.closest && e.target.closest(PRESSABLE)) return;
+        const panel = el.querySelector('.ovs-panel');
+        const hit = panel && settled(() => document.elementFromPoint(e.clientX, e.clientY));
+        const want = hit && hit.closest ? hit.closest(PRESSABLE) : null;
+        if (!want || !panel.contains(want)) return;
+        e.preventDefault(); e.stopPropagation();
+        if (want.matches('input, select, textarea')) want.focus(); else want.click();
     }
     /**
      * The untransformed layout box of the row the close sits on: the doors row's first tab (or the bar without
