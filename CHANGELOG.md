@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.507.0 — 2026-12-24
+
+- Terms: what's generally fine, and the AI training switch (#1147)
+
 ## 4.506.0 — 2026-12-24
 
 - Legal: a ticket on OpenVibe.Help needs no account (#1133)
