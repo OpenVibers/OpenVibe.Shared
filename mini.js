@@ -133,22 +133,25 @@
             return id != null ? String(id).slice(0, 128) : '';
         } catch { return ''; }
     };
-    // Written down while signed in, and signed out since (here or by the sign-out pass through the other sites), or now
-    // another account (by the marker's name or the token's account): it does not outlast the session. A guest's record
-    // stays. A record the previous release wrote says nobody (no `who` at all): it may have been signed in, so a
-    // sign-out ends it.
+    // Written down while signed in, and signed out since (here or by the sign-out pass through the other sites: the
+    // marker says 'guest', or nothing any more), or now another account (by the marker's name, or the token's account:
+    // another one, or none once the site switched to an anonymous identity, which leaves the marker as it was): it does
+    // not outlast the session. A guest's record stays. A record the previous release wrote says nobody (no `who` at
+    // all): whose it was is unknown (the next account may be signed in already by the first page that asks), so it ends.
     const outlived = (r) => {
         if (!r) return false;
-        const now = seat();
-        if (!Object.prototype.hasOwnProperty.call(r, 'who')) return now === 'guest';
+        if (!Object.prototype.hasOwnProperty.call(r, 'who')) return true;
         const was = String(r.who || '');
         if (!/^account/.test(was)) return false;
-        if (now === 'guest') return true;
+        const now = seat();
+        if (!/^account/.test(now)) return true;
         const a = named(was), b = named(now);
         if (a && b && a !== b) return true;
-        const x = String(r.acct || ''), y = holder();
-        return !!(x && y && x !== y);
+        const x = String(r.acct || '');
+        return !!(x && x !== holder());
     };
+    // A record a page hands to open() itself is this session's: it says who is signed in now, as carry() does.
+    const stamp = (r) => { if (r && !Object.prototype.hasOwnProperty.call(r, 'who')) { r.who = seat(); r.acct = holder(); } return r; };
     const samePage = (page) => {
         try { const a = new URL(page, root.location.href); const b = root.location; const strip = (s) => s.replace(/([?&])t=[^&]*&?/, '$1').replace(/[?&]$/, ''); return a.origin === b.origin && a.pathname === b.pathname && strip(a.search) === strip(b.search); } catch { return false; }
     };
@@ -192,6 +195,7 @@
     /** Draw the small player for a record and go on from its second. */
     function open(r) {
         if (!r || !r.src) return null;
+        stamp(r);
         close(true);
         const gen = ++generation;
         live = false; gone = false; current = r;
