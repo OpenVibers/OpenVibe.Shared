@@ -55,11 +55,11 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
                 // A link inside a sentence: each line of it, and whether a tap 2 px inside its padding still lands on it.
                 const inline = [...document.querySelectorAll('.ov-how-say-end a')].map((a) => {
                     a.scrollIntoView({ block: 'center' });
-                    return [...a.getClientRects()].map((r) => {
+                    return { text: a.textContent, lines: [...a.getClientRects()].map((r) => {
                         const x = r.left + Math.min(r.width / 2, 6), hit = (y) => { const e = document.elementFromPoint(x, y); return !!(e && e.closest('a') === a); };
-                        return { text: a.textContent, h: r.height, top: hit(r.top + 2), bottom: hit(r.bottom - 2) };
-                    });
-                }).flat();
+                        return { h: r.height, top: hit(r.top + 2), bottom: hit(r.bottom - 2) };
+                    }) };
+                });
                 const ink = (sel, bg) => { const e = document.querySelector(sel); return [rgb(getComputedStyle(e).color), rgb(getComputedStyle(document.querySelector(bg)).backgroundColor)]; };
                 return {
                     headings: secs.map((s) => s.querySelector('h2').textContent.trim()),
@@ -81,10 +81,14 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
             assert.deepStrictEqual(got.outside, [], `everything on screen (${tag})`);
             assert.strictEqual(got.chips.length, 13);
             for (const c of got.chips) assert.ok(c.h >= 44 && c.w >= 44, `${c.text} is a 44 px target (${tag}): ${Math.round(c.w)}×${Math.round(c.h)}`);
-            assert.strictEqual(got.inline.length, 1, 'the closing link stays on one line');
-            for (const r of got.inline) {
-                assert.ok(r.h >= 44, `${r.text} in its sentence is 44 px tall to a tap (${tag}): ${r.h}`);
-                assert.ok(r.top && r.bottom, `a tap at the edge of ${r.text} still reaches it (${tag})`);
+            // On the record's two closing links (its story and its Say so), then the Found card's, each checked on its own.
+            assert.deepStrictEqual(got.inline.map((a) => a.text), ['Read the whole story, with receipts', 'Say so', 'Here’s what that looks like'], 'every closing link');
+            for (const a of got.inline) {
+                assert.strictEqual(a.lines.length, 1, `the closing link ${a.text} stays on one line (${tag})`);
+                for (const r of a.lines) {
+                    assert.ok(r.h >= 44, `${a.text} in its sentence is 44 px tall to a tap (${tag}): ${r.h}`);
+                    assert.ok(r.top && r.bottom, `a tap at the edge of ${a.text} still reaches it (${tag})`);
+                }
             }
             if (width === 390) assert.ok(got.rows.every((r, i) => !i || r.t >= got.rows[i - 1].b), `one column on a phone (${tag})`);
             else assert.ok(Math.abs(got.rows[0].t - got.rows[1].t) <= 1 && Math.abs(got.rows[2].t - got.rows[3].t) <= 1 && got.rows[2].t >= got.rows[0].b, `two by two on a desktop (${tag})`);
