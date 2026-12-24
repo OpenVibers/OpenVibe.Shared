@@ -10,6 +10,8 @@
  *
  * Only a link's text changes, and only when the text is an address: words people wrote stay as written, and the href is
  * never touched. An address the table does not know stays as it is.
+ * 12-23 (Ask 47): an address a page prints outside a link (a link card's site line) is marked data-ov-address and is
+ * renamed the same way, by html() on a server and by mount() in a page.
  */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -101,23 +103,25 @@
 
     // Operates on server-rendered markup, not as a sanitizer. Match only complete, plain-text anchors,
     // skipping comments, raw text and attributes so markup-like words outside an actual link stay alone.
-    const HTML_LINK = /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?(?:<\/\1\s*>|$)|(<a(?=[\t\n\f\r >])((?:[^"'<>]|"[^"]*"|'[^']*')*)>)([^<]+)(<\/a\s*>)|<\/?[a-z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi;
+    const HTML_LINK = /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?(?:<\/\1\s*>|$)|(<([a-z][\w:-]*)(?=[\t\n\f\r >])((?:[^"'<>]|"[^"]*"|'[^']*')*)>)([^<]+)(<\/\3\s*>)|<\/?[a-z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi;
     function hasHref(value) { return typeof value === 'string' && value.trim() !== ''; }
 
-    function eligibleAttrs(attrs) {
+    /** A link with an href, or any element marked data-ov-address; data-ov-keep-text keeps either as written. */
+    function eligibleAttrs(tag, attrs) {
         const tokens = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+)))?/g;
-        let href, hasAttr = false, m;
+        let href, hasAttr = false, address = false, m;
         while ((m = tokens.exec(attrs))) {
             const name = m[1].toLowerCase();
             if (name === 'data-ov-keep-text') return false;
+            if (name === 'data-ov-address') address = true;
             if (name === 'href' && !hasAttr) { href = m[2] ?? m[3] ?? m[4]; hasAttr = true; }
         }
-        return hasHref(href);
+        return address || (tag.toLowerCase() === 'a' && hasHref(href));
     }
 
     function html(src) {
-        return String(src == null ? '' : src).replace(HTML_LINK, (all, _raw, open, attrs, inner, close) => {
-            if (!open || !eligibleAttrs(attrs)) return all;
+        return String(src == null ? '' : src).replace(HTML_LINK, (all, _raw, open, tag, attrs, inner, close) => {
+            if (!open || !eligibleAttrs(tag, attrs)) return all;
             // The replacement inserts a trusted brand label; the original suffix stays in its HTML encoding.
             const named = text(inner);
             return named === inner ? all : open + named + close;
@@ -125,9 +129,11 @@
     }
 
     const labels = new WeakMap();
-    const isAnchor = (n) => n && n.nodeType === 1 && n.localName === 'a';
+    const SEL = 'a[href], [data-ov-address]';
+    const isAnchor = (n) => n && n.nodeType === 1 && (n.localName === 'a' || n.hasAttribute('data-ov-address'));
     function fix(a) {
-        if (!isAnchor(a) || !hasHref(a.getAttribute('href')) || a.hasAttribute('data-ov-keep-text') ||
+        if (!isAnchor(a) || a.hasAttribute('data-ov-keep-text') ||
+            (!a.hasAttribute('data-ov-address') && !hasHref(a.getAttribute('href'))) ||
             Array.from(a.childNodes).some((n) => n.nodeType !== 3)) return;
         const before = a.textContent;
         if (labels.get(a) === before) return; // ignore our own observer notification
@@ -139,7 +145,7 @@
         if (typeof document === 'undefined') return;
         const scope = rootEl || document;
         if (isAnchor(scope)) fix(scope);
-        if (scope.querySelectorAll) scope.querySelectorAll('a[href]').forEach(fix);
+        if (scope.querySelectorAll) scope.querySelectorAll(SEL).forEach(fix);
         if (typeof MutationObserver === 'undefined' || mount.watching) return;
         mount.watching = true;
         new MutationObserver((list) => {
@@ -153,14 +159,14 @@
                 if (m.type !== 'childList') continue;
                 for (const n of m.addedNodes) {
                     if (isAnchor(n)) changed.add(n);
-                    else if (n.nodeType === 1) n.querySelectorAll('a[href]').forEach((a) => changed.add(a));
+                    else if (n.nodeType === 1) n.querySelectorAll(SEL).forEach((a) => changed.add(a));
                 }
             }
             for (const a of changed) if (a.isConnected) fix(a);
         }).observe(document.documentElement, {
-            childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href', 'data-ov-keep-text'],
+            childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href', 'data-ov-keep-text', 'data-ov-address'],
         });
     }
 
-    return { nameFor, domainText, text, html, mount, BRANDS, OURS };
+    return { nameFor, domainText, text, html, mount, BRANDS, OURS, SEL };
 }));

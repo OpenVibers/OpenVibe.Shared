@@ -33,7 +33,7 @@
     }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
-    const CSS_REV = { 'shipped.css': '6dda4d3c8c3b' };
+    const CSS_REV = { 'shipped.css': '6dda4d3c8c3b', 'devblog.js': 'dbea209395fc', 'devblog.css': 'dfe76d7f3912' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
@@ -255,13 +255,13 @@
     function words(e) { return typeof (e && e.plain) === 'string' && e.plain.trim() ? e.plain.trim() : plainSubject(e); }
     // 4.348.0: the lead is drawn by the devblog kit (devblog.js, the same card as openvibe.blog's: the title as poster
     // art over the post's picture), fetched beside this script once a lead exists; until then, and without it, the plain
-    // card below stands.
+    // card below stands. 12-23 (plan 46): by its content hash (CSS_REV), so a release's card is never a day-old edge copy.
     let kitLoad = null;
     function sibling(name) {
         if (typeof document === 'undefined') return null;
         const s = document.querySelector('script[src*="/shipped.js"]');
         if (!s) return null;
-        try { const u = new URL(s.getAttribute('src'), location.href); u.pathname = u.pathname.replace(/shipped\.js$/, name); u.search = ''; return u.href; } catch { return null; }
+        try { const u = new URL(s.getAttribute('src'), location.href); u.pathname = u.pathname.replace(/shipped\.js$/, name); u.search = CSS_REV[name] ? `?v=${CSS_REV[name]}` : ''; return u.href; } catch { return null; }
     }
     function loadKit() {
         if (typeof window === 'undefined') return Promise.resolve(null);

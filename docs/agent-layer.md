@@ -79,7 +79,11 @@ Keep the site's existing crawler, disallow and sitemap directives.
 `/` has `/index.md`; `/guide` has `/guide.md`. `?format=markdown` and an Accept preference
 for `text/markdown` also return `text/markdown; charset=utf-8`. Query parameters survive in
 canonical and twin links. Public HTML and Markdown receive a five-minute public cache,
-a `Vary: Accept` header, and a Link header naming the Markdown alternate and llms.txt.
+a `Vary: Accept` header, and a Link header naming the Markdown alternate and llms.txt. HTML that the site's own
+route answers for a page with a Markdown form gets `Vary: Accept` too, added when the headers go out (whatever Vary
+the route set or gave `writeHead`; `Vary: *` stays). A page that refuses a visitor (401 or 403) refuses its `.md`
+twin with the same status and a short Markdown body, never a 404 and never the page; by Accept alone the site's own
+refusal answers.
 HTML receives both discovery `<link>` tags inside the Frame's head. The mount works with
 existing Frame layouts; standalone `shell.page({ agentLayer: true, canonical, ... })` also
 adds the tags (only enable where twins are mounted).
@@ -182,5 +186,10 @@ existing browser assets; this module and parser run only on the server.
 - **`/.well-known/mcp.json`** and `/.well-known/mcp`: `{ servers: [own?, network], auth, agentCard, llms, network_map }`.
 - **`seo.robotsTxt`** opens with greeting comments (`greet: false` to skip). **`seo.llmsTxt`** adds a "For AI agents"
   section before Optional (`agents: false` to skip; pass the descriptor to name the site's own MCP server).
+
+- **`/docs/agents`** (and `/docs/agents.md`): a short Frame page in Kit rows, on a site whose descriptor names an
+  `api`, `openapi` or `mcp`: how to read the site (Markdown, llms.txt, sitemap), how to act for a person (OpenAPI, API,
+  MCP servers) and the rules (sign-in, rate limit, bot policy, agent card). A literal `/docs/agents` route of the site's
+  own wins; `forAgents: false` leaves it off. llms.txt's "For AI agents" section links it on the same sites.
 
 Never cloaking: the block lives only in the alternate representations, and it describes the same public page.
