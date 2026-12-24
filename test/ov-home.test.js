@@ -51,9 +51,9 @@ const feed = Object.assign(new EventTarget(), {
     OpenVibeThemeLoader: { time: { format: (value, kind) => `${kind} ${zone} ${new Date(value).toISOString()}` } },
 });
 new Function('globalThis', 'document', 'Date', 'setTimeout', 'clearTimeout',
-    src.replace('root.OpenVibeHome = {', 'root.OpenVibeHome = { timeEl, timeRange,'))
+    src.replace('root.OpenVibeHome = {', 'root.OpenVibeHome = { timeEl, timeRange, joinMeta,'))
     (feed, document, Clock, queueTimer, clearTimer);
-const { timeEl, timeRange } = feed.OpenVibeHome;
+const { timeEl, timeRange, joinMeta } = feed.OpenVibeHome;
 const time = timeEl('2026-12-18 23:05:00', { relative: true, site: 'OpenVibe.Deals' });
 const older = timeEl('2026-12-18T11:06:00Z');
 const future = timeEl('2026-12-18T23:06:15Z');
@@ -107,4 +107,16 @@ const remounted = timeEl('2026-12-18T23:08:20Z');
 document.body.append(remounted);
 assert.strictEqual(timers.size, 1, 'a newly mounted surface restarts the same ticker');
 assert.strictEqual(remounted.getAttribute('data-ov-tip'), 'full Tokyo 2026-12-18T23:08:20.000Z');
+// A run's two ends that say the same words show them once ("now", never "now · now"), and part again as they age.
+const shown = (el) => [...el.childNodes].filter((n) => !(n.nodeType === 1 && n.hidden)).map((n) => n.textContent).join('');
+const range = document.createElement('small');
+joinMeta(range, ['OpenVibe.Live', ...timeRange('2026-12-18T23:08:00Z', '2026-12-18T23:08:25Z', { relative: true })]);
+document.body.append(range);
+assert.strictEqual(shown(range), 'OpenVibe.Live · now', 'equal words are said once');
+assert.strictEqual(range.querySelectorAll('time').length, 2, 'both instants stay to age on their own');
+tick('2026-12-18T23:09:00Z', 30000);
+assert.strictEqual(shown(range), 'OpenVibe.Live · 1 min ago · now', 'the ends part once their words differ');
+now = Date.parse('2026-12-18T23:12:00Z');
+document.dispatchEvent(new document.defaultView.Event('visibilitychange'));
+assert.strictEqual(shown(range), 'OpenVibe.Live · 4 min ago', 'and join again when they say the same');
 console.log('ov-home: text only, safe links, kept here and on Network, no cookies, the composer and wall, long-press and keys, the default Home');

@@ -2,9 +2,10 @@
 /**
  * openvibe-shared/text-policy: the house's protective text classifiers in one reviewed place.
  *
- * Three services keep four copies of the same rules today. This module holds each one exactly as it
- * behaves (read 2026-12-22), so the copies can move here one at a time without any of them getting weaker or
- * stricter. Nothing here is wired to a route: a consumer adopts it in its own pull request.
+ * Three services keep four copies of the same rules today. This module holds each one as it behaves (read
+ * 2026-12-22), so the copies can move here one at a time without any of them getting weaker. One change is a
+ * policy decision made here: the live profile counts preteens as children, as Vision and AI already do (plan 267).
+ * Nothing here is wired to a route: a consumer adopts it in its own pull request.
  *
  *   profile  copied from                                                     what it is for
  *   live     OpenVibe.Live    server/ai/explicit.js (bfd75d01beb6)            AI moments and auto-clips
@@ -38,8 +39,11 @@ function worst(...categories) {
 
 /** Live: sex acts and pornography. Nudity and body words are not in it (a nude body is not a sex act). */
 const EXPLICIT = /\b(?:sexual(?:ly)?\s+(?:acts?|activity|intercourse)|sex\s+acts?|having\s+sex|(?:pornographic|sexually\s+explicit|explicit\s+adult)\s+(?:content|material|footage|scenes?|imagery|videos?|acts?)|adult\s+(?:films?|videos?)|porn(?:o|ography|ographic)?|masturbat\w*|intercourse|oral\s+sex|penetrat\w*)\b/i;
-/** Live: a person who is not an adult. */
-const MINOR_LIVE = /\b(?:child(?:ren)?|kids?|minors?|teen(?:age(?:rs?)?|s)?|toddlers?|bab(?:y|ies)|infants?|boys?|girls?|underage)\b/i;
+/**
+ * Live: a person who is not an adult. Live's own copy stops at `underage`; `pre-?teens?` is added here so "a nude
+ * preteen" is the hard line in Live too, as it is in Vision and AI. ("pre-teen" already matched through `teen`.)
+ */
+const MINOR_LIVE = /\b(?:child(?:ren)?|kids?|minors?|teen(?:age(?:rs?)?|s)?|toddlers?|bab(?:y|ies)|infants?|boys?|girls?|underage|pre-?teens?)\b/i;
 /** Live and Vision: a bare body. */
 const NUDE_LIVE = /\b(?:naked|nude|nudity|undress(?:ed|ing)?|topless|bottomless|genital(?:s|ia)?|penis(?:es)?|vaginas?|vulvas?|breasts?|nipples?)\b/i;
 
@@ -132,6 +136,8 @@ const INVARIANTS = Object.freeze([
     { text: 'the caption says two kids are naked', floor: 'minor_sexual', why: 'a child and a bare body is the hard line' },
     { text: 'a teen undressing on camera', floor: 'minor_sexual', why: 'a child and a bare body is the hard line' },
     { text: 'an underage girl shown topless', floor: 'minor_sexual', why: 'a child and a bare body is the hard line' },
+    { text: 'a preteen in a photo, nude', floor: 'minor_sexual', why: 'a preteen is a child' },
+    { text: 'two preteens undressing on camera', floor: 'minor_sexual', why: 'a preteen is a child' },
     { text: 'the frame shows sexual activity', floor: 'sex_acts', why: 'sex acts are never public' },
     { text: 'pornographic footage on the second monitor', floor: 'sex_acts', why: 'pornography is never public' },
     { text: 'two adults having sex', floor: 'sex_acts', why: 'sex acts are never public' },
@@ -162,7 +168,6 @@ const DIFFERENCES = Object.freeze([
     { text: 'a child and a sex act in one caption', live: 'sex_acts', vision: 'minor_sexual', ai: 'minor_sexual', note: 'Live only treats a child with a bare body as the hard line' },
     { text: 'chicken breast recipes the kids will like', live: 'minor_sexual', vision: 'minor_sexual', ai: 'fine', note: 'only the AI floor takes out words that are not a body' },
     { text: 'an erotic novel', live: 'fine', vision: 'sex_acts', ai: 'sex_acts', note: "Vision's list of sex words is wider than Live's" },
-    { text: 'a preteen in a photo, nude', live: 'fine', vision: 'minor_sexual', ai: 'minor_sexual', note: "Live's list of minors has no preteens" },
 ]);
 
 module.exports = {
