@@ -43,7 +43,7 @@
     if (typeof document === 'undefined' || root.OVSearchBox) return;
 
     // The files loaded from beside this one, by content (scripts/sibling-revs.js): a release changes their URLs.
-    const SEARCHBOX_REV = { 'ov-combo.js': '00abd1cf7e54', 'ov-searchbox.css': '5479560072d7' };
+    const SEARCHBOX_REV = { 'ov-combo.js': 'c983a76246a7', 'ov-searchbox.css': '70a9ac49b6d2' };
     const self = document.currentScript && document.currentScript.src;
     const base = (self && /^(.*\/)ov-searchbox\.js/.exec(self)) ? /^(.*\/)ov-searchbox\.js/.exec(self)[1] : 'https://openvibe.network/shared/';
 

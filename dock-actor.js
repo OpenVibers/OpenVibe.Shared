@@ -40,7 +40,7 @@
     if (typeof document === 'undefined' || root.OpenVibeDockActor) return;
 
     const POLL_MS = 15000;
-    const ACTOR_REV = { 'ov-window.js': '275e44a3811a', 'agent-sheet.js': '379c884d9e60', 'dock-actor.css': '0850016249f9' };
+    const ACTOR_REV = { 'ov-window.js': '2bdef0b671fe', 'agent-sheet.js': '379c884d9e60', 'dock-actor.css': '0850016249f9' };
     const SCRIPT_BASE = document.currentScript && document.currentScript.src ? new URL('.', document.currentScript.src).href : '/shared/';
     const STATE = { working: 'Working', resting: 'Resting', paused: 'Paused', waiting: 'Waiting for you' };
     // The lines Actor sends as "the current step" when there is none: the state already says them.
