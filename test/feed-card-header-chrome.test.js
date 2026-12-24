@@ -43,7 +43,7 @@ const items = [
     { id: 'f:community:paste:12', kind: 'paste', url: 'https://openvibe.community/p/12', title: 'A night of blind drawing', at: at(13), site: 'community', site_name: 'Community', label: 'Community' },
     { id: 'f:network:member:13', kind: 'member', url: 'https://openvibe.network/stats', title: '7 people joined today', text: '7 people joined today', at: at(14), site: 'network', site_name: 'Network' },
     { id: 'f:chat:room:14', kind: 'chat', url: 'https://openvibe.chat/r/general', title: 'A busy hour in #general', at: at(15), site: 'chat', site_name: 'Chat' },
-    { id: 'f:wiki:page:15', kind: 'wiki', url: 'https://openvibe.wiki/w/openvibe/node', title: 'OpenVibe.Node', at: at(16), site: 'wiki', site_name: 'Wiki', actor: person('Ha') },
+    { id: 'f:wiki:page:15', kind: 'wiki', url: 'https://openvibe.wiki/w/openvibe/link', title: 'OpenVibe.Link', at: at(16), site: 'wiki', site_name: 'Wiki', actor: person('Ha') },
     { id: 'f:today:event:16', kind: 'event', url: 'https://openvibe.today/', title: '12 new events this hour', at: at(17), site: 'today', site_name: 'Today' },
     { id: 'f:network:pic:17', kind: 'pic', url: 'https://openvibe.network/@io', title: 'Io added a profile picture', at: at(18), site: 'network', site_name: 'Network', actor: person('Io'), media: pic('pic-17') },
     { id: 'f:meme:meme:18', kind: 'meme', url: 'https://openvibe.meme/m/18', title: 'Power is a weapon', at: at(19), site: 'meme', site_name: 'Meme', label: 'Meme', media: pic('meme-18') },
