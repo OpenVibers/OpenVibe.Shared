@@ -266,7 +266,7 @@ const key = (k, more = {}) => { const e = { key: k, defaultPrevented: false, pre
     const { doc, add } = page();
     const inside = add('inside', R(0, 500)), above = add('above', R(0, 100));
     const box = { ...R(0, 480, 300, 80), width: 300, height: 80 };   // drawn: a closed one has no box
-    const dialog = (isModal) => ({ tagName: 'DIALOG', matches: (s) => s === ':modal' && isModal, getBoundingClientRect: () => box, querySelectorAll: () => [inside] });
+    const dialog = (isModal) => ({ tagName: 'DIALOG', matches: (s) => s === ':modal' && isModal, getBoundingClientRect: () => box, contains: (x) => x === inside, querySelectorAll: () => [inside] });
     let open = dialog(false);
     doc.querySelectorAll = (sel) => (/dialog/.test(sel) ? [open] : [inside, above]);
     doc.activeElement = inside;
@@ -277,7 +277,7 @@ const key = (k, more = {}) => { const e = { key: k, defaultPrevented: false, pre
     e = key('ArrowUp'); tv.onKey(e, doc);
     assert.strictEqual(doc.activeElement, inside, 'a modal dialog keeps focus inside');
     assert.ok(!e.defaultPrevented, 'nothing above inside it: the arrow does as usual');
-    open = { tagName: 'DIALOG', matches: () => { throw new SyntaxError(':modal'); }, getBoundingClientRect: () => box, querySelectorAll: () => [inside] };
+    open = { tagName: 'DIALOG', matches: () => { throw new SyntaxError(':modal'); }, getBoundingClientRect: () => box, contains: (x) => x === inside, querySelectorAll: () => [inside] };
     e = key('ArrowUp'); tv.onKey(e, doc);
     assert.strictEqual(doc.activeElement, inside, 'a browser without :modal keeps every open dialog modal');
 }
