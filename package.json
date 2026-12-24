@@ -149,6 +149,7 @@
     "./shell": "./shell.js",
     "./showcase": "./showcase.js",
     "./devblog": "./devblog.js",
+    "./title-hand": "./title-hand.js",
     "./devblog.css": "./devblog.css",
     "./ov-feed.css": "./ov-feed.css",
     "./ov-picker.css": "./ov-picker.css",
