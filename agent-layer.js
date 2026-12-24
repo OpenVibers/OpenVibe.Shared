@@ -10,6 +10,58 @@ const md = s => String(s || '').replace(/\\/g, '\\\\').replace(/([\[\]*_`])/g, '
 // Markdown v2 (plan-agent-web item 02): the content signal every twin declares — header, frontmatter and
 // robots.txt (seo.js) all say the same words — and the token estimate both carry, so they always agree.
 const SIGNAL = 'search=yes, ai-input=yes, ai-train=yes';
+// The same words for a page whose person said no to AI training (seo.mayTrain: `train` given and not true).
+const NO_TRAIN_SIGNAL = 'search=yes, ai-input=yes, ai-train=no';
+const { noAi, mayTrain } = require('./seo');
+const signalFor = (page) => (mayTrain(page) ? SIGNAL : NO_TRAIN_SIGNAL);
+/** X-Robots-Tag gets noai, noimageai as a value of its own, so a bot-scoped value the route set ("googlebot: noindex") stays scoped. */
+function noTraining(res) {
+    const had = [].concat(res.getHeader('X-Robots-Tag') ?? []).map(String).filter(Boolean);
+    const unscoped = (v) => !/^\s*[a-z0-9_-]+\s*:/i.test(v) && noAi(v) === v.split(',').map((d) => d.trim()).filter(Boolean).join(', ');
+    if (!had.some(unscoped)) res.setHeader('X-Robots-Tag', had.length ? [...had, noAi('')] : noAi(''));
+}
+/** An attribute's text as a browser reads it: content="index,&#32;noai" is "index, noai". */
+function attrText(raw) {
+    raw = String(raw ?? '');
+    if (!raw.includes('&')) return raw;
+    const doc = parseHTML(`<html><head><meta content="${raw.replace(/"/g, '&quot;')}"></head></html>`).document;
+    return doc.querySelector('meta').getAttribute('content') ?? raw;
+}
+/** Which of noai, noimageai a robots value (decoded) does not have yet. */
+const missingAi = (value) => noAi('').split(', ').filter((d) => !String(value).split(',').some((v) => v.trim().toLowerCase() === d));
+// An attribute name starts after a space, a quote or a slash, so data-name="robots" or data-content="…" is not read as one.
+const ROBOTS_META = /<meta\b(?=[^>]*(?<=[\s"'/])name\s*=\s*["']?robots(?=["'\s/>]))[^>]*>/gi;
+const CONTENT_ATTR = /(?<=[\s"'/])content\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+// Where a new robots meta goes when the page has none: inside <head>, even when the page leaves out </head> or <head> (HTML allows
+// both). In front of <!doctype html> it would put the page in quirks mode.
+const HEAD_SPOTS = [[/<\/head\s*>/i, 'before'], [/<head\b[^>]*>/i, 'after'], [/<html\b[^>]*>/i, 'after'], [/<!doctype\b[^>]*>/i, 'after']];
+/** The page's robots meta with noai, noimageai in it: each robots meta gets them, or one is added in <head>. */
+function noTrainingMeta(html) {
+    let found = false;
+    const out = String(html).replace(ROBOTS_META, (tag) => {
+        const m = tag.match(CONTENT_ATTR);
+        if (!m) return tag;
+        found = true;
+        // The value is HTML as the page wrote it (&amp; stays &amp;), kept in its own quotes; an unquoted one is put in double quotes.
+        // Only what the decoded value lacks is added: content="index,&#32;noai" already says noai.
+        const add = (raw) => { const miss = missingAi(attrText(raw)); return miss.length ? [String(raw).trim(), ...miss].filter(Boolean).join(', ') : raw; };
+        return tag.replace(CONTENT_ATTR, () => (m[2] != null ? `content='${add(m[2])}'` : `content="${add(m[1] ?? m[3])}"`));
+    });
+    if (found) return out;
+    const meta = `<meta name="robots" content="${noAi('')}">`;
+    for (const [spot, side] of HEAD_SPOTS) {
+        const at = out.match(spot);
+        if (at) return side === 'before' ? out.slice(0, at.index) + `${meta}\n` + out.slice(at.index)
+            : out.slice(0, at.index + at[0].length) + meta + out.slice(at.index + at[0].length);
+    }
+    return meta + out;
+}
+/** Did the page say no to AI training itself, by its X-Robots-Tag or its robots meta (noai or noimageai)? */
+function saysNoAi(html, header) {
+    const no = (v) => /(?:^|[\s,:])no(?:image)?ai(?=$|[\s,])/i.test(String(v || ''));
+    if ([].concat(header ?? []).some(no)) return true;
+    return (String(html || '').match(ROBOTS_META) || []).some((tag) => { const m = tag.match(CONTENT_ATTR); return m && no(attrText(m[1] ?? m[2] ?? m[3])); });
+}
 const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
 // The body both token counts measure: frontmatter plus the blank separator line after it excluded.
 const afterFrontmatter = (body) => String(body).replace(/^---\n[\s\S]*?\n---\n\n?/, '');
@@ -48,7 +100,9 @@ function linkHeaderTags(canonical, llms = '/llms.txt') {
     };
 }
 
-function markdownTwin({ html, title, canonical, updated = null, agents = null }) {
+function markdownTwin(input) {
+    let { html, title } = input;
+    const { canonical, updated = null, agents = null } = input;
     const { document } = parseHTML(html);
     title = title || document.querySelector('title')?.textContent || '';
     const walk = node => {
@@ -105,7 +159,7 @@ function markdownTwin({ html, title, canonical, updated = null, agents = null })
     const content = walk(document.querySelector('main') || document.body).replace(/\n[ \t]+\n/g, '\n\n').replace(/\n{3,}/g, '\n\n').trim();
     const forAgents = agents ? '\n\n' + require('./agent-hospitality').forAgents({ descriptor: agents, canonical, title, updated }) + '\n' : '';
     const rest = `# ${md(title)}\n\nHTML: [${md(title || 'Original page')}](${destination(canonical)})\n\n${content}\n` + forAgents;
-    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${SIGNAL}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
+    return `---\ntitle: ${JSON.stringify(title)}\ncanonical: ${JSON.stringify(canonical)}\nupdated: ${JSON.stringify(updated)}\nsignal: ${signalFor(mayTrain(input) && !saysNoAi(html) ? input : { train: false })}\ntokens: ${estimateTokens(rest)}\n---\n\n${rest}`;
 }
 
 // Where a page sends someone it wants to know first. It has no public page, so no twin: a crawler was sent on to /auth/login.md (4.370.1).
@@ -140,6 +194,8 @@ function publicPage(req, path) {
             const drop = (value) => { res.resume(); resolve(value); };
             if (status >= 300 && status < 400 && res.headers.location) return drop({ status, location: res.headers.location });
             if (status === 404 || status === 410) return drop({ status });
+            // A page that refuses a visitor refuses its twin the same way (Ask 39): 401 stays 401, not a 404.
+            if (status === 401 || status === 403) return drop({ status, refused: true });
             if (status !== 200 || !/^text\/html\b/i.test(res.headers['content-type'] || '')) return drop(null);
             // Public: the page may be kept by anyone, or it tells search engines to index it (4.370.1: Community and Space send every page
             // "private, no-store" with "index, follow" in it). A page that says neither has no twin.
@@ -149,7 +205,10 @@ function publicPage(req, path) {
             res.on('data', (c) => { size += c.length; if (size > AUTO_MAX_BYTES) { ask.destroy(); resolve(null); } else parts.push(c); });
             res.on('end', () => {
                 const html = Buffer.concat(parts).toString('utf8');
-                return resolve(!kept && !INDEXED.test(html) ? null : { status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null });
+                if (!kept && !INDEXED.test(html)) return resolve(null);
+                // A page that says no to AI training (its header or its robots meta) has a twin that says no too.
+                return resolve({ status, html, kept, updated: res.headers['last-modified'] ? new Date(res.headers['last-modified']).toISOString() : null,
+                    ...(saysNoAi(html, res.headers['x-robots-tag']) ? { train: false } : {}) });
             });
             res.on('error', () => resolve(null));
         });
@@ -870,6 +929,60 @@ async function handleSearch(req, res, url, { manifest, descriptor = {}, cfg = {}
 }
 
 /**
+ * One address with two answers says so to every cache (Ask 39): Vary gets Accept when the headers go out, so a page the
+ * site's own route answers (Tools, Video and Help sent their HTML without it on 12-23) carries it too, whatever that route
+ * set or passed to writeHead. `Vary: *` is left alone.
+ */
+const VARY_ACCEPT = Symbol('ovVaryAccept');
+function varyAccept(res) {
+    if (res.headersSent || res[VARY_ACCEPT]) return;
+    res[VARY_ACCEPT] = true;
+    const join = (value) => {
+        const parts = String(value == null ? '' : value).split(',').map((v) => v.trim()).filter(Boolean);
+        return parts.includes('*') || parts.some((v) => v.toLowerCase() === 'accept') ? parts.join(', ') : [...parts, 'Accept'].join(', ');
+    };
+    const isVary = (name) => String(name).toLowerCase() === 'vary';
+    const writeHead = res.writeHead;
+    res.writeHead = function (...args) {
+        const at = args.findIndex((a, i) => i > 0 && a && typeof a === 'object');
+        const given = at > 0 ? args[at] : null;
+        // The route's headers are its own: a frozen or shared object, or an array it reuses, is copied, never changed.
+        if (Array.isArray(given) && given.length && Array.isArray(given[0])) {
+            // [[name, value], …]: Node takes these as they are only while nothing was set before, so Vary goes in here
+            // (a setHeader would make that same writeHead throw; it did, a 500, with x-powered-by off).
+            const last = given.map((p) => isVary(p && p[0])).lastIndexOf(true);
+            args[at] = last < 0 ? [...given, ['Vary', join(this.getHeader('Vary'))]]
+                : given.map((p, i) => (i === last ? [p[0], join(given.filter((q) => isVary(q && q[0])).map((q) => q[1]).join(', '))] : p));
+        } else if (Array.isArray(given) && given.some((v, i) => i % 2 === 0 && isVary(v))) {
+            // [name, value, …]: Node drops what was set before for each name it lists, so a Vary here is the whole Vary.
+            const names = given.map((v, i) => i % 2 === 0 && isVary(v));
+            const last = names.lastIndexOf(true);
+            const all = join(given.filter((_, i) => names[i - 1]).join(', '));
+            args[at] = given.map((v, i) => (i === last + 1 ? all : v));
+        } else if (given && !Array.isArray(given) && Object.keys(given).some(isVary)) {
+            const key = Object.keys(given).find(isVary);
+            args[at] = { ...given, [key]: join(given[key]) };
+        } else if (!this.headersSent) this.setHeader('Vary', join(this.getHeader('Vary')));
+        return writeHead.apply(this, args);
+    };
+}
+
+/** The /docs/agents page as a whole Frame page (Kit rows), or null for a site with no API. */
+function agentDocsPage(manifest, descriptor) {
+    const doc = require('./agent-hospitality').agentDocs(manifest);
+    if (!doc) return null;
+    const kit = require('./kit');
+    const body = `<main class="ovk-page">${kit.pageHead({ icon: 'robot', title: doc.title, lede: doc.lede })}`
+        + doc.sections.map((s) => kit.section({ title: s.title, body: kit.list(s.rows.map((r) => kit.row(r))) })).join('') + '</main>';
+    const html = require('./shell').page({
+        name: manifest.name || 'OpenVibe', service: descriptor.id, title: `${doc.title} · ${manifest.name || 'OpenVibe'}`, description: doc.lede,
+        canonical: new URL(require('./agent-hospitality').DOCS_PATH, manifest.home).href,
+        head: `<link rel="stylesheet" href="${esc(require('./serve').url('kit.css'))}">`, body,
+    });
+    return { html, title: `${doc.title} · ${manifest.name || 'OpenVibe'}` };
+}
+
+/**
  * Mount before public HTML routes. render(path, { query }) returns { html, title?, updated? } or null; it must use the same public
  * snapshot renderer as HTML and must never return personalised content. A path render does not know gets its twin from the page
  * itself (publicPage above); `auto: false` turns that off. Without `render`, what the site answers itself comes first (answersItself).
@@ -883,6 +996,20 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
     // Every twin ends with what an agent can do here and where to go next (4.462.0); `forAgents: false` leaves it off.
     const agents = descriptor.forAgents === false ? null : { ...descriptor, home: manifest.home };
     const mcpCard = JSON.stringify(require('./agent-hospitality').mcpCard({ ...descriptor, home: manifest.home }));
+    // /docs/agents on a site with an API (Ask 39); the site's own literal route for it wins, as for /.well-known/search.
+    const DOCS = require('./agent-hospitality').DOCS_PATH;
+    let docsPage;
+    const docsFor = (req, path) => {
+        if (path.replace(/\/+$/, '') !== DOCS || descriptor.forAgents === false) return null;
+        if (docsPage === undefined) docsPage = agentDocsPage(manifest, descriptor);
+        if (!docsPage) return null;
+        const owned = (stack, at) => searchRouteOwned(stack, at, req.method, layer);
+        if (owned(searchStackOf(app), DOCS)) return null;
+        const top = req.app && !req.app.parent ? searchStackOf(req.app) : null;
+        let full = DOCS;
+        try { full = new URL(req.originalUrl || req.url, 'https://agent.invalid').pathname.replace(/\.md$/, ''); } catch { /* the local path */ }
+        return top && top !== searchStackOf(app) && owned(top, full) ? null : docsPage;
+    };
     let running = 0;
     const line = [];
     // Four pages are read at once; the rest wait their turn (4.370.0). Until then the fifth was answered 404, which tells a crawler
@@ -905,7 +1032,7 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         if (String(req.headers['if-none-match'] || '').split(/,\s*/).some((t) => t === tag || t === '*')) { res.statusCode = 304; res.removeHeader('Content-Type'); return res.end(); }
         return res.end(req.method === 'HEAD' ? undefined : body);
     };
-    const send = (req, res, body, { negotiated, canonical }) => {
+    const send = (req, res, body, { negotiated, canonical, page }) => {
         // The page itself is the one to index: a twin says so, or search engines count it as a duplicate.
         if (canonical) res.setHeader('Link', [res.getHeader('Link'), `<${canonical.replace(/[<>"\r\n]/g, encodeURIComponent)}>; rel="canonical"`].filter(Boolean).join(', '));
         res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -913,7 +1040,8 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         // One address with two answers is kept out of shared caches: Cloudflare does not key on Accept.
         res.setHeader('Cache-Control', negotiated ? 'private, max-age=300' : 'public, max-age=300');
         res.setHeader('X-Markdown-Tokens', String(estimateTokens(afterFrontmatter(body))));
-        res.setHeader('Content-Signal', SIGNAL);
+        res.setHeader('Content-Signal', signalFor(page));
+        if (!mayTrain(page)) noTraining(res);
         return tagged(req, res, 'md', body);
     };
     if (search !== false) {
@@ -948,7 +1076,7 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         facade[SEARCH_CAPTURE] = true;
         app.use(facade);
     }
-    app.use((req, res, next) => {
+    const layer = (req, res, next) => {
         const read = isRead(req.method);
         if (!read && !res[TWIN_LIMIT]) return next();
         const url = requestUrl(req);
@@ -967,7 +1095,10 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
         const { named, isTwin, path } = twinRequest(req, url, preflight);
         if (!read && (!isTwin || !preflight)) return next();
         url.searchParams.delete('format');
-        if (!render && (!(auto && isTwin) || req.headers['x-ov-twin'] || !mayHaveTwin(path))) return next();
+        const docs = read ? docsFor(req, path) : null;
+        // Whatever answers a page that has a Markdown form, its HTML says the answer depends on Accept.
+        if (read && !named && mayHaveTwin(path) && (render || auto || docs)) varyAccept(res);
+        if (!docs && !render && (!(auto && isTwin) || req.headers['x-ov-twin'] || !mayHaveTwin(path))) return next();
         const notFound = (status = 404) => {
             res.statusCode = status;
             res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -997,8 +1128,11 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
             }
             // Rendering is for reads only. A Markdown selector is not authority to replace a native write.
             if (!read) return next();
-            const page = render ? await render(path, { query: url.searchParams }) : null;
-            if (!render && await answersItself(req, named)) return next();
+            let page = docs || (render ? await render(path, { query: url.searchParams }) : null);
+            // HTML that says noai already (shell.page({ train: false })) makes the twin and the header say no too.
+            // So does a route that called noTraining(res) before it rendered: the header it set is the person's word too.
+            if (page && mayTrain(page) && saysNoAi(page.html, res.getHeader('X-Robots-Tag'))) page = { ...page, train: false };
+            if (!docs && !render && await answersItself(req, named)) return next();
             const canonical = new URL(path + url.search, manifest.home || 'https://agent.invalid').href;
             if (!page) {
                 if (!isTwin) return next();
@@ -1016,6 +1150,13 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
                 }
                 // A named twin that is not there is a plain 404; a page asked for by Accept alone stays the page.
                 if (!own) return none();
+                if (own.refused) {
+                    if (!named) return next();   // by Accept alone the site's own refusal is the answer
+                    res.statusCode = own.status;
+                    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+                    res.setHeader('Cache-Control', 'no-store');
+                    return res.end(req.method === 'HEAD' ? undefined : own.status === 401 ? '# Sign-in needed\n\nThis page is not public.\n' : '# Not allowed\n\nThis page is not public.\n');
+                }
                 if (own.location) {
                     const to = new URL(own.location, canonical);
                     const here = to.origin === new URL(canonical).origin;
@@ -1029,19 +1170,23 @@ function mount(app, { descriptor = {}, render, auto = true, search = null, class
                 }
                 if (!own.html) return none(own.status);
                 if (!allowTwin(res, path)) return;
-                return send(req, res, markdownTwin({ html: own.html, canonical, updated: own.updated, agents }), { negotiated: !named || !own.kept, canonical });
+                const ownPage = { html: own.html, canonical, updated: own.updated, agents, ...(own.train === false ? { train: false } : {}) };
+                return send(req, res, markdownTwin(ownPage), { negotiated: !named || !own.kept, canonical, page: ownPage });
             }
             if (isTwin && !allowTwin(res, path)) return;
             const links = linkHeaderTags(path + url.search, manifest.llms || '/llms.txt');
             res.setHeader('Link', [res.getHeader('Link'), links.header].filter(Boolean).join(', '));
-            if (isTwin) return send(req, res, markdownTwin({ ...page, canonical, agents }), { negotiated: !named, canonical });
+            if (isTwin) return send(req, res, markdownTwin({ ...page, canonical, agents }), { negotiated: !named, canonical, page });
             res.setHeader('Vary', [res.getHeader('Vary'), 'Accept'].filter(Boolean).join(', '));
             res.setHeader('Cache-Control', 'public, max-age=300');
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
-            const body = page.html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
+            if (!mayTrain(page)) noTraining(res);
+            const html = mayTrain(page) ? page.html : noTrainingMeta(page.html);
+            const body = html.replace(/<link\b(?=[^>]*\brel=["'](?:alternate|describedby)["'])(?=[^>]*(?:text\/markdown|rel=["']describedby["']))[^>]*>/gi, '').replace(/<\/head>/i, links.head + '\n</head>');
             return tagged(req, res, 'html', body);   // 4.371.0: without a tag a crawler fetched the whole page again on every visit
         }).catch(error => { if (!closed()) next(error); });
-    });
+    };
+    app.use(layer);
 }
 
-module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL };
+module.exports = { mount, publicPage, answersItself, agentManifest, markdownTwin, searchMarkdown, linkHeaderTags, twinUrl, mayHaveTwin, estimateTokens, SIGNAL, NO_TRAIN_SIGNAL, noTraining, noTrainingMeta, saysNoAi };

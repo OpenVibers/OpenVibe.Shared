@@ -79,7 +79,11 @@ Keep the site's existing crawler, disallow and sitemap directives.
 `/` has `/index.md`; `/guide` has `/guide.md`. `?format=markdown` and an Accept preference
 for `text/markdown` also return `text/markdown; charset=utf-8`. Query parameters survive in
 canonical and twin links. Public HTML and Markdown receive a five-minute public cache,
-a `Vary: Accept` header, and a Link header naming the Markdown alternate and llms.txt.
+a `Vary: Accept` header, and a Link header naming the Markdown alternate and llms.txt. HTML that the site's own
+route answers for a page with a Markdown form gets `Vary: Accept` too, added when the headers go out (whatever Vary
+the route set or gave `writeHead`; `Vary: *` stays). A page that refuses a visitor (401 or 403) refuses its `.md`
+twin with the same status and a short Markdown body, never a 404 and never the page; by Accept alone the site's own
+refusal answers.
 HTML receives both discovery `<link>` tags inside the Frame's head. The mount works with
 existing Frame layouts; standalone `shell.page({ agentLayer: true, canonical, ... })` also
 adds the tags (only enable where twins are mounted).
@@ -96,6 +100,24 @@ Unknown update times are `null`, never the request time. Real headings remain in
 alt remains empty, lists retain ordering/nesting, and tables use pipe rows. The first table
 row is the Markdown header. CSS-generated content and arbitrary browser layout are outside
 this server-rendered conversion's scope.
+
+### No AI training, per person
+
+A person can turn off "Use my public posts for AI training" (OpenVibe.Network). Their pages then say no. A page tells
+the layer with `train`:
+
+- `render()` returns `{ html, train: false }`: the Markdown copy sends `Content-Signal: search=yes, ai-input=yes,
+  ai-train=no`, the same words in its frontmatter, and `X-Robots-Tag: noai, noimageai`. The HTML page gets the header
+  and `noai, noimageai` in its robots meta (added to the one it has, or a new one).
+- `shell.page({ train: false })`, `seo.headTags({ train: false })` and `seo-types` `describe({ train: false })` put
+  `noai, noimageai` in the robots meta. `agentLayer.noTraining(res)` adds the header on a site's own route.
+- A copy made from the site's own page reads that page's `X-Robots-Tag` and robots meta: `noai` or `noimageai` there
+  makes the copy say `ai-train=no`. The same goes for a page `render()` returns without `train` when the route set
+  `noTraining(res)` before it, or when its robots meta says so (the meta is read as HTML: `content="index,&#32;noai"` counts).
+
+A page that does not pass `train` keeps the default, yes (as robots.txt says). A page that passes it and anything but
+`true` (`false`, or `null`/`undefined` from a lookup that failed) says no. Nothing reads the switch here: the site
+asks Network and passes the answer.
 
 `linkHeaderTags(canonical, llms?)` returns `{ head, header }`; `twinUrl(url)` constructs
 an alternate URL. `seo` also exports `agentManifest`, `markdownTwin`, `linkHeaderTags`.
@@ -182,5 +204,10 @@ existing browser assets; this module and parser run only on the server.
 - **`/.well-known/mcp.json`** and `/.well-known/mcp`: `{ servers: [own?, network], auth, agentCard, llms, network_map }`.
 - **`seo.robotsTxt`** opens with greeting comments (`greet: false` to skip). **`seo.llmsTxt`** adds a "For AI agents"
   section before Optional (`agents: false` to skip; pass the descriptor to name the site's own MCP server).
+
+- **`/docs/agents`** (and `/docs/agents.md`): a short Frame page in Kit rows, on a site whose descriptor names an
+  `api`, `openapi` or `mcp`: how to read the site (Markdown, llms.txt, sitemap), how to act for a person (OpenAPI, API,
+  MCP servers) and the rules (sign-in, rate limit, bot policy, agent card). A literal `/docs/agents` route of the site's
+  own wins; `forAgents: false` leaves it off. llms.txt's "For AI agents" section links it on the same sites.
 
 Never cloaking: the block lives only in the alternate representations, and it describes the same public page.
