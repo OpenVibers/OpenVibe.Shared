@@ -352,6 +352,7 @@ function whereItRuns() {
 const FOUND_TITLE = 'Found something? Say so';
 const OPEN_TITLE = 'Why it’s open';
 const ON_THE_RECORD = 'https://openvibe.blog/@openvibe/series/on-the-record';
+const LIVE_PRIVACY = 'https://openvibe.live/privacy';
 // The three places are 44 px chips under the sentence rather than links inside it: a tap on the edge of a link in a
 // sentence lands on the next line. The last words are the one link in the closing line, kept on one line.
 const SAY_TO = [['ticket', 'https://openvibe.help/tickets/new', 'OpenVibe.Help'], ['clipboard', 'https://openvibe.community/new', 'OpenVibe.Community'], ['chat', 'https://openvibe.chat/', 'OpenVibe.Chat']];
@@ -361,16 +362,25 @@ function foundSomething() {
         + `<p class="ov-how-say-end">Loud is fine. Rude is fine. Wrong gets an answer, in public, with links. <a href="${ON_THE_RECORD}">Here’s what that looks like</a>.</p></div>`;
 }
 function whyOpen(site) {
-    // This site's own privacy section (numbered s1, s2 … as article() numbers them); the page itself if it ever moves.
-    const heads = privacy(site).map(([h]) => h);
-    const at = (h) => (heads.includes(h) ? `/privacy#s${heads.indexOf(h) + 1}` : '/privacy');
+    // A row cites this site's own privacy section only when that section says what the row says: the shared policy
+    // differs by profile, and on Network, Chat, Codes and Coupons "What we collect" says nothing about AI and "Who we
+    // share with" names no payment or AI company. Where this site's policy is silent, the row cites OpenVibe.Live's
+    // privacy policy, which states both (its "AI & Transcription", "Payments" and "Who we share with").
+    const sections = privacy(site);
+    const ids = sectionIds(sections);
+    const text = (h) => { const i = sections.findIndex(([x]) => x === h); return i < 0 ? null : [`/privacy#${ids[i]}`, sections[i][1].replace(/<[^>]+>/g, ' ')]; };
+    const cite = (h, ...facts) => { const t = text(h); return t && facts.every((re) => re.test(t[1])) ? [[t[0], h]] : null; };
+    const elsewhere = [LIVE_PRIVACY, 'OpenVibe.Live privacy'];
+    const aiLinks = cite('What we collect', /\bAI\b/) || [elsewhere];
+    const whoLinks = cite('Who we share with', /payment processors/i, /AI providers/i)
+        || [...(cite('Who we share with', /OVH/, /Cloudflare/) || []), elsewhere];
     const rows = [
         ['globe', 'What is public here', 'All the code, the open numbers and the list of machines that serve everyone. What you stream or post in public is public too; an unlisted paste is for anyone with its link.',
             [['https://git.openvibe.codes/', 'OpenVibe Git'], ['https://github.com/OpenVibers', 'GitHub'], ['/stats', 'Open numbers'], ['https://openvibe.bot/api/v1/nodes', 'Machine list']]],
         ['robot', 'What our AI does with it', 'Public streams and chat can be turned into captions, highlights and summaries by AI. What you send to an AI feature goes to the model that answers it, or to your own computer if you pick that.',
-            [[at('What we collect'), 'What we collect']]],
+            aiLinks],
         ['server', 'Which company sees what', 'OVH runs our servers in the United States. Cloudflare sits in front and sees the traffic. Media is kept on Backblaze B2 or Cloudflare R2. A payment company sees your card; we see only the receipt. An AI company sees what is sent to its model. An email service sends account email.',
-            [[at('Who we share with'), 'Who we share with']]],
+            whoLinks],
         ['sliders', 'Where your switches are', 'Community machines: Your machines. Lending: Link on that computer, and openvibe.link. Where your agents browse from: Link’s browsing settings. Your history: pause or clear it. The page count: Global Privacy Control turns it off.',
             [['https://openvibe.network/my/machines', 'Your machines'], ['https://openvibe.link/', 'Lending'], ['https://openvibe.link/#browsing', 'Browsing'], ['https://openvibe.network/history', 'History']]],
     ];
@@ -482,6 +492,13 @@ function build(kind, site) {
         updated: upd[0], updatedText: upd[1], sections: BUILDERS[kind](s) };
 }
 
+/** The anchor of each section: its own when it names one, else s1, s2 … among the numbered ones (one rule for the page
+ *  and for every link into it). */
+function sectionIds(sections) {
+    let n = 0;
+    return sections.map(([, , id]) => id || `s${++n}`);
+}
+
 /** Article markup only, for sites that wrap it in their own layout. */
 function article(kind, site) {
     const d = build(kind, site);
@@ -489,8 +506,7 @@ function article(kind, site) {
     const how = kind === 'how-it-works';
     // A section may name its own anchor; the rest are numbered s1, s2 … among themselves, so adding a named one never
     // moves a numbered anchor someone already linked to.
-    let n = 0;
-    const ids = d.sections.map(([, , id]) => id || `s${++n}`);
+    const ids = sectionIds(d.sections);
     const toc = how
         ? `<nav class="ov-how-toc" aria-label="On this page">${d.sections.map(([h], i) => `<a href="#${ids[i]}">${esc(h)}</a>`).join('')}</nav>`
         : `<nav class="ov-legal-toc" aria-label="On this page"><ol>${d.sections.map(([h], i) => `<li><a href="#${ids[i]}">${esc(h)}</a></li>`).join('')}</ol></nav>`;

@@ -12,7 +12,11 @@ const OPEN = 'Why it’s open';
 const words = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,;])/g, '$1').trim();
 const hrefs = (h) => [...h.matchAll(/<a href="([^"]+)">(?:<i [^>]*><\/i>)?([^<]+)<\/a>/g)].map((m) => [m[2], m[1]]);
 
-for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' }, { id: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' },
+const LIVE_PRIVACY = ['OpenVibe.Live privacy', 'https://openvibe.live/privacy'];
+// The sites as they mount legal.PATHS (Network server/index.js, Chat server/web/pages.js, Codes and Coupons server/app.js),
+// and the streaming profile, whose own policy states every fact the rows cite.
+for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'streaming' }, { id: 'network', service: 'network', host: 'openvibe.network', name: 'OpenVibe.Network', profile: 'account' },
+    { id: 'chat', service: 'chat', host: 'openvibe.chat', name: 'OpenVibe.Chat', profile: 'ugc' }, { id: 'codes', service: 'codes', host: 'openvibe.codes', name: 'OpenVibe.Codes', profile: 'ugc' },
     { host: 'openvibe.tools', name: 'OpenVibe.Tools', profile: 'tools' }]) {
     const d = legal.build('how-it-works', site);
     const names = d.sections.map(([h]) => h);
@@ -54,12 +58,25 @@ for (const site of [{ host: 'openvibe.live', name: 'OpenVibe.Live', profile: 'st
     }
     assert.deepStrictEqual(sw.links.map(([, u]) => u), ['https://openvibe.network/my/machines', 'https://openvibe.link/', 'https://openvibe.link/#browsing', 'https://openvibe.network/history']);
     assert.match(sw.text, /Global Privacy Control turns it off/);
-    // The privacy links land on this site's own sections, whatever its profile numbers them.
-    const priv = legal.build('privacy', site).sections.map(([h]) => h);
-    assert.deepStrictEqual(ai.links, [['What we collect', `/privacy#s${priv.indexOf('What we collect') + 1}`]]);
-    assert.deepStrictEqual(who.links, [['Who we share with', `/privacy#s${priv.indexOf('Who we share with') + 1}`]]);
+    // A privacy link lands on this site's own section, whatever its profile numbers it, only when that section says
+    // what the row says; where this site's policy is silent, the row cites OpenVibe.Live's, which says it.
+    const privSecs = legal.build('privacy', site).sections;
+    const priv = privSecs.map(([h]) => h);
+    const said = (h) => words(privSecs.find(([x]) => x === h)[1]);
+    const own = (h) => [h, `/privacy#s${priv.indexOf(h) + 1}`];
+    const aiSaid = /\bAI\b/.test(said('What we collect'));
+    const whoSaid = /payment processors/i.test(said('Who we share with')) && /AI providers/i.test(said('Who we share with'));
+    assert.deepStrictEqual(ai.links, aiSaid ? [own('What we collect')] : [LIVE_PRIVACY], `${site.host}: the AI row cites a policy that says it`);
+    assert.deepStrictEqual(who.links, whoSaid ? [own('Who we share with')] : [own('Who we share with'), LIVE_PRIVACY], `${site.host}: the companies row cites a policy that names them`);
+    if (site.profile === 'streaming') assert.ok(aiSaid && whoSaid, 'the streaming policy states both itself');
+    else assert.ok(!aiSaid && !whoSaid, `${site.host}: its own policy names no AI or payment company, so Live's is cited`);
     const page = legal.article('privacy', site);
-    for (const [label, u] of [...ai.links, ...who.links]) assert.match(page, new RegExp(`<h2 id="${u.split('#')[1]}">${label}</h2>`), `${site.host}: ${u} is ${label}`);
+    for (const [label, u] of [...ai.links, ...who.links].filter(([, u]) => u.startsWith('/privacy#'))) {
+        assert.match(page, new RegExp(`<h2 id="${u.split('#')[1]}">${label}</h2>`), `${site.host}: ${u} is ${label}`);
+        const text = words(page.split(`<h2 id="${u.split('#')[1]}">`)[1].split('</section>')[0]);
+        if (label === 'What we collect') assert.match(text, /captions, highlights and overviews/, `${site.host}: ${u} says what our AI does`);
+        if (label === 'Who we share with') for (const name of ['OVH', 'Cloudflare', 'Backblaze B2', 'email delivery']) assert.ok(text.includes(name), `${site.host}: ${u} names ${name}`);
+    }
 
     // Name nobody; promise nothing the code does not.
     for (const h of [found, open]) {
