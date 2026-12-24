@@ -80,8 +80,20 @@ for (const a of NAMES.aliases) {
 // Old Frame names: every listed alias, and the shapes a rename tends to leave behind. "Chrome" the browser (capital C,
 // CHROME_BIN, *-chrome tests) is not the Frame and is not matched.
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const PROSE = /\b(?:the|shared|site's|our|Frame) chrome\b/g;
 const OLD = new RegExp([...NAMES.aliases.map(a => esc(a.old)), 'chrome[-_]?ssr', 'chromeSsr', 'ChromeSSR', 'ov_chrome', 'chrome_(?:cache|hits)',
-    'mountChrome', 'chromeTags', 'OVChrome', '\\b(?:the|shared|site\'s|our|Frame) chrome\\b'].join('|'), 'g');
+    'mountChrome', 'chromeTags', 'OVChrome', PROSE.source].join('|'), 'g');
+// The floating players (mini.js, overlay.js, ov-float*.js and their tests) call their own controls, ov-float-ui.js, "the
+// shared chrome" (#981): a window's chrome, not the Frame. There only the prose is let through; every Frame alias and
+// identifier above is still an old name.
+const FLOAT_UI = (f) => /^(?:test\/)?(?:mini|overlay|ov-float)[.-]/.test(f);
+const oldName = (rel, line) => {
+    OLD.lastIndex = 0;
+    return OLD.test(FLOAT_UI(rel) ? line.replace(PROSE, '') : line);
+};
+assert.ok(!oldName('mini.js', ' * through openvibe-shared/ov-float.js and the one shared chrome, openvibe-shared/ov-float-ui.js'), 'a floating player\'s own chrome is not the Frame');
+assert.ok(oldName('mini.js', 'root.OpenVibeChrome = x; // the shared chrome'), 'a Frame alias in a floating player is still an old name');
+assert.ok(oldName('navbar.js', '// the shared chrome draws it'), '"the shared chrome" anywhere else is the Frame\'s old name');
 // Records of what was: the changelog, decision records and dated reviews keep the names of their day.
 const HISTORY = (f) => f === 'CHANGELOG.md' || f.startsWith('docs/adr/') || f === 'docs/divergence-2026-09-22.md' || f === 'docs/migration-plan.md';
 const ALIAS_LINE = '    const OVFrame = root.OpenVibeFrame || root.OpenVibeChrome || (root.OpenVibeFrame = root.OpenVibeChrome = (function () {';
@@ -104,8 +116,7 @@ const found = [];
         if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) walk(rel); continue; }
         if (!TEXT.test(e.name) || rel === 'package-lock.json' || HISTORY(rel)) continue;
         read(rel).split('\n').forEach((line, i) => {
-            OLD.lastIndex = 0;
-            if (OLD.test(line) && !(allowed[rel] && allowed[rel](line))) found.push(`${rel}:${i + 1}: ${line.trim().slice(0, 120)}`);
+            if (oldName(rel, line) && !(allowed[rel] && allowed[rel](line))) found.push(`${rel}:${i + 1}: ${line.trim().slice(0, 120)}`);
         });
     }
 })('');

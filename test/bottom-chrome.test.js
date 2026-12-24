@@ -56,7 +56,7 @@ const server = http.createServer((req, res) => {
     if (serveCss(req, res)) return;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/clip.webm') return file(res, 'test/fixtures/ov-sync-clock.webm', 'video/webm');
-    if (u.pathname === '/bottom.js' || u.pathname === '/appbar.js' || u.pathname === '/mini.js' || u.pathname === '/dock.js') return file(res, u.pathname.slice(1), 'application/javascript');
+    if (['/bottom.js', '/appbar.js', '/mini.js', '/dock.js', '/ov-float.js', '/ov-float-ui.js'].includes(u.pathname)) return file(res, u.pathname.slice(1), 'application/javascript');
     if (u.pathname === '/api/v1/me/dock') {
         const body = { state: { open: false, tab: 'activity', pinned: false, agent: null, chat: null, place: { phone: { corner: 'bottom-right' }, desktop: { corner: 'bottom-right', width: null, height: null } }, updated_at: new Date().toISOString() }, counts: { running: 1, waiting: 0, unread: 0 }, sources_partial: false };
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -125,7 +125,7 @@ const SCROLLS = [0, 900, 1800, 500];
                 await page.send('Page.addScriptToEvaluateOnNewDocument', { source: SHIM });
                 await page.goto(`${base}/`, { maxMs: 15000, quietMs: 600 });
                 const until = async (expr, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { let v = false; try { v = await page.evaluate(expr); } catch { v = false; } if (v) return true; await wait(80); } return false; };
-                assert.ok(await until(`!!document.querySelector('.ovnav-appbar') && !!document.querySelector('.ovmini:not(.is-leaving)')`), `${width}x${height}: the bar, the small player and the Dock's pill are on the page`);
+                assert.ok(await until(`!!document.querySelector('.ovnav-appbar') && !!document.querySelector('.ovmini.ov-float:not(.is-leaving) .ovfu')`), `${width}x${height}: the bar, the small player and the Dock's pill are on the page`);
                 await wait(450);       // the small player's entrance and the Dock's first read (status only, no pill)
                 const samples = [];
                 for (const [i, y] of SCROLLS.entries()) {

@@ -28,7 +28,7 @@
    smooth paging into jumps. Never throws: an element it cannot handle stays a plain scroller. */
 (function (root) {
     'use strict';
-    const CSS_REV = { 'ov-scroll.css': '9dca543ccf7d' };
+    const CSS_REV = { 'ov-scroll.css': '762b47cb4956' };
     // 12-16 (the Stage editor's strict style-src): the look is a stylesheet beside this script, never an injected <style>.
     const CSS_SELF = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
     function cssLink(id, file, rev, d) {
