@@ -79,6 +79,25 @@ function provided(context, key) {
     const value = String(context[key]);
     return value.trim() === '' ? null : value;
 }
+
+// A person's own page names them: fill {username} from supported canonical person routes
+// (https://openvibe.live/@handle and https://openvibe.network/@handle) and valid OpenVibe handles.
+// Explicit page or action context values always win; any other host, path or malformed handle leaves the template.
+const PERSON_HOSTS = new Set(['openvibe.live', 'openvibe.network']);
+const PERSON_HANDLE = /^[A-Za-z0-9_]{3,24}$/;
+function personHandle(context) {
+    const raw = provided(context, 'url');
+    if (!raw) return null;
+    let parsed;
+    try { parsed = new URL(raw); } catch { return null; }
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+    if (!PERSON_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+    const match = /^\/@([^/]+)\/?$/.exec(parsed.pathname);
+    if (!match) return null;
+    let handle;
+    try { handle = decodeURIComponent(match[1]); } catch { return null; }
+    return PERSON_HANDLE.test(handle) ? handle : null;
+}
 function httpUrl(value) {
     const raw = String(value == null ? '' : value).trim();
     if (!raw) return null;
@@ -186,7 +205,11 @@ function mergeProtected(base, extra) {
 function resolve(id, context = {}) {
     if (typeof id !== 'string' || !hasOwn(ACTIONS, id)) return null;
     const action = ACTIONS[id];
-    const ctx = context && typeof context === 'object' && !Array.isArray(context) ? context : {};
+    let ctx = context && typeof context === 'object' && !Array.isArray(context) ? context : {};
+    if (provided(ctx, 'username') === null) {
+        const handle = personHandle(ctx);
+        if (handle) ctx = { ...ctx, username: handle };
+    }
     const out = {
         id: action.id, label: action.label,
         api: renderApi(action.api, ctx),
